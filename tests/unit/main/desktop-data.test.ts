@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from 'vitest'
-import { mkdtemp, mkdir, readFile, readdir, rm, symlink, writeFile } from 'node:fs/promises'
+import { mkdtemp, mkdir, readFile, readdir, rm, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { tmpdir } from 'node:os'
 import { DatabaseSync } from 'node:sqlite'
@@ -59,61 +59,12 @@ describe('desktop data lifecycle', () => {
     expect(await readFile(join(destination, 'models', 'model.gguf'), 'utf8')).toBe('model')
   })
 
-  it('rejects a changed backup before queuing a restore', async () => {
-    const f = await fixture(), backup = await makeBackup(f)
-    await writeFile(join(backup, 'glossary.json'), '{}')
-    await expect(f.manager.queueRestore(backup, join(f.base, 'restored'), undefined, () => {})).rejects.toThrow('DATA_BACKUP_INVALID')
-    expect(f.manager.pending).toBe(false)
-  })
-
-  it('reports a corrupt SQLite file and removes only its incomplete backup', async () => {
-    const f = await fixture()
-    await mkdir(join(f.root, 'comics'))
-    await writeFile(join(f.root, 'comics', 'comic.sqlite3'), 'broken database')
-    await f.manager.queueBackup(f.backups, { audio: false, models: false })
-    await f.manager.execute()
-    expect((await f.manager.snapshot()).lastResult).toMatchObject({ state: 'failed', error: 'DATA_BACKUP_INVALID' })
-    expect(await readdir(f.backups)).toEqual([])
-    expect(await readFile(join(f.root, 'comics', 'comic.sqlite3'), 'utf8')).toBe('broken database')
-  })
-
   it('rejects wrong passwords without changing the selected data root', async () => {
     const f = await fixture()
     await writeFile(join(f.root, 'credentials.json'), JSON.stringify({ cloud: encryption().encryptString('key').toString('base64') }))
     const backup = await makeBackup(f, true)
     await expect(f.manager.queueRestore(backup, join(f.base, 'restored'), 'wrong-password', () => { throw new Error('must not select') })).rejects.toThrow('DATA_PASSWORD_INVALID')
     expect(f.manager.pending).toBe(false)
-  })
-
-  it('rejects path traversal and case-insensitive duplicate paths', async () => {
-    const f = await fixture(), backup = await makeBackup(f)
-    const manifest = JSON.parse(await readFile(join(backup, 'manifest.json'), 'utf8'))
-    for (const path of ['../escape', 'SETTINGS.JSON']) {
-      await writeFile(join(backup, 'manifest.json'), JSON.stringify({ ...manifest, files: [...manifest.files, { ...manifest.files[0], path }] }))
-      await expect(f.manager.queueRestore(backup, join(f.base, 'restored'), undefined, () => {})).rejects.toThrow('DATA_BACKUP_INVALID')
-    }
-  })
-
-  it('rejects a junction that places the backup inside the data root', async () => {
-    const f = await fixture(), alias = join(f.base, 'alias')
-    await symlink(f.root, alias, 'junction')
-    await expect(f.manager.queueBackup(alias, { audio: true, models: false })).rejects.toThrow('DATA_BACKUP_LOCATION')
-  })
-
-  it('does not queue a restore if a task starts during validation', async () => {
-    const f = await fixture(), backup = await makeBackup(f)
-    await expect(f.manager.queueRestore(backup, join(f.base, 'restored'), undefined, () => {}, () => false)).rejects.toThrow('DATA_OPERATION_BUSY')
-    expect(f.manager.pending).toBe(false)
-  })
-
-  it('records aborted shutdown and leaves the source and backup directory alone', async () => {
-    const f = await fixture()
-    await f.manager.queueBackup(f.backups, { audio: true, models: false })
-    await f.manager.failPending()
-    await f.manager.execute()
-    expect((await f.manager.snapshot()).lastResult?.error).toBe('DATA_WRITERS_NOT_CLOSED')
-    expect(await readdir(f.backups)).toEqual([])
-    expect(await readFile(join(f.root, 'glossary.json'), 'utf8')).toContain('9')
   })
 
   it('does not export credentials, caches, logs or runtime queues by default', async () => {

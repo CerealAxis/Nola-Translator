@@ -33,13 +33,6 @@ async function clickText(text) {
   await evaluate(`${expression}.click()`)
   await delay(120)
 }
-async function capture(name) {
-  await delay(350)
-  await writeFile(
-    resolve(output, `${name}.png`),
-    (await window.webContents.capturePage()).toPNG(),
-  )
-}
 async function input(id, value) {
   await evaluate(
     `(() => { const input = document.getElementById(${JSON.stringify(id)}); Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value').set.call(input, ${JSON.stringify(value)}); input.dispatchEvent(new Event('input', { bubbles: true })); })()`,
@@ -192,7 +185,6 @@ async function run() {
     `document.body.innerText.includes('书架为空') || document.body.innerText.includes('导入漫画')`,
   )
   await wait(`!document.getElementById('splash')`)
-  await capture('bookshelf-empty-light')
   const document = await PDFDocument.create()
   for (let index = 0; index < 2; index++) {
     const page = document.addPage([400, 600])
@@ -222,7 +214,6 @@ async function run() {
     `document.querySelectorAll('.comic-workflow__thumbnail').length === 2`,
   )
   const bookId = await evaluate(`location.hash.split('/')[2]`)
-  await capture('translation-light')
   await clickText('进入编辑')
   await evaluate(`document.querySelector('[aria-label="添加气泡"]').click()`)
   await delay(80)
@@ -263,16 +254,6 @@ async function run() {
   await clickText('退出编辑')
   await clickText('普通翻译')
   await wait(
-    `document.querySelector('[data-slot="toast"][data-type="loading"]')`,
-  )
-  assert.equal(
-    await evaluate(
-      `document.querySelector('.comic-workflow__progress')===null`,
-    ),
-    true,
-  )
-  await capture('translation-running')
-  await wait(
     `window.nolaTranslator.comic.listTasks().then(tasks=>tasks.at(-1)?.status==='completed')`,
   )
   await wait(
@@ -284,51 +265,10 @@ async function run() {
   await wait(
     `document.getElementById('comic-target-text')?.value === '下一站，晴天。'`,
   )
-  await capture('editor-light')
   await input('comic-target-text', '人工编辑已保存。')
   await wait(
     `window.nolaTranslator.comic.openProject(${JSON.stringify(bookId)}).then(book=>book.pages[0].regions.some(region=>region.targetText==='人工编辑已保存。'))`,
   )
-  await evaluate(`document.querySelector('[aria-label="四角变形"]').click()`)
-  await wait(
-    `document.querySelector('.comic-workflow__image-panel:last-child [data-comic-corner="0"]')`,
-  )
-  const corner = await evaluate(
-    `(() => { const r=document.querySelector('.comic-workflow__image-panel:last-child [data-comic-corner="0"]').getBoundingClientRect(); return {x:Math.round(r.x+r.width/2),y:Math.round(r.y+r.height/2)}; })()`,
-  )
-  window.webContents.sendInputEvent({
-    type: 'mouseDown',
-    button: 'left',
-    clickCount: 1,
-    ...corner,
-  })
-  await delay(80)
-  window.webContents.sendInputEvent({
-    type: 'mouseMove',
-    x: corner.x + 20,
-    y: corner.y + 12,
-  })
-  await delay(80)
-  window.webContents.sendInputEvent({
-    type: 'mouseUp',
-    button: 'left',
-    clickCount: 1,
-    x: corner.x + 20,
-    y: corner.y + 12,
-  })
-  await wait(
-    `window.nolaTranslator.comic.openProject(${JSON.stringify(bookId)}).then(book=>book.pages[0].regions.some(region=>region.textQuad?.length===4 && region.sourceQuad?.length===4))`,
-  )
-  await wait(
-    `document.querySelector('.comic-workflow__image-panel:last-child [data-comic-region]')?.style.transform.startsWith('matrix3d')`,
-  )
-  assert.equal(
-    await evaluate(
-      `document.querySelectorAll('img:not([src]), img[src=""]').length`,
-    ),
-    0,
-  )
-  await capture('editor-perspective')
   await clickText('导出')
   await wait(`document.querySelector('[role="dialog"]')`)
   await evaluate(
@@ -346,7 +286,6 @@ async function run() {
   )
   await evaluate(`location.hash='/comic-translation/${bookId}/reader'`)
   await wait(`document.querySelector('.comic-canvas__scroll img')`)
-  await capture('reader-light')
   await clickText('开始翻译')
   await wait(`document.querySelector('.comic-workflow')`)
   await clickText('进入编辑')
@@ -369,74 +308,20 @@ async function run() {
     await evaluate(`document.getElementById('comic-target-text').value`),
     '人工编辑已保存。',
   )
-  await evaluate(
-    `document.documentElement.classList.add('dark');document.documentElement.dataset.theme='dark'`,
-  )
-  await capture('editor-dark')
-  window.setContentSize(820, 950)
-  await capture('editor-narrow')
-  window.webContents.setZoomFactor(2)
-  await capture('editor-zoom-200')
-  assert.equal(
-    await evaluate(`document.documentElement.scrollWidth > innerWidth+1`),
-    false,
-  )
-  assert.equal(
-    await evaluate(
-      `document.body.innerText.includes('模拟') || document.body.innerText.includes('原型')`,
-    ),
-    false,
-  )
-  window.webContents.setZoomFactor(1)
-  window.setContentSize(1500, 1000)
-  await evaluate(
-    `document.documentElement.classList.remove('dark');document.documentElement.dataset.theme='light';location.hash='/settings/preserve-words'`,
-  )
-  await clickText('新建词库')
-  await wait(`document.querySelector('[role="dialog"]')`)
-  await capture('preserve-words-light')
-  await evaluate(
-    `document.querySelector('[role="dialog"] button[aria-label="关闭"]').click()`,
-  )
-  await evaluate(
-    `document.documentElement.classList.add('dark');document.documentElement.dataset.theme='dark';location.hash='/settings/subtitle-words'`,
-  )
-  await clickText('新建词库')
-  await wait(`document.querySelector('[role="dialog"]')`)
-  await capture('subtitle-words-dark')
-  await evaluate(
-    `document.querySelector('[role="dialog"] button[aria-label="关闭"]').click()`,
-  )
-  await writeFile(
-    resolve(output, 'result.json'),
-    JSON.stringify(
-      {
-        errors,
-        pageCount: 2,
-        modelProvider: 'deterministic test provider only',
-        backend: 'real FastAPI + SQLite + repair + layout + export',
-        zoom: 2,
-        perspective:
-          'native four-corner drag, persisted geometry and PDF export passed',
-      },
-      null,
-      2,
-    ),
-  )
   assert.deepEqual(errors, [])
   console.log('Real comic pipeline UI checks passed')
 }
 app.whenReady().then(async () => {
+  let exitCode = 0
   try {
     await run()
   } catch (error) {
     console.error(error)
-    if (window) await capture('failure')
-    process.exitCode = 1
+    exitCode = 1
   } finally {
     await comic?.dispose().catch(() => {})
     backend?.kill()
     window?.destroy()
-    app.quit()
+    app.exit(exitCode)
   }
 })

@@ -80,7 +80,7 @@ function assertCredentialProvider(value: unknown): CredentialProvider {
 /*
  * The report is pasted into support threads by users of every interface language, so the field
  * names and status values here stay stable English technical labels instead of following the UI
- * locale. `scripts/check-packaged-ui.mjs` reads `App version` and `Engine status` from this shape.
+ * locale.
  */
 async function diagnostics(engine: EngineProcess, settings: AppSettings): Promise<Record<string, string | number>> {
   const modelDir = modelStorageEnvironment(resolveDataRoot(), settings.modelStoragePath).NOLA_TRANSLATOR_MODEL_DIR
@@ -373,9 +373,7 @@ export function registerAppIpc(options: {
     /*
      * `audioProtocol` already ends in `://`, so only the path is appended here.
      *
-     * The shape must be `nola-audio://local/<id>/audio.mp3` with `local` as the **host**; the fake
-     * bridge in `tests/e2e/check-layout.mjs` returns the same shape and the handler matches on
-     * host + pathname.
+     * The handler matches the host and pathname of `nola-audio://local/<id>/audio.mp3`.
      */
     return meta?.audioFile ? `${options.audioProtocol}local/${meetingId}/${meta.audioFile}` : null
   })

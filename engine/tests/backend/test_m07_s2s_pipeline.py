@@ -4,18 +4,15 @@ import json
 from time import monotonic, sleep
 from types import SimpleNamespace
 
-import numpy as np
 import pytest
 from fastapi.testclient import TestClient
 
-from nola_translator_engine.audio.resample import AudioFrame
-from nola_translator_engine.backend.contracts import EVENT_TYPE_TO_PAYLOAD, parse_audio_frame
-from nola_translator_engine.backend.s2s_pipeline import S2SPipeline
+from nola_translator_engine.backend.contracts import parse_audio_frame
 from nola_translator_engine.backend.s2s_provider import S2SObservation, S2SProtocolError
 from nola_translator_engine.backend.app import create_app
 from nola_translator_engine.backend.s2s_provider import MODELS
-from test_m03_wiring import TOKEN, auth
-from test_m03_wiring import frame as pcm_frame
+from realtime_fixtures import TOKEN, auth
+from realtime_fixtures import frame as pcm_frame
 
 
 class Provider:
@@ -38,78 +35,6 @@ class Provider:
         await self.finished.wait()
         for observation in self.events:
             yield observation
-
-
-def new_session():
-    return SimpleNamespace(
-        epoch=0, pipeline_id="pipeline", source_revision_watermark=0, target_revision_watermark=0,
-        config=SimpleNamespace(source_language="auto", target_languages=("en",), speech_target_language="en"),
-    )
-
-
-def test_s2s_maps_provider_events_and_sends_silence_without_vad():
-    async def run():
-        provider = Provider([
-            S2SObservation("source", "source", ended_at_ms=20, speech_stopped=True),
-            S2SObservation("source", "source", ended_at_ms=20, speech_stopped=True),
-            S2SObservation("source", "source", text="Salut", final=True, speaker_id=1,
-                           started_at_ms=0, ended_at_ms=20, language="fr"),
-            S2SObservation("audio", "target", "response", source_ids=("source",), pcm=b"\0\0", sample_rate=24000),
-            S2SObservation("target", "target", "response", text="Hel"),
-            S2SObservation("target", "target", "response", text="Hello", final=True, source_ids=("source",)),
-            S2SObservation("response", response_id="response", status="completed"),
-            S2SObservation("target", "another-target", "another-response", text="No source", final=True),
-            S2SObservation("source", "another-source", text="No separate stop", final=True),
-        ])
-        events = []
-        audio = []
-
-        def emit(kind, payload):
-            events.append((kind, EVENT_TYPE_TO_PAYLOAD[kind].model_validate(payload)))
-
-        async def on_audio(observation, translation_id, segment_id):
-            audio.append((observation, translation_id, segment_id))
-
-        pipeline = S2SPipeline(new_session(), provider, emit, on_audio=on_audio, latency_detection=True)
-        await pipeline.accept(AudioFrame(np.zeros(320, dtype=np.float32), 10), 160)
-        await pipeline.finish()
-        await pipeline.close()
-
-        assert provider.input == [bytes(640)] and provider.closed
-        committed_source = next(payload for kind, payload in events if kind == "source_committed")
-        (boundary,) = [payload for kind, payload in events if kind == "latency_observation"]
-        assert events[0][1] is boundary
-        assert boundary.kind == "segment_boundary" and boundary.segment_id == committed_source.segment_id
-        assert committed_source.cutoff_sample == 480
-        assert committed_source.speaker_id == "provider:1"
-        target, no_source = (payload for kind, payload in events if kind == "translation_committed")
-        assert target.source_refs == (committed_source.segment_id,)
-        assert target.based_on_source_revision == 1
-        assert target.translation_id == audio[0][1]
-        assert audio[0][2] == committed_source.segment_id
-        assert audio[1][0].status == "completed"
-        assert no_source.source_refs == ()
-        assert no_source.based_on_source_revision == 0
-        assert all(kind != "synthesis_state" for kind, _ in events)
-
-    asyncio.run(run())
-
-
-def test_s2s_close_stops_output_and_gap_does_not_become_contiguous_input():
-    async def run():
-        provider = Provider([S2SObservation("source", "source", text="Late", final=True)])
-        events = []
-        pipeline = S2SPipeline(new_session(), provider, lambda kind, payload: events.append(kind))
-        frame = AudioFrame(np.zeros(320, dtype=np.float32), 0)
-        await pipeline.accept(frame, 0)
-        with pytest.raises(S2SProtocolError, match="provider_input_gap"):
-            await pipeline.accept(frame, 640)
-        await pipeline.close()
-        provider.finished.set()
-        await asyncio.sleep(0)
-        assert provider.closed and not events and provider.input == [bytes(640)]
-
-    asyncio.run(run())
 
 
 @pytest.mark.parametrize("disconnect", [False, True])

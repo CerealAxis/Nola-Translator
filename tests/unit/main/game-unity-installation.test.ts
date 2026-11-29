@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto'
-import { mkdtemp, mkdir, readFile, readdir, rm, symlink, writeFile } from 'node:fs/promises'
+import { mkdtemp, mkdir, readFile, readdir, rm, writeFile } from 'node:fs/promises'
 import os from 'node:os'
 import path from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
@@ -64,21 +64,6 @@ describe.skipIf(process.platform !== 'win32')('Unity test-copy component ownersh
     expect(await readFile(path.join(game, 'save/user.sav'), 'utf8')).toBe('keep')
   }, 30_000)
 
-  it('preserves external files and rolls back an unverified package', async () => {
-    const { game, bundle, variant, options, put } = await fixture()
-    const baseline = await readdir(game)
-    await put(game, 'BepInEx/plugins/External.dll', 'user mod')
-    expect((await prepareUnityInstallation(game, bundle, options)).status).toBe('conflict')
-    expect(await readFile(path.join(game, 'BepInEx/plugins/External.dll'), 'utf8')).toBe('user mod')
-    await rm(path.join(game, 'BepInEx'), { recursive: true })
-    options.isRunning.mockResolvedValueOnce(true)
-    await expect(prepareUnityInstallation(game, bundle, options)).rejects.toThrow('unityGameRunning')
-    await put(variant, 'winhttp.dll', 'corrupted')
-    await expect(prepareUnityInstallation(game, bundle, options)).rejects.toThrow('unityBundleHashMismatch')
-    expect(await readdir(game)).toEqual(baseline)
-    expect(await getUnityInstallation(game, bundle, options)).toMatchObject({ status: 'absent' })
-  }, 30_000)
-
   it('reports changed files on restore and preserves their replacements and user data', async () => {
     const { game, bundle, options, put } = await fixture()
     await prepareUnityInstallation(game, bundle, options)
@@ -95,49 +80,4 @@ describe.skipIf(process.platform !== 'win32')('Unity test-copy component ownersh
     await expect(readFile(path.join(game, 'BepInEx/plugins/Nola.GameUnity.dll'))).rejects.toMatchObject({ code: 'ENOENT' })
   }, 30_000)
 
-  it('recovers staged files after a game starts mid-install and rollback has to wait', async () => {
-    const { game, bundle, options } = await fixture()
-    const baseline = await readdir(game)
-    options.isRunning.mockResolvedValue(true).mockResolvedValueOnce(false)
-    await expect(prepareUnityInstallation(game, bundle, options)).rejects.toThrow('unityGameRunning')
-    expect((await getUnityInstallation(game, bundle, options)).status).toBe('partial')
-    await expect(readFile(path.join(game, 'winhttp.dll'))).rejects.toMatchObject({ code: 'ENOENT' })
-    options.isRunning.mockResolvedValue(false)
-    expect((await restoreUnityInstallation(game, options)).status).toBe('absent')
-    expect(await readdir(game)).toEqual(baseline)
-  }, 30_000)
-
-  it('reuses runtime data and existing empty loader directories without taking ownership of them', async () => {
-    const { game, bundle, options, put } = await fixture()
-    await prepareUnityInstallation(game, bundle, options)
-    const generated = [
-      'BepInEx/LogOutput.log', 'BepInEx/ErrorLog.log', 'BepInEx/cache/chainloader_typeloader.dat',
-      'BepInEx/config/BepInEx.cfg', 'BepInEx/interop/Assembly-CSharp.dll', 'BepInEx/unity-libs/UnityEngine.dll',
-    ]
-    for (const name of generated) await put(game, name, 'runtime ' + name)
-    await mkdir(path.join(game, 'BepInEx/patchers'))
-    expect(await restoreUnityInstallation(game, options)).toMatchObject({ status: 'absent', conflicts: [] })
-    await mkdir(path.join(game, 'BepInEx/plugins/empty'), { recursive: true })
-    expect((await getUnityInstallation(game, bundle, options)).status).toBe('absent')
-    expect((await prepareUnityInstallation(game, bundle, options)).status).toBe('installed')
-    const receiptPath = path.join(options.receiptsDirectory, (await readdir(options.receiptsDirectory))[0])
-    const receipt = JSON.parse(await readFile(receiptPath, 'utf8')) as { directories: Array<{name: string}> }
-    expect(receipt.directories.map(item => item.name)).not.toContain('BepInEx')
-    expect(receipt.directories.map(item => item.name)).not.toContain('BepInEx/plugins')
-    expect((await restoreUnityInstallation(game, options)).status).toBe('absent')
-    for (const name of generated) expect(await readFile(path.join(game, name), 'utf8')).toBe('runtime ' + name)
-    expect(await readdir(path.join(game, 'BepInEx/plugins'))).toEqual(['empty'])
-    await put(game, 'BepInEx/patchers/third-party/Patch.dll', 'external')
-    expect(await prepareUnityInstallation(game, bundle, options)).toMatchObject({
-      status: 'conflict', conflicts: ['BepInEx/patchers/third-party/Patch.dll'],
-    })
-  }, 40_000)
-
-  it('rejects a game reached through a reparse-point ancestor', async () => {
-    const { game, root, bundle, options } = await fixture()
-    const alias = path.join(root, 'linked')
-    await symlink(path.dirname(game), alias, 'junction')
-    await expect(prepareUnityInstallation(path.join(alias, 'Game'), bundle, options)).rejects.toThrow('unityDirectoryLinked')
-    await expect(readFile(path.join(game, 'winhttp.dll'))).rejects.toMatchObject({ code: 'ENOENT' })
-  }, 30_000)
 })

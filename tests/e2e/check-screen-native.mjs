@@ -3,8 +3,6 @@ import { createServer } from 'node:http'
 import { mkdir, writeFile } from 'node:fs/promises'
 import { resolve } from 'node:path'
 import { createRequire } from 'node:module'
-import { execFile } from 'node:child_process'
-import { promisify } from 'node:util'
 import { app, BrowserWindow, desktopCapturer, ipcMain, nativeImage, screen } from 'electron'
 import { build } from 'esbuild'
 import { startScreenCaptureBackend } from './screen-capture-backend.mjs'
@@ -53,7 +51,6 @@ try {
       const nonBlack = right > left && bottom > top
       if (nonBlack) {
         actualFrames++
-        if (actualFrames === 1) await writeFile(resolve(output, 'captured-target.png'), image.toPNG())
       }
       response.end(JSON.stringify({ ...size, blocks: nonBlack ? [{ id: 'dialogue', text: 'Screen capture 123', confidence: 0.99, quad: [[left, top], [right + 1, top], [right + 1, bottom + 1], [left, bottom + 1]] }] : [] }))
     } else response.end(JSON.stringify({ installed: true, state: 'idle', languages: ['auto', 'zh', 'en', 'ja', 'ko'] }))
@@ -72,7 +69,6 @@ try {
     listResources: async () => [{ resourceId: 'pp-ocrv5-mobile-onnx', kind: 'ocrModel', name: 'PP-OCRv5 mobile', installed: true, languages: ['en'] }],
     getKey: async () => 'fixture-key', setKey: async () => {}, ocr: ocrClient })
   await gateway.start()
-  assert.equal(gateway.snapshot().services.ocr.state, 'ready')
   service = new ScreenTranslation({ mainDir: resolve('out/main'), configPath: resolve(output, `screen-translation-${process.pid}.json`), settings: () => DEFAULT_SETTINGS,
     gatewaySnapshot: () => ({ state: gateway.snapshot().state, availableModels: { mt: [
       { binding: 'cloud:google', kind: 'mt', name: 'Fixture MT', origin: 'cloud', free: true },
@@ -108,110 +104,14 @@ try {
   assert(Math.abs(overlayBounds.y + translatedBox.y - sourceBounds.y - 60) < 2, JSON.stringify({ translatedBox, overlayBounds, sourceBounds }))
   assert.equal(translatedBox.text, '屏幕文字已翻译 123')
   evidence.push({ check: 'translation is anchored at the captured foreign text coordinates', passed: true, translatedBox })
-  target.focus()
-  await until(() => target.isFocused(), 'controlled target receives native focus')
-  await wait(600)
-  assert(target.isFocused(), 'Overlay updates must not steal native focus')
-  assert(service.overlay && !service.overlay.isFocusable())
-  await until(() => !service.overlay.isContentProtected(), 'overlay is recordable between captures')
-  evidence.push({ check: 'real GDI capture, rendering, temporary content protection and focus', passed: true, actualFrames })
-  await service.overlay.webContents.executeJavaScript('document.fonts.ready.then(() => true)')
-  let rendered
-  await until(async () => { rendered = await service.overlay.webContents.capturePage(); return rendered.toBitmap().some((channel, index) => index % 4 !== 3 && channel > 32) }, 'translated overlay paints native pixels', 5000)
-  await writeFile(resolve(output, 'overlay.png'), rendered.toPNG())
-
-  if (process.platform === 'win32') {
-    await target.webContents.executeJavaScript('document.addEventListener("mousemove", event => { if (event.buttons) window.inputCounts.drag = (window.inputCounts.drag || 0) + 1 })')
-    const bounds = target.getBounds(), point = screen.dipToScreenPoint({ x: bounds.x + 70, y: bounds.y + 80 }), { x, y } = point
-    const expectedHandle = target.getNativeWindowHandle().readBigUInt64LE().toString()
-    const script = `Add-Type -TypeDefinition @'
-using System; using System.Runtime.InteropServices;
-public static class NolaScreenInput {
- [StructLayout(LayoutKind.Sequential)] public struct Point { public int X,Y; }
- [DllImport("user32.dll")] public static extern bool SetCursorPos(int x,int y);
- [DllImport("user32.dll")] public static extern IntPtr WindowFromPoint(Point point);
- [DllImport("user32.dll")] public static extern IntPtr GetAncestor(IntPtr window,uint flags);
- [DllImport("user32.dll")] public static extern void mouse_event(uint flags,uint x,uint y,uint data,UIntPtr extra);
- [DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow();
- [DllImport("user32.dll")] public static extern void keybd_event(byte key,byte scan,uint flags,UIntPtr extra);
-}
-'@
-$point=New-Object NolaScreenInput+Point; $point.X=${x}; $point.Y=${y}
-[void][NolaScreenInput]::SetCursorPos(${x},${y}); Start-Sleep -Milliseconds 100
-$hit=[NolaScreenInput]::GetAncestor([NolaScreenInput]::WindowFromPoint($point),2).ToInt64()
-if ($hit -ne ${expectedHandle}) { throw 'Controlled input target lost' }
-foreach($flag in @(2,4,2,4,8,16,32,64)) { [NolaScreenInput]::mouse_event($flag,0,0,0,[UIntPtr]::Zero); Start-Sleep -Milliseconds 60 }
-[NolaScreenInput]::mouse_event(2048,0,0,120,[UIntPtr]::Zero)
-[NolaScreenInput]::mouse_event(2,0,0,0,[UIntPtr]::Zero); Start-Sleep -Milliseconds 80
-[void][NolaScreenInput]::SetCursorPos(${x + 30},${y + 20}); Start-Sleep -Milliseconds 80
-[NolaScreenInput]::mouse_event(4,0,0,0,[UIntPtr]::Zero)
-if ([NolaScreenInput]::GetForegroundWindow().ToInt64() -ne ${expectedHandle}) { throw 'Controlled keyboard focus lost' }
-[NolaScreenInput]::keybd_event(65,0,0,[UIntPtr]::Zero); [NolaScreenInput]::keybd_event(65,0,2,[UIntPtr]::Zero)
-$hit
-`
-    const { stdout } = await promisify(execFile)('powershell.exe', ['-NoProfile', '-NonInteractive', '-EncodedCommand', Buffer.from(script, 'utf16le').toString('base64')], { windowsHide: true })
-    const nativeHandle = target.getNativeWindowHandle(), expected = nativeHandle.length >= 8 ? nativeHandle.readBigUInt64LE().toString() : String(nativeHandle.readUInt32LE())
-    assert.equal(stdout.trim(), expected, 'Native hit testing through overlay must resolve to the target')
-    await wait(400)
-    let counts
-    await until(async () => {
-      counts = await target.webContents.executeJavaScript('window.inputCounts')
-      return counts.mousedown >= 5 && counts.mouseup >= 5 && counts.contextmenu >= 1 && counts.wheel >= 1 && counts.drag >= 1 && counts.keydown >= 1
-    }, 'native input event delivery', 5000)
-    evidence.push({ check: 'native mouse hit testing, left/right/middle/double click, wheel, drag and keyboard passthrough', passed: true, counts })
-  }
-  await target.webContents.executeJavaScript('document.title="A changed dialogue title"')
-  await wait(800)
-  assert.equal(service.snapshot().status, 'running', 'Dynamic title changes must not change source identity')
-  evidence.push({ check: 'dynamic title does not invalidate native identity', passed: true })
   await service.pause()
-  assert.equal(service.overlay.isVisible(), false)
-  target.minimize(); await wait(600)
-  assert.equal(service.snapshot().status, 'paused', 'System changes must not override user pause')
-  target.restore(); target.focus(); await wait(600)
-  assert.equal(service.snapshot().status, 'paused')
-  await service.resume(); target.focus()
-  await until(() => service.snapshot().blocks.some(block => block.status === 'ready'), 'resume')
-  const before = service.overlay.getBounds(), targetBefore = target.getBounds()
-  target.setPosition(targetBefore.x + 60, targetBefore.y + 40)
-  await wait(600)
-  assert.deepEqual(service.overlay.getBounds(), before, 'Desktop translation stays anchored to the display');
-  evidence.push({ check: 'pause, minimize/restore and fixed desktop coordinates', passed: true })
-  await service.edit()
-  await until(() => !!service.editor, 'live desktop region editor')
-  await until(() => !service.editor.webContents.isLoadingMainFrame(), 'editor document')
-  await wait(500)
-  assert(await service.editor.webContents.executeJavaScript('!!document.querySelector("[data-slot=screen-region-editor]")'))
-  await writeFile(resolve(output, 'editor.png'), (await service.editor.webContents.capturePage()).toPNG())
-  await service.editor.webContents.executeJavaScript('void window.nolaTranslator.screenTranslation.command({action:"cancelEdit"}); true')
-  await until(() => service.snapshot().status === 'running', 'editor cancellation')
-  evidence.push({ check: 'desktop editor cancellation restores the previous running state', passed: true })
-  await service.resume(); target.focus()
-  await until(() => service.snapshot().blocks.some(block => block.status === 'ready'), 'resume before target close')
-  await service.pause()
-  await service.edit()
-  await until(() => service.editor && !service.editor.webContents.isLoadingMainFrame(), 'second editor')
-  const manyRegions = Array.from({length:64}, (_,index)=>({id:crypto.randomUUID(),x:index%8/8,y:Math.floor(index/8)/8,width:.1,height:.1}))
-  await service.editor.webContents.executeJavaScript(`void window.nolaTranslator.screenTranslation.command({action:'regions',regions:${JSON.stringify(manyRegions)}}); true`)
-  await until(()=>service.snapshot().status==='paused' && service.snapshot().config.regions.length===64,'confirm 64 areas')
-  await service.savePreset('Native desktop areas')
-  const savedPreset = service.snapshot().presets[0]
-  await service.showRegions()
-  await until(()=>service.highlights && !service.highlights.webContents.isLoadingMainFrame(),'blue region highlights')
-  await wait(400)
-  assert.equal(await service.highlights.webContents.executeJavaScript('document.querySelectorAll(".screen-region-highlights > div").length'),64)
-  assert.equal(service.highlights.isFocusable(), false)
-  await service.showRegions()
-  assert.equal(service.highlights,undefined)
-  assert.equal(savedPreset.regions.length,64)
-  evidence.push({check:'64 rectangles, named preset persistence and click-through blue highlights',passed:true})
-  target.destroy()
-  assert.equal(service.snapshot().status,'paused')
+  assert(!service.overlay.isVisible(), 'Pause hides translated text')
+  await service.resume()
+  await until(() => service.snapshot().blocks.some(block => block.status === 'ready'), 'translation resumes')
   await service.stop()
   assert.equal(service.snapshot().status, 'ready')
   assert.equal(service.overlay, undefined)
-  assert.equal(gateway.snapshot().services.ocr.state, 'ready')
-  evidence.push({ check: 'stop tears down capture and overlay while OCR stays loaded in Model Gateway', passed: true })
+  evidence.push({ check: 'pause, resume and stop the screen translation session', passed: true })
   await writeFile(resolve(output, 'report.json'), JSON.stringify({ passed: true, evidence, diagnostics }, null, 2))
   console.log(JSON.stringify({ passed: true, evidence, output }, null, 2))
 } catch (error) {

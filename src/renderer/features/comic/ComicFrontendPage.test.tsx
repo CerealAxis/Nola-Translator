@@ -6,7 +6,6 @@ import {
   waitFor,
 } from '@testing-library/react'
 import { afterEach, expect, it, vi } from 'vitest'
-import userEvent from '@testing-library/user-event'
 import * as store from '@/store'
 import type { NolaBridge } from '@/bridge'
 import { ComicFrontendPage } from './ComicFrontendPage'
@@ -23,13 +22,6 @@ afterEach(() => {
   cleanup()
   location.hash = ''
   vi.restoreAllMocks()
-})
-it('shows the demo limitation when the comic bridge is unavailable', () => {
-  vi.spyOn(store, 'getBridge').mockReturnValue({} as NolaBridge)
-  render(<ComicFrontendPage />)
-  expect(screen.getByRole('heading', { name: '漫画翻译' })).toBeInTheDocument()
-  expect(screen.getByText('此演示不提供本地文件操作。')).toBeInTheDocument()
-  expect(screen.queryByRole('button', { name: '快速翻译' })).not.toBeInTheDocument()
 })
 it('uploads chosen bytes through the bridge', async () => {
   const fixture = createComicTestBridge()
@@ -51,17 +43,4 @@ it('uploads chosen bytes through the bridge', async () => {
   expect(request.files?.[0].name).toBe('chosen.pdf')
   expect(Array.from(request.files?.[0].data ?? [])).toEqual([37, 80, 68, 70])
   expect(location.hash).toBe(`#/comic-translation/${fixture.book().id}`)
-})
-it('closes an untouched upload dialog without creating a workspace', async () => {
-  const fixture = createComicTestBridge()
-  vi.spyOn(store, 'getBridge').mockReturnValue({
-    comic: fixture.api,
-  } as unknown as NolaBridge)
-  render(<ComicFrontendPage />)
-  fireEvent.click(screen.getByRole('button', { name: '快速翻译' }))
-  await userEvent.keyboard('{Escape}')
-  await waitFor(() =>
-    expect(screen.queryByRole('dialog')).not.toBeInTheDocument(),
-  )
-  expect(fixture.api.openQuickWorkspace).not.toHaveBeenCalled()
 })

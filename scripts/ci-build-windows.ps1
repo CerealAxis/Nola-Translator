@@ -68,6 +68,7 @@ Assert-NativeSuccess 'Install browser host build tool'
 & "$PSScriptRoot/build-browser-host.ps1" -Python $hostPython
 & npm run build:game-hook
 Assert-NativeSuccess 'Game hook build'
+& "$PSScriptRoot/build-game-unity.ps1"
 & "$PSScriptRoot/build-python-base.ps1" -BasePython $basePython
 # Build the x64 EXE installer.
 & node "$PSScriptRoot/ci-package-config.cjs"
