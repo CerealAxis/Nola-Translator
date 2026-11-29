@@ -10,41 +10,38 @@ import { Badge } from '@/components/ui/badge'
 export interface PageHeaderProps {
   /** Page title. */
   title: ReactNode
+  titleId?: string
   warning?: string
   /** Subtitle, not rendered unless passed. Only worth text the user cannot infer. */
   subtitle?: ReactNode
   /** Action slot. At most one `variant="primary"` per screen. */
   actions?: ReactNode
-  className?: string
-  /**
-   * Gap in px. The union is the guard rail: the design uses these three steps and
-   * the scale has no 6px slot to fall back on.
-   */
-  gap?: 4 | 8 | 12
 }
 
-const GAP_CLASS: Record<4 | 8 | 12, string> = {
-  4: 'gap-1',
-  8: 'gap-2',
-  12: 'gap-3',
-}
-
-export function PageHeader({ title, warning, subtitle, actions, className, gap = 4 }: PageHeaderProps) {
+export function PageHeader({ title, titleId, warning, subtitle, actions }: PageHeaderProps) {
   const hasSubtitle = subtitle !== undefined && subtitle !== null && subtitle !== ''
-  const heading = <h1 className="type-h3 min-w-0 text-foreground">{title}</h1>
+  const heading = <h1 id={titleId} className="type-h3 min-w-0 wrap-anywhere text-foreground">{title}</h1>
 
   return (
-    <header className={['flex min-w-0 flex-col', GAP_CLASS[gap], className ?? ''].filter(Boolean).join(' ')}>
-      <div className="flex min-w-0 flex-wrap items-start justify-between gap-4">
-        <div className="flex min-w-0 flex-col gap-1">
-          {warning ? <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
-            {heading}
-            <Badge variant="warning" className="h-auto max-w-full whitespace-normal">{warning}</Badge>
-          </div> : heading}
-          {hasSubtitle ? <p className="type-body min-w-0 text-muted">{subtitle}</p> : null}
-        </div>
-        {actions ? <div className="flex shrink-0 items-center gap-2">{actions}</div> : null}
+    <header
+      data-slot="page-header"
+      className="flex min-w-0 shrink-0 flex-wrap items-center gap-x-[var(--page-heading-gap)] gap-y-[var(--label-gap)]"
+    >
+      <div data-slot="page-header-copy" className="flex min-w-0 flex-col gap-[var(--description-gap)]">
+        {warning ? <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
+          {heading}
+          <Badge variant="warning" className="h-auto max-w-full whitespace-normal">{warning}</Badge>
+        </div> : heading}
+        {hasSubtitle ? <p className="type-body min-w-0 wrap-anywhere text-muted">{subtitle}</p> : null}
       </div>
+      {actions ? (
+        <div
+          data-slot="page-header-actions"
+          className="ms-auto flex min-w-0 max-w-full flex-wrap items-center justify-end gap-[var(--label-gap)] empty:hidden"
+        >
+          {actions}
+        </div>
+      ) : null}
     </header>
   )
 }

@@ -11,25 +11,14 @@
   container-type: inline-size;
 }
 
-.model-workspace__toolbar,
-.model-workspace__controls,
-.model-workspace__tools {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--label-gap);
-}
-
-.model-workspace__toolbar {
-  flex: none;
-  justify-content: space-between;
-}
-
 .model-workspace__controls {
-  flex-wrap: nowrap;
+  display: flex;
+  align-items: center;
+  flex: none;
   min-width: 0;
   inline-size: max-content;
   max-inline-size: 100%;
+  gap: var(--label-gap);
 }
 
 .model-workspace__controls .tabs__list {

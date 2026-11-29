@@ -4,6 +4,7 @@ import { Fieldset } from '@base-ui/react/fieldset'
 import { LoaderCircle } from 'lucide-react'
 
 import type { AppSettings } from '@/bridge'
+import { PageHeader } from '@/components/primitives/PageHeader'
 import { Switch, SwitchThumb } from '@/components/ui'
 import { Card, CardContent } from '@/components/ui/card'
 import { FieldGroup } from '@/components/ui/field'
@@ -41,6 +42,9 @@ export function SettingsPage() {
   const processingSubpage = settings && (route.textProcessingFeature || route.textProcessingLibrary)
   const page = useRef<HTMLElement>(null)
   const [shortcutHeadingAction, setShortcutHeadingAction] = useState<HTMLDivElement | null>(null)
+  let headingAction: ReactNode
+  if (settings && active === 'appearance') headingAction = <ResetCaptionAppearanceButton />
+  if (settings && active === 'shortcuts') headingAction = <div ref={setShortcutHeadingAction} />
 
   useLayoutEffect(() => {
     const scroller = page.current?.closest('.nola-main')
@@ -74,11 +78,9 @@ export function SettingsPage() {
 
   return (
     <section className="settings-page" ref={page} aria-labelledby="settings-heading">
-      {!processingSubpage && <header className="flex min-h-8 flex-wrap items-center justify-between gap-x-[var(--space-2)] gap-y-[var(--space-1)]">
-        <h1 id="settings-heading" className="settings-page__heading">{t(SETTINGS_NAVIGATION[active].label)}</h1>
-        {active === 'appearance' && settings ? <ResetCaptionAppearanceButton /> : null}
-        {active === 'shortcuts' && settings ? <div className="ms-auto" ref={setShortcutHeadingAction} /> : null}
-      </header>}
+      {!processingSubpage && (
+        <PageHeader titleId="settings-heading" title={t(SETTINGS_NAVIGATION[active].label)} actions={headingAction} />
+      )}
       <div className="settings-panels">
         {panels ? panels[active] : loading && isEngineConnected() ? (
           <Card size="sm">

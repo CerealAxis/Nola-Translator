@@ -453,8 +453,8 @@ export default function GameTranslationDemoPage({ capability = 'ready' }: { capa
     gameSnapshot.hookDropped ? label('hookDropped').replace('{count}', String(gameSnapshot.hookDropped)) : '',
   ].filter(Boolean) : []
   return <div className="screen-page game-translation-page" data-slot="game-page">
-    <PageHeader title={t('suite.gameTitle')} actions={
-      <div className="screen-page__actions">
+    <PageHeader title={t('suite.gameTitle')} subtitle={t('suite.gamePageDescription')} actions={
+      <>
         {running && <Button variant="secondary" disabled={!!capture || gameBusy || source === 'unity' && unity.busy || desktop && source === 'ocr' && gameSnapshot?.screen?.status === 'editing'} onClick={() => {
           if (desktop && source === 'unity') { void unity.control({ action: currentSession === 'paused' ? 'resume' : 'pause' }); return }
           if (desktop && source !== 'unity') { void runGame({ action: currentSession === 'paused' ? 'resume' : 'pause' }); return }
@@ -469,7 +469,7 @@ export default function GameTranslationDemoPage({ capability = 'ready' }: { capa
           disabled={!!capture || gameBusy || source === 'unity' && (unity.busy || !running && !unity.ready)} onClick={start}>
           {running ? <Square data-icon="inline-start" /> : <Play data-icon="inline-start" />}{t(running ? 'screen.stop' : 'screen.start')}
         </Button>
-      </div>
+      </>
     } />
     <DemoScene source={source === 'unity' || desktop && source === 'ocr' ? 'hook' : source} gameName={selected?.name ?? (desktop ? t('suite.gameTitle') : undefined)} active={running} paused={currentSession === 'paused'}
       line={running && (desktop && source !== 'unity' || source === 'hook' && publishedStep >= 0) ? hookResult : { original: '', translation: '' }}

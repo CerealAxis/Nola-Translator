@@ -24,7 +24,7 @@ export function registerVoiceLibraryIpc(runtime: TtsRuntime, options: {
   handle('capabilities', (binding, refresh, modelId, catalog) => runtime.capabilities(z.string().min(1).max(512).parse(binding),
     z.boolean().optional().parse(refresh), z.string().min(1).max(256).optional().parse(modelId), false, z.boolean().optional().parse(catalog)))
   handle('compatibility', (binding, language, refs, usage) => runtime.compatibility(z.string().min(1).max(512).parse(binding),
-    z.string().min(1).max(32).parse(language), z.array(ttsVoiceRefSchema).max(2000).parse(refs), z.enum(['synthesis', 'realtime']).optional().parse(usage)))
+    z.string().min(1).max(32).nullable().parse(language), z.array(ttsVoiceRefSchema).max(2000).parse(refs), z.enum(['synthesis', 'realtime']).optional().parse(usage)))
   handle('add-provider-voice', (binding, voiceId, name) => runtime.addProviderVoice(z.string().min(1).max(512).parse(binding),
     z.string().trim().min(1).max(512).parse(voiceId), z.string().trim().min(1).max(256).parse(name)))
   handle('bindings', (id, revision) => runtime.library.bindings(voiceAssetIdSchema.parse(id), z.number().int().positive().parse(revision)))

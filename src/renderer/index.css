@@ -415,9 +415,6 @@ html[data-overlay-toast="true"] #splash {
     background: var(--selection-neutral);
     color: var(--foreground);
   }
-  .nola-page-heading {
-    padding: 12px 4px;
-  }
   /*
    * Stage for the preview card, which sits bottom-centre (`place-items: end
    * center`) rather than vertically centred: the space above then reads as "a
@@ -427,6 +424,14 @@ html[data-overlay-toast="true"] #splash {
     max-height: min(calc(var(--space-8) * 4), 45dvh);
     overflow-y: auto;
   }
+}
+
+:is(.nola-route-content, .nola-route-content > *):has(> [data-slot="page-header"]:first-child) {
+  row-gap: var(--panel-gap);
+}
+
+:is(.nola-route-content, .nola-route-content > *) > [data-slot="page-header"]:first-child:not(:last-child) {
+  margin-block-end: calc(var(--page-heading-gap) - var(--panel-gap));
 }
 
 .nola-settings-card.card {
@@ -2511,11 +2516,6 @@ html[data-reduce-motion="true"] .image-generation__grid::after { animation: none
   height: 12px;
 }
 
-.nola-record-detail__header > div > div:last-child {
-  flex-wrap: wrap;
-  max-width: 100%;
-}
-
 .nola-record-detail__reading .border-t {
   flex-shrink: 0;
 }
@@ -3223,7 +3223,6 @@ html[data-reduce-motion="true"] .image-generation__grid::after { animation: none
 }
 
 .performance-monitor-header,
-.model-gateway-header-actions,
 .performance-monitor-controls,
 .performance-monitor-toolbar,
 .performance-monitor-summary {
@@ -3233,15 +3232,10 @@ html[data-reduce-motion="true"] .image-generation__grid::after { animation: none
 }
 
 .performance-monitor-header,
-.model-gateway-header-actions,
 .performance-monitor-controls,
 .performance-monitor-toolbar {
   flex-wrap: wrap;
   min-width: 0;
-}
-
-.model-gateway-page .nola-page-heading > div > div:has(> .model-gateway-header-actions) {
-  flex-shrink: 1;
 }
 
 .performance-monitor-header,
@@ -5201,18 +5195,6 @@ html[data-screen-window="true"]:has([data-slot="screen-region-editor"]) .nola-to
   row-gap: var(--space-1);
 }
 
-.screen-page[data-slot="screen-page"] {
-  gap: 0;
-}
-
-[data-slot="screen-page"] > * + * {
-  margin-block-start: var(--panel-gap);
-}
-
-[data-slot="screen-page"] > header + * {
-  margin-block-start: var(--page-heading-gap);
-}
-
 :is([data-slot="screen-settings"], [data-slot="game-settings"]) .nola-settings-content {
   gap: var(--panel-gap);
 }
@@ -5535,10 +5517,6 @@ html[data-screen-window="true"]:has([data-slot="screen-region-editor"]) .nola-to
 }
 
 /* settings */
-
-.nola-route-content[data-page="settings"] {
-  padding-block: var(--space-4);
-}
 
 .settings-page {
   --settings-control-max-width: calc(var(--space-8) * 4);

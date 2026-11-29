@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useState, type ReactNode } from 'react'
 import { Plus, Trash2 } from 'lucide-react'
 import { getBridge } from '@/store'
 import { useI18n } from '@/i18n'
@@ -8,7 +8,9 @@ import { Input } from '@/components/ui/input'
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from '@/components/ui/dialog'
 import { notifyError, notifySuccess } from '@/components/primitives/notify'
 
-export function ProviderVoicesDialog({ binding, onClose, onSaved }: { binding: string; onClose(): void; onSaved(): void }) {
+export function ProviderVoicesDialog({ binding, onClose, onSaved, children }: {
+  binding: string; onClose(): void; onSaved(): void; children?: ReactNode;
+}) {
   const { language } = useI18n()
   const text = (key: Parameters<typeof ttsText>[1]) => ttsText(language, key)
   const [rows, setRows] = useState([{ key: crypto.randomUUID(), id: '', name: '' }])
@@ -31,6 +33,7 @@ export function ProviderVoicesDialog({ binding, onClose, onSaved }: { binding: s
   return <Dialog open onOpenChange={open => { if (!open && !busy) onClose() }}><DialogContent>
     <DialogHeader><DialogTitle>{text('providerVoices')}</DialogTitle></DialogHeader>
     <div className="flex flex-col gap-[var(--field-gap)]">
+      {children}
       {rows.map((row, index) => <div key={row.key} className="flex min-w-0 flex-wrap gap-[var(--label-gap)]">
         <Input className="min-w-0 flex-1" aria-label={`Voice ID ${index + 1}`} placeholder="Voice ID" value={row.id} disabled={busy}
           onValueChange={id => setRows(items => items.map(item => item.key === row.key ? { ...item, id } : item))} />

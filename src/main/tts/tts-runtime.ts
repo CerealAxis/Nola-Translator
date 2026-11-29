@@ -111,7 +111,7 @@ export async function createTtsRuntime(root: string, dependencies: {
     library.saveBinding(next)
     return next
   }
-  const compatibility = (binding: string, language: string, refs: TtsVoiceRef[], usage?: TtsUsage) => orchestrator.compatibility(binding, language, refs, usage)
+  const compatibility = (binding: string, language: string | null, refs: TtsVoiceRef[], usage?: TtsUsage) => orchestrator.compatibility(binding, language, refs, usage)
   const addProviderVoice = async (binding: string, voiceId: string, name: string) => {
     const connection = workspaceSpeechConnection(dependencies.settings().modelWorkspace, 'tts', binding)
     const model = connection && workspaceSpeechModel(connection, binding)

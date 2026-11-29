@@ -17,7 +17,7 @@
  * 桌面应用里横向滑动的页面切换像在演示 PPT。
  */
 
-import { Suspense, useCallback, useMemo, useSyncExternalStore } from 'react'
+import { Suspense, useCallback, useLayoutEffect, useMemo, useRef, useSyncExternalStore } from 'react'
 import type { ReactNode } from 'react'
 import { Empty } from '@/components/ui/empty'
 import { Spinner } from '@/components/ui/spinner'
@@ -347,10 +347,18 @@ export function Routes({ pages }: RoutesProps): ReactNode {
   const { route, path } = useRoute()
   const { t } = useI18n()
   const render = pages[route]
+  const content = useRef<HTMLDivElement>(null)
+
+  useLayoutEffect(() => {
+    if (route === 'settings') return
+    const scroller = content.current?.closest<HTMLElement>('.nola-main')
+    if (scroller) scroller.scrollTop = 0
+  }, [path, route])
 
   return (
     <div
       key={route === 'models' || route === 'game-translation-demo' ? route : path}
+      ref={content}
       data-page={route}
       className="nola-page-enter nola-route-content"
     >

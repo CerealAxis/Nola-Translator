@@ -147,7 +147,6 @@ export function RecordDetailPage(): ReactNode {
         </nav>
         <PageHeader
           title={title}
-          className="nola-record-detail__header"
           subtitle={detail ? formatDateTime(detail.meta.startedAtMs) + ' · ' + formatClock(detail.meta.durationMs) : undefined}
           actions={
             <>

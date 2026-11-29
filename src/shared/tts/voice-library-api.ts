@@ -18,7 +18,7 @@ export interface VoiceLibraryApi {
   importAudio(profileId: string, role: 'reference' | 'sample' | 'consent'): Promise<{ assetId: string; mime: string; durationMs?: number; fileName: string } | null>;
   audio(assetId: string): Promise<string>;
   capabilities(modelBinding: string, refresh?: boolean, modelId?: string, catalog?: boolean): Promise<TtsModelCapabilities>;
-  compatibility(modelBinding: string, targetLanguage: string, refs: TtsVoiceRef[], usage?: TtsUsage): Promise<TtsVoiceCompatibility[]>;
+  compatibility(modelBinding: string, targetLanguage: string | null, refs: TtsVoiceRef[], usage?: TtsUsage): Promise<TtsVoiceCompatibility[]>;
   addProviderVoice(modelBinding: string, voiceId: string, name: string): Promise<TtsVoiceProfile>;
   bindings(profileId: string, revision: number): Promise<TtsVoiceBinding[]>;
   refreshBinding(profileId: string, revision: number, bindingId: string, remove?: boolean): Promise<TtsVoiceBinding>;

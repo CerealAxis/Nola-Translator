@@ -89,6 +89,7 @@ export const zhCN = {
     "quitDescription": "退出会停止所有活动任务和模型服务，正在进行的请求将中断。",
     "quit": "退出应用",
     "title": "模型网关",
+    "pageDescription": "运行所需模型",
     "service": "服务",
     "start": "启动服务",
     "stop": "停止服务",
@@ -184,6 +185,7 @@ export const zhCN = {
     "applicationUnavailable": "来源应用已退出或音频采集不可用，请刷新并重新选择。",
     "recordingEndpoint": "配对录音端",
     "title": "会议口译",
+    "pageDescription": "双向翻译会议发言",
     "routing": "音频设备",
     "routingHint": "会议软件的麦克风选上行线缆的 Output，扬声器选下行线缆的 Input。请使用耳机监听，避免回声。",
     "microphone": "我的麦克风",
@@ -442,8 +444,10 @@ export const zhCN = {
     "inpaintModels": "漫画修复模型",
     "inpaintDescription": "安装后可在漫画工程中选择神经修复。",
     "gameTitle": "游戏翻译",
+    "gamePageDescription": "实时翻译游戏界面",
     "gameDesktopOnly": "游戏取字和翻译需要桌面版。",
     "comicTitle": "漫画翻译",
+    "comicPageDescription": "翻译漫画并排版",
     "glossaryTitle": "术语表",
     "captureMode": "捕获范围",
     "cursor": "鼠标跟随",
@@ -841,7 +845,7 @@ export const zhCN = {
   "screen": {
     "navTitle": "屏幕翻译",
     "title": "屏幕翻译",
-    "description": "圈选桌面文字，在原位置持续显示译文。",
+    "description": "框选屏幕并覆盖译文",
     "capture": "捕获与区域",
     "source": "捕获对象",
     "refresh": "刷新",
@@ -2136,6 +2140,7 @@ export const zhCN = {
     "selectedAsrModel": "已选识别模型"
   },
   "workspace": {
+    "pageDescription": "实时字幕与语音翻译",
     "start": "开始同传",
     "starting": "正在连接本地引擎",
     "pause": "暂停",
@@ -2285,6 +2290,7 @@ export const zhCN = {
   },
   "models": {
     "title": "模型管理",
+    "pageDescription": "管理本地模型与云端服务",
     "downloadSources": {
       "title": "选择下载源",
       "official": "Hugging Face",
@@ -2968,6 +2974,7 @@ export const zhCN = {
     "details": "详细设置",
     "search": "搜索音色",
     "title": "音色库",
+    "pageDescription": "试听、克隆与设计音色",
     "voice": "音色",
     "engineDefault": "引擎默认",
     "clones": "我的克隆音色",

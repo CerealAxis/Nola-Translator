@@ -6,7 +6,7 @@ import { ttsText } from '@/i18n/tts-ui'
 import { voiceRefKey, type TtsVoiceRef } from '../../../shared/tts/voice-ref'
 import type { TtsUsage, TtsVoiceCompatibility } from '../../../shared/tts/voice-library-api'
 
-export function useVoiceCompatibility(binding: string, languages: string[], refs: TtsVoiceRef[], refreshKey = '', usage: TtsUsage = 'synthesis') {
+export function useVoiceCompatibility(binding: string, languages: Array<string | null>, refs: TtsVoiceRef[], refreshKey = '', usage: TtsUsage = 'synthesis') {
   const { language: uiLanguage } = useI18n()
   const failureReported = useRef(false)
   const identity = JSON.stringify([binding, [...new Set(languages)], refs, refreshKey, usage])
@@ -14,7 +14,7 @@ export function useVoiceCompatibility(binding: string, languages: string[], refs
   useEffect(() => {
     let active = true
     const api = getBridge()?.voices
-    const targets = [...new Set(languages.filter(Boolean))]
+    const targets = [...new Set(languages.filter(language => language !== ''))]
     if (!api || !binding || !targets.length || !refs.length) {
       setState({ identity, results: new Map() })
       return

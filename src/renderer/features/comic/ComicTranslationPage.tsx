@@ -648,8 +648,9 @@ export function ComicTranslationPage({
     <div className="comic-page">
       <PageHeader
         title={t('suite.comicTitle')}
+        subtitle={t('suite.comicPageDescription')}
         actions={
-          <div className="flex flex-wrap gap-2">
+          <>
             {onQuick && (
               <Button variant="secondary" onClick={onQuick}>
                 <Languages data-icon="inline-start" />
@@ -693,7 +694,7 @@ export function ComicTranslationPage({
                 {t('suite.delete')}
               </Button>
             )}
-          </div>
+          </>
         }
       />
       {failed && !books ? null : !books ? (

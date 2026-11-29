@@ -126,14 +126,14 @@ export function OverlayPage() {
   const swappedLanguages = swappedLanguagesOf(sourceLanguage, targetLanguage, sourceLanguages, s2sModel ? targetLanguages : modelOptions.translation ? translationLanguages(modelOptions.translation, targetLanguage) : targetLanguages)
   return (
     <div className="nola-overlay-page">
-      <PageHeader className="nola-page-heading" title={t('home.quickStart')}
-        actions={<div className="flex flex-wrap gap-2">
+      <PageHeader title={t('home.quickStart')} subtitle={t('workspace.pageDescription')}
+        actions={<>
           <Button variant="secondary" onClick={() => navigate('#/settings/appearance')}>{t('shellUi.appearance')}</Button>
           <Button data-onboarding="open-workspace" variant="secondary" onClick={() => {
             void actions.settings.showWorkspace().catch(error => notifyOverlayError(t('workspaceUi.windowFailed'), { cause: error }))
           }}><ExternalLink aria-hidden="true" />{t('home.quickStart')}</Button>
           <Button data-onboarding="open-overlay" onClick={() => void open()} disabled={opening || (!overlayVisible && !!s2sModel && !translationDisabled && !s2sReady)} aria-busy={opening}>{opening ? <Spinner /> : <ExternalLink aria-hidden="true" />}{t(overlayVisible ? 'overlay.close' : 'shellUi.openOverlay')}</Button>
-        </div>} />
+        </>} />
       <OverlayCaptionPreview config={config} translationDisabled={translationDisabled} sessionActive={sessionActive} />
       <Card className="nola-section-card nola-settings-card" data-onboarding="quick-settings">
         <CardContent className="nola-settings-content">

@@ -11,6 +11,7 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter, DialogC
 import { Avatar, AvatarFallback } from '@/components/ui/avatar'
 import { ttsFailureReason } from '@/components/tts/tts-error-copy'
 import { notifyError, notifyInfo, notifySuccess } from '@/components/primitives/notify'
+import { PageHeader } from '@/components/primitives'
 import { Input } from '@/components/ui/input'
 import { Textarea } from '@/components/ui/textarea'
 import { Field, FieldGroup, FieldLabel } from '@/components/ui/field'
@@ -34,8 +35,19 @@ import { ProviderVoicesDialog } from './ProviderVoicesDialog'
 
 type VoiceTile = { name: string; ref: TtsVoiceRef; profile?: TtsVoiceProfile }
 
+function canDesignVoice(profile: TtsVoiceProfile, capability: TtsModelCapabilities) {
+  return profile.kind === 'design' && capability.supports.voiceDesign === true
+    && profile.representations.some(item => item.kind === 'design-recipe' && item.authoringModelBinding === capability.modelBinding)
+}
+
+function canPrepareVoice(profile: TtsVoiceProfile, capability?: TtsModelCapabilities) {
+  if (!capability?.voiceRegistration?.create || !capability.conditioning?.includes('provider-voice') || profile.kind === 'imported') return false
+  if (profile.kind !== 'design' || profile.lockedSampleAssetId) return capability.supports.cloning === true
+  return canDesignVoice(profile, capability)
+}
+
 export function VoiceLibraryPage() {
-  const { language } = useI18n()
+  const { language, t } = useI18n()
   const text = (key: Parameters<typeof ttsText>[1]) => ttsText(language, key)
   const api = getBridge()?.voices
   const available = useAvailableModels()
@@ -47,12 +59,14 @@ export function VoiceLibraryPage() {
         capabilities: mergeTtsCapabilities(ttsCatalogCapabilities(connection.service, model.id, binding), model.tts?.capabilityOverride, model.tts?.presetVoiceIds) }
     }))
   const catalog = { tts: [...new Map([...available.tts, ...configured].map(model => [model.binding, model])).values()] }
-  const [profiles, setProfiles] = useState<TtsVoiceProfile[]>([])
+  const [{ profiles, revision: profileListRevision }, setProfileList] = useState<{ profiles: TtsVoiceProfile[]; revision: number }>({
+    profiles: [], revision: 0,
+  })
   const [inventory, setInventory] = useState<Record<string, TtsModelCapabilities>>({})
   const capabilities: Record<string, TtsModelCapabilities> = Object.fromEntries(configured.map(model => [model.binding, model.capabilities]))
   for (const [binding, value] of Object.entries(inventory)) if (!capabilities[binding] || capabilities[binding].modelId === value.modelId) capabilities[binding] = value
   const [model, setModel] = useState('')
-  const binding = model || catalog.tts[0]?.binding || ''
+  const binding = catalog.tts.find(item => item.binding === model)?.binding ?? catalog.tts[0]?.binding ?? ''
   const capability = capabilities[binding]
   const [search, setSearch] = useState('')
   const [draft, setDraft] = useState<TtsVoiceProfile>()
@@ -70,8 +84,14 @@ export function VoiceLibraryPage() {
   const [audio, setAudio] = useState<string | null>(null)
   const opener = useRef<HTMLElement | null>(null)
   const addTrigger = useRef<HTMLButtonElement | null>(null)
+  const providerTrigger = useRef<HTMLButtonElement | null>(null)
   const refresh = async () => {
-    try { if (api) setProfiles(await api.list()) }
+    try {
+      if (api) {
+        const items = await api.list()
+        setProfileList(current => ({ profiles: items, revision: current.revision + 1 }))
+      }
+    }
     catch (cause) { notifyError(text('inventoryFailed'), { cause }) }
   }
   const catalogKey = JSON.stringify([available.tts.map(item => item.binding), configured.map(item => [item.binding, item.capabilities])])
@@ -108,7 +128,7 @@ export function VoiceLibraryPage() {
       .catch(cause => { if (active) notifyError(text('failed'), { cause }) })
     return () => { active = false }
   }, [selected?.profile?.id, selected?.profile?.revision, api])
-  const openTile = (tile: VoiceTile, edit: boolean, element: HTMLElement) => {
+  const openTile = (tile: VoiceTile, edit: boolean, element: HTMLElement | null) => {
     opener.current = element
     setSelected(tile); setDraft(edit && tile.profile ? structuredClone(tile.profile) : undefined)
     setOriginalRevision(edit ? tile.profile?.revision : undefined); setAudio(null)
@@ -127,38 +147,48 @@ export function VoiceLibraryPage() {
       ? [{ kind: 'design-recipe', description: '', recipe: {}, recipeSchema: 'nola-description-v1', authoringModelBinding }]
       : [], createdAt: keepDraft && draft ? draft.createdAt : now, updatedAt: now })
   }
-  const tiles: VoiceTile[] = [
+  const candidates: VoiceTile[] = [
     ...(capability?.presetVoices.map(voice => ({ name: voice.name, ref: { kind: 'preset' as const, modelBinding: binding, voiceId: voice.id } })) ?? []),
     ...profiles.filter(profile => !profile.deletedAt).map(profile => ({ name: profile.name, profile,
       ref: { kind: 'profile' as const, profileId: profile.id, revision: profile.revision } })),
-  ].filter(item => item.name.toLocaleLowerCase().includes(search.trim().toLocaleLowerCase()))
+  ]
+  const compatibility = useVoiceCompatibility(binding, capability ? [null] : [], candidates.map(tile => tile.ref),
+    JSON.stringify([profileListRevision, capability?.revision, catalogKey]))
+  const tiles = candidates.filter(tile => compatibility.results.get(voiceRefKey(tile.ref))?.compatible === true
+    && tile.name.toLocaleLowerCase().includes(search.trim().toLocaleLowerCase()))
+  const providerProfiles = capability?.conditioning?.includes('provider-voice') ? candidates.filter(({ profile, ref }) => {
+    if (!profile || compatibility.results.get(voiceRefKey(ref))?.code !== 'VOICE_PREPARATION_REQUIRED') return false
+    return profile.kind === 'imported'
+      ? profile.representations.some(item => item.kind === 'provider-voice' && item.providerId === capability.providerId
+        && item.modelIds?.includes(capability.modelId))
+      : canDesignVoice(profile, capability) || canPrepareVoice(profile, capability)
+  }) : []
   const previewLanguage = selected && capability ? ttsPreviewLanguage(undefined, selected.profile, capability, selected.ref) : ''
-  const previewCompatibility = useVoiceCompatibility(binding, previewLanguage ? [previewLanguage] : [], selected ? [selected.ref] : [])
-  const selectedCompatibility = selected ? previewCompatibility.results.get(voiceRefKey(selected.ref)) : undefined
+  const selectedCompatibility = selected ? compatibility.results.get(voiceRefKey(selected.ref)) : undefined
   const panelOpen = !!draft || !!selected
   const updateDesign = (patch: Partial<NonNullable<typeof design>>) => setDraft(current => current && ({ ...current,
     representations: current.representations.map(item => item.kind === 'design-recipe' ? { ...item, ...patch } : item) }))
-  return <section className="flex min-w-0 flex-col gap-[var(--panel-gap)] p-[var(--page-padding)]">
-    <header className="flex flex-wrap items-center justify-between gap-[var(--label-gap)]">
-      <h1 className="type-h3">{text('title')}</h1>
-      <div className="flex items-center gap-[var(--label-gap)]">
-        {capability?.voiceRegistration?.inspect && <Button variant="secondary" onClick={() => setProviderDialog(true)}>{text('providerVoices')}</Button>}
+  return <section className="flex min-w-0 flex-col gap-[var(--panel-gap)]">
+    <PageHeader title={text('title')} subtitle={t('tts.pageDescription')} actions={
+      <>
+        {capability?.voiceRegistration?.inspect && <Button ref={providerTrigger} variant="secondary" onClick={() => setProviderDialog(true)}>{text('providerVoices')}</Button>}
         {(capability?.supports.cloning === true || capability?.supports.voiceDesign === true) &&
           <Button ref={addTrigger} disabled={!api || busy} onClick={() => create(capability.supports.voiceDesign === true ? 'design' : 'clone')}>
             <Plus aria-hidden="true" />{text('designVoice')}
           </Button>}
-      </div>
-    </header>
+      </>
+    } />
     <div className="flex flex-wrap items-center gap-[var(--field-gap)]">
       <div className="relative min-w-0 flex-1"><Search aria-hidden="true" className="pointer-events-none absolute start-3 top-1/2 size-4 -translate-y-1/2 text-nola-ui-muted-foreground" />
         <Input id="voice-search" type="search" className="ps-9" aria-label={text('search')} placeholder={text('search')} value={search} onValueChange={setSearch} /></div>
       <SettingSelect id="voice-model" value={binding} ariaLabel={text('model')} options={catalog.tts.map(item => ({ value: item.binding, label: item.name }))}
-        onChange={value => { setModel(value); if (selected?.ref.kind === 'preset') close() }} />
+        onChange={value => { setModel(value); if (panelOpen) close() }} />
 
     </div>
     <div className="min-w-0">
-      <div className="min-w-0">
-        {tiles.length ? <div className="grid gap-[var(--field-gap)] sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4">
+      <div className="min-w-0" aria-busy={compatibility.pending}>
+        {compatibility.pending ? <div className="flex items-center gap-[var(--label-gap)]" role="status"><Spinner />{text('loading')}</div>
+        : tiles.length ? <div className="grid gap-[var(--field-gap)] sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4">
           {tiles.map(tile => <Card key={voiceRefKey(tile.ref)} data-testid="voice-tile" className="group flex min-w-0 flex-col gap-[var(--field-gap)] p-[var(--panel-padding)]">
             <div className="flex min-w-0 items-center gap-[var(--field-gap)]">
               <Avatar size="lg"><AvatarFallback>{Array.from(tile.name).slice(0, 2).join('')}</AvatarFallback></Avatar>
@@ -173,7 +203,7 @@ export function VoiceLibraryPage() {
               <Button variant="bare" size="icon-sm" tooltip={text('delete')} aria-label={`${text('delete')} ${tile.name}`} disabled={busy} onClick={() => setDeleting(tile.profile)}><Trash2 aria-hidden="true" /></Button></>}
             </div>
           </Card>)}
-        </div> : <Empty><EmptyHeader><EmptyTitle>{text(search ? 'noResults' : 'empty')}</EmptyTitle></EmptyHeader></Empty>}
+        </div> : <Empty><EmptyHeader><EmptyTitle>{text(compatibility.failed ? 'compatibilityFailed' : binding ? 'noResults' : 'empty')}</EmptyTitle></EmptyHeader></Empty>}
       </div>
     </div>
     <Dialog open={panelOpen} onOpenChange={open => { if (!open && !busy) close() }}>
@@ -247,21 +277,31 @@ export function VoiceLibraryPage() {
             })}>{text('save')}</Button>
           </> : <>
             <Button variant="secondary" disabled={busy} onClick={close}>{text('close')}</Button>
-          <Button aria-busy={generating} disabled={busy || !binding || !sampleText.trim() || previewCompatibility.pending || selectedCompatibility?.compatible === false} onClick={() => {
+          <Button aria-busy={generating} disabled={busy || !binding || !sampleText.trim() || selectedCompatibility?.compatible !== true} onClick={() => {
             setGenerating(true)
             setAudio(null)
             void run(async () => {
               if (api && selected) { setAudio(await api.preview(binding, selected.ref, sampleText, previewLanguage)); await refresh() }
             }).finally(() => setGenerating(false))
           }}>{generating && <Spinner />}{text(generating ? 'generating' : 'generate')}</Button>
-          {selected?.profile && selected.profile.kind !== 'imported' && (selected.profile.kind === 'design' && !selected.profile.lockedSampleAssetId ? capability?.supports.voiceDesign : capability?.supports.cloning) === true && capability?.conditioning?.includes('provider-voice') && capability.voiceRegistration?.create && <Button variant="secondary" disabled={busy || !sampleText.trim()}
+          {selected?.profile && canPrepareVoice(selected.profile, capability) && <Button variant="secondary" disabled={busy || !sampleText.trim()}
             onClick={() => setPreparing({ profile: selected.profile!, binding, text: sampleText,
               language: previewLanguage })}>{text('prepare')}</Button>}
           </>}
         </DialogFooter>
       </DialogContent>
     </Dialog>
-    {providerDialog && <ProviderVoicesDialog binding={binding} onClose={() => setProviderDialog(false)} onSaved={() => void refresh()} />}
+    {providerDialog && <ProviderVoicesDialog binding={binding} onClose={() => setProviderDialog(false)} onSaved={() => void refresh()}>
+      {providerProfiles.length > 0 && <section className="flex flex-col gap-[var(--label-gap)]">
+        <h2 className="type-body font-medium">{text('voiceConfiguration')}</h2>
+        <div className="flex flex-wrap gap-[var(--label-gap)]">
+          {providerProfiles.map(tile => <Button key={voiceRefKey(tile.ref)} variant="secondary" onClick={() => {
+            setProviderDialog(false)
+            openTile(tile, false, providerTrigger.current)
+          }}>{tile.name}</Button>)}
+        </div>
+      </section>}
+    </ProviderVoicesDialog>}
     <AlertDialog open={!!preparing} onOpenChange={open => { if (!open) setPreparing(undefined) }}><AlertDialogContent>
       <AlertDialogHeader><AlertDialogTitle>{text('prepare')}</AlertDialogTitle><AlertDialogDescription>{text('prepareHint')}</AlertDialogDescription></AlertDialogHeader>
       <AlertDialogFooter><AlertDialogCancel>{text('cancel')}</AlertDialogCancel><AlertDialogAction onClick={() => void run(async () => {

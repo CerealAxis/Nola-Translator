@@ -15,6 +15,7 @@ import type { CredentialProvider } from '../../../../shared/settings'
 import { DownloadsTab } from '../DownloadsTab'
 import { HubSearchTab } from '../HubSearchTab'
 import { notifyModelDownloadFailure } from '../ModelDownloadNotice'
+import { PageHeader } from '@/components/primitives'
 import { useIndexTranslateVisionSupplement } from '../index-translate-vision-supplement'
 import { LocalModelImport } from '../../offline/OfflineResources'
 import { CloudDetails, useConnectionName } from './CloudPreview'
@@ -62,35 +63,34 @@ export default function ModelPreviewPage() {
     value={modelManagementView} onValueChange={view => {
       if (view === 'sources' || view === 'search' || view === 'downloads') navigate(modelManagementPath(view))
     }}>
-    <h1 className="type-h3">{t('models.title')}</h1>
-    <div className="model-workspace__toolbar">
-      <div className="model-workspace__controls">
-        <TabsList aria-label={t('models.title')} data-onboarding="models-tabs">
-          <TabsTrigger value="sources">{modelWorkspaceText(language, 'sources')}</TabsTrigger>
-          <TabsTrigger value="search" data-onboarding="models-search-tab">{t('models.tabSearch')}</TabsTrigger>
-          <TabsTrigger value="downloads" data-onboarding="models-downloads-tab">{modelWorkspaceText(language, 'downloads')}</TabsTrigger>
-        </TabsList>
-        {modelManagementView === 'sources' && <div className="model-workspace__category">
-          <Select<ModelType> value={type} disabled={saving} onValueChange={value => { if (value) setType(value) }}>
-            <SelectTrigger aria-label={modelWorkspaceText(language, 'category')} data-onboarding="models-category" data-category={type}>
-              <CategoryIcon aria-hidden="true" />
-              <SelectValue>{typeName(type)}</SelectValue>
-            </SelectTrigger>
-            <SelectContent><SelectGroup>
-              {categories.map(({ id, Icon }) => {
-                const label = typeName(id)
-                return <SelectItem key={id} value={id} label={label} data-onboarding={`models-category-${id}`}><Icon aria-hidden="true" />{label}</SelectItem>
-              })}
-            </SelectGroup></SelectContent>
-          </Select>
-        </div>}
-      </div>
-      <div className="model-workspace__tools" data-onboarding="models-tools">
+    <PageHeader title={t('models.title')} subtitle={t('models.pageDescription')} actions={
+      <div className="flex min-w-0 flex-wrap justify-end gap-[var(--label-gap)]" data-onboarding="models-tools">
         <Button variant="secondary" onClick={() => navigate(`${settingsPath('engine')}?component=engine`)}>
           {t('modelsSettingsUi.runtimeSetup')}
         </Button>
         <LocalModelImport />
       </div>
+    } />
+    <div className="model-workspace__controls">
+      <TabsList aria-label={t('models.title')} data-onboarding="models-tabs">
+        <TabsTrigger value="sources">{modelWorkspaceText(language, 'sources')}</TabsTrigger>
+        <TabsTrigger value="search" data-onboarding="models-search-tab">{t('models.tabSearch')}</TabsTrigger>
+        <TabsTrigger value="downloads" data-onboarding="models-downloads-tab">{modelWorkspaceText(language, 'downloads')}</TabsTrigger>
+      </TabsList>
+      {modelManagementView === 'sources' && <div className="model-workspace__category">
+        <Select<ModelType> value={type} disabled={saving} onValueChange={value => { if (value) setType(value) }}>
+          <SelectTrigger aria-label={modelWorkspaceText(language, 'category')} data-onboarding="models-category" data-category={type}>
+            <CategoryIcon aria-hidden="true" />
+            <SelectValue>{typeName(type)}</SelectValue>
+          </SelectTrigger>
+          <SelectContent><SelectGroup>
+            {categories.map(({ id, Icon }) => {
+              const label = typeName(id)
+              return <SelectItem key={id} value={id} label={label} data-onboarding={`models-category-${id}`}><Icon aria-hidden="true" />{label}</SelectItem>
+            })}
+          </SelectGroup></SelectContent>
+        </Select>
+      </div>}
     </div>
     <TabsContent value="sources" keepMounted className="model-workspace__source-view">
       <ModelSources type={type} saving={saving} setSaving={setSaving} />

@@ -208,14 +208,14 @@ export function ScreenTranslationPage() {
     <TooltipContent>{t('screen.edit')}</TooltipContent>
   </Tooltip>
   return <div className="screen-page" data-slot="screen-page">
-    <PageHeader title={t('screen.title')} warning={t('suite.experimentalInDevelopment')} subtitle={t('screen.description')} actions={<div className="screen-page__actions">
+    <PageHeader title={t('screen.title')} subtitle={t('screen.description')} actions={<>
       {canStop && <Button variant="secondary" disabled={busy || !api} onClick={() => void run({ action: 'showToolbar' })}>{t('suite.showToolbar')}</Button>}
       <Button variant={canStop ? 'danger' : 'default'}
         disabled={!snapshot || busy || !api || !canStop && (incompatible || ocrSaving)}
         onClick={() => void run({ action: canStop ? 'stop' : 'start' }, !canStop)}>
         {busy ? <Spinner data-icon="inline-start" /> : canStop ? <Square data-icon="inline-start" /> : <Play data-icon="inline-start" />}
         {t(canStop ? 'screen.stop' : 'screen.start')}
-      </Button></div>
+      </Button></>
     } />
     <Card data-slot="screen-stage">
       <CardContent>

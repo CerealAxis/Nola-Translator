@@ -1,5 +1,7 @@
 import { randomUUID } from 'node:crypto'
 import { TtsCompatibilityError } from '../../shared/tts/errors'
+import { normalizeTtsLanguage } from '../../shared/tts/compatibility'
+import { ttsPreviewLanguage } from '../../shared/tts/preview-language'
 import type { TtsVoiceRef } from '../../shared/tts/voice-ref'
 import type { TtsUsage } from '../../shared/tts/voice-library-api'
 import type { DirectModelRequest, DirectModelResult } from '../../shared/agent-workspace'
@@ -25,13 +27,19 @@ export class TtsOrchestrator {
     return resolved
   }
 
-  async compatibility(modelBinding: string, targetLanguage: string, refs: TtsVoiceRef[], usage: TtsUsage = 'synthesis') {
+  async compatibility(modelBinding: string, targetLanguage: string | null, refs: TtsVoiceRef[], usage: TtsUsage = 'synthesis') {
     const context = typeof this.context === 'function' ? await this.context(modelBinding) : this.context
     const capabilities = await context.capabilities(modelBinding)
     const batchContext = { ...context, capabilities: async () => capabilities }
     return Promise.all(refs.map(async ref => {
+      let language = targetLanguage
+      if (language === null) {
+        const profile = ref.kind === 'profile' ? await context.profile(ref.profileId, ref.revision) : undefined
+        try { language = normalizeTtsLanguage(ttsPreviewLanguage(undefined, profile, capabilities, ref)) }
+        catch { return { ref, compatible: false, code: 'LANGUAGE_UNVERIFIED' } }
+      }
       try {
-        await this.resolveForUsage({ schemaVersion: 1, requestId: randomUUID(), modelBinding, voiceRef: ref, text: 'preview', targetLanguage }, batchContext, usage)
+        await this.resolveForUsage({ schemaVersion: 1, requestId: randomUUID(), modelBinding, voiceRef: ref, text: 'preview', targetLanguage: language }, batchContext, usage)
         return { ref, compatible: true }
       } catch (error) {
         if (!(error instanceof TtsCompatibilityError)) throw error

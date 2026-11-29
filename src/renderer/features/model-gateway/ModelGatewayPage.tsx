@@ -158,7 +158,10 @@ export function ModelGatewayPage() {
     {t('windows.performanceMonitor')}
   </Button>
   if (!api) return <Alert><AlertDescription>{t('gateway.unavailable')}</AlertDescription></Alert>
-  if (!settings || !snapshot) return <div className="model-gateway-page"><PageHeader className="nola-page-heading" title={t('gateway.title')} actions={performanceMonitorButton} />{loadFailed ? null : <p>{t('common.loading')}</p>}</div>
+  if (!settings || !snapshot) return <div className="model-gateway-page">
+    <PageHeader title={t('gateway.title')} subtitle={t('gateway.pageDescription')} actions={performanceMonitorButton} />
+    {loadFailed ? null : <p>{t('common.loading')}</p>}
+  </div>
   const config = settings.modelGateway
   const defaultS2sModel = defaultRealtimeS2s(settings)
   const translationMode = defaultS2sModel ? 's2s' : 'cascade'
@@ -339,10 +342,10 @@ socket.on('open', async () => {
   socket.send(JSON.stringify({ type: 'session.finish' }));
 });`
   return <div className="model-gateway-page">
-    <PageHeader className="nola-page-heading" title={t('gateway.title')} actions={<div className="model-gateway-header-actions">{performanceMonitorButton}<Button data-onboarding="gateway-start" variant={running ? 'danger' : 'default'} disabled={pendingSettings > 0 || changing || (!running && (s2sBlocked || config.externalEnabled === false && !CAPABILITIES.some(kind => config[kind])))} onClick={() => void perform(async () => {
+    <PageHeader title={t('gateway.title')} subtitle={t('gateway.pageDescription')} actions={<>{performanceMonitorButton}<Button data-onboarding="gateway-start" variant={running ? 'danger' : 'default'} disabled={pendingSettings > 0 || changing || (!running && (s2sBlocked || config.externalEnabled === false && !CAPABILITIES.some(kind => config[kind])))} onClick={() => void perform(async () => {
       const result = running ? await api.stop() : await requestFeatureStart(() => api.start(), 'model-gateway')
       if (result) setSnapshot(result)
-    }, 'runtime')}>{t(running ? 'gateway.stop' : 'gateway.start')}</Button></div>} />
+    }, 'runtime')}>{t(running ? 'gateway.stop' : 'gateway.start')}</Button></>} />
     <Card>
       <CardHeader><CardTitle><RealtimePipelineLabel /></CardTitle></CardHeader>
       <CardContent>
