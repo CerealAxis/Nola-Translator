@@ -13,14 +13,23 @@ export interface ContextSegment {
   tint: string;
 }
 
+export interface ContextBreakdownLabels {
+  context?: string | undefined;
+  headroom?: string | undefined;
+  segmentUsage?: ((label: string) => string) | undefined;
+  tokensOf?: ((value: string, limit: string) => string) | undefined;
+}
+
 export function ContextBreakdown({
   segments,
   limit,
+  labels,
   className,
   ...props
 }: Omit<ComponentProps<"div">, "children" | "segments" | "limit"> & {
   segments: readonly ContextSegment[];
   limit: number;
+  labels?: ContextBreakdownLabels | undefined;
 }) {
   const used = segments.reduce((sum, segment) => sum + segment.tokens, 0);
   const pressure = limit === 0 ? 0 : used / limit;
@@ -38,7 +47,7 @@ export function ContextBreakdown({
       {...props}
     >
       <div className="flex items-baseline justify-between">
-        <span className="type-body font-medium">Context</span>
+        <span className="type-body font-medium">{labels?.context ?? "Context"}</span>
         <span
           className={cn(
             mono,
@@ -60,11 +69,11 @@ export function ContextBreakdown({
             <span
               key={segment.label}
               role="meter"
-              aria-label={`${segment.label} context usage`}
+              aria-label={(labels?.segmentUsage ?? ((segmentLabel) => `${segmentLabel} context usage`))(segment.label)}
               aria-valuemin={0}
               aria-valuemax={100}
               aria-valuenow={announced(width)}
-              aria-valuetext={`${fmt(segment.tokens)} of ${fmt(limit)}`}
+              aria-valuetext={(labels?.tokensOf ?? ((value, limitValue) => `${value} of ${limitValue}`))(fmt(segment.tokens), fmt(limit))}
               className={cn(
                 "h-full transition-[width] duration-500 ease-out forced-color-adjust-none motion-reduce:transition-none",
                 segment.tint,
@@ -104,7 +113,7 @@ export function ContextBreakdown({
             className="bg-foreground/[0.08] inset-ring-border size-2 shrink-0 rounded-full inset-ring forced-colors:border"
           />
           <span className="text-muted-foreground min-w-0 flex-1 truncate type-muted">
-            Headroom
+            {labels?.headroom ?? "Headroom"}
           </span>
           <span
             className={cn(mono, "text-muted-foreground shrink-0 tabular-nums")}

@@ -97,6 +97,8 @@ export interface ScreenSnapshot {
   presets?: ScreenRegionPreset[]; regionsVisible?: boolean;
   captureRegions?: ScreenRegion[]; overlayVisible?: boolean;
   gameId?: string;
+  regionConfirmationId?: string;
+  toolbarStopConfirmationId?: string;
 }
 export const screenCommandSchema = z.discriminatedUnion('action', [
   z.object({ action: z.literal('configure'), config: screenConfigSchema }),

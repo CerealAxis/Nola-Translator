@@ -37,18 +37,10 @@ export interface AppShellProps {
   className?: string
 }
 
-const accountCopy = {
-  'zh-CN': { login: '登录', unavailable: '登录功能未启用', website: '官网' },
-  'zh-TW': { login: '登入', unavailable: '登入功能尚未啟用', website: '官方網站' },
-  'zh-HK': { login: '登入', unavailable: '登入功能尚未啟用', website: '官方網站' },
-  ja: { login: 'ログイン', unavailable: 'ログイン機能はまだ有効になっていません', website: '公式サイト' },
-  ko: { login: '로그인', unavailable: '로그인 기능이 아직 활성화되지 않았습니다', website: '공식 웹사이트' },
-  en: { login: 'Log in', unavailable: 'Login is not enabled yet', website: 'Website' },
-} as const
 const ACCOUNT_MENU_ITEM = 'nola-menu-item flex cursor-pointer items-center gap-3 rounded-[var(--radius-xl)] px-3 py-2 type-body'
 
 export function AppShell({ children, navigation, title, sidebarContent, heading, actions, className = '' }: AppShellProps) {
-  const { t, language } = useI18n()
+  const { t } = useI18n()
   const { navigate } = useRoute()
   const compact = useIsMobile(1025)
   const name = 'Nola Translator'
@@ -112,8 +104,8 @@ export function AppShell({ children, navigation, title, sidebarContent, heading,
                         <Separator />
                         <Menu.List>
                           <Menu.Item className={ACCOUNT_MENU_ITEM} onClick={() => navigate('#/settings/general')}><Settings aria-hidden="true" />{t('nav.settings')}</Menu.Item>
-                          <Menu.Item className={ACCOUNT_MENU_ITEM} render={<a href="https://nolax.org" target="_blank" rel="noreferrer" />}><Globe aria-hidden="true" />{accountCopy[language].website}</Menu.Item>
-                          <Menu.Item className={ACCOUNT_MENU_ITEM} onClick={() => notifyInfo(accountCopy[language].unavailable)}><LogIn aria-hidden="true" />{accountCopy[language].login}</Menu.Item>
+                          <Menu.Item className={ACCOUNT_MENU_ITEM} render={<a href="https://nolax.org" target="_blank" rel="noreferrer" />}><Globe aria-hidden="true" />{t('shellAccount.website')}</Menu.Item>
+                          <Menu.Item className={ACCOUNT_MENU_ITEM} onClick={() => notifyInfo(t('shellAccount.unavailable'))}><LogIn aria-hidden="true" />{t('shellAccount.login')}</Menu.Item>
                         </Menu.List>
                       </Menu.Popup>
                     </Menu.Positioner>

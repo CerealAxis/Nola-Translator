@@ -8,6 +8,7 @@ import Qwen from '@lobehub/icons/es/Qwen/components/Color'
 import { AudioLines } from 'lucide-react'
 import { motion } from 'motion/react'
 import { Avatar, AvatarFallback } from '@/components/ui/avatar'
+import { useI18n } from '@/i18n'
 import logo from '../../../../../assets/brand/nola-logo.svg'
 
 const modelMarks = [
@@ -55,12 +56,12 @@ const turns = [
   {
     speaker: 'Emily', initial: 'E', language: 'en', tone: 'primary',
     source: 'Can we send the draft on Friday?',
-    translation: '我们能周五发出草稿吗？',
+    translationKey: 'home.meetingSample1Translation',
   },
   {
     speaker: '佐藤', initial: '佐', language: 'ja', tone: 'teal',
     source: 'はい、午前中に送ります。',
-    translation: '可以，我会在上午发出。',
+    translationKey: 'home.meetingSample2Translation',
   },
 ] as const
 
@@ -98,7 +99,8 @@ function AnimatedList({ children }: { children: ReactElement[] }) {
 }
 
 export function MeetingVisual({ playing }: { playing: boolean }) {
-  const messages = turns.map(({ speaker, initial, language, tone, source, translation }) => (
+  const { t } = useI18n()
+  const messages = turns.map(({ speaker, initial, language, tone, source, translationKey }) => (
     <div className="nola-home-meeting-turns__row" data-tone={tone} key={speaker}>
       <Avatar size="sm"><AvatarFallback>{initial}</AvatarFallback></Avatar>
       <div className="nola-home-meeting-turns__copy">
@@ -107,7 +109,7 @@ export function MeetingVisual({ playing }: { playing: boolean }) {
           <AudioLines />
         </div>
         <p className="nola-home-meeting-turns__source" lang={language}>{source}</p>
-        <p className="nola-home-meeting-turns__translation" lang="zh-CN">{translation}</p>
+        <p className="nola-home-meeting-turns__translation">{t(translationKey)}</p>
       </div>
     </div>
   ))

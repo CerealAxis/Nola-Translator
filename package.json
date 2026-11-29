@@ -34,6 +34,7 @@
     "build:browser": "node browser/extension/build.mjs && node browser/extension/build.mjs --firefox",
     "build:browser-host": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/build-browser-host.ps1",
     "build:game-hook": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/build-game-hook.ps1",
+    "build:game-unity": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/build-game-unity.ps1",
     "package:browser": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/package-browser-extension.ps1"
   },
   "dependencies": {
@@ -145,6 +146,10 @@
       {
         "from": "build/game-hook",
         "to": "game-hook"
+      },
+      {
+        "from": "build/game-unity",
+        "to": "game-unity"
       },
       {
         "from": "src/renderer/assets/fonts/NotoSansCJK-SC-VF.otf",

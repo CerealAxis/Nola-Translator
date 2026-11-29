@@ -1,19 +1,22 @@
 import { useEffect, useState } from 'react'
 import { Heart, Languages, Sword } from 'lucide-react'
+import { useI18n } from '@/i18n'
 import { useHomeVisualViewport } from './useHomeVisualMotion'
 
 const questLines = [
-  { source: '北の門で待っている。', translation: '我在北门等你。' },
-  { source: '鍵は見つかった？', translation: '找到钥匙了吗？' },
+  { source: '北の門で待っている。', translationKey: 'home.gameSample1Translation' },
+  { source: '鍵は見つかった？', translationKey: 'home.gameSample2Translation' },
 ] as const
 
 // 改编自 Magic UI Typing Animation（MIT，见 THIRD_PARTY_NOTICES.md）。
 // https://magicui.design/docs/components/typing-animation
 export function GameVisual({ playing }: { playing: boolean }) {
+  const { t } = useI18n()
   const { ref, inView } = useHomeVisualViewport()
   const [lineIndex, setLineIndex] = useState(0)
   const [visibleCount, setVisibleCount] = useState(0)
-  const { source, translation } = questLines[lineIndex]
+  const { source, translationKey } = questLines[lineIndex]
+  const translation = t(translationKey)
   const done = visibleCount >= translation.length
 
   useEffect(() => {
@@ -52,7 +55,7 @@ export function GameVisual({ playing }: { playing: boolean }) {
           <Sword />
           <span>{source}</span>
         </div>
-        <div className="nola-home-game-translation" lang="zh-CN">
+        <div className="nola-home-game-translation">
           <Languages />
           <span>{playing ? translation.slice(0, visibleCount) : translation}</span>
           {playing && !done && <span className="nola-home-game-caret" />}
@@ -63,7 +66,7 @@ export function GameVisual({ playing }: { playing: boolean }) {
 }
 
 function MangaSpread({ translated = false }: { translated?: boolean }) {
-  const language = translated ? 'zh-CN' : 'ja'
+  const { t } = useI18n()
 
   return (
     <div className="nola-home-manga-spread">
@@ -74,8 +77,8 @@ function MangaSpread({ translated = false }: { translated?: boolean }) {
           <path d="m69 92-4-13 13 8m42 4 8-11-13 7m-42 23 8 2-9 3m45-5-8 2 9 3m-27 3 5 3 5-3m-5 3v3m-8 0q5 4 8 0 4 4 9 0" />
           <path className="nola-home-manga-expression" d="m142 78 9-11m-5 16 14-6m-112 9-12-8" />
         </svg>
-        <p className="nola-home-manga-bubble" lang={language}>
-          {translated ? '你来晚了。' : '遅かったね。'}
+        <p className="nola-home-manga-bubble" lang={translated ? undefined : 'ja'}>
+          {translated ? t('home.mangaSample1Translation') : '遅かったね。'}
         </p>
       </div>
       <div className="nola-home-manga-panel nola-home-manga-panel--fox">
@@ -85,8 +88,8 @@ function MangaSpread({ translated = false }: { translated?: boolean }) {
           <path d="m62 82 13 7-9 9m56-17-12 10 9 6m-50 18q6-8 14-1m22 0q7-8 14-3m-29 12 5 2 5-3m-5 3v3m-7 1 8 2 7-5m-34 13 44-4-13 13" />
           <path className="nola-home-manga-expression" d="m142 84 4-13 5 12q1 5-4 6-5 0-5-5Z" />
         </svg>
-        <p className="nola-home-manga-bubble" lang={language}>
-          {translated ? '我迷路了…' : '道に迷って…'}
+        <p className="nola-home-manga-bubble" lang={translated ? undefined : 'ja'}>
+          {translated ? t('home.mangaSample2Translation') : '道に迷って…'}
         </p>
       </div>
     </div>

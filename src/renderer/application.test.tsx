@@ -11,10 +11,10 @@ it('shows the application sidebar outside settings', () => {
   const { result } = renderHook(useApplicationNavigation)
   expect(result.current.map(item => item.id)).toEqual([
     'home', 'models', 'model-gateway', 'voices', 'workspace', 'meeting', 'screen-translation',
-    'game-translation', 'game-translation-demo', 'comic-translation', 'workbench', 'browser', 'settings',
+    'game-translation', 'comic-translation', 'workbench', 'browser', 'settings',
   ])
   expect(result.current.filter(item => item.section === 'features').map(item => item.id)).toEqual([
-    'workspace', 'meeting', 'screen-translation', 'game-translation', 'game-translation-demo', 'comic-translation', 'workbench', 'browser',
+    'workspace', 'meeting', 'screen-translation', 'game-translation', 'comic-translation', 'workbench', 'browser',
   ])
   result.current.find(item => item.id === 'browser')?.onPress?.()
   expect(route.navigate).toHaveBeenLastCalledWith('#/settings/browser')
@@ -119,12 +119,10 @@ it('keeps screen, game and comic as independent entries and preserves editor dee
   })
   expect(parseRoute('#/comic-translation/book-1/page-2')).toMatchObject({ projectId: 'book-1', pageId: 'page-2' })
   expect(parseRoute('#/game-translation/game-1')).toMatchObject({ gameId: 'game-1' })
-  const preview = result.current.find(item => item.id === 'game-translation-demo')!
-  preview.onPress?.()
-  expect(route.navigate).toHaveBeenLastCalledWith(pathOf('game-translation-demo'))
-  expect(preview.label).toBe(result.current.find(item => item.id === 'game-translation')!.label)
-  expect(parseRoute(preview.path!)).toEqual({ route: 'game-translation-demo', path: '#/game' })
-  expect(parseRoute(preview.path + '/library')).toMatchObject({ route: 'game-translation-demo', gameLibrary: true })
+  result.current.find(item => item.id === 'game-translation')?.onPress?.()
+  expect(route.navigate).toHaveBeenLastCalledWith(pathOf('game-translation'))
+  expect(parseRoute('#/game')).toEqual({ route: 'game-translation-demo', path: '#/game' })
+  expect(parseRoute('#/game/library')).toMatchObject({ route: 'game-translation-demo', gameLibrary: true })
   expect(pathOf('settings', { tab: 'glossary' })).toBe('#/settings/glossary')
 })
 

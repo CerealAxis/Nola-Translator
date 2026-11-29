@@ -1,6 +1,6 @@
 import { synthesisVoiceRef } from '../../../shared/tts/settings-migration'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
-import { useEffect, useState, type CSSProperties, type ReactNode } from 'react'
+import { useCallback, useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import { Activity, CircleHelp, Copy, Eye, EyeOff, Mic, Languages, RotateCcw, Volume2, Bot, ScanText } from 'lucide-react'
 import { createHighlighterCore } from 'shiki/core'
 import { createJavaScriptRegexEngine } from 'shiki/engine/javascript'
@@ -31,7 +31,6 @@ import { RealtimePipelineLabel, realtimeS2sNames } from '../workspace/RealtimePi
 import { ModelAvailabilityLabel } from '../workspace/ModelAvailabilityLabel'
 import { languageName } from '../../../shared/languages'
 import { useModelOptions } from '@/model-options'
-import { performanceMonitorTitles } from '../../../shared/window-titles'
 import { customModelsOf } from '../../../shared/custom-models'
 import { cloudModelsOf } from '../../../shared/cloud-models'
 import { gatewayBindingPatch } from '@/available-models'
@@ -90,24 +89,56 @@ export function ModelGatewayPage() {
   const [rotating, setRotating] = useState(false)
   const [confirmS2sOff, setConfirmS2sOff] = useState(false)
   const [loadFailed, setLoadFailed] = useState(false)
-  const refresh = async () => {
+  const retrySnapshot = useRef<() => void>(() => undefined)
+  const reportedLoadFailure = useRef(false)
+  const reportLoadFailure = useCallback((error: unknown) => {
+    if (reportedLoadFailure.current) return
+    reportedLoadFailure.current = true
+    notifyError(t('gateway.actionFailed'), {
+      cause: error,
+      action: {
+        label: t('gateway.refresh'),
+        onPress: () => {
+          reportedLoadFailure.current = false
+          retrySnapshot.current()
+        },
+      },
+    })
+  }, [t])
+  const refresh = useCallback(async () => {
     if (!api) return
-    try { setSnapshot(await api.snapshot()); setLoadFailed(false) }
-    catch (error) { console.error('[gateway.snapshot]', error); setLoadFailed(true) }
-  }
+    setLoadFailed(false)
+    try {
+      setSnapshot(await api.snapshot())
+      reportedLoadFailure.current = false
+    } catch (error) {
+      console.error('[gateway.snapshot]', error)
+      setLoadFailed(true)
+      reportLoadFailure(error)
+    }
+  }, [api, reportLoadFailure])
+  useEffect(() => { retrySnapshot.current = () => { void refresh() } }, [refresh])
   useEffect(() => {
     if (!api) return
     let alive = true
     let receivedChange = false
     const unsubscribe = api.onChanged(value => {
       receivedChange = true
-      if (alive) setSnapshot(value)
+      if (alive) {
+        setSnapshot(value)
+        setLoadFailed(false)
+        reportedLoadFailure.current = false
+      }
     })
     void api.snapshot().then(value => {
       if (alive && !receivedChange) setSnapshot(value)
-    }).catch(error => { console.error('[gateway.snapshot]', error); if (alive) setLoadFailed(true) })
+      if (alive) { setLoadFailed(false); reportedLoadFailure.current = false }
+    }).catch(error => {
+      console.error('[gateway.snapshot]', error)
+      if (alive && !receivedChange) { setLoadFailed(true); reportLoadFailure(error) }
+    })
     return () => { alive = false; unsubscribe() }
-  }, [api])
+  }, [api, reportLoadFailure])
   const performanceMonitorButton = api?.openPerformanceMonitor && <Button variant="secondary" onClick={() => {
     const state = snapshot?.state
     if (runtimeBusy || state === 'starting' || state === 'stopping') {
@@ -124,10 +155,10 @@ export function ModelGatewayPage() {
     }
     void api.openPerformanceMonitor?.().catch(error => notifyError(t('gateway.actionFailed'), { cause: error }))
   }}>
-    {performanceMonitorTitles[language]}
+    {t('windows.performanceMonitor')}
   </Button>
   if (!api) return <Alert><AlertDescription>{t('gateway.unavailable')}</AlertDescription></Alert>
-  if (!settings || !snapshot) return <div className="model-gateway-page"><PageHeader className="nola-page-heading" title={t('gateway.title')} actions={performanceMonitorButton} /><p>{t(loadFailed ? 'gateway.actionFailed' : 'common.loading')}</p>{loadFailed ? <Button onClick={() => void refresh()}>{t('gateway.refresh')}</Button> : null}</div>
+  if (!settings || !snapshot) return <div className="model-gateway-page"><PageHeader className="nola-page-heading" title={t('gateway.title')} actions={performanceMonitorButton} />{loadFailed ? null : <p>{t('common.loading')}</p>}</div>
   const config = settings.modelGateway
   const defaultS2sModel = defaultRealtimeS2s(settings)
   const translationMode = defaultS2sModel ? 's2s' : 'cascade'
@@ -135,13 +166,16 @@ export function ModelGatewayPage() {
   const s2sReady = configuredCloudModels.some(model => model.id === 'aliyun')
   const s2sBlocked = translationMode === 's2s' && !s2sReady
   // Gateway candidates are ready local models and usable cloud connections; selection enables them.
-  const localChoices = installedPlaygroundModels(resources, settings, credentials, t).filter(model => {
-    if (!bindingIsLocal(model.id)) return false
+  const localChoices = installedPlaygroundModels(resources, settings, credentials, t).flatMap(model => {
+    if (!bindingIsLocal(model.id)) return []
     const resource = resources.find(item => item.resourceId === model.id.slice(9))
-    if (!resource || !(resource.kind === 'ttsModel' ? resource.installed : isModelReady(resource))) return false
+    if (!resource || !(resource.kind === 'ttsModel' ? resource.installed : isModelReady(resource))) return []
     const engine = modelEngines(resource)[0]
-    return supportsSelectedEngine(resource, settings.compute, resource.resourceId)
-      && (!engine || !runtimes?.local || isEngineAvailable(engine, runtimes.local))
+    if (!supportsSelectedEngine(resource, settings.compute, resource.resourceId)
+      || engine && runtimes?.local && !isEngineAvailable(engine, runtimes.local)) return []
+    return model.kind === 'llm' && resource.kind === 'translationModel'
+      ? [model, { ...model, kind: 'mt' as const }]
+      : [model]
   })
   const cloudChoices: Array<{ id: string; name: string; kind: GatewayCapability }> = []
   if (credentials['mimo-tts']) cloudChoices.push({ id: MIMO_TTS_BINDING, name: MIMO_TTS_NAME, kind: 'tts' })

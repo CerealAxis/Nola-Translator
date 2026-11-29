@@ -10,6 +10,53 @@ import { GITHUB_PROXY_AUTO } from '../../../src/shared/github-proxies'
 import { PYPI_MIRROR_AUTO, PYPI_MIRROR_OFF, PYTORCH_WHEEL_MIRROR_AUTO } from '../../../src/shared/pypi-mirrors'
 
 describe('设置存储', () => {
+  it('migrates every v1.2.3 M2M100 binding to the supported default without reviving the retired model', async () => {
+    const directory = await mkdtemp(join(tmpdir(), 'nola-v123-m2m100-upgrade-'))
+    const path = join(directory, 'settings.json')
+    const replacement = 'resource:hy-mt2-1.8b-q3-k-m'
+    try {
+      await writeFile(path, JSON.stringify({
+        version: 3,
+        translation: { provider: 'local', localModelId: 'm2m100-418m', targetLanguage: 'ja', fallback: { provider: 'local' } },
+        modelGateway: { mtModel: 'm2m100-418m', mtFallbackModel: 'resource:m2m100-418m' },
+        modelPolicy: {
+          enabled: { 'mt:resource:m2m100-418m': true, 'asr:resource:sensevoice-small': false },
+          defaults: { mt: 'resource:m2m100-418m' },
+          selections: { mt: 'resource:m2m100-418m' },
+        },
+      }))
+      const store = new SettingsStore(path)
+      const loaded = await store.load()
+      expect(loaded.translation).toMatchObject({ provider: 'local', localModelId: 'hy-mt2-1.8b-q3-k-m', targetLanguage: 'ja' })
+      expect(loaded.modelGateway).toMatchObject({ mtModel: replacement, mtFallbackModel: replacement })
+      expect(loaded.modelPolicy).toEqual({
+        enabled: { 'asr:resource:sensevoice-small': false, [`mt:${replacement}`]: true },
+        defaults: { mt: replacement },
+        selections: { mt: replacement },
+      })
+
+      await store.update({ theme: 'dark' })
+      const persisted = await readFile(path, 'utf8')
+      expect(persisted).not.toContain('m2m100')
+      expect((await new SettingsStore(path).load()).modelPolicy?.selections.mt).toBe(replacement)
+    } finally { await rm(directory, { recursive: true, force: true }) }
+  })
+
+  it('seeds a supported model policy when v1.2.3 saved M2M100 without an explicit policy', async () => {
+    const directory = await mkdtemp(join(tmpdir(), 'nola-v123-m2m100-legacy-policy-'))
+    const path = join(directory, 'settings.json')
+    try {
+      await writeFile(path, JSON.stringify({ version: 3, translation: { provider: 'local', localModelId: 'm2m100-418m' } }))
+      const loaded = await new SettingsStore(path).load()
+      expect(loaded.translation.localModelId).toBe('hy-mt2-1.8b-q3-k-m')
+      expect(loaded.modelPolicy).toMatchObject({
+        enabled: { 'mt:resource:hy-mt2-1.8b-q3-k-m': true },
+        defaults: { mt: 'resource:hy-mt2-1.8b-q3-k-m' },
+        selections: { mt: 'resource:hy-mt2-1.8b-q3-k-m' },
+      })
+    } finally { await rm(directory, { recursive: true, force: true }) }
+  })
+
   it.each(['', 'speaker_1', ' unknown:旧音色 '])('upgrades the v1.2.3 synthesis fields without dropping voice %j', async voice => {
     const directory = await mkdtemp(join(tmpdir(), 'nola-tts-release-upgrade-'))
     const path = join(directory, 'settings.json')
@@ -248,8 +295,8 @@ describe('设置存储', () => {
       await store.update({ translation: { localModelId: 'hy-mt2-1.8b-iq2-m' } })
       expect((await new SettingsStore(path).load()).translation.localModelId).toBe('hy-mt2-1.8b-iq2-m')
 
-      // A free string, because M2M100 and hub models share this field. The tier enum is
-      // settings-schema's job; filtering by the three Hy-MT2 tiers here would bounce a
+      // A free string, because built-in and hub models share this field. The tier enum is
+      // settings-schema's job; filtering by the built-in tiers here would bounce a
       // freshly installed hub model back to the default.
       const custom = await store.update({ translation: { localModelId: 'hub:someone/my-mt-model' } })
       expect(custom.translation.localModelId).toBe('hub:someone/my-mt-model')

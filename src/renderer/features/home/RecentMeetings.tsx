@@ -1,6 +1,7 @@
-import { Fragment, useMemo, type ReactNode } from 'react'
+import { Fragment, useCallback, useEffect, useMemo, useRef, type ReactNode } from 'react'
 import { AudioLines, BookOpen, ChevronRight, Gamepad2, Headphones, ScanText, type LucideIcon } from 'lucide-react'
 import { languageName, type MeetingMeta } from '@/bridge'
+import { dismissNotice, notifyError } from '@/components/primitives/notify'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardHeader } from '@/components/ui/card'
 import { Separator } from '@/components/ui/separator'
@@ -25,24 +26,6 @@ type RecentFeature = keyof typeof features
 type RecordFeature = Extract<RecentFeature, 'workspace' | 'meeting' | 'game-translation'>
 
 const filters = ['all', ...Object.keys(features) as RecentFeature[]] as const
-
-interface RecentCopy {
-  title: string
-  filters: string
-  all: string
-  empty: string
-  openRecord: string
-  openFeature: string
-}
-
-const copy: Record<UiLanguage, RecentCopy> = {
-  'zh-CN': { title: '最近记录', filters: '筛选记录', all: '全部', empty: '暂无最近记录', openRecord: '打开记录', openFeature: '打开功能' },
-  'zh-TW': { title: '最近記錄', filters: '篩選記錄', all: '全部', empty: '暫無最近記錄', openRecord: '開啟記錄', openFeature: '開啟功能' },
-  'zh-HK': { title: '最近紀錄', filters: '篩選紀錄', all: '全部', empty: '暫無最近紀錄', openRecord: '開啟紀錄', openFeature: '開啟功能' },
-  en: { title: 'Recent records', filters: 'Filter records', all: 'All', empty: 'No recent records', openRecord: 'Open record', openFeature: 'Open feature' },
-  ja: { title: '最近の記録', filters: '記録を絞り込む', all: 'すべて', empty: '最近の記録はありません', openRecord: '記録を開く', openFeature: '機能を開く' },
-  ko: { title: '최근 기록', filters: '기록 필터', all: '전체', empty: '최근 기록이 없습니다', openRecord: '기록 열기', openFeature: '기능 열기' },
-}
 
 function featureOf(record: MeetingMeta): RecordFeature {
   switch (record.sourceKind) {
@@ -71,15 +54,40 @@ export function RecentMeetings(): ReactNode {
   const loading = useStore(stores.meetings, state => state.loading)
   const loaded = useStore(stores.meetings, state => state.loaded)
   const error = useStore(stores.meetings, state => state.error)
-  const recentCopy = copy[language]
   const ordered = useMemo(() => sortByEndTime(meetings, false), [meetings])
-  // Store 初始化会读取列表，首次加载失败时沿用原操作重试。
   const failed = !loaded && !loading && error !== null
-  const retryLoad = () => { void actions.meetings.loadMeetings().catch(() => undefined) }
+  const reportedError = useRef<string | null>(null)
+  const errorNotice = useRef<string | null>(null)
+  const retryLoad = useCallback(() => {
+    if (errorNotice.current) dismissNotice(errorNotice.current)
+    errorNotice.current = null
+    void actions.meetings.loadMeetings().catch(() => undefined)
+  }, [])
+
+  useEffect(() => {
+    if (failed && error && reportedError.current !== error) {
+      if (errorNotice.current) dismissNotice(errorNotice.current)
+      reportedError.current = error
+      errorNotice.current = notifyError(t('errors.meetingsLoadFailed'), {
+        cause: error,
+        action: { label: t('common.retry'), onPress: retryLoad },
+      })
+    } else if (!failed) {
+      reportedError.current = null
+      if (loaded && errorNotice.current) dismissNotice(errorNotice.current)
+      if (loaded) errorNotice.current = null
+    }
+  }, [error, failed, loaded, retryLoad, t])
+
+  useEffect(() => () => {
+    if (errorNotice.current) dismissNotice(errorNotice.current)
+  }, [])
+
+  if (failed) return null
 
   const action = (feature: RecentFeature, record?: MeetingMeta) => {
     const hasRecord = record !== undefined && hasRecordContent(record)
-    const label = hasRecord ? recentCopy.openRecord : recentCopy.openFeature
+    const label = t(hasRecord ? 'homeRecent.openRecord' : 'homeRecent.openFeature')
     const title = t(features[feature].name)
     const destination = hasRecord ? recordPath(record.meetingId) : pathOf(feature)
     return (
@@ -91,14 +99,14 @@ export function RecentMeetings(): ReactNode {
 
   return (
     <section className="nola-home-section" aria-labelledby="home-recent-heading">
-      <h2 id="home-recent-heading" className="nola-home-section__heading">{recentCopy.title}</h2>
+      <h2 id="home-recent-heading" className="nola-home-section__heading">{t('homeRecent.title')}</h2>
       <Card className="nola-home__recent">
         <Tabs defaultValue="all">
           <CardHeader>
-            <TabsList aria-label={recentCopy.filters} className="nola-home-recent-filters">
+            <TabsList aria-label={t('homeRecent.filters')} className="nola-home-recent-filters">
               {filters.map(filter => (
                 <TabsTrigger key={filter} value={filter}>
-                  {filter === 'all' ? recentCopy.all : t(features[filter].name)}
+                  {filter === 'all' ? t('homeRecent.all') : t(features[filter].name)}
                 </TabsTrigger>
               ))}
             </TabsList>
@@ -130,16 +138,11 @@ export function RecentMeetings(): ReactNode {
                         <Skeleton key={index} className="h-10 w-full rounded-lg" />
                       ))}
                     </div>
-                  ) : canHaveRecords && failed ? (
-                    <div className="flex flex-wrap items-center justify-between gap-3 py-3">
-                      <p role="status" className="type-muted text-nola-ui-muted-foreground">{t('errors.meetingsLoadFailed')}</p>
-                      <Button variant="secondary" size="sm" onClick={retryLoad}>{t('common.retry')}</Button>
-                    </div>
                   ) : (
                     <HomeListRow
                       icon={features[emptyFeature].icon}
                       title={t(features[emptyFeature].name)}
-                      detail={recentCopy.empty}
+                      detail={t('homeRecent.empty')}
                       action={action(emptyFeature)}
                     />
                   )}

@@ -309,6 +309,39 @@ def test_multilingual_catalog_has_independently_verified_language_packs():
         assert spec.model_id in OCR_SPECS
 
 
+def test_ppocrv6_catalog_covers_every_official_size_and_supported_loader():
+    from nola_translator_engine.models.ocr_catalog import (
+        OCR_LANGUAGES, PPOCRV6_ONNX_SPECS, PPOCRV6_SPECS, PPOCRV6_TRANSFORMERS_SPECS,
+    )
+
+    assert len(PPOCRV6_SPECS) == 6
+    assert {spec.model_id for spec in PPOCRV6_ONNX_SPECS} == {
+        "pp-ocrv6-tiny-onnx", "pp-ocrv6-small-onnx", "pp-ocrv6-medium-onnx",
+    }
+    assert {spec.model_id for spec in PPOCRV6_TRANSFORMERS_SPECS} == {
+        "pp-ocrv6-tiny-pytorch", "pp-ocrv6-small-pytorch", "pp-ocrv6-medium-pytorch",
+    }
+    assert all(any(entry.path.endswith(".onnx") for entry in spec.files) for spec in PPOCRV6_ONNX_SPECS)
+    assert all(any(entry.path.endswith(".safetensors") for entry in spec.files)
+               for spec in PPOCRV6_TRANSFORMERS_SPECS)
+    assert "ja" not in OCR_LANGUAGES["pp-ocrv6-tiny-onnx"]
+    assert "ja" in OCR_LANGUAGES["pp-ocrv6-small-onnx"]
+    assert all("ko" not in OCR_LANGUAGES[spec.model_id] for spec in PPOCRV6_SPECS)
+
+
+def test_ppocrv6_variants_resolve_to_their_declared_runtime(tmp_path):
+    from nola_translator_engine.backend.comic_ocr_providers import PPOcrV6, PPOcrV6PyTorch
+
+    service = screen_ocr.ScreenOcr(tmp_path)
+    onnx = service.variant("pp-ocrv6-tiny-onnx")
+    pytorch = service.variant("pp-ocrv6-small-pytorch")
+    assert isinstance(onnx, PPOcrV6) and not isinstance(onnx, PPOcrV6PyTorch)
+    assert isinstance(pytorch, PPOcrV6PyTorch)
+    assert onnx.spec.model_id == "pp-ocrv6-tiny-onnx"
+    assert pytorch.spec.model_id == "pp-ocrv6-small-pytorch"
+    assert service.device_variant("pp-ocrv6-small-pytorch", "cpu") is pytorch
+
+
 def test_comic_onnx_variants_resolve_to_their_native_services(tmp_path):
     from nola_translator_engine.models.ocr_catalog import (
         ANGLENET, LAMA_MANGA_ONNX, LAMA_ONNX,

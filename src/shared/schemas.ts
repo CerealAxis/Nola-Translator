@@ -2,14 +2,17 @@ import { modelConfigurationSchema } from './model-capabilities'
 import { ttsVoiceRefSchema } from './tts/voice-ref'
 import { z } from 'zod'
 import { PYPI_MIRROR_NODES, PYTORCH_WHEEL_MIRROR_NODES } from './pypi-mirrors'
-import { INDEX_TRANSLATE_MODEL_IDS, INDEX_TRANSLATE_TRANSFORMERS_MODEL_IDS } from './index-translate'
+import { INDEX_NAILONG_MODEL_IDS, INDEX_TRANSLATE_MODEL_IDS, INDEX_TRANSLATE_TRANSFORMERS_MODEL_IDS } from './index-translate'
+import { HYMT3_MODEL_IDS } from './hymt3'
+import { HYMT2_ADDITIONAL_MODEL_IDS } from './hymt2'
+import { QWEN35_MODEL_IDS } from './qwen35'
 import { computeSettingsSchema, computeSnapshotSchema } from './compute'
 import { SUPPORT_ERROR_CODES } from './error-catalog'
 import { REALTIME_S2S_MODELS, RECOGNITION_MODEL_IDS } from './settings'
 
 import type { EngineCommand, EngineEvent } from './contracts'
 
-export const MAX_PROTOCOL_LINE_BYTES = 512 * 1024
+export const MAX_PROTOCOL_LINE_BYTES = 4 * 1024 * 1024
 
 const recognitionOptionsSchema = z.object({
   endpoint: z.string().max(2048).optional(),
@@ -46,7 +49,7 @@ const recognitionModelIdSchema = z.union([
 ])
 
 const translationModelIdSchema = z.union([
-  z.enum(['hy-mt2-1.8b-q4-k-m', 'hy-mt2-1.8b-q3-k-m', 'hy-mt2-1.8b-iq2-m', 'hy-mt2-7b-q4-k-m', 'm2m100-418m', 'qwen35-0.8b-q4-k-m', 'qwen35-2b-q4-k-m', 'qwen35-4b-q4-k-m', ...INDEX_TRANSLATE_MODEL_IDS, ...INDEX_TRANSLATE_TRANSFORMERS_MODEL_IDS]),
+  z.enum(['hy-mt2-1.8b-q4-k-m', 'hy-mt2-1.8b-q3-k-m', 'hy-mt2-1.8b-iq2-m', 'hy-mt2-7b-q4-k-m', ...HYMT2_ADDITIONAL_MODEL_IDS, ...HYMT3_MODEL_IDS, ...QWEN35_MODEL_IDS, ...INDEX_TRANSLATE_MODEL_IDS, ...INDEX_TRANSLATE_TRANSFORMERS_MODEL_IDS, ...INDEX_NAILONG_MODEL_IDS]),
   hubModelId,
 ])
 
@@ -390,7 +393,7 @@ export const engineEventSchema = z.discriminatedUnion('type', [
     ...envelope,
     type: z.literal('resources'),
     storagePath: z.string().min(1).max(2048),
-    resources: z.array(resourceSchema).max(128),
+    resources: z.array(resourceSchema).max(512),
   }).strip(),
   z.object({ ...envelope, type: z.literal('resourceActionResult'), resource: resourceSchema }).strip(),
   z.object({ ...envelope, type: z.literal('resourceChanged'), resource: resourceSchema }).strip(),
@@ -476,7 +479,7 @@ export const engineEventSchema = z.discriminatedUnion('type', [
 
 function parseLine(line: string): unknown {
   if (new TextEncoder().encode(line).byteLength > MAX_PROTOCOL_LINE_BYTES) {
-    throw new Error('协议单行不能超过 512 KiB')
+    throw new Error('协议单行不能超过 4 MiB')
   }
   return JSON.parse(line) as unknown
 }

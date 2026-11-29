@@ -6,7 +6,10 @@ import { modelWorkspaceSchema } from '../shared/model-workspace'
 import { customModelSchema } from '../shared/custom-models'
 import { LANGUAGE_CODES } from '../shared/languages'
 import { PYPI_MIRROR_NODES, PYTORCH_WHEEL_MIRROR_NODES } from '../shared/pypi-mirrors'
-import { INDEX_TRANSLATE_MODEL_IDS, INDEX_TRANSLATE_TRANSFORMERS_MODEL_IDS } from '../shared/index-translate'
+import { INDEX_NAILONG_MODEL_IDS, INDEX_TRANSLATE_MODEL_IDS, INDEX_TRANSLATE_TRANSFORMERS_MODEL_IDS } from '../shared/index-translate'
+import { HYMT3_MODEL_IDS } from '../shared/hymt3'
+import { HYMT2_ADDITIONAL_MODEL_IDS } from '../shared/hymt2'
+import { QWEN35_MODEL_IDS } from '../shared/qwen35'
 import { computeSettingsPatchSchema } from '../shared/compute'
 import { REALTIME_S2S_MODELS, RECOGNITION_MODEL_IDS, UI_FONTS } from '../shared/settings'
 import { meetingModeSettingsSchema } from '../shared/meeting-mode'
@@ -45,11 +48,11 @@ const recognitionModelIdSchema = z.union([
 ])
 
 /**
- * Local translation model ids: the Hy-MT2 quantisations, the folded-in M2M100, or a `hub:` id.
+ * Local translation model ids: built-in translation weights or a `hub:` id.
  * A closed union for the same reason as `recognitionModelIdSchema`.
  */
 const localModelIdSchema = z.union([
-  z.enum(['hy-mt2-1.8b-q4-k-m', 'hy-mt2-1.8b-q3-k-m', 'hy-mt2-1.8b-iq2-m', 'hy-mt2-7b-q4-k-m', 'm2m100-418m', 'qwen35-0.8b-q4-k-m', 'qwen35-2b-q4-k-m', 'qwen35-4b-q4-k-m', ...INDEX_TRANSLATE_MODEL_IDS, ...INDEX_TRANSLATE_TRANSFORMERS_MODEL_IDS]),
+  z.enum(['hy-mt2-1.8b-q4-k-m', 'hy-mt2-1.8b-q3-k-m', 'hy-mt2-1.8b-iq2-m', 'hy-mt2-7b-q4-k-m', ...HYMT2_ADDITIONAL_MODEL_IDS, ...HYMT3_MODEL_IDS, ...QWEN35_MODEL_IDS, ...INDEX_TRANSLATE_MODEL_IDS, ...INDEX_TRANSLATE_TRANSFORMERS_MODEL_IDS, ...INDEX_NAILONG_MODEL_IDS]),
   hubModelId,
 ])
 

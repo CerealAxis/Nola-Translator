@@ -16,7 +16,7 @@ import { isTrustedRendererUrl, resolvePreloadPath } from './window-options'
 import { ScreenPipeline } from './screen-pipeline'
 import { observeScreenWindow } from './screen-target'
 import type { ScreenRegion } from '../shared/screen-translation'
-import { emptyGlossary, type GlossaryDocument } from '../shared/glossary'
+import { emptyGlossary, glossaryContextSchema, type GlossaryContext, type GlossaryDocument } from '../shared/glossary'
 import { resolveGlossaryTerms } from '../shared/glossary-match'
 import type { TextProcessing } from './text-processing'
 import { defaultModelBinding } from '../shared/model-policy'
@@ -28,6 +28,8 @@ import { logDiagnostic } from './session-log'
 type GatewaySnapshot = Pick<ModelGatewaySnapshot, 'state' | 'availableModels'> & Partial<Pick<ModelGatewaySnapshot, 'services'>>
 type ScreenOperation = 'start' | 'resume' | 'capture' | 'ocr' | 'translate' | 'window' | 'shortcut'
 const ocrErrors = ['ocrMissing', 'ocrNotReady', 'ocrCorrupt', 'ocrRuntimeUnavailable', 'backendUnavailable', 'invalidConfig'] as const
+const retiredM2m100Models = new Set(['m2m100-418m', 'resource:m2m100-418m'])
+const m2m100Replacement = 'resource:hy-mt2-1.8b-q3-k-m'
 const translationCauses = new Map([
   ['rate_limited', 'translationRateLimited'],
   ['request_timeout', 'translationTimeout'],
@@ -105,6 +107,7 @@ export class ScreenTranslation {
       const stored = JSON.parse(raw)
       const config = stored.version === 2 ? stored.config : stored
       this.state.config = screenConfigSchema.parse({ captureMode: 'regions', ...config })
+      if (retiredM2m100Models.has(this.state.config.model)) this.state.config.model = m2m100Replacement
       if (this.state.config.captureMode === 'window') {
         this.state.config.sourceId = ''; this.state.config.sourceName = ''; this.state.config.windowIdentity = ''
       }
@@ -146,18 +149,33 @@ export class ScreenTranslation {
       }
       else if (command.action === 'shortcuts') await this.configureShortcuts(command.shortcuts)
       else if (command.action === 'regions') {
-        const previous = this.state.config.regions
-        const previousReview = this.state.config.reviewRequired
-        this.state.config.regions = command.regions
-        this.state.config.reviewRequired = false
-        try { await this.save() } catch (error) { this.state.config.regions = previous; this.state.config.reviewRequired = previousReview; throw error }
-        await this.finishEdit()
+        const editor = this.editor, config = this.state.config
+        const previous = config.regions, previousReview = config.reviewRequired
+        config.regions = command.regions
+        config.reviewRequired = false
+        try { await this.save() } catch (error) { config.regions = previous; config.reviewRequired = previousReview; throw error }
+        if (this.editor !== editor) return this.snapshot()
+        const gameConfirmation = !!this.state.gameId && command.regions.length > 0
+        if (gameConfirmation) {
+          const correlationId = randomUUID()
+          this.state.regionConfirmationId = correlationId
+          logDiagnostic('screen.regions.confirmed', { correlationId, sessionId: this.state.sessionId, regionCount: command.regions.length })
+        }
+        await this.finishEdit(gameConfirmation)
       }
       else if (command.action === 'cancelEdit') await this.finishEdit()
       else if (command.action === 'savePreset') await this.savePreset(command.name, command.id)
       else if (command.action === 'loadPreset') await this.loadPreset(command.id)
       else if (command.action === 'renamePreset') await this.renamePreset(command.id, command.name)
       else if (command.action === 'deletePreset') await this.deletePreset(command.id)
+      else if (command.action === 'stop' && this.state.gameId && this.ownsToolbar(event.sender)) {
+        const sessionId = this.state.sessionId
+        await this.stop()
+        const correlationId = randomUUID()
+        this.state.toolbarStopConfirmationId = correlationId
+        logDiagnostic('screen.toolbar.stopped', { correlationId, sessionId })
+        this.publish()
+      }
       else await this[command.action]()
       return this.snapshot()
     })
@@ -172,6 +190,10 @@ export class ScreenTranslation {
 
   subscribe(listener: (snapshot: ScreenSnapshot) => void): () => void { this.listeners.add(listener); return () => this.listeners.delete(listener) }
 
+  ownsToolbar(sender: WebContents): boolean {
+    return !!this.toolbar && !this.toolbar.isDestroyed() && this.toolbar.webContents === sender
+  }
+
   async startForGame(gameId: string, config: ScreenConfig): Promise<void> {
     await this.ready
     await this.stop()
@@ -179,6 +201,16 @@ export class ScreenTranslation {
     this.state.config = config
     this.state.gameId = gameId
     await this.start()
+  }
+
+  async editForGame(gameId: string, config: ScreenConfig, startAfterConfirm: boolean): Promise<void> {
+    await this.ready
+    await this.stop()
+    this.savedScreenConfig = this.state.config
+    this.state.config = config
+    this.state.gameId = gameId
+    await this.edit()
+    this.editReturn = startAfterConfirm ? 'running' : 'ready'
   }
 
   async sources(): Promise<ScreenSource[]> {
@@ -240,9 +272,15 @@ export class ScreenTranslation {
     return this.options.textProcessing?.snapshot().values['scene:' + scene] === true ? { mode: 'auto' as const } : undefined
   }
 
-  private glossaryMatch(text: string, selection = this.processingScope() ?? this.state.config.glossarySelection) {
+  private textContext(): GlossaryContext {
+    if (!this.state.gameId) return { scenario: 'screen' }
+    const project = glossaryContextSchema.shape.projectId.safeParse(this.state.gameId)
+    return project.success ? { scenario: 'game', projectId: project.data } : { scenario: 'game' }
+  }
+
+  private glossaryMatch(context: GlossaryContext, text: string, selection = this.processingScope() ?? this.state.config.glossarySelection) {
     return resolveGlossaryTerms(this.glossaryDocument, { text, targetLanguage: this.state.config.targetLanguage,
-      context: this.state.gameId ? { scenario: 'game', projectId: this.state.gameId } : { scenario: 'screen' }, selection })
+      context, selection })
   }
 
   private updateCursorRegion(): void {
@@ -733,9 +771,9 @@ export class ScreenTranslation {
     this.invalidate()
     const epoch = this.state.epoch
     const model = screenTranslationModel(this.state.config, this.options.settings())
+    const context = this.textContext()
     this.pipeline = new ScreenPipeline({ ...this.state.config, regions: this.captureRegions, model }, async (text, signal) => {
       const started = Date.now()
-      const context = this.state.gameId ? { scenario: 'game' as const, projectId: this.state.gameId } : { scenario: 'screen' as const }
       const source = this.state.config.sourceLanguage, target = this.state.config.targetLanguage
       const prepared = await this.options.textProcessing?.prepare(this.state.gameId ? 'game:' + this.state.gameId : 'screen', {
         text, source, target,
@@ -744,7 +782,7 @@ export class ScreenTranslation {
       const input = prepared?.text ?? text
       const protection = protectTranslation(prepared?.protect === false ? emptyWordRules() : this.wordRulesDocument,
         input, source, context, prepared?.selection ?? this.state.config.excludedSelection)
-      const terms = prepared?.glossary === false ? [] : this.glossaryMatch(input, prepared?.selection).terms
+      const terms = prepared?.glossary === false ? [] : this.glossaryMatch(context, input, prepared?.selection).terms
       const result = await this.options.inferModel({ id: randomUUID(), kind: 'mt', model, taskMode: 'realtime',
         text: protection.text, source, target, glossary: terms,
         skipUnsupportedGlossary: prepared ? true : undefined },
@@ -761,7 +799,7 @@ export class ScreenTranslation {
       if (epoch !== this.state.epoch) return
       this.recordFailure('translationFailed', 'translate', error)
       this.publish()
-    }, text => this.processingRevision + ':' + this.glossaryMatch(text).signature + resolveWordRules(this.wordRulesDocument, { kind: 'preserve', text, language: this.state.config.sourceLanguage, context: this.state.gameId ? { scenario: 'game', projectId: this.state.gameId } : { scenario: 'screen' }, selection: this.processingScope() ?? this.state.config.excludedSelection }).signature)
+    }, text => this.processingRevision + ':' + this.glossaryMatch(context, text).signature + resolveWordRules(this.wordRulesDocument, { kind: 'preserve', text, language: this.state.config.sourceLanguage, context, selection: this.processingScope() ?? this.state.config.excludedSelection }).signature)
   }
 
   private invalidate(): void {
@@ -805,7 +843,7 @@ export class ScreenTranslation {
         : serviceError && serviceError.supportCode !== 'ERR-999' ? serviceError
           : causeClassification.supportCode !== 'ERR-999' ? causeClassification : normalizeThrownError({ code: error })
     if (operation === 'translate' && this.state.error === error && this.state.failure?.supportCode === classification.supportCode) return
-    const correlationId = randomUUID()
+    const correlationId = upstream.correlationId ?? randomUUID()
     const failure = { ...classification, correlationId, gatewayState: gateway.state, modelBinding, serviceFailed, gameId: this.state.gameId }
     this.state.error = error
     this.state.errorId = correlationId
@@ -889,12 +927,18 @@ export class ScreenTranslation {
     return window
   }
 
-  private async finishEdit(): Promise<void> {
+  private async finishEdit(gameConfirmation = false): Promise<void> {
     const editor = this.editor; this.editor = undefined
     this.state.status = 'paused'; editor?.destroy()
     this.restoreMainWindow()
+    if (gameConfirmation) this.publish()
     if (this.state.config.reviewRequired) await this.stop()
-    else if (this.editReturn === 'running' && this.state.config.regions.length) await this.resume()
+    else if (this.editReturn === 'running' && this.state.config.regions.length) {
+      if (this.state.gameId && !this.overlay) await this.start()
+      else await this.resume()
+    }
+    else if (this.editReturn === 'running') await this.stop()
+    else if (this.editReturn === 'ready' && this.state.gameId) { this.state.status = 'ready'; this.userPaused = false; this.publish() }
     else if (this.editReturn === 'ready') await this.stop()
     else { this.userPaused = true; this.publish() }
   }

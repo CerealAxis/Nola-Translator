@@ -6,7 +6,7 @@ import { RuntimeManager } from '../../../src/main/runtime-manager'
 import { missingLocalRuntime } from '../../../src/main/local-runtimes'
 import { BUNDLED_CRISP_RUNTIME, CRISP_RUNTIME_ID, CRISP_RUNTIME_VERSIONS, DEFAULT_ONNX_RUNTIME_ID, ONNX_RUNTIME_VERSIONS } from '../../../src/shared/compute'
 
-const mocks = vi.hoisted(() => ({ run: vi.fn(), hardware: vi.fn(), engine: vi.fn(), llama: vi.fn(), crisp: vi.fn(), candidates: vi.fn() }))
+const mocks = vi.hoisted(() => ({ run: vi.fn(), hardware: vi.fn(), engine: vi.fn(), llama: vi.fn(), crisp: vi.fn(), sherpa: vi.fn(), candidates: vi.fn() }))
 vi.mock('electron', () => ({ net: {}, session: {} }))
 vi.mock('node:child_process', () => {
   const execFile = Object.assign(vi.fn(), { [Symbol.for('nodejs.util.promisify.custom')]: mocks.run })
@@ -15,7 +15,7 @@ vi.mock('node:child_process', () => {
 vi.mock('../../../src/main/hardware-inventory', () => ({ probeHardware: mocks.hardware }))
 vi.mock('../../../src/main/local-runtimes', async importOriginal => ({
   ...await importOriginal<typeof import('../../../src/main/local-runtimes')>(),
-  probeLocalEngine: mocks.engine, probeLocalLlama: mocks.llama, probeLocalCrisp: mocks.crisp, localCandidates: mocks.candidates,
+  probeLocalEngine: mocks.engine, probeLocalLlama: mocks.llama, probeLocalCrisp: mocks.crisp, probeLocalSherpa: mocks.sherpa, localCandidates: mocks.candidates,
 }))
 
 const directories: string[] = []
@@ -28,6 +28,9 @@ beforeEach(() => {
   mocks.crisp.mockImplementation(async (_python: string, path: string) => path.includes(CRISP_RUNTIME_ID)
     ? missingLocalRuntime(path)
     : ({ ...missingLocalRuntime(path), status: 'ready', backend: 'vulkan', version: BUNDLED_CRISP_RUNTIME.version, gpuAvailable: true }))
+  mocks.sherpa.mockImplementation(async (_python: string, path: string) => ({
+    ...missingLocalRuntime(path), status: 'ready', backend: 'cpu', version: '2.0.3', bundled: true,
+  }))
 })
 afterEach(async () => { vi.clearAllMocks(); for (const directory of directories.splice(0)) await rm(directory, { recursive: true, force: true }) })
 
@@ -57,11 +60,13 @@ it('validates a previously selected Torch component even when cloud recognition 
 })
 
 it('discovers all existing components without a saved selection regardless of cloud model use', async () => {
-  const { manager, engine, llama } = await createManager(false)
+  const { manager, engine, llama, directory } = await createManager(false)
   mocks.candidates.mockResolvedValue({ torch: [engine], llama: [llama] })
   await manager.initialize()
   expect((await manager.snapshot()).local.engine.status).toBe('ready')
   expect((await manager.snapshot()).local.llama.status).toBe('ready')
+  expect((await manager.snapshot()).local.sherpa).toMatchObject({ status: 'ready', backend: 'cpu', version: '2.0.3' })
+  expect(mocks.sherpa).toHaveBeenCalledWith(join(directory, 'python.exe'), join(directory, 'Lib', 'site-packages'))
 })
 
 it('uses the saved ONNX Runtime and restores the bundled version when it is removed', async () => {

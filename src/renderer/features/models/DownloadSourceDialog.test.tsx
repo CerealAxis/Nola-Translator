@@ -12,10 +12,10 @@ it('shows the model and all available sources as tabs and waits for confirmation
   expect(within(dialog).getByText('Index-Translate 2B')).toBeInTheDocument()
   const options = within(dialog).getAllByRole('tab')
   expect(options).toHaveLength(3)
-  fireEvent.click(options[0])
+  expect(within(dialog).getByRole('tab', { name: 'HF-Mirror 镜像站' })).toHaveAttribute('aria-selected', 'true')
   expect(onSelect).not.toHaveBeenCalled()
   fireEvent.click(within(dialog).getByRole('button', { name: '重试' }))
-  expect(onSelect).toHaveBeenCalledExactlyOnceWith('huggingface')
+  expect(onSelect).toHaveBeenCalledExactlyOnceWith('hf-mirror')
 })
 
 it('omits unavailable sources and keeps the close action separate', () => {

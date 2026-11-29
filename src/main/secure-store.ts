@@ -10,6 +10,19 @@ export type EncryptionAdapter = {
 
 type StoredSecrets = Record<string, string>
 
+const LEGACY_SECRET_KEYS: Record<string, string> = { cloud: 'openai' }
+
+function secretKeyCluster(key: string): string[] {
+  return [key, LEGACY_SECRET_KEYS[key], ...Object.entries(LEGACY_SECRET_KEYS)
+    .filter(([, previous]) => previous === key)
+    .map(([current]) => current)]
+    .filter((name): name is string => !!name)
+}
+
+function dropSecrets(values: StoredSecrets, key: string): void {
+  for (const name of secretKeyCluster(key)) delete values[name]
+}
+
 /** Ciphertext unreadable in this encryption context remains stored for recovery. */
 export class StaleCredentialError extends Error {
   constructor(public readonly provider: string) {
@@ -43,7 +56,7 @@ export class SecureCredentialStore {
   async get(key: string): Promise<string> {
     return this.serialize(async () => {
       const values = await this.read()
-      const stored = values[key]
+      const stored = values[key] ?? values[LEGACY_SECRET_KEYS[key]]
       if (!stored) return ''
       if (!this.encryption.isEncryptionAvailable()) throw new Error('CREDENTIAL_ENCRYPTION_UNAVAILABLE')
       try {
@@ -62,7 +75,7 @@ export class SecureCredentialStore {
       if (!this.encryption.isEncryptionAvailable()) throw new Error('CREDENTIAL_ENCRYPTION_UNAVAILABLE')
       const values = await this.read()
       if (value) values[key] = this.encryption.encryptString(value).toString('base64')
-      else delete values[key]
+      else dropSecrets(values, key)
       await this.write(values)
     })
   }
@@ -70,8 +83,8 @@ export class SecureCredentialStore {
   async remove(key: string): Promise<void> {
     return this.serialize(async () => {
       const values = await this.read()
-      if (!(key in values)) return
-      delete values[key]
+      if (!secretKeyCluster(key).some(name => name in values)) return
+      dropSecrets(values, key)
       await this.write(values)
     })
   }

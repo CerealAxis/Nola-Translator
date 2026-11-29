@@ -1,6 +1,7 @@
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, expect, it, vi } from 'vitest'
 import * as store from '@/store'
+import * as notices from '@/components/primitives/notify'
 import type { NolaBridge } from '@/bridge'
 import type { GameSnapshot } from '../../../shared/game-translation'
 import { GameTranslationPage, gameIssueKey } from './GameTranslationPage'
@@ -13,6 +14,43 @@ it('explains the desktop requirement when game translation is unavailable', () =
   expect(screen.getByRole('heading', { name: '游戏翻译' })).toBeInTheDocument()
   expect(screen.getByText('游戏取字和翻译需要桌面版。')).toBeInTheDocument()
   expect(screen.queryByRole('button', { name: '重试' })).not.toBeInTheDocument()
+})
+it('reports an initial snapshot failure only through a retryable Toast', async () => {
+  const failure = new Error('snapshot unavailable')
+  const read = vi.fn().mockRejectedValueOnce(failure).mockResolvedValueOnce(snapshot)
+  const notify = vi.spyOn(notices, 'notifyError').mockReturnValue('game-snapshot-failure')
+  vi.spyOn(store, 'getBridge').mockReturnValue({
+    gameTranslation: { snapshot: read, onChanged: () => () => {} },
+  } as unknown as NolaBridge)
+
+  render(<GameTranslationPage />)
+
+  await waitFor(() => expect(notify).toHaveBeenCalledWith('操作失败，请重试。', expect.objectContaining({
+    cause: failure,
+    action: expect.objectContaining({ label: '重试', onPress: expect.any(Function) }),
+  })))
+  expect(screen.queryByText('操作失败，请重试。')).not.toBeInTheDocument()
+  expect(screen.queryByRole('button', { name: '重试' })).not.toBeInTheDocument()
+
+  const retry = notify.mock.calls.at(-1)?.[1]?.action?.onPress
+  retry?.()
+  expect(await screen.findByText('Visual novel')).toBeInTheDocument()
+  expect(read).toHaveBeenCalledTimes(2)
+})
+it('reports a running game failure through Toast without duplicating it in the page', async () => {
+  const notify = vi.spyOn(notices, 'notifyError').mockReturnValue('game-runtime-failure')
+  vi.spyOn(store, 'getBridge').mockReturnValue({
+    gameTranslation: {
+      snapshot: async () => ({ ...snapshot, activeGameId: 'game', status: 'error', error: 'translationModelNotReady' }),
+      sources: async () => [],
+      onChanged: () => () => {},
+    },
+  } as unknown as NolaBridge)
+
+  render(<GameTranslationPage gameId="game" />)
+
+  await waitFor(() => expect(notify).toHaveBeenCalledWith('请在模型网关中启用翻译模型', { cause: 'translationModelNotReady' }))
+  expect(screen.queryByText('请在模型网关中启用翻译模型')).not.toBeInTheDocument()
 })
 it('keeps typed profile edits through unrelated snapshots and advances their save revision', async () => {
   let changed!: (value: GameSnapshot) => void

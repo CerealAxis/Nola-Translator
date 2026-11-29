@@ -12,16 +12,28 @@ export type AgentPlanStep = {
   description?: string | undefined;
 };
 
+export interface AgentPlanLabels {
+  /** Renders the visible completion counter, e.g. "3 of 8". */
+  progress?: ((done: number, total: number) => string) | undefined;
+  progressAria?: ((title: string) => string) | undefined;
+  progressValue?: ((done: number, total: number) => string) | undefined;
+  statusDone?: string | undefined;
+  statusInProgress?: string | undefined;
+  statusNotStarted?: string | undefined;
+}
+
 export function AgentPlan({
   steps,
   activeIndex,
   title = "Plan",
+  labels,
   className,
   ...props
 }: Omit<ComponentProps<"div">, "children" | "steps" | "activeIndex"> & {
   steps: readonly (string | AgentPlanStep)[];
   activeIndex: number;
   title?: string | undefined;
+  labels?: AgentPlanLabels | undefined;
 }) {
   const total = steps.length;
   const completed = progressOf(activeIndex, total);
@@ -38,16 +50,16 @@ export function AgentPlan({
       <div className="flex items-center justify-between">
         <span className="type-body font-medium">{title}</span>
         <span className={cn(mono, "text-muted-foreground tabular-nums")}>
-          {completed} of {total}
+          {(labels?.progress ?? ((done, count) => `${done} of ${count}`))(completed, total)}
         </span>
       </div>
       <div
         role="progressbar"
-        aria-label={`${title} progress`}
+        aria-label={(labels?.progressAria ?? ((planTitle) => `${planTitle} progress`))(title)}
         aria-valuemin={0}
         aria-valuemax={100}
         aria-valuenow={announced(progress)}
-        aria-valuetext={`${completed} of ${total} steps`}
+        aria-valuetext={(labels?.progressValue ?? ((done, count) => `${done} of ${count} steps`))(completed, total)}
         className="bg-foreground/[0.06] inset-ring-border h-[3px] w-full overflow-hidden rounded-full inset-ring forced-colors:outline"
       >
         <span
@@ -61,7 +73,11 @@ export function AgentPlan({
           const item = typeof step === "string" ? { label: step } : step;
           const done = allDone || i < completed;
           const active = !allDone && i === completed;
-          const status = done ? "done" : active ? "in progress" : "not started";
+          const status = done
+            ? (labels?.statusDone ?? "done")
+            : active
+              ? (labels?.statusInProgress ?? "in progress")
+              : (labels?.statusNotStarted ?? "not started");
           return (
             <li
               key={typeof step === "string" ? i : (step.id ?? i)}

@@ -34,11 +34,28 @@ OCR_REVISION = "d298462ac20a2e994f433151b5fe6cc1180e9a09"
 OCR_RESOURCE_ID = "pp-ocrv5-mobile-onnx"
 OCR_DETECTOR = "ch_PP-OCRv5_det_mobile.onnx"
 COMIC_DETECTOR_ID = "comic-rtdetr-onnx"
+COMIC_DETECTOR_FP16_ID = "comic-rtdetr-onnx-fp16"
+COMIC_DETECTOR_INT8_ID = "comic-rtdetr-onnx-int8"
 MANGA_OCR_ID = "manga-ocr-onnx"
 BABERU_OCR_ID = "baberu-ocr-onnx"
+BABERU_OCR_FP16_ID = "baberu-ocr-onnx-fp16"
 PPOCRV6_ID = "pp-ocrv6-medium-onnx"
 PADDLEOCR_VL_ID = "paddleocr-vl-1.6-onnx"
+PADDLEOCR_VL_GENERATION_CONFIG = (
+    b'{\n'
+    b'  "_from_model_config": true,\n'
+    b'  "eos_token_id": 2,\n'
+    b'  "pad_token_id": 0,\n'
+    b'  "transformers_version": "4.55.0",\n'
+    b'  "use_cache": false\n'
+    b'}\n'
+)
+PADDLEOCR_VL_GENERATION_ENTRY = FileEntry(
+    "generation_config.json", 133,
+    "a6701d78ab3b4d972307cdec3b69d4c13f46e0d5140514f50ab7d84259324b94",
+)
 RFDETR_SEG_ID = "comic-rfdetr-seg-onnx"
+RFDETR_SEG_FP32_ID = "comic-rfdetr-seg-onnx-fp32"
 LAMA_ONNX_ID = "comic-lama-onnx"
 LAMA_MANGA_ONNX_ID = "comic-lama-manga-onnx"
 ANGLENET_ID = "comic-anglenet-onnx"
@@ -66,14 +83,83 @@ BABERU_OCR = ModelSpec(
         FileEntry("tokenizer/vocab.json", 130_761, blob_sha1="0c290fca124356dda12c46ee0280de38dd562acf"),
     ),
 )
-PPOCRV6 = ModelSpec(
-    model_id=PPOCRV6_ID, directory=PPOCRV6_ID,
-    repo="PaddlePaddle/PP-OCRv6_medium_rec_onnx", revision="50c7eacafc52fa7bcf4194e8cd08e46f8558504b",
+BABERU_OCR_FP16 = ModelSpec(
+    model_id=BABERU_OCR_FP16_ID, directory=BABERU_OCR_FP16_ID,
+    repo="genshiai-daichi/baberu-ocr", revision="b9868433dbda3ed9ba1357d008599ff4ada873d5",
     files=(
-        FileEntry("inference.onnx", 76_554_979, "9c09abf0957f7968c7586464b7397b84ad2387a0497a351af40e9acc71b673ba"),
-        FileEntry("inference.yml", 150_580, blob_sha1="c53a96fcd315a86cb4748d2746f3d90941e1c6d8"),
+        FileEntry("onnx/vision_fp16.onnx", 172_917_304,
+                  "12dd22685ea75c0da3166be9dc3c2622a21d99a9919320d9192702f388e55e5c"),
+        FileEntry("onnx/decoder_prefill_int8.onnx", 35_133_596,
+                  "187a59cb61d3870f1f97c9eb027eb34ff19d023fba801cda113a13870be0b724"),
+        FileEntry("onnx/decoder_step_int8.onnx", 34_715_466,
+                  "46640b0b3db77f0f0eef660bbe5dc9126a5e0fb49eb2786b2edba7b0371d9769"),
+        FileEntry("tokenizer/vocab.json", 130_761, blob_sha1="0c290fca124356dda12c46ee0280de38dd562acf"),
     ),
 )
+BABERU_OCR_SPECS = (BABERU_OCR, BABERU_OCR_FP16)
+BABERU_OCR_IDS = frozenset(spec.model_id for spec in BABERU_OCR_SPECS)
+BABERU_OCR_NAMES = {
+    BABERU_OCR_ID: "Baberu OCR INT4",
+    BABERU_OCR_FP16_ID: "Baberu OCR FP16",
+}
+PPOCRV6_ONNX_SPECS = (
+    ModelSpec(
+        model_id="pp-ocrv6-tiny-onnx", directory="pp-ocrv6-tiny-onnx",
+        repo="PaddlePaddle/PP-OCRv6_tiny_rec_onnx", revision="2612ab37152ae0a677521bae4e1e3d4fb4cf7c30",
+        files=(
+            FileEntry("inference.onnx", 4_462_639, "9ef676d6ed3c88256a2d92c640c44f25b0c40947e111b14b8be8f594091563e6"),
+            FileEntry("inference.yml", 55_571, "66170210bad538e83fff3c4a3867e547d6bf20b50d64b20347c4b913f3034ea1"),
+        ),
+    ),
+    ModelSpec(
+        model_id="pp-ocrv6-small-onnx", directory="pp-ocrv6-small-onnx",
+        repo="PaddlePaddle/PP-OCRv6_small_rec_onnx", revision="b8f84f0b80c529de40b4fbb3544b84fa7233a513",
+        files=(
+            FileEntry("inference.onnx", 21_159_378, "5435fd747c9e0efe15a96d0b378d5bd157e9492ed8fd80edf08f30d02fa24634"),
+            FileEntry("inference.yml", 150_579, "ab078671bb49f06228eadccd34f1bb501e157f7a047095ffb943ba81512c77d1"),
+        ),
+    ),
+    ModelSpec(
+        model_id=PPOCRV6_ID, directory=PPOCRV6_ID,
+        repo="PaddlePaddle/PP-OCRv6_medium_rec_onnx", revision="50c7eacafc52fa7bcf4194e8cd08e46f8558504b",
+        files=(
+            FileEntry("inference.onnx", 76_554_979, "9c09abf0957f7968c7586464b7397b84ad2387a0497a351af40e9acc71b673ba"),
+            FileEntry("inference.yml", 150_580, blob_sha1="c53a96fcd315a86cb4748d2746f3d90941e1c6d8"),
+        ),
+    ),
+)
+PPOCRV6_TRANSFORMERS_SPECS = (
+    ModelSpec(
+        model_id="pp-ocrv6-tiny-pytorch", directory="pp-ocrv6-tiny-pytorch",
+        repo="PaddlePaddle/PP-OCRv6_tiny_rec_safetensors", revision="6f2d2d51b4b4226d7a2329a02f416f4994106f3a",
+        files=(
+            FileEntry("config.json", 788, "d8a130cc18e1833aa5f352e057b5cd0e254c46efc5709823f73d53a8b5a42969"),
+            FileEntry("inference.yml", 55_571, "66170210bad538e83fff3c4a3867e547d6bf20b50d64b20347c4b913f3034ea1"),
+            FileEntry("model.safetensors", 4_474_264, "cc3892aba0fbd89afbf6a76d8b7817bb58802668be7a1384ca761ce65612f3f7"),
+        ),
+    ),
+    ModelSpec(
+        model_id="pp-ocrv6-small-pytorch", directory="pp-ocrv6-small-pytorch",
+        repo="PaddlePaddle/PP-OCRv6_small_rec_safetensors", revision="fe049fb103f57443fe8840c54ed06b702f3c1de5",
+        files=(
+            FileEntry("config.json", 1_083, "8693fd8485e8543e13d0f6dde3891a3f4af9a47fc4e3a391fbed71f8015c899e"),
+            FileEntry("inference.yml", 150_579, "ab078671bb49f06228eadccd34f1bb501e157f7a047095ffb943ba81512c77d1"),
+            FileEntry("model.safetensors", 21_204_736, "f65a332afe5aa663f0b9d5706f4ae8457b5b4058a842d5c1eb22df505c27d642"),
+        ),
+    ),
+    ModelSpec(
+        model_id="pp-ocrv6-medium-pytorch", directory="pp-ocrv6-medium-pytorch",
+        repo="PaddlePaddle/PP-OCRv6_medium_rec_safetensors", revision="024cad6a831de75c2c3c26e711ba8c4a82ccd24b",
+        files=(
+            FileEntry("config.json", 1_131, "aa5f351b4a7df95cc4953f013d53a6d44205f1bb0aee0ec7eb243d1d8fae1c27"),
+            FileEntry("inference.yml", 150_580, "991b700facf5b50a7de193468207d5f4255b538dde0d312ae3b7c7a9b6873129"),
+            FileEntry("model.safetensors", 76_741_720, "5f43c16f2a684b1d2284662178bdb604febd3d6bfdb5ca73828d08d0f7c0c3e9"),
+        ),
+    ),
+)
+PPOCRV6_SPECS = PPOCRV6_ONNX_SPECS + PPOCRV6_TRANSFORMERS_SPECS
+PPOCRV6_IDS = frozenset(spec.model_id for spec in PPOCRV6_SPECS)
+PPOCRV6 = PPOCRV6_ONNX_SPECS[2]
 PADDLEOCR_VL = ModelSpec(
     model_id=PADDLEOCR_VL_ID, directory=PADDLEOCR_VL_ID,
     repo="iaa2005/PaddleOCR-VL-1.6-ONNX", revision="869fb2eb047f49830805b32a0c53f3e370e5be7e",
@@ -83,7 +169,7 @@ PADDLEOCR_VL = ModelSpec(
         FileEntry("onnx/embedding.onnx", 423_624_912, "a3cd4e685f455c9c634f1d62e4ead57eb2965de5cd6cd2b291407b61d5cfdd91"),
         FileEntry("tokenizer.json", 11_189_060, "c8a215a59183d0d0781adc33bacd3ce6162716f7fd568fb30234a74d69803a7d"),
         FileEntry("preprocessor_config.json", 641, blob_sha1="d873cd63d04d9e6243999759fc30f7752dab3222"),
-        FileEntry("generation_config.json", 133, "a6701d78ab3b4d972307cdec3b69d4c13f46e0d5140514f50ab7d84259324b94"),
+        PADDLEOCR_VL_GENERATION_ENTRY,
         FileEntry("config.json", 2_059, blob_sha1="c54711466ae75457f8e57b909a49dae570bfa5c5"),
     ),
 )
@@ -94,6 +180,20 @@ RFDETR_SEG = ModelSpec(
     files=(FileEntry("koharu-layout-rfdetr-seg-2xl-1152-fp16.onnx", 74_471_165,
         "0d576a5722d72c6ac4fe96e6cb0df4e5c90197ffa9252d5167c7ec346dccd06e"),),
 )
+RFDETR_SEG_FP32 = ModelSpec(
+    model_id=RFDETR_SEG_FP32_ID, directory=RFDETR_SEG_FP32_ID,
+    repo="ShiniShiho/koharu-layout-rfdetr-seg-2xl-1152-onnx",
+    revision="bfbbd4e5ab34a50459865074fa044da496cebb57",
+    files=(FileEntry("rfdetr-seg-2xlarge.onnx", 148_442_003,
+        "7cc10d4316371946b8441da3512261a8e148b129abcdb0ea6235ed1d1d06d351"),),
+)
+RFDETR_SEG_SPECS = (RFDETR_SEG, RFDETR_SEG_FP32)
+RFDETR_SEG_IDS = frozenset(spec.model_id for spec in RFDETR_SEG_SPECS)
+RFDETR_SEG_SPECS_BY_ID = {spec.model_id: spec for spec in RFDETR_SEG_SPECS}
+RFDETR_SEG_NAMES = {
+    RFDETR_SEG_ID: "Koharu Layout RF-DETR Seg 2XL FP16",
+    RFDETR_SEG_FP32_ID: "Koharu Layout RF-DETR Seg 2XL FP32",
+}
 LAMA_ONNX = ModelSpec(
     model_id=LAMA_ONNX_ID, directory=LAMA_ONNX_ID,
     repo="opencv/inpainting_lama", revision="aee6d22f0a13e5e35af1c9a1c3afd62841fc6f3f",
@@ -139,6 +239,28 @@ COMIC_DETECTOR = ModelSpec(
     files=(FileEntry("detector.onnx", 168481531,
         "065744e91c0594ad8663aa8b870ce3fb27222942eded5a3cc388ce23421bd195"),),
 )
+COMIC_DETECTOR_FP16 = ModelSpec(
+    model_id=COMIC_DETECTOR_FP16_ID, directory=COMIC_DETECTOR_FP16_ID,
+    repo="hon-lu/comic-text-and-bubble-detector-onnx-fp16",
+    revision="3561da6c599230bd9e86fc00ea5010b0fa38c0a1",
+    files=(FileEntry("detector.fp16.onnx", 84_725_998,
+        "2ed2ab1f56543d9844025a87a88a96f2ff8fba1f93d5c0c89b55c0f594b29c25"),),
+)
+COMIC_DETECTOR_INT8 = ModelSpec(
+    model_id=COMIC_DETECTOR_INT8_ID, directory=COMIC_DETECTOR_INT8_ID,
+    repo="Sundowner123/comic-text-and-bubble-detector",
+    revision="0264ac4c32ca4d5668119fe89b54caf3a7946eb3",
+    files=(FileEntry("detector.onnx", 11_120_765,
+        "5fe9e4f576e49d4e7e8b0e029d6d3cdc252abd4694113e1cae120e62c931ea79"),),
+)
+COMIC_DETECTOR_SPECS = (COMIC_DETECTOR, COMIC_DETECTOR_FP16, COMIC_DETECTOR_INT8)
+COMIC_DETECTOR_IDS = frozenset(spec.model_id for spec in COMIC_DETECTOR_SPECS)
+COMIC_DETECTOR_SPECS_BY_ID = {spec.model_id: spec for spec in COMIC_DETECTOR_SPECS}
+COMIC_DETECTOR_NAMES = {
+    COMIC_DETECTOR_ID: "RT-DETR v2 FP32",
+    COMIC_DETECTOR_FP16_ID: "RT-DETR v2 FP16",
+    COMIC_DETECTOR_INT8_ID: "RT-DETR v2 INT8",
+}
 OCR_RECOGNIZERS = {
     "ch": "ch_PP-OCRv5_rec_mobile.onnx",
     "ko": "korean_PP-OCRv5_rec_mobile.onnx",
@@ -289,15 +411,18 @@ OCR_VARIANTS = tuple(
     ) for group, (size, digest) in OCR_VARIANT_FILES.items()
 )
 OCR_SPECS = {spec.model_id: spec for spec in (
-    PP_OCRV5_MOBILE, *OCR_VARIANTS, MANGA_OCR, BABERU_OCR, PPOCRV6, PADDLEOCR_VL
+    PP_OCRV5_MOBILE, *OCR_VARIANTS, MANGA_OCR, *BABERU_OCR_SPECS, *PPOCRV6_SPECS, PADDLEOCR_VL
 )}
 OCR_LANGUAGES = {OCR_RESOURCE_ID: ("zh", "zh-Hant", "en", "ja", "ko"), **{
     spec.model_id: OCR_GROUP_LANGUAGES[group] for spec, group in zip(OCR_VARIANTS, OCR_VARIANT_FILES)
 }}
 OCR_LANGUAGES[MANGA_OCR_ID] = ("ja",)
+PPOCRV6_TINY_LANGUAGES = ("zh", "zh-Hant", "en", *OCR_GROUP_LANGUAGES["latin"])
+PPOCRV6_MULTILINGUAL_LANGUAGES = (*PPOCRV6_TINY_LANGUAGES, "ja")
 OCR_LANGUAGES.update({
-    BABERU_OCR_ID: ("ja", "zh", "zh-Hant", "ko", "en"),
-    PPOCRV6_ID: ("zh", "zh-Hant", "ja", "ko", "en"),
+    **{model_id: ("ja", "zh", "zh-Hant", "ko", "en") for model_id in BABERU_OCR_IDS},
+    **{spec.model_id: (PPOCRV6_TINY_LANGUAGES if "-tiny-" in spec.model_id else PPOCRV6_MULTILINGUAL_LANGUAGES)
+       for spec in PPOCRV6_SPECS},
     PADDLEOCR_VL_ID: ("zh", "zh-Hant", "ja", "ko", "en"),
 })
 OCR_NAMES = {OCR_RESOURCE_ID: "PP-OCRv5 mobile (CJK)", **{
@@ -305,7 +430,7 @@ OCR_NAMES = {OCR_RESOURCE_ID: "PP-OCRv5 mobile (CJK)", **{
 }}
 OCR_NAMES[MANGA_OCR_ID] = "Manga OCR (Japanese)"
 OCR_NAMES.update({
-    BABERU_OCR_ID: "Baberu OCR",
-    PPOCRV6_ID: "PP-OCRv6 Medium",
+    **BABERU_OCR_NAMES,
+    **{spec.model_id: f"PP-OCRv6 {spec.model_id.split('-')[2].title()}" for spec in PPOCRV6_SPECS},
     PADDLEOCR_VL_ID: "PaddleOCR-VL 1.6",
 })

@@ -4,7 +4,7 @@ import { AppShell } from './AppShell'
 
 const actions = vi.hoisted(() => ({ navigate: vi.fn(), notify: vi.fn() }))
 vi.mock('@/routes', () => ({ useRoute: () => ({ navigate: actions.navigate }) }))
-vi.mock('@/i18n', () => ({ useI18n: () => ({ language: 'zh-CN', t: (key: string) => ({ 'shellUi.localAccount': '本地账户', 'homeRecordsUi.moreActions': '账户菜单', 'nav.settings': '设置', 'modelsSettingsUi.help': '帮助' }[key] ?? key) }) }))
+vi.mock('@/i18n', () => ({ useI18n: () => ({ language: 'zh-CN', t: (key: string) => ({ 'shellUi.localAccount': '本地账户', 'homeRecordsUi.moreActions': '账户菜单', 'nav.settings': '设置', 'modelsSettingsUi.help': '帮助', 'shellAccount.website': '官网', 'shellAccount.login': '登录', 'shellAccount.unavailable': '登录功能未启用' }[key] ?? key) }) }))
 vi.mock('./notify', () => ({ notifyInfo: actions.notify }))
 vi.mock('@/hooks/use-mobile', () => ({ useIsMobile: () => false }))
 vi.mock('@/components/ui/resizable', () => ({ ResizableHandle: () => null }))

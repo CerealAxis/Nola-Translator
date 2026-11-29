@@ -2,10 +2,14 @@
 from __future__ import annotations
 
 import asyncio
+import gc
+import threading
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Any
 
 from .base import ProviderTranslation
-from .m2m100 import M2M100Runtime, _Bundle
-from ..compute import cpu_threads, resolve_dtype
+from ..compute import cpu_threads, release_device_cache, resolve_dtype
 from .index_translate_languages import LANGUAGE_NAMES
 
 
@@ -15,6 +19,66 @@ _ISO3 = dict(item.split('=') for item in (
 ).split())
 _LANGUAGE_VARIANTS = {'ar': 'arb', 'et': 'ekk', 'fa': 'pes', 'ku': 'kmr', 'lv': 'lvs', 'mg': 'plt',
                       'mn': 'khk', 'ms': 'zsm', 'ne': 'npi', 'no': 'nob', 'ps': 'pbt', 'sq': 'als', 'sw': 'swh', 'uz': 'uzn'}
+
+
+@dataclass(slots=True)
+class _Bundle:
+    model: Any
+    tokenizer: Any
+
+
+class TransformersTranslationRuntime:
+    model_label = "Transformers translation"
+
+    def __init__(self, model_dir: Path, *, device: str | None = None,
+                 precision: str = "auto", threads: int = 0) -> None:
+        self.model_dir = Path(model_dir)
+        self._lock = threading.Lock()
+        self._inference_lock = threading.Lock()
+        self._loaded = False
+        self._bundle: _Bundle | None = None
+        self.device = device
+        self.precision = precision
+        self.threads = threads
+
+    @property
+    def loaded(self) -> bool:
+        return self._loaded
+
+    def load(self) -> None:
+        with self._lock:
+            if self._loaded:
+                return
+            try:
+                bundle = self._load_bundle()
+            except Exception as error:
+                raise RuntimeError(
+                    f"无法从 {self.model_dir} 加载 {self.model_label} 模型：{type(error).__name__}: {error}"
+                ) from error
+            self._bundle = bundle
+            self._loaded = True
+
+    def wait_idle(self) -> None:
+        with self._inference_lock:
+            pass
+
+    def unload(self) -> None:
+        with self._inference_lock:
+            with self._lock:
+                bundle = self._bundle
+                self._bundle = None
+                self._loaded = False
+            del bundle
+            gc.collect()
+            release_device_cache(self.device)
+
+    def translate_sync(self, text: str, source: str, target: str) -> str:
+        with self._inference_lock:
+            return self._translate_locked(text, source, target)
+
+    def translate_batch_sync(self, texts: list[str], source: str, target: str) -> list[str]:
+        with self._inference_lock:
+            return self._translate_batch_locked(texts, source, target)
 
 
 def tokenizer_language(tokenizer, code: str) -> str:
@@ -46,7 +110,7 @@ def load_verified_model(loader, directory, **options):
     return model
 
 
-class CausalTranslationRuntime(M2M100Runtime):
+class CausalTranslationRuntime(TransformersTranslationRuntime):
     model_label = "Transformers causal LM"
 
     def __init__(self, model_dir, *, context_size=2048, **options):
@@ -67,11 +131,11 @@ class CausalTranslationRuntime(M2M100Runtime):
     def _translate_batch_locked(self, texts, source, target):
         import torch
         from ..model_capabilities import normalize
-        from ..hub import HYMT2_LANGUAGES
+        from ..models.hymt3_catalog import HYMT3_LANGUAGE_NAMES
 
         self.load()
         bundle = self._bundle
-        target_name = HYMT2_LANGUAGES.get(normalize(target)) or LANGUAGE_NAMES.get(normalize(target), target)
+        target_name = HYMT3_LANGUAGE_NAMES.get(normalize(target)) or LANGUAGE_NAMES.get(normalize(target), target)
         from ..backend.glossary import active_glossary
         prompts = [f"Translate the following text into {target_name}. Only output the translation:{active_glossary.get()}\n{text}" for text in texts]
         rendered = [bundle.tokenizer.apply_chat_template([{"role": "user", "content": prompt}], tokenize=False,
@@ -101,11 +165,11 @@ class CausalTranslationRuntime(M2M100Runtime):
     def _translate_locked(self, text, source, target):
         import torch
         from ..model_capabilities import normalize
-        from ..hub import HYMT2_LANGUAGES
+        from ..models.hymt3_catalog import HYMT3_LANGUAGE_NAMES
 
         self.load()
         bundle = self._bundle
-        target_name = HYMT2_LANGUAGES.get(normalize(target)) or LANGUAGE_NAMES.get(normalize(target), target)
+        target_name = HYMT3_LANGUAGE_NAMES.get(normalize(target)) or LANGUAGE_NAMES.get(normalize(target), target)
         from ..backend.glossary import active_glossary
         prompt = f"Translate the following text into {target_name}. Only output the translation:{active_glossary.get()}\n{text}"
         rendered = (bundle.tokenizer.apply_chat_template([{"role": "user", "content": prompt}],

@@ -1,8 +1,8 @@
 import { translate, useI18n, type TranslationVars } from '@/i18n'
-import type { workbenchZh } from '@/i18n/workbench-ui'
+import type { DesktopDictionary } from '../../../../shared/i18n/desktop'
 import { resolveUiLanguage } from '@/i18n'
 
-export type AssistantLabelKey = keyof typeof workbenchZh
+export type AssistantLabelKey = keyof DesktopDictionary['workbench']
 
 /** Pure formatting helpers also need labels outside a React component. */
 export function assistantText(key: AssistantLabelKey, values?: TranslationVars): string {

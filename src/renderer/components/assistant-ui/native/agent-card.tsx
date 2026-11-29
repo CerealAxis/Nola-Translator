@@ -20,6 +20,8 @@ export function AgentCard({
   skills,
   connected,
   onConnect,
+  connectLabel,
+  connectedLabel,
   className,
   ...props
 }: Omit<
@@ -44,6 +46,8 @@ export function AgentCard({
   skills: readonly AgentSkill[];
   connected: boolean;
   onConnect?: () => void;
+  connectLabel?: string | undefined;
+  connectedLabel?: string | undefined;
 }) {
   return (
     <div
@@ -121,10 +125,10 @@ export function AgentCard({
         {connected ? (
           <>
             <CheckIcon className="size-3.5 text-success-soft-foreground" />
-            Connected
+            {connectedLabel ?? "Connected"}
           </>
         ) : (
-          "Connect"
+          connectLabel ?? "Connect"
         )}
       </button>
     </div>

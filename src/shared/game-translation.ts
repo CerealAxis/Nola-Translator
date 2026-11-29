@@ -1,6 +1,8 @@
 import { z } from 'zod'
+import type { GameUnityBridge } from './game-unity'
+import type { AppErrorShape } from './ipc-error'
 import { glossarySelectionSchema } from './glossary'
-import type { ScreenSource } from './screen-translation'
+import { screenConfigSchema, type ScreenSnapshot, type ScreenSource } from './screen-translation'
 
 export const gameProfileSchema = z.object({
   id: z.string().uuid(), name: z.string().trim().min(1).max(80),
@@ -24,17 +26,33 @@ export const gameProfileSchema = z.object({
   lastOpenedAt: z.string().optional(),
 }).strict()
 export type GameProfile = z.infer<typeof gameProfileSchema>
-export const gameDocumentSchema = z.object({ version: z.literal(1), revision: z.number().int().nonnegative(), profiles: z.array(gameProfileSchema).max(1000) }).strict()
+const selectorHash = z.string().regex(/^[0-9a-f]{64}$/)
+export const gameDocumentSchema = z.object({ version: z.literal(1), revision: z.number().int().nonnegative(), profiles: z.array(gameProfileSchema).max(1000),
+  recentHookSelections: z.array(z.object({ target: selectorHash, rules: z.array(selectorHash).min(1).max(8) }).strict()).max(32).optional(),
+}).strict()
 export type GameDocument = z.infer<typeof gameDocumentSchema>
 export interface GameTextLine { id: string; text: string; translation?: string; status: 'translating' | 'ready' | 'error' }
 export interface GameHookThread { id: string; name: string; code: string; preview: string; selected: boolean; embedSupported: boolean }
 export interface GameSnapshot extends GameDocument {
+  sourceId?: string
   activeGameId?: string; status: 'idle' | 'running' | 'paused' | 'error';
-  source?: 'ocr' | 'clipboard' | 'hook'; lines: GameTextLine[]; error?: string; hookAvailable: boolean;
+  source?: 'ocr' | 'clipboard' | 'hook'; lines: GameTextLine[]; error?: string; failure?: AppErrorShape;
+  hookAvailable: boolean; hookEncodingAvailable?: boolean;
   recordRevision?: number; searching?: boolean; candidates?: string[]; embedThreadId?: string;
   sessionId?: string; threads?: GameHookThread[];
+  discovery?: boolean; screen?: ScreenSnapshot;
+  hookQueued?: number; hookDropped?: number;
+  selectedThreadIds?: string[];
 }
 export const gameCommandSchema = z.discriminatedUnion('action', [
+  z.object({ action: z.literal('openHook'), sourceId: z.string().min(1).max(256),
+    sourceLanguage: z.string().min(1).max(32), targetLanguage: z.string().min(1).max(32),
+    hookDelay: z.number().int().min(0).max(5000), hookMaxLength: z.number().int().min(1).max(10000),
+    hookCodePage: z.enum(['auto', 'shift_jis', 'gbk', 'big5', 'utf-8']) }).strict(),
+  z.object({ action: z.literal('startHook'), sessionId: z.string().uuid() }).strict(),
+  z.object({ action: z.literal('startOcr'), config: screenConfigSchema }).strict(),
+  z.object({ action: z.literal('editOcr'), config: screenConfigSchema, startAfterConfirm: z.boolean() }).strict(),
+  z.object({ action: z.literal('readOcrOnce') }).strict(),
   z.object({ action: z.literal('add') }).strict(),
   z.object({ action: z.literal('saveProfile'), profile: gameProfileSchema, expectedRevision: z.number().int().nonnegative() }).strict(),
   z.object({ action: z.literal('deleteProfile'), id: z.string().uuid(), expectedRevision: z.number().int().nonnegative() }).strict(),
@@ -48,9 +66,19 @@ export const gameCommandSchema = z.discriminatedUnion('action', [
   ...(['pause', 'resume', 'stop'] as const).map(action => z.object({ action: z.literal(action) }).strict()),
 ])
 export type GameCommand = z.infer<typeof gameCommandSchema>
+export type UnityDirectoryInspection =
+  | { status: 'recognized'; path: string; executable: string; runtime: 'mono' | 'il2cpp';
+    architecture: 'x86' | 'x64' | 'arm64'; unityVersion?: string; components: string[] }
+  | { status: 'unrecognized'; path: string;
+    reason: 'directoryUnavailable' | 'notUnity' | 'multipleGames' | 'invalidExecutable' | 'runtimeUnverified';
+    failure?: AppErrorShape }
+
 export interface GameTranslationBridge {
+  unity?: GameUnityBridge
   snapshot(): Promise<GameSnapshot>
   sources(): Promise<ScreenSource[]>
   command(command: GameCommand): Promise<GameSnapshot>
+  chooseUnityDirectory?(): Promise<string | null>
+  inspectUnityDirectory?(path: string): Promise<UnityDirectoryInspection>
   onChanged(listener: (snapshot: GameSnapshot) => void): () => void
 }

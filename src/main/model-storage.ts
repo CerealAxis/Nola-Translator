@@ -4,9 +4,10 @@ import { isAbsolute, join, normalize } from 'node:path'
 import { RECOGNITION_MODEL_IDS, type RecognitionModelId } from '../shared/settings'
 
 /** Run before workers start. Only app-owned cache paths are disposable, never installed models. */
-export async function cleanupStorageCaches(root: string): Promise<void> {
+export async function cleanupStorageCaches(root: string, options: { preserveDotCache?: boolean } = {}): Promise<void> {
   if (!isAbsolute(root)) throw new Error('Storage path must be absolute')
   for (const parts of [['cache'], ['.cache'], ['models', '.downloads'], ['runtimes', 'wheel-cache'], ['runtimes', 'pip-temp']]) {
+    if (options.preserveDotCache && parts.length === 1 && parts[0] === '.cache') continue
     let target = normalize(root)
     try {
       // Check every parent as well as the target; a junction must not redirect recursive cleanup.

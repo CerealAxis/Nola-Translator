@@ -237,6 +237,25 @@ describe('MeetingStore', () => {
     await expect(readFile(join(root, 'meetings', meeting.meetingId, 'meeting.json'), 'utf8')).rejects.toThrow()
   })
 
+  it('旧 history.jsonl 只迁一次，且跳过中间结果与被截断的那一行', async () => {
+    const history = join(root, 'history.jsonl')
+    await writeFile(history, [
+      JSON.stringify(segment('a', 0, 'first')),
+      JSON.stringify(segment('b', 1000, 'partial', false)),
+      '{"segmentId":"c","startedAtMs":2000,"sourceTe',
+      JSON.stringify(segment('d', 3000, 'last')),
+    ].join('\n'), 'utf8')
+    const legacy = new MeetingStore(join(root, 'legacy'))
+    await legacy.initialize(history)
+    const meetings = legacy.list()
+    expect(meetings).toHaveLength(1)
+    expect((await legacy.segments(meetings[0].meetingId)).map(item => item.sourceText)).toEqual(['first', 'last'])
+
+    const again = new MeetingStore(join(root, 'legacy'))
+    await again.initialize(history)
+    expect(again.list()).toHaveLength(1)
+  })
+
 
   it('乱序与重复的 segment 按 revision 收敛, 并按时间排序', async () => {
     const meeting = await store.begin({ sourceLanguage: 'auto', targetLanguage: 'zh', recordAudio: true })

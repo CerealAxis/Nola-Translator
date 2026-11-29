@@ -1,8 +1,9 @@
-import { cleanup, render, screen, within } from '@testing-library/react'
+import { act, cleanup, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, expect, it, vi } from 'vitest'
 import type { MeetingMeta, NolaBridge } from '@/bridge'
 import { attachMeetingsStore, detachMeetingsStore, loadMeetings } from '@/store/meetingStore'
+import * as notices from '@/components/primitives/notify'
 import { RecentMeetings } from './RecentMeetings'
 
 function record(meetingId: string, endedAtMs: number, patch: Partial<MeetingMeta> = {}): MeetingMeta {
@@ -75,8 +76,8 @@ it('opens the corresponding feature for empty saved sessions and empty filters',
   }
 })
 
-it('can retry a failed read instead of presenting it as an empty history', async () => {
-  const user = userEvent.setup()
+it('reports a failed read only through a retryable Toast', async () => {
+  const notify = vi.spyOn(notices, 'notifyError').mockReturnValue('records-error')
   const list = vi.fn<() => Promise<MeetingMeta[]>>()
     .mockRejectedValueOnce(new Error('Records unavailable'))
     .mockResolvedValueOnce([record('after-retry', 150_000)])
@@ -84,7 +85,12 @@ it('can retry a failed read instead of presenting it as an empty history', async
   await expect(loadMeetings()).rejects.toThrow('Records unavailable')
   render(<RecentMeetings />)
 
-  expect(screen.getByRole('status')).toHaveTextContent('记录加载失败，请重试。')
-  await user.click(screen.getByRole('button', { name: '重试' }))
+  await waitFor(() => expect(notify).toHaveBeenCalledWith('记录加载失败，请重试。', expect.objectContaining({
+    cause: 'Records unavailable',
+    action: expect.objectContaining({ label: '重试', onPress: expect.any(Function) }),
+  })))
+  expect(screen.queryByText('记录加载失败，请重试。')).not.toBeInTheDocument()
+  expect(screen.queryByRole('button', { name: '重试' })).not.toBeInTheDocument()
+  act(() => notify.mock.calls.at(-1)?.[1]?.action?.onPress())
   expect(await screen.findByRole('button', { name: '打开记录 · 快速同传' })).toBeInTheDocument()
 })

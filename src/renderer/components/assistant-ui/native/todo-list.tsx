@@ -16,12 +16,21 @@ export interface TodoItem {
   reason?: string | undefined;
 }
 
+export interface TodoListLabels {
+  pending?: string | undefined;
+  active?: string | undefined;
+  done?: string | undefined;
+  failed?: string | undefined;
+  cancelled?: string | undefined;
+}
+
 export function TodoList({
   items,
   revision,
   title = "Todos",
   description,
   maxVisible,
+  labels,
   className,
   ...props
 }: Omit<ComponentProps<"div">, "children" | "items" | "revision" | "title"> & {
@@ -30,7 +39,15 @@ export function TodoList({
   title?: string | undefined;
   description?: string | undefined;
   maxVisible?: number | undefined;
+  labels?: TodoListLabels | undefined;
 }) {
+  const statusWords: Record<TodoStatus, string> = {
+    pending: labels?.pending ?? "pending",
+    active: labels?.active ?? "active",
+    done: labels?.done ?? "done",
+    failed: labels?.failed ?? "failed",
+    cancelled: labels?.cancelled ?? "cancelled",
+  };
   const done = items.filter((item) => item.status === "done").length;
   const total = items.filter((item) => item.status !== "cancelled").length;
   const visibleCount = Math.floor(
@@ -105,7 +122,7 @@ export function TodoList({
                   <span className="border-foreground/15 size-3.5 rounded-[5px] border" />
                 )}
               </span>
-              <span className="sr-only">{item.status}</span>
+              <span className="sr-only">{statusWords[item.status]}</span>
               <div className="min-w-0 flex-1 break-words">
                 <span
                   className={cn(

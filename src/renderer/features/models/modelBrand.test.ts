@@ -12,7 +12,7 @@ describe('model brand resolution', () => {
   it('recognizes imported hub models from the repository path', () => {
     expect(brandOf({ resourceId: 'hub:microsoft/VibeVoice-ASR-GGUF', provider: 'crisp' })).toBe('microsoft')
     expect(brandOf({ resourceId: 'hub:OpenMOSS/MiMo-V2.5-ASR-GGUF', provider: 'crisp' })).toBe('xiaomi-mimo')
-    expect(brandOfRepo('facebook/m2m100_418M')).toBe('meta')
+    expect(brandOfRepo('meta-llama/Llama-3.2')).toBe('meta')
   })
 
   it('leaves unknown publishers on the generic fallback', () => {

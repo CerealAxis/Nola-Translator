@@ -6,6 +6,7 @@ import { Card, CardContent } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Switch, SwitchThumb } from '@/components/ui/switch'
+import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { notifyError, notifyInfo } from '@/components/primitives/notify'
 import { useI18n } from '@/i18n'
 import { characterNames, sampleLine, type SampleLanguage } from './session'
@@ -20,6 +21,15 @@ type Method = 'periodic' | 'image' | 'trigger'
 type SceneProps = {
   onSelectionEnd?: () => void
   simplified?: boolean
+  sessionPreview?: {
+    captureMode: 'cursor' | 'regions' | 'window'
+    hasResult: boolean
+    resultDialogue?: Line
+    status: string
+    statusTooltip?: string
+    emptyStatus: string
+    onTrigger?: () => void
+  }
   savedRegions?: Region[]
   onRegionsChange?: (regions: Region[]) => void
   source: 'hook' | 'ocr' | 'clipboard'
@@ -28,6 +38,7 @@ type SceneProps = {
   paused: boolean
   line: Line
   dialogue?: Line
+  showSampleDialogue?: boolean
   showOriginal: boolean
   showTranslation?: boolean
   embedded?: boolean
@@ -143,7 +154,7 @@ function clockSimilarity(before: string, after: string) {
   return ((2 * avgA * avgB + c1) * (2 * cov + c2)) / ((avgA ** 2 + avgB ** 2 + c1) * (varA + varB + c2))
 }
 
-export function DemoScene({ onSelectionEnd, savedRegions, onRegionsChange, simplified = false, source, gameName, active, paused, line, dialogue, showOriginal, showTranslation = true, embedded = false, embeddedLine, targetLanguage = 'zh', zoom = 1, fontSize, originalFontSize, onAdvance, onCapture, captureRequest }: SceneProps) {
+export function DemoScene({ sessionPreview, onSelectionEnd, savedRegions, onRegionsChange, simplified = false, source, gameName, active, paused, line, dialogue, showSampleDialogue = true, showOriginal, showTranslation = true, embedded = false, embeddedLine, targetLanguage = 'zh', zoom = 1, fontSize, originalFontSize, onAdvance, onCapture, captureRequest }: SceneProps) {
   const { language } = useI18n()
   const s = sceneText(language)
   const id = useId()
@@ -169,6 +180,7 @@ export function DemoScene({ onSelectionEnd, savedRegions, onRegionsChange, simpl
   const [textDifference, setTextDifference] = useState(3)
   const [triggerDelay, setTriggerDelay] = useState(0)
   const [frame, setFrame] = useState(0)
+  const [cursorTarget, setCursorTarget] = useState<Region>()
   const drag = useRef<{ start: Point; pointerId: number } | null>(null)
   const pointer = useRef<Point>({ x: sceneWidth / 2, y: sceneHeight / 2 })
   const handled = useRef<number | null>(null)
@@ -197,6 +209,7 @@ export function DemoScene({ onSelectionEnd, savedRegions, onRegionsChange, simpl
     setKind(null)
     setDraft(null)
     setTemporaryRegion(null)
+    setCursorTarget(undefined)
   }, [source])
 
   useEffect(() => {
@@ -283,7 +296,7 @@ export function DemoScene({ onSelectionEnd, savedRegions, onRegionsChange, simpl
       setOnce(draft)
       if (placeOnce) setTemporaryRegion(draft)
     } else { setRegions(areas); onRegionsChange?.(areas); setFocus(null) }
-    recognize(areas, kind)
+    if (!simplified) recognize(areas, kind)
     cancel()
   }
   function finishDrag(event: PointerEvent<SVGSVGElement>) {
@@ -293,11 +306,16 @@ export function DemoScene({ onSelectionEnd, savedRegions, onRegionsChange, simpl
     drag.current = null
     setDraft(region && region.width >= 2 && region.height >= 2 ? region : null)
   }
-  const showRegions = source === 'ocr' && borders
-  const inlineRegions = temporaryRegion ? [temporaryRegion] : active && source === 'ocr' && inPlace ? regions : []
+  const previewRegions = sessionPreview?.captureMode === 'window' ? [dialogueArea, questArea]
+    : sessionPreview?.captureMode === 'cursor' ? (cursorTarget ? [cursorTarget] : []) : regions
+  const showRegions = source === 'ocr' && borders && (!sessionPreview || sessionPreview.captureMode === 'regions')
+  const resultAreas = source === 'ocr' && sessionPreview?.hasResult ? previewRegions : []
+  const inlineRegions = sessionPreview ? resultAreas : temporaryRegion ? [temporaryRegion] : active && source === 'ocr' && inPlace ? regions : []
   const showInPlace = !kind && inlineRegions.length > 0
   const inlineDialogue = showInPlace && inlineRegions.some(area => covers(area, dialogueArea))
   const inlineQuest = showInPlace && inlineRegions.some(area => covers(area, questArea))
+  const currentStatus = sessionPreview && source === 'ocr' && sessionPreview.hasResult && !paused && !inlineDialogue && !inlineQuest
+    ? sessionPreview.emptyStatus : sessionPreview?.status
   const embedLine = embedded && source === 'hook' && active
   const animateDialogue = !active && !kind && !showInPlace && !line.original && !line.translation && showTranslation
     && dialogueLine.original !== dialogueLine.translation
@@ -310,29 +328,53 @@ export function DemoScene({ onSelectionEnd, savedRegions, onRegionsChange, simpl
     <Card data-slot="game-demo-scene" aria-label={s('preview')}><CardContent>
       <div className="screen-scene-window">
         <div className="screen-scene-titlebar game-demo-titlebar"><Gamepad2 aria-hidden="true" /><span>{gameNameLabel}</span>
-          {active && !kind && source !== 'clipboard' && <div className="game-demo-titlebar-action">
+          {sessionPreview && (sessionPreview.statusTooltip ? <Tooltip>
+            <TooltipTrigger render={<span className="game-demo-session-status type-muted" role="status" tabIndex={0} />}>{currentStatus}</TooltipTrigger>
+            <TooltipContent>{sessionPreview.statusTooltip}</TooltipContent>
+          </Tooltip> : <div className="game-demo-session-status type-muted" role="status">{currentStatus}</div>)}
+          {!simplified && active && !kind && source !== 'clipboard' && <div className="game-demo-titlebar-action">
             <Button variant="bare" size="icon-xs" disabled={paused}
               aria-label={s(source === 'ocr' ? 'nextTime' : 'next')} tooltip={s(source === 'ocr' ? 'nextTime' : 'next')}
               onClick={() => source === 'ocr' ? setFrame(value => value + 1) : onAdvance()}><SkipForward /></Button>
           </div>}
         </div>
         <div className="screen-scene-game game-demo-scene-canvas" data-game-title={gameNameLabel} data-screenshot-error={s('shotFailed')} style={{ '--game-scene-zoom': zoom } as CSSProperties}
-          onPointerMove={event => { const point = scenePoint(event); if (point) pointer.current = point }}>
+          tabIndex={sessionPreview?.onTrigger ? 0 : undefined}
+          role={sessionPreview?.onTrigger ? 'group' : undefined}
+          aria-label={sessionPreview?.onTrigger ? s('preview') : undefined}
+          aria-keyshortcuts={sessionPreview?.onTrigger ? 'Enter Space' : undefined}
+          onPointerDown={sessionPreview?.onTrigger}
+          onPointerLeave={() => { if (!paused) setCursorTarget(undefined) }}
+          onKeyDown={event => {
+            if (event.key === 'Enter' || event.key === ' ') {
+              if (sessionPreview?.onTrigger) event.preventDefault()
+              sessionPreview?.onTrigger?.()
+            }
+          }}
+          onPointerMove={event => {
+            const point = scenePoint(event)
+            if (!point) return
+            pointer.current = point
+            if (source === 'ocr' && sessionPreview?.captureMode === 'cursor' && !paused) {
+              setCursorTarget([dialogueArea, questArea].find(area => point.x >= area.x && point.x <= area.x + area.width
+                && point.y >= area.y && point.y <= area.y + area.height))
+            }
+          }}>
           <img className="game-demo-artwork" src={artwork} alt={s('scene')} draggable={false} />
-          <div className="game-demo-dialogue-panel" style={regionStyle(dialoguePanel)} aria-hidden="true" />
+          {showSampleDialogue && <div className="game-demo-dialogue-panel" style={regionStyle(dialoguePanel)} aria-hidden="true" />}
           {(source === 'ocr' || kind || inlineQuest) && <div className="game-demo-game-text game-demo-quest" style={regionStyle(questArea)}
             lang={inlineQuest ? targetLanguage : 'ja'}>
             <span className={inlineQuest ? 'game-demo-in-place' : undefined}>{inlineQuest ? questLine.translation : questLine.original}</span>
           </div>}
-          <div className="game-demo-game-text game-demo-game-dialogue" style={regionStyle(dialogueArea)}
+          {showSampleDialogue && <div className="game-demo-game-text game-demo-game-dialogue" style={regionStyle(dialogueArea)}
             lang={inlineDialogue || embedLine && embeddedLine !== undefined ? targetLanguage : 'ja'}>
             <b>{inlineDialogue ? characterNames[targetLanguage] : characterNames.ja}</b>
             {animateDialogue ? <GameDialogueScan key={targetLanguage + dialogueLine.original} line={dialogueLine} targetLanguage={targetLanguage} />
               : <span className={inlineDialogue ? 'game-demo-in-place' : undefined}>
-                {inlineDialogue ? dialogueLine.translation
+                {inlineDialogue ? (sessionPreview?.resultDialogue ?? dialogueLine).translation
                   : (embedLine ? embeddedLine ?? dialogueLine.original : dialogueLine.original)}
               </span>}
-          </div>
+          </div>}
           <svg className="game-demo-scene-layer" viewBox={`0 0 ${sceneWidth} ${sceneHeight}`} preserveAspectRatio="none" aria-hidden="true" data-selecting={Boolean(kind)}
             onPointerDown={event => {
               if (!kind || event.button !== 0 || drag.current) return
@@ -363,7 +405,7 @@ export function DemoScene({ onSelectionEnd, savedRegions, onRegionsChange, simpl
       </div>
     </CardContent></Card>
       {kind && <div className="game-demo-scene-actions" role="group" aria-label={s(kind === 'once' ? 'once' : 'ongoing')}>
-        <span className="type-small">{s(kind === 'once' ? 'once' : 'ongoing')}</span>
+        {!simplified && <span className="type-small">{s(kind === 'once' ? 'once' : 'ongoing')}</span>}
         <Button variant="bare" size="icon-sm" aria-label={s('drag')} tooltip={s('drag')}><HelpCircle /></Button>
         <Button ref={dialogueButton} variant="secondary" size="sm" aria-pressed={draft === dialogueArea} onClick={() => setDraft(dialogueArea)}>{s('dialogue')}</Button>
         <Button variant="secondary" size="sm" aria-pressed={draft === questArea} onClick={() => setDraft(questArea)}>{s('quest')}</Button>
@@ -511,6 +553,9 @@ export async function saveDemoSceneScreenshot(scale = 1): Promise<void> {
     link.click()
     window.setTimeout(() => URL.revokeObjectURL(url), 1000)
   } catch {
-    notifyError(scene?.dataset.screenshotError || 'Could not save the current scene')
+    // The scene carries `gameScene.shotFailed` in the interface language at render time; without a
+    // mounted scene there is no UI to report a failed screenshot to.
+    const notice = scene?.dataset.screenshotError
+    if (notice) notifyError(notice)
   }
 }

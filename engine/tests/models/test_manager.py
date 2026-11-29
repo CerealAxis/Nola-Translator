@@ -3,17 +3,19 @@
 from hashlib import sha256
 from dataclasses import replace
 from pathlib import Path
+import subprocess
+from types import SimpleNamespace
 
 import pytest
 
 from nola_translator_engine.models.catalog import (
     HYMT2_1_8B_Q4_K_M,
-    M2M100_418M,
     QWEN3_ASR_0_6B_HF,
     QWEN3_ASR_1_7B_HF,
 )
 from nola_translator_engine.models.manager import (
     FileEntry,
+    ModelDiskSpaceError,
     ModelIntegrityError,
     ModelManager,
     ModelStorageError,
@@ -162,7 +164,7 @@ def test_catalog_modelscope_manifests_are_independently_pinned() -> None:
 
     specs = [value for value in vars(catalog).values()
              if isinstance(value, ModelSpec) and value.modelscope_repo]
-    assert len(specs) == 19
+    assert len(specs) == 18
     for spec in specs:
         assert len(spec.modelscope_revision) == 40
         assert spec.modelscope_files
@@ -228,26 +230,6 @@ def test_catalog_pins_qwen3_asr_0_6b() -> None:
     assert QWEN3_ASR_0_6B_HF.url_for(first) == (
         "https://huggingface.co/Qwen/Qwen3-ASR-0.6B-hf/resolve/"
         "7f1569a48a89f3e3f4dc3a5c9d28bddd903bc76c/.gitattributes"
-    )
-
-
-def test_catalog_pins_m2m100_418m() -> None:
-    assert M2M100_418M.model_id == "m2m100-418m"
-    assert M2M100_418M.revision == "55c2e61bbf05dfb8d7abccdc3fae6fc8512fd636"
-    assert len(M2M100_418M.files) == 9
-    assert M2M100_418M.total_bytes == 1_941_936_305
-    weights = next(f for f in M2M100_418M.files if f.path == "pytorch_model.bin")
-    assert weights.size == 1_935_796_948
-    assert weights.sha256 == (
-        "d907ea45e4e4b9db163382a6674f6218b3c59566fe06d77f4055c208b4e87ed1"
-    )
-    spm = next(f for f in M2M100_418M.files if f.path == "sentencepiece.bpe.model")
-    assert spm.sha256 == (
-        "d8f7c76ed2a5e0822be39f0a4f95a55eb19c78f4593ce609e2edbc2aea4d380a"
-    )
-    assert M2M100_418M.url_for(weights) == (
-        "https://huggingface.co/facebook/m2m100_418M/resolve/"
-        "55c2e61bbf05dfb8d7abccdc3fae6fc8512fd636/pytorch_model.bin"
     )
 
 
@@ -352,6 +334,103 @@ def test_manifest_supplement_keeps_existing_weights_and_downloads_only_missing_f
     assert manager.is_installed(expanded)
 
 
+def test_injected_fetcher_disk_preflight_uses_only_pending_bytes(tmp_path: Path, monkeypatch) -> None:
+    import nola_translator_engine.models.manager as manager_module
+
+    spec, _ = _snapshot_spec()
+    fetched = []
+
+    def fetch(url, destination, progress):
+        fetched.append(url)
+
+    monkeypatch.setattr(
+        manager_module.shutil,
+        "disk_usage",
+        lambda _path: SimpleNamespace(free=spec.total_bytes - 1),
+    )
+    models = tmp_path / "models"
+    with pytest.raises(ModelDiskSpaceError) as caught:
+        ModelManager(models, fetcher=fetch).ensure(spec)
+
+    assert caught.value.code == "diskSpaceInsufficient"
+    assert caught.value.required_bytes == spec.total_bytes
+    assert caught.value.available_bytes == spec.total_bytes - 1
+    assert caught.value.location == "模型存储盘"
+    assert str(caught.value) == (
+        f"模型磁盘空间不足：模型存储盘本次操作尚需 {spec.total_bytes} 字节，"
+        f"可用 {spec.total_bytes - 1} 字节"
+    )
+    assert fetched == []
+    assert _leftovers(models) == []
+
+
+def test_internal_downloader_same_volume_reserves_pending_plus_largest_file(tmp_path: Path, monkeypatch) -> None:
+    import nola_translator_engine.models.manager as manager_module
+
+    spec, _ = _snapshot_spec()
+    models = tmp_path / "models"
+    models.mkdir()
+    manager = ModelManager(models)
+    required = spec.total_bytes + max(entry.size for entry in spec.files)
+    monkeypatch.setattr(manager, "_same_volume", lambda _left, _right: True)
+    monkeypatch.setattr(
+        manager_module.shutil,
+        "disk_usage",
+        lambda _path: SimpleNamespace(free=required - 1),
+    )
+
+    with pytest.raises(ModelDiskSpaceError) as caught:
+        manager._check_download_space(spec.files)
+
+    assert caught.value.required_bytes == required
+    assert caught.value.location == "模型存储盘"
+
+
+def test_internal_downloader_cross_volume_checks_cache_for_largest_file(tmp_path: Path, monkeypatch) -> None:
+    import nola_translator_engine.models.manager as manager_module
+
+    spec, _ = _snapshot_spec()
+    models = tmp_path / "models"
+    cache = tmp_path / "cache"
+    models.mkdir()
+    manager = ModelManager(models, cache_root=cache)
+    largest = max(entry.size for entry in spec.files)
+    monkeypatch.setattr(manager, "_same_volume", lambda _left, _right: False)
+
+    def disk_usage(path):
+        free = spec.total_bytes if Path(path) == manager.model_root else largest - 1
+        return SimpleNamespace(free=free)
+
+    monkeypatch.setattr(manager_module.shutil, "disk_usage", disk_usage)
+    with pytest.raises(ModelDiskSpaceError) as caught:
+        manager._check_download_space(spec.files)
+
+    assert caught.value.required_bytes == largest
+    assert caught.value.available_bytes == largest - 1
+    assert caught.value.location == "下载缓存盘"
+
+
+def test_disk_preflight_counts_only_missing_manifest_files(tmp_path: Path, monkeypatch) -> None:
+    import nola_translator_engine.models.manager as manager_module
+
+    original, payloads = _snapshot_spec()
+    manager = ModelManager(tmp_path / "models", _fetcher(payloads))
+    target = manager.ensure(original)
+    extra_data = b"projector"
+    extra = _entry("vision.mmproj.gguf", extra_data)
+    expanded = replace(original, files=(*original.files, extra))
+
+    monkeypatch.setattr(
+        manager_module.shutil,
+        "disk_usage",
+        lambda _path: SimpleNamespace(free=extra.size),
+    )
+    manager.fetcher = _fetcher({expanded.url_for(extra): extra_data})
+
+    assert manager.ensure(expanded) == target
+    assert (target / extra.path).read_bytes() == extra_data
+
+
 def test_sha256_mismatch_rejected_without_target(tmp_path: Path) -> None:
     spec, payloads = _snapshot_spec()
     victim = spec.files[1]
@@ -419,6 +498,87 @@ def test_startup_cleanup_removes_only_known_model_temps_and_recovers_backup(tmp_
     assert not stale.exists()
     assert (unknown / 'keep.bin').read_bytes() == b'user'
     assert (models / spec.directory / 'original.bin').read_bytes() == b'original'
+
+
+def test_remove_retired_directory_removes_only_the_exact_owned_directory(tmp_path):
+    models = tmp_path / "models"
+    retired = models / "m2m100-418m"
+    similarly_named = models / "m2m100-418m-backup"
+    retired.mkdir(parents=True)
+    similarly_named.mkdir()
+    (retired / "model.bin").write_bytes(b"old")
+    (similarly_named / "model.bin").write_bytes(b"keep")
+
+    assert ModelManager(models).remove_retired_directory("m2m100-418m") is True
+    assert not retired.exists()
+    assert (similarly_named / "model.bin").read_bytes() == b"keep"
+    assert ModelManager(models).remove_retired_directory("m2m100-418m") is False
+
+
+def test_remove_retired_directory_refuses_a_directory_link(tmp_path):
+    models = tmp_path / "models"
+    models.mkdir()
+    external = tmp_path / "external"
+    external.mkdir()
+    (external / "model.bin").write_bytes(b"keep")
+    linked = models / "m2m100-418m"
+    try:
+        linked.symlink_to(external, target_is_directory=True)
+    except OSError:
+        result = subprocess.run(
+            ["cmd", "/c", "mklink", "/J", str(linked), str(external)],
+            capture_output=True,
+        )
+        if result.returncode:
+            pytest.skip("directory links are unavailable")
+
+    try:
+        with pytest.raises(ModelStorageError):
+            ModelManager(models).remove_retired_directory("m2m100-418m")
+        assert (external / "model.bin").read_bytes() == b"keep"
+    finally:
+        linked.unlink() if linked.is_symlink() else linked.rmdir()
+
+
+def test_supplement_root_file_upgrades_complete_older_manifest_without_download(tmp_path):
+    legacy = _entry("weights.bin", b"old weights")
+    contents = b'{"eos_token_id":2}'
+    added = _entry("generation_config.json", contents)
+    spec = ModelSpec("upgraded", "upgraded", "owner/model", "revision", (legacy, added))
+    target = tmp_path / "models" / spec.directory
+    target.mkdir(parents=True)
+    (target / legacy.path).write_bytes(b"old weights")
+    manager = ModelManager(tmp_path / "models")
+
+    assert manager.supplement_root_file(spec, added, contents) is True
+    assert (target / added.path).read_bytes() == contents
+    assert manager.is_installed(spec) is True
+    assert manager.supplement_root_file(spec, added, b"wrong") is False
+
+
+def test_supplement_root_file_leaves_incomplete_legacy_directory_untouched(tmp_path):
+    legacy = _entry("weights.bin", b"old weights")
+    added = _entry("generation_config.json", b"config")
+    spec = ModelSpec("upgraded", "upgraded", "owner/model", "revision", (legacy, added))
+    target = tmp_path / "models" / spec.directory
+    target.mkdir(parents=True)
+
+    assert ModelManager(tmp_path / "models").supplement_root_file(spec, added, b"config") is False
+    assert not (target / added.path).exists()
+
+
+def test_supplement_root_file_rejects_unpinned_contents(tmp_path):
+    legacy = _entry("weights.bin", b"old weights")
+    added = _entry("generation_config.json", b"config")
+    spec = ModelSpec("upgraded", "upgraded", "owner/model", "revision", (legacy, added))
+    target = tmp_path / "models" / spec.directory
+    target.mkdir(parents=True)
+    (target / legacy.path).write_bytes(b"old weights")
+
+    with pytest.raises(ModelIntegrityError):
+        ModelManager(tmp_path / "models").supplement_root_file(spec, added, b"wrong")
+
+    assert not (target / added.path).exists()
 
 
 def test_cancel_mid_download_cleans_temp(tmp_path: Path) -> None:

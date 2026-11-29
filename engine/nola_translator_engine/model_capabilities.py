@@ -1,6 +1,7 @@
 """Model capability validation, independent of inference library imports."""
 from .protocol import ModelConfiguration
 from .translation.index_translate_languages import LANGUAGE_NAMES as INDEX_TRANSLATE_LANGUAGE_NAMES
+from .models.hymt3_catalog import HYMT3_LANGUAGE_NAMES
 
 QWEN_LANGUAGES = ['zh', 'en', 'yue', 'ar', 'de', 'fr', 'es', 'pt', 'id', 'it', 'ko', 'ru', 'th', 'vi', 'ja', 'tr', 'hi', 'ms', 'nl', 'sv', 'da', 'fi', 'pl', 'cs', 'fil', 'fa', 'el', 'hu', 'mk', 'ro']
 FUN_ASR_NANO_LANGUAGES = ['zh', 'en', 'ja', 'yue']
@@ -35,4 +36,6 @@ def recognition_configuration(languages: list[str], engine: str = "pytorch") -> 
 def translation_configuration(languages: list[str], engine: str) -> ModelConfiguration:
     return ModelConfiguration(slot="translation", engine=engine, languages=[], supportsAutoDetection=True, sourceLanguages=["auto", *languages], targetLanguages=languages)
 
-LANGUAGE_CODES = frozenset(['ky', 'tg', 'zh', 'en', 'yue', 'ar', 'de', 'fr', 'es', 'pt', 'id', 'it', 'ko', 'ru', 'th', 'vi', 'ja', 'tr', 'hi', 'ms', 'nl', 'sv', 'da', 'fi', 'pl', 'cs', 'tl', 'fa', 'el', 'hu', 'mk', 'ro', 'zh-Hant', 'km', 'my', 'gu', 'ur', 'te', 'mr', 'he', 'bn', 'ta', 'uk', 'bo', 'kk', 'mn', 'ug', 'af', 'am', 'ast', 'az', 'ba', 'be', 'bg', 'br', 'bs', 'ca', 'ceb', 'cy', 'et', 'ff', 'fy', 'ga', 'gd', 'gl', 'ha', 'hr', 'ht', 'hy', 'ig', 'ilo', 'is', 'jv', 'ka', 'kn', 'lb', 'lg', 'ln', 'lo', 'lt', 'lv', 'mg', 'ml', 'ne', 'no', 'ns', 'oc', 'or', 'pa', 'ps', 'sd', 'si', 'sk', 'sl', 'so', 'sq', 'sr', 'ss', 'su', 'sw', 'tn', 'uz', 'wo', 'xh', 'yi', 'yo', 'zu']) | frozenset(INDEX_TRANSLATE_LANGUAGE_NAMES)
+LANGUAGE_CODES = (frozenset(['ky', 'tg', 'zh', 'en', 'yue', 'ar', 'de', 'fr', 'es', 'pt', 'id', 'it', 'ko', 'ru', 'th', 'vi', 'ja', 'tr', 'hi', 'ms', 'nl', 'sv', 'da', 'fi', 'pl', 'cs', 'tl', 'fa', 'el', 'hu', 'mk', 'ro', 'zh-Hant', 'km', 'my', 'gu', 'ur', 'te', 'mr', 'he', 'bn', 'ta', 'uk', 'bo', 'kk', 'mn', 'ug', 'af', 'am', 'ast', 'az', 'ba', 'be', 'bg', 'br', 'bs', 'ca', 'ceb', 'cy', 'et', 'ff', 'fy', 'ga', 'gd', 'gl', 'ha', 'hr', 'ht', 'hy', 'ig', 'ilo', 'is', 'jv', 'ka', 'kn', 'lb', 'lg', 'ln', 'lo', 'lt', 'lv', 'mg', 'ml', 'ne', 'no', 'ns', 'oc', 'or', 'pa', 'ps', 'sd', 'si', 'sk', 'sl', 'so', 'sq', 'sr', 'ss', 'su', 'sw', 'tn', 'uz', 'wo', 'xh', 'yi', 'yo', 'zu'])
+                  | frozenset(INDEX_TRANSLATE_LANGUAGE_NAMES)
+                  | frozenset(HYMT3_LANGUAGE_NAMES))

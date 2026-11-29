@@ -12,12 +12,13 @@ from nola_translator_engine.audio.devices import AudioDeviceRecord
 from nola_translator_engine import runtime as runtime_module
 from nola_translator_engine.model_capabilities import LANGUAGE_CODES
 from nola_translator_engine.models.manager import FileEntry, ModelSpec
+from nola_translator_engine.models.qwen35_catalog import QWEN35_SPECS
+from nola_translator_engine.models.registry import CustomFile, CustomModelEntry
 from nola_translator_engine.protocol import NetworkSettings, parse_command_line
 from nola_translator_engine.resources import (
     HYMT2_IQ2_RESOURCE_ID,
     HYMT2_Q3_RESOURCE_ID,
     HYMT2_RESOURCE_ID,
-    M2M100_RESOURCE_ID,
     QWEN_06B_RESOURCE_ID,
     QWEN_RESOURCE_ID,
     SENSEVOICE_RESOURCE_ID,
@@ -33,8 +34,8 @@ async def test_list_resources_preserves_all_qwen35_languages(tmp_path):
 
     catalog = next(event for event in events if event.type == "resources")
     models = {record.resourceId: record for record in catalog.resources}
-    for size in ("0.8b", "2b", "4b"):
-        record = models[f"qwen35-{size}-q4-k-m"]
+    for spec in QWEN35_SPECS:
+        record = models[spec.model_id]
         assert record.configuration is not None
         assert set(record.languages) == LANGUAGE_CODES
         assert set(record.configuration.sourceLanguages) == LANGUAGE_CODES | {"auto"}
@@ -313,23 +314,6 @@ def test_start_session_rejects_unsupported_translation_language(tmp_path, monkey
     assert "unsupportedTranslationLanguage" in events[0].details["reason"]
 
 
-def test_start_session_rejects_unsupported_m2m100_language(tmp_path, monkeypatch) -> None:
-    runtime = EngineRuntime(tmp_path / "models", lambda _e: None)
-    monkeypatch.setattr(runtime.resources, "is_installed", lambda _rid: True)
-    command = parse_command_line(
-        '{"protocolVersion":1,"type":"startSession","requestId":"start-bad-m2m",'
-        '"config":{"audioSource":{"kind":"defaultOutput"},"recognitionMode":"realtime",'
-        '"sourceLanguage":"auto","targetLanguages":["tlh"],'
-        f'"translationProvider":"local","translationModelId":"{M2M100_RESOURCE_ID}"}}}}'
-    )
-
-    events = asyncio.run(runtime.handle(command))
-
-    assert events[0].type == "error"
-    assert events[0].code == "invalidConfiguration"
-    assert events[0].details["reason"] == "unsupportedTranslationLanguage"
-
-
 def test_selected_recognition_model_gates_and_loads_that_directory(
     tmp_path, monkeypatch
 ) -> None:
@@ -434,43 +418,58 @@ def test_engine_status_file_lifecycle(tmp_path) -> None:
     assert not status_path.exists()
 
 
-def test_m2m100_is_ready_before_session_starts(tmp_path, monkeypatch) -> None:
-    from nola_translator_engine.translation import m2m100 as m2m100_module
+def _register_crisp_mt_model(runtime: EngineRuntime) -> str:
+    entry = runtime.resources.registry.put(CustomModelEntry(
+        repo="local/crisp-mt-test",
+        revision="test",
+        adapter_id="crisp-mt",
+        slot="translation",
+        name="Crisp MT test model",
+        files=(CustomFile("model.gguf", 1, sha256="0" * 64),),
+    ))
+    return entry.resource_id
+
+
+def test_crisp_mt_rejects_auto_source_before_constructing_runtime(tmp_path) -> None:
+    runtime = EngineRuntime(tmp_path / "models", lambda _e: None)
+    model_id = _register_crisp_mt_model(runtime)
+    command = parse_command_line(
+        '{"protocolVersion":1,"type":"prewarmModels","requestId":"crisp-auto",'
+        '"config":{"sourceLanguage":"auto","targetLanguages":["zh"],'
+        f'"translationProvider":"local","translationModelId":"{model_id}"}}}}'
+    )
+
+    with pytest.raises(ValueError, match=r"unsupportedTranslationLanguage \(crisp-mt\): auto"):
+        runtime._local_translation_provider(command.config)
+
+
+def test_crisp_mt_uses_auto_runtime_and_loads_before_readiness(tmp_path, monkeypatch) -> None:
+    from nola_translator_engine.translation.crisp import CrispTranslationProvider
 
     runtime = EngineRuntime(tmp_path / "models", lambda _e: None)
+    model_id = _register_crisp_mt_model(runtime)
     monkeypatch.setattr(runtime.resources, "is_installed", lambda _rid: True)
-    loaded: list[str] = []
-
-    class FakeRuntime:
-        loaded = False
-
-        def load(self) -> None:
-            loaded.append("load")
-            self.loaded = True
-
-    provider = m2m100_module.M2M100TranslationProvider.__new__(
-        m2m100_module.M2M100TranslationProvider
+    command = parse_command_line(
+        '{"protocolVersion":1,"type":"prewarmModels","requestId":"crisp-warm",'
+        '"config":{"sourceLanguage":"en","targetLanguages":["zh"],'
+        f'"translationProvider":"local","translationModelId":"{model_id}"}}}}'
     )
-    provider.runtime = FakeRuntime()  # type: ignore[assignment]
+    provider = runtime._local_translation_provider(command.config)
+    assert isinstance(provider, CrispTranslationProvider)
+    assert provider.profile == "auto"
+    assert provider.runtime.backend is None
+    assert provider.runtime.use_acceleration is False
+    loaded = []
+    monkeypatch.setattr(provider.runtime, "load", lambda: loaded.append(True))
     runtime.translation_provider = provider
 
-    async def run() -> None:
-        command = parse_command_line(
-            '{"protocolVersion":1,"type":"startSession","requestId":"warm",'
-            '"config":{"audioSource":{"kind":"defaultOutput"},"recognitionMode":"realtime",'
-            '"sourceLanguage":"auto","targetLanguages":["zh"],'
-            f'"translationProvider":"local","translationModelId":"{M2M100_RESOURCE_ID}"}}}}'
-        )
-        runtime._configure_translation(command)
-        runtime.translation_provider = provider
-        await runtime._ensure_translation_server(command)
-        assert loaded == ["load"]
+    asyncio.run(runtime._ensure_translation_server(command))
 
-    asyncio.run(run())
+    assert loaded == [True]
 
 
 def test_session_cleanup_unloads_both_local_models(tmp_path, monkeypatch) -> None:
-    from nola_translator_engine.translation.m2m100 import M2M100TranslationProvider
+    from nola_translator_engine.translation.crisp import CrispTranslationProvider
 
     runtime = EngineRuntime(tmp_path / "models", lambda _e: None)
     unloaded: list[str] = []
@@ -486,11 +485,11 @@ def test_session_cleanup_unloads_both_local_models(tmp_path, monkeypatch) -> Non
             self.loaded = False
 
     qwen = FakeRuntime("qwen")
-    provider = M2M100TranslationProvider.__new__(M2M100TranslationProvider)
-    provider.runtime = FakeRuntime("m2m100")  # type: ignore[assignment]
+    provider = CrispTranslationProvider.__new__(CrispTranslationProvider)
+    provider.runtime = FakeRuntime("crisp")  # type: ignore[assignment]
     runtime.translation_provider = provider
     runtime._active_recognition_runtime = qwen
 
     asyncio.run(runtime._unload_session_models())
 
-    assert unloaded == ["qwen", "m2m100"]
+    assert unloaded == ["qwen", "crisp"]

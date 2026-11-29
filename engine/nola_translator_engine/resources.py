@@ -34,24 +34,85 @@ from .models.catalog import (
     HYMT2_1_8B_Q3_K_M,
     HYMT2_1_8B_Q4_K_M,
     HYMT2_7B_Q4_K_M,
-    M2M100_418M,
     QWEN3_ASR_0_6B_HF,
     QWEN3_ASR_1_7B_HF,
     SENSEVOICE_SMALL,
 )
-from .models.manager import ModelManager, ModelSpec
-from .models.ocr_catalog import (COMIC_DETECTOR, COMIC_DETECTOR_ID, RFDETR_SEG, RFDETR_SEG_ID,
+from .models.manager import (ModelDiskSpaceError, ModelIntegrityError, ModelManager,
+                             ModelSpec, ModelStorageError)
+from .models.hymt3_catalog import (
+    HYMT3_GGUF_SPECS,
+    HYMT3_LANGUAGE_NAMES,
+    HYMT3_NAMES,
+    HYMT3_TRANSFORMERS_SPECS,
+)
+from .models.hymt3_onnx_catalog import HYMT3_ONNX_NAMES, HYMT3_ONNX_SPECS
+from .models.hymt2_official_catalog import (
+    HYMT2_ADDITIONAL_GGUF_SPECS,
+    HYMT2_ADDITIONAL_NAMES,
+    HYMT2_TRANSFORMERS_SPECS,
+)
+from .models.mt_expansion_catalog import (
+    HYMT2_COMMUNITY_GGUF_SPECS,
+    HYMT2_COMMUNITY_NAMES,
+    HYMT3_COMMUNITY_GGUF_SPECS,
+    HYMT3_COMMUNITY_NAMES,
+    INDEX_TRANSLATE_ADDITIONAL_GGUF_SPECS,
+    INDEX_TRANSLATE_ADDITIONAL_NAMES,
+)
+from .models.mt_onnx_catalog import (
+    HYMT2_1_8B_ONNX_Q4_K_M,
+    MT_ONNX_NAMES,
+)
+from .models.index_omni_catalog import (
+    INDEX_NAILONG_GGUF_SPECS,
+    INDEX_NAILONG_NAMES,
+    INDEX_NAILONG_PYTORCH_NAMES,
+    INDEX_NAILONG_PYTORCH_SPECS,
+    INDEX_TRANSLATE_OMNI_GGUF_SPECS,
+    INDEX_TRANSLATE_OMNI_NAMES,
+)
+from .models.ocr_catalog import (BABERU_OCR_IDS, COMIC_DETECTOR_IDS,
+                                COMIC_DETECTOR_NAMES, COMIC_DETECTOR_SPECS,
+                                RFDETR_SEG_IDS, RFDETR_SEG_NAMES,
+                                RFDETR_SEG_SPECS,
                                 LAMA_ONNX, LAMA_ONNX_ID, LAMA_MANGA_ONNX, LAMA_MANGA_ONNX_ID,
                                 ANGLENET, ANGLENET_ID, COMIC_FONT_CLASSIFIER, COMIC_FONT_CLASSIFIER_ID, COMIC_YUZU_FONT, COMIC_YUZU_FONT_ID)
 from .models.inpaint_catalog import INPAINT_RESOURCE_ID, LAMA_MANGA
-from .models.ocr_catalog import OCR_RESOURCE_ID, PP_OCRV5_MOBILE, OCR_SPECS, OCR_LANGUAGES, OCR_NAMES
+from .models.ocr_catalog import (OCR_RESOURCE_ID, PP_OCRV5_MOBILE, PPOCRV6_IDS,
+                                 PADDLEOCR_VL, PADDLEOCR_VL_GENERATION_CONFIG,
+                                 PADDLEOCR_VL_GENERATION_ENTRY,
+                                 OCR_SPECS, OCR_LANGUAGES, OCR_NAMES)
 from .models.crisp_catalog import (ADDITIONAL_TTS_NAMES, ADDITIONAL_TTS_SPECS, CRISP_ASR_SPECS,
                                    QWEN3_TTS_NAMES, QWEN3_TTS_SPECS)
+from .models.asr_expansion_catalog import (
+    FUN_ASR_PYTORCH_LANGUAGES,
+    FUN_ASR_PYTORCH_NAMES,
+    FUN_ASR_PYTORCH_SPECS,
+)
+from .models.funasr_onnx_catalog import FUN_ASR_ONNX_NAMES, FUN_ASR_ONNX_SPECS
 from .models.qwen35_catalog import QWEN35_NAMES, QWEN35_SPECS
-from .models.qwen_gguf_catalog import QWEN3_ASR_GGUF_SPECS
+from .models.qwen_gguf_catalog import QWEN3_ASR_GGUF_NAMES, QWEN3_ASR_GGUF_SPECS
+from .models.kokoro_catalog import KOKORO_LANGUAGES, KOKORO_NAMES, KOKORO_PYTORCH_SPEC, KOKORO_SPECS
+from .models.piper_onnx_catalog import PIPER_ONNX_LANGUAGES, PIPER_ONNX_NAMES, PIPER_ONNX_SPECS
+from .models.sherpa_onnx_catalog import SHERPA_ONNX_ASR_NAMES, SHERPA_ONNX_ASR_SPECS
+from .models.speech_vision_expansion_catalog import (
+    MANGA_OCR_PYTORCH,
+    PIPER_MULTILINGUAL_ONNX_LANGUAGES,
+    PIPER_MULTILINGUAL_ONNX_NAMES,
+    PIPER_MULTILINGUAL_ONNX_SPECS,
+    SENSEVOICE_SHERPA_ONNX_INT8,
+    VIBEVOICE_ASR_GGUF_SPECS,
+    VIBEVOICE_ASR_PYTORCH,
+)
 from .models.registry import CustomFile, CustomModelEntry, CustomModelRegistry
 from .local_models import declared_languages_from_snapshot
-from .protocol import ResourceChangedEvent, ResourceRecord, ModelConfiguration, NetworkSettings
+from .protocol import (
+    ModelConfiguration,
+    NetworkSettings,
+    ResourceChangedEvent,
+    ResourceRecord,
+)
 from .model_capabilities import (
     LANGUAGE_CODES,
     FUN_ASR_NANO_LANGUAGES,
@@ -64,17 +125,24 @@ from .model_capabilities import (
     supports_translation,
 )
 from .hub import HYMT2_LANGUAGES
-from .translation.m2m100 import FLORES_LANGUAGES
 from .translation.index_translate import LANGUAGE_NAMES as INDEX_TRANSLATE_LANGUAGE_NAMES
 
 INDEX_TRANSLATE_SPECS = (INDEX_TRANSLATE_2B_Q4_K_M, INDEX_TRANSLATE_9B_Q4_K_M, INDEX_TRANSLATE_35B_A3B_Q4_K_M)
-INDEX_TRANSLATE_RESOURCE_IDS = tuple(spec.model_id for spec in INDEX_TRANSLATE_SPECS)
+INDEX_TRANSLATE_RESOURCE_IDS = tuple(
+    spec.model_id for spec in (
+        *INDEX_TRANSLATE_SPECS,
+        *INDEX_TRANSLATE_ADDITIONAL_GGUF_SPECS,
+        *INDEX_TRANSLATE_OMNI_GGUF_SPECS,
+        *INDEX_NAILONG_GGUF_SPECS,
+    )
+)
 INDEX_TRANSLATE_TRANSFORMERS_SPECS = (
     INDEX_TRANSLATE_2B_BF16, INDEX_TRANSLATE_2B_FP8, INDEX_TRANSLATE_2B_FP4,
     INDEX_TRANSLATE_9B_BF16, INDEX_TRANSLATE_9B_FP8, INDEX_TRANSLATE_9B_FP4,
     INDEX_TRANSLATE_35B_A3B_BF16, INDEX_TRANSLATE_35B_A3B_FP8, INDEX_TRANSLATE_35B_A3B_FP4,
 )
 INDEX_TRANSLATE_TRANSFORMERS_IDS = tuple(spec.model_id for spec in INDEX_TRANSLATE_TRANSFORMERS_SPECS)
+INDEX_NAILONG_PYTORCH_IDS = tuple(spec.model_id for spec in INDEX_NAILONG_PYTORCH_SPECS)
 
 
 QWEN_RESOURCE_ID = QWEN3_ASR_1_7B_HF.model_id
@@ -84,10 +152,26 @@ HYMT2_RESOURCE_ID = HYMT2_1_8B_Q4_K_M.model_id
 HYMT2_Q3_RESOURCE_ID = HYMT2_1_8B_Q3_K_M.model_id
 HYMT2_IQ2_RESOURCE_ID = HYMT2_1_8B_IQ2_M.model_id
 HYMT2_7B_RESOURCE_ID = HYMT2_7B_Q4_K_M.model_id
-M2M100_RESOURCE_ID = M2M100_418M.model_id
+HYMT2_ONNX_RESOURCE_ID = HYMT2_1_8B_ONNX_Q4_K_M.model_id
+_LEGACY_M2M100_DIRECTORY = "m2m100-418m"
 
 # The selected family and quantization share the same llama-server lifecycle.
 HYMT2_RESOURCE_IDS = (HYMT2_RESOURCE_ID, HYMT2_Q3_RESOURCE_ID, HYMT2_IQ2_RESOURCE_ID, HYMT2_7B_RESOURCE_ID)
+HYMT2_ADDITIONAL_GGUF_IDS = tuple(spec.model_id for spec in HYMT2_ADDITIONAL_GGUF_SPECS)
+HYMT2_COMMUNITY_GGUF_IDS = tuple(spec.model_id for spec in HYMT2_COMMUNITY_GGUF_SPECS)
+HYMT2_TRANSFORMERS_IDS = tuple(spec.model_id for spec in HYMT2_TRANSFORMERS_SPECS)
+HYMT3_GGUF_IDS = tuple(spec.model_id for spec in HYMT3_GGUF_SPECS)
+HYMT3_COMMUNITY_GGUF_IDS = tuple(spec.model_id for spec in HYMT3_COMMUNITY_GGUF_SPECS)
+HYMT3_TRANSFORMERS_IDS = tuple(spec.model_id for spec in HYMT3_TRANSFORMERS_SPECS)
+HYMT3_ONNX_IDS = tuple(spec.model_id for spec in HYMT3_ONNX_SPECS)
+VIBEVOICE_ASR_GGUF_IDS = tuple(spec.model_id for spec in VIBEVOICE_ASR_GGUF_SPECS)
+VIBEVOICE_ASR_PYTORCH_ID = VIBEVOICE_ASR_PYTORCH.model_id
+SENSEVOICE_SHERPA_ONNX_ID = SENSEVOICE_SHERPA_ONNX_INT8.model_id
+FUN_ASR_ONNX_IDS = tuple(spec.model_id for spec in FUN_ASR_ONNX_SPECS)
+MANGA_OCR_PYTORCH_ID = MANGA_OCR_PYTORCH.model_id
+PIPER_MULTILINGUAL_ONNX_IDS = tuple(
+    spec.model_id for spec in PIPER_MULTILINGUAL_ONNX_SPECS
+)
 
 # Legacy recognition model directories and leftover files, only ever removed by exact known name.
 _LEGACY_ASR_DIRS = (
@@ -121,7 +205,7 @@ class ResourceDefinition:
     resource_id: str
     kind: Literal["recognitionModel", "translationModel", "ttsModel", "ocrModel", "detectModel", "inpaintModel"]
     # Free-form, because a hub-installed model passes its adapter id straight through: the
-    # built-ins below write `qwen3-asr`/`sensevoice`/`hymt2`/`m2m100`, and `llama.cpp` joins them
+    # built-ins below write their family or adapter id, and `llama.cpp` joins them
     # for a GGUF installed from the hub.
     provider: str
     name: str
@@ -198,23 +282,45 @@ def _definitions() -> tuple[ResourceDefinition, ...]:
             tuple(HYMT2_LANGUAGES),
             722_666_176,
         ),
-        ResourceDefinition(
-            M2M100_RESOURCE_ID,
-            "translationModel",
-            "m2m100",
-            "M2M100 418M",
-            "支持中文、英语等 100 种语言互译。",
-            tuple(sorted(FLORES_LANGUAGES)),
-            1_941_936_305,
-        ),
     )
 
 
-RESOURCE_DEFINITIONS = _definitions() + tuple(
+RESOURCE_DEFINITIONS = _definitions() + (
+    ResourceDefinition(
+        HYMT2_ONNX_RESOURCE_ID,
+        "translationModel",
+        "onnx-genai",
+        MT_ONNX_NAMES[HYMT2_ONNX_RESOURCE_ID],
+        "Hy-MT2 1.8B Q4_K_M ONNX CPU 翻译模型，由 ONNX Runtime GenAI 运行。",
+        tuple(HYMT2_LANGUAGES),
+        HYMT2_1_8B_ONNX_Q4_K_M.total_bytes,
+    ),
+) + tuple(
     ResourceDefinition(spec.model_id, "translationModel", "index-translate",
         f"Index-Translate {size} Q4_K_M", "官方 Q4_K_M 文本翻译模型。",
         tuple(INDEX_TRANSLATE_LANGUAGE_NAMES), sum(entry.size for entry in spec.files))
     for spec, size in zip(INDEX_TRANSLATE_SPECS, ("2B", "9B", "35B-A3B preview"))
+) + tuple(
+    ResourceDefinition(
+        spec.model_id, "translationModel", "index-translate",
+        INDEX_TRANSLATE_ADDITIONAL_NAMES[spec.model_id],
+        "IndexTeam 官方 GGUF 文本及图像翻译模型，由 llama.cpp 运行。",
+        tuple(INDEX_TRANSLATE_LANGUAGE_NAMES), spec.total_bytes,
+    ) for spec in INDEX_TRANSLATE_ADDITIONAL_GGUF_SPECS
+) + tuple(
+    ResourceDefinition(
+        spec.model_id, "translationModel", "index-translate",
+        INDEX_TRANSLATE_OMNI_NAMES[spec.model_id],
+        "IndexTeam 官方 Index-Translate Omni GGUF 文本及图像翻译模型，由 llama.cpp 运行。",
+        tuple(INDEX_TRANSLATE_LANGUAGE_NAMES), spec.total_bytes,
+    ) for spec in INDEX_TRANSLATE_OMNI_GGUF_SPECS
+) + tuple(
+    ResourceDefinition(
+        spec.model_id, "translationModel", "index-translate",
+        INDEX_NAILONG_NAMES[spec.model_id],
+        "IndexTeam 官方 Index-Nailong GGUF 文本翻译模型，由 llama.cpp 运行。",
+        tuple(INDEX_TRANSLATE_LANGUAGE_NAMES), spec.total_bytes,
+    ) for spec in INDEX_NAILONG_GGUF_SPECS
 ) + tuple(
     ResourceDefinition(spec.model_id, "translationModel", "index-translate-transformers",
         f"Index-Translate {size} {precision}", description,
@@ -227,10 +333,85 @@ RESOURCE_DEFINITIONS = _definitions() + tuple(
             "官方 NVFP4 权重；需 compressed-tensors，完整 4-bit 加速要求 NVIDIA Blackwell。",
         )*3)
 ) + tuple(
+    ResourceDefinition(
+        spec.model_id, "translationModel", "transformers-causal",
+        INDEX_NAILONG_PYTORCH_NAMES[spec.model_id],
+        "IndexTeam 官方 Index-Nailong PyTorch 文本翻译模型，由 Transformers 运行。",
+        tuple(INDEX_TRANSLATE_LANGUAGE_NAMES), spec.total_bytes,
+    ) for spec in INDEX_NAILONG_PYTORCH_SPECS
+) + tuple(
     ResourceDefinition(spec.model_id, "recognitionModel", "llama-asr",
-        f"Qwen3-ASR {'0.6B' if '-0.6b-' in spec.model_id else '1.7B'} {'Q4_K_M' if spec.model_id.endswith('q4-k-m') else 'Q8_0' if spec.model_id.endswith('q8-0') else 'BF16'}",
+        QWEN3_ASR_GGUF_NAMES[spec.model_id],
         "Qwen3-ASR GGUF 权重，附带音频投影文件。", tuple(normalize(code) for code in QWEN_LANGUAGES), spec.total_bytes)
     for spec in QWEN3_ASR_GGUF_SPECS
+) + tuple(
+    ResourceDefinition(
+        spec.model_id,
+        "recognitionModel",
+        "funasr",
+        FUN_ASR_PYTORCH_NAMES[spec.model_id],
+        "FunAudioLLM 官方 PyTorch 语音识别模型，由 FunASR AutoModel 运行。",
+        tuple(normalize(code) for code in FUN_ASR_PYTORCH_LANGUAGES[spec.model_id]),
+        spec.total_bytes,
+    )
+    for spec in FUN_ASR_PYTORCH_SPECS
+) + tuple(
+    ResourceDefinition(
+        spec.model_id,
+        "recognitionModel",
+        "funasr-sherpa",
+        FUN_ASR_ONNX_NAMES[spec.model_id],
+        "Fun-ASR Nano 官方 ONNX 权重，由 sherpa-onnx 在 CPU 上运行。",
+        tuple(normalize(code) for code in FUN_ASR_NANO_LANGUAGES),
+        spec.total_bytes,
+    )
+    for spec in FUN_ASR_ONNX_SPECS
+) + tuple(
+    ResourceDefinition(
+        spec.model_id,
+        "recognitionModel",
+        "sherpa-onnx",
+        SHERPA_ONNX_ASR_NAMES[spec.model_id],
+        "Qwen3-ASR INT8 ONNX 权重，由 sherpa-onnx 在 CPU 上运行。",
+        tuple(normalize(code) for code in QWEN_LANGUAGES),
+        spec.total_bytes,
+    )
+    for spec in SHERPA_ONNX_ASR_SPECS
+) + (
+    ResourceDefinition(
+        SENSEVOICE_SHERPA_ONNX_ID,
+        "recognitionModel",
+        "sensevoice-sherpa",
+        "SenseVoiceSmall INT8 · ONNX",
+        "SenseVoiceSmall INT8 ONNX 权重，由 sherpa-onnx 在 CPU 上运行。",
+        ("zh", "en", "yue", "ja", "ko"),
+        SENSEVOICE_SHERPA_ONNX_INT8.total_bytes,
+    ),
+) + tuple(
+    ResourceDefinition(
+        spec.model_id,
+        "recognitionModel",
+        "llama-asr",
+        "VibeVoice-ASR 8B " + (
+            "Q4_K_M" if spec.model_id.endswith("q4-k-m")
+            else "Q8_0" if spec.model_id.endswith("q8-0")
+            else "BF16"
+        ),
+        "VibeVoice-ASR GGUF 权重，附带音频投影文件，由 llama.cpp 运行。",
+        tuple(VIBEVOICE_ASR_LANGUAGES),
+        spec.total_bytes,
+    )
+    for spec in VIBEVOICE_ASR_GGUF_SPECS
+) + (
+    ResourceDefinition(
+        VIBEVOICE_ASR_PYTORCH_ID,
+        "recognitionModel",
+        "vibevoice-transformers",
+        "VibeVoice-ASR 8B BF16 · PyTorch",
+        "Microsoft 官方 VibeVoice-ASR PyTorch 权重，由 Transformers 运行。",
+        tuple(VIBEVOICE_ASR_LANGUAGES),
+        VIBEVOICE_ASR_PYTORCH.total_bytes,
+    ),
 ) + tuple(
     ResourceDefinition(spec.model_id, "recognitionModel", "crisp-asr",
         ("Fun-ASR Nano" if spec.model_id.startswith("fun-") else "VibeVoice-ASR" if spec.model_id.startswith("vibevoice-") else "MiMo-V2.5-ASR" if spec.model_id.startswith("mimo-") else "SenseVoiceSmall" if spec.model_id.startswith("sensevoice-") else f"Qwen3-ASR {'0.6B' if '-0.6b-' in spec.model_id else '1.7B'}") + " " + ("Q4_K" if spec.model_id.endswith("q4-k") else "Q8_0" if spec.model_id.endswith("q8-0") else "F16"),
@@ -240,6 +421,52 @@ RESOURCE_DEFINITIONS = _definitions() + tuple(
 ) + (ResourceDefinition(HYMT2_7B_RESOURCE_ID, "translationModel", "hymt2",
     "Hy-MT2 7B Q4_K_M", "腾讯官方 7B Q4_K_M 多语言翻译模型。",
     tuple(HYMT2_LANGUAGES), HYMT2_7B_Q4_K_M.total_bytes),) + tuple(
+    ResourceDefinition(
+        spec.model_id, "translationModel", "hymt2", HYMT2_ADDITIONAL_NAMES[spec.model_id],
+        "腾讯官方 Hy-MT2 GGUF 翻译模型，由 llama.cpp 运行。",
+        tuple(HYMT2_LANGUAGES), spec.total_bytes,
+    ) for spec in HYMT2_ADDITIONAL_GGUF_SPECS
+) + tuple(
+    ResourceDefinition(
+        spec.model_id, "translationModel", "hymt2", HYMT2_COMMUNITY_NAMES[spec.model_id],
+        "社区发布的 Hy-MT2 标准 GGUF 量化，由 llama.cpp 运行。",
+        tuple(HYMT2_LANGUAGES), spec.total_bytes,
+    ) for spec in HYMT2_COMMUNITY_GGUF_SPECS
+) + tuple(
+    ResourceDefinition(
+        spec.model_id, "translationModel", "transformers-causal", HYMT2_ADDITIONAL_NAMES[spec.model_id],
+        ("腾讯官方 Hy-MT2 FP8 翻译模型；加载时可能按 BF16 容量占用内存。"
+         if spec.model_id.endswith("-fp8") else
+         "腾讯官方 Hy-MT2 BF16 翻译模型，由 PyTorch Transformers 运行。"),
+        tuple(HYMT2_LANGUAGES), spec.total_bytes,
+    ) for spec in HYMT2_TRANSFORMERS_SPECS
+) + tuple(
+    ResourceDefinition(
+        spec.model_id, "translationModel", "hymt3", HYMT3_NAMES[spec.model_id],
+        "腾讯官方 Hy-MT3 GGUF 翻译模型；支持 102 种语言，由 llama.cpp 运行。",
+        tuple(HYMT3_LANGUAGE_NAMES), spec.total_bytes,
+    ) for spec in HYMT3_GGUF_SPECS
+) + tuple(
+    ResourceDefinition(
+        spec.model_id, "translationModel", "hymt3", HYMT3_COMMUNITY_NAMES[spec.model_id],
+        "社区发布的 Hy-MT3 标准 GGUF 量化，由 llama.cpp 运行。",
+        tuple(HYMT3_LANGUAGE_NAMES), spec.total_bytes,
+    ) for spec in HYMT3_COMMUNITY_GGUF_SPECS
+) + tuple(
+    ResourceDefinition(
+        spec.model_id, "translationModel", "transformers-causal", HYMT3_NAMES[spec.model_id],
+        ("腾讯官方 Hy-MT3 FP8 翻译模型；支持 102 种语言，需要兼容的 PyTorch 硬件。"
+         if spec.model_id.endswith("-fp8") else
+         "腾讯官方 Hy-MT3 BF16 翻译模型；支持 102 种语言，由 PyTorch Transformers 运行。"),
+        tuple(HYMT3_LANGUAGE_NAMES), spec.total_bytes,
+    ) for spec in HYMT3_TRANSFORMERS_SPECS
+) + tuple(
+    ResourceDefinition(
+        spec.model_id, "translationModel", "onnx-causal", HYMT3_ONNX_NAMES[spec.model_id],
+        "Hy-MT3 1.8B Q4F16 ONNX 翻译模型，由 ONNX Runtime 运行。",
+        tuple(HYMT3_LANGUAGE_NAMES), spec.total_bytes,
+    ) for spec in HYMT3_ONNX_SPECS
+) + tuple(
     ResourceDefinition(
         spec.model_id, "ttsModel",
         "crisp-asr" if "-crisp-" in spec.model_id else "llama.cpp" if "-llama-" in spec.model_id else "transformers-causal",
@@ -251,44 +478,87 @@ RESOURCE_DEFINITIONS = _definitions() + tuple(
     for spec in QWEN3_TTS_SPECS
 ) + tuple(
     ResourceDefinition(
-        spec.model_id, "ttsModel", "crisp-tts", ADDITIONAL_TTS_NAMES[spec.model_id],
-        ("Kokoro-82M 多语言轻量语音合成模型；当前预装 af_heart 英语音色。" if "kokoro" in spec.model_id
-         else "Piper 英式英语 Cori 中等音质音色，文件小、合成速度快。" if "piper" in spec.model_id
-         else "CosyVoice3 0.5B 支持 9 种语言及 18 种中文方言，并支持零样本音色克隆。"),
-        (("en", "es", "fr", "hi", "it", "ja", "pt", "zh") if "kokoro" in spec.model_id
+        spec.model_id, "ttsModel", "llama.cpp" if "-llama-" in spec.model_id else "crisp-tts",
+        ADDITIONAL_TTS_NAMES[spec.model_id],
+        ("Kokoro-82M 轻量语音合成模型；llama.cpp 权重内置可选音色。"
+         if "kokoro-llama" in spec.model_id
+         else "Kokoro-82M 多语言轻量语音合成模型；当前预装 af_heart 英语音色。" if "kokoro" in spec.model_id
+         else "Piper 自包含单音色轻量语音合成模型，文件小、合成速度快。" if "piper" in spec.model_id
+         else "CosyVoice3 0.5B 支持 9 种语言及 18 种中文方言的本地语音合成模型。"),
+        (("en",) if "kokoro-llama" in spec.model_id
+         else ("en", "es", "fr", "hi", "it", "ja", "pt", "zh") if "kokoro" in spec.model_id
+         else ("de",) if "piper-crisp-de-de" in spec.model_id
          else ("en",) if "piper" in spec.model_id
          else ("zh", "en", "ja", "ko", "de", "fr", "es", "it", "ru")),
         spec.total_bytes,
     ) for spec in ADDITIONAL_TTS_SPECS
 ) + tuple(
     ResourceDefinition(
+        spec.model_id, "ttsModel", "piper-onnx", PIPER_ONNX_NAMES[spec.model_id],
+        "Piper 官方 ONNX 单音色语音合成模型，由 ONNX Runtime 在 CPU 上运行。",
+        PIPER_ONNX_LANGUAGES[spec.model_id], spec.total_bytes,
+    ) for spec in PIPER_ONNX_SPECS
+) + tuple(
+    ResourceDefinition(
+        spec.model_id,
+        "ttsModel",
+        "piper-onnx",
+        PIPER_MULTILINGUAL_ONNX_NAMES[spec.model_id],
+        "Piper 官方多语言 ONNX 单音色语音合成模型，由 ONNX Runtime 在 CPU 上运行。",
+        PIPER_MULTILINGUAL_ONNX_LANGUAGES[spec.model_id],
+        spec.total_bytes,
+    )
+    for spec in PIPER_MULTILINGUAL_ONNX_SPECS
+) + tuple(
+    ResourceDefinition(
+        spec.model_id, "ttsModel",
+        "kokoro-pytorch" if spec is KOKORO_PYTORCH_SPEC else "kokoro-onnx",
+        KOKORO_NAMES[spec.model_id],
+        "Kokoro-82M 英语语音合成模型，内置 28 个美式与英式英语音色。",
+        KOKORO_LANGUAGES[spec.model_id], spec.total_bytes,
+    ) for spec in KOKORO_SPECS
+) + tuple(
+    ResourceDefinition(
         spec.model_id, "translationModel", "llama.cpp", QWEN35_NAMES[spec.model_id],
-        "Qwen3.5 小型多语言语言模型，使用 Q4_K_M GGUF 并由 llama.cpp 本地运行。",
+        "Qwen3.5 多语言文本 GGUF，提供多种参数规模与量化，由 llama.cpp 本地运行。",
         tuple(sorted(LANGUAGE_CODES)), spec.total_bytes,
     ) for spec in QWEN35_SPECS
 ) + tuple(ResourceDefinition(
     spec.model_id, "ocrModel",
     ("manga-ocr" if spec.model_id == "manga-ocr-onnx" else
-     "baberu" if spec.model_id == "baberu-ocr-onnx" else
-     "pp-ocrv6" if spec.model_id == "pp-ocrv6-medium-onnx" else
+     "baberu" if spec.model_id in BABERU_OCR_IDS else
+     "pp-ocrv6-pytorch" if spec.model_id in PPOCRV6_IDS and spec.model_id.endswith("-pytorch") else
+     "pp-ocrv6" if spec.model_id in PPOCRV6_IDS else
      "paddleocr-vl" if spec.model_id == "paddleocr-vl-1.6-onnx" else "pp-ocrv5"),
     OCR_NAMES[spec.model_id],
     ("Japanese manga text recognition. Model weights: Apache-2.0." if spec.model_id == "manga-ocr-onnx" else
-     "Baberu OCR multilingual manga recognition. Model weights: Apache-2.0." if spec.model_id == "baberu-ocr-onnx" else
-     "PP-OCRv6 medium recognition. Model weights: Apache-2.0." if spec.model_id == "pp-ocrv6-medium-onnx" else
+     "Baberu OCR multilingual manga recognition. Model weights: Apache-2.0." if spec.model_id in BABERU_OCR_IDS else
+     ("PP-OCRv6 text recognition via PyTorch Transformers. Model weights: Apache-2.0."
+      if spec.model_id.endswith("-pytorch") else
+      "PP-OCRv6 text recognition via ONNX Runtime. Model weights: Apache-2.0.") if spec.model_id in PPOCRV6_IDS else
      "Experimental PaddleOCR-VL 1.6 ONNX vision-language recognition. Model weights: Apache-2.0." if spec.model_id == "paddleocr-vl-1.6-onnx" else
      "PP-OCRv5 mobile multilingual OCR model. Model weights: Apache-2.0."),
     OCR_LANGUAGES[spec.model_id], spec.total_bytes,
 ) for spec in OCR_SPECS.values()) + (ResourceDefinition(
+    MANGA_OCR_PYTORCH_ID, "ocrModel", "manga-ocr-pytorch", "Manga OCR · PyTorch",
+    "Japanese manga paragraph recognition via PyTorch Transformers. Model weights: Apache-2.0.",
+    ("ja",), MANGA_OCR_PYTORCH.total_bytes,
+), ResourceDefinition(
     INPAINT_RESOURCE_ID, "inpaintModel", "lama", "LaMA Manga",
     "Manga and anime image inpainting (local PyTorch). Model weights: Apache-2.0.", (), LAMA_MANGA.total_bytes,
-), ResourceDefinition(
-    COMIC_DETECTOR_ID, "detectModel", "rtdetr", "RT-DETR v2",
-    "Comic lettering detection (local ONNX Runtime). Model weights: Apache-2.0.", (), COMIC_DETECTOR.total_bytes,
-), ResourceDefinition(
-    RFDETR_SEG_ID, "detectModel", "rfdetr-seg", "Koharu Layout RF-DETR Seg 2XL",
-    "Optional manga layout segmentation; weights have academic, non-commercial restrictions (Manga109). Not downloaded automatically.", (), RFDETR_SEG.total_bytes,
-), ResourceDefinition(
+)) + tuple(
+    ResourceDefinition(
+        spec.model_id, "detectModel", "rtdetr", COMIC_DETECTOR_NAMES[spec.model_id],
+        "Comic lettering detection (local ONNX Runtime). Model weights: Apache-2.0.",
+        (), spec.total_bytes,
+    ) for spec in COMIC_DETECTOR_SPECS
+) + tuple(
+    ResourceDefinition(
+        spec.model_id, "detectModel", "rfdetr-seg", RFDETR_SEG_NAMES[spec.model_id],
+        "Optional manga layout segmentation; weights have academic, non-commercial restrictions (Manga109). Not downloaded automatically.",
+        (), spec.total_bytes,
+    ) for spec in RFDETR_SEG_SPECS
+) + (ResourceDefinition(
     LAMA_ONNX_ID, "inpaintModel", "lama-onnx", "LaMa (ONNX)",
     "General-purpose image inpainting via OpenCV's ONNX model. Model weights: Apache-2.0.", (), LAMA_ONNX.total_bytes,
 ), ResourceDefinition(
@@ -327,10 +597,42 @@ class ResourceManager:
         self.emit = emit
         self.operations: dict[str, Operation] = {}
         self.tasks: dict[str, asyncio.Task[None]] = {}
+        try:
+            if self.models.supplement_root_file(
+                PADDLEOCR_VL,
+                PADDLEOCR_VL_GENERATION_ENTRY,
+                PADDLEOCR_VL_GENERATION_CONFIG,
+            ):
+                write_diagnostic("engine", "model.upgrade.complete", {
+                    "modelId": PADDLEOCR_VL.model_id,
+                    "file": PADDLEOCR_VL_GENERATION_ENTRY.path,
+                })
+        except (OSError, ModelIntegrityError) as error:
+            write_diagnostic("engine", "model.upgrade.failed", {
+                "modelId": PADDLEOCR_VL.model_id,
+                **exception_fields(error),
+            })
+        try:
+            if self.models.remove_retired_directory(_LEGACY_M2M100_DIRECTORY):
+                write_diagnostic("engine", "model.upgrade.complete", {
+                    "modelId": _LEGACY_M2M100_DIRECTORY,
+                    "action": "remove",
+                })
+        except (OSError, ModelStorageError) as error:
+            write_diagnostic("engine", "model.upgrade.failed", {
+                "modelId": _LEGACY_M2M100_DIRECTORY,
+                "action": "remove",
+                **exception_fields(error),
+            })
         # Self-installed models live beside the built-in table, not inside it: the table is a
         # hand-maintained list of models the app ships with, and a user's own download is not
         # something it should have to learn about at build time.
         self.registry = CustomModelRegistry(self.model_root)
+        # v1.2.3 could also register this removed loader. Retire its identity without treating
+        # arbitrary custom directories as the old built-in directory above.
+        for entry in self.registry.all():
+            if entry.adapter_id == "m2m100":
+                self.registry.remove(entry.resource_id)
         # Older local imports could not read the sidecar language declarations of GGUF
         # snapshots. Enrich those registry entries once at startup so users do not need
         # to remove and re-import an otherwise valid model to get the detected defaults.
@@ -424,14 +726,52 @@ class ResourceManager:
             return "crisp-asr"
         if resource_id in {spec.model_id for spec in QWEN3_ASR_GGUF_SPECS}:
             return "llama-asr"
+        if resource_id in {spec.model_id for spec in FUN_ASR_PYTORCH_SPECS}:
+            return "funasr"
+        if resource_id in FUN_ASR_ONNX_IDS:
+            return "funasr-sherpa"
+        if resource_id in {spec.model_id for spec in SHERPA_ONNX_ASR_SPECS}:
+            return "sherpa-onnx"
+        if resource_id == SENSEVOICE_SHERPA_ONNX_ID:
+            return "sensevoice-sherpa"
+        if resource_id in VIBEVOICE_ASR_GGUF_IDS:
+            return "llama-asr"
+        if resource_id == VIBEVOICE_ASR_PYTORCH_ID:
+            return "vibevoice-transformers"
         if resource_id in (QWEN_RESOURCE_ID, QWEN_06B_RESOURCE_ID):
             return "qwen3-asr"
-        if resource_id == M2M100_RESOURCE_ID:
-            return "m2m100"
+        if resource_id == HYMT2_ONNX_RESOURCE_ID:
+            return "onnx-genai"
         if resource_id in HYMT2_RESOURCE_IDS or resource_id in INDEX_TRANSLATE_RESOURCE_IDS:
             return "llama.cpp"
+        if resource_id in HYMT2_ADDITIONAL_GGUF_IDS:
+            return "llama.cpp"
+        if resource_id in HYMT2_COMMUNITY_GGUF_IDS:
+            return "llama.cpp"
+        if resource_id in HYMT2_TRANSFORMERS_IDS:
+            return "transformers-causal"
+        if resource_id in HYMT3_GGUF_IDS:
+            return "llama.cpp"
+        if resource_id in HYMT3_COMMUNITY_GGUF_IDS:
+            return "llama.cpp"
+        if resource_id in HYMT3_TRANSFORMERS_IDS:
+            return "transformers-causal"
+        if resource_id in HYMT3_ONNX_IDS:
+            return "onnx-causal"
         if resource_id in INDEX_TRANSLATE_TRANSFORMERS_IDS:
             return "index-translate-transformers"
+        if resource_id in INDEX_NAILONG_PYTORCH_IDS:
+            return "transformers-causal"
+        if resource_id in {spec.model_id for spec in ADDITIONAL_TTS_SPECS}:
+            return RESOURCE_BY_ID[resource_id].provider
+        if resource_id in {spec.model_id for spec in PIPER_ONNX_SPECS}:
+            return "piper-onnx"
+        if resource_id in PIPER_MULTILINGUAL_ONNX_IDS:
+            return "piper-onnx"
+        if resource_id in {spec.model_id for spec in KOKORO_SPECS}:
+            return "kokoro-pytorch" if resource_id == KOKORO_PYTORCH_SPEC.model_id else "kokoro-onnx"
+        if resource_id == MANGA_OCR_PYTORCH_ID:
+            return "manga-ocr-pytorch"
         return None
 
     def list(self) -> list[ResourceRecord]:
@@ -477,7 +817,7 @@ class ResourceManager:
             cancellable=operation.cancellable if operation else False,
             errorCode=operation.error_code if operation else None,
         )
-        if resource_id in OCR_SPECS or resource_id in (INPAINT_RESOURCE_ID, COMIC_DETECTOR_ID, RFDETR_SEG_ID,
+        if resource_id in OCR_SPECS or resource_id in COMIC_DETECTOR_IDS or resource_id in RFDETR_SEG_IDS or resource_id in (INPAINT_RESOURCE_ID,
                 LAMA_ONNX_ID, LAMA_MANGA_ONNX_ID, ANGLENET_ID, COMIC_FONT_CLASSIFIER_ID, COMIC_YUZU_FONT_ID):
             from .backend.screen_ocr import read_ocr_state
 
@@ -496,7 +836,7 @@ class ResourceManager:
         download_source: str | None = None,
     ) -> ResourceRecord:
         self._definition(resource_id)
-        if resource_id in OCR_SPECS or resource_id in (INPAINT_RESOURCE_ID, COMIC_DETECTOR_ID, RFDETR_SEG_ID,
+        if resource_id in OCR_SPECS or resource_id in COMIC_DETECTOR_IDS or resource_id in RFDETR_SEG_IDS or resource_id in (INPAINT_RESOURCE_ID,
                 LAMA_ONNX_ID, LAMA_MANGA_ONNX_ID, ANGLENET_ID, COMIC_FONT_CLASSIFIER_ID, COMIC_YUZU_FONT_ID):
             # The private backend owns OCR leases and operations across both processes.
             raise ResourceActionError("invalidConfiguration", {"reason": "ocrManagedByBackend"})
@@ -738,16 +1078,38 @@ class ResourceManager:
             return entry.configuration if entry else None
         languages = list(definition.languages)
         if definition.kind == "recognitionModel":
-            return recognition_configuration(languages, "crisp" if definition.provider == "crisp-asr" else "llama" if definition.provider == "llama-asr" else "pytorch")
+            return recognition_configuration(
+                languages,
+                "crisp" if definition.provider == "crisp-asr"
+                else "llama" if definition.provider == "llama-asr"
+                else "sherpa" if definition.provider in ("sherpa-onnx", "sensevoice-sherpa", "funasr-sherpa")
+                else "pytorch",
+            )
         if definition.kind in ("ttsModel", "ocrModel", "detectModel", "inpaintModel"):
             return None
-        return translation_configuration(languages, "pytorch" if definition.provider in ("m2m100", "index-translate-transformers") else "llama")
+        if definition.provider in ("onnx-causal", "onnx-genai"):
+            return translation_configuration(languages, "onnx")
+        return translation_configuration(
+            languages,
+            "pytorch"
+            if definition.provider in (
+                "index-translate-transformers",
+                "transformers-causal",
+            )
+            else "llama",
+        )
 
     def configure(self, resource_id: str, configuration: ModelConfiguration) -> ResourceRecord:
         entry = self.registry.get(resource_id)
         if entry is None:
             raise ResourceActionError("invalidConfiguration", {"reason": "recommendedConfigurationIsFixed"})
-        expected_engine = "llama" if entry.adapter_id in ("llama.cpp", "llama-asr") else "crisp" if entry.adapter_id.startswith('crisp-') else "pytorch"
+        expected_engine = (
+            "llama" if entry.adapter_id in ("llama.cpp", "llama-asr")
+            else "crisp" if entry.adapter_id.startswith("crisp-")
+            else "sherpa" if entry.adapter_id in ("sherpa-onnx", "sensevoice-sherpa", "funasr-sherpa")
+            else "onnx" if entry.adapter_id.startswith("onnx-")
+            else "pytorch"
+        )
         if configuration.slot != entry.slot or configuration.engine != expected_engine:
             raise ResourceActionError("invalidConfiguration", {"reason": "modelLoaderMismatch"})
         required = [configuration.languages] if entry.slot == "recognition" else [configuration.sourceLanguages, configuration.targetLanguages]
@@ -758,8 +1120,8 @@ class ResourceManager:
         if any(not codes for codes in required):
             raise ResourceActionError("invalidConfiguration", {"reason": "missingLanguages"})
         # Specialized tokenizers cannot accept language codes outside their vocabularies.
-        canonical = {normalize(code) for code in (QWEN_LANGUAGES if entry.adapter_id == "qwen3-asr" else ["zh", "en", "yue", "ja", "ko"] if entry.adapter_id == "sensevoice" else FLORES_LANGUAGES)}
-        if entry.adapter_id in ("qwen3-asr", "sensevoice", "m2m100") and any(normalize(code) not in canonical for code in declared_codes):
+        canonical = {normalize(code) for code in (QWEN_LANGUAGES if entry.adapter_id == "qwen3-asr" else ["zh", "en", "yue", "ja", "ko"])}
+        if entry.adapter_id in ("qwen3-asr", "sensevoice") and any(normalize(code) not in canonical for code in declared_codes):
             raise ResourceActionError("invalidConfiguration", {"reason": "unsupportedLanguage"})
         if configuration.translationPairs is not None and (not configuration.translationPairs or any(not supports_translation(configuration, pair.source, pair.target) for pair in configuration.translationPairs)):
             raise ResourceActionError("invalidConfiguration", {"reason": "invalidPair"})
@@ -779,7 +1141,7 @@ class ResourceManager:
         ``is_installed`` and ``model_path`` will consult afterwards. Nothing here downloads, so an
         entry that was written and then failed to install is still removable and still listed.
         """
-        if adapter_id not in ("qwen3-asr", "sensevoice", "m2m100", "llama.cpp", "llama-asr", "transformers-causal"):
+        if adapter_id not in ("qwen3-asr", "sensevoice", "llama.cpp", "llama-asr", "transformers-causal"):
             raise ResourceActionError(
                 "invalidConfiguration", {"reason": f"没有可运行的加载器：{adapter_id}"}
             )
@@ -807,8 +1169,8 @@ class ResourceManager:
         builtin = {
             **OCR_SPECS,
             INPAINT_RESOURCE_ID: LAMA_MANGA,
-            COMIC_DETECTOR_ID: COMIC_DETECTOR,
-            RFDETR_SEG_ID: RFDETR_SEG,
+            **{spec.model_id: spec for spec in COMIC_DETECTOR_SPECS},
+            **{spec.model_id: spec for spec in RFDETR_SEG_SPECS},
             LAMA_ONNX_ID: LAMA_ONNX,
             LAMA_MANGA_ONNX_ID: LAMA_MANGA_ONNX,
             ANGLENET_ID: ANGLENET,
@@ -822,13 +1184,34 @@ class ResourceManager:
             HYMT2_Q3_RESOURCE_ID: HYMT2_1_8B_Q3_K_M,
             HYMT2_IQ2_RESOURCE_ID: HYMT2_1_8B_IQ2_M,
             HYMT2_7B_RESOURCE_ID: HYMT2_7B_Q4_K_M,
-            M2M100_RESOURCE_ID: M2M100_418M,
             **{spec.model_id: spec for spec in INDEX_TRANSLATE_SPECS},
+            **{spec.model_id: spec for spec in INDEX_TRANSLATE_ADDITIONAL_GGUF_SPECS},
+            **{spec.model_id: spec for spec in INDEX_TRANSLATE_OMNI_GGUF_SPECS},
+            **{spec.model_id: spec for spec in INDEX_NAILONG_GGUF_SPECS},
+            **{spec.model_id: spec for spec in INDEX_NAILONG_PYTORCH_SPECS},
             **{spec.model_id: spec for spec in INDEX_TRANSLATE_TRANSFORMERS_SPECS},
+            **{spec.model_id: spec for spec in HYMT3_GGUF_SPECS},
+            **{spec.model_id: spec for spec in HYMT3_TRANSFORMERS_SPECS},
+            **{spec.model_id: spec for spec in HYMT3_ONNX_SPECS},
+            **{spec.model_id: spec for spec in HYMT2_ADDITIONAL_GGUF_SPECS},
+            **{spec.model_id: spec for spec in HYMT2_COMMUNITY_GGUF_SPECS},
+            **{spec.model_id: spec for spec in HYMT2_TRANSFORMERS_SPECS},
+            **{spec.model_id: spec for spec in HYMT3_COMMUNITY_GGUF_SPECS},
             **{spec.model_id: spec for spec in CRISP_ASR_SPECS},
+            HYMT2_ONNX_RESOURCE_ID: HYMT2_1_8B_ONNX_Q4_K_M,
             **{spec.model_id: spec for spec in QWEN3_TTS_SPECS},
             **{spec.model_id: spec for spec in QWEN3_ASR_GGUF_SPECS},
+            **{spec.model_id: spec for spec in FUN_ASR_PYTORCH_SPECS},
+            **{spec.model_id: spec for spec in FUN_ASR_ONNX_SPECS},
+            **{spec.model_id: spec for spec in SHERPA_ONNX_ASR_SPECS},
+            SENSEVOICE_SHERPA_ONNX_ID: SENSEVOICE_SHERPA_ONNX_INT8,
+            **{spec.model_id: spec for spec in VIBEVOICE_ASR_GGUF_SPECS},
+            VIBEVOICE_ASR_PYTORCH_ID: VIBEVOICE_ASR_PYTORCH,
             **{spec.model_id: spec for spec in ADDITIONAL_TTS_SPECS},
+            **{spec.model_id: spec for spec in PIPER_ONNX_SPECS},
+            **{spec.model_id: spec for spec in PIPER_MULTILINGUAL_ONNX_SPECS},
+            **{spec.model_id: spec for spec in KOKORO_SPECS},
+            MANGA_OCR_PYTORCH_ID: MANGA_OCR_PYTORCH,
             **{spec.model_id: spec for spec in QWEN35_SPECS},
         }.get(resource_id)
         if builtin is not None:
@@ -845,6 +1228,8 @@ class ResourceManager:
         mistyped repo name or a gated model ends up being debugged as a network problem; hub.py
         already maps the status codes onto the vocabulary, so reuse it.
         """
+        if isinstance(error, ModelDiskSpaceError):
+            return error.code
         if isinstance(error, OSError) and error.errno in (errno.ENOSPC, getattr(errno, "EDQUOT", errno.ENOSPC)):
             return "diskSpaceInsufficient"
         if str(error) == "downloadIntegrityFailed" or "Integrity" in type(error).__name__:

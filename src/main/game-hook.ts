@@ -3,10 +3,14 @@ import { readFile } from 'node:fs/promises'
 import { createHash } from 'node:crypto'
 import { join, resolve } from 'node:path'
 import { promisify } from 'node:util'
-import type { GameProfile } from '../shared/game-translation'
+import type { GameCommand, GameProfile } from '../shared/game-translation'
 import { z } from 'zod'
 
 const targetSchema = z.object({ type: z.literal('target'), pid: z.number().int().positive(), started: z.string().regex(/^\d+$/), architecture: z.enum(['x64', 'x86']), executable: z.string().min(1).max(32768) })
+const nativeError = z.object({ type: z.literal('error'), code: z.enum([
+  'targetUnavailable', 'targetChanged', 'permissionDenied', 'hookUnavailable', 'unsupportedHookCodePage',
+  'invalidHook', 'invalidCommand', 'threadUnavailable', 'textTooLong', 'hookProtocolError',
+]) })
 const eventSchema = z.discriminatedUnion('type', [
   z.object({ type: z.literal('thread'), id: z.string().max(160), name: z.string().max(1024), code: z.string().max(1024), embed: z.boolean() }),
   z.object({ type: z.literal('text'), id: z.string().max(160), text: z.string().max(16000) }),
@@ -16,44 +20,62 @@ const eventSchema = z.discriminatedUnion('type', [
   z.object({ type: z.literal('inserted'), address: z.string().regex(/^[0-9a-fA-F]{1,16}$/), code: z.string().max(1024) }),
   z.object({ type: z.literal('searchDone') }),
   z.object({ type: z.literal('remove'), id: z.string().max(160) }),
-  z.object({ type: z.literal('error'), code: z.string().max(100) }),
+  nativeError,
   ...(['ready', 'connected', 'disconnected'] as const).map(type => z.object({ type: z.literal(type) })),
 ])
 export type GameHookEvent = z.infer<typeof eventSchema>
+type HookCodePage = Extract<GameCommand, { action: 'openHook' }>['hookCodePage']
+const codePages: Record<Exclude<HookCodePage, 'auto'>, string> = { shift_jis: '932', gbk: '936', big5: '950', 'utf-8': '65001' }
 
 export class GameHook {
   private child?: ChildProcessWithoutNullStreams
   private pendingInsert?: { code: string; finish(code?: string, failure?: string): void }
   private generation = 0
   private commandReady = false
+  private protocolVersion = 0
   constructor(private readonly root: string) {}
+  get encodingAvailable(): boolean { return this.protocolVersion >= 4 }
 
   async available(): Promise<boolean> {
     if (process.platform !== 'win32') return false
     try {
-      const manifest = z.object({ protocolVersion: z.literal(3), revision: z.literal('31b502ebf34c35d27276a3d5aaf58ca7b45f0f3b'), files: z.array(z.object({ name: z.string(), sha256: z.string().regex(/^[a-f0-9]{64}$/) })) }).parse(JSON.parse((await readFile(join(this.root, 'manifest.json'), 'utf8')).replace(/^\uFEFF/, '')))
+      const manifest = z.object({ protocolVersion: z.union([z.literal(3), z.literal(4)]), revision: z.literal('31b502ebf34c35d27276a3d5aaf58ca7b45f0f3b'), files: z.array(z.object({ name: z.string(), sha256: z.string().regex(/^[a-f0-9]{64}$/) })) }).parse(JSON.parse((await readFile(join(this.root, 'manifest.json'), 'utf8')).replace(/^\uFEFF/, '')))
       const checked = await Promise.all(['nola-game-hook64.exe', 'nola-game-hook32.exe', 'LunaHost64.dll', 'LunaHost32.dll', 'LunaHook64.dll', 'LunaHook32.dll'].map(async name => {
         const expected = manifest.files.find(file => file.name === name)?.sha256
         return expected === createHash('sha256').update(await readFile(join(this.root, name))).digest('hex')
       }))
-      if (checked.some(valid => !valid)) return false
+      if (checked.some(valid => !valid)) { this.protocolVersion = 0; return false }
+      this.protocolVersion = manifest.protocolVersion
       return true
-    } catch { return false }
+    } catch { this.protocolVersion = 0; return false }
   }
 
-  async start(sourceId: string, executable: string | undefined, changed: (event: GameHookEvent) => void): Promise<void> {
+  async start(sourceId: string, executable: string | undefined, changed: (event: GameHookEvent) => void, codePage: HookCodePage = 'auto'): Promise<string | undefined> {
     const requested = ++this.generation
     const handle = /^window:(\d+):\d+$/.exec(sourceId)?.[1]
     if (!handle || !await this.available()) throw new Error('hookUnavailable')
     if (requested !== this.generation) return
+    if (codePage !== 'auto' && !this.encodingAvailable) throw new Error('unsupportedHookCodePage')
     const stopping = this.stop(), generation = this.generation
     await stopping
     if (generation !== this.generation) return
-    const probe = await promisify(execFile)(join(this.root, 'nola-game-hook64.exe'), ['--probe', handle], { windowsHide: true, timeout: 5000, maxBuffer: 65536 })
+    const { stdout } = await promisify(execFile)(join(this.root, 'nola-game-hook64.exe'), ['--probe', handle],
+      { windowsHide: true, timeout: 5000, maxBuffer: 65536 }).catch((error: { stdout?: string; killed?: boolean }) => {
+      let reason = error.killed ? 'hookTimeout' : 'hookConnectionFailed'
+      try {
+        const failure = nativeError.safeParse(JSON.parse(error.stdout?.trim() ?? ''))
+        if (failure.success) reason = failure.data.code
+      } catch { /* A failed probe may exit before it can write a protocol response. */ }
+      throw new Error(reason)
+    })
     if (generation !== this.generation) return
-    const target = targetSchema.parse(JSON.parse(probe.stdout.trim()))
+    let target: z.infer<typeof targetSchema>
+    try { target = targetSchema.parse(JSON.parse(stdout.trim())) }
+    catch { throw new Error('hookProtocolError') }
     if (executable && resolve(target.executable).toLowerCase() !== resolve(executable).toLowerCase()) throw new Error('targetMismatch')
-    const child = spawn(join(this.root, target.architecture === 'x64' ? 'nola-game-hook64.exe' : 'nola-game-hook32.exe'), ['--attach', handle, String(target.pid), target.started], { windowsHide: true, stdio: ['pipe', 'pipe', 'pipe'] })
+    const args = ['--attach', handle, String(target.pid), target.started]
+    if (codePage !== 'auto') args.push(codePages[codePage])
+    const child = spawn(join(this.root, target.architecture === 'x64' ? 'nola-game-hook64.exe' : 'nola-game-hook32.exe'), args, { windowsHide: true, stdio: ['pipe', 'pipe', 'pipe'] })
     this.child = child
     child.stdin.on('error', () => { if (generation === this.generation) changed({ type: 'error', code: 'hookUnavailable' }) })
     await new Promise<void>((resolveStart, reject) => {
@@ -78,7 +100,10 @@ export class GameHook {
             if (this.pendingInsert?.code.toUpperCase() === event.code.toUpperCase()) this.pendingInsert.finish()
             continue
           }
-          if (event.type === 'error' && event.code === 'invalidHook') this.pendingInsert?.finish()
+          if (event.type === 'error' && event.code === 'invalidHook' && this.pendingInsert) {
+            this.pendingInsert.finish()
+            continue
+          }
           if (event.type === 'inserted' && this.pendingInsert) {
             const [operation, address] = this.pendingInsert.code.toUpperCase().split('@')
             const [reported] = event.code.toUpperCase().split('@')
@@ -96,6 +121,7 @@ export class GameHook {
         if (generation === this.generation) { this.pendingInsert?.finish(undefined, 'hookExited'); this.child = undefined; this.commandReady = false; changed({ type: 'disconnected' }) }
       })
     })
+    if (generation === this.generation) return target.executable
   }
 
   async insert(input: string): Promise<string> {

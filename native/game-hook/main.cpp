@@ -120,7 +120,9 @@ int wmain(int argc, wchar_t **argv) {
         emit("\"type\":\"target\",\"pid\":" + std::to_string(targetPid) + ",\"started\":" + quote(std::to_string(startTime)) + ",\"architecture\":" + quote(target64 ? "x64" : "x86") + ",\"executable\":" + quote(utf8(executable)));
         CloseHandle(process); return 0;
     }
-    if (argc != 5 || std::wstring(argv[1]) != L"--attach" || targetPid != wcstoul(argv[3], nullptr, 10) || startTime != _wcstoui64(argv[4], nullptr, 10) || target64 != (sizeof(void *) == 8)) { CloseHandle(process); error("targetChanged"); return 3; }
+    if ((argc != 5 && argc != 6) || std::wstring(argv[1]) != L"--attach" || targetPid != wcstoul(argv[3], nullptr, 10) || startTime != _wcstoui64(argv[4], nullptr, 10) || target64 != (sizeof(void *) == 8)) { CloseHandle(process); error("targetChanged"); return 3; }
+    const std::wstring encoding = argc == 6 ? argv[5] : L"932";
+    if (encoding != L"932" && encoding != L"936" && encoding != L"950" && encoding != L"65001") { CloseHandle(process); error("unsupportedHookCodePage"); return 3; }
     wchar_t self[32768]; GetModuleFileNameW(nullptr, self, 32768);
     auto root = std::filesystem::path(self).parent_path();
     const wchar_t *hostName = sizeof(void *) == 8 ? L"LunaHost64.dll" : L"LunaHost32.dll";
@@ -139,7 +141,7 @@ int wmain(int argc, wchar_t **argv) {
     allocateHostString = reinterpret_cast<decltype(allocateHostString)>(GetProcAddress(host, "Luna_AllocString"));
     if (!allocateHostString || !useEmbed || !respond || !configure || !start || !connect || !detach || !needsInject || !settings || !insertHook) { error("hookUnavailable"); CloseHandle(process); return 4; }
     start(connected, disconnected, created, removed, text, info, inserted, embed, i18n, emulator);
-    settings(100, 932, 16384, 16384, true);
+    settings(100, std::stoi(encoding), 16384, 16384, true);
     connect(targetPid);
     if (needsInject(targetPid)) {
         HANDLE injectable = OpenProcess(PROCESS_CREATE_THREAD | PROCESS_QUERY_INFORMATION | PROCESS_VM_OPERATION | PROCESS_VM_WRITE | PROCESS_VM_READ, FALSE, targetPid);

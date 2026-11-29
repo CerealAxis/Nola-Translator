@@ -45,7 +45,7 @@ export function setupContextMenus(): void {
   }
   const startImageTranslation = async (tab: { id?: number; url?: string }, preferences?: Preferences) => {
     const settings = preferences ?? await loadPreferences()
-    if (tab.id === undefined || !tab.url || !/^https?:\/\//.test(tab.url) || !siteEnabled(settings, tab.url)) throw new Error('permissionFailed')
+    if (tab.id === undefined || !tab.url || !/^https?:\/\//.test(tab.url) || !siteEnabled(settings, tab.url)) throw new Error('extensionDisabledOnSite')
     const tabId = tab.id, url = tab.url
     await updateGrant(() => { captureGrants.set(tabId, { url, expires: Date.now() + 300000 }); return true })
     try { await dispatch(tabId, { type: 'startImageTranslation' }) }
@@ -59,7 +59,7 @@ export function setupContextMenus(): void {
     void updateGrant(() => { const granted = captureGrants.get(tabId)?.url === sender.url; captureGrants.delete(tabId); return granted }).then(async granted => {
       if (message.type === 'cancelImageTranslation') { reply({ ok: true }); return }
       if (!granted) { reply({ error: 'permissionFailed' }); return }
-      if (!siteEnabled(await loadPreferences(), sender.url!)) throw new Error('permissionFailed')
+      if (!siteEnabled(await loadPreferences(), sender.url!)) { reply({ error: 'extensionDisabledOnSite' }); return }
       const tabs = await chrome.tabs.query({ active: true, currentWindow: true })
       if (tabs[0]?.id !== tabId || tabs[0]?.url !== sender.url) throw new Error('permissionFailed')
       const image = await chrome.tabs.captureVisibleTab(undefined, { format: 'png' })

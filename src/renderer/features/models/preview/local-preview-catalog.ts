@@ -13,7 +13,7 @@ const categories = {
 } as const satisfies Record<ResourceRecord['kind'], string>
 
 export type Category = typeof categories[keyof typeof categories] | 'LLM'
-type Engine = InferenceEngine | 'onnx' | 'opencv'
+type Engine = InferenceEngine | 'opencv'
 export type PreviewFamily = {
   key: string
   name: string
@@ -23,8 +23,10 @@ export type PreviewFamily = {
 }
 
 export const engineNames: Record<Engine, string> = {
-  llama: 'llama.cpp', crisp: 'CrispASR', pytorch: 'PyTorch', onnx: 'ONNX Runtime', opencv: 'OpenCV',
+  llama: 'llama.cpp', crisp: 'CrispASR', sherpa: 'ONNX', pytorch: 'PyTorch', onnx: 'ONNX', opencv: 'OpenCV',
 }
+
+const familyOrder: Readonly<Record<string, number>> = { hymt3: 0, hymt2: 1, index: 2 }
 
 export function isLocalDownloadActive(record: ResourceRecord) {
   return (record.state === 'running' || record.state === 'paused' || record.state === 'cancelling')
@@ -32,7 +34,6 @@ export function isLocalDownloadActive(record: ResourceRecord) {
 }
 
 export function previewEngine(record: ResourceRecord): Engine | undefined {
-  if (record.provider === 'lama-onnx') return 'opencv'
   return modelEngines(record)[0] ?? (
     record.kind === 'ocrModel' || record.kind === 'detectModel' || record.kind === 'inpaintModel' ? 'onnx' : undefined
   )
@@ -46,7 +47,7 @@ export function localModelFamilies(resources: readonly ResourceRecord[]): Previe
     if (!engine) continue
     const family = id.startsWith('hub:') ? 'other' : familyOf(record)
     if (!record.installed && !isLocalDownloadActive(record)
-      && (id.startsWith('hub:') || id === 'm2m100-418m' || id === 'pp-ocrv5-mobile-onnx' || family === 'kokoro' || family === 'piper')) continue
+      && (id.startsWith('hub:') || id === 'pp-ocrv5-mobile-onnx')) continue
     const visual = visualSeriesOf(record)
     const key = visual?.key ?? (family === 'other' ? id : family)
     const existing = families.get(key)
@@ -60,5 +61,6 @@ export function localModelFamilies(resources: readonly ResourceRecord[]): Previe
       families.set(key, { key, name, category, records: [record], engines: [engine] })
     }
   }
-  return [...families.values()]
+  return [...families.values()].sort((left, right) =>
+    (familyOrder[left.key] ?? Number.MAX_SAFE_INTEGER) - (familyOrder[right.key] ?? Number.MAX_SAFE_INTEGER))
 }

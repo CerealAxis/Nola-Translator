@@ -42,6 +42,42 @@ it('opens performance monitoring without changing gateway settings or runtime', 
   expect(api.stop).not.toHaveBeenCalled()
 })
 
+it('reports an initial snapshot failure only through a retryable Toast', async () => {
+  const cause = new Error('gateway snapshot failed')
+  vi.mocked(api.snapshot).mockRejectedValue(cause)
+  vi.mocked(notifyError).mockClear()
+
+  render(<ModelGatewayPage />)
+
+  await waitFor(() => expect(notifyError).toHaveBeenCalledWith('操作失败，请检查本地服务和日志后重试。', expect.objectContaining({
+    cause,
+    action: expect.objectContaining({ label: '刷新状态', onPress: expect.any(Function) }),
+  })))
+  expect(screen.queryByText('操作失败，请检查本地服务和日志后重试。')).not.toBeInTheDocument()
+  expect(screen.queryByRole('button', { name: '刷新' })).not.toBeInTheDocument()
+  expect(screen.queryByText('加载中…')).not.toBeInTheDocument()
+
+  const retry = vi.mocked(notifyError).mock.calls.at(-1)?.[1]?.action?.onPress
+  vi.mocked(api.snapshot).mockResolvedValue(snapshot)
+  act(() => retry?.())
+  expect(await screen.findByText('启动模型')).toBeInTheDocument()
+  expect(api.snapshot).toHaveBeenCalled()
+})
+
+it('does not report a stale snapshot failure after a live snapshot arrives', async () => {
+  let rejectSnapshot!: (reason: unknown) => void
+  vi.mocked(api.snapshot).mockReturnValue(new Promise((_, reject) => { rejectSnapshot = reject }))
+  vi.mocked(notifyError).mockClear()
+
+  render(<ModelGatewayPage />)
+  act(() => receive(snapshot))
+  await screen.findByText('启动模型')
+  await act(async () => { rejectSnapshot(new Error('stale snapshot failed')); await Promise.resolve() })
+
+  expect(notifyError).not.toHaveBeenCalled()
+  expect(screen.getByText('启动模型')).toBeInTheDocument()
+})
+
 it('shows a toast when monitoring is clicked before the gateway is running', async () => {
   vi.mocked(api.snapshot).mockResolvedValue({ ...snapshot, state: 'stopped' })
   await act(async () => { render(<ModelGatewayPage />) })
@@ -400,6 +436,7 @@ it('starts and stops the service from the page', async () => {
 
 it.each([
   ['mt', 'MT 模型', 'hy-mt2-1.8b-q4-k-m', 'hymt2', 'translationModel'],
+  ['mt', 'MT 模型', 'qwen35-0.8b-q4-k-m', 'llama.cpp', 'translationModel'],
   ['llm', 'LLM 模型', 'qwen35-0.8b-q4-k-m', 'llama.cpp', 'translationModel'],
   ['tts', 'TTS 模型', 'voice', 'transformers-tts', 'ttsModel'],
 ] as const)('binds a loadable local %s model and enables the capability', async (kind, label, id, provider, resourceKind) => {

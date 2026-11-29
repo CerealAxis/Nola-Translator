@@ -62,7 +62,6 @@ def test_configuration_cannot_bypass_loader_and_language_validation(tmp_path, ch
 def test_recommended_models_expose_full_capabilities(tmp_path):
     manager = ResourceManager(tmp_path, lambda event: None)
     assert len(manager.configuration("qwen3-asr-1.7b-hf").languages) == 30
-    assert len(manager.configuration("m2m100-418m").sourceLanguages) == 101
     assert "auto" in manager.configuration("hy-mt2-1.8b-q4-k-m").sourceLanguages
     assert manager.configuration("hy-mt2-1.8b-q4-k-m").supportsAutoDetection is True
     assert "zh-Hant" in manager.configuration("hy-mt2-1.8b-q4-k-m").targetLanguages

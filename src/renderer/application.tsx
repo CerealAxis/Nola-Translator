@@ -2,14 +2,15 @@ import { lazy, Suspense, useEffect, useLayoutEffect, useRef, useState, type Reac
 import { AppShell } from './components/primitives/AppShell'
 import { ErrorBoundary } from './components/primitives/ErrorBoundary'
 import { Spinner } from './components/ui/spinner'
-import { ArrowLeft, AudioLines, LayoutDashboard, Settings, MessagesSquare, Network, Headphones, ScanText, BookOpen, Gamepad2, Joystick } from 'lucide-react'
+import { ArrowLeft, AudioLines, LayoutDashboard, Settings, MessagesSquare, Network, Headphones, ScanText, BookOpen, Gamepad2 } from 'lucide-react'
 import { useI18n } from './i18n'
 import { DEFAULT_SETTINGS_TAB, SETTINGS_TABS, ROUTE_TITLES, Routes, pathOf, settingsPath, useRoute } from './routes'
 import { HomePage } from './features/home'
 import { ComicBooksLoading, ComicProjectLoading } from './features/comic/ComicLoading'
 import { SETTINGS_NAVIGATION } from './features/settings/settingsNavigation'
-import { ttsText } from './i18n/tts-ui'
 import { ScreenTranslationNotice } from './features/screen/ScreenTranslationNotice'
+import { GameTranslationNotice } from './features/game/GameTranslationNotice'
+import { GameUnityNotice } from './features/game/GameUnityNotice'
 import type { RoutesProps } from './routes'
 import type { AppShellNavigationItem } from './components/primitives/AppShell'
 
@@ -44,6 +45,8 @@ export function ApplicationShell({ children, pages = APPLICATION_PAGES }: { chil
     heading={active ? <div ref={setHeading} /> : undefined}
     actions={active ? <div ref={setActions} className="nola-no-drag" /> : undefined}>
     <ScreenTranslationNotice />
+    <GameTranslationNotice />
+    <GameUnityNotice />
     {children}
     {!active && <Routes pages={pages} />}
     {(active || opened) && <div className="nola-workbench-page" hidden={!active} data-page="workbench">
@@ -85,11 +88,11 @@ function ComicRoutePage() {
 
 function GameRoutePage() {
   const { gameId } = useRoute()
-  return <GameTranslationPage gameId={gameId} />
+  return gameId ? <GameTranslationPage gameId={gameId} /> : <GameTranslationDemoPage />
 }
 
 export function useApplicationNavigation(): AppShellNavigationItem[] {
-  const { t, dictionary, language } = useI18n()
+  const { t } = useI18n()
   const { route, path, tab, navigate } = useRoute()
   const returnPath = useRef('#/')
   const workbenchReturnPath = useRef('#/')
@@ -112,7 +115,7 @@ export function useApplicationNavigation(): AppShellNavigationItem[] {
         const path = settingsPath(item)
         return {
           id: item, section: 'settings', icon, path, label: t(label), active: item === (tab ?? DEFAULT_SETTINGS_TAB),
-          hint: item === 'engine' ? dictionary.compute.nextSession : undefined,
+          hint: item === 'engine' ? t('compute.nextSession') : undefined,
           onboardingTarget: `settings-${item}`, onPress: () => navigate(path),
         }
       }),
@@ -122,18 +125,17 @@ export function useApplicationNavigation(): AppShellNavigationItem[] {
     ['overview', 'home', t('nav.home'), LayoutDashboard, '#/'],
     ['overview', 'models', t('nav.models'), Settings, pathOf('models')],
     ['overview', 'model-gateway', t('nav.modelGateway'), Network, '#/model-gateway'],
-    ['overview', 'voices', ttsText(language, 'title'), AudioLines, '#/voices'],
+    ['overview', 'voices', t('tts.title'), AudioLines, '#/voices'],
     ['features', 'workspace', t('nav.workspace'), AudioLines, '#/workspace'],
     ['features', 'meeting', t('meeting.navTitle'), Headphones, '#/meeting'],
     ['features', 'screen-translation', t('screen.navTitle'), ScanText, '#/screen-translation'],
     ['features', 'game-translation', t('suite.gameTitle'), Gamepad2, '#/game-translation'],
-    ['features', 'game-translation-demo', t('suite.gameTitle'), Joystick, pathOf('game-translation-demo')],
     ['features', 'comic-translation', t('suite.comicTitle'), BookOpen, '#/comic-translation'],
   ] as const
   return [
     ...entries.map(([section, id, label, icon, path]) => ({
       section, id, label, icon, path,
-      active: route === id || id === 'workspace' && route === 'overlay',
+      active: route === id || id === 'workspace' && route === 'overlay' || id === 'game-translation' && route === 'game-translation-demo',
       onPress: () => navigate(path),
     })),
     { section: 'features', id: 'workbench', label: t('workbench.title'), icon: MessagesSquare, path: '#/workbench',

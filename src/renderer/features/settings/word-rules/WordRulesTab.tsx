@@ -65,7 +65,7 @@ import { useWordRuleText } from './word-rules-copy'
 export function WordRulesTab({ kind, libraryId }: { kind: WordRuleKind; libraryId?: string }) {
   const { t, language } = useI18n(),
     p = useWordRuleText(),
-    { document, api, failed, refresh } = useWordRules()
+    { document, api, refresh } = useWordRules()
   const [busy, setBusy] = useState(false)
   const [query, setQuery] = useState('')
   const [page, setPage] = useState(0)
@@ -228,8 +228,6 @@ export function WordRulesTab({ kind, libraryId }: { kind: WordRuleKind; libraryI
   )
   const scopeName = (item: WordRuleLibrary) => item.scope.mode === 'global'
     ? scopeLabel('global') : item.scope.targets.map(target => scopeLabel(target.kind)).join(', ')
-  const failure = failed && <Alert variant="danger"><AlertDescription>{t('suite.actionFailed')}</AlertDescription></Alert>
-
   const breadcrumbs: BreadcrumbEntry[] = [
     { label: t('suite.textProcessing'), href: textProcessingPath },
     { label: t('suite.textOptimize'), href: overview },
@@ -254,7 +252,6 @@ export function WordRulesTab({ kind, libraryId }: { kind: WordRuleKind; libraryI
               </Button>
             }
           />
-          {failure}
           <Card>
             <CardContent>
               {libraries.length ? (
@@ -335,7 +332,6 @@ export function WordRulesTab({ kind, libraryId }: { kind: WordRuleKind; libraryI
               </>
             }
           />
-          {failure}
           <div className="flex w-full flex-wrap items-center justify-between gap-2">
             <InputGroup className="w-full max-w-xs">
               <InputGroupAddon><Search aria-hidden="true" /></InputGroupAddon>

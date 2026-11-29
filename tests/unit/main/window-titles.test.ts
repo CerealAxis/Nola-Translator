@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { appNameForLanguage, performanceMonitorTitles, windowTitleForUrl } from '../../../src/shared/window-titles'
+import { desktopText } from '../../../src/shared/i18n/desktop'
+import { appNameForLanguage, windowTitleForUrl } from '../../../src/shared/window-titles'
 import type { UiLanguage } from '../../../src/shared/languages'
 
 describe('localized native window titles', () => {
@@ -13,6 +14,6 @@ describe('localized native window titles', () => {
       expect(title).not.toContain(brand)
     }
     expect(windowTitleForUrl('http://localhost/index.html', language)).toBe(brand)
-    expect(windowTitleForUrl('http://localhost/performance-monitor.html', language)).toBe(performanceMonitorTitles[language])
+    expect(windowTitleForUrl('http://localhost/performance-monitor.html', language)).toBe(desktopText(language, 'windows.performanceMonitor'))
   })
 })

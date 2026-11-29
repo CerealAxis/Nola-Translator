@@ -1,14 +1,23 @@
-import { fireEvent, render, screen } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { expect, it, vi } from 'vitest'
-import { notifyError } from '@/components/primitives/notify'
+import { beforeEach, expect, it, vi } from 'vitest'
+import { notifyError, notifySuccess } from '@/components/primitives/notify'
+import * as store from '@/store'
+import type { NolaBridge } from '@/bridge/contract'
+import type { UnityDirectoryInspection } from '../../../../shared/game-translation'
 import GameTranslationDemoPage from './GameTranslationDemoPage'
 
 vi.mock('@/components/primitives/notify', async load => ({
-  ...await load<typeof import('@/components/primitives/notify')>(), notifyError: vi.fn(),
+  ...await load<typeof import('@/components/primitives/notify')>(), notifyError: vi.fn(), notifySuccess: vi.fn(),
 }))
 
-it('keeps only the two sources and requires software before starting Hook', async () => {
+beforeEach(() => {
+  localStorage.removeItem('nola:game-preview-settings:v1')
+  localStorage.removeItem('nola:game-area-presets:v1')
+  localStorage.removeItem('nola:game-unity-preview:v1')
+})
+
+it('requires software before starting Hook', async () => {
   render(<GameTranslationDemoPage />)
   for (const name of ['游戏库', '翻译工具', '进行一次 OCR', '再次进行 OCR', '选择游戏']) {
     expect(screen.queryByRole('button', { name })).not.toBeInTheDocument()
@@ -18,38 +27,44 @@ it('keeps only the two sources and requires software before starting Hook', asyn
   expect(screen.getByRole('switch', { name: '文本处理' })).toBeVisible()
   fireEvent.click(screen.getByRole('button', { name: '开始翻译' }))
   expect(notifyError).toHaveBeenCalledWith('选择正在运行的软件')
+  expect(screen.getByRole('combobox', { name: '软件选择' })).toHaveFocus()
   fireEvent.click(screen.getByRole('combobox', { name: '软件选择' }))
   fireEvent.click(await screen.findByRole('option', { name: /LanternLetters.exe/ }))
+  let selector = await screen.findByRole('dialog', { name: '选择文本' })
+  fireEvent.click(within(selector).getByRole('button', { name: '取消' }))
   fireEvent.click(screen.getByRole('button', { name: '开始翻译' }))
+  selector = await screen.findByRole('dialog', { name: '选择文本' })
+  fireEvent.click(within(selector).getByRole('checkbox', { name: 'この手紙、あなた宛てです。' }))
+  fireEvent.click(within(selector).getByRole('button', { name: '确定' }))
   expect(screen.getByRole('button', { name: '停止' })).toBeVisible()
-  expect(screen.getByRole('combobox', { name: '获取来源' })).toBeDisabled()
-  expect(screen.queryByRole('combobox', { name: '选择文本' })).not.toBeInTheDocument()
+  expect(screen.getByRole('button', { name: 'HOOK 模式' })).toBeDisabled()
+  expect(screen.getByRole('status')).toHaveTextContent('等待游戏文字')
+  expect(screen.getByRole('button', { name: '选择文本' })).toBeEnabled()
   fireEvent.click(screen.getByRole('button', { name: '停止' }))
-  expect(screen.queryByRole('combobox', { name: '选择文本' })).not.toBeInTheDocument()
+  expect(screen.getByRole('button', { name: '选择文本' })).toBeEnabled()
 })
 
 it('shows screen-style OCR settings and requires a region before starting', async () => {
   render(<GameTranslationDemoPage />)
-  fireEvent.click(screen.getByRole('combobox', { name: '获取来源' }))
-  expect(await screen.findAllByRole('option')).toHaveLength(2)
-  await userEvent.click(screen.getByRole('option', { name: /^OCR$/ }))
+  expect(screen.getByRole('button', { name: 'HOOK 模式' })).toHaveAttribute('aria-pressed', 'true')
+  await userEvent.click(screen.getByRole('button', { name: 'OCR 模式' }))
   expect(await screen.findByRole('heading', { name: 'OCR 设置' })).toBeVisible()
-  expect(screen.queryByRole('heading', { name: 'Hook 设置' })).not.toBeInTheDocument()
   fireEvent.click(screen.getByRole('button', { name: '开始翻译' }))
-  expect(notifyError).toHaveBeenCalledWith('选取 OCR 范围')
-  fireEvent.click(screen.getByRole('button', { name: '选择区域' }))
+  fireEvent.click(await screen.findByRole('button', { name: '取消' }))
+  expect(screen.queryByRole('button', { name: '停止' })).not.toBeInTheDocument()
+  fireEvent.click(screen.getByRole('button', { name: '开始翻译' }))
   fireEvent.click(await screen.findByRole('button', { name: '对白框' }))
   fireEvent.click(screen.getByRole('button', { name: '确认范围' }))
-  fireEvent.click(screen.getByRole('button', { name: '开始翻译' }))
   expect(screen.getByRole('button', { name: '停止' })).toBeVisible()
+  expect(await screen.findByText('这封信是寄给你的。', {}, { timeout: 5000 })).toHaveClass('game-demo-in-place')
+  expect(screen.getByText(/待ち合わせ/)).not.toHaveClass('game-demo-in-place')
 })
 
 it('stores actual regions and formats the interval outside editing', async () => {
-  localStorage.removeItem('nola:game-area-presets:v1')
   const user = userEvent.setup()
   const page = render(<GameTranslationDemoPage />)
-  fireEvent.click(screen.getByRole('combobox', { name: '获取来源' }))
-  await user.click(await screen.findByRole('option', { name: /^OCR$/ }))
+  await user.click(screen.getByRole('button', { name: 'OCR 模式' }))
+  expect(screen.getByLabelText('文字变化阈值')).toHaveValue(3)
   const interval = screen.getByLabelText('识别间隔')
   expect(interval).toHaveValue('600 ms')
   await user.click(interval)
@@ -72,10 +87,475 @@ it('stores actual regions and formats the interval outside editing', async () =>
   expect(saved[0].regions).toEqual([{ x: 32, y: 153, width: 277, height: 43 }])
   page.unmount()
   render(<GameTranslationDemoPage />)
-  fireEvent.click(screen.getByRole('combobox', { name: '获取来源' }))
-  await user.click(await screen.findByRole('option', { name: /^OCR$/ }))
-  fireEvent.click(screen.getByRole('combobox', { name: '翻译区域' }))
-  await user.click(await screen.findByRole('option', { name: '对白' }))
+  expect(screen.getByRole('button', { name: 'OCR 模式' })).toHaveAttribute('aria-pressed', 'true')
+  expect(screen.getByLabelText('识别间隔')).toHaveValue('900 ms')
+  expect(screen.getByRole('combobox', { name: '翻译区域' })).toHaveTextContent('对白')
   await user.click(screen.getByRole('button', { name: '开始翻译' }))
   expect(screen.getByRole('button', { name: '停止' })).toBeVisible()
+}, 15000)
+
+
+it('confirms an ambiguous Hook source once and keeps the result when paused', async () => {
+  const user = userEvent.setup()
+  render(<GameTranslationDemoPage />)
+  fireEvent.click(screen.getByRole('combobox', { name: '软件选择' }))
+  await user.click(await screen.findByRole('option', { name: /PPSSPPWindows64.exe/ }))
+  const source = await screen.findByRole('dialog', { name: '选择文本' })
+  await user.click(within(source).getByRole('checkbox', { name: '差出人の名前はありません。' }))
+  await user.click(within(source).getByRole('button', { name: '确定' }))
+  await user.click(screen.getByRole('button', { name: '开始翻译' }))
+  const translation = await screen.findByText('上面没有写寄信人的名字。')
+  await user.click(screen.getByRole('button', { name: '暂停翻译' }))
+  expect(screen.getByRole('status')).toHaveTextContent('已暂停')
+  expect(translation).toBeVisible()
+  await user.click(screen.getByRole('button', { name: '继续翻译' }))
+  expect(screen.getByRole('button', { name: '暂停翻译' })).toBeVisible()
+  await user.click(screen.getByRole('button', { name: '停止' }))
+  expect(screen.queryByText('上面没有写寄信人的名字。')).not.toBeInTheDocument()
+  await user.click(screen.getByRole('button', { name: '开始翻译' }))
+  expect(screen.getByRole('button', { name: '选择文本' })).toBeVisible()
+  expect(await screen.findByText('上面没有写寄信人的名字。', {}, { timeout: 5000 })).toBeVisible()
+})
+
+it('allows a normal Hook process to choose its dialogue and configure extraction', async () => {
+  const user = userEvent.setup()
+  render(<GameTranslationDemoPage />)
+  const translation = screen.getByRole('region', { name: '翻译设置' })
+  const hook = screen.getByRole('region', { name: 'HOOK 设置' })
+  expect(within(translation).getByRole('button', { name: 'HOOK 模式' })).toBeVisible()
+  expect(within(translation).getByRole('switch', { name: '文本处理' })).toBeVisible()
+  expect(within(hook).getByRole('button', { name: '选择文本' })).toBeDisabled()
+  expect(within(hook).getByLabelText('单条字数上限')).toHaveValue(1000)
+
+  const delay = within(hook).getByLabelText('刷新延迟')
+  expect(delay).toHaveValue('400 ms')
+  await user.click(delay)
+  expect(delay).toHaveValue(400)
+  await user.clear(delay)
+  await user.type(delay, '700{Enter}')
+  expect(delay).toHaveValue('700 ms')
+  const codepage = within(hook).getByRole('combobox', { name: '文本编码' })
+  await user.click(codepage)
+  await user.click(await screen.findByRole('option', { name: /UTF-8/ }))
+  expect(codepage).toHaveTextContent('UTF-8')
+
+  await user.click(within(hook).getByRole('combobox', { name: '软件选择' }))
+  await user.click(await screen.findByRole('option', { name: /LanternLetters.exe/ }))
+  let selector = await screen.findByRole('dialog', { name: '选择文本' })
+  const first = within(selector).getByRole('checkbox', { name: 'この手紙、あなた宛てです。' })
+  const second = within(selector).getByRole('checkbox', { name: '差出人の名前はありません。' })
+  expect(first).not.toBeChecked()
+  expect(second).not.toBeChecked()
+  await user.click(second)
+  await user.click(within(selector).getByRole('button', { name: '确定' }))
+  await user.click(screen.getByRole('button', { name: '开始翻译' }))
+  expect(await screen.findByText('上面没有写寄信人的名字。', {}, { timeout: 5000 })).toBeVisible()
+  await user.click(screen.getByRole('button', { name: '选择文本' }))
+  selector = await screen.findByRole('dialog', { name: '选择文本' })
+  expect(within(selector).getByRole('checkbox', { name: '差出人の名前はありません。' })).toBeChecked()
+  await user.click(within(selector).getByRole('checkbox', { name: 'この手紙、あなた宛てです。' }))
+  expect(within(selector).getByRole('checkbox', { name: '差出人の名前はありません。' })).toBeChecked()
+  await user.click(within(selector).getByRole('button', { name: '确定' }))
+  const preview = screen.getByLabelText('游戏画面预览')
+  await waitFor(() => {
+    expect(preview).toHaveTextContent('这封信是寄给你的。')
+    expect(preview).toHaveTextContent('上面没有写寄信人的名字。')
+  }, { timeout: 5000 })
+  await user.click(screen.getByRole('button', { name: '选择文本' }))
+  selector = await screen.findByRole('dialog', { name: '选择文本' })
+  const channels = within(selector).getAllByRole('checkbox')
+  expect(channels).toHaveLength(2)
+  expect(channels[0]).toBeChecked()
+  expect(channels[1]).toBeChecked()
+  await user.click(channels[1])
+  await user.click(within(selector).getByRole('button', { name: '确定' }))
+  expect(await screen.findByText('这封信是寄给你的。', {}, { timeout: 5000 })).toBeVisible()
+}, 15000)
+
+it('keeps common settings separate from mode-specific settings', async () => {
+  const user = userEvent.setup()
+  render(<GameTranslationDemoPage />)
+  expect(screen.getByRole('region', { name: '翻译设置' })).toBeVisible()
+  expect(screen.getByRole('region', { name: 'HOOK 设置' })).toBeVisible()
+  await user.click(screen.getByRole('button', { name: 'OCR 模式' }))
+  expect(screen.getByRole('region', { name: '翻译设置' })).toBeVisible()
+  expect(screen.getByRole('region', { name: 'OCR 设置' })).toBeVisible()
+  expect(screen.queryByRole('region', { name: 'HOOK 设置' })).not.toBeInTheDocument()
+  await user.click(screen.getByRole('button', { name: 'Unity 模式' }))
+  expect(screen.getByRole('region', { name: '翻译设置' })).toBeVisible()
+  expect(screen.getByRole('region', { name: 'Unity 设置' })).toBeVisible()
+  expect(screen.queryByRole('region', { name: 'OCR 设置' })).not.toBeInTheDocument()
+})
+
+it('waits for input in keyboard-triggered OCR and publishes its result after translation', async () => {
+  const user = userEvent.setup()
+  render(<GameTranslationDemoPage />)
+  await user.click(screen.getByRole('button', { name: 'OCR 模式' }))
+  fireEvent.click(screen.getByRole('combobox', { name: 'OCR 触发方式' }))
+  await user.click(await screen.findByRole('option', { name: '鼠标或键盘触发' }))
+  expect(screen.queryByLabelText('识别间隔')).not.toBeInTheDocument()
+  await user.click(screen.getByRole('button', { name: '开始翻译' }))
+  await user.click(await screen.findByRole('button', { name: '任务提示' }))
+  await user.click(screen.getByRole('button', { name: '确认范围' }))
+  expect(screen.getByRole('status')).toHaveTextContent('等待鼠标或键盘输入')
+  const preview = screen.getByRole('group', { name: '游戏画面预览' })
+  fireEvent.keyDown(preview, { key: 'Enter' })
+  expect(screen.getByRole('status')).toHaveTextContent('翻译中')
+  expect(await screen.findByText('碰面时间 18:40')).toHaveClass('game-demo-in-place')
+  expect(screen.getByRole('status')).toHaveTextContent('实时翻译已开启')
+})
+
+it('prepares, connects, and restores a Unity game without changing the other modes', async () => {
+  const user = userEvent.setup()
+  localStorage.setItem('nola:game-unity-preview:v1', JSON.stringify({ selected: 'kaida', prepared: [] }))
+  render(<GameTranslationDemoPage />)
+  expect(screen.queryByRole('button', { name: '准备组件' })).not.toBeInTheDocument()
+  expect(screen.queryByRole('switch', { name: '显示原文' })).not.toBeInTheDocument()
+
+  await user.click(screen.getByRole('button', { name: 'Unity 模式' }))
+  expect(await screen.findByText('待准备组件')).toBeVisible()
+
+  await user.click(screen.getByRole('button', { name: '准备组件' }))
+  let confirm = await screen.findByRole('alertdialog', { name: '准备组件' })
+  await user.click(within(confirm).getByRole('button', { name: '取消' }))
+  expect(screen.getByText('待准备组件')).toBeVisible()
+  await user.click(screen.getByRole('button', { name: '准备组件' }))
+  confirm = await screen.findByRole('alertdialog', { name: '准备组件' })
+  await user.click(within(confirm).getByRole('button', { name: '确认准备' }))
+  expect(await screen.findByText('需要重启游戏')).toBeVisible()
+  await user.click(screen.getByRole('button', { name: '检查连接' }))
+  expect(await screen.findByText('已连接')).toBeVisible()
+
+  await user.click(screen.getByRole('combobox', { name: '文字框架' }))
+  await user.click(await screen.findByRole('option', { name: 'TextMeshPro' }))
+  await user.keyboard('{Escape}')
+  const maxCharacters = screen.getByLabelText('单条字数上限')
+  await user.clear(maxCharacters)
+  await user.type(maxCharacters, '5{Enter}')
+  expect(JSON.parse(localStorage.getItem('nola:game-unity-preview:v1')!).translationOptions)
+    .toMatchObject({ textMeshPro: false, maxCharacters: 5 })
+  await user.click(screen.getByRole('button', { name: '开始翻译' }))
+  await waitFor(() => expect(screen.getAllByRole('status').some(status => status.textContent?.includes('没有匹配的译文'))).toBe(true), { timeout: 5000 })
+  const untranslated = document.querySelector('.game-demo-game-dialogue') as HTMLElement
+  expect(within(untranslated).getByText('この手紙、あなた宛てです。')).toBeVisible()
+  expect(within(untranslated).queryByText('这封信是寄给你的。')).not.toBeInTheDocument()
+  await user.click(screen.getByRole('button', { name: '停止' }))
+  await user.click(screen.getByRole('combobox', { name: '文字框架' }))
+  await user.click(await screen.findByRole('option', { name: 'TextMeshPro' }))
+  await user.keyboard('{Escape}')
+  await user.clear(screen.getByLabelText('单条字数上限'))
+  await user.type(screen.getByLabelText('单条字数上限'), '200{Enter}')
+  await user.click(screen.getByRole('button', { name: '开始翻译' }))
+  const showOriginal = await screen.findByRole('switch', { name: '显示原文' })
+  const dialogue = document.querySelector('.game-demo-game-dialogue')
+  expect(dialogue).not.toBeNull()
+  expect(await within(dialogue as HTMLElement).findByText('这封信是寄给你的。', {}, { timeout: 5000 })).toBeVisible()
+  const originalState = showOriginal.getAttribute('aria-checked') ?? ''
+  await user.click(showOriginal)
+  expect(screen.getByRole('switch', { name: '显示原文' })).not.toHaveAttribute('aria-checked', originalState)
+  await user.click(screen.getByRole('button', { name: '停止' }))
+  expect(screen.queryByRole('switch', { name: '显示原文' })).not.toBeInTheDocument()
+  await user.click(screen.getByRole('button', { name: '开始翻译' }))
+  expect(await screen.findByRole('switch', { name: '显示原文' })).not.toHaveAttribute('aria-checked', originalState)
+  await user.click(screen.getByRole('button', { name: '停止' }))
+
+  await user.click(screen.getByRole('button', { name: '还原组件' }))
+  confirm = await screen.findByRole('alertdialog', { name: '还原组件' })
+  await user.click(within(confirm).getByRole('button', { name: '取消' }))
+  expect(screen.getByText('已连接')).toBeVisible()
+  await user.click(screen.getByRole('button', { name: '还原组件' }))
+  confirm = await screen.findByRole('alertdialog', { name: '还原组件' })
+  await user.click(within(confirm).getByRole('button', { name: '确认还原' }))
+  expect(await screen.findByText('待准备组件')).toBeVisible()
+  expect(notifySuccess).toHaveBeenCalledWith('组件已还原')
+
+  await user.click(screen.getByRole('button', { name: 'OCR 模式' }))
+  expect(screen.queryByRole('button', { name: '准备组件' })).not.toBeInTheDocument()
+  expect(screen.queryByRole('button', { name: '还原组件' })).not.toBeInTheDocument()
+  await user.click(screen.getByRole('button', { name: 'HOOK 模式' }))
+  expect(screen.queryByRole('button', { name: '准备组件' })).not.toBeInTheDocument()
+}, 30000)
+
+it('restores Unity text framework and character limit settings after reopening', async () => {
+  const user = userEvent.setup()
+  const page = render(<GameTranslationDemoPage />)
+  await user.click(screen.getByRole('button', { name: 'Unity 模式' }))
+  await user.click(screen.getByRole('combobox', { name: '文字框架' }))
+  await user.click(await screen.findByRole('option', { name: 'TextMeshPro' }))
+  await user.keyboard('{Escape}')
+  await user.clear(screen.getByLabelText('单条字数上限'))
+  await user.type(screen.getByLabelText('单条字数上限'), '5{Enter}')
+  page.unmount()
+  render(<GameTranslationDemoPage />)
+  await user.click(screen.getByRole('combobox', { name: '文字框架' }))
+  expect(await screen.findByRole('option', { name: 'UGUI' })).toHaveAttribute('aria-selected', 'true')
+  expect(screen.getByRole('option', { name: 'TextMeshPro' })).toHaveAttribute('aria-selected', 'false')
+  await user.keyboard('{Escape}')
+  expect(screen.getByLabelText('单条字数上限')).toHaveValue(5)
+}, 15000)
+
+it('accepts a Unity game directory and preserves the committed path', async () => {
+  const user = userEvent.setup()
+  const page = render(<GameTranslationDemoPage />)
+  await user.click(screen.getByRole('button', { name: 'Unity 模式' }))
+  const directory = screen.getByLabelText('游戏目录')
+  await user.click(directory)
+  fireEvent.change(directory, { target: { value: 'D:/Games/Lantern/' } })
+  fireEvent.keyDown(directory, { key: 'Enter', code: 'Enter' })
+  expect(directory).toHaveValue('D:\\Games\\Lantern')
+  expect(await screen.findByText('尚未核验兼容性')).toBeVisible()
+  expect(screen.getByRole('button', { name: '开始翻译' })).toBeDisabled()
+
+  await user.click(directory)
+  fireEvent.change(directory, { target: { value: 'D:\\Games\\Other' } })
+  fireEvent.keyDown(directory, { key: 'Escape', code: 'Escape' })
+  expect(directory).toHaveValue('D:\\Games\\Lantern')
+  await user.click(directory)
+  fireEvent.change(directory, { target: { value: 'relative\\folder' } })
+  fireEvent.blur(directory)
+  expect(directory).toHaveValue('D:\\Games\\Lantern')
+  expect(notifyError).toHaveBeenCalledWith('请输入完整的 Windows 目录路径', { supportCode: 'ARG-001' })
+
+  page.unmount()
+  render(<GameTranslationDemoPage />)
+  const restored = screen.getByLabelText('游戏目录')
+  expect(restored).toHaveValue('D:\\Games\\Lantern')
+  expect(await screen.findByText('尚未核验兼容性')).toBeVisible()
+  await user.click(restored)
+  fireEvent.change(restored, { target: { value: '\\\\server\\games\\title\\' } })
+  fireEvent.blur(restored)
+  expect(restored).toHaveValue('\\\\server\\games\\title')
+  const picker = screen.getByLabelText('浏览目录') as HTMLInputElement
+  const openPicker = vi.spyOn(picker, 'click').mockImplementation(() => {})
+  await user.click(screen.getByRole('button', { name: '选择目录' }))
+  expect(openPicker).toHaveBeenCalledOnce()
+  expect(screen.queryByRole('dialog', { name: '选择游戏目录' })).not.toBeInTheDocument()
+  fireEvent.change(picker, { target: { files: [] } })
+  expect(restored).toHaveValue('\\\\server\\games\\title')
+  await user.clear(restored)
+  fireEvent.blur(restored)
+  expect(restored).toHaveValue('')
+  expect(screen.queryByText('尚未核验兼容性')).not.toBeInTheDocument()
+}, 15000)
+
+it('retains the absolute directory returned by the folder picker', async () => {
+  const user = userEvent.setup()
+  const getPathForSelectedDirectory = vi.fn(() => 'D:\\Games\\Game')
+  const inspect = vi.fn(async (path: string): Promise<UnityDirectoryInspection> => ({ status: 'recognized', path,
+    executable: 'D:\\Games\\Game\\Game.exe', runtime: 'mono', architecture: 'x64', unityVersion: '2022.3', components: ['BepInEx'] }))
+  const bridge = vi.spyOn(store, 'getBridge').mockReturnValue({ gameTranslation: { inspectUnityDirectory: inspect } } as unknown as NolaBridge)
+  vi.stubGlobal('nolaTranslator', { getPathForSelectedDirectory })
+  try {
+    const page = render(<GameTranslationDemoPage />)
+    await user.click(screen.getByRole('button', { name: 'Unity 模式' }))
+    const picker = screen.getByLabelText('浏览目录') as HTMLInputElement
+    const openPicker = vi.spyOn(picker, 'click').mockImplementation(() => {})
+    await user.click(screen.getByRole('button', { name: '选择目录' }))
+    expect(openPicker).toHaveBeenCalledOnce()
+    expect(screen.queryByRole('dialog', { name: '选择游戏目录' })).not.toBeInTheDocument()
+    const paths = ['Game/Game.exe', 'Game/UnityPlayer.dll', 'Game/Game_Data/Managed/Assembly-CSharp.dll']
+    const files = paths.map(path => {
+      const file = new File([''], path.split('/').at(-1)!)
+      Object.defineProperty(file, 'webkitRelativePath', { value: path })
+      return file
+    })
+    fireEvent.change(picker, { target: { files } })
+    expect(await screen.findByText('尚未核验兼容性')).toBeVisible()
+    expect(getPathForSelectedDirectory).toHaveBeenCalledWith(files[0], 'Game/Game.exe')
+    expect(inspect).toHaveBeenCalledWith('D:\\Games\\Game')
+    expect(screen.queryByText('D:\\Games\\Game\\Game.exe')).not.toBeInTheDocument()
+    const details = screen.getByRole('button', { name: /兼容性/ })
+    await user.hover(details)
+    const tooltip = await screen.findByRole('tooltip')
+    expect(tooltip).toHaveTextContent('D:\\Games\\Game\\Game.exe')
+    expect(tooltip).toHaveTextContent('Mono · x64 · Unity 2022.3')
+    expect(tooltip).toHaveTextContent('BepInEx')
+    expect(screen.getByRole('button', { name: '开始翻译' })).toBeDisabled()
+    expect(screen.queryByRole('button', { name: '准备组件' })).not.toBeInTheDocument()
+    expect(screen.getByLabelText('游戏目录')).toHaveValue('D:\\Games\\Game')
+    page.unmount()
+    render(<GameTranslationDemoPage />)
+    expect(screen.getByLabelText('游戏目录')).toHaveValue('D:\\Games\\Game')
+    expect(await screen.findByText('尚未核验兼容性')).toBeVisible()
+  } finally {
+    bridge.mockRestore()
+    vi.unstubAllGlobals()
+  }
+}, 15000)
+
+it('inspects typed paths without letting stale results replace a newer selection', async () => {
+  const user = userEvent.setup()
+  const callbacks = new Map<string, (value: UnityDirectoryInspection) => void>()
+  const inspect = vi.fn((path: string) => new Promise<UnityDirectoryInspection>(resolve => callbacks.set(path, resolve)))
+  const bridge = vi.spyOn(store, 'getBridge').mockReturnValue({ gameTranslation: { inspectUnityDirectory: inspect } } as unknown as NolaBridge)
+  try {
+    render(<GameTranslationDemoPage />)
+    await user.click(screen.getByRole('button', { name: 'Unity 模式' }))
+    const input = screen.getByLabelText('游戏目录')
+    await user.click(input)
+    fireEvent.change(input, { target: { value: 'D:/Games/First' } })
+    fireEvent.keyDown(input, { key: 'Enter', code: 'Enter' })
+    await waitFor(() => expect(inspect).toHaveBeenCalledWith('D:\\Games\\First'))
+    expect(screen.getByText('正在检查目录')).toBeVisible()
+    await user.click(input)
+    fireEvent.change(input, { target: { value: 'D:/Games/Second' } })
+    fireEvent.keyDown(input, { key: 'Enter', code: 'Enter' })
+    await waitFor(() => expect(inspect).toHaveBeenCalledWith('D:\\Games\\Second'))
+    await act(async () => callbacks.get('D:\\Games\\Second')!({ status: 'recognized', path: 'D:\\Games\\Second',
+      executable: 'D:\\Games\\Second\\Second.exe', runtime: 'il2cpp', architecture: 'x64', components: [] }))
+    expect(screen.getByText('尚未核验兼容性')).toBeVisible()
+    expect(screen.getByRole('button', { name: '开始翻译' })).toBeDisabled()
+    await act(async () => callbacks.get('D:\\Games\\First')!({ status: 'recognized', path: 'D:\\Games\\First',
+      executable: 'D:\\Games\\First\\First.exe', runtime: 'mono', architecture: 'x86', components: [] }))
+    await user.hover(screen.getByRole('button', { name: /兼容性/ }))
+    expect(await screen.findByRole('tooltip')).toHaveTextContent('D:\\Games\\Second\\Second.exe')
+    expect(screen.getByLabelText('游戏目录')).toHaveValue('D:\\Games\\Second')
+    await user.clear(input)
+    fireEvent.blur(input)
+    expect(screen.queryByText('D:\\Games\\Second\\Second.exe')).not.toBeInTheDocument()
+  } finally {
+    bridge.mockRestore()
+  }
+}, 15000)
+
+it('uses the native directory picker and inspects an empty folder', async () => {
+  const user = userEvent.setup()
+  const choose = vi.fn().mockResolvedValueOnce(null).mockResolvedValueOnce('D:\\Games\\Empty')
+  const inspect = vi.fn(async (path: string): Promise<UnityDirectoryInspection> => ({ status: 'unrecognized', path, reason: 'notUnity' }))
+  const bridge = vi.spyOn(store, 'getBridge').mockReturnValue({ gameTranslation: {
+    inspectUnityDirectory: inspect, chooseUnityDirectory: choose,
+  } } as unknown as NolaBridge)
+  try {
+    render(<GameTranslationDemoPage />)
+    await user.click(screen.getByRole('button', { name: 'Unity 模式' }))
+    const fallback = screen.getByLabelText('浏览目录') as HTMLInputElement
+    const fallbackClick = vi.spyOn(fallback, 'click').mockImplementation(() => {})
+    await user.click(screen.getByRole('button', { name: '选择目录' }))
+    expect(choose).toHaveBeenCalledTimes(1)
+    expect(screen.getByLabelText('游戏目录')).toHaveValue('')
+    expect(inspect).not.toHaveBeenCalled()
+    expect(fallbackClick).not.toHaveBeenCalled()
+    await user.click(screen.getByRole('button', { name: '选择目录' }))
+    expect(await screen.findByText('不兼容')).toBeVisible()
+    expect(inspect).toHaveBeenCalledWith('D:\\Games\\Empty')
+    expect(notifyError).toHaveBeenCalledWith('未找到 Unity 游戏', undefined)
+    expect(screen.getByRole('button', { name: '开始翻译' })).toBeDisabled()
+  } finally {
+    bridge.mockRestore()
+  }
+}, 15000)
+
+it('does not restore legacy sample preparation in a real desktop session', async () => {
+  const user = userEvent.setup()
+  localStorage.setItem('nola:game-unity-preview:v1', JSON.stringify({ selected: 'kaida', prepared: ['kaida'], selectedPath: 'D:\\Games\\Actual' }))
+  const inspect = vi.fn(async (path: string): Promise<UnityDirectoryInspection> => ({ status: 'recognized', path,
+    executable: 'D:\\Games\\Actual\\Actual.exe', runtime: 'mono', architecture: 'x64', components: [] }))
+  const bridge = vi.spyOn(store, 'getBridge').mockReturnValue({ gameTranslation: { inspectUnityDirectory: inspect } } as unknown as NolaBridge)
+  try {
+    render(<GameTranslationDemoPage />)
+    await user.click(screen.getByRole('button', { name: 'Unity 模式' }))
+    expect(await screen.findByText('尚未核验兼容性')).toBeVisible()
+    expect(inspect).toHaveBeenCalledWith('D:\\Games\\Actual')
+    expect(screen.getByLabelText('游戏目录')).toHaveValue('D:\\Games\\Actual')
+    expect(screen.queryByText('已连接')).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: '准备组件' })).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: '开始翻译' })).toBeDisabled()
+  } finally {
+    bridge.mockRestore()
+  }
+}, 15000)
+
+it('reports directory inspection errors and allows switching to OCR', async () => {
+  const user = userEvent.setup()
+  const bridge = vi.spyOn(store, 'getBridge').mockReturnValue({ gameTranslation: {
+    inspectUnityDirectory: vi.fn().mockRejectedValue(new Error('inspection failed')),
+  } } as unknown as NolaBridge)
+  try {
+    render(<GameTranslationDemoPage />)
+    await user.click(screen.getByRole('button', { name: 'Unity 模式' }))
+    const input = screen.getByLabelText('游戏目录')
+    await user.click(input)
+    fireEvent.change(input, { target: { value: 'D:/Games/Unavailable' } })
+    fireEvent.keyDown(input, { key: 'Enter', code: 'Enter' })
+    expect(await screen.findByText('尚未核验兼容性')).toBeVisible()
+    expect(notifyError).toHaveBeenCalledWith('目录检查失败', expect.objectContaining({ cause: expect.any(Error) }))
+    await user.click(screen.getByRole('button', { name: '切换到 OCR' }))
+    expect(screen.getByRole('button', { name: 'OCR 模式' })).toHaveAttribute('aria-pressed', 'true')
+  } finally {
+    bridge.mockRestore()
+  }
+}, 15000)
+
+it('discards pending inspection results after clearing a path or changing mode', async () => {
+  const user = userEvent.setup()
+  const pending: Array<(value: UnityDirectoryInspection) => void> = []
+  const inspect = vi.fn(() => new Promise<UnityDirectoryInspection>(resolve => pending.push(resolve)))
+  const bridge = vi.spyOn(store, 'getBridge').mockReturnValue({ gameTranslation: { inspectUnityDirectory: inspect } } as unknown as NolaBridge)
+  const result: UnityDirectoryInspection = { status: 'recognized', path: 'D:\\Games\\Demo', executable: 'D:\\Games\\Demo\\Demo.exe',
+    runtime: 'mono', architecture: 'x64', components: [] }
+  try {
+    const page = render(<GameTranslationDemoPage />)
+    await user.click(screen.getByRole('button', { name: 'Unity 模式' }))
+    const input = screen.getByLabelText('游戏目录')
+    await user.click(input)
+    fireEvent.change(input, { target: { value: result.path } })
+    fireEvent.keyDown(input, { key: 'Enter', code: 'Enter' })
+    await waitFor(() => expect(pending).toHaveLength(1))
+    await user.clear(input)
+    fireEvent.blur(input)
+    await act(async () => pending[0](result))
+    expect(screen.queryByText(result.executable)).not.toBeInTheDocument()
+    await user.click(input)
+    fireEvent.change(input, { target: { value: result.path } })
+    fireEvent.keyDown(input, { key: 'Enter', code: 'Enter' })
+    await waitFor(() => expect(pending).toHaveLength(2))
+    await user.click(screen.getByRole('button', { name: 'OCR 模式' }))
+    await act(async () => pending[1](result))
+    await user.click(screen.getByRole('button', { name: 'Unity 模式' }))
+    await waitFor(() => expect(pending).toHaveLength(3))
+    expect(screen.queryByText(result.executable)).not.toBeInTheDocument()
+    page.unmount()
+    await act(async () => pending[2](result))
+  } finally {
+    bridge.mockRestore()
+  }
+}, 15000)
+
+it('shows an actionable reason for an unrecognized Unity directory', async () => {
+  const user = userEvent.setup()
+  const bridge = vi.spyOn(store, 'getBridge').mockReturnValue({ gameTranslation: {
+    inspectUnityDirectory: vi.fn(async (path: string): Promise<UnityDirectoryInspection> => ({
+      status: 'unrecognized', path, reason: 'multipleGames', failure: { code: 'multipleGames', supportCode: 'GAM-010' },
+    })),
+  } } as unknown as NolaBridge)
+  try {
+    render(<GameTranslationDemoPage />)
+    await user.click(screen.getByRole('button', { name: 'Unity 模式' }))
+    const input = screen.getByLabelText('游戏目录')
+    await user.click(input)
+    fireEvent.change(input, { target: { value: 'D:/Games/Collection' } })
+    fireEvent.keyDown(input, { key: 'Enter', code: 'Enter' })
+    expect(await screen.findByText('不兼容')).toBeVisible()
+    expect(notifyError).toHaveBeenCalledWith('目录中包含多个游戏程序', { cause: { code: 'multipleGames', supportCode: 'GAM-010' } })
+    await user.hover(screen.getByRole('button', { name: /兼容性/ }))
+    expect(await screen.findByRole('tooltip')).toHaveTextContent('目录中包含多个游戏程序')
+    expect(screen.getByRole('button', { name: '开始翻译' })).toBeDisabled()
+    expect(screen.queryByRole('button', { name: '准备组件' })).not.toBeInTheDocument()
+  } finally {
+    bridge.mockRestore()
+  }
+}, 15000)
+
+it('offers OCR when a selected directory does not contain a Unity game', async () => {
+  const user = userEvent.setup()
+  render(<GameTranslationDemoPage />)
+  await user.click(screen.getByRole('button', { name: 'Unity 模式' }))
+  const picker = screen.getByLabelText('浏览目录')
+  const file = new File(['not a Unity game'], 'notes.txt', { type: 'text/plain' })
+  Object.defineProperty(file, 'webkitRelativePath', { value: 'NotUnity/notes.txt' })
+  fireEvent.change(picker, { target: { files: [file] } })
+  expect(await screen.findByText('不兼容')).toBeVisible()
+  await user.click(screen.getByRole('button', { name: '切换到 OCR' }))
+  expect(screen.getByRole('button', { name: 'OCR 模式' })).toHaveAttribute('aria-pressed', 'true')
+  await waitFor(() => expect(screen.queryByRole('button', { name: '准备组件' })).not.toBeInTheDocument())
 })

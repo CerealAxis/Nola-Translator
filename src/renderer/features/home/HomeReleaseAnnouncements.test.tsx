@@ -1,7 +1,8 @@
-import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, expect, it, vi } from 'vitest'
 
 import * as store from '@/store'
+import * as notices from '@/components/primitives/notify'
 import type { NolaBridge } from '@/bridge'
 import { HomeReleaseAnnouncements } from './HomeReleaseAnnouncements'
 
@@ -45,4 +46,24 @@ it('starts the tutorial again from the release announcement', async () => {
   fireEvent.click(await screen.findByRole('button', { name: '打开公告 v1' }))
   fireEvent.click(await screen.findByRole('button', { name: '再次查看教程' }))
   expect(start).toHaveBeenCalledWith('welcome')
+})
+
+it('reports release feed failures only through a retryable Toast', async () => {
+  const notify = vi.spyOn(notices, 'notifyError').mockReturnValue('release-error')
+  const listRecentReleases = vi.fn()
+    .mockRejectedValueOnce(new Error('Release feed unavailable'))
+    .mockResolvedValueOnce([])
+  vi.spyOn(store, 'getBridge').mockReturnValue({ app: { listRecentReleases } } as unknown as NolaBridge)
+
+  render(<HomeReleaseAnnouncements />)
+
+  await waitFor(() => expect(notify).toHaveBeenCalledWith('无法获取更新信息，请检查网络后重试。', expect.objectContaining({
+    cause: expect.any(Error),
+    action: expect.objectContaining({ label: '重试', onPress: expect.any(Function) }),
+  })))
+  expect(screen.queryByText('无法获取更新信息，请检查网络后重试。')).not.toBeInTheDocument()
+  expect(screen.queryByRole('button', { name: '重试' })).not.toBeInTheDocument()
+  act(() => notify.mock.calls.at(-1)?.[1]?.action?.onPress())
+  expect(await screen.findByText('暂无版本公告。')).toBeVisible()
+  expect(listRecentReleases).toHaveBeenCalledTimes(2)
 })

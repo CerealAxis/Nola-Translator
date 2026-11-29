@@ -11,6 +11,7 @@ from nola_translator_engine.compute import ComputeDevice, ComputeOptions, choose
 from nola_translator_engine.models.registry import CustomFile
 from nola_translator_engine.protocol import ModelConfiguration, PrewarmModelsCommand, ModelSelection
 from nola_translator_engine.recognition.llama_asr import LlamaAsrRuntime
+from nola_translator_engine.models.sherpa_onnx_catalog import QWEN3_ASR_0_6B_ONNX_INT8
 from nola_translator_engine.runtime import EngineRuntime
 from nola_translator_engine.translation.llama_server import LlamaServerManager
 from nola_translator_engine.translation.transformers_causal import CausalTranslationProvider
@@ -51,6 +52,26 @@ def test_instruction_text_gguf_can_be_configured_for_translation():
     assert verdict.compatible and verdict.slot == 'translation'
 
 
+@pytest.mark.parametrize('architecture', ['qwen35', 'qwen35moe'])
+def test_qwen35_image_pipeline_gguf_can_use_text_translation_path(architecture):
+    info = HubRepoInfo(
+        repo='unsloth/qwen35', gguf_architecture=architecture,
+        pipeline_tag='image-text-to-text',
+        files=(HubFile('model.gguf', 10, '0' * 64),),
+    )
+    verdict = detect_runtime(info)
+    assert verdict.compatible and verdict.adapter_id == 'llama.cpp'
+
+
+def test_image_pipeline_remains_rejected_for_other_gguf_architectures():
+    info = HubRepoInfo(
+        repo='owner/vision', gguf_architecture='llama',
+        pipeline_tag='image-text-to-text',
+        files=(HubFile('model.gguf', 10, '0' * 64),),
+    )
+    assert detect_runtime(info).reason_code == 'slotUnsupportedForLoader'
+
+
 @pytest.mark.asyncio
 async def test_asr_and_translation_have_independent_llama_servers(tmp_path, monkeypatch):
     runtime = EngineRuntime(tmp_path, lambda event: None)
@@ -70,6 +91,48 @@ async def test_asr_and_translation_have_independent_llama_servers(tmp_path, monk
     assert provider.manager.mmproj_path is None
     await recognizer.close()
     await runtime.close()
+
+
+@pytest.mark.asyncio
+async def test_qwen3_onnx_dispatches_to_cpu_sherpa_runtime(tmp_path, monkeypatch):
+    runtime = EngineRuntime(tmp_path, lambda event: None)
+    created = []
+
+    class FakeSherpaRuntime:
+        def __init__(self, model_dir, *, threads=0):
+            self.model_dir, self.threads, self.loaded = model_dir, threads, False
+            created.append(self)
+
+        def load(self):
+            self.loaded = True
+
+        def unload(self):
+            self.loaded = False
+
+        def wait_idle(self):
+            pass
+
+        def describe(self):
+            return 'sherpa-onnx/cpu'
+
+        def transcribe(self, _samples, **_kwargs):
+            return 'text', 'en'
+
+    monkeypatch.setattr('nola_translator_engine.runtime.SherpaOnnxRuntime', FakeSherpaRuntime)
+    runtime._torch_threads = 3
+    config = ModelSelection(
+        recognitionModelId=QWEN3_ASR_0_6B_ONNX_INT8.model_id,
+        sourceLanguage='en',
+        targetLanguages=[],
+        compute={'recognitionEngine': 'sherpa', 'recognitionDevice': 'cpu'},
+    )
+    command = PrewarmModelsCommand(protocolVersion=1, type='prewarmModels', requestId='test', config=config.model_dump())
+    recognizer = await runtime._create_recognizer(command)
+
+    assert recognizer.runtime is created[0]
+    assert created[0].model_dir == tmp_path / QWEN3_ASR_0_6B_ONNX_INT8.directory
+    assert created[0].threads == 3 and created[0].loaded
+    await recognizer.close()
 
 
 def test_causal_translation_uses_its_loader_despite_legacy_engine_preferences(tmp_path, monkeypatch):

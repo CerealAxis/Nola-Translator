@@ -2,6 +2,7 @@ import { closeToast, showToast, updateToast } from '../ui/toast'
 import type { ToastPayload, ToastType } from '../ui/toast'
 import { getBridge } from '@/store'
 import type { MainErrorNotification } from '@/bridge'
+import { relayOverlayToast } from '@/bridge/ipc/ipcBridge'
 import type { I18nContextValue, TranslationKey } from '@/i18n'
 import { resolveUiLanguage, translate } from '@/i18n'
 import { gatewayStartupHint, bindingIsLocal, type GatewayCapability, type ModelGatewaySnapshot } from '../../../shared/model-gateway'
@@ -84,7 +85,8 @@ function overlayDocument(): boolean {
 
 function sendOverlayToast(notification: MainErrorNotification): string {
   const id = crypto.randomUUID()
-  getBridge()?.app.notifyMainError?.(notification)
+  const deliver = getBridge()?.app.notifyMainError ?? relayOverlayToast
+  deliver(notification)
   return id
 }
 
@@ -199,6 +201,10 @@ function overlayFailure(message: string, options: NotifyOptions, duration?: numb
 
 export function notifyOverlayInfo(message: string, options: NotifyOptions = {}): string {
   return sendOverlayToast({ message, description: options.description, type: 'info', duration: options.duration ?? NOTIFY_DURATION.info })
+}
+
+export function notifyOverlaySuccess(message: string, options: NotifyOptions = {}): string {
+  return sendOverlayToast({ message, description: options.description, type: 'success', duration: options.duration ?? NOTIFY_DURATION.success })
 }
 
 export function notifyOverlayGatewayModelUnavailable(message: string, description: string, actionLabel: string): string {

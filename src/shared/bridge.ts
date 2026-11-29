@@ -85,6 +85,7 @@ export type NolaTranslatorApi = {
   glossary?: import('./glossary').GlossaryBridge
   comic?: import('./comic').ComicBridge
   gameTranslation?: import('./game-translation').GameTranslationBridge
+  getPathForSelectedDirectory?(file: File, relativePath: string): string
   listComics?(): Promise<import('./comic').ComicProjectSummary[]>
   gateway?: import('./model-gateway').ModelGatewayApi
   activity?: import('./feature-activity').FeatureActivityApi

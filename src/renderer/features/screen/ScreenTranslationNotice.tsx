@@ -1,24 +1,41 @@
 import { useEffect, useRef } from 'react'
-import { notifyError, notifyGatewayIssue } from '@/components/primitives/notify'
+import { notifyError, notifyGatewayIssue, notifySuccess } from '@/components/primitives/notify'
 import { useI18n } from '@/i18n'
 import { getBridge } from '@/store'
 import { SUPPORT_ERROR_CATALOG, supportErrorCodeForCause } from '../../../shared/error-catalog'
-import type { ScreenSnapshot } from '../../../shared/screen-translation'
+import { screenRegionSetSchema, type ScreenSnapshot } from '../../../shared/screen-translation'
+import { pageText } from '../game/demo/page-copy'
+import { GAME_OCR_AREA_KEY } from '../game/game-ocr-area'
 
 export function ScreenTranslationNotice() {
-  const { t } = useI18n()
+  const { t, language } = useI18n()
   const api = getBridge()?.screenTranslation
-  const lastIssue = useRef<{ error?: string; shortcut?: string }>({})
+  const lastIssue = useRef<{ error?: string; shortcut?: string; region?: string; stop?: string }>({})
 
   useEffect(() => {
     if (!api) return
     let active = true
     let changed = false
     const accept = (value: ScreenSnapshot, notify: boolean) => {
+      if (value.regionConfirmationId && value.regionConfirmationId !== lastIssue.current.region) {
+        lastIssue.current.region = value.regionConfirmationId
+        if (notify) {
+          try {
+            if (value.config.captureMode === 'regions') {
+              localStorage.setItem(GAME_OCR_AREA_KEY, JSON.stringify(screenRegionSetSchema.parse(value.config)))
+            }
+            notifySuccess(pageText(language, 'regionsSelected'))
+          } catch (error) { notifyError(pageText(language, 'settingsSaveFailed'), { cause: error }) }
+        }
+      }
+      if (value.toolbarStopConfirmationId && value.toolbarStopConfirmationId !== lastIssue.current.stop) {
+        lastIssue.current.stop = value.toolbarStopConfirmationId
+        if (notify) notifySuccess(pageText(language, 'translationStopped'))
+      }
       const reason = value.error ?? (value.shortcutError ? 'shortcutConflict' : undefined)
-      if (!reason || value.gameId || value.failure?.gameId) return
+      if (!reason) return
       const kind = value.error ? 'error' : 'shortcut'
-      const id = value.error ? value.errorId ?? `${value.sessionId}:${value.epoch}:${reason}`
+      const id = value.error ? value.failure?.correlationId ?? value.errorId ?? `${value.sessionId}:${value.epoch}:${reason}`
         : value.shortcutErrorId ?? 'shortcutConflict'
       if (id === lastIssue.current[kind]) return
       lastIssue.current[kind] = id
@@ -41,7 +58,7 @@ export function ScreenTranslationNotice() {
     const unsubscribe = api.onChanged(value => { changed = true; if (active) accept(value, true) })
     void api.snapshot().then(value => { if (active && !changed) accept(value, false) }).catch(() => {})
     return () => { active = false; unsubscribe() }
-  }, [api, t])
+  }, [api, language, t])
 
   return null
 }

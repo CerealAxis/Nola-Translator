@@ -48,3 +48,16 @@ it('measures expanded content synchronously even when the native window is not p
   fireEvent.click(screen.getByRole('button', { name: '显示设置' }))
   await waitFor(() => expect(command).toHaveBeenLastCalledWith({ action: 'toolbarSize', width: 400, height: 50 }))
 })
+
+it('relays command success and error to the Toast window without initializing the app stores', async () => {
+  const notifyMainError = vi.fn()
+  vi.stubGlobal('nolaTranslator', { notifyMainError })
+  const command = setup()
+  command.mockResolvedValueOnce({ ...snapshot, status: 'paused' })
+  fireEvent.click(screen.getByRole('button', { name: '暂停' }))
+  await waitFor(() => expect(notifyMainError).toHaveBeenCalledWith(expect.objectContaining({ type: 'success', message: '已暂停' })))
+  await waitFor(() => expect(screen.getByRole('button', { name: '读一次' })).toBeEnabled())
+  command.mockRejectedValueOnce({ code: 'targetUnavailable', supportCode: 'SCR-002' })
+  fireEvent.click(screen.getByRole('button', { name: '读一次' }))
+  await waitFor(() => expect(notifyMainError).toHaveBeenCalledWith(expect.objectContaining({ type: 'error', description: expect.stringContaining('SCR-002') })))
+})

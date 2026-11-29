@@ -37,7 +37,7 @@ export function WordRuleSelectionField({
 }) {
   const { t } = useI18n(),
     p = useWordRuleText(),
-    { document, failed } = useWordRules()
+    { document } = useWordRules()
   const libraries = document.libraries.filter((library) => library.kind === kind)
   const settingsHref = `#/settings/${kind === 'preserve' ? 'preserve-words' : 'subtitle-words'}`
   return (
@@ -113,7 +113,6 @@ export function WordRuleSelectionField({
         >
           {p('settings')}
         </Button>)}
-        {failed && <span role="status">{t('suite.actionFailed')}</span>}
       </div>
     </Field>
   )

@@ -36,9 +36,9 @@ it('shows separate real browser icons and installation states with per-browser a
     expect(image).toHaveAttribute('aria-hidden', 'true')
     expect(image).toHaveAttribute('alt', '')
   }
-  fireEvent.click(within(edgeRow).getByRole('button', { name: '下载 Microsoft Edge 插件' }))
+  fireEvent.click(within(edgeRow).getByRole('button', { name: '下载 Microsoft Edge 扩展' }))
   expect(settingsActions.browserConnectionAction).toHaveBeenCalledWith('download', undefined, 'edge')
-  fireEvent.click(within(chromeRow).getByRole('button', { name: '下载 Google Chrome 插件' }))
+  fireEvent.click(within(chromeRow).getByRole('button', { name: '下载 Google Chrome 扩展' }))
   expect(settingsActions.browserConnectionAction).toHaveBeenCalledWith('download', undefined, 'chrome')
   fireEvent.click(within(chromeRow).getByRole('switch', { name: '允许 Google Chrome 连接' }))
   expect(settingsActions.browserConnectionAction).toHaveBeenCalledWith('browserEnable', false, 'chrome')
@@ -48,19 +48,19 @@ it('shows separate real browser icons and installation states with per-browser a
 
 it('keeps Manage inside settings and dispatches browser-specific detail actions', () => {
   render(<BrowserTab />)
-  fireEvent.click(screen.getByRole('button', { name: '管理 Google Chrome 插件' }))
+  fireEvent.click(screen.getByRole('button', { name: '管理 Google Chrome 扩展' }))
   expect(screen.queryByRole('list')).not.toBeInTheDocument()
   expect(screen.getByRole('heading', { name: 'Google Chrome' })).toBeInTheDocument()
   expect(screen.getByText('已连接')).toBeInTheDocument()
   expect(settingsActions.browserConnectionAction).not.toHaveBeenCalledWith('manage', undefined, 'chrome')
-  fireEvent.click(screen.getByRole('button', { name: '管理浏览器插件' }))
+  fireEvent.click(screen.getByRole('button', { name: '管理浏览器扩展' }))
   expect(settingsActions.browserConnectionAction).toHaveBeenCalledWith('manage', undefined, 'chrome')
-  fireEvent.click(screen.getByRole('button', { name: '下载插件' }))
+  fireEvent.click(screen.getByRole('button', { name: '下载扩展' }))
   expect(settingsActions.browserConnectionAction).toHaveBeenCalledWith('download', undefined, 'chrome')
   expect(screen.queryByRole('button', { name: '重新安装' })).not.toBeInTheDocument()
   expect(screen.queryByRole('button', { name: '移除' })).not.toBeInTheDocument()
   fireEvent.click(screen.getByRole('button', { name: '返回浏览器列表' }))
-  expect(screen.getByRole('list', { name: '浏览器插件' })).toBeInTheDocument()
+  expect(screen.getByRole('list', { name: '浏览器扩展' })).toBeInTheDocument()
 })
 
 it('does not infer installation for unknown or disabled extensions', () => {
@@ -69,8 +69,8 @@ it('does not infer installation for unknown or disabled extensions', () => {
   const chromeRow = screen.getByRole('listitem', { name: 'Google Chrome' })
   const edgeRow = screen.getByRole('listitem', { name: 'Microsoft Edge' })
   expect(within(chromeRow).getByRole('status')).toHaveTextContent('无法确认扩展状态')
-  expect(within(chromeRow).getByRole('button', { name: '下载 Google Chrome 插件' })).toBeEnabled()
-  expect(within(chromeRow).queryByRole('button', { name: '管理 Google Chrome 插件' })).not.toBeInTheDocument()
+  expect(within(chromeRow).getByRole('button', { name: '下载 Google Chrome 扩展' })).toBeEnabled()
+  expect(within(chromeRow).queryByRole('button', { name: '管理 Google Chrome 扩展' })).not.toBeInTheDocument()
   expect(within(chromeRow).queryByRole('switch')).not.toBeInTheDocument()
   expect(within(edgeRow).getByRole('status')).toHaveTextContent('已停用')
   const toggle = within(edgeRow).getByRole('switch', { name: '允许 Microsoft Edge 连接' })
@@ -82,11 +82,11 @@ it('does not infer installation for unknown or disabled extensions', () => {
 
 it('updates the detail connection state and disables mutations while an action is pending', () => {
   render(<BrowserTab />)
-  fireEvent.click(screen.getByRole('button', { name: '管理 Google Chrome 插件' }))
+  fireEvent.click(screen.getByRole('button', { name: '管理 Google Chrome 扩展' }))
   act(() => settingsStore.setState({ browser: { enabled: true, registered: true, captionServiceActive: false, sessionActive: false, connections: 0, browsers: [{ ...chrome, connected: false }, edge] }, browserBusy: true }))
   expect(screen.getByText('等待连接')).toBeInTheDocument()
-  expect(screen.getByRole('button', { name: '下载插件' })).toBeDisabled()
-  expect(screen.getByRole('button', { name: '管理浏览器插件' })).toBeDisabled()
+  expect(screen.getByRole('button', { name: '下载扩展' })).toBeDisabled()
+  expect(screen.getByRole('button', { name: '管理浏览器扩展' })).toBeDisabled()
   expect(screen.getByRole('switch', { name: '允许 Google Chrome 连接' })).toBeDisabled()
   expect(screen.getByRole('button', { name: '返回浏览器列表' })).toBeEnabled()
 })
@@ -123,8 +123,8 @@ it('shows the browser extension connection failure and restart instructions', as
   })
   render(<BrowserTab />)
   fireEvent.click(screen.getByRole('button', { name: '重新连接' }))
-  await waitFor(() => expect(notify).toHaveBeenCalledWith('浏览器插件连接失败', expect.objectContaining({
-    description: '请安装好浏览器插件并重启浏览器后重试',
+  await waitFor(() => expect(notify).toHaveBeenCalledWith('浏览器扩展连接失败', expect.objectContaining({
+    description: '请安装好浏览器扩展并重启浏览器后重试',
   })))
 })
 
@@ -141,7 +141,7 @@ it('offers a real retry after a browser extension download fails without showing
   vi.mocked(settingsActions.browserConnectionAction).mockClear()
   const edgeRow = screen.getByRole('listitem', { name: 'Microsoft Edge' })
 
-  await act(async () => { fireEvent.click(within(edgeRow).getByRole('button', { name: '下载 Microsoft Edge 插件' })) })
+  await act(async () => { fireEvent.click(within(edgeRow).getByRole('button', { name: '下载 Microsoft Edge 扩展' })) })
   await waitFor(() => expect(notifyRetryableFailure).toHaveBeenCalledOnce())
   expect(notifyRetryableFailure).toHaveBeenCalledWith('浏览器扩展下载失败', expect.objectContaining({
     description: '请检查网络后重试；仍失败可从项目发布页获取。',
@@ -163,7 +163,7 @@ it('lets an available browser recover its denied Nola connection without claimin
   render(<BrowserTab />)
   const row = screen.getByRole('listitem', { name: 'Mozilla Firefox' })
   expect(within(row).getByRole('status')).toHaveTextContent('无法确认扩展状态')
-  expect(within(row).queryByRole('button', { name: '管理 Mozilla Firefox 插件' })).not.toBeInTheDocument()
+  expect(within(row).queryByRole('button', { name: '管理 Mozilla Firefox 扩展' })).not.toBeInTheDocument()
   const permission = within(row).getByRole('switch', { name: '允许 Mozilla Firefox 连接' })
   expect(permission).not.toBeChecked()
   expect(permission).toBeEnabled()

@@ -24,7 +24,7 @@ import { Spinner } from '@/components/ui/spinner'
 import { Switch, SwitchThumb } from '@/components/ui/switch'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { useI18n, type TranslationKey } from '@/i18n'
-import { meetingZh } from '@/i18n/meeting-ui'
+import { hasDesktopTranslation } from '../../../shared/i18n/desktop'
 import { actions, getBridge, stores, useStore } from '@/store'
 import { SettingSelect, type PickerOption } from '../settings/SettingsPage'
 import { TextProcessingSceneField } from '../settings/text-processing/TextProcessingSceneField'
@@ -41,7 +41,7 @@ const deviceLabels = {
 
 function errorCopy(error: MeetingModeSnapshot['error']): TranslationKey | undefined {
   const key = error?.key
-  if (key?.startsWith('meeting.') && Object.hasOwn(meetingZh, key.slice(8))) return key as TranslationKey
+  if (key?.startsWith('meeting.') && hasDesktopTranslation(key)) return key
   if (key === 'session.slotBusy') return 'meeting.busy'
   const code = supportErrorCodeForCause(error?.code)
   return code !== 'ERR-999' ? SUPPORT_ERROR_CATALOG[code].messageKey : key ? 'meeting.pipelineFailed' : undefined

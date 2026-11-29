@@ -3,6 +3,7 @@ import { JSONGenerativeUI, type GenerativeUILibrary } from '@assistant-ui/genera
 import { normalizeUINode } from '@assistant-ui/generative-ui'
 import { Component, type ReactNode } from 'react'
 import { z } from 'zod'
+import { useI18n } from '@/i18n'
 import { AgentPlan } from '@/components/assistant-ui/native/agent-plan'
 import { TodoList } from '@/components/assistant-ui/native/todo-list'
 import { ArtifactCard } from '@/components/assistant-ui/native/artifact-card'
@@ -67,6 +68,35 @@ export function createGenerativePresentationTools(library: GenerativeUILibrary) 
   }
 }
 
+/** Plan/task cards keep the assistant-ui layout; only the static defaults are localized here. */
+function LocalizedAgentPlan({ args }: { args: { title?: string; steps?: readonly string[]; activeIndex?: number } }) {
+  const { t } = useI18n()
+  return <AgentPlan title={args.title ?? t('workbench.planTitle')} steps={args.steps ?? []} activeIndex={args.activeIndex ?? 0} labels={{
+    progress: (done, total) => t('workbench.planProgress', { done, total }),
+    progressAria: title => t('workbench.planProgressAria', { title }),
+    progressValue: (done, total) => t('workbench.planStepsProgress', { done, total }),
+    statusDone: t('workbench.statusDone'), statusInProgress: t('workbench.statusActive'), statusNotStarted: t('workbench.statusNotStarted'),
+  }} />
+}
+function LocalizedTodoList({ args }: { args: { title?: string; items?: Parameters<typeof TodoList>[0]['items'] } }) {
+  const { t } = useI18n()
+  return <TodoList title={args.title ?? t('workbench.todosTitle')} items={args.items ?? []} labels={{
+    pending: t('workbench.statusPending'), active: t('workbench.statusActive'), done: t('workbench.statusDone'),
+    failed: t('workbench.statusFailed'), cancelled: t('workbench.statusCancelled'),
+  }} />
+}
+function LocalizedArtifactCard({ args, generating }: { args: { filename?: string; content?: string }; generating: boolean }) {
+  const { t } = useI18n()
+  const download = () => {
+    if (!args.content) return
+    const url = URL.createObjectURL(new Blob([args.content], { type: 'text/plain;charset=utf-8' }))
+    const link = document.createElement('a')
+    link.href = url; link.download = (args.filename || 'document.txt').replace(/[\\/:*?"<>|]/g, '_'); link.click()
+    setTimeout(() => URL.revokeObjectURL(url), 1000)
+  }
+  return <ArtifactCard title={args.filename ?? ''} meta={t('workbench.characterCount', { count: args.content?.length ?? 0 })} generating={generating} words={args.content?.split(/\s+/).length ?? 0} labels={{ writing: t('workbench.artifactWriting'), words: count => t('workbench.artifactWords', { count }) }} role="button" tabIndex={0} onClick={download} onKeyDown={event => { if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); download() } }} />
+}
+
 /** These client tools persist their real arguments in the conversation; they never execute model-written code. */
 export const nativePresentationTools = defineToolkit({
   update_plan: {
@@ -74,7 +104,7 @@ export const nativePresentationTools = defineToolkit({
     description: 'Create or update the visible execution plan for a complex task. activeIndex is the current step, or steps.length when all are complete. Only mark work complete after actual results.',
     parameters: z.object({ title: z.string(), steps: z.array(z.string()).min(1).max(24), activeIndex: z.number().int().nonnegative() }),
     execute: async ({ steps, activeIndex }) => ({ steps: steps.length, completed: Math.min(activeIndex, steps.length) }),
-    render: ({ args }) => <AgentPlan title={args.title} steps={args.steps ?? []} activeIndex={args.activeIndex ?? 0} />,
+    render: ({ args }) => <LocalizedAgentPlan args={args} />,
     unstable_backendDefault: { parameters: false },
   },
   update_tasks: {
@@ -82,7 +112,7 @@ export const nativePresentationTools = defineToolkit({
     description: 'Display the actual task checklist. Update pending, active, done, failed or cancelled states as work progresses.',
     parameters: z.object({ title: z.string(), items: z.array(z.object({ id: z.string(), text: z.string(), status: z.enum(['pending', 'active', 'done', 'failed', 'cancelled']), description: z.string().optional() })).max(32) }),
     execute: async ({ items }) => ({ tasks: items.length, completed: items.filter((item: { status: string }) => item.status === 'done').length }),
-    render: ({ args }) => <TodoList title={args.title} items={args.items ?? []} />,
+    render: ({ args }) => <LocalizedTodoList args={args} />,
     unstable_backendDefault: { parameters: false },
   },
   create_artifact: {
@@ -90,16 +120,7 @@ export const nativePresentationTools = defineToolkit({
     description: 'Create a downloadable text, Markdown or source-code document from actual generated content. This previews/downloads content; it does not write into a project or execute it.',
     parameters: z.object({ filename: z.string().max(160), content: z.string().max(200000) }),
     execute: async ({ filename, content }) => ({ filename, characters: content.length }),
-    render: ({ args, status }) => {
-      const download = () => {
-        if (!args.content) return
-        const url = URL.createObjectURL(new Blob([args.content], { type: 'text/plain;charset=utf-8' }))
-        const link = document.createElement('a')
-        link.href = url; link.download = (args.filename || 'document.txt').replace(/[\\/:*?"<>|]/g, '_'); link.click()
-        setTimeout(() => URL.revokeObjectURL(url), 1000)
-      }
-      return <ArtifactCard title={args.filename ?? ''} meta={`${args.content?.length ?? 0} characters`} generating={status.type === 'running'} words={args.content?.split(/\s+/).length ?? 0} role="button" tabIndex={0} onClick={download} onKeyDown={event => { if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); download() } }} />
-    },
+    render: ({ args, status }) => <LocalizedArtifactCard args={args} generating={status.type === 'running'} />,
     unstable_backendDefault: { parameters: false },
   },
   show_code_diff: {

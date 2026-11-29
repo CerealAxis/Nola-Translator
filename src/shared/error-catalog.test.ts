@@ -25,4 +25,20 @@ describe('support error code mapping', () => {
       expect(supportErrorCodeForMessage(messageKey)).toBe(code)
     }
   })
+
+  it('drops the alias keys that no locale defines', () => {
+    // These four spelled message keys with no copy anywhere; a t() miss would print the key itself.
+    for (const key of [
+      'screen.errors.ocrNotReady', 'screen.errors.translationModelNotReady',
+      'screen.errors.translationModelMissing', 'preflight.deviceCheckBlocked',
+    ]) {
+      expect(supportErrorCodeForMessage(key)).toBeUndefined()
+    }
+  })
+
+  it('still resolves the causes behind the removed aliases', () => {
+    expect(supportErrorCodeForCause('ocrNotReady')).toBe('MDL-025')
+    expect(supportErrorCodeForCause('translationModelNotReady')).toBe('MDL-025')
+    expect(supportErrorCodeForCause('translationModelMissing')).toBe('MDL-003')
+  })
 })

@@ -1,9 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { DEFAULT_PREFERENCES, DISABLED_PROVIDER, liveTranslationEnabled, matchesSitePatterns, siteEnabled, readPreferences } from './preferences'
-import { extensionCopy, extensionLocales } from './extension-copy'
-import { uiCopy } from './ui-copy'
-import { browserZh, browserEn } from './locale-base'
-import { browserJa, browserKo, browserZhHK, browserZhTW } from './locale-regions'
+import { browserDictionaries } from './i18n/index'
 
 describe('extension preferences', () => {
   it('enables only webpage and existing subtitle translation by default, preserving saved bindings', () => {
@@ -29,9 +26,11 @@ describe('extension preferences', () => {
     expect(readPreferences({})).toEqual(DEFAULT_PREFERENCES)
   })
   it('ships all extension strings and base keys in six complete independent dictionaries', () => {
-    for (const values of [...Object.values(extensionCopy), ...Object.values(uiCopy)]) { expect(values).toHaveLength(extensionLocales.length); for (const value of values) expect(value.trim()).not.toBe('') }
-    const keys = Object.keys(browserZh).sort()
-    for (const dictionary of [browserEn, browserJa, browserKo, browserZhHK, browserZhTW]) expect(Object.keys(dictionary).sort()).toEqual(keys)
+    const keys = Object.keys(browserDictionaries.en).sort()
+    for (const dictionary of Object.values(browserDictionaries)) {
+      expect(Object.keys(dictionary).sort()).toEqual(keys)
+      for (const value of Object.values(dictionary)) expect(value.trim()).not.toBe('')
+    }
   })
 })
 

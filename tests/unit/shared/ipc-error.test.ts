@@ -29,11 +29,38 @@ describe('normalizeThrownError', () => {
     expect(normalizeThrownError(new Error('RUNTIME_LLAMA: 尚未安装 llama.cpp'))).toMatchObject({
       code: 'RUNTIME_LLAMA', supportCode: 'RNT-002',
     })
+    expect(normalizeThrownError(new Error('RUNTIME_SHERPA: 基础运行时缺少 sherpa-onnx'))).toMatchObject({
+      code: 'RUNTIME_SHERPA', supportCode: 'RNT-004',
+    })
   })
   it('preserves a known cause before free-form details', () => {
     expect(normalizeThrownError(new Error('CLOUD_RECOGNITION_CREDENTIAL_MISSING: API key is required'))).toMatchObject({
       code: 'CLOUD_RECOGNITION_CREDENTIAL_MISSING', supportCode: 'ASR-001',
     })
+  })
+  it('classifies the session-start refusal during component installs as a busy resource', () => {
+    // src/main/index.ts prepareEnvironment: the wait-for-install refusal reaches the start dialog.
+    expect(normalizeThrownError(new Error('resourceBusy'))).toMatchObject({
+      code: 'resourceBusy', supportCode: 'MDL-015', retryable: true,
+    })
+  })
+  it('classifies model and engine mismatches as an invalid configuration, not the unknown failure', () => {
+    // src/main/index.ts prepareEnvironment: recognition and translation refusals, one token, two logs.
+    for (const message of [
+      'invalidConfiguration: recognition model does not match the selected engine',
+      'invalidConfiguration: translation model does not match the selected engine',
+    ]) {
+      expect(normalizeThrownError(new Error(message))).toMatchObject({
+        code: 'invalidConfiguration', supportCode: 'MDL-014', retryable: false,
+      })
+    }
+  })
+  it('keeps the engine process stop and handshake sentences on the engine-unavailable code', () => {
+    // src/main/engine-process.ts refuses in Chinese but names the engine, so the recogniser
+    // resolves each one to ENGINE_UNAVAILABLE before the message can reach the unknown failure.
+    for (const message of ['引擎已停止', '引擎在握手期间退出', 'Python 引擎尚未运行']) {
+      expect(normalizeThrownError(new Error(message))).toMatchObject({ code: 'ENGINE_UNAVAILABLE', supportCode: 'ENG-005' })
+    }
   })
 })
 

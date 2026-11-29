@@ -1,9 +1,15 @@
-import { act, render, screen, within } from '@testing-library/react'
+import { act, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { expect, it, vi } from 'vitest'
 import { PerformanceMonitor } from './PerformanceMonitor'
 import { performanceWindow } from './performance-monitor-data'
 import type { GatewayPerformanceSnapshot } from '../../../shared/gateway-performance'
+import { dismissNotice, notifyError } from '@/components/primitives/notify'
+
+vi.mock('@/components/primitives/notify', () => ({
+  dismissNotice: vi.fn(),
+  notifyError: vi.fn(() => 'performance-read-failed'),
+}))
 
 const snapshot: GatewayPerformanceSnapshot = {
   end: 605000,
@@ -50,28 +56,72 @@ it('displays both adapters and filters model allocations on each independently',
 })
 
 it('reports a failed read and shows machine readings without any model calls after refresh', async () => {
+  vi.mocked(notifyError).mockClear()
+  vi.mocked(dismissNotice).mockClear()
   const read = vi.fn().mockRejectedValueOnce(new Error('Missing IPC handler'))
     .mockResolvedValue({ ...snapshot, calls: [], hardware: snapshot.hardware.slice(0, 1) })
   render(<PerformanceMonitor read={read} />)
-  expect(await screen.findByRole('alert')).toHaveTextContent('无法读取性能数据')
-  await userEvent.click(screen.getByRole('button', { name: '立即刷新' }))
+  await waitFor(() => expect(notifyError).toHaveBeenCalledWith(
+    '无法读取性能数据。若刷新后仍无数据，请重启 Nola。',
+    expect.objectContaining({
+      cause: expect.any(Error),
+      action: expect.objectContaining({ label: '立即刷新', onPress: expect.any(Function) }),
+    }),
+  ))
+  expect(screen.queryByText('无法读取性能数据。若刷新后仍无数据，请重启 Nola。')).toBeNull()
+  const retry = vi.mocked(notifyError).mock.calls.at(-1)?.[1]?.action?.onPress
+  act(() => retry?.())
   expect(await screen.findByText('20 %')).toBeVisible()
   expect(screen.getByText('16 / 32 GiB')).toBeVisible()
   expect(screen.getByRole('region', { name: 'GPU 0 · Test GPU' })).toBeVisible()
-  expect(screen.queryByRole('alert')).toBeNull()
+  expect(dismissNotice).toHaveBeenCalledWith('performance-read-failed')
 })
 
-it('keeps individual completion points, a task baseline, and missing readings', () => {
+it('summarizes call durations and task peaks while preserving current counts and missing readings', () => {
   const data = performanceWindow(snapshot, 1, 'all', 'Shared process')
-  expect(data.eventData.map(row => row.at)).toEqual([600000, 600001, 601000, 602000])
-  expect(data.eventData[0].queue).toBe(20)
-  expect(data.eventData[1].queue).toBeNull()
-  expect(data.eventData[3].total).toBe(86)
-  expect(data.tasks[0]).toEqual({ at: 545000, active: 1, queued: 0 })
+  expect(data.bucketMs).toBe(2000)
+  expect(data.eventData).toHaveLength(30)
+  expect(data.eventData.find(row => row.model_0 != null)?.model_0).toBe(36.5)
+  expect(data.eventData.find(row => row.queue != null)?.queue).toBe(20)
+  expect(data.eventData.find(row => row.model_1 != null)?.model_1).toBe(86)
+  expect(data.eventData.find(row => row.total != null)?.total).toBe(86)
+  expect(data.tasks).toHaveLength(30)
+  expect(data.tasks[0]).toEqual({ at: 546000, active: 1, queued: 0 })
+  expect(data.tasks[27]).toEqual({ at: 600000, active: 1, queued: 1 })
+  expect(data.currentTasks).toEqual({ active: 0, queued: 0 })
   expect(data.system.at(-1)?.cpu).toBeNull()
   expect(data.adapters.map(device => device.data[0].used)).toEqual([4, 6])
   expect(data.adapters.map(device => device.data.at(-1)?.used)).toEqual([null, null])
   expect(data.adapters.map(device => device.data[0][device.allocations.find(series => series.label === 'Qwen 3.5 4B')!.id])).toEqual([1, 5])
+})
+
+it('retains short task bursts, carries long tasks across buckets, and leaves empty call buckets blank', () => {
+  const data = performanceWindow({
+    end: 120000,
+    calls: [
+      { at: 60100, model: 'ASR', duration: 4, queue: 0 },
+      { at: 60150, model: 'ASR', duration: 100 },
+      { at: 60160, model: 'ASR', duration: 5 },
+      { at: 80000, model: 'ASR', duration: 8 },
+    ],
+    tasks: [
+      { at: 59000, active: 1, queued: 0 },
+      { at: 60100, active: 2, queued: 0 },
+      { at: 60101, active: 1, queued: 0 },
+      { at: 62000, active: 1, queued: 1 },
+      { at: 62001, active: 1, queued: 0 },
+      { at: 119000, active: 0, queued: 0 },
+    ],
+    hardware: [],
+  }, 1, 'all', 'Shared process')
+  expect(data.eventData[0].model_0).toBe(5)
+  expect(data.eventData.some(row => row.queue != null)).toBe(false)
+  expect(data.eventData[1].model_0).toBeUndefined()
+  expect(data.eventData[10].model_0).toBe(8)
+  expect(data.tasks[0]).toMatchObject({ active: 2, queued: 0 })
+  expect(data.tasks[1]).toMatchObject({ active: 1, queued: 1 })
+  expect(data.tasks[2]).toMatchObject({ active: 1, queued: 0 })
+  expect(data.currentTasks).toEqual({ active: 0, queued: 0 })
 })
 
 it('lists an already-loaded CPU model and shows one integrated GPU memory reading', async () => {
@@ -79,7 +129,7 @@ it('lists an already-loaded CPU model and shows one integrated GPU memory readin
     ...snapshot, calls: [], loadedModels: { 'sensevoice-small-crisp-q8-0': 'SenseVoiceSmall Q8_0' },
     hardware: [{ at: 605000, gpus: [{ id: 'intel', name: 'Intel', integrated: true, used: 0, sharedUsed: 1.42, capacity: 0.125 }] }],
   })} />)
-  expect(await within(screen.getByRole('region', { name: '模型处理耗时' })).findByText('SenseVoiceSmall Q8_0')).toBeVisible()
+  expect(await within(screen.getByRole('region', { name: '模型耗时中位数' })).findByText('SenseVoiceSmall Q8_0')).toBeVisible()
   await userEvent.click(screen.getByRole('combobox', { name: '全部模型' }))
   expect(await screen.findByRole('option', { name: 'SenseVoiceSmall Q8_0' })).toBeVisible()
   expect(screen.getByText('1.42 GiB')).toBeVisible()

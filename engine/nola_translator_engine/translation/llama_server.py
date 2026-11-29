@@ -8,12 +8,16 @@ from ..compute import ComputeDevice, ComputeOptions, cpu_threads
 from ..debug_log import log_exception, write as write_debug
 
 import asyncio
+import io
 import json
+import math
 import os
 import socket
 import subprocess
 import sys
+import wave
 from collections.abc import Callable
+from http.client import IncompleteRead
 from pathlib import Path
 from typing import Any
 from urllib.error import HTTPError, URLError
@@ -23,6 +27,9 @@ LLAMA_DIR_ENV = "NOLA_TRANSLATOR_LLAMA_DIR"
 DEFAULT_GGUF_RELATIVE = Path("hy-mt2-1.8b-q4-k-m") / "Hy-MT2-1.8B-Q4_K_M.gguf"
 _HOST = "127.0.0.1"
 _HEALTH_POLL_INTERVAL_S = 0.25
+_MAX_WAV_BYTES = 32 * 1024 * 1024
+_MAX_WAV_DURATION_S = 5 * 60
+_WAV_CONTENT_TYPES = {"audio/wav", "audio/wave", "audio/x-wav"}
 
 
 class LlamaServerError(RuntimeError):
@@ -84,6 +91,87 @@ def _post_chat(url: str, payload: object, timeout: float) -> Any:
         return json.loads(raw.decode("utf-8"))
     except (UnicodeDecodeError, json.JSONDecodeError) as error:
         raise LlamaServerError("llama-server 响应不是有效 JSON") from error
+
+
+def _get_json(url: str, timeout: float) -> Any:
+    """GET JSON from the loopback llama-server without consulting system proxies."""
+    request = Request(url, method="GET", headers={"Accept": "application/json"})
+    try:
+        with build_opener(ProxyHandler({})).open(request, timeout=timeout) as response:  # noqa: S310 - loopback only
+            raw = response.read()
+    except HTTPError as error:
+        raise LlamaServerError(f"llama-server 返回 HTTP {error.code}") from error
+    except (URLError, OSError) as error:
+        raise LlamaServerError(f"llama-server 请求失败：{error}") from error
+    try:
+        return json.loads(raw.decode("utf-8"))
+    except (UnicodeDecodeError, json.JSONDecodeError) as error:
+        raise LlamaServerError("llama-server 响应不是有效 JSON") from error
+
+
+def _validate_wav(raw: bytes) -> bytes:
+    try:
+        with wave.open(io.BytesIO(raw), "rb") as source:
+            channels = source.getnchannels()
+            sample_width = source.getsampwidth()
+            sample_rate = source.getframerate()
+            frames = source.getnframes()
+            compression = source.getcomptype()
+            if compression != "NONE" or sample_width != 2:
+                raise LlamaServerError("llama-server TTS 响应必须为 PCM16 WAV")
+            if channels not in (1, 2):
+                raise LlamaServerError("llama-server TTS 响应仅支持单声道或双声道 WAV")
+            if not 8_000 <= sample_rate <= 192_000:
+                raise LlamaServerError("llama-server TTS 响应采样率超出 8kHz-192kHz")
+            if frames <= 0:
+                raise LlamaServerError("llama-server TTS 响应没有音频帧")
+            if frames > sample_rate * _MAX_WAV_DURATION_S:
+                raise LlamaServerError("llama-server TTS 响应超过 5 分钟")
+            pcm = source.readframes(frames)
+            if len(pcm) != frames * channels * sample_width:
+                raise LlamaServerError("llama-server TTS WAV 响应已截断")
+    except LlamaServerError:
+        raise
+    except (EOFError, wave.Error) as error:
+        raise LlamaServerError("llama-server TTS 响应不是有效 WAV") from error
+    return raw
+
+
+def _post_wav(url: str, payload: object, timeout: float) -> bytes:
+    """POST JSON to loopback llama-server and return one bounded, validated WAV."""
+    body = json.dumps(payload, ensure_ascii=False).encode("utf-8")
+    request = Request(
+        url,
+        data=body,
+        method="POST",
+        headers={"Accept": "audio/wav", "Content-Type": "application/json; charset=UTF-8"},
+    )
+    try:
+        with build_opener(ProxyHandler({})).open(request, timeout=timeout) as response:  # noqa: S310 - loopback only
+            content_type = response.headers.get("Content-Type", "").split(";", 1)[0].strip().lower()
+            if content_type not in _WAV_CONTENT_TYPES:
+                raise LlamaServerError(f"llama-server TTS 响应类型无效：{content_type or 'missing'}")
+            declared_length = response.headers.get("Content-Length")
+            try:
+                expected_length = int(declared_length) if declared_length is not None else None
+            except ValueError as error:
+                raise LlamaServerError("llama-server TTS 响应长度无效") from error
+            if expected_length is not None and expected_length > _MAX_WAV_BYTES:
+                raise LlamaServerError("llama-server TTS 响应超过 32 MiB")
+            raw = response.read(_MAX_WAV_BYTES + 1)
+    except LlamaServerError:
+        raise
+    except HTTPError as error:
+        raise LlamaServerError(f"llama-server 返回 HTTP {error.code}") from error
+    except IncompleteRead as error:
+        raise LlamaServerError("llama-server TTS HTTP 响应已截断") from error
+    except (URLError, OSError) as error:
+        raise LlamaServerError(f"llama-server 请求失败：{error}") from error
+    if len(raw) > _MAX_WAV_BYTES:
+        raise LlamaServerError("llama-server TTS 响应超过 32 MiB")
+    if expected_length is not None and len(raw) != expected_length:
+        raise LlamaServerError("llama-server TTS HTTP 响应已截断")
+    return _validate_wav(raw)
 
 
 def _pick_free_port() -> int:
@@ -338,6 +426,123 @@ class LlamaServerManager:
         with self._inference_lock:
             return self._chat_locked(messages, timeout_s=timeout_s,
                 chat_template_kwargs=chat_template_kwargs, max_tokens=max_tokens)
+
+    def require_output_modality_sync(self, modality: str, *, timeout_s: float = 10.0) -> None:
+        """Require the resident model to advertise an output modality through /v1/models."""
+        requested = modality.strip().lower()
+        if not requested:
+            raise ValueError("Output modality must not be empty")
+        result = _get_json(f"{self.api_base_url}/models", timeout_s)
+        models = result.get("data") if isinstance(result, dict) else None
+        if isinstance(models, list):
+            for model in models:
+                architecture = model.get("architecture") if isinstance(model, dict) else None
+                modalities = architecture.get("output_modalities") if isinstance(architecture, dict) else None
+                if isinstance(modalities, list) and requested in {
+                    str(value).lower() for value in modalities
+                }:
+                    return
+        raise LlamaServerError(f"llama-server 当前模型不支持 {requested} 输出")
+
+    def tts_voices_sync(self, *, timeout_s: float = 10.0) -> list[str]:
+        """Return the predefined voices exposed by the resident audio model."""
+        result = _get_json(f"{self.api_base_url.removesuffix('/v1')}/props", timeout_s)
+        values = result.get("voices") if isinstance(result, dict) else None
+        if not isinstance(values, list):
+            return []
+        voices: list[str] = []
+        for value in values:
+            voice = value if isinstance(value, str) else value.get("id") if isinstance(value, dict) else None
+            if isinstance(voice, str) and voice.strip() and voice.strip() not in voices:
+                voices.append(voice.strip())
+        return voices
+
+    def tts_sync(
+        self,
+        text: str,
+        *,
+        language: str = "auto",
+        conditioning: dict[str, Any] | None = None,
+        voice: str | None = None,
+        reference_audio: str | None = None,
+        controls: dict[str, Any] | None = None,
+        timeout_s: float = 180,
+    ) -> bytes:
+        """POST /v1/audio/speech for the owning task, returning a validated PCM16 WAV."""
+        condition = conditioning if conditioning is not None else {"kind": "engine-default"}
+        kind = condition.get("kind")
+        is_kokoro = "kokoro" in (self.model_alias or "").casefold()
+        if is_kokoro and (kind == "reference-audio" or reference_audio is not None):
+            raise ValueError("Kokoro llama.cpp 不支持 reference audio")
+        supported_conditioning = ("engine-default", "preset") if is_kokoro else ("engine-default", "reference-audio")
+        if kind not in supported_conditioning:
+            raise ValueError(f"llama-server TTS 不支持 conditioning：{kind}")
+        selected_voice = voice.strip() if isinstance(voice, str) and voice.strip() else None
+        if kind == "preset":
+            preset_voice = condition.get("voiceId")
+            if not isinstance(preset_voice, str) or not preset_voice.strip():
+                raise ValueError("preset conditioning 需要 voiceId")
+            preset_voice = preset_voice.strip()
+            if selected_voice is not None and selected_voice != preset_voice:
+                raise ValueError("voice 与 preset conditioning 不一致")
+            selected_voice = preset_voice
+        if selected_voice is not None and not is_kokoro:
+            raise ValueError("当前 llama-server TTS 模型不支持预设音色")
+        allowed_controls = {"seed", "speed"} if is_kokoro else {"seed"}
+        unsupported_controls = sorted(
+            key for key, value in (controls or {}).items()
+            if key not in allowed_controls and value not in (None, "")
+        )
+        if unsupported_controls:
+            raise ValueError("llama-server TTS 不支持控制项：" + ", ".join(unsupported_controls))
+        if kind == "engine-default" and reference_audio is not None:
+            raise ValueError("reference_audio 仅可用于 reference-audio conditioning")
+        if kind == "reference-audio" and not reference_audio:
+            raise ValueError("reference-audio conditioning 需要 reference_audio")
+
+        normalized_language = (language or "auto").strip().replace("_", "-").lower()
+        if is_kokoro:
+            if normalized_language in ("", "auto"):
+                request_language = None
+            elif normalized_language in ("en", "en-us"):
+                request_language = "en-us"
+            elif normalized_language == "en-gb":
+                request_language = "en-gb"
+            else:
+                raise ValueError("Kokoro llama.cpp 仅支持 en-US 或 en-GB 文本规范化")
+        else:
+            request_language = normalized_language.split("-", 1)[0] or "auto"
+        payload: dict[str, Any] = {
+            "model": self.model_alias or "local",
+            "input": text,
+            "response_format": "wav",
+        }
+        if request_language is not None:
+            payload["lang"] = request_language
+        if selected_voice is not None:
+            payload["voice"] = selected_voice
+        if kind == "reference-audio":
+            assert reference_audio is not None
+            if reference_audio.startswith("data:"):
+                prefix, separator, encoded_audio = reference_audio.partition(",")
+                if not separator or ";base64" not in prefix.lower() or not encoded_audio:
+                    raise ValueError("reference_audio 必须是有效的 base64 data URI")
+            else:
+                encoded_audio = reference_audio
+            payload["speaker_ref_b64"] = encoded_audio
+            if condition.get("transcript") is not None:
+                payload["speaker_ref_text"] = condition["transcript"]
+        seed = (controls or {}).get("seed")
+        if seed is not None:
+            payload["seed"] = seed
+        speed = (controls or {}).get("speed")
+        if speed is not None:
+            if (isinstance(speed, bool) or not isinstance(speed, (int, float))
+                    or not math.isfinite(speed) or speed <= 0):
+                raise ValueError("speed 必须是大于 0 的有限数值")
+            payload["speed"] = float(speed)
+        with self._inference_lock:
+            return _post_wav(f"{self.api_base_url}/audio/speech", payload, timeout_s)
 
     def wait_idle(self) -> None:
         """A cancelled HTTP worker can still be using the resident native server."""

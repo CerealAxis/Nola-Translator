@@ -31,13 +31,13 @@ def test_accepts_shared_event_samples(messages: dict[str, list[dict[str, object]
         assert parse_event_line(json.dumps(event, ensure_ascii=False)).type == event["type"]
 
 
-def test_accepts_resource_catalog_larger_than_legacy_limit() -> None:
+def test_accepts_resource_catalog_larger_than_legacy_line_limit() -> None:
     resource = {
         "resourceId": "model",
         "kind": "translationModel",
         "provider": "llama.cpp",
         "name": "Model",
-        "description": "A local model.",
+        "description": "x" * 1024,
         "languages": ["en"],
         "installed": False,
         "installedBytes": 0,
@@ -49,13 +49,15 @@ def test_accepts_resource_catalog_larger_than_legacy_limit() -> None:
         "type": "resources",
         "requestId": "resources-many",
         "storagePath": "models",
-        "resources": [resource] * 68,
+        "resources": [resource] * 512,
     }
 
-    parsed = parse_event_line(json.dumps(event))
+    line = json.dumps(event)
+    assert len(line.encode("utf-8")) > 512 * 1024
+    parsed = parse_event_line(line)
 
     assert parsed.type == "resources"
-    assert len(parsed.resources) == 68
+    assert len(parsed.resources) == 512
 
 
 def test_rejects_unknown_type_missing_request_id_and_negative_revision(
@@ -78,7 +80,7 @@ def test_ignores_unknown_optional_fields(messages: dict[str, list[dict[str, obje
     assert "futureOptionalField" not in parsed.model_dump()
 
 
-def test_rejects_lines_larger_than_32_kib() -> None:
+def test_rejects_lines_larger_than_4_mib() -> None:
     oversized = json.dumps(
         {
             "protocolVersion": 1,
@@ -87,7 +89,7 @@ def test_rejects_lines_larger_than_32_kib() -> None:
             "clientVersion": "x" * MAX_PROTOCOL_LINE_BYTES,
         }
     )
-    with pytest.raises(ValueError, match="512 KiB"):
+    with pytest.raises(ValueError, match="4 MiB"):
         parse_command_line(oversized)
 
 

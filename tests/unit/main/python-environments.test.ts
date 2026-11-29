@@ -95,6 +95,77 @@ it('cleans interrupted install artifacts on startup and preserves user directori
   } finally { await rm(root, { recursive: true, force: true }) }
 })
 
+it('repairs a v1.2.3 recipe marker by keeping Torch and installing only the current requirements', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'nola-runtime-upgrade-'))
+  const recipe = JSON.parse(await readFile(resolve('build/runtime-recipes.json'), 'utf8')).recipes.find((item: { id: string }) => item.id === 'torch-2-14-1-cpu')
+  const destination = join(root, recipe.id)
+  const download = vi.fn(async () => { throw new Error('Torch must not be downloaded during a dependency-only upgrade') })
+  await writeFile(join(root, 'recipes.json'), JSON.stringify({ version: 1, recipes: [recipe] }))
+  await mkdir(join(destination, 'torch'), { recursive: true })
+  await writeFile(join(destination, 'torch', '__init__.py'), 'legacy torch')
+  await writeFile(join(destination, 'runtime-installed.json'), JSON.stringify({
+    id: recipe.id, kind: 'python', backend: recipe.backend, torch: recipe.torchVersion, pythonAbi: recipe.pythonAbi,
+  }))
+  const child = Object.assign(new EventEmitter(), { stdout: new PassThrough(), stderr: new PassThrough() })
+  let audits = 0
+  mocks.execFile.mockImplementation((_command, args: string[], _options, callback) => {
+    const output = args.some(value => value.includes('NOLA_DEPENDENCY_AUDIT'))
+      ? JSON.stringify(audits++ === 0 ? { missing: ['soxr>=0.3.2'], blocked: [], invalid: [] } : { missing: [], blocked: [], invalid: [] }) : ''
+    queueMicrotask(() => { callback(null, output, ''); child.emit('close') })
+    return child
+  })
+  mocks.probe.mockResolvedValue({ status: 'ready', backend: recipe.backend, version: recipe.torchVersion,
+    xformersVersion: recipe.xformersVersion ?? '', path: destination, gpuAvailable: false, reason: '',
+    qwenTtsCompatible: true, compressedTensorsCompatible: true })
+  const manager = new PythonEnvironments(root, root, join(root, 'recipes.json'), download, async () => recipe.wheel.sha256)
+  try {
+    await manager.initialize()
+    expect(manager.states()[0].installed).toBe(false)
+    await manager.install(recipe.id, false)
+    expect(download).not.toHaveBeenCalled()
+    const args = mocks.execFile.mock.calls[0][1] as string[]
+    expect(args).toContain('--no-deps')
+    expect(args).toContain('--upgrade')
+    expect(args).not.toContain(recipe.wheel.filename)
+    expect(mocks.execFile.mock.calls.some(call => (call[1] as string[]).includes('soxr>=0.3.2'))).toBe(true)
+    expect(await readFile(join(destination, 'torch', '__init__.py'), 'utf8')).toBe('legacy torch')
+    expect(JSON.parse(await readFile(join(destination, 'runtime-installed.json'), 'utf8')).requirementsFingerprint).toMatch(/^[a-f0-9]{64}$/)
+
+    const restarted = new PythonEnvironments(root, root, join(root, 'recipes.json'), download, async () => recipe.wheel.sha256)
+    await restarted.initialize()
+    expect(restarted.states()[0].installed).toBe(true)
+  } finally { child.emit('close'); await rm(root, { recursive: true, force: true }); vi.clearAllMocks() }
+})
+
+it('keeps the v1.2.3 directory and marker when the dependency repair cannot validate new capabilities', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'nola-runtime-upgrade-failure-'))
+  const recipe = JSON.parse(await readFile(resolve('build/runtime-recipes.json'), 'utf8')).recipes.find((item: { id: string }) => item.id === 'torch-2-14-1-cpu')
+  const destination = join(root, recipe.id)
+  const legacyMarker = JSON.stringify({ id: recipe.id, kind: 'python', backend: recipe.backend, torch: recipe.torchVersion, pythonAbi: recipe.pythonAbi })
+  await writeFile(join(root, 'recipes.json'), JSON.stringify({ version: 1, recipes: [recipe] }))
+  await mkdir(join(destination, 'torch'), { recursive: true })
+  await writeFile(join(destination, 'torch', '__init__.py'), 'legacy torch')
+  await writeFile(join(destination, 'runtime-installed.json'), legacyMarker)
+  const child = Object.assign(new EventEmitter(), { stdout: new PassThrough(), stderr: new PassThrough() })
+  mocks.execFile.mockImplementation((_command, args: string[], _options, callback) => {
+    const output = args.some(value => value.includes('NOLA_DEPENDENCY_AUDIT'))
+      ? JSON.stringify({ missing: [], blocked: [], invalid: ['librosa==1.0.0'] }) : ''
+    queueMicrotask(() => { callback(null, output, ''); child.emit('close') })
+    return child
+  })
+  const ready = { status: 'ready', backend: recipe.backend, version: recipe.torchVersion, xformersVersion: '',
+    path: destination, gpuAvailable: false, reason: '' }
+  mocks.probe.mockResolvedValue(ready)
+  const manager = new PythonEnvironments(root, root, join(root, 'recipes.json'), vi.fn(), async () => recipe.wheel.sha256)
+  try {
+    await manager.initialize()
+    await expect(manager.install(recipe.id, false)).rejects.toThrow('能力包验证失败')
+    expect(await readFile(join(destination, 'runtime-installed.json'), 'utf8')).toBe(legacyMarker)
+    expect(await readFile(join(destination, 'torch', '__init__.py'), 'utf8')).toBe('legacy torch')
+    expect(manager.states()[0].installed).toBe(false)
+  } finally { child.emit('close'); await rm(root, { recursive: true, force: true }); vi.clearAllMocks() }
+})
+
 it.each([false, true])('waits for pip to close before cleaning a cancelled installation (offline: %s)', async offline => {
   const root = await mkdtemp(join(tmpdir(), 'nola-pip-cancel-'))
   const recipe = JSON.parse(await readFile(resolve('build/runtime-recipes.json'), 'utf8')).recipes.find((r: { id: string }) => r.id === 'torch-2-14-1-cpu')

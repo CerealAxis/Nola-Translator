@@ -5027,23 +5027,6 @@ html[data-reduce-motion="true"] .image-generation__grid::after { animation: none
   height: var(--space-3);
 }
 
-.screen-toolbar__status {
-  display: flex;
-  align-items: center;
-  gap: var(--space-1);
-  max-width: calc(var(--space-8) * 7);
-  min-height: var(--space-3);
-  padding-inline: var(--space-1);
-  @apply type-small font-normal;
-  color: var(--nola-ui-muted-foreground);
-}
-
-.screen-toolbar__status > span {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
 .screen-toolbar__settings {
   display: flex;
   flex-direction: column;
@@ -5148,6 +5131,26 @@ html[data-screen-window] body, html[data-screen-window] #root {
   @apply type-muted;
 }
 
+html[data-screen-window="true"]:has([data-slot="screen-region-editor"]) .nola-toast-viewport {
+  inset-block-start: var(--space-2);
+  inset-block-end: auto;
+}
+
+html[data-screen-window="true"]:has([data-slot="screen-region-editor"]) .nola-toast {
+  inset-block-start: 0;
+  inset-block-end: auto;
+  transform-origin: top;
+  transform: translateX(var(--toast-swipe-movement-x)) translateY(calc(var(--toast-swipe-movement-y) + var(--toast-index) * var(--nola-toast-peek) + var(--nola-toast-shrink) * var(--nola-toast-height))) scale(var(--nola-toast-scale));
+}
+
+html[data-screen-window="true"]:has([data-slot="screen-region-editor"]) .nola-toast[data-expanded] {
+  transform: translateX(var(--toast-swipe-movement-x)) translateY(calc(var(--toast-offset-y) + var(--toast-index) * var(--nola-toast-gap) + var(--toast-swipe-movement-y)));
+}
+
+html[data-screen-window="true"]:has([data-slot="screen-region-editor"]) .nola-toast:is([data-starting-style], [data-ending-style]:not([data-limited], [data-swipe-direction])) {
+  transform: translateY(-150%);
+}
+
 .screen-overlay {
   position: relative;
   width: 100%;
@@ -5210,23 +5213,23 @@ html[data-screen-window] body, html[data-screen-window] #root {
   margin-block-start: var(--page-heading-gap);
 }
 
-[data-slot="screen-settings"] .nola-settings-content {
+:is([data-slot="screen-settings"], [data-slot="game-settings"]) .nola-settings-content {
   gap: var(--panel-gap);
 }
 
-[data-slot="screen-settings"] .nola-settings-content > .nola-settings-fields + .nola-settings-fields {
+:is([data-slot="screen-settings"], [data-slot="game-settings"]) .nola-settings-content > .nola-settings-fields + .nola-settings-fields {
   padding-block-start: var(--panel-gap);
 }
 
-[data-slot="screen-settings"] .nola-settings-fields {
+:is([data-slot="screen-settings"], [data-slot="game-settings"]) .nola-settings-fields {
   gap: var(--field-gap);
 }
 
-[data-slot="screen-settings"] .nola-settings-heading {
+:is([data-slot="screen-settings"], [data-slot="game-settings"]) .nola-settings-heading {
   margin-block-end: calc(var(--section-heading-gap) - var(--field-gap));
 }
 
-[data-slot="screen-settings"] .nola-settings-field,
+:is([data-slot="screen-settings"], [data-slot="game-settings"]) .nola-settings-field,
 [data-slot="screen-settings"] .nola-meeting-volume-control {
   gap: var(--label-gap);
 }
@@ -7813,8 +7816,23 @@ html[data-onboarding-card] #root {
 }
 
 .game-translation-page.screen-page { gap: var(--panel-gap); }
-[data-slot="game-settings"] .nola-settings-content { gap: var(--panel-gap); }
-[data-slot="game-settings"] .nola-settings-fields { gap: var(--field-gap); }
-[data-slot="game-settings"] .nola-settings-fields + .nola-settings-fields { padding-block-start: var(--panel-gap); }
-[data-slot="game-settings"] .nola-settings-heading { margin-block-end: calc(var(--section-heading-gap) - var(--field-gap)); }
-[data-slot="game-settings"] .nola-settings-field { gap: var(--label-gap); }
+.nola-game-modes > [data-slot="toggle-group"] {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+.nola-game-modes .nola-segmented .toggle-button {
+  align-self: stretch;
+  min-height: calc(var(--field-control-height) - var(--label-gap));
+  overflow-wrap: anywhere;
+}
+[data-slot="game-settings"] .game-region-button { justify-content: space-between; width: 100%; }
+[data-slot="game-settings"] .screen-region-controls { flex-wrap: nowrap; }
+[data-slot="game-settings"] .nola-inline-field-controls > span { overflow-wrap: anywhere; }
+.game-text-picker > :is([data-slot="dialog-header"], [data-slot="dialog-footer"]) { flex-shrink: 0; }
+.game-text-picker > [data-slot="card-content"] { min-block-size: 0; overflow-y: auto; }
+@container settings (max-width: 58rem) {
+  [data-slot="game-settings"] .nola-settings-fields { grid-template-columns: minmax(0, 1fr); }
+}
+@container settings (max-width: 30rem) {
+  [data-slot="game-settings"] .nola-settings-field:not(:has(> [data-slot="switch"])) { grid-template-columns: minmax(0, 1fr); }
+}

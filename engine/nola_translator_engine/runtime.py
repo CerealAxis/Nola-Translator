@@ -77,16 +77,27 @@ from .protocol import (
     Translation,
 )
 from .recognition.llama_asr import LlamaAsrRuntime
-from .recognition.crisp_asr import CrispAsrRuntime
+from .recognition.crisp_asr import (
+    CrispAsrRuntime,
+    crisp_acceleration_library,
+    cuda_device_count,
+)
 from .recognition.streaming import StreamingRecognizer
 from .translation.transformers_causal import CausalTranslationProvider, Seq2SeqTranslationProvider
 from .translation.index_translate import IndexTranslateTransformersProvider
+from .translation.onnx_causal import OnnxCausalTranslationProvider
+from .translation.madlad import MadladTranslationProvider
+from .translation.onnx_translation import OnnxGenAiTranslationProvider, OnnxMadladTranslationProvider
 from .recognition.base import ModelUnavailable, RecognitionUpdate, Recognizer
 from .recognition.aliyun import ALL_MODELS as ALIYUN_RECOGNITION_MODELS, INFERENCE_ASR_MODELS, AliyunInferenceRecognizer, AliyunRecognizer, CloudRecognitionError
 from .recognition.minimax import MODELS as MINIMAX_RECOGNITION_MODELS, MiniMaxRecognizer
 from .recognition.qwen_runtime import QwenRuntime, TransformersAsrRuntime, get_qwen_runtime
 from .recognition.qwen_streaming import create_qwen_recognizer
 from .recognition.sensevoice_runtime import SenseVoiceRuntime, FunAsrRuntime, get_sensevoice_runtime
+from .recognition.sherpa_onnx import SherpaOnnxRuntime
+from .recognition.sensevoice_sherpa import SenseVoiceSherpaRuntime
+from .recognition.funasr_sherpa import FunAsrSherpaRuntime
+from .recognition.vibevoice import VibeVoiceLlamaRuntime, VibeVoiceRuntime
 from .recognition.sensevoice_streaming import create_sensevoice_recognizer
 from .resources import (
     HYMT2_RESOURCE_ID,
@@ -94,8 +105,8 @@ from .resources import (
     HYMT2_7B_RESOURCE_ID,
     INDEX_TRANSLATE_RESOURCE_IDS,
     INDEX_TRANSLATE_TRANSFORMERS_IDS,
-    M2M100_RESOURCE_ID,
     QWEN_RESOURCE_ID,
+    RESOURCE_DEFINITIONS,
     ResourceActionError,
     ResourceManager,
 )
@@ -107,10 +118,9 @@ from .translation.hymt2 import (
     validate_session_languages,
 )
 from .translation.llama_server import LlamaServerError, LlamaServerManager, resolve_llama_dir
-from .translation.m2m100 import (
-    M2M100TranslationProvider,
-    is_supported as m2m100_is_supported,
-    validate_session_languages as validate_m2m100_languages,
+from .translation.crisp import (
+    CrispTranslationProvider,
+    validate_session_languages as validate_crisp_translation_languages,
 )
 from .translation.network import (
     DEFAULT_CONTEXT_WINDOW,
@@ -188,9 +198,14 @@ class UnknownTranslationModel(ValueError):
     """
 
     def __init__(self, model_id: str) -> None:
+        available = (
+            definition.resource_id
+            for definition in RESOURCE_DEFINITIONS
+            if definition.kind == "translationModel"
+        )
         super().__init__(
             f"未知的翻译模型 id：{model_id}。可用："
-            + "、".join((*HYMT2_RESOURCE_IDS, M2M100_RESOURCE_ID, *INDEX_TRANSLATE_RESOURCE_IDS, *INDEX_TRANSLATE_TRANSFORMERS_IDS))
+            + "、".join(available)
         )
         self.model_id = model_id
 
@@ -945,7 +960,7 @@ class EngineRuntime:
             protocolVersion=1, type="modelsPrewarmed", requestId=command.requestId,
             state="ready", recognitionModelId=model_id, translationModelId=translation_model_id,
             elapsedMs=(monotonic() - started_at) * 1000,
-            device="cloud" if config.recognitionProvider != "local" else self._active_recognition_runtime.execution_backend if self.resources.adapter_for(model_id) == "crisp-asr" else (
+            device="cloud" if config.recognitionProvider != "local" else self._active_recognition_runtime.execution_backend if self.resources.adapter_for(model_id) in ("crisp-asr", "sherpa-onnx", "sensevoice-sherpa", "funasr-sherpa") else (
                 self._recognition_device.llamaDevice or "cpu" if self.resources.adapter_for(model_id) == "llama-asr"
                 else self._recognition_device.torchDevice),
             runtime=self._active_recognition_runtime.describe(),
@@ -1109,11 +1124,26 @@ class EngineRuntime:
             translation_adapter = self.resources.adapter_for(model_id)
             path = self.resources.translation_gguf_path(model_id) if translation_adapter == "llama.cpp" else self.resources.model_path(model_id)
             translation_mb = model_memory_mb(path, translation_adapter, config.compute)
-        a, b, reasons = choose_devices(devices, config.compute, recognition_mb, translation_mb, translation_adapter, adapter)
+        placement_adapter = translation_adapter
+        if translation_adapter == "crisp-mt":
+            accelerator = crisp_acceleration_library()
+            cuda = [
+                device for device in devices
+                if device.backend == "cuda" and device.torchDevice is not None
+            ]
+            placement_adapter = (
+                "crisp-mt-cuda"
+                if accelerator and accelerator[0] == "cuda"
+                and len(cuda) == 1 and cuda_device_count() == 1
+                else "crisp-mt-cpu"
+            )
+        a, b, reasons = choose_devices(
+            devices, config.compute, recognition_mb, translation_mb, placement_adapter, adapter
+        )
         self._recognition_device, self._translation_device = a, b
         total_threads = cpu_threads(config.compute.cpuThreads)
         # PyTorch shares one process-wide thread pool; llama is a separate CPU consumer.
-        share_cpu = translation_adapter == "llama.cpp" or adapter == "llama-asr"
+        share_cpu = translation_adapter in ("llama.cpp", "crisp-mt", "onnx-genai") or adapter == "llama-asr"
         self._torch_threads = max(1, total_threads // 2) if share_cpu else total_threads
         self._llama_threads = max(1, total_threads - self._torch_threads) if share_cpu else total_threads
         self._device_plan = {"recognition": asdict(a), "translation": asdict(b) if translation_adapter else None,
@@ -1129,9 +1159,17 @@ class EngineRuntime:
         runtime = self._active_recognition_runtime
         self._device_plan["recognitionActual"] = runtime.describe() if runtime else "unloaded"
         local_provider = next((provider for provider in (self.translation_provider, self.fallback_translation_provider)
-            if isinstance(provider, (M2M100TranslationProvider, CausalTranslationProvider, IndexTranslateTransformersProvider))), None)
+            if isinstance(provider, (CausalTranslationProvider, Seq2SeqTranslationProvider,
+                                     IndexTranslateTransformersProvider, CrispTranslationProvider,
+                                     OnnxCausalTranslationProvider, OnnxGenAiTranslationProvider,
+                                     OnnxMadladTranslationProvider, MadladTranslationProvider))), None)
         if local_provider is not None:
-            self._device_plan["translationActual"] = (local_provider.runtime.device or "unknown") if local_provider.runtime.loaded else "unloaded"
+            if isinstance(local_provider, CrispTranslationProvider):
+                self._device_plan["translationActual"] = local_provider.runtime.describe()
+            elif isinstance(local_provider, (OnnxCausalTranslationProvider, OnnxMadladTranslationProvider)):
+                self._device_plan["translationActual"] = local_provider.runtime.execution_backend
+            else:
+                self._device_plan["translationActual"] = (local_provider.runtime.device or "unknown") if local_provider.runtime.loaded else "unloaded"
         else:
             self._device_plan["translationActual"] = self.llama_manager.device or "unloaded"
             self._device_plan["offloadedLayers"] = self.llama_manager.offloaded_layers
@@ -1216,20 +1254,58 @@ class EngineRuntime:
             return provider(self.resources.model_path(model_id), device=self._translation_device.torchDevice,
                 precision="auto" if self._translation_device.id == "cpu" and config.compute.allowCpuFallback else config.compute.precision,
                 threads=self._torch_threads, context_size=config.compute.contextSize)
-        if adapter == "m2m100":
-            unsupported = validate_m2m100_languages(source, targets)
+        if adapter == "madlad-transformers":
+            return MadladTranslationProvider(
+                self.resources.model_path(model_id), device=self._translation_device.torchDevice,
+                precision="auto" if self._translation_device.id == "cpu" and config.compute.allowCpuFallback else config.compute.precision,
+                threads=self._torch_threads, context_size=config.compute.contextSize,
+            )
+        if adapter == "onnx-causal":
+            return OnnxCausalTranslationProvider(
+                self.resources.model_path(model_id),
+                device=(
+                    "cpu" if config.compute.translationDevice == "cpu"
+                    else self._translation_device.backend
+                    if self._translation_device.id != "cpu"
+                    else "auto"
+                ),
+                context_size=config.compute.contextSize,
+                threads=self._torch_threads,
+                allow_cpu_fallback=config.compute.allowCpuFallback,
+            )
+        if adapter == "onnx-genai":
+            return OnnxGenAiTranslationProvider(
+                self.resources.model_path(model_id), device="cpu",
+                context_size=config.compute.contextSize, threads=self._torch_threads,
+            )
+        if adapter == "onnx-seq2seq":
+            return OnnxMadladTranslationProvider(
+                self.resources.model_path(model_id),
+                device=(
+                    "cpu" if config.compute.translationDevice == "cpu"
+                    else self._translation_device.backend
+                    if self._translation_device.id != "cpu"
+                    else "auto"
+                ),
+                context_size=config.compute.contextSize, threads=self._torch_threads,
+                allow_cpu_fallback=config.compute.allowCpuFallback,
+            )
+        if adapter == "crisp-mt":
+            unsupported = validate_crisp_translation_languages("auto", source, targets)
             if unsupported:
                 raise ValueError(
-                    "unsupportedTranslationLanguage (m2m100): " + ", ".join(unsupported)
+                    "unsupportedTranslationLanguage (crisp-mt): " + ", ".join(unsupported)
                 )
-            return M2M100TranslationProvider(self.resources.model_path(model_id),
-                device=self._translation_device.torchDevice,
-                precision="auto" if self._translation_device.id == "cpu" and config.compute.translationDevice != "cpu" and config.compute.allowCpuFallback else config.compute.precision,
-                threads=self._torch_threads)
+            return CrispTranslationProvider(
+                self.resources.translation_gguf_path(model_id),
+                threads=self._torch_threads,
+                use_acceleration=self._translation_device.id != "cpu",
+                allow_cpu_fallback=config.compute.allowCpuFallback,
+            )
         if adapter == "llama.cpp":
             # Built-in and custom GGUF models share the same server and compute configuration.
             from .translation.hymt2 import HYMT2_7B_CHAT_TEMPLATE
-            self.llama_manager.chat_template = HYMT2_7B_CHAT_TEMPLATE if model_id == HYMT2_7B_RESOURCE_ID else self.resources.translation_chat_template(model_id)
+            self.llama_manager.chat_template = HYMT2_7B_CHAT_TEMPLATE if model_id.startswith("hy-mt2-7b-") else self.resources.translation_chat_template(model_id)
             self.llama_manager.switch_gguf(self.resources.translation_gguf_path(model_id))
             reserved_mb = config.compute.reservedVramMb
             if (self._recognition_device.id != 'cpu' and
@@ -1244,14 +1320,18 @@ class EngineRuntime:
                 return IndexTranslateLocalProvider(self.llama_manager)
             capability = self.resources.configuration(model_id)
             languages = {code: self._language_name(code) for code in set(capability.sourceLanguages + capability.targetLanguages)}
-            return HyMt2TranslationProvider(self.llama_manager, languages=languages)
+            return HyMt2TranslationProvider(
+                self.llama_manager,
+                languages=languages,
+                name="hymt3" if model_id.startswith("hy-mt3-") else "hymt2",
+            )
         raise UnknownTranslationModel(model_id)
 
     @staticmethod
     def _language_name(code: str) -> str:
-        from .hub import HYMT2_LANGUAGES
+        from .models.hymt3_catalog import HYMT3_LANGUAGE_NAMES
         from .recognition.qwen_runtime import CODE_TO_NAME
-        return HYMT2_LANGUAGES.get(code) or CODE_TO_NAME.get(code) or CODE_TO_NAME.get("fil" if code == "tl" else code) or code
+        return HYMT3_LANGUAGE_NAMES.get(code) or CODE_TO_NAME.get(code) or CODE_TO_NAME.get("fil" if code == "tl" else code) or code
 
     async def _ensure_translation_server(self, command: ModelSelectionCommand) -> None:
         """A selected local translator must load successfully before reporting readiness."""
@@ -1261,13 +1341,20 @@ class EngineRuntime:
         model_id = self._local_translation_model_id(config)
         if not self.resources.is_installed(model_id):
             raise ModelUnavailable(f"翻译模型不可用：{model_id}")
-        if self.resources.adapter_for(model_id) in ("m2m100", "transformers-causal", "transformers-seq2seq", "index-translate-transformers"):
+        if self.resources.adapter_for(model_id) in ("crisp-mt", "transformers-causal", "transformers-seq2seq", "index-translate-transformers", "madlad-transformers", "onnx-causal", "onnx-genai", "onnx-seq2seq"):
             local_providers = [provider for provider in (self.translation_provider, self.fallback_translation_provider)
-                if isinstance(provider, (M2M100TranslationProvider, CausalTranslationProvider, IndexTranslateTransformersProvider))]
+                if isinstance(provider, (CausalTranslationProvider, Seq2SeqTranslationProvider,
+                                         IndexTranslateTransformersProvider, CrispTranslationProvider,
+                                         OnnxCausalTranslationProvider, OnnxGenAiTranslationProvider,
+                                         OnnxMadladTranslationProvider, MadladTranslationProvider))]
             for local_provider in local_providers:
                 try:
                     await asyncio.to_thread(local_provider.runtime.load)
                 except Exception as error:
+                    if isinstance(local_provider, (CrispTranslationProvider, OnnxCausalTranslationProvider,
+                                                   OnnxGenAiTranslationProvider,
+                                                   OnnxMadladTranslationProvider)):
+                        raise
                     if not (command.config.compute.allowCpuFallback and
                             self._translation_device.id != "cpu" and resource_failure(error)):
                         raise
@@ -1277,7 +1364,12 @@ class EngineRuntime:
                     replacement = (IndexTranslateTransformersProvider(self.resources.model_path(model_id), context_size=config.compute.contextSize, device="cpu", precision="auto", threads=self._torch_threads)
                         if isinstance(local_provider, IndexTranslateTransformersProvider) else Seq2SeqTranslationProvider(self.resources.model_path(model_id), context_size=config.compute.contextSize, device="cpu", precision="auto", threads=self._torch_threads)
                         if isinstance(local_provider, Seq2SeqTranslationProvider) else CausalTranslationProvider(self.resources.model_path(model_id), context_size=config.compute.contextSize, device="cpu", precision="auto", threads=self._torch_threads)
-                        if isinstance(local_provider, CausalTranslationProvider) else M2M100TranslationProvider(self.resources.model_path(model_id), device="cpu", precision="auto", threads=self._torch_threads))
+                        if isinstance(local_provider, CausalTranslationProvider) else CausalTranslationProvider(self.resources.model_path(model_id), context_size=config.compute.contextSize, device="cpu", precision="auto", threads=self._torch_threads))
+                    if isinstance(local_provider, MadladTranslationProvider):
+                        replacement = MadladTranslationProvider(
+                            self.resources.model_path(model_id), context_size=config.compute.contextSize,
+                            device="cpu", precision="auto", threads=self._torch_threads,
+                        )
                     await asyncio.to_thread(replacement.runtime.load)
                     if local_provider is self.translation_provider:
                         self.translation_provider = replacement
@@ -1310,17 +1402,30 @@ class EngineRuntime:
         # shipped one, and the recognition guard in qwen_runtime.py stays the thing that decides
         # whether the checkpoint layout actually fits.
         compute = command.config.compute
-        if self.resources.adapter_for(model_id) == "crisp-asr":
+        adapter = self.resources.adapter_for(model_id)
+        if adapter in ("sherpa-onnx", "sensevoice-sherpa", "funasr-sherpa"):
+            runtime = (
+                SenseVoiceSherpaRuntime(model_path, threads=self._torch_threads)
+                if adapter == "sensevoice-sherpa"
+                else FunAsrSherpaRuntime(model_path, threads=self._torch_threads)
+                if adapter == "funasr-sherpa"
+                else SherpaOnnxRuntime(model_path, threads=self._torch_threads)
+            )
+            await asyncio.to_thread(runtime.load)
+            self._active_recognition_runtime = runtime
+            return StreamingRecognizer(runtime, **vad_options, source_language=language, on_update=self._emit_update)
+        if adapter == "crisp-asr":
             backend = None if self.resources.registry.get(model_id) else self._crisp_backend(model_id)
             runtime = CrispAsrRuntime(self.resources.recognition_weight_path(model_id), backend=backend, threads=self._torch_threads,
                 use_acceleration=compute.recognitionDevice != "cpu", allow_cpu_fallback=compute.allowCpuFallback)
             await asyncio.to_thread(runtime.load)
             self._active_recognition_runtime = runtime
             return StreamingRecognizer(runtime, **vad_options, source_language=language, on_update=self._emit_update)
-        if self.resources.adapter_for(model_id) == "llama-asr":
+        if adapter == "llama-asr":
             runtime = self._active_recognition_runtime
-            if not isinstance(runtime, LlamaAsrRuntime):
-                runtime = LlamaAsrRuntime(LlamaServerManager())
+            expected_runtime = VibeVoiceLlamaRuntime if model_id.startswith("vibevoice-asr-8b-llama-") else LlamaAsrRuntime
+            if type(runtime) is not expected_runtime:
+                runtime = expected_runtime(LlamaServerManager())
             manager = runtime.manager
             manager.configure_parallel(getattr(self, '_local_call_asr_concurrency', 1))
             manager.switch_gguf(self.resources.translation_gguf_path(model_id))
@@ -1340,9 +1445,12 @@ class EngineRuntime:
             compute = compute.model_copy(update={"precision": "auto", "quantization": "none"})
         for attempt in range(2):
             options = {"device": self._recognition_device.torchDevice, "threads": self._torch_threads}
-            adapter = self.resources.adapter_for(model_id)
-            if adapter in ('transformers-asr', 'funasr'):
-                runtime_class = TransformersAsrRuntime if adapter == 'transformers-asr' else FunAsrRuntime
+            if adapter in ('transformers-asr', 'funasr', 'vibevoice-transformers'):
+                runtime_class = (
+                    TransformersAsrRuntime if adapter == 'transformers-asr'
+                    else FunAsrRuntime if adapter == 'funasr'
+                    else VibeVoiceRuntime
+                )
                 runtime = runtime_class(model_path, **options)
                 factory = None
             elif adapter == "sensevoice":
@@ -1369,11 +1477,17 @@ class EngineRuntime:
         recognizer.on_update = self._emit_update
         return recognizer
 
-    def _recognition_runtime(self) -> QwenRuntime | SenseVoiceRuntime | TransformersAsrRuntime | LlamaAsrRuntime | CrispAsrRuntime | RemoteRecognitionRuntime:
+    def _recognition_runtime(self) -> QwenRuntime | SenseVoiceRuntime | TransformersAsrRuntime | VibeVoiceRuntime | LlamaAsrRuntime | CrispAsrRuntime | SherpaOnnxRuntime | SenseVoiceSherpaRuntime | FunAsrSherpaRuntime | RemoteRecognitionRuntime:
         """Runtime of the currently selected recognition model."""
         if self._active_recognition_runtime is not None:
             return self._active_recognition_runtime
         model_path = self.resources.model_path(self.active_model_id)
+        if self.resources.adapter_for(self.active_model_id) == "sensevoice-sherpa":
+            return SenseVoiceSherpaRuntime(model_path)
+        if self.resources.adapter_for(self.active_model_id) == "funasr-sherpa":
+            return FunAsrSherpaRuntime(model_path)
+        if self.resources.adapter_for(self.active_model_id) == "sherpa-onnx":
+            return SherpaOnnxRuntime(model_path)
         if self.resources.adapter_for(self.active_model_id) == "crisp-asr":
             backend = None if self.resources.registry.get(self.active_model_id) else self._crisp_backend(self.active_model_id)
             return CrispAsrRuntime(self.resources.recognition_weight_path(self.active_model_id), backend=backend)
@@ -1385,6 +1499,8 @@ class EngineRuntime:
             return FunAsrRuntime(model_path)
         if self.resources.adapter_for(self.active_model_id) == 'transformers-asr':
             return TransformersAsrRuntime(model_path)
+        if self.resources.adapter_for(self.active_model_id) == 'vibevoice-transformers':
+            return VibeVoiceRuntime(model_path)
         return get_qwen_runtime(model_path)
 
     @staticmethod
@@ -1426,7 +1542,17 @@ class EngineRuntime:
         requested = config.translationModelId
         if requested is None:
             return HYMT2_RESOURCE_ID
-        if self.resources.adapter_for(requested) in ("llama.cpp", "m2m100", "transformers-causal", "transformers-seq2seq", "index-translate-transformers"):
+        if self.resources.adapter_for(requested) in (
+            "llama.cpp",
+            "crisp-mt",
+            "transformers-causal",
+            "transformers-seq2seq",
+            "index-translate-transformers",
+            "madlad-transformers",
+            "onnx-causal",
+            "onnx-genai",
+            "onnx-seq2seq",
+        ):
             return requested
         raise UnknownTranslationModel(requested)
 
@@ -1961,7 +2087,7 @@ class EngineRuntime:
             }, ensure_ascii=False) if context and provider_name in revision_providers else text
         session_id, generation = self.service.session_id, self._stream_generation
         retry_codes = {"URLError", "HTTPError", "translationRateLimited", "translationTimeout", "RuntimeError"}
-        retry_enabled = request.update.is_final and provider_name not in {"hymt2", "index-translate-local", "index-translate-transformers", "m2m100", "transformers-causal", "transformers-seq2seq"}
+        retry_enabled = request.update.is_final and provider_name not in {"hymt2", "index-translate-local", "index-translate-transformers", "crisp-mt", "transformers-causal", "transformers-seq2seq"}
         max_attempts = 3 if retry_enabled else 1
         attempt = 0
 
@@ -2002,16 +2128,17 @@ class EngineRuntime:
             target_errors = {target: "unsupportedLanguagePair" for target in targets if not supports_translation(capability, request.source, target)}
             if not model_id or not self.resources.is_installed(model_id):
                 target_errors = dict.fromkeys(targets, "resourceUnavailable")
-        elif validate_local_model and provider_name == "m2m100":
-            model_id = self._local_translation_model_id(self.active_config) if self.active_config else M2M100_RESOURCE_ID
-            if not self.resources.is_installed(model_id):
+        elif validate_local_model and provider_name == "crisp-mt":
+            model_id = self._local_translation_model_id(self.active_config) if self.active_config else ""
+            capability = self.resources.configuration(model_id) if model_id else None
+            if not model_id or not self.resources.is_installed(model_id):
                 target_errors = dict.fromkeys(targets, "resourceUnavailable")
-            elif not m2m100_is_supported(request.source):
-                target_errors = dict.fromkeys(targets, "unsupportedLanguagePair")
             else:
-                for target in targets:
-                    if not m2m100_is_supported(target):
-                        target_errors[target] = "unsupportedLanguagePair"
+                target_errors = {
+                    target: "unsupportedLanguagePair"
+                    for target in targets
+                    if not supports_translation(capability, request.source, target)
+                }
 
         completed_by_target = {
             target: result for target, result in unchanged.items() if target not in target_errors
@@ -2247,7 +2374,7 @@ class EngineRuntime:
             language = "fil"
         vad_options = {"max_segment_ms": config.max_segment_ms, "silence_end_ms": config.silence_end_ms}
         model_path = self.resources.model_path(self.active_model_id)
-        if self.resources.adapter_for(self.active_model_id) in ("crisp-asr", "llama-asr", "transformers-asr", "funasr"):
+        if self.resources.adapter_for(self.active_model_id) in ("crisp-asr", "llama-asr", "transformers-asr", "funasr", "sherpa-onnx", "sensevoice-sherpa", "funasr-sherpa"):
             return StreamingRecognizer(self._recognition_runtime(), **vad_options, source_language=language, on_update=self._emit_update)
         factory = (create_sensevoice_recognizer if self.resources.adapter_for(self.active_model_id) == "sensevoice"
                    else create_qwen_recognizer)
@@ -2590,7 +2717,10 @@ class EngineRuntime:
     async def _settle_session_models(self) -> None:
         runtimes = [self._active_recognition_runtime, self.llama_manager]
         for provider in (self.translation_provider, self.fallback_translation_provider):
-            if isinstance(provider, (M2M100TranslationProvider, CausalTranslationProvider, IndexTranslateTransformersProvider)):
+            if isinstance(provider, (CausalTranslationProvider, Seq2SeqTranslationProvider,
+                                     IndexTranslateTransformersProvider, CrispTranslationProvider,
+                                     OnnxCausalTranslationProvider, OnnxGenAiTranslationProvider,
+                                     OnnxMadladTranslationProvider, MadladTranslationProvider)):
                 runtimes.append(provider.runtime)
         waits = [asyncio.to_thread(runtime.wait_idle) for runtime in runtimes if hasattr(runtime, 'wait_idle')]
         if waits:
@@ -2608,7 +2738,10 @@ class EngineRuntime:
         # existing instances, otherwise it can rethrow and hide the original failure.
         runtimes = [self._active_recognition_runtime]
         for provider in (self.translation_provider, self.fallback_translation_provider):
-            if isinstance(provider, (M2M100TranslationProvider, CausalTranslationProvider, IndexTranslateTransformersProvider)):
+            if isinstance(provider, (CausalTranslationProvider, Seq2SeqTranslationProvider,
+                                     IndexTranslateTransformersProvider, CrispTranslationProvider,
+                                     OnnxCausalTranslationProvider, OnnxGenAiTranslationProvider,
+                                     OnnxMadladTranslationProvider, MadladTranslationProvider)):
                 runtimes.append(provider.runtime)
         for runtime in runtimes:
             if getattr(runtime, "loaded", False):

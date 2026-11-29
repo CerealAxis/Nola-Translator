@@ -12,7 +12,7 @@ from pydantic import BaseModel, ConfigDict, Field, TypeAdapter, model_validator
 
 
 PROTOCOL_VERSION = 1
-MAX_PROTOCOL_LINE_BYTES = 512 * 1024
+MAX_PROTOCOL_LINE_BYTES = 4 * 1024 * 1024
 
 
 class ProtocolModel(BaseModel):
@@ -291,7 +291,7 @@ class TranslationPair(ProtocolModel):
 
 class ModelConfiguration(ProtocolModel):
     slot: Literal["recognition", "translation"]
-    engine: Literal["pytorch", "llama", "crisp"]
+    engine: Literal["pytorch", "llama", "crisp", "sherpa", "onnx"]
     languages: list[str]
     supportsAutoDetection: bool
     sourceLanguages: list[str]
@@ -492,7 +492,7 @@ class ResourceRecord(ProtocolModel):
 class ResourcesEvent(Envelope):
     type: Literal["resources"]
     storagePath: str = Field(min_length=1, max_length=2048)
-    resources: list[ResourceRecord] = Field(max_length=128)
+    resources: list[ResourceRecord] = Field(max_length=512)
 
 
 class ResourceActionResultEvent(Envelope):
@@ -681,7 +681,7 @@ _EVENT_ADAPTER = TypeAdapter(EngineEvent)
 
 def _load_line(line: str) -> object:
     if len(line.encode("utf-8")) > MAX_PROTOCOL_LINE_BYTES:
-        raise ValueError("协议单行不能超过 512 KiB")
+        raise ValueError("协议单行不能超过 4 MiB")
     return json.loads(line)
 
 

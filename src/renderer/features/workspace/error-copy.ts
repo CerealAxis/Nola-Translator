@@ -47,7 +47,7 @@ export interface ErrorCopy {
  * generic "start again" button, which is a wrong answer for every failure that a retry cannot
  * fix. Adding a code to the catalog now fails the build until it says what its button does.
  */
-const ERROR_ACTIONS: Record<SupportErrorCode, { target: ErrorActionTarget; label: TranslationKey; detail?: TranslationKey }> = {
+const ERROR_ACTIONS: Record<SupportErrorCode, { target: ErrorActionTarget; label: TranslationKey; detail?: TranslationKey } | null> = {
   'STO-032': { target: { kind: 'settings', tab: 'storage' }, label: 'errors.checkStorageAction' },
   'STO-031': { target: { kind: 'settings', tab: 'storage' }, label: 'errors.checkStorageAction' },
   'STO-030': { target: { kind: 'settings', tab: 'storage' }, label: 'errors.checkStorageAction' },
@@ -98,6 +98,9 @@ const ERROR_ACTIONS: Record<SupportErrorCode, { target: ErrorActionTarget; label
   'ERR-999': { target: { kind: 'reset' }, label: 'errors.startFailedAction' },
   'EXP-009': { target: { kind: 'reset' }, label: 'errors.startFailedAction' },
   'GTW-001': { target: { kind: 'gateway' }, label: 'gateway.title', detail: 'gateway.notStartedHint' },
+  'GAM-001': null, 'GAM-002': null, 'GAM-003': null, 'GAM-004': null, 'GAM-005': null,
+  'GAM-006': null, 'GAM-007': null, 'GAM-008': null, 'GAM-009': null, 'GAM-010': null,
+  'GAM-011': null, 'GAM-012': null, 'GAM-013': null, 'GAM-014': null, 'GAM-015': null,
   'SCR-001': { target: { kind: 'reset' }, label: 'errors.startFailedAction' },
   'SCR-002': { target: { kind: 'reset' }, label: 'errors.startFailedAction' },
   'SCR-003': { target: { kind: 'reset' }, label: 'errors.startFailedAction' },
@@ -161,6 +164,7 @@ const ERROR_ACTIONS: Record<SupportErrorCode, { target: ErrorActionTarget; label
   'RNT-001': { target: { kind: 'runtime', component: 'engine' }, label: 'runtime.goTorch' },
   'RNT-002': { target: { kind: 'runtime', component: 'llama' }, label: 'runtime.goLlama' },
   'RNT-003': { target: { kind: 'runtime', component: 'crisp' }, label: 'runtime.goCrisp' },
+  'RNT-004': { target: { kind: 'settings', tab: 'help' }, label: 'modelsSettingsUi.help' },
 
   // Session.
   'SES-004': { target: { kind: 'reset' }, label: 'errors.startFailedAction' },
@@ -227,6 +231,7 @@ export function errorCopyOf(cause: string | null, context: 'start' | 'stop'): Er
   const code = supportErrorCodeForCause(cause)
   const entry = ERROR_ACTIONS[code]
   const message: TranslationKey = SUPPORT_ERROR_CATALOG[code].messageKey
+  if (!entry) return { message, detail: null, action: 'common.done', target: { kind: 'reset' } }
   if (context !== 'stop') {
     return { message, detail: entry.detail ?? null, action: entry.label, target: entry.target }
   }

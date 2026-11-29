@@ -8,20 +8,23 @@ import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover
 import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Switch, SwitchThumb } from '@/components/ui/switch'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
+import { notifyError } from '@/components/primitives/notify'
 import type { GlossaryDocument, GlossarySelection } from '../../../../shared/glossary'
 
 export function GlossarySelectionField({ value, onChange, disabled = false, className, showSettings = false, compact = false }: { value: GlossarySelection; onChange: (selection: GlossarySelection) => void; disabled?: boolean; className?: string; showSettings?: boolean; compact?: boolean }) {
   const { t } = useI18n()
   const api = getBridge()?.glossary
   const [document, setDocument] = useState<GlossaryDocument>()
-  const [failed, setFailed] = useState(false)
+  const [loadAttempt, setLoadAttempt] = useState(0)
   useEffect(() => {
     if (!api) return
     let live = true
-    const load = () => { void api.snapshot().then(value => { if (live) { setDocument(previous => !previous || value.revision >= previous.revision ? value : previous); setFailed(false) } }).catch(() => { if (live) setFailed(true) }) }
+    const load = () => { void api.snapshot().then(value => { if (live) setDocument(previous => !previous || value.revision >= previous.revision ? value : previous) }).catch(cause => {
+      if (live) notifyError(t('suite.actionFailed'), { cause, action: { label: t('suite.retry'), onPress: () => setLoadAttempt(value => value + 1) } })
+    }) }
     load(); const unsubscribe = api.onChanged(load)
     return () => { live = false; unsubscribe() }
-  }, [api])
+  }, [api, loadAttempt, t])
   const labels = { auto: t('suite.auto'), off: t('suite.glossaryOff'), selected: t('suite.chooseLibraries') }
   const manageLabel = t('suite.manageGlossary')
   return <Field className={className}><FieldLabel>{t('suite.glossaryTitle')}</FieldLabel><div className={compact ? 'nola-inline-field-controls' : 'flex min-w-0 flex-wrap items-center gap-2'}>
@@ -32,6 +35,5 @@ export function GlossarySelectionField({ value, onChange, disabled = false, clas
     {showSettings && (compact
       ? <Tooltip><TooltipTrigger render={<Button nativeButton={false} variant="bare" size="icon-sm" aria-label={manageLabel} render={<a role="link" href="#/settings/glossary" />}><Settings2 /></Button>} /><TooltipContent>{manageLabel}</TooltipContent></Tooltip>
       : <Button nativeButton={false} variant="secondary" size="sm" render={<a href="#/settings/glossary" />}>{manageLabel}</Button>)}
-    {failed && <span role="status">{t('suite.actionFailed')}</span>}
   </div></Field>
 }

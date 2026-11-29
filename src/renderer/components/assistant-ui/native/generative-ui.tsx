@@ -35,6 +35,34 @@ const pinsOf = (places: unknown): GeoMapPlace[] =>
       : [];
   });
 
+/** GeoMap renders inside the generative tree, so labels come from a component with the i18n hook. */
+interface LocalizedMapProps { places: unknown; route: unknown }
+function LocalizedMap({ places, route }: LocalizedMapProps) {
+  const { t } = useI18n();
+  const pins = pinsOf(places);
+  return (
+    <GeoMap
+      data-aui="map"
+      className="max-w-none [&_[data-slot=geo-map-coordinates]]:hidden"
+      places={pins}
+      labels={{
+        mapAria: (count) => t('workbench.mapAria', { count }),
+        loading: t('workbench.mapLoading'),
+      }}
+      routes={
+        route && pins.length > 1
+          ? [
+              {
+                id: "route",
+                points: pins.map(({ lat, lng }) => [lat, lng] as const),
+              },
+            ]
+          : undefined
+      }
+    />
+  );
+}
+
 /** `MarkdownTextPrimitive` cannot be reused here: it reads from message-part context, not a prop string. */
 export const styledGenerativeUILibrary: GenerativeUILibrary = {
   ...defaultGenerativeUILibrary,
@@ -62,25 +90,6 @@ export const styledGenerativeUILibrary: GenerativeUILibrary = {
   },
   Map: {
     ...defaultGenerativeUILibrary.Map!,
-    render: ({ places, route }) => {
-      const pins = pinsOf(places);
-      return (
-        <GeoMap
-          data-aui="map"
-          className="max-w-none [&_[data-slot=geo-map-coordinates]]:hidden"
-          places={pins}
-          routes={
-            route && pins.length > 1
-              ? [
-                  {
-                    id: "route",
-                    points: pins.map(({ lat, lng }) => [lat, lng] as const),
-                  },
-                ]
-              : undefined
-          }
-        />
-      );
-    },
+    render: ({ places, route }) => <LocalizedMap places={places} route={route} />,
   },
 };

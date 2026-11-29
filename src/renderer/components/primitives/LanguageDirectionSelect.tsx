@@ -1,6 +1,7 @@
 import { Combobox } from '@base-ui/react/combobox'
 import { ArrowRightLeft, Check, ChevronDown } from 'lucide-react'
 import { useI18n } from '@/i18n'
+import { desktopText } from '../../../shared/i18n/desktop'
 import { languageName, normalizeLanguage, type UiLanguage } from '../../../shared/languages'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -8,8 +9,8 @@ import { TooltipHint, Tooltip, TooltipContent, TooltipTrigger } from '@/componen
 
 export function languageOptionLabel(code: string, locale: UiLanguage, includeNative = true): string {
   const normalized = normalizeLanguage(code)
-  const localized = locale === 'zh-CN' && normalized === 'zh' ? '简体中文'
-    : locale === 'zh-CN' && normalized === 'zh-Hant' ? '繁体中文' : languageName(code, locale)
+  const localized = locale === 'zh-CN' && normalized === 'zh' ? desktopText(locale, 'languageOption.zhHans')
+    : locale === 'zh-CN' && normalized === 'zh-Hant' ? desktopText(locale, 'languageOption.zhHant') : languageName(code, locale)
   if (!includeNative || normalized === 'auto' || normalized === 'none') return localized
   let native = normalized === 'zh' ? '简体中文' : normalized === 'zh-Hant' ? '繁體中文' : normalized === 'yue' ? '粵語' : ''
   if (!native) {

@@ -43,6 +43,64 @@ def test_cloud_translation_initializes_without_local_weights(monkeypatch, tmp_pa
     assert calls == ['index-translate']
 
 
+def test_crisp_mt_worker_initializes_local_runtime_and_rejects_auto_source(monkeypatch, tmp_path):
+    from nola_translator_engine.protocol import ModelConfiguration
+
+    calls = []
+    capability = ModelConfiguration(
+        slot='translation', engine='crisp', languages=[], supportsAutoDetection=False,
+        sourceLanguages=['en', 'zh'], targetLanguages=['en', 'zh'],
+    )
+
+    class Runtime:
+        def __init__(self, *_):
+            self.resources = SimpleNamespace(
+                record=lambda model_id: SimpleNamespace(installed=True, kind='translationModel'),
+                configuration=lambda model_id: capability,
+            )
+            self.translation_provider = None
+
+        async def _configure_device_plan(self, command):
+            calls.append(('device', command.config.translationModelId))
+
+        def _configure_translation(self, command):
+            calls.append(('provider', command.config.translationModelId))
+
+            async def translate(text, source, target):
+                return SimpleNamespace(text='你好')
+
+            self.translation_provider = SimpleNamespace(translate=translate)
+
+        async def _ensure_translation_server(self, command):
+            calls.append(('load', command.config.translationModelId))
+
+    monkeypatch.setitem(sys.modules, 'nola_translator_engine.runtime', SimpleNamespace(EngineRuntime=Runtime))
+    monkeypatch.setenv('NOLA_TRANSLATOR_MODEL_DIR', str(tmp_path))
+
+    async def check():
+        worker = GatewayWorker(lambda _: None)
+        model_id = 'wmt21-4.7b-en-x-crisp-q4-k'
+        await worker.initialize({
+            'kind': 'mt', 'resourceId': model_id,
+            'config': {
+                'recognitionProvider': 'aliyun', 'translationProvider': 'local',
+                'translationModelId': model_id, 'sourceLanguage': 'en', 'targetLanguages': ['zh'],
+            },
+        })
+        assert await worker.request({
+            'op': 'infer', 'text': 'hello', 'source': 'en', 'target': 'zh',
+        }) == {'text': '你好'}
+        with pytest.raises(ValueError, match='language pair'):
+            await worker.request({'op': 'infer', 'text': 'hello', 'source': 'auto', 'target': 'zh'})
+
+    asyncio.run(check())
+    assert calls == [
+        ('device', 'wmt21-4.7b-en-x-crisp-q4-k'),
+        ('provider', 'wmt21-4.7b-en-x-crisp-q4-k'),
+        ('load', 'wmt21-4.7b-en-x-crisp-q4-k'),
+    ]
+
+
 def wav_data(samples, rate=16000, channels=1, width=2):
     output = io.BytesIO()
     with wave.open(output, 'wb') as target:
@@ -415,6 +473,86 @@ def test_crisp_synthesizer_loads_once_for_multiple_speech_requests(monkeypatch, 
     assert calls.count('unload') == 1
     assert ('synthesize', 'first') in calls
     assert ('synthesize', 'second') in calls
+
+
+def test_llama_synthesizer_maps_fields_and_wraps_wav_without_owning_manager(tmp_path):
+    calls = []
+    wav = base64.b64decode(wav_data(bytes(320), rate=24000))
+    class Manager:
+        def tts_voices_sync(self):
+            return []
+
+        def tts_sync(self, text, **options):
+            calls.append((text, options))
+            return wav
+
+        def stop(self):
+            calls.append('stop')
+
+    manager = Manager()
+    resources = SimpleNamespace(model_path=lambda _: tmp_path, adapter_for=lambda _: 'llama.cpp')
+    synth = PersistentSynthesizer(resources, 'tts-qwen3-tts-llama-0.6b-base-q8-0',
+        SimpleNamespace(), llama_manager=manager)
+    synth.load()
+    assert synth.mode == 'llama' and synth.voices == []
+    conditioning = {'kind': 'reference-audio', 'transcript': 'Reference'}
+    controls = {'instruct': 'Warm voice'}
+    result = synth.synthesize('Hello', language='en', conditioning=conditioning,
+        reference_audio='data:audio/wav;base64,AAAA', controls=controls)
+    assert base64.b64decode(result['audio'].split(',', 1)[1]) == wav
+    assert calls == [('Hello', {'language': 'en', 'conditioning': conditioning,
+        'voice': None, 'reference_audio': 'data:audio/wav;base64,AAAA', 'controls': controls})]
+    with pytest.raises(ValueError, match='Unknown voice'):
+        synth.synthesize('Hello', voice='unavailable')
+    synth.close()
+    assert 'stop' not in calls
+
+
+def test_llama_tts_initialization_prepares_shared_manager_and_closes_it_once(monkeypatch, tmp_path):
+    calls = []
+    class Manager:
+        def tts_voices_sync(self):
+            return ['af_heart', 'bf_emma']
+
+        def tts_sync(self, text, **options):
+            return base64.b64decode(wav_data(bytes(320)))
+
+        async def stop(self):
+            calls.append('stop')
+
+    manager = Manager()
+    resources = SimpleNamespace(
+        record=lambda _: SimpleNamespace(installed=True, kind='ttsModel'),
+        model_path=lambda _: tmp_path,
+        adapter_for=lambda _: 'llama.cpp',
+    )
+    class Runtime:
+        def __init__(self, *_):
+            self.resources = resources
+            self.llama_manager = manager
+
+        async def close(self):
+            calls.append('runtime.close')
+            await self.llama_manager.stop()
+
+    async def prepare(runtime, model_id, compute):
+        assert runtime.llama_manager is manager
+        calls.append(('prepare', model_id, compute))
+    monkeypatch.setitem(sys.modules, 'nola_translator_engine.runtime', SimpleNamespace(EngineRuntime=Runtime))
+    import nola_translator_engine.local_call as local_call
+    monkeypatch.setattr(local_call, 'prepare_llama_tts', prepare, raising=False)
+    monkeypatch.setenv('NOLA_TRANSLATOR_MODEL_DIR', str(tmp_path))
+    async def check():
+        worker = GatewayWorker(lambda _: None)
+        ready = await worker.initialize({'kind': 'tts', 'resourceId': 'tts-kokoro-llama-f32',
+            'config': {'sourceLanguage': 'auto', 'targetLanguages': []}})
+        assert ready == {'voices': ['af_heart', 'bf_emma']}
+        assert calls[0][0:2] == ('prepare', 'tts-kokoro-llama-f32')
+        assert worker.synthesizer.llama_manager is manager
+        await worker.close()
+        assert calls[-2:] == ['runtime.close', 'stop']
+        assert calls.count('stop') == 1
+    asyncio.run(check())
 
 
 def test_speech_mp3_encoding_uses_wav_metadata(monkeypatch):

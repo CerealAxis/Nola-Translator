@@ -14,6 +14,7 @@ import type {
   AudioDevice,
   CaptionSegment,
   ExportFormat,
+  MainErrorNotification,
   MeetingMeta,
   OverlayTargetPage,
   ResourceRecord,
@@ -49,6 +50,14 @@ class MissingIpcApiError extends Error {
 function injectedApi(): NolaTranslatorApi | undefined {
   if (typeof window === 'undefined') return undefined
   return window.nolaTranslator ?? undefined
+}
+
+export function pathForSelectedDirectory(file: File): string | undefined {
+  return injectedApi()?.getPathForSelectedDirectory?.(file, file.webkitRelativePath) || undefined
+}
+
+export function relayOverlayToast(notification: MainErrorNotification): void {
+  injectedApi()?.notifyMainError?.(notification)
 }
 
 /**
@@ -305,7 +314,7 @@ export function createIpcBridge(): NolaBridge {
       ...(injectedApi()?.installVirtualCable ? { installVirtualCable: () => call('installVirtualCable', api => api.installVirtualCable!()) } : {}),
       ...(injectedApi()?.getVirtualCableDriverVersion ? { getVirtualCableDriverVersion: () => call('getVirtualCableDriverVersion', api => api.getVirtualCableDriverVersion!()) } : {}),
       openDefaultBrowser: () => call('openDefaultBrowser', (injected) => injected.openDefaultBrowser()),
-      notifyMainError: notification => injectedApi()?.notifyMainError?.(notification),
+      notifyMainError: relayOverlayToast,
       previewOverlayToast: notification => injectedApi()?.previewOverlayToast?.(notification),
       dismissOverlayToast: () => injectedApi()?.dismissOverlayToast?.(),
       triggerOverlayToastAction: actionId => injectedApi()?.triggerOverlayToastAction?.(actionId),

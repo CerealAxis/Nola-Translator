@@ -14,8 +14,6 @@ import { createIpcBridge, isIpcBridgeAvailable } from './bridge/ipc/ipcBridge'
 import { I18nProvider, useI18n } from './i18n'
 import type { TranslationKey } from './i18n'
 import { ErrorBoundary, TitleBar } from './components/primitives'
-import { Alert, AlertDescription, AlertTitle } from './components/ui/alert'
-import { Button } from './components/ui/button'
 import { useRoute } from './routes'
 import { actions, disposeStores, initStores, isEngineConnected, stores, useStore } from './store'
 import type { SettingsCommand } from './store/settingsStore'
@@ -110,17 +108,7 @@ function useOverlayNavigation(): void {
   }, [navigate])
 }
 
-/**
- * The toast reports the failure once; the inline alert keeps the disconnected state visible.
- *
- * 这个状态在正式版不存在（总有 preload），它真实存在的地方是 e2e 截图脚本、浏览器里开
- * `out/renderer/index.html`、以及打包漏掉 preload 的那一次。**正因为少见，它才必须自己会说话**：
- * 以前这个状态下界面停在启动画面，"正在加载"骗了四秒钟，然后 `test:ui` 截到一张只有 logo 的图
- * 还退出码 0。现在界面照常渲染（各页显示自己的空态），Toast 讲清楚"不是加载中，是没连上"。
- *
- * 动作复用 `errors.pageCrashedAction`：preload 每次导航都会重新注入，"重新载入界面"就是正解，
- * 不另造一条意思相同的 key 让两份文案各自漂移。
- */
+/** Reports a missing preload once without duplicating the failure inside the page layout. */
 function EngineDisconnectedNotice() {
   const { t } = useI18n()
   useEffect(() => {
@@ -130,13 +118,7 @@ function EngineDisconnectedNotice() {
       action: { label: t('errors.pageCrashedAction'), onPress: () => window.location.reload() },
     })
   }, [t])
-  return <Alert variant="danger" className="mb-3">
-    <AlertTitle>{t('errors.engineNotConnected')}</AlertTitle>
-    <AlertDescription className="flex flex-wrap items-center justify-between gap-3">
-      <span>{t('errors.engineNotConnectedDescription')}</span>
-      <Button variant="secondary" size="sm" onClick={() => window.location.reload()}>{t('errors.pageCrashedAction')}</Button>
-    </AlertDescription>
-  </Alert>
+  return null
 }
 
 /**

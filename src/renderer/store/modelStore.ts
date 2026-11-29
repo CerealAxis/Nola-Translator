@@ -351,10 +351,9 @@ export function attachModelsStore(next: NolaBridge): void {
         break
       case 'ready':
         modelsStore.setState({ engineVersion: event.engineVersion })
-        // A snapshot asked before the handshake finished can time out, and nothing asks again:
-        // the failure would outlive the engine and leave the catalog's error banner — and every
-        // credential-gated card — in place until the window reloads.
-        if (!modelsStore.getState().loaded || modelsStore.getState().error) void loadModels().catch(() => undefined)
+        // A restarted engine can expose a newer built-in catalog while the renderer still holds
+        // the previous snapshot. Refresh on every handshake; device enumeration is independent.
+        void loadModels({ includeDevices: false }).catch(() => undefined)
         break
       default:
         break

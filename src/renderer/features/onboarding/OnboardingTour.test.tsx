@@ -10,6 +10,7 @@ import { useRoute } from '@/routes'
 import { OnboardingTour } from './OnboardingTour'
 import { TOUR_STEPS } from './tourSteps'
 import type { OnboardingCardAction } from '../../../shared/onboarding-card'
+import * as settingsErrorChannel from '@/features/settings/settingsErrorChannel'
 
 let saved = structuredClone(DEFAULT_SETTINGS)
 let rejectWrite = false
@@ -130,6 +131,18 @@ it('closes the source picker when a replay exits', async () => {
   fireEvent.click(screen.getByRole('button', { name: '退出教程' }))
   await waitFor(() => expect(document.querySelector('[data-onboarding="models-source-picker"]')).toBeNull())
   expect(saved.onboardingStep).toBe('Z0')
+})
+
+it('reports completion save failures only through Toast', async () => {
+  saved = { ...saved, onboardingSeen: true, onboardingVersion: 2, onboardingStep: 'Z0', onboardingCompletedVersion: 0 }
+  settingsStore.setState({ settings: saved, onboardingAutoAttempted: false })
+  rejectWrite = true
+  const report = vi.spyOn(settingsErrorChannel, 'reportSettingsFailure').mockImplementation(() => {})
+  fixture()
+  fireEvent.click(await screen.findByRole('button', { name: '返回首页' }))
+  await waitFor(() => expect(report).toHaveBeenCalledWith('教程显示状态未能保存，下次启动可能会再次显示。', expect.any(Error)))
+  expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+  expect(screen.queryByText('教程显示状态未能保存，下次启动可能会再次显示。')).not.toBeInTheDocument()
 })
 
 it('ignores repeated native-card actions during a transition and stale previous-step messages', async () => {

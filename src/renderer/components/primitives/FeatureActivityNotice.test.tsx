@@ -65,7 +65,7 @@ describe('independent feature activity', () => {
     const failed = { ...ready, services: { ...ready.services, asr: { ...ready.services.asr, state: 'failed' as const, error: 'CUDA out of memory: private traceback' } } }
     act(() => { receive(failed); receive({ ...failed, connections: 2 }) })
     expect(notifyError).toHaveBeenCalledOnce()
-    expect(notifyError).toHaveBeenCalledWith('启动失败', { description: 'ASR 模型：可用内存不足。请关闭其他模型或选择更小的模型后重试。', supportCode: 'MDL-020' })
+    expect(notifyError).toHaveBeenCalledWith('ASR 模型启动失败', { description: '可用内存不足。请关闭其他模型或选择更小的模型后重试。', supportCode: 'MDL-020' })
   })
 
   it('does not report capability failures emitted during a normal gateway shutdown', async () => {

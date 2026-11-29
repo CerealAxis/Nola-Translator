@@ -7,6 +7,7 @@ import { Input } from '@/components/ui/input'
 import { NavigationItem } from '@/components/primitives/NavigationItem'
 import { SidebarGroup, SidebarMenu, SidebarMenuItem } from '@/components/ui/sidebar'
 import { ArrowLeft, Archive, BrainCircuit, ChevronLeft, ChevronRight, Check, Copy, Ellipsis, Pencil, Pin, Plus, Search, Settings2, SquarePen, X } from 'lucide-react'
+import type { FileMessagePartProps } from '@assistant-ui/react'
 import { Composer, ComposerActions, ComposerAttachButton, ComposerAttachments, ComposerBar, ComposerContext, ComposerMenu, ComposerMenuItem, ComposerModelTrigger, ComposerSend, ComposerToolbar, ComposerVoice, ComposerVoiceButton } from '@/components/assistant-ui/native/composer'
 import { Badge } from '@/components/ui/badge'
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip'
@@ -37,7 +38,9 @@ import { Breadcrumb, BreadcrumbItem, BreadcrumbList, BreadcrumbPage, BreadcrumbS
 import { useAttachmentSrc } from '@/hooks/use-attachment-src'
 import { ghostButton, iconSwap, iconSwapIn, iconSwapOut } from '@/components/assistant-ui/native/surfaces'
 import { useI18n } from '@/i18n'
+import type { TranslationKey } from '@/i18n'
 import { notifyError } from '@/components/primitives/notify'
+import { appendSupportCode, SUPPORT_ERROR_CATALOG, supportErrorCodeForCause } from '../../../shared/error-catalog'
 import { LANGUAGE_CODES, languageName } from '../../../shared/languages'
 import { intersectLanguages, modelTranslationLanguages } from '@/model-options'
 import { stores, useStore } from '@/store'
@@ -308,14 +311,31 @@ function NativeImage(props: Omit<React.ComponentProps<typeof Image>, 'labels'>) 
   return <Image {...props} labels={{ content: t('workbench.imageContent'), zoom: t('workbench.zoomImage'), zoomed: t('workbench.zoomedImage'), close: t('workbench.closeZoom'), generating: t('workbench.generatingImage'), error: t('workbench.imageError'), blocked: t('workbench.imageBlocked'), regenerate: t('workbench.regenerateImage'), download: t('workbench.downloadImage'), copy: t('workbench.copyImage') }} />
 }
 
+/** Media defaults shared by File.Player and message file parts. */
+const workbenchMediaLabels = (t: (key: TranslationKey, vars?: Record<string, string | number>) => string) => ({
+  audio: t('workbench.audio'),
+  video: t('workbench.video'),
+  play: t('workbench.play'),
+  pause: t('workbench.pause'),
+  seek: t('workbench.seek'),
+  timeOf: (current: string, duration: string) => t('workbench.mediaTimeOf', { current, duration }),
+  error: t('workbench.audioError'),
+})
+
+function NativeFile(props: FileMessagePartProps) {
+  const { t } = useI18n()
+  return <File {...props} labels={{ file: t('workbench.file'), textFile: t('workbench.textFile'), typedFile: type => t('workbench.fileTypeFile', { type }), download: name => t('workbench.downloadFile', { name: name || t('workbench.file') }), media: workbenchMediaLabels(t) }} />
+}
+
 function NativeUserAttachment() {
+  const { t } = useI18n()
   const src = useAttachmentSrc()
   const attachment = useAuiState(state => state.attachment)
   if (attachment.type === 'image' && src) return <Image.Root className="mb-2 max-w-80"><Image.Preview src={src} alt={attachment.name} /><Image.Filename>{attachment.name}</Image.Filename></Image.Root>
   const part = attachment.content?.find(part => part.type === 'file')
   return <AttachmentPrimitive.Root className="mb-2 w-full min-w-0 max-w-sm">
-    <File.Root className="w-full min-w-0"><File.Icon mimeType={attachment.contentType} /><Tooltip><TooltipTrigger render={<File.Name />}><AttachmentPrimitive.Name /></TooltipTrigger><TooltipContent>{attachment.name}</TooltipContent></Tooltip>{attachment.file && <File.Size bytes={attachment.file.size} />}{part?.type === 'file' && <File.Download data={part.data} mimeType={part.mimeType} filename={attachment.name} />}</File.Root>
-    {part?.type === 'file' && <File.Player className="mt-2" data={part.data} mimeType={part.mimeType} filename={attachment.name} />}
+    <File.Root className="w-full min-w-0"><File.Icon mimeType={attachment.contentType} /><Tooltip><TooltipTrigger render={<File.Name />}><AttachmentPrimitive.Name /></TooltipTrigger><TooltipContent>{attachment.name}</TooltipContent></Tooltip>{attachment.file && <File.Size bytes={attachment.file.size} />}{part?.type === 'file' && <File.Download data={part.data} mimeType={part.mimeType} filename={attachment.name} aria-label={t('workbench.downloadFile', { name: attachment.name || t('workbench.file') })} />}</File.Root>
+    {part?.type === 'file' && <File.Player className="mt-2" data={part.data} mimeType={part.mimeType} filename={attachment.name} labels={workbenchMediaLabels(t)} />}
   </AttachmentPrimitive.Root>
 }
 
@@ -339,14 +359,24 @@ const MEDIA_TOOLS = {
 function isMediaTool(name: string): name is keyof typeof MEDIA_TOOLS { return Object.hasOwn(MEDIA_TOOLS, name) }
 
 export interface NativeMediaStepProps { part: ToolCallMessagePart; running: boolean }
-function NativeMediaStep({ part, running }: NativeMediaStepProps) {
+export function NativeMediaStep({ part, running }: NativeMediaStepProps) {
   const { t } = useI18n()
   const [open, setOpen] = useState(false)
   if (!isMediaTool(part.toolName)) return null
   const label = t(`workbench.${MEDIA_TOOLS[part.toolName]}`)
   const result = part.result && typeof part.result === 'object' ? part.result as Record<string, unknown> : undefined
   const query = String(part.args.filename || part.args.model || result?.model || part.args.target || '')
-  if (part.isError || (!running && part.result === undefined)) return <div className="type-body text-muted-foreground"><p>{label} · {t(part.isError ? 'workbench.taskFailed' : 'workbench.cancel')}</p>{part.isError && <p role="alert">{errorDetail(part.result)}</p>}</div>
+  if (part.isError || (!running && part.result === undefined)) {
+    const raw = part.isError ? errorDetail(part.result) : ''
+    const code = part.isError ? supportErrorCodeForCause(raw || null) : undefined
+    const catalog = code && code !== 'ERR-999' ? t(SUPPORT_ERROR_CATALOG[code].messageKey as TranslationKey) : undefined
+    const detail = catalog && !/\{\w+\}/.test(catalog) ? catalog : undefined
+    return <div className="type-body text-muted-foreground">
+      <p>{label} · {appendSupportCode(t(part.isError ? 'workbench.taskFailed' : 'workbench.cancel'), detail ? undefined : code)}</p>
+      {part.isError && detail && <p role="alert">{appendSupportCode(detail, code)}</p>}
+      {part.isError && raw && <details className="mt-1 max-w-full rounded-xl bg-muted/40 px-2.5 py-1.5 type-small"><summary className="cursor-pointer select-none">{t('common.technicalDetails')}</summary><code className="mt-1 block break-words whitespace-pre-wrap type-code">{raw}</code></details>}
+    </div>
+  }
   return <ToolCall labels={{ request: t('workbench.requestLabel'), result: t('workbench.resultLabel') }} label={label} activeLabel={label} query={query} request={part.argsText} result={typeof part.result === 'string' ? part.result : JSON.stringify(part.result, null, 2) ?? ''}
     running={running && part.result === undefined} open={open} onOpenChange={setOpen} />
 }
@@ -436,7 +466,7 @@ function NativeAssistantMessage() {
     <NativeMediaWorkflow />
     {running && !hasContent && <ThinkingIndicator role="status" label={t(audioRequest ? 'workbench.transcribingMedia' : 'workbench.thinkingProcess')} />}
     {!running && !hasContent && (!error || browsing) && <p role="status" className="type-body text-muted-foreground">{t('workbench.emptyResult')}</p>}
-    <MessagePrimitive.Parts components={{ Text: NativeMarkdown, Reasoning: NativeReasoning, tools: { Fallback: NativeTool }, File, Image: NativeImage, Source: Sources }} />
+    <MessagePrimitive.Parts components={{ Text: NativeMarkdown, Reasoning: NativeReasoning, tools: { Fallback: NativeTool }, File: NativeFile, Image: NativeImage, Source: Sources }} />
     {!hasWorkflow && <NativeMessageTiming />}
     {error && !browsing && <ErrorState
       title={projectorDownloadStarted ? errorTitle : t('workbench.actionFailed')}
@@ -506,9 +536,9 @@ function NativeTool(props: ToolCallMessagePartProps) {
     if (typeof output === 'string') { try { output = JSON.parse(output) } catch { /* Plain terminal output is also valid. */ } }
     const record = output && typeof output === 'object' ? output as Record<string, unknown> : {}
     const text = typeof record.output === 'string' ? record.output : typeof output === 'string' ? output : ''
-    return <TerminalBlock command={String(args.command ?? '')} lines={text.split('\n')} visibleCount={text.split('\n').length} done={!running} exitCode={typeof record.exitCode === 'number' ? record.exitCode : undefined} />
+    return <TerminalBlock command={String(args.command ?? '')} lines={text.split('\n')} visibleCount={text.split('\n').length} done={!running} exitCode={typeof record.exitCode === 'number' ? record.exitCode : undefined} copyLabel={t('workbench.copyOutput')} />
   }
-  return <>{toolName.startsWith('delegate_') && <SubagentList agents={[{ name: t('workbench.subagents'), model: '' }]} completedCount={running ? 0 : 1} progress={[running ? 0 : 100]} showSummary={false} summaryAgent={{ name: '', model: '' }} />}<ToolCall labels={{ request: t('workbench.requestLabel'), result: t('workbench.resultLabel') }} label={toolName} activeLabel={toolName} query={argsText} request={argsText} result={typeof result === 'string' ? result : JSON.stringify(result, null, 2) ?? ''} running={running} open={open} onOpenChange={setOpen} /></>
+  return <>{toolName.startsWith('delegate_') && <SubagentList agents={[{ name: t('workbench.subagents'), model: '' }]} completedCount={running ? 0 : 1} progress={[running ? 0 : 100]} showSummary={false} summaryAgent={{ name: '', model: '' }} labels={{ progressAria: name => t('workbench.subagentProgressAria', { name }) }} />}<ToolCall labels={{ request: t('workbench.requestLabel'), result: t('workbench.resultLabel') }} label={toolName} activeLabel={toolName} query={argsText} request={argsText} result={typeof result === 'string' ? result : JSON.stringify(result, null, 2) ?? ''} running={running} open={open} onOpenChange={setOpen} /></>
 }
 
 function NativeComposer(props: NativeAgentSurfaceProps) {
@@ -604,7 +634,7 @@ function NativeComposer(props: NativeAgentSurfaceProps) {
     </Tooltip>
   }
   return <Composer className="max-w-none" data-testid="native-composer">
-    {!!savedDraft && !text && <DraftRestore draft={savedDraft} savedAt={t('workbench.nativeDraft')} onRestore={() => { aui.thread.composer().setText(savedDraft); setSavedDraft('') }} onDiscard={() => { setSavedDraft(''); try { localStorage.removeItem(`nola.native.draft:${threadId}`) } catch { /* Keep dismissing usable when storage is unavailable. */ } }} />}
+    {!!savedDraft && !text && <DraftRestore draft={savedDraft} savedAt={t('workbench.nativeDraft')} labels={{ saved: at => t('workbench.draftUnsent', { savedAt: at }), restore: t('workbench.restoreDraft'), discard: t('workbench.discardDraft') }} onRestore={() => { aui.thread.composer().setText(savedDraft); setSavedDraft('') }} onDiscard={() => { setSavedDraft(''); try { localStorage.removeItem(`nola.native.draft:${threadId}`) } catch { /* Keep dismissing usable when storage is unavailable. */ } }} />}
     {menu === 'models' && <ComposerMenu open anchor="models" className="max-h-[min(70vh,32rem)] overflow-y-auto"><p className="px-2.5 py-2 type-muted text-muted-foreground"><ModelAvailabilityLabel label={t('nav.modelGateway')} hint={t('gateway.modelNoneHint')} /></p><TooltipProvider>{(['llm', 'asr', 'mt', 'tts'] as const).map(kind => <div key={kind}><p className="px-2.5 py-2 type-muted text-muted-foreground">{t(`workbench.${kind}`)}</p>{props.modelCatalog.filter(model => model.kind === kind).map(model => {
       const available = props.models.some(item => item.id === model.id && item.kind === model.kind)
       const item = <ComposerMenuItem className="nola-menu-item" active={props.config.model === model.id} aria-disabled={!available} onClick={() => { if (available) pick({ model: model.id, kind: model.kind, images: model.images }) }}><span className="min-w-0 flex-1 truncate text-start">{model.name}</span><Badge variant={available ? 'success' : 'secondary'}>{t(available ? 'workbench.modelAvailable' : 'workbench.modelNotStarted')}</Badge></ComposerMenuItem>
@@ -613,7 +643,7 @@ function NativeComposer(props: NativeAgentSurfaceProps) {
     {menu === 'effort' && <ComposerMenu open anchor="effort" className="w-80 gap-3 p-3"><ReasoningEffort variant={selected?.reasoningLevels ? 'segments' : 'slider'} levels={effortOptions.map(key => ({ key, label: effortLabel(key) }))} selectedKey={effort} title={t('workbench.reasoningTokens')} onSelect={effort => pick({ effort }, false)} /></ComposerMenu>}
     {menu === 'language' && languageMenuCodes.length > 0 && <ComposerMenu open anchor="language">{languageMenuCodes.map(code => <ComposerMenuItem key={code} active={code === (props.config.kind === 'mt' ? props.config.target : props.config.source)} onClick={() => props.config.kind === 'mt' ? pick({ target: code }) : chooseSource(code)}>{code === 'auto' ? t('workbench.auto') : languageName(code, language)}</ComposerMenuItem>)}</ComposerMenu>}
     {menu === 'source' && sourceCodes.length > 0 && <ComposerMenu open anchor="source">{sourceCodes.map(code => <ComposerMenuItem key={code} active={code === props.config.source} onClick={() => chooseSource(code)}>{code === 'auto' ? t('workbench.auto') : languageName(code, language)}</ComposerMenuItem>)}</ComposerMenu>}
-    {menu === 'context' && <ComposerMenu open align="end"><ContextBreakdown limit={contextWindow} segments={[{ label: t('workbench.inputTokens'), tokens: usage?.inputTokens ?? 0, tint: 'bg-chart-2' }, { label: t('workbench.outputTokens'), tokens: usage?.outputTokens ?? 0, tint: 'bg-chart-1' }]} /></ComposerMenu>}
+    {menu === 'context' && <ComposerMenu open align="end"><ContextBreakdown limit={contextWindow} labels={{ context: t('workbench.contextUsage'), headroom: t('workbench.contextHeadroom'), segmentUsage: label => t('workbench.contextSegmentUsage', { label }), tokensOf: (value, limitValue) => t('workbench.contextTokensOf', { value, limit: limitValue }) }} segments={[{ label: t('workbench.inputTokens'), tokens: usage?.inputTokens ?? 0, tint: 'bg-chart-2' }, { label: t('workbench.outputTokens'), tokens: usage?.outputTokens ?? 0, tint: 'bg-chart-1' }]} /></ComposerMenu>}
     <ComposerBar>
       {attachments.length > 0 && <ComposerAttachments><ComposerPrimitive.Attachments components={{ Attachment: NativeComposerAttachment }} /></ComposerAttachments>}
       {dictation ? <ComposerVoice recording={dictation.status.type === 'running'} seconds={seconds} /> : <ComposerPrimitive.Input data-slot="composer-input" className="aui-composer-input min-h-11 max-h-40 w-full resize-none bg-transparent px-3 py-2 type-body caret-primary outline-none placeholder:text-muted-foreground" rows={1} addAttachmentOnPaste={false} placeholder={props.placeholder} readOnly={!props.config.model} onPaste={event => {

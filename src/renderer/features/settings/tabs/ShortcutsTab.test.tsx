@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import type { NolaBridge } from '@/bridge'
@@ -8,11 +8,14 @@ import { screenConfigSchema, type ScreenSnapshot } from '../../../../shared/scre
 import { EDITOR_SHORTCUT_DEFAULTS } from '../../../../shared/keyboard-shortcuts'
 import { parseRoute } from '@/routes'
 import { ShortcutsTab } from './ShortcutsTab'
+import { notifyError } from '@/components/primitives/notify'
 
+vi.mock('@/components/primitives/notify', () => ({ notifyError: vi.fn() }))
 const initial = store.stores.settings.getState()
 let snapshot: ScreenSnapshot
 const command = vi.fn()
 beforeEach(() => {
+  vi.mocked(notifyError).mockClear()
   store.stores.settings.setState({ settings: { ...DEFAULT_SETTINGS, uiLanguage: 'zh-CN' } })
   snapshot = { status: 'running', config: screenConfigSchema.parse({ toggleShortcut: 'Ctrl+Shift+F8' }),
     sessionId: 'fixture', epoch: 0, blocks: [], frames: 0, ocrMs: 0, translationMs: 0, shortcutError: false }
@@ -129,4 +132,20 @@ it('does not record keys while meeting interpretation is active', async () => {
   await user.click(row('meeting').getByRole('button', { name: /^修改/ }))
   expect(await screen.findByText('请先停止会议口译，再修改快捷键。')).toBeInTheDocument()
   expect(command).not.toHaveBeenCalledWith({ action: 'shortcutRecording', active: true })
+})
+
+it('reports a failed shortcut snapshot only through a retryable Toast', async () => {
+  const failure = new Error('screen backend unavailable')
+  const snapshotRequest = vi.fn().mockRejectedValueOnce(failure).mockResolvedValue(snapshot)
+  vi.mocked(store.getBridge).mockReturnValue({ screenTranslation: { snapshot: snapshotRequest, command, onChanged: () => () => {} } } as unknown as NolaBridge)
+  render(<Surface />)
+  await waitFor(() => expect(notifyError).toHaveBeenCalledWith('本地识别服务不可用。请重试。', expect.objectContaining({
+    cause: failure,
+    action: expect.objectContaining({ label: '重试', onPress: expect.any(Function) }),
+  })))
+  expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+  expect(screen.queryByRole('button', { name: '重试' })).not.toBeInTheDocument()
+  const retry = vi.mocked(notifyError).mock.calls.at(-1)?.[1]?.action?.onPress
+  act(() => retry?.())
+  await waitFor(() => expect(snapshotRequest).toHaveBeenCalledTimes(2))
 })

@@ -1,36 +1,24 @@
 import type { UiLanguage } from './languages'
+import { desktopText, type DesktopTranslationKey } from './i18n/desktop'
 
 export function appNameForLanguage(language: UiLanguage): string {
-  return language === 'en' ? 'Nola Translator' : language === 'zh-TW' || language === 'zh-HK' ? '諾拉翻譯' : language === 'ko' ? '놀라 번역기' : language === 'ja' ? 'ノラ翻訳' : '诺拉翻译'
+  return desktopText(language, 'windows.appName')
 }
-const titles = {
-  'zh-CN': ['工作台', '漫画翻译编辑器', '屏幕翻译', '游戏字幕', '实时同传', '悬浮字幕', '使用引导', '数据迁移', '字幕菜单'],
-  'zh-TW': ['工作台', '漫畫翻譯編輯器', '螢幕翻譯', '遊戲字幕', '即時口譯', '懸浮字幕', '使用引導', '資料遷移', '字幕選單'],
-  'zh-HK': ['工作台', '漫畫翻譯編輯器', '螢幕翻譯', '遊戲字幕', '即時傳譯', '懸浮字幕', '使用引導', '資料遷移', '字幕選單'],
-  ko: ['워크벤치', '만화 번역 편집기', '화면 번역', '게임 자막', '실시간 통역', '플로팅 자막', '시작 안내', '데이터 이전', '자막 메뉴'],
-  ja: ['ワークベンチ', '漫画翻訳エディター', '画面翻訳', 'ゲーム字幕', 'リアルタイム通訳', 'フローティング字幕', 'スタートガイド', 'データ移行', '字幕メニュー'],
-  en: ['Workbench', 'Comic Translation Editor', 'Screen Translation', 'Game Captions', 'Live Interpretation', 'Floating Captions', 'Getting Started', 'Data Migration', 'Caption Menu'],
-} satisfies Record<UiLanguage, string[]>
-
-export const performanceMonitorTitles = {
-  'zh-CN': '性能监控', 'zh-TW': '性能監控', 'zh-HK': '性能監控',
-  ko: '성능 모니터', ja: 'パフォーマンス監視', en: 'Performance monitor',
-} satisfies Record<UiLanguage, string>
 
 /** Shared by native windows and renderer documents, including taskbar / Alt-Tab labels. */
 export function windowTitleForUrl(raw: string, language: UiLanguage): string {
-  let feature: number | undefined
+  let key: DesktopTranslationKey = 'windows.appName'
   try {
     const url = new URL(raw)
     const entry = url.pathname.split('/').at(-1)
-    if (entry === 'performance-monitor.html') return performanceMonitorTitles[language]
-    if (entry === 'screen.html') feature = url.searchParams.get('role') === 'game-overlay' ? 3 : 2
-    else if (entry === 'onboarding-card.html') feature = 6
-    else if (url.searchParams.has('migration')) feature = 7
-    else if (url.searchParams.has('overlayMenu')) feature = 8
-    else if (url.searchParams.has('workspace')) feature = 4
-    else if (url.searchParams.has('overlay') || url.searchParams.has('overlayToast')) feature = 5
+    if (entry === 'performance-monitor.html') key = 'windows.performanceMonitor'
+    else if (entry === 'screen.html') key = url.searchParams.get('role') === 'game-overlay' ? 'windows.gameCaptions' : 'windows.screenTranslation'
+    else if (entry === 'onboarding-card.html') key = 'windows.onboarding'
+    else if (url.searchParams.has('migration')) key = 'windows.dataMigration'
+    else if (url.searchParams.has('overlayMenu')) key = 'windows.captionMenu'
+    else if (url.searchParams.has('workspace')) key = 'windows.liveInterpretation'
+    else if (url.searchParams.has('overlay') || url.searchParams.has('overlayToast')) key = 'windows.floatingCaptions'
   } catch { /* A document loading without a URL retains the product name. */ }
-  return feature === undefined ? appNameForLanguage(language) : titles[language][feature]
+  return desktopText(language, key)
 }
 

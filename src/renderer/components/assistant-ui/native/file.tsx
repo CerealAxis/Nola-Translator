@@ -11,9 +11,9 @@ import {
   BracesIcon,
   DownloadIcon,
 } from "lucide-react";
-import type { FileMessagePartComponent } from "@assistant-ui/react";
+import type { FileMessagePartProps } from "@assistant-ui/react";
 import { cn } from "@/lib/utils";
-import { AudioPlayer, VideoPlayer } from "./media-player";
+import { AudioPlayer, VideoPlayer, type MediaPlayerLabels } from "./media-player";
 
 const fileVariants = cva(
   "aui-file-root inline-flex items-center gap-3 rounded-lg transition-colors",
@@ -137,13 +137,23 @@ function getDataUrlSize(data: string): number {
     .byteLength;
 }
 
-function getFileLabel(mimeType: string): string {
+export interface FilePartLabels {
+  file?: string | undefined;
+  textFile?: string | undefined;
+  typedFile?: ((type: string) => string) | undefined;
+  download?: ((name: string) => string) | undefined;
+  media?: MediaPlayerLabels | undefined;
+}
+
+function getFileLabel(mimeType: string, labels?: FilePartLabels): string {
   const subtype = /^[^/;]+\/(?:x-)?(?:[^;+]*\.)?([^;+.\s]+)/.exec(
     mimeType.toLowerCase(),
   )?.[1];
-  if (!subtype || subtype === "octet-stream") return "File";
-  if (subtype === "plain") return "Text file";
-  return `${subtype.toUpperCase()} file`;
+  if (!subtype || subtype === "octet-stream") return labels?.file ?? "File";
+  if (subtype === "plain") return labels?.textFile ?? "Text file";
+  return (labels?.typedFile ?? ((type) => `${type} file`))(
+    subtype.toUpperCase(),
+  );
 }
 
 function formatFileSize(bytes: number): string {
@@ -240,6 +250,7 @@ type FileDownloadProps = Omit<React.ComponentProps<"a">, "href"> & {
   mimeType: string;
   filename?: string;
   sourceType?: "url" | "id";
+  downloadLabel?: ((name: string) => string) | undefined;
 };
 
 function FileDownload({
@@ -247,6 +258,7 @@ function FileDownload({
   mimeType,
   filename,
   sourceType,
+  downloadLabel,
   className,
   children,
   ...props
@@ -266,7 +278,7 @@ function FileDownload({
         "text-muted-foreground hover:bg-accent hover:text-accent-foreground shrink-0 rounded-md p-1 transition-colors",
         className,
       )}
-      aria-label={!children ? `Download ${filename || "file"}` : undefined}
+      aria-label={!children ? (downloadLabel ?? ((name) => `Download ${name || "file"}`))(filename || "") : undefined}
       {...props}
     >
       {children || <DownloadIcon className="size-4" />}
@@ -282,6 +294,7 @@ export interface FilePlayerProps extends Omit<
   mimeType: string;
   filename?: string | undefined;
   sourceType?: "url" | "id" | undefined;
+  labels?: MediaPlayerLabels | undefined;
 }
 
 function FilePlayer({
@@ -289,6 +302,7 @@ function FilePlayer({
   mimeType,
   filename,
   sourceType,
+  labels,
   className,
   ...props
 }: FilePlayerProps) {
@@ -306,20 +320,23 @@ function FilePlayer({
   return (
     <div data-slot="file-player" className={cn("w-full", className)} {...props}>
       {normalizedMimeType.startsWith("audio/") ? (
-        <AudioPlayer src={src} title={filename} />
+        <AudioPlayer src={src} title={filename} labels={labels} />
       ) : (
-        <VideoPlayer src={src} title={filename} />
+        <VideoPlayer src={src} title={filename} labels={labels} />
       )}
     </div>
   );
 }
 
-const FileImpl: FileMessagePartComponent = ({
+type FileImplProps = FileMessagePartProps & { labels?: FilePartLabels };
+
+const FileImpl = ({
   filename,
   data,
   mimeType,
   sourceType,
-}) => {
+  labels,
+}: FileImplProps) => {
   const kind = getFileDataKind(data, sourceType);
   const showSize =
     typeof data === "string" && (kind === "base64" || kind === "data-uri");
@@ -334,6 +351,7 @@ const FileImpl: FileMessagePartComponent = ({
         <FilePlayer
           data={data}
           mimeType={mimeType}
+          labels={labels?.media}
           {...(filename !== undefined && { filename })}
           {...(sourceType !== undefined && { sourceType })}
         />
@@ -349,6 +367,7 @@ const FileImpl: FileMessagePartComponent = ({
           <FileDownload
             data={data}
             mimeType={mimeType}
+            downloadLabel={labels?.download}
             {...(filename !== undefined && { filename })}
             {...(sourceType !== undefined && { sourceType })}
           />
@@ -361,7 +380,7 @@ const FileImpl: FileMessagePartComponent = ({
     <FileRoot>
       <FileIconDisplay mimeType={mimeType} />
       <div className="flex min-w-0 flex-1 flex-col gap-0.5">
-        <FileName>{filename || getFileLabel(mimeType)}</FileName>
+        <FileName>{filename || getFileLabel(mimeType, labels)}</FileName>
         {showSize && (
           <FileSize
             bytes={
@@ -374,6 +393,7 @@ const FileImpl: FileMessagePartComponent = ({
       <FileDownload
         data={data}
         mimeType={mimeType}
+        downloadLabel={labels?.download}
         {...(filename !== undefined && { filename })}
         {...(sourceType !== undefined && { sourceType })}
       />
@@ -381,7 +401,7 @@ const FileImpl: FileMessagePartComponent = ({
   );
 };
 
-const File = memo(FileImpl) as unknown as FileMessagePartComponent & {
+const File = memo(FileImpl) as unknown as ((props: FileImplProps) => React.JSX.Element) & { displayName?: string;
   Root: typeof FileRoot;
   Icon: typeof FileIconDisplay;
   Name: typeof FileName;

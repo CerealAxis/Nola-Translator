@@ -11,10 +11,9 @@ import MetaAvatar from '@lobehub/icons/es/Meta/components/Avatar'
 import type { ResourceRecord } from '@/bridge'
 import { useI18n } from '@/i18n'
 import { modelImportEntry } from '../../../shared/model-import-catalog'
-import type { InferenceEngine } from '../../../shared/model-engines'
-import type { ComputeSettings, ComputeSnapshot } from '../../../shared/compute'
+import type { ComputeSettings, ComputeSnapshot, RuntimeSnapshot } from '../../../shared/compute'
 import { formatBytes } from './ModelCard'
-import { modelFit, type ModelFit } from './model-fit'
+import { modelFit, type ModelFit, type ModelFitEngine } from './model-fit'
 import { visualModelName, visualSeriesOf } from './visual-model-display'
 import { hasModelMark, ModelMark } from './modelBrand'
 
@@ -22,9 +21,9 @@ const FIT_COLORS: Record<ModelFit, 'success' | 'warning' | 'danger'> = {
   recommended: 'success', tryable: 'warning', notRecommended: 'danger',
 }
 
-function FitChip({ record, engine, compute, computeSnapshot }: { record: ResourceRecord; engine: InferenceEngine; compute: ComputeSettings; computeSnapshot?: ComputeSnapshot | null }) {
+function FitChip({ record, engine, compute, computeSnapshot, runtimes }: { record: ResourceRecord; engine: ModelFitEngine; compute: ComputeSettings; computeSnapshot?: ComputeSnapshot | null; runtimes?: RuntimeSnapshot['local'] | null }) {
   const { t } = useI18n()
-  const fit = modelFit(record, engine, compute, computeSnapshot)
+  const fit = modelFit(record, engine, compute, computeSnapshot, runtimes)
   return <Badge variant={FIT_COLORS[fit]}  aria-label={t(`models.${fit}`)}>{t(`models.${fit}`)}</Badge>
 }
 
@@ -54,13 +53,14 @@ function PublisherAvatar({ record }: { record: ResourceRecord }) {
   return <span className="models-family-dialog__publisher" aria-hidden="true">{AvatarIcon ? <AvatarIcon size={26} /> : <ModelMark record={record} kind={record.kind} size={22} brandColors />}</span>
 }
 
-export function FamilyModelSelect({ selected, records, installedIds, engine, compute, computeSnapshot, onChange }: {
+export function FamilyModelSelect({ selected, records, installedIds, engine, compute, computeSnapshot, runtimes, onChange }: {
   selected: ResourceRecord
   records: readonly ResourceRecord[]
   installedIds?: ReadonlySet<string>
-  engine?: InferenceEngine
+  engine?: ModelFitEngine
   compute: ComputeSettings
   computeSnapshot?: ComputeSnapshot | null
+  runtimes?: RuntimeSnapshot['local'] | null
   onChange: (resourceId: string) => void
 }) {
   const { t } = useI18n()
@@ -68,7 +68,7 @@ export function FamilyModelSelect({ selected, records, installedIds, engine, com
   const isInstalled = (record: ResourceRecord) => installedIds?.has(record.resourceId) ?? record.installed
   const badges = (record: ResourceRecord) => <>
     {isInstalled(record) && <Badge variant="success">{t('models.installed')}</Badge>}
-    {engine && <FitChip record={record} engine={engine} compute={compute} computeSnapshot={computeSnapshot} />}
+    {engine && <FitChip record={record} engine={engine} compute={compute} computeSnapshot={computeSnapshot} runtimes={runtimes} />}
   </>
   return <div className="select models-family-dialog__model-select">
     <Select value={selected.resourceId} aria-label={label} onValueChange={key => { if (typeof key === 'string') onChange(key) }}>

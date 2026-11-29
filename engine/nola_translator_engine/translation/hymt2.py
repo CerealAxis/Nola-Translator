@@ -32,10 +32,10 @@ _TRADITIONAL_ZH_SUFFIXES = {"tw", "hk", "mo"}
 
 
 class UnsupportedLanguagePair(ValueError):
-    """A language (pair) Hy-MT2 does not support."""
+    """A language pair the selected Hy-MT model does not support."""
 
-    def __init__(self, source: str, target: str) -> None:
-        super().__init__(f"Hy-MT2 不支持的语言：source={source} target={target}")
+    def __init__(self, source: str, target: str, family: str = "Hy-MT2") -> None:
+        super().__init__(f"{family} 不支持的语言：source={source} target={target}")
         self.source = source
         self.target = target
 
@@ -83,16 +83,18 @@ class HyMt2TranslationProvider:
 
     name = "hymt2"
 
-    def __init__(self, manager: LlamaServerManager, *, languages: dict[str, str] | None = None) -> None:
+    def __init__(self, manager: LlamaServerManager, *, languages: dict[str, str] | None = None,
+                 name: str = "hymt2") -> None:
         self.manager = manager
         self.languages = languages if languages is not None else SUPPORTED_LANGUAGES
+        self.name = name
 
     def _messages(self, text: str, source: str, target: str) -> list[dict]:
         from ..model_capabilities import normalize
         source_key = next((code for code in self.languages if normalize(code) == normalize(source)), None)
         target_key = next((code for code in self.languages if normalize(code) == normalize(target)), None)
         if source_key is None or target_key is None:
-            raise UnsupportedLanguagePair(source, target)
+            raise UnsupportedLanguagePair(source, target, "Hy-MT3" if self.name == "hymt3" else "Hy-MT2")
         # Hy-MT2's official examples place the instruction and text in one user message.
         # The official Chinese template keeps Cantonese distinct from Standard Written Chinese
         # more reliably than the English template in local Q4_K_M inference checks.

@@ -79,7 +79,7 @@ Object.defineProperty(window, 'nolaTranslator', {
     deleteMeeting: async () => true,
     exportMeeting: async () => null,
     getMeetingAudioUrl: async () => null,
-    getDiagnostics: async () => ({ 引擎状态: 'ready', 应用版本: '0.0.0-test', 语音识别: 'Qwen3-ASR 1.7B（nf4）', 本地翻译: 'Hy-MT2 · llama.cpp（cuda）' }),
+    getDiagnostics: async () => ({ 'Engine status': 'ready', 'App version': '0.0.0-test', 'Speech recognition': 'Qwen3-ASR 1.7B (nf4)', 'Local translation': 'Hy-MT2 · llama.cpp (cuda)' }),
     copyDiagnostics: async () => undefined,
     hasTranslationCredential: async () => false,
     setTranslationCredential: async () => undefined,

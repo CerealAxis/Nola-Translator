@@ -20,6 +20,27 @@ afterEach(() => {
   history.replaceState(null, '', '#/')
   vi.restoreAllMocks()
 })
+it('reports a snapshot failure only through Toast and retries from the notice', async () => {
+  const error = new Error('word rules snapshot failed')
+  const snapshot = vi.fn().mockRejectedValueOnce(error).mockResolvedValue(emptyWordRules())
+  const notify = vi.spyOn(notices, 'notifyError').mockReturnValue('word-rules-load-failed')
+  vi.spyOn(store, 'getBridge').mockReturnValue({
+    wordRules: { snapshot, onChanged: () => () => {}, command: vi.fn() },
+  } as unknown as NolaBridge)
+
+  render(<WordRulesTab kind="preserve" />)
+
+  await waitFor(() => expect(notify).toHaveBeenCalledWith('操作失败，请重试。', expect.objectContaining({
+    cause: error,
+    action: expect.objectContaining({ label: '重试', onPress: expect.any(Function) }),
+  })))
+  expect(screen.queryByText('操作失败，请重试。')).not.toBeInTheDocument()
+  expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+
+  notify.mock.calls.at(-1)?.[1]?.action?.onPress()
+  await waitFor(() => expect(screen.getAllByRole('button', { name: '新建词库' })[0]).toBeEnabled())
+  expect(snapshot).toHaveBeenCalledTimes(2)
+})
 it('manages a global preserve library and edits words without a translation field', async () => {
   let document = emptyWordRules()
   let changed: (() => void) | undefined

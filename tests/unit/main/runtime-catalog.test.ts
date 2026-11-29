@@ -12,6 +12,12 @@ describe('shipped component catalogs', () => {
     for (const recipe of recipes) runtimeRecipeSchema.parse(recipe)
     for (const item of packages) runtimePackageSchema.parse(item)
     expect(new Set(recipes.map((r: { id: string }) => r.id)).size).toBe(recipes.length)
+    for (const recipe of recipes as { torchVersion: string; requirements: string[] }[]) {
+      expect(recipe.requirements).toContain('librosa==1.0.0')
+      if (Number(recipe.torchVersion.split('.')[1]) >= 10) {
+        expect(recipe.requirements).toContain('compressed-tensors==0.19.0')
+      }
+    }
     expect(packages.flatMap((p: { companions?: unknown[] }) => p.companions ?? [])).toHaveLength(6)
   })
 })

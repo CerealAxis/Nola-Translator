@@ -250,7 +250,7 @@ function findMissingSessionResource(snapshot: Parameters<typeof findMissingResou
   for (const id of requiredIds) {
     const record = id ? snapshot.resources.find((item) => item.resourceId === id) : undefined
     if (!record?.installed) {
-      return { resourceId: record?.resourceId ?? id ?? '', name: record?.name ?? '所选识别', kind: record?.kind === 'translationModel' || translationResourceId === id ? 'translation' : 'recognition' }
+      return { resourceId: record?.resourceId ?? id ?? '', name: record?.name ?? '', kind: record?.kind === 'translationModel' || translationResourceId === id ? 'translation' : 'recognition' }
     }
   }
   return null

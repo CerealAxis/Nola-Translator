@@ -37,15 +37,6 @@ class DocumentErrorBoundary extends Component<{ children: ReactNode }, { failed:
     </div></main>
   }
 }
-const viewerLabels = {
-  en: ['Previous page', 'Next page', 'Zoom out', 'Zoom in', 'Page'],
-  'zh-CN': ['上一页', '下一页', '缩小', '放大', '页'],
-  'zh-TW': ['上一頁', '下一頁', '縮小', '放大', '頁'],
-  'zh-HK': ['上一頁', '下一頁', '縮小', '放大', '頁'],
-  ja: ['前のページ', '次のページ', '縮小', '拡大', 'ページ'],
-  ko: ['이전 페이지', '다음 페이지', '축소', '확대', '페이지'],
-} as const
-
 function PdfPage({ page, label, values, signature, onError }: { page: NonNullable<DocumentSection['page']>; label: string; values?: DocumentValues; signature?: string; onError(): void }) {
   const canvas = useRef<HTMLCanvasElement>(null)
   const holder = useRef<HTMLDivElement>(null)
@@ -278,7 +269,11 @@ export function DocumentWorkbench() {
     const item = pane?.querySelector<HTMLElement>(`[data-section="${next}"]`)
     if (pane && item) pane.scrollTop = next === 0 ? 0 : item.offsetTop
   }
-  const [previousLabel, nextLabel, zoomOutLabel, zoomInLabel, pageLabel] = viewerLabels[locale]
+  const previousLabel = t('documentPreviousPage')
+  const nextLabel = t('documentNextPage')
+  const zoomOutLabel = t('documentZoomOut')
+  const zoomInLabel = t('documentZoomIn')
+  const pageLabel = t('documentPage')
   const preview = (side: 'source' | 'target') => {
     if (!opened) return null
     const isSource = side === 'source'
@@ -387,5 +382,10 @@ export function DocumentWorkbench() {
   </main>
 }
 
+function DocumentRoot() {
+  const [, , t] = usePreferences()
+  return <><DocumentErrorBoundary><DocumentWorkbench /></DocumentErrorBoundary><ToastProvider closeLabel={t('close')} /></>
+}
+
 const mount = document.getElementById('root')
-if (mount) createRoot(mount).render(<><DocumentErrorBoundary><DocumentWorkbench /></DocumentErrorBoundary><ToastProvider /></>)
+if (mount) createRoot(mount).render(<DocumentRoot />)

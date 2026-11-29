@@ -8,6 +8,7 @@ import pytest
 import nola_translator_engine.recognition.sensevoice_runtime as sv_module
 from nola_translator_engine.recognition.base import ModelUnavailable
 from nola_translator_engine.recognition.sensevoice_runtime import (
+    FunAsrRuntime,
     SUPPORTED_LANGUAGES,
     SenseVoiceModelUnavailable,
     SenseVoiceRuntime,
@@ -30,7 +31,7 @@ class FakeAutoModel:
         self.calls: list[dict] = []
         self.kwargs: dict = {}
 
-    def generate(self, input, cache=None, language=None, use_itn=None, batch_size_s=None):
+    def generate(self, input, cache=None, language=None, use_itn=None, itn=None, batch_size_s=None):
         if self.error is not None:
             raise self.error
         self.calls.append(
@@ -39,6 +40,7 @@ class FakeAutoModel:
                 "cache": cache,
                 "language": language,
                 "use_itn": use_itn,
+                "itn": itn,
                 "batch_size_s": batch_size_s,
             }
         )
@@ -234,3 +236,33 @@ def test_batch_transcription_uses_one_generate_for_multiple_clips(monkeypatch):
     assert output == [("first", "en"), ("second", "en")]
     assert len(calls) == 1 and len(calls[0]["input"]) == 2
     assert calls[0]["batch_size"] == 2
+
+
+def test_fun_asr_runtime_uses_official_language_prompt_and_itn(monkeypatch) -> None:
+    fake = FakeAutoModel(texts=["你好，世界。"])
+    install_fake(monkeypatch, fake)
+    runtime = FunAsrRuntime("C:/models/fun-asr-nano")
+
+    assert runtime.transcribe(audio(), language="zh") == ("你好，世界。", "zh")
+    assert fake.calls[0]["language"] == "中文"
+    assert fake.calls[0]["itn"] is True
+
+
+def test_fun_asr_batch_preserves_result_order_and_language(monkeypatch) -> None:
+    from types import SimpleNamespace
+
+    calls = []
+
+    def generate(**kwargs):
+        calls.append(kwargs)
+        return [{"text": "one"}, {"text": "two"}]
+
+    runtime = FunAsrRuntime("C:/models/fun-asr-mlt-nano")
+    monkeypatch.setattr(runtime, "load", lambda: None)
+    runtime._model = SimpleNamespace(generate=generate)
+
+    output = runtime.transcribe_batch([np.ones(160), np.ones(320)], language="tl")
+
+    assert output == [("one", "tl"), ("two", "tl")]
+    assert calls[0]["language"] == "菲律宾语"
+    assert calls[0]["itn"] is True

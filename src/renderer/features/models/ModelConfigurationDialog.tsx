@@ -18,7 +18,7 @@ import { modelLanguageName, normalizeLanguage } from '../../../shared/languages'
 import { SOURCE_LANGUAGE_OPTIONS } from '../../../shared/settings'
 import { INDEX_TRANSLATE_LANGUAGES } from '../../../shared/index-translate'
 import { modelEngines } from '../../../shared/model-engines'
-import { configurationOf, modelConfigurationSchema, QWEN_LANGUAGES, M2M100_LANGUAGES } from '../../../shared/model-capabilities'
+import { configurationOf, modelConfigurationSchema, QWEN_LANGUAGES } from '../../../shared/model-capabilities'
 import type { ModelConfiguration } from '../../../shared/model-capabilities'
 
 export interface ModelConfigurationDialogProps {
@@ -80,13 +80,14 @@ export function ModelLanguageSelect({ label, value, codes, onChange, multiple = 
 export function ModelConfigurationDialog({ record, onClose, readOnly = false, hideRemove = false, className = 'modal__dialog modal__dialog--lg' }: ModelConfigurationDialogProps) {
   const { t, language } = useI18n()
   const [engine] = modelEngines(record)
+  const configurableEngine: ModelConfiguration['engine'] | undefined = engine
   const slot = record.kind === 'recognitionModel' ? 'recognition' : 'translation'
   const [draft, setDraft] = useState<ModelConfiguration>(() => {
     const configured = configurationOf(record)
-    if (configured) return { ...configured, slot, engine: engine ?? configured.engine }
+    if (configured) return { ...configured, slot, engine: configurableEngine ?? configured.engine }
     return {
       slot,
-      engine: engine ?? 'pytorch',
+      engine: configurableEngine ?? 'pytorch',
       languages: record.kind === 'recognitionModel' ? record.languages.map(normalizeLanguage) : [],
       supportsAutoDetection: true,
       sourceLanguages: record.kind === 'translationModel' ? ['auto', ...record.languages.map(normalizeLanguage)] : [],
@@ -101,11 +102,10 @@ export function ModelConfigurationDialog({ record, onClose, readOnly = false, hi
   // A saved subset must not shrink the vocabulary available when editing the model again.
   const codes = [...new Set([...SOURCE_LANGUAGE_OPTIONS, ...INDEX_TRANSLATE_LANGUAGES].map(normalizeLanguage))]
   const loaderCodes = record.provider === 'qwen3-asr' ? QWEN_LANGUAGES
-    : record.provider === 'sensevoice' ? ['zh', 'en', 'yue', 'ja', 'ko']
-      : record.provider === 'm2m100' ? M2M100_LANGUAGES : codes
+    : record.provider === 'sensevoice' ? ['zh', 'en', 'yue', 'ja', 'ko'] : codes
   const selectedCodes = draft.slot === 'recognition' ? draft.languages : [...draft.sourceLanguages, ...draft.targetLanguages]
   const recognitionCodes = [...new Set(['auto', ...codes])]
-  const valid = modelConfigurationSchema.safeParse(draft).success && engine === draft.engine
+  const valid = modelConfigurationSchema.safeParse(draft).success && configurableEngine === draft.engine
     && draft.slot === slot && selectedCodes.every(code => (draft.slot === 'translation' && code === 'auto') || loaderCodes.includes(normalizeLanguage(code)))
   const name = (code: string) => modelLanguageName(code, language)
   const save = async () => {

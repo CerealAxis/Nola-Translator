@@ -91,9 +91,11 @@ export function formatDateTime(ms: number): string {
  * suffix, matching `meeting-format.ts`.
  *
  * `meetingTitleFor()` in `@/meeting-format` is the full renderer, including interface
- * language and custom titles; this is for callers that need a bare zh string.
+ * language and custom titles. The word between the date and the sequence comes from
+ * `records.titleFallback` in the current interface language; stored titles are never
+ * rewritten.
  */
-export function fallbackTitle(meeting: MeetingMeta): string {
+export function fallbackTitle(meeting: MeetingMeta, fallbackWord: string): string {
   const base = formatDateTime(meeting.startedAtMs)
-  return meeting.daySequence > 0 ? `${base}_记录_${meeting.daySequence}` : base
+  return meeting.daySequence > 0 ? `${base}_${fallbackWord}_${meeting.daySequence}` : base
 }

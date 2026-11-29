@@ -268,15 +268,12 @@ function TourCompletion() {
   const required = useStore(stores.settings, state => state.onboardingRequired)
   const resources = useStore(stores.models, state => state.resources)
   const [saving, setSaving] = useState(false)
-  const [failed, setFailed] = useState(false)
   const finish = async () => {
     setSaving(true)
-    setFailed(false)
     try {
       await actions.settings.completeOnboarding()
       returnToHome(navigate)
     } catch (error) {
-      setFailed(true)
       reportSettingsFailure(t('onboarding.saveFailed'), error)
     } finally { setSaving(false) }
   }
@@ -287,7 +284,6 @@ function TourCompletion() {
       <CardContent>
         <p>{t('onboarding.replayHelp')}</p>
         {!resources.some(resource => resource.installed && (resource.kind === 'recognitionModel' || resource.kind === 'translationModel')) ? <p className="onboarding-welcome__support">{t('onboarding.noModels')}</p> : null}
-        {failed ? <p role="alert">{t('onboarding.saveFailed')}</p> : null}
       </CardContent>
       <DialogFooter><Button variant="default" size="sm" disabled={saving} onClick={() => void finish()}>{t('onboarding.finishExit')}</Button></DialogFooter>
     </DialogContent>

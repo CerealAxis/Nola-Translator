@@ -11,20 +11,25 @@ import { synthesisVoiceRef } from '../shared/tts/settings-migration'
 import { migrateLegacyVoice } from '../shared/tts/migration'
 import { NolaTray } from './tray'
 import { ScreenTranslation } from './screen-translation'
+import { screenConfigSchema, screenTranslationModel } from '../shared/screen-translation'
 import { GlossaryStore, realtimeGlossarySnapshot } from './glossary-store'
 import { TextProcessing } from './text-processing'
 import { textProcessingErrorKey } from '../shared/text-processing'
-import { suiteLocales } from '../renderer/i18n/translation-suite-ui'
+import { desktopText } from '../shared/i18n/desktop'
 import { DesktopDataManager } from './desktop-data'
 import { drainLoggedIpc } from './logged-ipc'
 import { registerDesktopDataIpc } from './desktop-data-ipc'
 import { isManagedComicVisualResource } from '../shared/comic-resources'
 import { GameTranslation } from './game-translation'
+import { GameUnity } from './game-unity'
+import { unityConnectionSchema, unityControlSchema, unityPathSchema } from '../shared/game-unity'
+import { inspectUnityDirectory } from './game-unity-directory'
+import { diagnoseGameFailure } from './game-diagnostics'
 import { glossaryMutationSchema, glossaryTestSchema } from '../shared/glossary'
 import { resolveGlossaryTerms } from '../shared/glossary-match'
 import { rememberWorkspaceWindow, registerWorkspaceView } from './workspace-view'
 import { configureIpcSenderValidation, loggedHandle } from './logged-ipc'
-import { modelEngines, supportsSelectedEngine } from '../shared/model-engines'
+import { modelEngines, supportsSelectedEngine, translationRuntimeKind, type TranslationRuntimeKind } from '../shared/model-engines'
 import { INDEX_TRANSLATE_MODEL_IDS } from '../shared/index-translate'
 import { registerWorkbench } from './workbench'
 import { windowTitleForUrl } from '../shared/window-titles'
@@ -34,11 +39,11 @@ import { AgentWorkspace } from './agent-workspace'
 import { customCredentialSlot, customModelsOf } from '../shared/custom-models'
 import { captureMainConsole, initializeSessionLog, logActivityTotals, logDiagnostic, relocateSessionLogs } from './session-log'
 import { resolveDeviceIntent } from '../shared/device-selection'
-import { join } from 'node:path'
+import { join, normalize } from 'node:path'
 import { mkdir } from 'node:fs/promises'
 import { existsSync, mkdirSync } from 'node:fs'
 
-import { app, BrowserWindow, ipcMain, safeStorage, screen, session, shell, type IpcMainInvokeEvent } from 'electron'
+import { app, BrowserWindow, dialog, ipcMain, safeStorage, screen, session, shell, type IpcMainInvokeEvent } from 'electron'
 
 import type { AppSettings, CredentialProvider, OverlaySettings } from '../shared/settings'
 import { defaultRealtimeS2s, MIMO_TTS_BINDING, NO_TRANSLATION_LANGUAGE, REALTIME_S2S_MODELS } from '../shared/settings'
@@ -88,6 +93,9 @@ import { computeOverlayBounds, createOverlayWindowOptions, suppressSystemMenuOnR
 import { prepareOverlayMenu } from './overlay-menu'
 import { resolveModelNetwork } from './network-region'
 
+const sameDirectory = (left: string, right: string): boolean =>
+  left.replace(/[\\/]+$/, '').toLowerCase() === right.replace(/[\\/]+$/, '').toLowerCase()
+
 let mainWindow: BrowserWindow | null = null
 let migrationWindow: BrowserWindow | null = null
 let migrationProgress = -1
@@ -121,6 +129,7 @@ let comicQuitPending = false
 let comicQuitFlushed = false
 let comicTranslation: ComicTranslation | null = null
 let gameTranslation: GameTranslation | null = null
+let gameUnity: GameUnity | null = null
 let screenOcr: BackendScreenOcr | undefined
 let closeBehavior: () => AppSettings['closeBehavior'] = () => 'tray'
 let requestQuit: () => void = () => app.quit()
@@ -459,7 +468,9 @@ if (!hasSingleInstanceLock) {
     let dataRoot = resolveDataRoot()
     // No workers are running yet. Also discard caches left at the affected release's C: root.
     for (const root of new Set([dataRoot, legacyDefaultDataRoot()].filter((root): root is string => root !== null))) {
-      await cleanupStorageCaches(root)
+      await cleanupStorageCaches(root, {
+        preserveDotCache: !app.isPackaged && sameDirectory(normalize(root), normalize(app.getAppPath())),
+      })
     }
     logDiagnostic('app.data-root', { dataRoot })
     // A data-root change runs here, before any store is constructed: this is the one moment the
@@ -472,8 +483,6 @@ if (!hasSingleInstanceLock) {
     //
     // Both sides come out of `normalize` in `data-root.ts`; this only folds case and a trailing
     // separator, so the same folder written two ways cannot look like a move onto itself.
-    const sameDirectory = (left: string, right: string): boolean =>
-      left.replace(/[\\/]+$/, '').toLowerCase() === right.replace(/[\\/]+$/, '').toLowerCase()
     // Restore data from the affected fixed-location release to the actual installation's Data/.
     // A pending migration must survive retries; user-selected destinations remain authoritative.
     try {
@@ -582,7 +591,11 @@ if (!hasSingleInstanceLock) {
       window.webContents.on('page-title-updated', event => { event.preventDefault(); updateTitle() })
       window.webContents.on('did-finish-load', updateTitle)
     })
-    if (initialSettings.modelStoragePath) await cleanupStorageCaches(initialSettings.modelStoragePath)
+    if (initialSettings.modelStoragePath) {
+      await cleanupStorageCaches(initialSettings.modelStoragePath, {
+        preserveDotCache: !app.isPackaged && sameDirectory(normalize(initialSettings.modelStoragePath), normalize(app.getAppPath())),
+      })
+    }
     const meetings = new MeetingStore(join(dataRoot, 'meetings'))
     const credentials = new SecureCredentialStore(join(dataRoot, 'credentials.json'), safeStorage)
     const chatGptPlan = new ChatGptPlan(new SecureCredentialStore(join(dataRoot, 'chatgpt-plan.json'), safeStorage), url => shell.openExternal(url))
@@ -596,7 +609,7 @@ if (!hasSingleInstanceLock) {
       await credentials.remove(provider).catch(error => console.error('[credentials] obsolete translator key removal failed', error))
     }
     // A read-only data root must not take the window down with it; the store degrades to empty.
-    await meetings.initialize().catch((error) =>
+    await meetings.initialize(join(dataRoot, 'history.jsonl')).catch((error) =>
       console.error('meeting storage is unavailable', error),
     )
     handleMeetingAudio(meetings)
@@ -729,7 +742,7 @@ if (!hasSingleInstanceLock) {
     const prepareEnvironment = (forStart = false, session?: SessionConfig, cancelled: () => boolean = () => false): Promise<void> => {
       const checkCancelled = () => { if (quitting || cancelled()) throw new Error('sessionStartCancelled') }
       try { checkCancelled() } catch (error) { return Promise.reject(error) }
-      if (componentInstalling) return Promise.reject(new Error('组件安装中，请等待完成'))
+      if (componentInstalling) return Promise.reject(new Error('resourceBusy'))
       // The catalog classifies a cause by its spelling, so this refusal has to name itself the
       // way the catalog spells it. A Chinese sentence normalises to nothing and reads as an
       // unknown failure instead of the session conflict it is.
@@ -747,8 +760,8 @@ if (!hasSingleInstanceLock) {
         const usesLocalTranslation = session
           ? session.targetLanguages.length > 0 && (provider === 'local' || session.fallbackTranslationProvider === 'local')
           : translationSettings.targetLanguage !== NO_TRANSLATION_LANGUAGE && (provider === 'local' || translationSettings.fallback.provider === 'local')
-        let translation: 'torch' | 'llama' | 'none' = !usesLocalTranslation
-          ? 'none' : modelId === 'm2m100-418m' ? 'torch' : 'llama'
+        let translation: TranslationRuntimeKind | 'none' = usesLocalTranslation ? 'llama' : 'none'
+        let needsOnnxGenAi = false
         if (localRecognition || usesLocalTranslation) {
           if (engine!.currentState !== 'ready') await engine!.start()
           const resources = await engine!.request({ protocolVersion: 1, type: 'listResources', requestId: `prepare-${randomUUID()}` }, 'resources')
@@ -757,19 +770,20 @@ if (!hasSingleInstanceLock) {
           const translationModel = resources.resources.find(r => r.resourceId === modelId)
           const recognitionLoader = recognitionModel ? modelEngines(recognitionModel)[0] : undefined
           const translationLoader = translationModel ? modelEngines(translationModel)[0] : undefined
-          if (usesLocalTranslation && translationLoader) translation = translationLoader === 'pytorch' ? 'torch' : 'llama'
-          if (localRecognition && recognitionLoader) compute.recognitionEngine = recognitionLoader
-          if (usesLocalTranslation && translationLoader && translationLoader !== 'crisp') compute.translationEngine = translationLoader
+          if (usesLocalTranslation && translationLoader) translation = translationRuntimeKind(translationLoader)
+          needsOnnxGenAi = usesLocalTranslation && translationModel?.provider === 'onnx-genai'
+          if (localRecognition && recognitionLoader && recognitionLoader !== 'onnx') compute.recognitionEngine = recognitionLoader
+          if (usesLocalTranslation && (translationLoader === 'pytorch' || translationLoader === 'llama' || translationLoader === 'crisp' || translationLoader === 'onnx')) compute.translationEngine = translationLoader
           if (session) {
             if (localRecognition && (!recognitionModel || !supportsSelectedEngine(recognitionModel, compute, recognitionId))) {
-              throw new Error('所选识别模型与推理引擎不兼容，请选择匹配的模型格式和引擎')
+              throw new Error('invalidConfiguration: recognition model does not match the selected engine')
             }
             if (usesLocalTranslation && (!translationModel || !supportsSelectedEngine(translationModel, compute, modelId))) {
-              throw new Error('所选翻译模型与推理引擎不兼容，请选择匹配的模型格式和引擎')
+              throw new Error('invalidConfiguration: translation model does not match the selected engine')
             }
           }
         }
-        await runtimes.prepare(compute, translation, localRecognition)
+        await runtimes.prepare(compute, translation, localRecognition, needsOnnxGenAi)
         checkCancelled()
         const next = JSON.stringify(runtimes.selectedDirectories(compute))
         launchCompute = compute
@@ -784,8 +798,13 @@ if (!hasSingleInstanceLock) {
           const response = await engine!.request({ protocolVersion: 1, type: 'listComputeDevices', requestId: `resolve-${randomUUID()}` }, 'computeDevices', 30_000)
           const hardware = (await runtimes.snapshot()).hardware
           session.compute = { ...compute,
-            recognitionDevice: localRecognition && compute.recognitionEngine !== 'crisp' ? resolveDeviceIntent(compute.recognitionDevice, hardware, response.devices, compute.recognitionEngine === 'llama' ? 'llama' : 'torch') : compute.recognitionDevice === 'cpu' ? 'cpu' : 'auto',
-            translationDevice: translation === 'none' ? 'auto' : resolveDeviceIntent(compute.translationDevice, hardware, response.devices, translation),
+            recognitionDevice: compute.recognitionEngine === 'sherpa' ? 'cpu'
+              : localRecognition && compute.recognitionEngine !== 'crisp' ? resolveDeviceIntent(compute.recognitionDevice, hardware, response.devices, compute.recognitionEngine === 'llama' ? 'llama' : 'torch')
+                : compute.recognitionDevice === 'cpu' ? 'cpu' : 'auto',
+            translationDevice: translation === 'none' ? 'auto'
+              : translation === 'crisp' ? compute.translationDevice === 'cpu' ? 'cpu' : 'auto'
+                : translation === 'onnx' ? compute.translationDevice
+                : resolveDeviceIntent(compute.translationDevice, hardware, response.devices, translation),
           }
         } else if (session) {
           session.compute = { ...compute, recognitionDevice: 'auto', translationDevice: 'auto' }
@@ -1370,8 +1389,8 @@ if (!hasSingleInstanceLock) {
           }
           if (!resource.installed && !legacyVisionModel) throw new Error('Selected model is not installed')
           const loader = modelEngines(resource)[0]
-          if (resource.kind === 'translationModel' && loader !== 'crisp') compute.translationEngine = loader
-          else if (loader) compute.recognitionEngine = loader
+          if (resource.kind === 'translationModel' && (loader === 'pytorch' || loader === 'llama' || loader === 'crisp' || loader === 'onnx')) compute.translationEngine = loader
+          else if (loader && loader !== 'onnx') compute.recognitionEngine = loader
         }
         const directories = runtimes.selectedDirectories(compute)
         return { ...createEngineLaunchSpec({ isPackaged: app.isPackaged, appPath: app.getAppPath(), resourcesPath: process.resourcesPath,
@@ -1383,6 +1402,7 @@ if (!hasSingleInstanceLock) {
     const stopGateway = async () => {
       await comicTranslation?.stop()
       await gameTranslation?.stop()
+      await gameUnity?.stop()
       await screenTranslation?.stop()
       const pending = gatewayStarting
       if (browserSessions.usesLocalModels) await browserConnection?.stopCaptionService()
@@ -1595,7 +1615,7 @@ if (!hasSingleInstanceLock) {
       if (mainWindow.isVisible() && !mainWindow.isMinimized()) mainWindow.webContents.send('text-processing:error', issue)
       else {
         const language = resolveUiLanguage(settings.current().uiLanguage, app.getLocale())
-        showOverlayToast({ message: suiteLocales[language][textProcessingErrorKey(issue.reason)] }, overlayWindow ?? mainWindow)
+        showOverlayToast({ message: desktopText(language, `suite.${textProcessingErrorKey(issue.reason)}`) }, overlayWindow ?? mainWindow)
       }
     }, async library => {
       const current = await glossary.snapshot()
@@ -1706,6 +1726,18 @@ if (!hasSingleInstanceLock) {
       glossary: () => glossary.snapshot(), getMainWindow: () => mainWindow, activity,
       publish: snapshot => { if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send('game:changed', snapshot) },
     })
+    gameUnity = new GameUnity({
+      bundleRoot: join(app.isPackaged ? process.resourcesPath : join(app.getAppPath(), 'build'), 'game-unity'),
+      activity,
+      translate: (text, from, to, signal) => gameTranslation!.inferUnityText(text, from, to, signal),
+      checkModel: () => {
+        const state = gateway!.snapshot()
+        if (state.state !== 'running') throw new Error('gatewayNotReady')
+        const model = screenTranslationModel(screenConfigSchema.parse({}), settings.current())
+        if (!model || !state.availableModels?.mt?.some(item => item.binding === model)) throw new Error('translationModelNotReady')
+      },
+      publish: snapshot => { if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send('game:unity-changed', snapshot) },
+    })
     loggedHandle('game:snapshot', event => {
       if (gameTranslation?.ownsOverlay(event.sender.id)) {
         if (event.senderFrame !== event.sender.mainFrame || !isTrustedRendererUrl(event.sender.getURL(), __dirname)) throw new Error('Access denied')
@@ -1714,6 +1746,40 @@ if (!hasSingleInstanceLock) {
     })
     loggedHandle('game:sources', event => { assertFeatureSender(event, true); return gameTranslation!.sources() })
     loggedHandle('game:command', (event, command: unknown) => { assertFeatureSender(event, true); return gameTranslation!.command(command) })
+    loggedHandle('game:choose-unity-directory', async event => {
+      assertFeatureSender(event, true)
+      const owner = BrowserWindow.fromWebContents(event.sender)
+      if (!owner) throw new Error('Access denied')
+      const result = await dialog.showOpenDialog(owner, { properties: ['openDirectory', 'dontAddToRecent'] })
+      return result.canceled ? null : result.filePaths[0] ?? null
+    })
+    loggedHandle('game:inspect-unity-directory', async (event, path: unknown) => {
+      assertFeatureSender(event, true)
+      const inspection = await inspectUnityDirectory(unityPathSchema.parse(path))
+      return inspection.status === 'unrecognized'
+        ? { ...inspection, failure: diagnoseGameFailure({ source: 'unity', operation: 'inspectDirectory' }, inspection.reason) }
+        : inspection
+    })
+    loggedHandle('game:unity-snapshot', (event, path: unknown) => {
+      assertFeatureSender(event, true)
+      return gameUnity!.snapshot(unityPathSchema.parse(path))
+    })
+    loggedHandle('game:unity-prepare', (event, path: unknown) => {
+      assertFeatureSender(event, true)
+      return gameUnity!.prepare(unityPathSchema.parse(path))
+    })
+    loggedHandle('game:unity-restore', (event, path: unknown) => {
+      assertFeatureSender(event, true)
+      return gameUnity!.restore(unityPathSchema.parse(path))
+    })
+    loggedHandle('game:unity-connect', (event, options: unknown) => {
+      assertFeatureSender(event, true)
+      return gameUnity!.connect(unityConnectionSchema.parse(options))
+    })
+    loggedHandle('game:unity-control', (event, command: unknown) => {
+      assertFeatureSender(event, true)
+      return gameUnity!.control(unityControlSchema.parse(command))
+    })
     createMainWindow(initialSettings.theme)
     desktopData = new DesktopDataManager(dataRoot, safeStorage, app.getVersion(), () => settings.current().modelStoragePath || dataRoot)
     flushDesktopData = async () => { await Promise.all([settings.flush(), credentials.flush(), glossary.flush(), wordRules.flush(), textProcessing.flush(), meetings.flush()]) }
@@ -1740,6 +1806,7 @@ if (!hasSingleInstanceLock) {
       chatGptPlanPresence,
       engine,
       getOverlayWindow,
+      isScreenToolbar: sender => screenTranslation?.ownsToolbar(sender) === true,
       getMainWindow: () => mainWindow,
       showOverlayToast,
       dismissOverlayToast: source => {
@@ -1885,7 +1952,7 @@ app.on('before-quit', (event) => {
   disposeRuntimeIpc?.()
   tray?.dispose()
   stopOnboardingCard?.()
-  void Promise.allSettled([gameTranslation?.dispose(), screenTranslation?.dispose(), comicTranslation?.dispose(), stopWorkbench?.(), stopSessions?.(), browserConnection?.dispose(), disposeOfflineIpc?.()])
+  void Promise.allSettled([gameTranslation?.dispose(), gameUnity?.stop(), screenTranslation?.dispose(), comicTranslation?.dispose(), stopWorkbench?.(), stopSessions?.(), browserConnection?.dispose(), disposeOfflineIpc?.()])
     .then(results => {
       if (desktopData?.pending && results.some(result => result.status === 'rejected')) throw new Error('DATA_WRITERS_NOT_CLOSED')
     })

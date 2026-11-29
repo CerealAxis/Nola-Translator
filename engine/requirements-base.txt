@@ -1,13 +1,19 @@
 # The engine can manage models and settings without importing inference libraries.
 onnxruntime-directml==1.24.4
 onnx==1.23.2
+sherpa-onnx @ https://files.pythonhosted.org/packages/fa/ce/98bf6f1defe9aab41776f8d1c76ccae650d1e0ab89264933c49e7a54976c/sherpa_onnx-2.0.3-cp312-cp312-win_amd64.whl#sha256=3bb7862b9e02c78deda2d201d56e1dacc203a1519d4b800782a471e1f0a9a18e
+sherpa-onnx-core @ https://files.pythonhosted.org/packages/86/60/267823e104a5856b38601784ae6ca388cd00f219b49c8e78de380ceb63b0/sherpa_onnx_core-2.0.3-py3-none-win_amd64.whl#sha256=798ba3803b6461bac9eca5a7f3927f04e7a54173155e3f0479e6abd89bb4bc59
 opencv-python-headless==4.11.0.86
 Pillow==12.3.0
 fonttools==4.68.0
 pypdfium2==5.14.0
+pathvalidate==3.3.1
+phonemizer-fork @ https://files.pythonhosted.org/packages/64/f1/0dcce21b0ae16a82df4b6583f8f3ad8e55b35f7e98b6bf536a4dd225fa08/phonemizer_fork-3.3.2-py3-none-any.whl#sha256=97305c76f4183b3825dae8f4c032265fe78c9946ce58c47d4b62161349264b74
+espeakng-loader @ https://files.pythonhosted.org/packages/9d/ed/a3d872fbad4f3a3f3db0e8c31768ab14e77cd77306de16b8b20b1e1df7ea/espeakng_loader-0.2.4-py3-none-win_amd64.whl#sha256=41f1e08ac9deda2efd1ea9de0b81dab9f5ae3c4b24284f76533d0a7b1dd7abd7
 httpx==0.28.1
 websockets==15.0.1
 numpy==1.26.4
+tokenizers==0.23.1
 pydantic==2.13.4
 PyAudioWPatch==0.2.12.8
 scipy==1.15.3

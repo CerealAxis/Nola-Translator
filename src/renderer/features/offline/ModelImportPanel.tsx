@@ -11,7 +11,7 @@ import { useI18n } from '@/i18n'
 import { offlineActions, offlineStore } from '@/store/offlineStore'
 import { useStore } from '@/store'
 import { MODEL_IMPORT_CATALOG, modelImportEntry } from '../../../shared/model-import-catalog'
-import { downloadSourcesFor } from '../../../shared/model-download-sources'
+import { DEFAULT_MODEL_DOWNLOAD_SOURCE, downloadSourceFor, downloadSourcesFor } from '../../../shared/model-download-sources'
 import type { ModelDownloadSource } from '../../../shared/contracts'
 
 export interface ImportHelpProps { label: string; children: ReactNode }
@@ -28,16 +28,16 @@ export function ModelImportPanel() {
   const [modelId, setModelId] = useState(downloadModelId ?? MODEL_IMPORT_CATALOG[0]?.id ?? '')
   const [savePath, setSavePath] = useState(destination?.label ?? '')
   useEffect(() => { if (destination) setSavePath(destination.label) }, [destination])
-  const [source, setSource] = useState<ModelDownloadSource>(downloadSource ?? 'huggingface')
+  const [source, setSource] = useState<ModelDownloadSource>(downloadSource ?? DEFAULT_MODEL_DOWNLOAD_SOURCE)
   useEffect(() => {
     if (downloadModelId) setModelId(downloadModelId)
-    setSource(downloadSource ?? 'huggingface')
+    setSource(downloadSource ?? DEFAULT_MODEL_DOWNLOAD_SOURCE)
   }, [downloadModelId, downloadSource])
   const model = modelImportEntry(modelId)
   const initialModel = downloadModelId ? modelImportEntry(downloadModelId) : undefined
   const models = initialModel?.family === 'visual' ? [initialModel] : MODEL_IMPORT_CATALOG
   const sources = downloadSourcesFor(modelId).filter(option => model?.sources[option.source])
-  const selectedSource = model?.sources[source] ? source : sources[0]?.source ?? 'huggingface'
+  const selectedSource = downloadSourceFor(modelId, source) ?? DEFAULT_MODEL_DOWNLOAD_SOURCE
   const files = model?.sources[selectedSource]
   return <div className="model-import-panel">
       <div className="model-import-selectors">

@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { Braces, Check, ChevronRight, Download, FlaskConical, Pencil, Plus, Search, Trash2, Upload, X } from 'lucide-react'
 import { useI18n } from '@/i18n'
 import { getBridge } from '@/store'
-import { notifyError, notifySuccess } from '@/components/primitives/notify'
+import { dismissNotice, notifyError, notifySuccess } from '@/components/primitives/notify'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import {
   AlertDialog,
@@ -46,6 +46,8 @@ export function GlossaryTab({ libraryId }: { libraryId?: string }) {
   const api = getBridge()?.glossary
   const [document, setDocument] = useState<GlossaryDocument>()
   const [loadFailed, setLoadFailed] = useState(false)
+  const loadNotice = useRef<string | null>(null)
+  const reportedLoadFailure = useRef<string | null>(null)
   const [busy, setBusy] = useState(false)
   const pending = useRef(false)
   const [query, setQuery] = useState('')
@@ -74,12 +76,38 @@ export function GlossaryTab({ libraryId }: { libraryId?: string }) {
   const scopedIds = scopedTargets.flatMap(target => 'ids' in target && target.ids !== '*' ? target.ids : [])
   const projectOptions = testProjects.filter(project => !restrictedProjects || scopedIds.includes(project.id))
   const accept = (value: GlossaryDocument) => setDocument(previous => !previous || value.revision >= previous.revision ? value : previous)
+  const clearLoadFailure = () => {
+    reportedLoadFailure.current = null
+    if (loadNotice.current) dismissNotice(loadNotice.current)
+    loadNotice.current = null
+  }
   const load = async () => {
-    if (!api) { setLoadFailed(true); return }
-    try { accept(await api.snapshot()); setLoadFailed(false) }
-    catch { setLoadFailed(true) }
+    const report = (cause: unknown) => {
+      setLoadFailed(true)
+      const signature = cause instanceof Error ? cause.message : String(cause)
+      if (reportedLoadFailure.current === signature) return
+      clearLoadFailure()
+      reportedLoadFailure.current = signature
+      loadNotice.current = notifyError(t('suite.actionFailed'), {
+        cause,
+        action: {
+          label: t('suite.retry'),
+          onPress: () => {
+            clearLoadFailure()
+            void load()
+          },
+        },
+      })
+    }
+    if (!api) { report(new Error('Glossary bridge unavailable')); return }
+    try {
+      accept(await api.snapshot())
+      setLoadFailed(false)
+      clearLoadFailure()
+    } catch (error) { report(error) }
   }
   useEffect(() => { void load(); return api?.onChanged(() => { void load() }) }, [api])
+  useEffect(() => () => clearLoadFailure(), [])
   useEffect(() => { setQuery(''); setPage(0); setTestResult(undefined); setAddingEntry(undefined); setEditingDrafts({}) }, [libraryId])
   useEffect(() => {
     const target = library?.scope.mode === 'selected' ? library.scope.targets[0] : undefined
@@ -154,12 +182,7 @@ export function GlossaryTab({ libraryId }: { libraryId?: string }) {
       <ProcessingPageHeading title={t('suite.glossaryTitle')} back={overview} breadcrumbs={breadcrumbs} />
       <Card size="sm">
         <CardContent>
-          {loadFailed ? (
-            <div className="flex flex-col items-start gap-3" role="alert">
-              <p>{t('suite.actionFailed')}</p>
-              <Button variant="secondary" size="sm" onClick={() => void load()}>{t('suite.retry')}</Button>
-            </div>
-          ) : <div className="flex items-center gap-2"><Spinner /><span>{t('common.loading')}</span></div>}
+          {!loadFailed ? <div className="flex items-center gap-2"><Spinner /><span>{t('common.loading')}</span></div> : null}
         </CardContent>
       </Card>
     </div>

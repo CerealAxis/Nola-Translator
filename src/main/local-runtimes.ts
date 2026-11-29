@@ -20,12 +20,22 @@ export async function probeLocalEngine(python: string, directory: string): Promi
   if (abi && abi !== 'cp312') return { ...result, status: 'incompatible', reason: `已有 PyTorch 使用 ${abi}，无法由内置 Python 3.12 加载；请在设置中选择 Python 3.12 组合安装。` }
   try {
     const setup = pythonRuntimePaths([join(dirname(python), 'Lib', 'site-packages'), directory], dirname(python), directory)
-    const script = `${setup}; import json,importlib.util; import torch; xpu=getattr(getattr(torch,'xpu',None),'_is_compiled',lambda:False)(); dml=importlib.util.find_spec('torch_directml') is not None; importlib.import_module('torch_directml') if dml else None; backend='directml' if dml else 'rocm' if torch.version.hip else 'cuda' if torch.version.cuda else 'xpu' if xpu else 'cpu'; xf=importlib.util.find_spec('xformers'); from importlib.metadata import version; print(json.dumps(dict(torch=str(torch.__version__),backend=backend,path=str(__import__('pathlib').Path(torch.__file__).parent.parent),xformersVersion=version('xformers') if xf else '')))`
+    const script = `${setup}; import json,importlib,importlib.util; import torch; xpu=getattr(getattr(torch,'xpu',None),'_is_compiled',lambda:False)(); dml=importlib.util.find_spec('torch_directml') is not None; importlib.import_module('torch_directml') if dml else None; backend='directml' if dml else 'rocm' if torch.version.hip else 'cuda' if torch.version.cuda else 'xpu' if xpu else 'cpu'; xf=importlib.util.find_spec('xformers'); from importlib.metadata import version; transformers=importlib.import_module('transformers') if importlib.util.find_spec('transformers') else None; qwen_tts=transformers is not None and all(importlib.util.find_spec(name) is not None for name in ('qwen_tts','accelerate','librosa','soundfile')) and importlib.util.find_spec('transformers.masking_utils') is not None and importlib.util.find_spec('transformers.modeling_rope_utils') is not None; qwen_asr=transformers is not None and hasattr(transformers,'Qwen3ASRForConditionalGeneration'); vibevoice=transformers is not None and hasattr(transformers,'VibeVoiceAsrForConditionalGeneration'); qwen35_text=transformers is not None and hasattr(transformers,'Qwen3_5ForCausalLM'); index_translate=transformers is not None and hasattr(transformers,'AutoModelForMultimodalLM'); pp_ocr=transformers is not None and hasattr(transformers,'AutoModelForTextRecognition'); hy_mt_dense=transformers is not None and hasattr(transformers,'HunYuanDenseV1ForCausalLM'); hy_v3=transformers is not None and hasattr(transformers,'HYV3ForCausalLM'); bnb=importlib.util.find_spec('bitsandbytes') is not None; compressed=importlib.util.find_spec('compressed_tensors') is not None; print(json.dumps(dict(torch=str(torch.__version__),backend=backend,path=str(__import__('pathlib').Path(torch.__file__).parent.parent),xformersVersion=version('xformers') if xf else '',qwenTtsCompatible=qwen_tts,qwenAsrCompatible=qwen_asr,vibeVoiceCompatible=vibevoice,qwen35TextCompatible=qwen35_text,bitsAndBytesCompatible=bnb,compressedTensorsCompatible=compressed,indexTranslateCompatible=index_translate,ppOcrCompatible=pp_ocr,hyMtDenseCompatible=hy_mt_dense,hyV3Compatible=hy_v3)))`
     const probe = await run(python, ['-I', '-c', script], { windowsHide: true, timeout: 60_000, maxBuffer: 1024 * 1024,
       env: { ...process.env, PYTHONUTF8: '1' } })
-    const actual = JSON.parse(probe.stdout.trim()) as { torch: string; backend: string; path: string; xformersVersion: string }
+    const actual = JSON.parse(probe.stdout.trim()) as { torch: string; backend: string; path: string; xformersVersion: string; qwenTtsCompatible: boolean; qwenAsrCompatible: boolean; vibeVoiceCompatible: boolean; qwen35TextCompatible: boolean; bitsAndBytesCompatible: boolean; compressedTensorsCompatible: boolean; indexTranslateCompatible: boolean; ppOcrCompatible: boolean; hyMtDenseCompatible: boolean; hyV3Compatible: boolean }
     return { ...result, path: actual.path, status: 'ready', backend: actual.backend, version: actual.torch,
-      gpuAvailable: actual.backend !== 'cpu', xformersVersion: actual.xformersVersion }
+      gpuAvailable: actual.backend !== 'cpu', xformersVersion: actual.xformersVersion,
+      qwenTtsCompatible: actual.qwenTtsCompatible,
+      qwenAsrCompatible: actual.qwenAsrCompatible,
+      vibeVoiceCompatible: actual.vibeVoiceCompatible,
+      qwen35TextCompatible: actual.qwen35TextCompatible,
+      bitsAndBytesCompatible: actual.bitsAndBytesCompatible,
+      compressedTensorsCompatible: actual.compressedTensorsCompatible,
+      indexTranslateCompatible: actual.indexTranslateCompatible,
+      ppOcrCompatible: actual.ppOcrCompatible,
+      hyMtDenseCompatible: actual.hyMtDenseCompatible,
+      hyV3Compatible: actual.hyV3Compatible }
   } catch (error) {
     logDiagnostic('runtime.python-probe.failed', { directory, ...processFailure(error) })
     const failure = error as Error & { stderr?: string }
@@ -62,13 +72,32 @@ export async function probeLocalCrisp(python: string, directory: string): Promis
   if (!await access(join(directory, 'crispasr', '__init__.py')).then(() => true, () => false)) return result
   try {
     const setup = pythonRuntimePaths([directory], dirname(python), directory)
-    const script = `${setup}; import json,crispasr; from importlib.metadata import version; from pathlib import Path; p=Path(crispasr.__file__).parent; print(json.dumps(dict(version=version('crispasr'),backend=next((b for b in ('cuda','vulkan') if (p/b/'crispasr.dll').is_file()), 'cpu'),path=str(p.parent))))`
+    const script = `${setup}; import json,crispasr; from importlib.metadata import version; from pathlib import Path; p=Path(crispasr.__file__).parent; session=crispasr.Session; print(json.dumps(dict(version=version('crispasr'),backend=next((b for b in ('cuda','vulkan') if (p/b/'crispasr.dll').is_file()), 'cpu'),path=str(p.parent),translation=callable(getattr(session,'translate_text',None)),tts=callable(getattr(session,'synthesize',None)))))`
     const probe = await run(python, ['-I', '-c', script], { windowsHide: true, timeout: 30_000, maxBuffer: 1024 * 1024 })
-    const actual = JSON.parse(probe.stdout.trim()) as { version: string; backend: 'cuda' | 'vulkan' | 'cpu'; path: string }
-    return { ...result, path: actual.path, status: 'ready', version: actual.version, backend: actual.backend, gpuAvailable: actual.backend !== 'cpu' }
+    const actual = JSON.parse(probe.stdout.trim()) as { version: string; backend: 'cuda' | 'vulkan' | 'cpu'; path: string; translation: boolean; tts: boolean }
+    return { ...result, path: actual.path, status: 'ready', version: actual.version, backend: actual.backend,
+      gpuAvailable: actual.backend !== 'cpu', crispTranslationCompatible: actual.translation,
+      crispTtsCompatible: actual.tts }
   } catch (error) {
     logDiagnostic('runtime.crisp-probe.failed', { directory, ...processFailure(error) })
     return { ...result, status: 'failed', reason: String(error).slice(-2048) }
+  }
+}
+
+export async function probeLocalSherpa(python: string, directory: string): Promise<LocalRuntime> {
+  const result = missingLocalRuntime(directory)
+  if (!await access(join(directory, 'sherpa_onnx', '__init__.py')).then(() => true, () => false)) return result
+  try {
+    const setup = pythonRuntimePaths([directory], dirname(python), directory)
+    const script = `${setup}; import json,sherpa_onnx; from importlib.metadata import version; from pathlib import Path; print(json.dumps(dict(version=version('sherpa-onnx'),core=version('sherpa-onnx-core'),path=str(Path(sherpa_onnx.__file__).parent.parent),funAsrCompatible=callable(getattr(sherpa_onnx.OfflineRecognizer,'from_funasr_nano',None)))))`
+    const probe = await run(python, ['-I', '-c', script], { windowsHide: true, timeout: 30_000, maxBuffer: 1024 * 1024 })
+    const actual = JSON.parse(probe.stdout.trim()) as { version: string; core: string; path: string; funAsrCompatible: boolean }
+    return { ...result, path: actual.path, status: 'ready', backend: 'cpu', version: actual.version,
+      gpuAvailable: false, bundled: true, funAsrCompatible: actual.funAsrCompatible }
+  } catch (error) {
+    logDiagnostic('runtime.sherpa-probe.failed', { directory, ...processFailure(error) })
+    const failure = error as Error & { stderr?: string }
+    return { ...result, status: 'failed', backend: 'cpu', reason: (failure.stderr?.trim() || failure.message).slice(-2048) }
   }
 }
 

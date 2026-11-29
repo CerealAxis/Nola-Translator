@@ -30,16 +30,12 @@ export const BUILTIN_DESCRIPTION_KEYS: Readonly<Record<string, TranslationKey>> 
   'hy-mt2-1.8b-q3-k-m': 'models.descriptions.hyMt2Q3',
   'hy-mt2-1.8b-iq2-m': 'models.descriptions.hyMt2Iq2',
   'hy-mt2-7b-q4-k-m': 'models.descriptions.hyMt2SevenB',
-  'm2m100-418m': 'models.descriptions.m2m100',
   'index-translate-2b-q4-k-m': 'models.descriptions.indexTranslate2b',
   'index-translate-2b-bf16': 'models.descriptions.indexTranslate2bBf16',
   'index-translate-2b-fp8': 'models.descriptions.indexTranslate2bFp8',
   'index-translate-2b-fp4': 'models.descriptions.indexTranslate2bFp4',
   'index-translate-9b-q4-k-m': 'models.descriptions.indexTranslate9b',
   'index-translate-35b-a3b-q4-k-m': 'models.descriptions.indexTranslate35b',
-  'qwen35-0.8b-q4-k-m': 'models.descriptions.qwen35Small',
-  'qwen35-2b-q4-k-m': 'models.descriptions.qwen35Small',
-  'qwen35-4b-q4-k-m': 'models.descriptions.qwen35Small',
   'tts-kokoro-crisp-q8-0': 'models.descriptions.kokoroTts',
   'tts-piper-crisp-en-gb-cori-medium': 'models.descriptions.piperTts',
   'tts-cosyvoice3-crisp-0.5b-q4-k': 'models.descriptions.cosyvoice3Tts',
@@ -49,6 +45,7 @@ export function descriptionKeyOf(record: ResourceRecord): TranslationKey | undef
   if (record.kind === 'detectModel') return 'suite.comicDetectorDescription'
   if (record.kind === 'inpaintModel') return 'suite.inpaintDescription'
   if (record.kind === 'ocrModel') return 'screen.ocrDescription'
+  if (record.resourceId.startsWith('qwen35-')) return 'models.descriptions.qwen35Small'
   const builtIn = BUILTIN_DESCRIPTION_KEYS[record.resourceId]
   if (builtIn) return builtIn
   if (record.kind !== 'ttsModel') return undefined
@@ -73,31 +70,42 @@ export function formatBytes(bytes: number): string {
 }
 
 const PARAMETER_COUNTS = [
+  ['hy-mt3-30b-a3b-', '30B'],
   ['sensevoice-small', '234M'],
   ['fun-asr-nano-', '800M'],
+  ['fun-asr-mlt-nano-', '800M'],
+  ['vibevoice-asr-8b-', '8B'],
   ['vibevoice-asr-', '7B'],
   ['mimo-v2.5-asr-', '7.5B'],
 ] as const
 
 export function paramsOf(record: ResourceRecord): string | null {
   if (record.resourceId === 'paddleocr-vl-1.6-onnx') return '0.9B'
+  const publishedCount = PARAMETER_COUNTS.find(([prefix]) => record.resourceId.startsWith(prefix))
+  if (publishedCount) return publishedCount[1]
   const entry = modelImportEntry(record.resourceId)
   if (!entry) return null
-  const publishedCount = PARAMETER_COUNTS.find(([prefix]) => entry.id.startsWith(prefix))
-  if (publishedCount) return publishedCount[1]
   const match = /(?:^|[^0-9A-Za-z])(\d+(?:\.\d+)?[BM](?:-A\d+(?:\.\d+)?[BM])?)(?![0-9A-Za-z])/i.exec(entry.name)
   return match?.[1].toUpperCase() ?? null
 }
 
-/** Quantisation tier read off the model identifier: the three Hy-MT2 tiers, Qwen's NF4. */
+/** Quantisation tier read from the trusted catalog identifier. */
 export function quantizationOf(record: ResourceRecord): string | null {
   const id = record.resourceId.toLowerCase()
-  if (id.includes('q4-k-m')) return 'Q4_K_M'
-  if (id.includes('q4-k')) return 'Q4_K'
-  if (id.includes('q3-k-m')) return 'Q3_K_M'
   if (id.includes('iq2-m')) return 'UD-IQ2_M'
-  if (id.includes('q8-0')) return 'Q8_0'
+  if (id.endsWith('-iq2')) return 'IQ2'
+  const quantizations = [
+    ['iq4-nl', 'IQ4_NL'], ['iq4-xs', 'IQ4_XS'],
+    ['q2-k', 'Q2_K'],
+    ['q3-k-l', 'Q3_K_L'], ['q3-k-m', 'Q3_K_M'], ['q3-k-s', 'Q3_K_S'],
+    ['q4-k-m', 'Q4_K_M'], ['q4-k-s', 'Q4_K_S'], ['q4-0', 'Q4_0'], ['q4-1', 'Q4_1'],
+    ['q5-k-m', 'Q5_K_M'], ['q5-k-s', 'Q5_K_S'], ['q6-k', 'Q6_K'],
+    ['q8-0', 'Q8_0'], ['q4-k', 'Q4_K'],
+  ] as const
+  const quantization = quantizations.find(([token]) => id.includes(token))
+  if (quantization) return quantization[1]
   if (id.includes('nf4')) return 'NF4'
+  if (id.includes('int8')) return 'INT8'
   if (id.includes('bf16')) return 'BF16'
   if (id.includes('f16')) return 'F16'
   if (id.includes('fp8')) return 'FP8'
@@ -178,7 +186,7 @@ export function ModelCard({
       <div className="models-card__status">
         <Badge>{t('modelsSettingsUi.localModels')}</Badge>
         {removal && state === 'removing' ? <StatusPill label={t('modelsSettingsUi.removing')} tone="accent" /> : (record.kind === 'recognitionModel' || record.kind === 'translationModel') && record.installed && !configurationOf(record) ? <StatusPill label={t('modelConfig.pending')} tone="warning" /> : <StatePill state={state} installed={record.installed} />}
-        {(supportedEngines ?? modelEngines(record)).map(engine => <Badge key={engine} >{engine === 'pytorch' ? 'PyTorch' : engine === 'crisp' ? 'CrispASR' : 'llama.cpp'}</Badge>)}
+        {(supportedEngines ?? modelEngines(record)).map(engine => <Badge key={engine} >{engine === 'pytorch' ? 'PyTorch' : engine === 'crisp' ? 'CrispASR' : engine === 'sherpa' || engine === 'onnx' ? 'ONNX' : 'llama.cpp'}</Badge>)}
         {record.resourceId.startsWith('hub:local/') ? <Badge >{t('modelsSettingsUi.localImport')}</Badge> : null}
       </div>
 

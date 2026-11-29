@@ -226,6 +226,15 @@ def test_local_worker_term_failure_remains_a_localizable_segment_error(reason):
     assert (payload["scope"], payload["message_key"]) == ("task", reason)
 
 
+def test_local_worker_read_timeout_is_retryable():
+    from nola_translator_engine.backend.gateway.adapters import map_local_error
+
+    timeout = map_local_error("ReadTimeout: ", stage="mt")
+    assert (timeout.code, timeout.retryable) == (GatewayErrorCode.TIMEOUT, True)
+    other = map_local_error("RuntimeError: invalid timeout setting", stage="mt")
+    assert (other.code, other.retryable) == (GatewayErrorCode.PROVIDER_ERROR, False)
+
+
 @pytest.mark.asyncio
 async def test_preview_omits_draft_suffix_and_suppressed_final_fences_result() -> None:
     gateway = FakeGateway()

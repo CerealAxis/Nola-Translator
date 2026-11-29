@@ -105,7 +105,7 @@ export function LiveServiceField({ settings, providers, t }: { settings: Prefere
   const options = [{ value: 'disabled', label: t('providerNone') }, ...providers.flatMap(provider => {
     const asr = provider.capabilities.includes('asr'), s2s = provider.capabilities.includes('s2s')
     if (provider.id === 'desktop') return asr || s2s ? [{ value: 'desktop', label: provider.name }] : []
-    return [...(asr ? [{ value: `asr:${provider.id}`, label: s2s ? `${provider.name} · ${t('asr')}` : provider.name }] : []), ...(s2s ? [{ value: `s2s:${provider.id}`, label: asr ? `${provider.name} · ${t('live')}` : provider.name }] : [])]
+    return [...(asr ? [{ value: `asr:${provider.id}`, label: s2s ? `${provider.name} · ${t('asr')}` : provider.name }] : []), ...(s2s ? [{ value: `s2s:${provider.id}`, label: asr ? `${provider.name} · ${t('s2s')}` : provider.name }] : [])]
   })]
   return <ChoiceField label={t('liveService')} value={value} options={options} onChange={value => {
     if (value === 'disabled') {
@@ -117,7 +117,7 @@ export function LiveServiceField({ settings, providers, t }: { settings: Prefere
     const provider = providers.find(provider => provider.id === id)
     if (!provider) return
     void requestProviderAccess(provider).then(granted => {
-      if (!granted) throw new Error('permissionFailed')
+      if (!granted) throw new Error('providerPermission')
       return savePreferences(direct ? { pipeline: 's2s', s2sProvider: id } : { pipeline: 'cascade', asrProvider: id })
     }).catch(onError)
   }} />

@@ -1,4 +1,4 @@
-import { contextBridge, ipcRenderer } from 'electron'
+import { contextBridge, ipcRenderer, webUtils } from 'electron'
 import { createScreenPreload } from './screen-translation'
 
 import type { NolaTranslatorApi, EngineChannelEvent, OverlayTargetPage } from '../shared/bridge'
@@ -170,11 +170,33 @@ ipcRenderer.on('comic:flush', (_event, token: string) => {
 })
 
 const api: NolaTranslatorApi = {
+  getPathForSelectedDirectory: (file, relativePath) => {
+    const relative = relativePath.replaceAll('/', '\\')
+    const rootEnd = relative.indexOf('\\')
+    if (rootEnd <= 0) return ''
+    const path = webUtils.getPathForFile(file).replaceAll('/', '\\')
+    if (!path.toLowerCase().endsWith('\\' + relative.toLowerCase())) return ''
+    return path.slice(0, path.length - (relative.length - rootEnd))
+  },
   listComics: () => invoke('language-model:comics'),
   gameTranslation: {
     snapshot: () => invoke('game:snapshot'),
     sources: () => invoke('game:sources'),
     command: command => invoke('game:command', command),
+    chooseUnityDirectory: () => invoke('game:choose-unity-directory'),
+    inspectUnityDirectory: path => invoke('game:inspect-unity-directory', path),
+    unity: {
+      snapshot: path => invoke('game:unity-snapshot', path),
+      prepare: path => invoke('game:unity-prepare', path),
+      restore: path => invoke('game:unity-restore', path),
+      connect: options => invoke('game:unity-connect', options),
+      control: command => invoke('game:unity-control', command),
+      onChanged: listener => {
+        const receive = (_event: Electron.IpcRendererEvent, value: Parameters<typeof listener>[0]) => listener(value)
+        ipcRenderer.on('game:unity-changed', receive)
+        return () => ipcRenderer.off('game:unity-changed', receive)
+      },
+    },
     onChanged: listener => {
       const receive = (_event: Electron.IpcRendererEvent, value: Parameters<typeof listener>[0]) => listener(value)
       ipcRenderer.on('game:changed', receive)

@@ -12,6 +12,13 @@ export interface SavedPrompt {
   variables: readonly string[];
 }
 
+export interface PromptLibraryLabels {
+  search?: string | undefined;
+  searchAria?: string | undefined;
+  list?: string | undefined;
+  noMatches?: ((query: string) => string) | undefined;
+}
+
 export function PromptLibrary({
   prompts,
   query,
@@ -19,6 +26,7 @@ export function PromptLibrary({
   onQueryChange,
   onSelect,
   onInsert,
+  labels,
   className,
   ...props
 }: Omit<
@@ -37,6 +45,7 @@ export function PromptLibrary({
   onQueryChange?: (query: string) => void;
   onSelect?: (id: string) => void;
   onInsert?: (id: string) => void;
+  labels?: PromptLibraryLabels | undefined;
 }) {
   const listId = useId();
   const optionId = (id: string) => `${listId}-${id}`;
@@ -91,8 +100,8 @@ export function PromptLibrary({
           value={query}
           onChange={(event) => onQueryChange?.(event.target.value)}
           onKeyDown={onKeyDown}
-          placeholder="Search prompts"
-          aria-label="Search saved prompts"
+          placeholder={labels?.search ?? "Search prompts"}
+          aria-label={labels?.searchAria ?? "Search saved prompts"}
           role="combobox"
           aria-expanded={matches.length > 0}
           aria-controls={listId}
@@ -105,7 +114,7 @@ export function PromptLibrary({
       <div
         id={listId}
         role="listbox"
-        aria-label="Saved prompts"
+        aria-label={labels?.list ?? "Saved prompts"}
         className="flex flex-col"
       >
         {matches.map((prompt) => {
@@ -167,7 +176,7 @@ export function PromptLibrary({
       </div>
       {matches.length === 0 && (
         <span className="text-muted-foreground block px-2 py-3 text-center type-muted break-words">
-          Nothing matches “{query}”
+          {(labels?.noMatches ?? ((q) => `Nothing matches “${q}”`))(query)}
         </span>
       )}
 

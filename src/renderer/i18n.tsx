@@ -7,73 +7,34 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
 
-import { zhCN } from './i18n/zh-CN'
-import { en } from './i18n/en'
-import { zhTW } from './i18n/zh-TW'
-import { zhHK } from './i18n/zh-HK'
-import { ko } from './i18n/ko'
-import { ja } from './i18n/ja'
-import type { Dictionary, DictionaryKey } from './i18n/zh-CN'
+import { desktopText } from '../shared/i18n/desktop'
+import type { DesktopTranslationKey, DesktopTranslationVars } from '../shared/i18n/desktop'
 import { resolveUiLanguage } from '../shared/languages'
 import type { UiLanguage, UiLanguagePreference } from '../shared/languages'
 
 export type { UiLanguage, UiLanguagePreference } from '../shared/languages'
 export { resolveUiLanguage } from '../shared/languages'
-export type TranslationVars = Readonly<Record<string, string | number>>
+export type TranslationVars = DesktopTranslationVars
 
 /** 把点号路径编译成字面量联合类型，拼错键会报错。 */
-type TranslationKey = DictionaryKey
+type TranslationKey = DesktopTranslationKey
 
 export type { TranslationKey }
 
 export { appNameForLanguage } from '../shared/window-titles'
 import { windowTitleForUrl } from '../shared/window-titles'
 
-const dictionaries: Record<UiLanguage, Dictionary> = {
-  'zh-CN': zhCN,
-  'zh-TW': zhTW,
-  'zh-HK': zhHK,
-  ko,
-  ja,
-  en,
-}
-
-function lookup(dictionary: Dictionary, path: string): string | undefined {
-  let node: unknown = dictionary
-  for (const segment of path.split('.')) {
-    if (typeof node !== 'object' || node === null) return undefined
-    node = (node as Record<string, unknown>)[segment]
-  }
-  return typeof node === 'string' ? node : undefined
-}
-
-function interpolate(template: string, vars: TranslationVars): string {
-  return template.replace(/\{(\w+)\}/g, (match, name: string) => {
-    const value = vars[name]
-    return value === undefined ? match : String(value)
-  })
-}
-
 /**
  * 取文案。中文界面直接返回词典里的中文原文（`zhCN` 就是中文表本身），
  * 英文界面查 `en` 表。`values` 做 `{name}` 插值。
  */
 export function translate(key: string, language: UiLanguage, values: TranslationVars = {}): string {
-  const dictionary = dictionaries[language]
-  const template = lookup(dictionary, key)
-  if (template === undefined) {
-    // 缺词条时回退英文表，英文也缺时返回键名，两层都保证界面拿到可显示的字符串。
-    const fallback = language === 'en' ? undefined : lookup(dictionaries.en, key)
-    console.warn(`[i18n] missing key "${key}" for locale "${language}"`)
-    return interpolate(fallback ?? key, values)
-  }
-  return interpolate(template, values)
+  return desktopText(language, key, values)
 }
 
 export interface I18nContextValue {
   language: UiLanguage
   uiLanguage: UiLanguagePreference
-  dictionary: Dictionary
   t: (key: TranslationKey, vars?: TranslationVars) => string
   setLanguage: (language: UiLanguagePreference) => Promise<void>
 }
@@ -81,7 +42,6 @@ export interface I18nContextValue {
 const I18nContext = createContext<I18nContextValue>({
   language: 'zh-CN',
   uiLanguage: 'auto',
-  dictionary: zhCN,
   t: (key, vars) => translate(key, 'zh-CN', vars),
   setLanguage: async () => undefined,
 })
@@ -90,7 +50,6 @@ export function I18nProvider({ children, readSettings = true }: { children: Reac
   const [uiLanguage, setUiLanguageState] = useState<UiLanguagePreference>('auto')
   const [systemLocale, setSystemLocale] = useState(() => typeof navigator === 'undefined' ? 'en' : navigator.language)
   const language = resolveUiLanguage(uiLanguage, systemLocale)
-  const dictionary = dictionaries[language]
   /**
    * 计数器，用来分辨「`onSettingsChanged` 已经报过一次新值」与「`getSettings()` 的
    * 首次响应才刚到」。没有它的话，冷启动时先到的那个响应会把后到的推送覆盖回去，
@@ -150,7 +109,7 @@ export function I18nProvider({ children, readSettings = true }: { children: Reac
     [language],
   )
 
-  const value = useMemo<I18nContextValue>(() => ({ language, uiLanguage, dictionary, t, setLanguage }), [language, uiLanguage, dictionary, t, setLanguage])
+  const value = useMemo<I18nContextValue>(() => ({ language, uiLanguage, t, setLanguage }), [language, uiLanguage, t, setLanguage])
   return <I18nContext.Provider value={value}>{children}</I18nContext.Provider>
 }
 

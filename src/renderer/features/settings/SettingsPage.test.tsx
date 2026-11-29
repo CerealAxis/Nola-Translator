@@ -149,11 +149,13 @@ it('filters CrispASR versions by backend and installs the matching CPU package',
   expect(install).toHaveBeenCalledWith(cpu[1].id, false)
 })
 
-it('shows a retry action instead of a spinner when saved settings cannot be read', () => {
+it('keeps settings load failures out of the page after the Toast reports them', () => {
   settingsStore.setState({ settings: null, loading: false, loadError: 'settings read failed' })
   render(<SettingsPage />)
   expect(screen.queryByText('加载中')).not.toBeInTheDocument()
-  expect(screen.getByRole('button', { name: '重试' })).toBeInTheDocument()
+  expect(screen.queryByText('设置加载失败')).not.toBeInTheDocument()
+  expect(screen.queryByRole('button', { name: '重试' })).not.toBeInTheDocument()
+  expect(screen.queryByRole('status')).not.toBeInTheDocument()
 })
 
 it('starts a forced version check from Help and About', () => {
@@ -346,7 +348,7 @@ it('loops the selected speaker test tone until the user stops it', async () => {
   await waitFor(() => expect(tone.start).toHaveBeenCalledOnce())
   expect(tone.loop).toBe(true)
   expect(close).not.toHaveBeenCalled()
-  expect(notify).toHaveBeenCalledWith('请播放声音')
+  expect(notify).toHaveBeenCalledWith('正在播放测试音，请留意所选设备。')
   expect(screen.getByRole('meter', { name: '输出等级' })).toHaveAttribute('aria-valuenow', '12')
   const stop = screen.getByRole('button', { name: '停止' })
   expect(stop).toHaveTextContent(/^停止$/)

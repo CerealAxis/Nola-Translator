@@ -77,24 +77,29 @@ function assertCredentialProvider(value: unknown): CredentialProvider {
   return value
 }
 
+/*
+ * The report is pasted into support threads by users of every interface language, so the field
+ * names and status values here stay stable English technical labels instead of following the UI
+ * locale. `scripts/check-packaged-ui.mjs` reads `App version` and `Engine status` from this shape.
+ */
 async function diagnostics(engine: EngineProcess, settings: AppSettings): Promise<Record<string, string | number>> {
   const modelDir = modelStorageEnvironment(resolveDataRoot(), settings.modelStoragePath).NOLA_TRANSLATOR_MODEL_DIR
   const status = await readEngineStatus(modelDir)
   const recognition = status?.recognition
   const hymt2 = status?.hymt2
   return {
-    应用版本: app.getVersion(), Electron: process.versions.electron,
+    'App version': app.getVersion(), Electron: process.versions.electron,
     Chromium: process.versions.chrome, Node: process.versions.node,
-    操作系统: `${process.platform} ${process.getSystemVersion()}`,
-    引擎状态: engine.currentState, 引擎重启次数: engine.restartCount,
-    语音识别: recognition?.loaded
-      ? `${RECOGNITION_MODEL_LABELS[recognition.modelId]}（${recognition.runtime}）`
-      : '未运行',
-    本地翻译: hymt2?.ready && hymt2.device
-      ? `Hy-MT2 · llama.cpp（${hymt2.device}）`
-      : '未运行',
-    数据目录: resolveDataRoot(),
-    本次日志: sessionLogPath() || '日志不可用',
+    OS: `${process.platform} ${process.getSystemVersion()}`,
+    'Engine status': engine.currentState, 'Engine restarts': engine.restartCount,
+    'Speech recognition': recognition?.loaded
+      ? `${RECOGNITION_MODEL_LABELS[recognition.modelId]} (${recognition.runtime})`
+      : 'not running',
+    'Local translation': hymt2?.ready && hymt2.device
+      ? `Hy-MT2 · llama.cpp (${hymt2.device})`
+      : 'not running',
+    'Data directory': resolveDataRoot(),
+    'Session log': sessionLogPath() || 'logs unavailable',
   }
 }
 
@@ -110,6 +115,7 @@ export function registerAppIpc(options: {
   chatGptPlanPresence?: (provider: CredentialProvider) => Promise<boolean | undefined>
   engine: EngineProcess
   getOverlayWindow: () => BrowserWindow | null
+  isScreenToolbar?: (sender: Electron.WebContents) => boolean
   getMainWindow: () => BrowserWindow | null
   getWorkspaceWindow?: () => BrowserWindow | null
   isDevelopmentWindow?: (window: BrowserWindow) => boolean
@@ -135,9 +141,13 @@ export function registerAppIpc(options: {
   const onOverlayError = (event: Electron.IpcMainEvent, payload: unknown): void => {
     const source = BrowserWindow.fromWebContents(event.sender)
     if (!source || source.isDestroyed() || event.sender !== source.webContents) return
-    let query: URLSearchParams
-    try { query = new URL(source.webContents.getURL()).searchParams } catch { return }
-    if (query.get('overlay') !== '1' && query.get('overlayMenu') !== '1') return
+    if (options.isScreenToolbar?.(event.sender)) {
+      if (event.senderFrame !== event.sender.mainFrame) return
+    } else {
+      let query: URLSearchParams
+      try { query = new URL(source.webContents.getURL()).searchParams } catch { return }
+      if (query.get('overlay') !== '1' && query.get('overlayMenu') !== '1') return
+    }
     const notification = notificationOf(payload)
     if (notification) options.showOverlayToast(notification, source)
   }

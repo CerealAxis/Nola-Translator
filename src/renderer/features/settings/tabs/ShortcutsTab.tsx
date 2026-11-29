@@ -10,6 +10,7 @@ import { Empty, EmptyHeader, EmptyTitle } from '@/components/ui/empty'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Spinner } from '@/components/ui/spinner'
 import { ShortcutKeys, shortcutLabel } from '@/components/primitives/ShortcutKeys'
+import { notifyError } from '@/components/primitives/notify'
 import { useI18n } from '@/i18n'
 import { actions, getBridge, stores } from '@/store'
 import { DEFAULT_MEETING_MODE } from '../../../../shared/meeting-mode'
@@ -29,6 +30,7 @@ export function ShortcutsTab({ settings, headingActionTarget }: SettingsPanelPro
   const [editing, setEditing] = useState<string>()
   const [draft, setDraft] = useState('')
   const [error, setError] = useState('')
+  const [loadAttempt, setLoadAttempt] = useState(0)
   const [busy, setBusy] = useState(false)
   const recorder = useRef<HTMLButtonElement>(null)
   const saving = useRef(false)
@@ -40,11 +42,16 @@ export function ShortcutsTab({ settings, headingActionTarget }: SettingsPanelPro
     if (!api) return
     let alive = true, changed = false
     const off = api.onChanged(value => { changed = true; if (alive) accept(value) })
-    void api.snapshot().then(value => { if (alive && !changed) accept(value) }).catch(() => { if (alive) setError(t('screen.errors.backendUnavailable')) })
+    void api.snapshot().then(value => { if (alive && !changed) accept(value) }).catch(cause => {
+      if (alive && !changed) notifyError(t('screen.errors.backendUnavailable'), {
+        cause,
+        action: { label: t('suite.retry'), onPress: () => setLoadAttempt(value => value + 1) },
+      })
+    })
     const blur = () => { if (!saving.current) { setEditing(undefined); void api.command({ action: 'shortcutRecording', active: false }).catch(() => {}) } }
     window.addEventListener('blur', blur)
     return () => { generation.current++; alive = false; off(); window.removeEventListener('blur', blur); void api.command({ action: 'shortcutRecording', active: false }).catch(() => {}) }
-  }, [api, t])
+  }, [api, loadAttempt, t])
   useEffect(() => { if (editing && !busy) recorder.current?.focus() }, [editing, busy])
 
   const config = snapshot?.config ?? DEFAULTS

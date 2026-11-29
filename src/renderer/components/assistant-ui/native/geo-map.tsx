@@ -23,6 +23,11 @@ export interface GeoMapRoute {
   label?: string | undefined;
 }
 
+export interface GeoMapLabels {
+  mapAria?: ((count: number) => string) | undefined;
+  loading?: string | undefined;
+}
+
 export interface GeoMapProps extends Omit<
   ComponentProps<"div">,
   "children" | "onSelect"
@@ -35,6 +40,7 @@ export interface GeoMapProps extends Omit<
   tileUrl?: string | undefined;
   attribution?: string | undefined;
   height?: number | undefined;
+  labels?: GeoMapLabels | undefined;
 }
 
 type LeafletModule = typeof import("leaflet");
@@ -82,6 +88,7 @@ export function GeoMap({
   tileUrl,
   attribution,
   height = 260,
+  labels,
   className,
   ...props
 }: GeoMapProps) {
@@ -260,7 +267,7 @@ export function GeoMap({
         {...tooltipHandlers}
         ref={containerRef}
         role="region"
-        aria-label={`Map of ${validPlaces.length} places`}
+        aria-label={(labels?.mapAria ?? ((count) => `Map of ${count} places`))(validPlaces.length)}
         aria-busy={!mapReady || undefined}
         style={{ height }}
         data-theme={theme}
@@ -274,7 +281,7 @@ export function GeoMap({
       >
         {!mapReady ? (
           <span className="text-muted-foreground absolute inset-0 flex items-center justify-center type-muted">
-            Loading map
+            {labels?.loading ?? "Loading map"}
           </span>
         ) : null}
       </div>

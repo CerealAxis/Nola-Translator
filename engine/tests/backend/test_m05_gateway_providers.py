@@ -8,7 +8,13 @@ from nola_translator_engine.backend.gateway import bootstrap
 from nola_translator_engine.backend.gateway.lifecycle import LoadResult
 from nola_translator_engine.compute import ComputeDevice
 from nola_translator_engine.models.manager import ModelManager
-from nola_translator_engine.resources import HYMT2_1_8B_Q4_K_M, M2M100_418M, QWEN35_SPECS
+from nola_translator_engine.models.hymt2_official_catalog import HYMT2_TRANSFORMERS_SPECS
+from nola_translator_engine.models.mt_expansion_catalog import (
+    HYMT2_COMMUNITY_GGUF_SPECS,
+    HYMT3_COMMUNITY_GGUF_SPECS,
+    INDEX_TRANSLATE_ADDITIONAL_GGUF_SPECS,
+)
+from nola_translator_engine.resources import HYMT2_1_8B_Q4_K_M, QWEN35_SPECS
 from nola_translator_engine.translation.google_translate import GoogleTranslateProvider
 from nola_translator_engine.translation.mymemory import MyMemoryTranslationProvider
 from nola_translator_engine.translation.network import (
@@ -198,11 +204,25 @@ async def test_free_provider_works_without_credentials(gateway, monkeypatch, mod
 
 
 def test_catalog_registers_installed_translation_models_with_their_runtime(tmp_path, monkeypatch):
-    installed = {HYMT2_1_8B_Q4_K_M.model_id, M2M100_418M.model_id, QWEN35_SPECS[0].model_id}
+    added = (
+        HYMT2_COMMUNITY_GGUF_SPECS[0],
+        HYMT3_COMMUNITY_GGUF_SPECS[0],
+        INDEX_TRANSLATE_ADDITIONAL_GGUF_SPECS[0],
+    )
+    installed = {
+        HYMT2_1_8B_Q4_K_M.model_id,
+        QWEN35_SPECS[0].model_id,
+        *(spec.model_id for spec in added),
+    }
     monkeypatch.setattr(ModelManager, "is_installed", lambda self, spec: spec.model_id in installed)
     monkeypatch.setattr(bootstrap, "register_device_budgets", lambda _: [])
     gateway = bootstrap.build_default_gateway(model_dir=tmp_path)
-    for spec, engine in ((HYMT2_1_8B_Q4_K_M, "llama"), (M2M100_418M, "pytorch")):
+    for spec, engine in (
+        (HYMT2_1_8B_Q4_K_M, "llama"),
+        (HYMT2_COMMUNITY_GGUF_SPECS[0], "llama"),
+        (HYMT3_COMMUNITY_GGUF_SPECS[0], "llama"),
+        (INDEX_TRANSLATE_ADDITIONAL_GGUF_SPECS[0], "llama"),
+    ):
         matched = gateway.match(request(spec.model_id, provisional=True))
         assert matched.entry.configuration.runtime == engine
         assert matched.entry.configuration.resource_id == spec.model_id
@@ -214,7 +234,7 @@ def test_catalog_registers_installed_translation_models_with_their_runtime(tmp_p
 
 
 async def test_auto_pytorch_and_llama_share_admission_budget(tmp_path, monkeypatch):
-    models = (M2M100_418M.model_id, HYMT2_1_8B_Q4_K_M.model_id)
+    models = (HYMT2_TRANSFORMERS_SPECS[0].model_id, HYMT2_1_8B_Q4_K_M.model_id)
     monkeypatch.setattr(ModelManager, "is_installed", lambda _, spec: spec.model_id in models)
     monkeypatch.setattr(bootstrap, "_estimate_memory_mb", lambda *_: 2048)
     gpu = ComputeDevice(

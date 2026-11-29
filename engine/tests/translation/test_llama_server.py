@@ -7,11 +7,14 @@ import io
 import os
 import sys
 import threading
+import wave
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
+from urllib.error import HTTPError
 
 import pytest
 
+import nola_translator_engine.translation.llama_server as llama_server
 from nola_translator_engine.translation.llama_server import (
     LlamaServerError,
     LlamaServerManager,
@@ -49,6 +52,68 @@ class FakePopen:
     def __call__(self, args, **kwargs):
         self.calls.append({"args": list(args), "kwargs": kwargs})
         return self._factory(list(args))
+
+
+class FakeResponse:
+    def __init__(self, body: bytes, *, content_type: str = "audio/wav",
+                 content_length: int | None = None) -> None:
+        self.body = body
+        self.headers = {
+            "Content-Type": content_type,
+            "Content-Length": str(len(body) if content_length is None else content_length),
+        }
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *_args) -> None:
+        return None
+
+    def read(self, amount: int = -1) -> bytes:
+        return self.body if amount < 0 else self.body[:amount]
+
+
+class FakeOpener:
+    def __init__(self, result) -> None:
+        self.result = result
+        self.calls: list[tuple] = []
+
+    def open(self, request, timeout: float):
+        self.calls.append((request, timeout))
+        if isinstance(self.result, Exception):
+            raise self.result
+        return self.result
+
+
+def install_fake_opener(monkeypatch, result):
+    opener = FakeOpener(result)
+    handlers: list = []
+
+    def fake_build_opener(*items):
+        handlers.extend(items)
+        return opener
+
+    monkeypatch.setattr(llama_server, "build_opener", fake_build_opener)
+    return opener, handlers
+
+
+def wav_bytes(*, channels: int = 1, sample_width: int = 2,
+              sample_rate: int = 24_000, frames: int = 240) -> bytes:
+    output = io.BytesIO()
+    with wave.open(output, "wb") as target:
+        target.setnchannels(channels)
+        target.setsampwidth(sample_width)
+        target.setframerate(sample_rate)
+        target.writeframes(b"\0" * frames * channels * sample_width)
+    return output.getvalue()
+
+
+def ready_manager(port: int = 1) -> LlamaServerManager:
+    manager = LlamaServerManager()
+    manager._ready = True
+    manager._port = port
+    manager._process = FakeProcess()
+    return manager
 
 
 def scripted(values):
@@ -288,6 +353,206 @@ def _shutdown(servers: list) -> None:
     for server in servers:
         server.shutdown()
         server.server_close()
+
+
+def _tts_server(captured: dict, output: bytes):
+    class Handler(BaseHTTPRequestHandler):
+        def log_message(self, *args) -> None:
+            return None
+
+        def do_GET(self) -> None:
+            captured.setdefault("paths", []).append(self.path)
+            payload = (
+                {"data": [{"architecture": {"output_modalities": ["text", "audio"]}}]}
+                if self.path == "/v1/models"
+                else {"voices": ["af_heart", {"id": "bf_emma"}, "af_heart"]}
+            )
+            body = json.dumps(payload).encode("utf-8")
+            self.send_response(200 if self.path in ("/v1/models", "/props") else 404)
+            self.send_header("Content-Type", "application/json")
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+
+        def do_POST(self) -> None:
+            captured.setdefault("paths", []).append(self.path)
+            length = int(self.headers.get("Content-Length") or 0)
+            captured.setdefault("payloads", []).append(
+                json.loads(self.rfile.read(length).decode("utf-8"))
+            )
+            self.send_response(200 if self.path == "/v1/audio/speech" else 404)
+            self.send_header("Content-Type", "audio/wav")
+            self.send_header("Content-Length", str(len(output)))
+            self.end_headers()
+            self.wfile.write(output)
+
+    server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    return server
+
+
+def test_loopback_models_and_tts_bypass_system_proxy(monkeypatch) -> None:
+    import urllib.request
+
+    captured: dict = {}
+    expected = wav_bytes()
+    server = _tts_server(captured, expected)
+    monkeypatch.setattr(urllib.request, "getproxies", lambda: {"http": "http://127.0.0.1:1"})
+    monkeypatch.setattr(urllib.request, "proxy_bypass", lambda _host: False)
+    monkeypatch.setattr(urllib.request, "_opener", None)
+    manager = ready_manager(server.server_port)
+    manager.model_alias = "qwen3-tts"
+    try:
+        manager.require_output_modality_sync("audio")
+        assert manager.tts_voices_sync() == ["af_heart", "bf_emma"]
+        result = manager.tts_sync(
+            "Hello",
+            language="ZH-CN",
+            conditioning={"kind": "reference-audio", "transcript": "Reference"},
+            reference_audio="data:audio/wav;base64,QUJD",
+            controls={"seed": 42, "emotion": None, "instruct": ""},
+        )
+        manager.model_alias = None
+        assert manager.tts_sync("World") == expected
+    finally:
+        _shutdown([server])
+
+    assert result == expected
+    assert captured["paths"] == ["/v1/models", "/props", "/v1/audio/speech", "/v1/audio/speech"]
+    assert captured["payloads"] == [
+        {
+            "model": "qwen3-tts",
+            "input": "Hello",
+            "response_format": "wav",
+            "lang": "zh",
+            "speaker_ref_b64": "QUJD",
+            "speaker_ref_text": "Reference",
+            "seed": 42,
+        },
+        {
+            "model": "local",
+            "input": "World",
+            "response_format": "wav",
+            "lang": "auto",
+        },
+    ]
+
+
+@pytest.mark.parametrize("modalities,supported", [(["text", "AUDIO"], True), (["text"], False)])
+def test_output_modality_probe_uses_models_endpoint(monkeypatch, modalities, supported) -> None:
+    response = FakeResponse(json.dumps({
+        "data": [{"architecture": {"output_modalities": modalities}}],
+    }).encode("utf-8"), content_type="application/json")
+    opener, handlers = install_fake_opener(monkeypatch, response)
+    manager = ready_manager()
+
+    if supported:
+        manager.require_output_modality_sync("audio")
+    else:
+        with pytest.raises(LlamaServerError, match="不支持 audio"):
+            manager.require_output_modality_sync("audio")
+
+    assert opener.calls[0][0].full_url == "http://127.0.0.1:1/v1/models"
+    assert handlers[0].proxies == {}
+
+
+def test_tts_rejects_unsupported_conditioning_and_controls() -> None:
+    manager = ready_manager()
+    with pytest.raises(ValueError, match="conditioning"):
+        manager.tts_sync("Hello", conditioning={"kind": "preset", "voiceId": "voice"})
+    with pytest.raises(ValueError, match="conditioning"):
+        manager.tts_sync("Hello", conditioning={})
+    with pytest.raises(ValueError, match="speed"):
+        manager.tts_sync("Hello", controls={"speed": 1.25})
+    with pytest.raises(ValueError, match="需要 reference_audio"):
+        manager.tts_sync("Hello", conditioning={"kind": "reference-audio"})
+
+
+def test_kokoro_tts_maps_voice_speed_and_region_language(monkeypatch) -> None:
+    expected = wav_bytes()
+    opener, _handlers = install_fake_opener(monkeypatch, FakeResponse(expected))
+    manager = ready_manager()
+    manager.model_alias = "tts-kokoro-llama-f32"
+
+    result = manager.tts_sync(
+        "Hello",
+        language="EN_gb",
+        conditioning={"kind": "preset", "voiceId": "bf_emma"},
+        voice="bf_emma",
+        controls={"speed": 1.25, "seed": 7},
+    )
+
+    assert result == expected
+    request = opener.calls[0][0]
+    assert json.loads(request.data) == {
+        "model": "tts-kokoro-llama-f32",
+        "input": "Hello",
+        "response_format": "wav",
+        "lang": "en-gb",
+        "voice": "bf_emma",
+        "seed": 7,
+        "speed": 1.25,
+    }
+
+
+def test_kokoro_tts_uses_voice_language_default_and_rejects_reference_audio(monkeypatch) -> None:
+    opener, _handlers = install_fake_opener(monkeypatch, FakeResponse(wav_bytes()))
+    manager = ready_manager()
+    manager.model_alias = "tts-kokoro-llama-f32"
+
+    manager.tts_sync("Hello", language="auto")
+    assert "lang" not in json.loads(opener.calls[0][0].data)
+    with pytest.raises(ValueError, match="不支持 reference audio"):
+        manager.tts_sync("Hello", reference_audio="AAAA")
+    with pytest.raises(ValueError, match="en-US 或 en-GB"):
+        manager.tts_sync("Hello", language="zh")
+    with pytest.raises(ValueError, match="speed"):
+        manager.tts_sync("Hello", controls={"speed": 0})
+
+
+@pytest.mark.parametrize(
+    "case,match",
+    [
+        ("http", "HTTP 500"),
+        ("mime", "响应类型无效"),
+        ("pcm", "PCM16"),
+        ("truncated", "截断"),
+        ("oversized", "32 MiB"),
+    ],
+)
+def test_tts_rejects_http_and_wav_failures(monkeypatch, case, match) -> None:
+    failures = {
+        "http": HTTPError("http://127.0.0.1:1", 500, "error", {}, None),
+        "mime": FakeResponse(wav_bytes(), content_type="application/json"),
+        "pcm": FakeResponse(wav_bytes(sample_width=1)),
+        "truncated": FakeResponse(wav_bytes()[:-1]),
+        "oversized": FakeResponse(wav_bytes(), content_length=32 * 1024 * 1024 + 1),
+    }
+    failure = failures[case]
+    install_fake_opener(monkeypatch, failure)
+    with pytest.raises(LlamaServerError, match=match):
+        ready_manager().tts_sync("Hello")
+
+
+@pytest.mark.parametrize(
+    "case,match",
+    [
+        ("channels", "单声道或双声道"),
+        ("sample-rate", "采样率"),
+        ("empty", "没有音频帧"),
+        ("duration", "超过 5 分钟"),
+    ],
+)
+def test_tts_rejects_invalid_wav_limits(monkeypatch, case, match) -> None:
+    audio = {
+        "channels": lambda: wav_bytes(channels=3),
+        "sample-rate": lambda: wav_bytes(sample_rate=7_999),
+        "empty": lambda: wav_bytes(frames=0),
+        "duration": lambda: wav_bytes(sample_rate=8_000, frames=8_000 * 300 + 1),
+    }[case]()
+    install_fake_opener(monkeypatch, FakeResponse(audio))
+    with pytest.raises(LlamaServerError, match=match):
+        ready_manager().tts_sync("Hello")
 
 
 def test_loopback_health_and_chat_bypass_system_proxy(monkeypatch) -> None:

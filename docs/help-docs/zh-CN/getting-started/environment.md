@@ -41,7 +41,6 @@ description: "对照 Nola Translator 的硬件、计算平台和软件运行条�
 | ASR | Qwen3-ASR | 0.6B、1.7B | Qwen3-ASR-0.6B-hf、Qwen3-ASR-1.7B-hf | 2 |
 | ASR | SenseVoiceSmall | Small | SenseVoiceSmall | 1 |
 | MT | Index-Translate | 2B、9B、35B-A3B preview；BF16、FP8、FP4 | Index-Translate-2B、Index-Translate-2B-FP8、Index-Translate-2B-FP4；Index-Translate-9B、Index-Translate-9B-FP8、Index-Translate-9B-FP4；Index-Translate-35B-A3B-preview、Index-Translate-35B-A3B-preview-FP8、Index-Translate-35B-A3B-preview-FP4 | 9 |
-| MT | M2M100 | 418M | m2m100_418M | 1 |
 | TTS | Qwen3-TTS | 0.6B Base、0.6B CustomVoice、1.7B Base、1.7B CustomVoice、1.7B VoiceDesign（BF16） | Qwen3-TTS-12Hz-0.6B-Base、Qwen3-TTS-12Hz-0.6B-CustomVoice、Qwen3-TTS-12Hz-1.7B-Base、Qwen3-TTS-12Hz-1.7B-CustomVoice、Qwen3-TTS-12Hz-1.7B-VoiceDesign | 5 |
 
 ### （二）llama.cpp

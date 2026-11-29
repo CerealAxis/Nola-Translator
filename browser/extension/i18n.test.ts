@@ -1,16 +1,25 @@
 import { describe, expect, it } from 'vitest'
+import { readFileSync } from 'node:fs'
+import { resolve } from 'node:path'
 import { browserErrorDescription, browserText, errorKey } from './i18n'
-import { browserEn, browserZh } from './locale-base'
-import { browserJa, browserKo, browserZhHK, browserZhTW } from './locale-regions'
-import { extensionCopy } from './extension-copy'
+import { browserDictionaries } from './i18n/index'
 
 it('keeps the complete key set and nonempty UI copy in all six locales', () => {
-  const keys = Object.keys(browserZh).sort()
-  for (const dictionary of [browserEn, browserZhTW, browserZhHK, browserKo, browserJa]) expect(Object.keys(dictionary).sort()).toEqual(keys)
-  for (const translations of Object.values(extensionCopy)) {
-    expect(translations).toHaveLength(6)
-    expect(translations.every(text => text.trim().length > 0)).toBe(true)
+  const source = browserDictionaries.en
+  const keys = Object.keys(source).sort()
+  const placeholders = (text: string) => (text.match(/\{[a-zA-Z0-9_]+\}/g) ?? []).sort()
+  for (const [locale, dictionary] of Object.entries(browserDictionaries)) {
+    expect(Object.keys(dictionary).sort(), locale).toEqual(keys)
+    for (const key of keys) {
+      expect(dictionary[key as keyof typeof dictionary].trim(), `${locale}: ${key}`).not.toBe('')
+      expect(placeholders(dictionary[key as keyof typeof dictionary]), `${locale}: ${key}`).toEqual(placeholders(source[key as keyof typeof source]))
+    }
   }
+})
+
+it('keeps the extension catalog independent from renderer dictionaries', () => {
+  const source = readFileSync(resolve(process.cwd(), 'browser/extension/i18n.ts'), 'utf8')
+  expect(source).not.toContain('src/renderer/i18n')
 })
 
 describe('browser failure guidance', () => {
@@ -45,5 +54,13 @@ describe('browser failure guidance', () => {
     const message = t(errorKey('UNMAPPED_INTERNAL_CODE'))
     expect(message).toContain('检查相关服务设置')
     expect(message).not.toContain('UNMAPPED_INTERNAL_CODE')
+  })
+
+  it('treats prototype names as unknown and preserves suite interpolation', () => {
+    expect(errorKey('toString')).toBe('unknown:toString')
+    expect(errorKey('suite.comicBooksDeleted')).toBe('unknown:suite.comicBooksDeleted')
+    expect(t(errorKey('toString'))).toBe(t('unknownError'))
+    expect(t('suite.comicBooksDeleted', { count: 2 })).toContain('2')
+    expect(t('suite.comicBooksDeleted')).toContain('{count}')
   })
 })

@@ -16,6 +16,9 @@ it('validates VAD duration bounds and integer values', () => {
 })
 import { DEFAULT_SETTINGS } from '../../../src/shared/settings'
 import { INDEX_TRANSLATE_MODEL_IDS } from '../../../src/shared/index-translate'
+import { HYMT2_COMMUNITY_LLAMA_MODEL_IDS } from '../../../src/shared/hymt2'
+import { HYMT3_COMMUNITY_LLAMA_MODEL_IDS } from '../../../src/shared/hymt3'
+import { QWEN35_MODEL_IDS } from '../../../src/shared/qwen35'
 
 /**
  * The nested patch objects strip unknown keys instead of rejecting them, so a field added to
@@ -62,4 +65,15 @@ it('accepts all Index-Translate presets and the public API provider through sett
 it('accepts the official Hy-MT2 7B preset as a local translator', () => {
   const translation = { provider: 'local', localModelId: 'hy-mt2-7b-q4-k-m' }
   expect(settingsPatchSchema.parse({ translation }).translation).toEqual(translation)
+})
+
+it('accepts every added local translation weight through settings IPC', () => {
+  for (const localModelId of [
+    ...HYMT2_COMMUNITY_LLAMA_MODEL_IDS,
+    ...HYMT3_COMMUNITY_LLAMA_MODEL_IDS,
+    ...QWEN35_MODEL_IDS,
+  ]) {
+    const translation = { provider: 'local', localModelId }
+    expect(settingsPatchSchema.parse({ translation }).translation).toEqual(translation)
+  }
 })

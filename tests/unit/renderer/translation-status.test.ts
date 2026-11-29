@@ -13,7 +13,7 @@ const TRANSLATION_FAILURE_CODE = 'MT-007'
 const make = (overrides: Partial<Translation> = {}): Translation => ({
   targetLanguage: 'en',
   state: 'failed',
-  provider: 'm2m100',
+  provider: 'hymt2',
   ...overrides,
 })
 

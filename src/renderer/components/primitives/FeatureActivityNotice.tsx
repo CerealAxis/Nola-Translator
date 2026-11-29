@@ -36,10 +36,10 @@ export function FeatureActivityNotice() {
             console.error(`[gateway.${kind}]`, service.error)
             const code = supportErrorCodeForCause(service.errorCode)
             const outOfMemory = code === 'ERR-999' && /out of memory|\boom\b|cuda.*alloc/i.test(service.error ?? '')
-            notifyError(t('gateway.startupFailed'), {
+            notifyError(t('gateway.startupFailedService', { service: t(`gateway.${kind}`) }), {
               supportCode: outOfMemory ? 'MDL-020' : code,
-              description: `${t(`gateway.${kind}`)}：${t(code !== 'ERR-999' ? SUPPORT_ERROR_CATALOG[code].messageKey
-                : outOfMemory ? 'gateway.memoryFailed' : 'gateway.serviceFailed')}`,
+              description: t(code !== 'ERR-999' ? SUPPORT_ERROR_CATALOG[code].messageKey
+                : outOfMemory ? 'gateway.memoryFailed' : 'gateway.serviceFailed'),
             })
           }
         }

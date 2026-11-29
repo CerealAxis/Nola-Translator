@@ -10,17 +10,37 @@ import { SettingGroup, SettingSelect, type SettingsPanelProps } from '../Setting
 import { TooltipHint } from '@/components/ui/tooltip'
 
 export function PerformanceTab({ settings }: SettingsPanelProps) {
-  const { t, dictionary } = useI18n()
-  const c = dictionary.compute
+  const { t } = useI18n()
+  const c = {
+    automatic: t('compute.automatic'),
+    context: t('compute.context'),
+    contextHint: t('compute.contextHint'),
+    flash: t('compute.flash'),
+    flashHint: t('compute.flashHint'),
+    layers: t('compute.layers'),
+    layersHint: t('compute.layersHint'),
+    none: t('compute.none'),
+    off: t('compute.off'),
+    on: t('compute.on'),
+    precision: t('compute.precision'),
+    precisionHint: t('compute.precisionHint'),
+    quantHint: t('compute.quantHint'),
+    quantization: t('compute.quantization'),
+    reserve: t('compute.reserve'),
+    reserveHint: t('compute.reserveHint'),
+    restore: t('compute.restore'),
+    threads: t('compute.threads'),
+    threadsHint: t('compute.threadsHint'),
+  }
   const compute = settings.compute ?? DEFAULT_COMPUTE_SETTINGS
   const resources = useStore(stores.models, state => state.resources)
   const adapter = resources.find(r => r.resourceId === settings.translation.localModelId)?.provider
   const recognitionModel = resources.find(r => r.resourceId === settings.recognition.modelId)
   const recognitionLoader = recognitionModel ? modelEngines(recognitionModel)[0] : undefined
   const localTranslation = settings.translation.provider === 'local'
-  const translationUsesTorch = localTranslation && translationEngine(compute, adapter, settings.translation.localModelId) === 'pytorch'
-  const usesTorch = recognitionLoader === 'pytorch' || translationUsesTorch
-  const usesLlama = recognitionLoader === 'llama' || (localTranslation && !translationUsesTorch)
+  const translationLoader = localTranslation ? translationEngine(compute, adapter, settings.translation.localModelId) : undefined
+  const usesTorch = recognitionLoader === 'pytorch' || translationLoader === 'pytorch'
+  const usesLlama = recognitionLoader === 'llama' || translationLoader === 'llama'
   const save = (patch: Partial<ComputeSettings>) => {
     void updateSettings({ compute: patch }).catch(() => undefined)
   }

@@ -219,6 +219,7 @@ export function TerminalBlock({
   durationMs,
   truncated,
   maxCollapsedLines,
+  copyLabel,
   className,
   ...props
 }: Omit<
@@ -247,6 +248,7 @@ export function TerminalBlock({
   durationMs?: number | undefined;
   truncated?: boolean | undefined;
   maxCollapsedLines?: number | undefined;
+  copyLabel?: string | undefined;
 }) {
   const ink = variant === "ink";
   const exitCode = exitCodeProp ?? 0;
@@ -339,7 +341,7 @@ export function TerminalBlock({
             {output.length > 0 ? (
               <button
                 type="button"
-                aria-label="Copy output"
+                aria-label={copyLabel ?? "Copy output"}
                 onClick={() =>
                   copyToClipboard(
                     output.map(({ line }) => plainText(line)).join("\n"),

@@ -1,7 +1,7 @@
 import { INDEX_TRANSLATE_LANGUAGE_NAMES } from './index-translate'
 
 /** Language identity is shared; model capabilities decide which codes are selectable. */
-export const LANGUAGE_CODES: readonly string[] = ["ky", "tg", "zh", "en", "yue", "ar", "de", "fr", "es", "pt", "id", "it", "ko", "ru", "th", "vi", "ja", "tr", "hi", "ms", "nl", "sv", "da", "fi", "pl", "cs", "tl", "fa", "el", "hu", "mk", "ro", "zh-Hant", "km", "my", "gu", "ur", "te", "mr", "he", "bn", "ta", "uk", "bo", "kk", "mn", "ug", "af", "am", "ast", "az", "ba", "be", "bg", "br", "bs", "ca", "ceb", "cy", "et", "ff", "fy", "ga", "gd", "gl", "ha", "hr", "ht", "hy", "ig", "ilo", "is", "jv", "ka", "kn", "lb", "lg", "ln", "lo", "lt", "lv", "mg", "ml", "ne", "no", "ns", "oc", "or", "pa", "ps", "sd", "si", "sk", "sl", "so", "sq", "sr", "ss", "su", "sw", "tn", "uz", "wo", "xh", "yi", "yo", "zu"]
+export const LANGUAGE_CODES: readonly string[] = ["ky", "tg", "zh", "en", "yue", "ar", "de", "fr", "es", "pt", "id", "it", "ko", "ru", "th", "vi", "ja", "tr", "hi", "ms", "nl", "sv", "da", "fi", "pl", "cs", "tl", "fa", "el", "hu", "mk", "ro", "zh-Hant", "km", "my", "gu", "ur", "te", "mr", "he", "bn", "ta", "uk", "bo", "kk", "mn", "ug", "af", "am", "ast", "az", "ba", "be", "bg", "br", "bs", "ca", "ceb", "cy", "et", "ff", "fy", "ga", "gd", "gl", "ha", "hr", "ht", "hy", "ig", "ilo", "is", "jv", "ka", "kn", "lb", "lg", "ln", "lo", "lt", "lv", "mg", "ml", "ne", "no", "ns", "oc", "or", "pa", "ps", "sd", "si", "sk", "sl", "so", "sq", "sr", "ss", "su", "sw", "tn", "uz", "wo", "xh", "yi", "yo", "zu", "as", "eu", "mt", "eo", "sa", "war", "tk", "tt", "nn", "ku", "ckb", "kk-cyrl", "mn-cyrl"]
 export interface LanguageLabel { code: string; zh: string; zhTW: string; zhHK: string; ko: string; ja: string; en: string }
 export type UiLanguage = 'zh-CN' | 'zh-TW' | 'zh-HK' | 'ko' | 'ja' | 'en'
 export type UiLanguagePreference = UiLanguage | 'auto'
@@ -78,7 +78,7 @@ Object.assign(LANGUAGE_LABELS, {
   nan: specialLabel('nan', '闽南语', 'Min Nan Chinese', { zhTW: '閩南語', zhHK: '閩南語', ja: '閩南語', ko: '민난어' }),
   pi: specialLabel('pi', '巴利语', 'Pali', { zhTW: '巴利語', zhHK: '巴利語', ja: 'パーリ語', ko: '팔리어' }),
   ff: specialLabel('ff', '富拉语', 'Fulah', { zhTW: '富拉語', zhHK: '富拉語', ja: 'フラ語', ko: '풀라어' }),
-  // M2M100 uses its own "ns" code for Northern Sotho; keep the inference code intact.
+  // Some model vocabularies use "ns" for Northern Sotho; keep the inference code intact.
   ns: specialLabel('ns', '北索托语', 'Northern Sotho', { zhTW: '北索托語', zhHK: '北索托語', ja: '北ソト語', ko: '북소토어' }),
   abq: specialLabel('abq', '阿巴扎语', 'Abaza', { zhTW: '阿巴扎語', zhHK: '阿巴扎語', ja: 'アバザ語', ko: '아바자어' }),
   lbe: specialLabel('lbe', '拉克语', 'Lak', { zhTW: '拉克語', zhHK: '拉克語', ja: 'ラク語', ko: '라크어' }),

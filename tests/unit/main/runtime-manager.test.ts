@@ -15,19 +15,23 @@ async function validatedManager() {
   directories.push(directory)
   const engine = join(directory, 'engine')
   const llama = join(directory, 'llama')
+  const crisp = join(directory, 'crisp')
   const python = join(directory, 'python.exe')
   await mkdir(join(engine, 'torch'), { recursive: true })
   await mkdir(llama)
+  await mkdir(join(crisp, 'crispasr'), { recursive: true })
   await writeFile(python, '')
   await writeFile(join(engine, 'torch', '__init__.py'), '')
   await writeFile(join(llama, 'llama-server.exe'), '')
+  await writeFile(join(crisp, 'crispasr', '__init__.py'), '')
   const manager = new RuntimeManager(directory, '', '', { baseDirectory: directory, recipesPath: '' })
   const local = {
     engine: { ...missingLocalRuntime(engine), status: 'ready' as const },
     llama: { ...missingLocalRuntime(llama), status: 'ready' as const },
+    crisp: { ...missingLocalRuntime(crisp), status: 'ready' as const },
   }
   Object.assign(manager, { local, pythonState: { path: python, ready: true, version: '3.12', reason: '' } })
-  return { manager, engine, local }
+  return { manager, engine, crisp, local }
 }
 
 it('reuses validated components on repeated caption starts without spawning another probe', async () => {
@@ -71,6 +75,54 @@ it('starts remote-only captions without Torch and still requires local translati
   await expect(manager.prepare(DEFAULT_SETTINGS.compute, 'torch', false)).rejects.toThrow('RUNTIME_TORCH')
 })
 
+it('prepares Crisp MT without requiring Torch or llama.cpp', async () => {
+  const { manager, engine, crisp, local } = await validatedManager()
+  await rm(join(engine, 'torch', '__init__.py'))
+  await rm(join(local.llama.path, 'llama-server.exe'))
+  Object.assign(manager, { local: {
+    ...local,
+    engine: missingLocalRuntime(engine),
+    llama: missingLocalRuntime(local.llama.path),
+  } })
+  const recheck = vi.spyOn(manager, 'recheck')
+  const compute = { ...DEFAULT_SETTINGS.compute, translationEngine: 'crisp' as const }
+
+  await expect(manager.prepare(compute, 'crisp', false)).resolves.toBeUndefined()
+  expect(recheck).not.toHaveBeenCalled()
+
+  await rm(join(crisp, 'crispasr', '__init__.py'))
+  recheck.mockImplementation(async () => {
+    Object.assign(manager, { local: {
+      ...local,
+      engine: missingLocalRuntime(engine),
+      llama: missingLocalRuntime(local.llama.path),
+      crisp: missingLocalRuntime(crisp),
+    } })
+  })
+  await expect(manager.prepare(compute, 'crisp', false)).rejects.toThrow('RUNTIME_CRISP')
+})
+
+it('requires the independent bundled sherpa probe without checking Torch', async () => {
+  const { manager, engine, local } = await validatedManager()
+  await rm(join(engine, 'torch', '__init__.py'))
+  const sherpa = join(manager.directory, 'Lib', 'site-packages')
+  await mkdir(join(sherpa, 'sherpa_onnx'), { recursive: true })
+  await writeFile(join(sherpa, 'sherpa_onnx', '__init__.py'), '')
+  Object.assign(manager, { local: {
+    ...local,
+    engine: missingLocalRuntime(engine),
+    sherpa: { ...missingLocalRuntime(sherpa), status: 'ready' as const, backend: 'cpu', version: '2.0.3', bundled: true },
+  } })
+  const compute = { ...DEFAULT_SETTINGS.compute, recognitionEngine: 'sherpa' as const, recognitionDevice: 'cuda:0' }
+  await expect(manager.prepare(compute, 'none', true)).resolves.toBeUndefined()
+
+  await rm(join(sherpa, 'sherpa_onnx', '__init__.py'))
+  vi.spyOn(manager, 'recheck').mockImplementation(async () => {
+    Object.assign(manager, { local: { ...local, engine: missingLocalRuntime(engine), sherpa: missingLocalRuntime(sherpa) } })
+  })
+  await expect(manager.prepare(compute, 'none', true)).rejects.toThrow('RUNTIME_SHERPA')
+})
+
 it('allows cloud-only service without either inference component and validates each selected local model', async () => {
   const { manager, engine, local } = await validatedManager()
   await rm(join(engine, 'torch', '__init__.py'))
@@ -81,6 +133,22 @@ it('allows cloud-only service without either inference component and validates e
   expect(recheck).not.toHaveBeenCalled()
   await expect(manager.prepare(DEFAULT_SETTINGS.compute, 'none', true)).rejects.toThrow('RUNTIME_TORCH')
   await expect(manager.prepare(DEFAULT_SETTINGS.compute, 'llama', false)).rejects.toThrow('RUNTIME_LLAMA')
+})
+
+it('does not skip a dependency repair for a ready v1.2.3 Torch directory', async () => {
+  const { manager, engine, local } = await validatedManager()
+  const id = 'torch-upgrade-test'
+  const install = vi.fn().mockResolvedValue(undefined)
+  Object.assign(manager, {
+    python: { has: () => true, isInstalled: () => false, install, directoryFor: () => engine },
+    local: { ...local, engine: { ...local.engine, id, managed: true } },
+  })
+  offlineProbes.engine.mockResolvedValue({ ...local.engine, path: engine, id, managed: true })
+
+  await manager.install(id)
+
+  expect(install).toHaveBeenCalledWith(id, false)
+  expect(offlineProbes.engine).toHaveBeenCalledWith(expect.any(String), engine)
 })
 
 import { OfflineRuntimes } from '../../../src/main/offline-runtimes'

@@ -1,9 +1,9 @@
-import { randomUUID } from 'node:crypto'
-import { readFile, mkdir, writeFile, rename } from 'node:fs/promises'
-import { basename, dirname, extname } from 'node:path'
+import { createHash, randomUUID } from 'node:crypto'
+import { readFile, mkdir, writeFile, rename, stat } from 'node:fs/promises'
+import { basename, dirname, extname, resolve } from 'node:path'
 import { spawn } from 'node:child_process'
 import { clipboard, dialog, type BrowserWindow } from 'electron'
-import { gameCommandSchema, gameDocumentSchema, gameProfileSchema, type GameDocument, type GameSnapshot, type GameProfile } from '../shared/game-translation'
+import { gameCommandSchema, gameDocumentSchema, gameProfileSchema, type GameCommand, type GameDocument, type GameSnapshot, type GameProfile } from '../shared/game-translation'
 import { screenConfigSchema, screenTranslationModel, type ScreenSnapshot } from '../shared/screen-translation'
 import { resolveGlossaryTerms } from '../shared/glossary-match'
 import { emptyGlossary, type GlossaryDocument } from '../shared/glossary'
@@ -15,6 +15,7 @@ import type { ScreenTranslation } from './screen-translation'
 import type { FeatureActivity, FeatureLease } from './feature-activity'
 import { GameHook, type GameHookEvent } from './game-hook'
 import { GameSubtitleWindow } from './game-overlay'
+import { diagnoseGameFailure } from './game-diagnostics'
 
 import type { MeetingStore } from './meeting-store'
 import type { TextProcessing } from './text-processing'
@@ -36,6 +37,13 @@ function threadRule(thread: { id: string; code: string; name: string }) {
   return { code: thread.code, name: thread.name, context: `${ctx.slice(-4)}:${sub.slice(-4)}` }
 }
 
+const HOOK_QUEUE_LIMIT = 32
+
+function preferenceKey(value: unknown) { return createHash('sha256').update(JSON.stringify(value)).digest('hex') }
+function stableSelection(thread: { id: string; code: string; name: string }) {
+  return thread.code.split('@')[1]?.includes(':') ? preferenceKey(threadRule(thread)) : undefined
+}
+
 export class GameTranslation {
   private document: GameDocument = { version: 1, revision: 0, profiles: [] }
   private state: Omit<GameSnapshot, keyof GameDocument> = { status: 'idle', lines: [], hookAvailable: false }
@@ -52,12 +60,21 @@ export class GameTranslation {
   private timer?: ReturnType<typeof setInterval>
   private lastText = ''
   private pendingText?: string
-  private translating = false
+  private readonly hookQueue: string[] = []
+  private hookDropped = 0
+  private drainingEpoch?: number
   private connecting = false
   private lease?: FeatureLease
   private readonly unsubscribe: () => void
   private readonly hook?: GameHook
   private readonly hookTexts = new Map<string, string>()
+  private transientProfile?: GameProfile
+  private transientTarget?: string
+  private hookDelay = 150
+  private hookMaxLength = 16000
+  private selectedThreadIds?: string[]
+  private targetFingerprint?: string
+  private restoredRules?: string[]
   private record?: { failed: Set<string>; id: string; session: string; start: number; target: string; rows: Map<string, { signature: string; at: number; revision: number }> }
   private embedding?: symbol
   private inferences = new Map<string, Promise<DirectModelResult>>()
@@ -66,11 +83,7 @@ export class GameTranslation {
   private readonly overlay: GameSubtitleWindow
 
   constructor(private readonly options: GameTranslationOptions) {
-    this.overlay = new GameSubtitleWindow(options.mainDir, options.settings, () => {
-      const activeGameId = this.state.activeGameId, lines = this.state.lines.filter(line => line.status !== 'translating')
-      const cleanup = this.stop(), epoch = this.epoch
-      void cleanup.then(() => { if (epoch === this.epoch) { this.state = { status: 'error', activeGameId, lines, error: 'targetUnavailable', hookAvailable: this.state.hookAvailable }; this.publish() } })
-    })
+    this.overlay = new GameSubtitleWindow(options.mainDir, options.settings, () => this.loseTarget())
     this.hook = options.hookRoot ? new GameHook(options.hookRoot) : undefined
     this.ready = readFile(options.configPath, 'utf8').then(raw => { this.document = gameDocumentSchema.parse(JSON.parse(raw)) }).catch(error => {
       if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error
@@ -79,9 +92,34 @@ export class GameTranslation {
   }
 
   get busy(): boolean { return this.pendingConnections > 0 || this.state.status === 'running' || this.state.status === 'paused' }
-  async snapshot(): Promise<GameSnapshot> { await this.ready; return structuredClone({ ...this.document, ...this.state, recordRevision: this.recordRevision }) }
+  async snapshot(): Promise<GameSnapshot> { await this.ready; return this.currentSnapshot() }
   ownsOverlay(webContentsId: number): boolean { return this.overlay.owns(webContentsId) }
   async sources() { return (await this.options.screen.sources()).filter(source => source.kind === 'window') }
+
+  private recordFailure(operation: string, reason: string, cause?: unknown) {
+    this.state.error = reason
+    this.state.failure = diagnoseGameFailure(
+      { source: this.state.source ?? 'hook', operation, sessionId: this.state.sessionId },
+      reason, cause, this.state.failure,
+    )
+  }
+
+  private loseTarget() {
+    if (this.connecting) {
+      this.state.status = 'error'
+      this.state.error = 'targetUnavailable'
+      return
+    }
+    this.recordFailure('target', 'targetUnavailable')
+    const { activeGameId, failure } = this.state
+    const lines = this.state.lines.filter(line => line.status !== 'translating')
+    const cleanup = this.stop(), epoch = this.epoch
+    void cleanup.finally(() => {
+      if (epoch !== this.epoch) return
+      this.state = { status: 'error', activeGameId, lines, error: 'targetUnavailable', failure, hookAvailable: this.state.hookAvailable }
+      this.publish()
+    }).catch(() => {})
+  }
 
   private invalidateEmbedding(): void {
     this.embedding = undefined
@@ -95,7 +133,8 @@ export class GameTranslation {
     if (!this.lastText || !this.state.activeGameId || this.state.status !== 'running' || this.state.source === 'ocr') return
     const profile = this.profile(this.state.activeGameId), epoch = this.epoch
     const processing = this.options.textProcessing?.snapshot()
-    const selection = processing?.values['scene:game:' + profile.id] === true ? { mode: 'auto' as const } : undefined
+    const scene = this.transientProfile?.id === profile.id ? 'game:translation' : 'game:' + profile.id
+    const selection = processing?.values['scene:' + scene] === true ? { mode: 'auto' as const } : undefined
     const match = resolveGlossaryTerms(await this.options.glossary?.() ?? emptyGlossary(), { text: this.lastText, targetLanguage: profile.targetLanguage,
       context: { scenario: 'game', projectId: profile.id }, selection: selection ?? profile.glossarySelection })
     const protection = protectTranslation(await this.options.wordRules?.() ?? emptyWordRules(), this.lastText, profile.sourceLanguage,
@@ -104,12 +143,21 @@ export class GameTranslation {
     if (epoch !== this.epoch || signature === this.effectiveSignature) return
     this.abort.abort(); this.abort = new AbortController(); ++this.epoch
     this.effectiveSignature = signature
-    this.state.lines = this.state.lines.filter(line => line.text !== this.lastText)
-    this.pendingText = this.lastText
+    const interrupted = this.state.lines.find(line => line.status === 'translating')
+    this.pendingText = this.transientProfile && this.hookQueue.length ? interrupted?.text : this.lastText
+    this.state.lines = this.state.lines.filter(line => line.text !== this.pendingText && line.status !== 'translating')
     this.publish(); void this.drain()
   }
 
   async refreshWordRules(): Promise<void> { await this.refreshGlossary() }
+
+  async inferUnityText(text: string, sourceLanguage: string, targetLanguage: string, signal: AbortSignal): Promise<string> {
+    if (typeof text !== 'string' || !text.trim() || text.length > 16000) throw new Error('invalidText')
+    const direction = screenConfigSchema.parse({ sourceLanguage, targetLanguage })
+    const profile = gameProfileSchema.parse({ id: '00000000-0000-4000-8000-000000000000', name: 'Unity', source: 'hook',
+      sourceLanguage: direction.sourceLanguage, targetLanguage: direction.targetLanguage })
+    return (await this.infer(text, profile, signal, false, true)).text
+  }
 
   async command(raw: unknown): Promise<GameSnapshot> {
     await this.ready
@@ -148,13 +196,27 @@ export class GameTranslation {
     } else if (command.action === 'selectThreads') {
       if (command.sessionId !== this.state.sessionId || this.state.source !== 'hook') throw new Error('staleSession')
       if (command.ids.some(id => !this.state.threads?.some(thread => thread.id === id))) throw new Error('threadUnavailable')
-      const selected = this.state.threads?.filter(item => command.ids.includes(item.id)) ?? []
+      const ids = [...new Set(command.ids)]
+      const selected = ids.map(id => this.state.threads!.find(item => item.id === id)!)
       const rules = selected.filter(item => item.code.split('@')[1]?.includes(':')).map(threadRule)
       const gameId = this.state.activeGameId
-      await this.mutate(doc => { const game = doc.profiles.find(item => item.id === gameId); if (game) game.hookRules = rules })
+      if (!this.transientProfile) await this.mutate(doc => { const game = doc.profiles.find(item => item.id === gameId); if (game) game.hookRules = rules })
+      else if (this.targetFingerprint) {
+        const target = this.targetFingerprint
+        const keys = [...new Set(selected.map(stableSelection).filter((key): key is string => !!key))]
+        const previous = this.document.recentHookSelections?.find(item => item.target === target)
+        if (JSON.stringify(previous?.rules ?? []) !== JSON.stringify(keys)) await this.mutate(doc => {
+          const recent = (doc.recentHookSelections ?? []).filter(item => item.target !== target)
+          if (keys.length) recent.push({ target, rules: keys })
+          doc.recentHookSelections = recent.slice(-32)
+        })
+      }
       if (this.state.sessionId !== command.sessionId) return this.snapshot()
       this.abort.abort(); this.abort = new AbortController(); ++this.epoch; this.pendingText = undefined; this.hookTexts.clear()
+      this.hookQueue.length = 0
       this.lastText = ''
+      this.restoredRules = undefined
+      this.selectedThreadIds = ids
       this.overlay.clearCurrent(); this.invalidateEmbedding()
       this.state.threads = this.state.threads?.map(thread => ({ ...thread, selected: command.ids.includes(thread.id) }))
       this.state.lines = this.state.lines.filter(line => line.status !== 'translating'); this.publish()
@@ -179,6 +241,27 @@ export class GameTranslation {
       if (code?.split('@')[1]?.includes(':') && command.sessionId === this.state.sessionId) {
         await this.mutate(doc => { const item = doc.profiles.find(game => game.id === id); if (item) item.hookCodes = [...new Set([...(item.hookCodes ?? []), code])].slice(-32) })
       }
+    } else if (command.action === 'openHook') {
+      this.pendingConnections++
+      try { await this.openHook(command) }
+      finally { this.pendingConnections-- }
+    } else if (command.action === 'startHook') {
+      if (command.sessionId !== this.state.sessionId || this.state.source !== 'hook' || this.state.status !== 'running' || !this.state.discovery) throw new Error('staleSession')
+      if (!this.state.threads?.some(thread => thread.selected)) throw new Error('threadUnavailable')
+      if (this.options.gatewaySnapshot().state !== 'running') throw new Error('gatewayNotReady')
+      const model = screenTranslationModel(screenConfigSchema.parse({}), this.options.settings())
+      if (!model || !this.options.gatewaySnapshot().availableModels?.mt?.some(item => item.binding === model)) throw new Error('translationModelNotReady')
+      this.hookTexts.clear(); this.lastText = ''
+      this.state.discovery = false
+      this.overlay.begin(this.state.sessionId!, this.transientTarget)
+      this.publish()
+    } else if (command.action === 'startOcr' || command.action === 'editOcr') {
+      this.pendingConnections++
+      try { await this.openOcr(command) }
+      finally { this.pendingConnections-- }
+    } else if (command.action === 'readOcrOnce') {
+      if (this.state.source !== 'ocr' || !this.state.activeGameId) throw new Error('staleSession')
+      await this.options.screen.readOnce()
     } else if (command.action === 'connect') {
       this.pendingConnections++
       try { await this.connect(command.id, command.sourceId) }
@@ -194,6 +277,7 @@ export class GameTranslation {
       if (this.state.embedThreadId) { this.hook?.enableEmbed('', 0); this.invalidateEmbedding() }
       this.overlay.clearCurrent()
       this.abort.abort(); this.abort = new AbortController(); ++this.epoch; this.pendingText = undefined
+      this.hookQueue.length = 0
       this.hookTexts.clear()
       this.state.lines = this.state.lines.filter(line => line.status !== 'translating')
       if (this.state.source === 'ocr') await this.options.screen.pause()
@@ -207,9 +291,66 @@ export class GameTranslation {
   }
 
   private profile(id: string): GameProfile {
-    const profile = this.document.profiles.find(item => item.id === id)
+    const profile = this.transientProfile?.id === id ? this.transientProfile : this.document.profiles.find(item => item.id === id)
     if (!profile) throw new Error('gameNotFound')
     return profile
+  }
+
+  private async openHook(command: Extract<GameCommand, { action: 'openHook' }>): Promise<void> {
+    const requested = ++this.connectRequest
+    if (!this.state.hookAvailable || !this.hook) throw new Error('hookUnavailable')
+    const source = (await this.sources()).find(source => source.id === command.sourceId)
+    if (!source) throw new Error('targetUnavailable')
+    if (requested !== this.connectRequest || this.disposed) return
+    const stopping = this.stop(), epoch = this.epoch, connection = this.connection
+    await stopping
+    if (epoch !== this.epoch || connection !== this.connection || this.disposed) return
+    const profile = gameProfileSchema.parse({ id: randomUUID(), name: 'Game', source: 'hook',
+      sourceLanguage: command.sourceLanguage, targetLanguage: command.targetLanguage })
+    this.transientProfile = profile
+    this.transientTarget = command.sourceId
+    this.hookDelay = command.hookDelay
+    this.hookMaxLength = command.hookMaxLength
+    this.state = { status: 'running', discovery: true, source: 'hook', sourceId: command.sourceId, activeGameId: profile.id,
+      sessionId: randomUUID(), lines: [], threads: [], hookAvailable: this.state.hookAvailable }
+    this.connecting = true
+    try {
+      this.lease = this.options.activity?.acquire('game-translation', () => this.stop())
+      const executable = await this.hook.start(command.sourceId, undefined, event => { if (connection === this.connection) this.hookChanged(event) }, command.hookCodePage)
+      const file = executable && source.name ? await stat(executable, { bigint: true }).catch(() => undefined) : undefined
+      if (connection !== this.connection || epoch !== this.epoch) return
+      if (this.state.status === 'error') throw new Error(this.state.error ?? 'targetUnavailable')
+      if (executable && file?.isFile()) {
+        this.targetFingerprint = preferenceKey([resolve(executable).toLowerCase(), file.size.toString(), file.mtimeNs.toString(), source.name])
+        this.restoredRules = this.document.recentHookSelections?.find(item => item.target === this.targetFingerprint)?.rules
+        this.restoreThreadSelection()
+      }
+      this.lease?.running()
+      this.timer = setInterval(() => this.flushHook(), Math.max(15, command.hookDelay))
+      this.publish()
+    } catch (error) {
+      if (connection !== this.connection) return
+      await this.stop()
+      throw error
+    } finally { this.connecting = false }
+  }
+
+  private async openOcr(command: Extract<GameCommand, { action: 'startOcr' | 'editOcr' }>): Promise<void> {
+    const stopping = this.stop(), epoch = this.epoch, connection = this.connection
+    await stopping
+    if (epoch !== this.epoch || connection !== this.connection || this.disposed) return
+    const gameId = 'translation'
+    this.state = { status: 'idle', source: 'ocr', activeGameId: gameId, lines: [], hookAvailable: this.state.hookAvailable }
+    this.connecting = true
+    try {
+      if (command.action === 'editOcr' || command.config.captureMode === 'regions' && (!command.config.regions.length || command.config.reviewRequired)) {
+        await this.options.screen.editForGame(gameId, command.config, command.action === 'startOcr' || command.startAfterConfirm)
+      } else await this.options.screen.startForGame(gameId, command.config)
+    } catch (error) {
+      if (connection === this.connection) await this.stop()
+      throw error
+    } finally { this.connecting = false }
+    if (connection === this.connection) this.screenChanged(this.options.screen.snapshot())
   }
 
   private async connect(id: string, sourceId?: string): Promise<void> {
@@ -225,6 +366,7 @@ export class GameTranslation {
     if (epoch !== this.epoch || connection !== this.connection) return
     profile = this.profile(id)
     this.state = { status: 'running', lines: [], threads: [], sessionId: randomUUID(), hookAvailable: this.state.hookAvailable, activeGameId: id,
+      sourceId: profile.source === 'clipboard' ? undefined : sourceId,
       source: profile.source === 'clipboard' ? 'clipboard' : this.state.hookAvailable && (profile.source === 'hook' || profile.source === 'auto') ? 'hook' : 'ocr' }
     await this.mutate(document => { const item = document.profiles.find(item => item.id === id); if (!item) throw new Error('gameNotFound'); item.lastOpenedAt = new Date().toISOString() })
     if (epoch !== this.epoch) return
@@ -245,8 +387,15 @@ export class GameTranslation {
         if (connection !== this.connection) return
         await this.hook?.stop()
         if (epoch !== this.epoch) return
-        if (profile.source !== 'auto' || error instanceof Error && error.message === 'targetMismatch') { await this.closeRecord(); if (connection !== this.connection) return; this.state.status = 'error'; this.state.error = error instanceof Error ? error.message : 'hookUnavailable'; this.publish(); return }
-        this.state.source = 'ocr'; this.state.error = undefined
+        if (profile.source !== 'auto' || error instanceof Error && error.message === 'targetMismatch') {
+          await this.closeRecord()
+          if (connection !== this.connection) return
+          this.state.status = 'error'
+          this.recordFailure('connect', error instanceof Error ? error.message : 'hookUnavailable', error)
+          this.publish()
+          return
+        }
+        this.state.source = 'ocr'; this.state.error = undefined; this.state.failure = undefined
       }
       finally { this.connecting = false }
       if (epoch !== this.epoch) return
@@ -274,7 +423,7 @@ export class GameTranslation {
     if (!text || text === this.lastText) return
     this.overlay.clearCurrent()
     this.lastText = text
-    if (text.length > 16000) { this.state.error = 'textTooLong'; this.publish(); return }
+    if (text.length > 16000) { this.recordFailure('read', 'textTooLong'); this.publish(); return }
     this.pendingText = text
     void this.drain()
   }
@@ -290,7 +439,7 @@ export class GameTranslation {
         for (const code of codes ?? []) {
           if (sessionId !== this.state.sessionId) return
           try { await this.hook?.insert(code) }
-          catch { if (sessionId === this.state.sessionId) { this.state.error = 'invalidHook'; this.publish() } }
+          catch (error) { if (sessionId === this.state.sessionId) { this.recordFailure('restoreHook', 'invalidHook', error); this.publish() } }
         }
       })()
     } else if (event.type === 'candidate') {
@@ -300,46 +449,64 @@ export class GameTranslation {
     else if (event.type === 'inserted') return
     else if (event.type === 'thread') {
       if (threads.some(thread => thread.id === event.id)) return
-      if (threads.length >= 256) { this.state.error = 'hookThreadLimit'; this.publish(); return }
+      if (threads.length >= 256) { this.recordFailure('discover', 'hookThreadLimit'); this.publish(); return }
       const rule = threadRule(event)
       const selected = !!this.state.activeGameId && threads.filter(item => item.selected).length < 8 &&
         !!this.profile(this.state.activeGameId).executable && !!this.profile(this.state.activeGameId).hookRules?.some(saved => saved.code === rule.code && saved.name === rule.name && saved.context === rule.context)
       this.state.threads = [...threads, { id: event.id, name: event.name, code: event.code, preview: '', selected, embedSupported: event.embed }]
+      this.restoreThreadSelection()
     } else if (event.type === 'text') {
       const thread = threads.find(thread => thread.id === event.id)
       if (!thread) return
       thread.preview = event.text; this.previewsChanged = true
-      if (thread.selected && this.state.status === 'running') this.hookTexts.set(thread.id, event.text)
+      if (thread.selected && this.state.status === 'running' && !this.state.discovery && Array.from(event.text).length <= this.hookMaxLength) this.hookTexts.set(thread.id, event.text)
       return
     } else if (event.type === 'remove') {
       if (this.state.embedThreadId === event.id) { this.state.embedThreadId = undefined; this.invalidateEmbedding() }
       this.state.threads = threads.filter(thread => thread.id !== event.id); this.hookTexts.delete(event.id)
-    } else if (event.type === 'error') this.state.error = event.code
-    else if (event.type === 'disconnected') {
-      this.abort.abort(); if (!this.connecting) ++this.epoch; this.pendingText = undefined; this.hookTexts.clear()
-      this.state.status = 'error'; this.state.error = 'targetUnavailable'
-      if (!this.connecting) {
-        const activeGameId = this.state.activeGameId, lines = this.state.lines.filter(line => line.status !== 'translating')
-        const cleanup = this.stop(), epoch = this.epoch
-        void cleanup.then(() => { if (epoch === this.epoch) { this.state = { status: 'error', activeGameId, lines, error: 'targetUnavailable', hookAvailable: this.state.hookAvailable }; this.publish() } })
-      }
-    }
+      this.selectedThreadIds = this.selectedThreadIds?.filter(id => id !== event.id)
+      this.restoreThreadSelection()
+    } else if (event.type === 'error') {
+      if (this.connecting) return
+      this.recordFailure('hook', event.code)
+    } else if (event.type === 'disconnected') { this.loseTarget(); return }
     this.publish()
+  }
+
+  private restoreThreadSelection(): void {
+    if (!this.restoredRules || !this.state.threads) return
+    const candidates = this.state.threads.map(thread => ({ thread, key: stableSelection(thread) }))
+    this.selectedThreadIds = this.restoredRules.flatMap(key => {
+      const matching = candidates.filter(candidate => candidate.key === key)
+      return matching.length === 1 ? [matching[0].thread.id] : []
+    })
+    for (const { thread } of candidates) thread.selected = this.selectedThreadIds.includes(thread.id)
   }
 
   private flushHook(): void {
     if (this.previewsChanged) { this.previewsChanged = false; this.publish() }
-    if (this.state.status !== 'running' || !this.hookTexts.size) return
-    const text = this.state.threads?.filter(thread => thread.selected).map(thread => this.hookTexts.get(thread.id)).filter(Boolean).join('\n') ?? ''
+    if (this.state.status !== 'running' || this.state.discovery || !this.hookTexts.size) return
+    const ids = this.selectedThreadIds ?? this.state.threads?.filter(thread => thread.selected).map(thread => thread.id) ?? []
+    const text = ids.map(id => this.hookTexts.get(id)).filter(Boolean).join('\n')
     this.hookTexts.clear()
     if (!text || text === this.lastText) return
+    this.lastText = text
+    if (this.transientProfile) {
+      if (this.hookQueue.length >= HOOK_QUEUE_LIMIT) {
+        this.hookDropped++
+        this.publish()
+        return
+      }
+      this.hookQueue.push(text)
+      if (this.drainingEpoch === this.epoch) this.publish()
+    } else this.pendingText = text
     this.overlay.clearCurrent()
-    this.lastText = text; this.pendingText = text
     void this.drain()
   }
 
   private translate(text: string, profile: GameProfile, signal: AbortSignal, embedded = false) {
-    const separate = embedded && this.options.textProcessing?.separatesEmbedded('game:' + profile.id) === true
+    const scene = this.transientProfile?.id === profile.id ? 'game:translation' : 'game:' + profile.id
+    const separate = embedded && this.options.textProcessing?.separatesEmbedded(scene) === true
     const key = JSON.stringify([this.epoch, separate, text])
     const inferences = this.inferences
     const existing = inferences.get(key)
@@ -349,11 +516,12 @@ export class GameTranslation {
     return pending
   }
 
-  private async infer(text: string, profile: GameProfile, signal: AbortSignal, embedded: boolean) {
+  private async infer(text: string, profile: GameProfile, signal: AbortSignal, embedded: boolean, independent = false) {
     const processing = this.options.textProcessing
-    const prepared = await processing?.prepare('game:' + profile.id, {
+    const scene = independent || this.transientProfile?.id === profile.id ? 'game:translation' : 'game:' + profile.id
+    const prepared = await processing?.prepare(scene, {
       text, source: profile.sourceLanguage, target: profile.targetLanguage,
-      kind: embedded ? 'embedded' : this.state.source === 'hook' ? 'hook' : 'text',
+      kind: embedded ? 'embedded' : !independent && this.state.source === 'hook' ? 'hook' : 'text',
     }, signal)
     if (prepared?.skip) return { text: prepared.text || text }
     if (this.options.gatewaySnapshot().state !== 'running') throw new Error('gatewayNotReady')
@@ -368,7 +536,7 @@ export class GameTranslation {
     const protection = protectTranslation(prepared?.protect === false ? emptyWordRules() : words, input, profile.sourceLanguage,
       { scenario: 'game', projectId: profile.id }, prepared?.selection ?? profile.excludedSelection)
     signal.throwIfAborted()
-    if (!embedded && inferences === this.inferences && text === this.lastText) {
+    if (!independent && !embedded && inferences === this.inferences && text === this.lastText) {
       const originalGlossary = resolveGlossaryTerms(library, { text, targetLanguage: profile.targetLanguage,
         context: { scenario: 'game', projectId: profile.id }, selection: prepared?.selection ?? profile.glossarySelection })
       const originalProtection = protectTranslation(words, text, profile.sourceLanguage, { scenario: 'game', projectId: profile.id },
@@ -407,9 +575,11 @@ export class GameTranslation {
   }
 
   private async drain(): Promise<void> {
-    if (this.translating || !this.pendingText || !this.state.activeGameId) return
-    this.translating = true
-    const text = this.pendingText; this.pendingText = undefined
+    if (this.drainingEpoch === this.epoch || !this.state.activeGameId) return
+    const text = this.pendingText ?? this.hookQueue.shift()
+    if (!text) return
+    this.drainingEpoch = this.epoch
+    this.pendingText = undefined
     const epoch = this.epoch, signal = this.abort.signal, profile = this.profile(this.state.activeGameId)
     const line = { id: randomUUID(), text, status: 'translating' as const }
     this.state.lines = [...this.state.lines.slice(-199), line]; this.publish()
@@ -420,15 +590,19 @@ export class GameTranslation {
       this.state.lines = this.state.lines.map(item => item.id === line.id ? { ...item, translation: result.text, status: 'ready' } : item)
       this.persistLines(this.state.lines.filter(item => item.id === line.id))
       this.state.error = undefined
+      this.state.failure = undefined
     } catch (error) {
       if (epoch !== this.epoch || signal.aborted) return
       this.state.lines = this.state.lines.map(item => item.id === line.id ? { ...item, status: 'error' } : item)
       this.persistLines(this.state.lines.filter(item => item.id === line.id))
-      this.state.error = error instanceof Error && ['translationModelNotReady', 'gatewayNotReady'].includes(error.message) ? error.message : 'translationFailed'
+      this.recordFailure('translate', error instanceof Error && ['translationModelNotReady', 'gatewayNotReady'].includes(error.message)
+        ? error.message : 'translationFailed', error)
     } finally {
-      this.translating = false
-      if (epoch === this.epoch) this.publish()
-      if (this.state.status === 'running') void this.drain()
+      if (this.drainingEpoch === epoch) {
+        this.drainingEpoch = undefined
+        if (epoch === this.epoch) this.publish()
+        if (this.state.status === 'running') void this.drain()
+      }
     }
   }
 
@@ -438,12 +612,17 @@ export class GameTranslation {
       void this.closeRecord()
       this.state = { status: snapshot.status === 'error' ? 'error' : 'idle',
         activeGameId: snapshot.status === 'error' ? this.state.activeGameId : undefined,
-        lines: snapshot.status === 'error' ? this.state.lines.filter(line => line.status !== 'translating') : [], error: snapshot.error, hookAvailable: this.state.hookAvailable }
+        lines: snapshot.status === 'error' ? this.state.lines.filter(line => line.status !== 'translating') : [], error: snapshot.error,
+        failure: snapshot.failure,
+        screen: snapshot.status === 'error' ? snapshot : undefined, hookAvailable: this.state.hookAvailable }
       this.publish()
       return
     }
     this.state.status = snapshot.status === 'error' ? 'error' : snapshot.status === 'paused' ? 'paused' : snapshot.status === 'ready' ? 'idle' : 'running'
+    this.state.screen = snapshot
+    this.state.sourceId = snapshot.config.captureMode === 'window' ? snapshot.config.sourceId : undefined
     this.state.error = snapshot.error
+    this.state.failure = snapshot.failure
     this.state.lines = snapshot.blocks.map(block => ({ id: block.id, text: block.text, translation: block.translation,
       status: block.status === 'ready' ? 'ready' : block.status === 'error' ? 'error' : 'translating' }))
     this.persistLines(this.state.lines.map((line, index) => ({ ...line, id: `${line.id}:${snapshot.blocks[index].revision}` })))
@@ -491,9 +670,13 @@ export class GameTranslation {
     this.overlay.close()
     if (this.timer) clearInterval(this.timer)
     this.timer = undefined; this.pendingText = undefined; this.lastText = ''
+    this.hookQueue.length = 0; this.hookDropped = 0
     this.effectiveSignature = ''
     this.invalidateEmbedding()
     this.hookTexts.clear()
+    this.transientProfile = undefined; this.transientTarget = undefined
+    this.targetFingerprint = undefined; this.restoredRules = undefined
+    this.hookDelay = 150; this.hookMaxLength = 16000; this.selectedThreadIds = undefined
     const wasOcr = this.state.source === 'ocr'
     const lease = this.lease; this.lease = undefined
     lease?.stopping()
@@ -520,8 +703,14 @@ export class GameTranslation {
     await next
   }
 
+  private currentSnapshot(): GameSnapshot {
+    const { version, revision, profiles } = this.document
+    return structuredClone({ version, revision, profiles, ...this.state, hookEncodingAvailable: this.hook?.encodingAvailable ?? false, recordRevision: this.recordRevision,
+      ...(this.transientProfile ? { hookQueued: this.hookQueue.length, hookDropped: this.hookDropped, selectedThreadIds: this.selectedThreadIds } : {}) })
+  }
+
   private publish(): void {
-    const snapshot = structuredClone({ ...this.document, ...this.state, recordRevision: this.recordRevision })
+    const snapshot = this.currentSnapshot()
     this.overlay.update(snapshot)
     this.options.publish(snapshot)
   }

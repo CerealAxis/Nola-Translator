@@ -6,9 +6,11 @@ type Adapter = { name?: string; capacity?: number; integrated?: boolean; allocat
 export const modelLabel = (model: string) => model.replace(/^llm:/, '')
 
 const round = (value?: number) => value === undefined ? null : Math.round(value * 100) / 100
+const BUCKET_COUNT = 30
 
 export function performanceWindow(snapshot: GatewayPerformanceSnapshot, minutes: number, selectedModel: string, sharedLabel: string) {
   const start = snapshot.end - minutes * 60_000
+  const bucketMs = (snapshot.end - start) / BUCKET_COUNT
   const inside = (point: { at: number }) => point.at >= start && point.at <= snapshot.end
   const models = new Map<string, Series>()
   const ensureModel = (model: string) => {
@@ -42,22 +44,52 @@ export function performanceWindow(snapshot: GatewayPerformanceSnapshot, minutes:
     }
   }
   const shown = (model: string) => selectedModel === 'all' || selectedModel === model
-  const eventData: Sample[] = []
+  const eventBuckets = Array.from({ length: BUCKET_COUNT }, () => new Map<string, number[]>())
   for (const point of snapshot.calls) {
     if (!inside(point)) continue
+    const bucket = eventBuckets[Math.min(BUCKET_COUNT - 1, Math.floor((point.at - start) / bucketMs))]
+    const add = (key: string, value: number | null | undefined) => {
+      if (typeof value !== 'number' || !Number.isFinite(value)) return
+      const values = bucket.get(key) ?? []
+      values.push(value)
+      bucket.set(key, values)
+    }
     if (point.model && shown(point.model)) {
-      eventData.push({ at: point.at, [ensureModel(point.model).id]: round(point.duration), queue: round(point.queue ?? undefined) })
+      add(ensureModel(point.model).id, point.duration)
+      if (point.queue && point.queue > 0) add('queue', point.queue)
     } else if (point.taskId && point.total !== undefined && selectedModel === 'all') {
-      eventData.push({ at: point.at, total: round(point.total) })
+      add('total', point.total)
     }
   }
+  const eventData: Sample[] = eventBuckets.map((bucket, index) => {
+    const sample: Sample = { at: start + (index + 0.5) * bucketMs }
+    for (const [key, values] of bucket) {
+      values.sort((a, b) => a - b)
+      const middle = Math.floor(values.length / 2)
+      sample[key] = round(values.length % 2 ? values[middle] : (values[middle - 1] + values[middle]) / 2)
+    }
+    return sample
+  })
 
-  const tasks: Sample[] = snapshot.tasks.filter(inside).map(point => ({ ...point }))
-  const first = snapshot.tasks.findIndex(point => point.at >= start)
-  const before = first < 0 ? snapshot.tasks.at(-1) : snapshot.tasks[first - 1]
-  if (before) tasks.unshift({ ...before, at: start })
-  const lastTask = tasks.at(-1)
-  if (lastTask) tasks.push({ ...lastTask, at: snapshot.end })
+  let taskIndex = 0
+  let currentTasks = { active: 0, queued: 0 }
+  while (taskIndex < snapshot.tasks.length && snapshot.tasks[taskIndex].at <= start) {
+    const { active, queued } = snapshot.tasks[taskIndex++]
+    currentTasks = { active, queued }
+  }
+  const tasks: Sample[] = Array.from({ length: BUCKET_COUNT }, (_, index) => {
+    const bucketEnd = start + (index + 1) * bucketMs
+    let active = currentTasks.active
+    let queued = currentTasks.queued
+    while (taskIndex < snapshot.tasks.length && (index === BUCKET_COUNT - 1
+      ? snapshot.tasks[taskIndex].at <= bucketEnd : snapshot.tasks[taskIndex].at < bucketEnd)) {
+      const next = snapshot.tasks[taskIndex++]
+      currentTasks = { active: next.active, queued: next.queued }
+      active = Math.max(active, next.active)
+      queued = Math.max(queued, next.queued)
+    }
+    return { at: start + (index + 0.5) * bucketMs, active, queued }
+  })
 
   const readings = snapshot.hardware.filter(inside)
   const system = readings.map(point => ({ at: point.at, cpu: round(point.cpu), ram: round(point.ram) }))
@@ -82,7 +114,7 @@ export function performanceWindow(snapshot: GatewayPerformanceSnapshot, minutes:
     }
   })
   return {
-    start, end: snapshot.end, adapters, models, eventData, tasks, system,
+    start, end: snapshot.end, bucketMs, adapters, models, eventData, tasks, currentTasks, system,
     ramCapacity: round(readings.at(-1)?.ramCapacity) ?? undefined,
     modelLines: [...models].filter(([model]) => shown(model)).map(([, series]) => series),
   }

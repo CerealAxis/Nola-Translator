@@ -180,6 +180,6 @@ describe('日期 formatDateTime / fallbackTitle', () => {
 
   it('没有自定义标题时回落到开始时间（引擎把 title 留空表示用默认名）', () => {
     const m = meeting({ meetingId: 'x', title: '', startedAtMs: new Date(2026, 8, 20, 9, 30, 0).getTime() })
-    expect(fallbackTitle(m)).toBe('2026-09-20 09:30')
+    expect(fallbackTitle(m, '记录')).toBe('2026-09-20 09:30')
   })
 })

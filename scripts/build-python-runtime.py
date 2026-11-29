@@ -120,7 +120,12 @@ def main() -> None:
         # Exercise the packaged interpreter, not the build venv: source-only imports
         # cannot catch missing native audio dependencies in the actual desktop environment.
         subprocess.run([str(staging / "python.exe"), "-I", "-c",
-            "import io, ssl, sqlite3, numpy as np, lameenc, soundfile as sf; "
+            "import io, ssl, sqlite3, numpy as np, lameenc, soundfile as sf, onnxruntime_genai, piper, sherpa_onnx, tokenizers; "
+            "from importlib.metadata import version; "
+            "assert version('piper-tts') == '1.8.0' and version('kokoro') == '0.9.4' and version('qwen-tts') == '0.1.1'; "
+            "assert version('sherpa-onnx') == '2.0.3' and version('sherpa-onnx-core') == '2.0.3'; "
+            "assert version('tokenizers') == '0.23.1'; "
+            "assert version('onnxruntime-genai') == '0.17.1'; "
             "assert sqlite3.connect(':memory:').execute('select 1').fetchone() == (1,); "
             "encoder = lameenc.Encoder(); encoder.set_bit_rate(128); encoder.set_in_sample_rate(24000); encoder.set_channels(1); "
             "encoded = encoder.encode(np.zeros(2400, dtype='<i2').tobytes()) + encoder.flush(); "

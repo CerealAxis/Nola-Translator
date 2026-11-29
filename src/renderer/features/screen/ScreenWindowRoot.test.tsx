@@ -1,7 +1,8 @@
-import { cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, expect, it, vi } from 'vitest'
 import { stores } from '@/store'
 import { DEFAULT_SETTINGS } from '../../../shared/settings'
+import * as notifications from '@/components/primitives/notify'
 import { screenConfigSchema, type ScreenSnapshot, type ScreenTranslationBridge } from '../../../shared/screen-translation'
 import { ScreenRegionEditor } from './ScreenWindowRoot'
 
@@ -37,4 +38,17 @@ it('retains Backspace as the default delete alias', () => {
   setup()
   fireEvent.keyDown(window, { key: 'Backspace' })
   expect(screen.queryByRole('button', { name: '翻译区域 1' })).not.toBeInTheDocument()
+})
+
+it('reports a failed save through Toast and leaves the selected regions ready to retry', async () => {
+  const notify = vi.spyOn(notifications, 'notifyError').mockReturnValue('')
+  try {
+    const failure = new Error('targetUnavailable')
+    const { command } = setup()
+    command.mockRejectedValueOnce(failure)
+    fireEvent.keyDown(window, { key: 'Enter' })
+    await waitFor(() => expect(notify).toHaveBeenCalledWith(expect.any(String), { cause: failure }))
+    expect(screen.getByRole('button', { name: '翻译区域 1' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: '确认区域' })).toBeEnabled()
+  } finally { notify.mockRestore() }
 })

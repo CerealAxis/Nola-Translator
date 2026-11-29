@@ -21,11 +21,15 @@ _TTS_CACHE = {}
 
 
 def load_qwen3_tts(root: Path, device: str):
-    try:
-        from qwen_tts import Qwen3TTSModel
-    except ImportError as error:
-        raise ValueError('Qwen3-TTS requires the qwen-tts Python runtime; install the TTS runtime first') from error
-    return Qwen3TTSModel.from_pretrained(str(root), device_map=device, local_files_only=True)
+    from .synthesis.qwen3_tts import load_qwen3_tts as load
+
+    return load(root, device)
+
+
+def _qwen3_tts_max_new_tokens(text: str | list[str]) -> int:
+    values = text if isinstance(text, list) else [text]
+    characters = max((len(value.strip()) for value in values), default=0)
+    return min(2048, max(32, characters * 4))
 
 
 def generate_qwen3_tts(model, mode: str | None, text: str, voice: str | None = None,
@@ -45,6 +49,7 @@ def generate_qwen3_tts(model, mode: str | None, text: str, voice: str | None = N
         'it': 'Italian', 'auto': 'Auto'}
     language = language_names.get(language.split('-')[0].lower(), language)
     conditioning, controls = conditioning or {}, controls or {}
+    max_new_tokens = _qwen3_tts_max_new_tokens(text)
     if mode == 'custom_voice':
         voices = model.get_supported_speakers() or []
         speaker = conditioning.get('voiceId') or voice or (voices[0] if voices else None)
@@ -52,7 +57,9 @@ def generate_qwen3_tts(model, mode: str | None, text: str, voice: str | None = N
             raise ValueError('This Qwen3-TTS model does not expose a selectable speaker')
         if isinstance(speaker, str) and speaker not in voices:
             raise ValueError('Unknown Qwen3-TTS speaker')
-        kwargs = {'instruct': controls['instruct']} if controls.get('instruct') else {}
+        kwargs = {'max_new_tokens': max_new_tokens}
+        if controls.get('instruct'):
+            kwargs['instruct'] = controls['instruct']
         return model.generate_custom_voice(text=text, speaker=speaker, language=language, **kwargs)
     if mode == 'voice_design':
         description = conditioning.get('description')
@@ -64,9 +71,13 @@ def generate_qwen3_tts(model, mode: str | None, text: str, voice: str | None = N
             allowed = {'do_sample', 'temperature', 'top_p', 'top_k', 'repetition_penalty', 'max_new_tokens'}
             if recipe.keys() - allowed:
                 raise ValueError('Unsupported Qwen3-TTS recipe parameter')
-            parameters = recipe
+            parameters = dict(recipe)
+            requested_limit = parameters.get('max_new_tokens', max_new_tokens)
+            if isinstance(requested_limit, bool) or not isinstance(requested_limit, int) or requested_limit <= 0:
+                raise ValueError('Invalid Qwen3-TTS max_new_tokens')
+            parameters['max_new_tokens'] = min(requested_limit, max_new_tokens)
         elif schema == 'nola-description-v1' and not (recipe.keys() - {'galleryId'}):
-            parameters = {}
+            parameters = {'max_new_tokens': max_new_tokens}
         else:
             raise ValueError('Unsupported voice design recipe')
         return model.generate_voice_design(text=text, language=language, instruct=description, **parameters)
@@ -79,7 +90,9 @@ def generate_qwen3_tts(model, mode: str | None, text: str, voice: str | None = N
     transcript = conditioning.get('transcript')
     if not transcript:
         raise ValueError('Voice cloning requires the reference transcript')
-    return model.generate_voice_clone(text=text, language=language, ref_audio=(samples, sample_rate), ref_text=transcript)
+    return model.generate_voice_clone(text=text, language=language, ref_audio=(samples, sample_rate),
+                                      ref_text=transcript, non_streaming_mode=True,
+                                      max_new_tokens=max_new_tokens)
 
 
 def torch_device_for_tts(compute, devices) -> str:
@@ -216,12 +229,65 @@ def synthesize_crisp_text(session, text: str) -> np.ndarray:
     return np.concatenate(combined)
 
 
-def synthesize(resources, request, compute):
+def synthesize(resources, request, compute, llama_manager=None):
     from .recognition.crisp_asr import CrispAsrRuntime, prepare_crisp_synthesis
     model_id = request['resourceId']
     root = resources.model_path(model_id)
     adapter = resources.adapter_for(model_id)
     cache_key = (model_id, compute.recognitionDevice, compute.cpuThreads, compute.precision, compute.quantization)
+    if adapter == 'piper-onnx':
+        from .synthesis.piper_onnx import PiperOnnxRuntime
+
+        runtime = _TTS_CACHE.get(cache_key)
+        if runtime is None:
+            runtime = PiperOnnxRuntime(root)
+            runtime.load()
+            _TTS_CACHE[cache_key] = runtime
+        try:
+            voices = runtime.voices()
+            if request.get('inspect'):
+                return {'text': '', 'voices': voices}
+            condition = request.get('conditioning') or {}
+            voice = condition.get('voiceId') if condition.get('kind') == 'preset' else request.get('voice')
+            controls = request.get('controls') or {}
+            audio = runtime.synthesize_data_uri(
+                request['text'], voice=voice, speed=controls.get('speed'), volume=controls.get('volume'),
+            )
+            return {'text': request['text'], 'audio': audio, 'voices': voices}
+        except Exception:
+            _TTS_CACHE.pop(cache_key, None)
+            runtime.unload()
+            raise
+    if adapter in ('kokoro-onnx', 'kokoro-pytorch'):
+        from .synthesis.kokoro import KokoroOnnxRuntime, KokoroPytorchRuntime
+
+        runtime = _TTS_CACHE.get(cache_key)
+        if runtime is None:
+            if adapter == 'kokoro-onnx':
+                runtime = KokoroOnnxRuntime(root)
+            else:
+                from .compute import probe_devices
+                devices, _, _ = probe_devices(None)
+                runtime = KokoroPytorchRuntime(root, device=torch_device_for_tts(compute, devices))
+            runtime.load()
+            _TTS_CACHE[cache_key] = runtime
+        try:
+            voices = runtime.voices()
+            if request.get('inspect'):
+                return {'text': '', 'voices': voices}
+            condition = request.get('conditioning') or {}
+            voice = condition.get('voiceId') if condition.get('kind') == 'preset' else request.get('voice')
+            controls = request.get('controls') or {}
+            audio = runtime.synthesize_data_uri(
+                request['text'], voice=voice,
+                language=request.get('language') or request.get('target') or 'en',
+                speed=controls.get('speed'), volume=controls.get('volume'),
+            )
+            return {'text': request['text'], 'audio': audio, 'voices': voices}
+        except Exception:
+            _TTS_CACHE.pop(cache_key, None)
+            runtime.unload()
+            raise
     if adapter == 'crisp-tts' or '-crisp-' in model_id:
         def run_crisp(use_acceleration):
             key = (*cache_key, use_acceleration)
@@ -264,8 +330,23 @@ def synthesize(resources, request, compute):
         if retry_on_cpu:
             # A fresh process is needed because CrispASR retains native backend state after unload.
             return retry_tts_on_cpu(request)
-    if adapter == 'llama.cpp' or model_id.startswith('tts-qwen3-tts-llama-'):
-        raise ValueError('Qwen3-TTS GGUF models using llama.cpp are not supported for speech synthesis yet; select a CrispASR TTS model')
+    if adapter == 'llama.cpp' or '-llama-' in model_id:
+        if llama_manager is None:
+            raise ValueError('The llama.cpp TTS runtime is not prepared')
+        voices = llama_manager.tts_voices_sync() if 'kokoro' in model_id.casefold() else []
+        if request.get('inspect'):
+            return {'text': '', 'voices': voices}
+        condition = request.get('conditioning') or {}
+        voice = condition.get('voiceId') if condition.get('kind') == 'preset' else request.get('voice')
+        if voice and voices and voice not in voices:
+            raise ValueError('Selected voice is not provided by this model')
+        wav = llama_manager.tts_sync(request['text'],
+            language=request.get('language') or request.get('target') or 'auto',
+            conditioning=request.get('conditioning'), voice=voice,
+            reference_audio=request.get('reference_audio'),
+            controls=request.get('controls'))
+        return {'text': request['text'],
+                'audio': 'data:audio/wav;base64,' + base64.b64encode(wav).decode('ascii'), 'voices': voices}
     config = json.loads((root / 'config.json').read_text(encoding='utf8'))
     if config.get('model_type') == 'qwen3_tts':
         from .compute import probe_devices
@@ -389,18 +470,58 @@ def create_runtime():
 async def _start_qwen_server(runtime, model_id: str, compute) -> None:
     from .compute import choose_devices, model_memory_mb
 
+    manager = runtime.llama_manager
     key = (model_id, compute.model_dump_json())
-    if getattr(runtime, '_local_call_language_model', None) != key:
+    if (getattr(runtime, '_local_call_language_model', None) != key or
+            manager.model_alias != model_id or manager.mmproj_path is not None):
         weights = runtime.resources.translation_gguf_path(model_id)
         devices, _, _ = await runtime._probe_compute_inventory()
         options = compute.model_copy(update={"recognitionDevice": "cpu"})
         _, device, _ = choose_devices(devices, options, 0, model_memory_mb(weights, "llama.cpp", options), "llama.cpp")
-        runtime.llama_manager.switch_gguf(weights)
-        runtime.llama_manager.chat_template = None
-        runtime.llama_manager.model_alias = model_id
-        runtime.llama_manager.configure_compute(device, compute)
+        changed = manager.switch_gguf(weights)
+        if manager.mmproj_path is not None:
+            if not changed:
+                await manager.stop()
+            manager.mmproj_path = None
+        manager.chat_template = None
+        manager.model_alias = model_id
+        manager.configure_compute(device, compute)
         runtime._local_call_language_model = key
-    await runtime.llama_manager.start()
+    await manager.start()
+
+
+async def prepare_llama_tts(runtime, model_id: str, compute) -> None:
+    from .compute import choose_devices, model_memory_mb
+
+    manager = runtime.llama_manager
+    weights = runtime.resources.translation_gguf_path(model_id)
+    projector = runtime.resources.audio_projector_path(model_id)
+    key = (model_id, compute.model_dump_json())
+    changed = manager.switch_gguf(weights)
+    projector_changed = manager.mmproj_path != projector
+    alias_changed = manager.model_alias != model_id
+    if projector_changed or alias_changed or manager.chat_template is not None:
+        if not changed:
+            await manager.stop()
+        manager.mmproj_path = projector
+        manager.model_alias = model_id
+        manager.chat_template = None
+    if getattr(runtime, '_local_call_tts_key', None) != key or changed or projector_changed:
+        devices, _, _ = await runtime._probe_compute_inventory()
+        options = compute.model_copy(update={"translationDevice": "cpu"})
+        recognition, _, _ = choose_devices(
+            devices, options,
+            model_memory_mb(runtime.resources.model_path(model_id), "llama-asr", options), 0, None,
+            recognition_adapter="llama-asr",
+        )
+        manager.configure_compute(recognition, compute)
+    try:
+        await manager.start(timeout_s=120)
+        await asyncio.to_thread(manager.require_output_modality_sync, 'audio')
+    except Exception:
+        await manager.stop()
+        raise
+    runtime._local_call_tts_key = key
 
 
 async def infer(request, runtime, *, prepare_only=False):
@@ -438,9 +559,12 @@ async def infer(request, runtime, *, prepare_only=False):
         if (not record.installed and not legacy_text_model) or record.kind != expected:
             raise ValueError('Selected model is not installed or has the wrong task type')
     if request['kind'] == 'tts':
+        model_id = request['resourceId']
+        if runtime.resources.adapter_for(model_id) == 'llama.cpp' or '-llama-' in model_id:
+            await prepare_llama_tts(runtime, model_id, config.compute)
         if prepare_only:
             return None
-        return await asyncio.to_thread(synthesize, runtime.resources, request, config.compute)
+        return await asyncio.to_thread(synthesize, runtime.resources, request, config.compute, runtime.llama_manager)
     if request['kind'] == 'mt':
         from .models.qwen35_catalog import QWEN35_SPECS
 
@@ -519,7 +643,7 @@ async def translate_with_glossary(provider, request):
 
     terms = [GlossaryTerm.model_validate(term) for term in request.get('glossary', [])]
     if terms and not isinstance(provider, _BudgetedChatProvider) and getattr(provider, 'name', '') not in (
-        'hymt2', 'index-translate-local', 'index-translate-transformers', 'transformers-causal',
+        'hymt2', 'hymt3', 'index-translate-local', 'index-translate-transformers', 'transformers-causal',
     ):
         raise ValueError('glossaryUnsupported')
     instructions = glossary_prompt(terms)
@@ -553,7 +677,7 @@ async def infer_batch(requests, runtime):
         from .protocol import PrewarmConfig
         config = PrewarmConfig.model_validate(first['config'])
         await infer(first, runtime, prepare_only=True)
-        return await asyncio.to_thread(synthesize_batch, runtime.resources, requests, config.compute)
+        return await asyncio.to_thread(synthesize_batch, runtime.resources, requests, config.compute, runtime.llama_manager)
     await infer(first, runtime, prepare_only=True)
     if first['kind'] == 'asr':
         recognizer = runtime._recognition_runtime()
@@ -577,16 +701,16 @@ async def infer_batch(requests, runtime):
     return [await infer(item, runtime) for item in requests]
 
 
-def synthesize_batch(resources, requests, compute):
+def synthesize_batch(resources, requests, compute, llama_manager=None):
     if any(request.get('conditioning') or request.get('target') or request.get('language') for request in requests):
-        return [synthesize(resources, request, compute) for request in requests]
+        return [synthesize(resources, request, compute, llama_manager) for request in requests]
     model_id = requests[0].get('resourceId')
     root = resources.model_path(model_id)
     config_path = root / 'config.json'
     config = json.loads(config_path.read_text(encoding='utf8')) if config_path.is_file() else {}
     if config.get('model_type') != 'qwen3_tts':
-        return [synthesize(resources, request, compute) for request in requests]
-    voices = synthesize(resources, {**requests[0], 'inspect': True}, compute)['voices']
+        return [synthesize(resources, request, compute, llama_manager) for request in requests]
+    voices = synthesize(resources, {**requests[0], 'inspect': True}, compute, llama_manager)['voices']
     model = _TTS_CACHE[(model_id, compute.recognitionDevice, compute.cpuThreads, compute.precision, compute.quantization)]
     speakers = [request.get('voice') or (voices[0] if voices else None) for request in requests]
     wavs, rate = generate_qwen3_tts(model, config.get('tts_model_type'), [request['text'] for request in requests], speakers)

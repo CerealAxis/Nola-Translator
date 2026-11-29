@@ -31,6 +31,17 @@ BATCH_SIZE_S = 60
 # auto and is decided by the model.
 SUPPORTED_LANGUAGES = frozenset({"zh", "en", "yue", "ja", "ko"})
 
+FUN_ASR_LANGUAGE_PROMPTS = {
+    "zh": "中文", "en": "英文", "yue": "粤语", "ja": "日文", "ko": "韩文",
+    "vi": "越南语", "id": "印尼语", "th": "泰语", "ms": "马来语", "tl": "菲律宾语",
+    "fil": "菲律宾语", "ar": "阿拉伯语", "hi": "印地语", "bg": "保加利亚语",
+    "hr": "克罗地亚语", "cs": "捷克语", "da": "丹麦语", "nl": "荷兰语",
+    "et": "爱沙尼亚语", "fi": "芬兰语", "el": "希腊语", "hu": "匈牙利语",
+    "ga": "爱尔兰语", "lv": "拉脱维亚语", "lt": "立陶宛语", "mt": "马耳他语",
+    "pl": "波兰语", "pt": "葡萄牙语", "ro": "罗马尼亚语", "sk": "斯洛伐克语",
+    "sl": "斯洛文尼亚语", "sv": "瑞典语",
+}
+
 _TAG_PREFIX = re.compile(r"^(?:<\|[^|]*\|>)+")
 _TAG = re.compile(r"<\|([^|]*)\|>")
 
@@ -183,15 +194,44 @@ class FunAsrRuntime(SenseVoiceRuntime):
     def _transcribe_locked(self, samples, *, language):
         audio = np.asarray(samples, dtype=np.float32).reshape(-1)
         if not audio.size:
-            return '', language
+            return "", language
         self.load()
-        results = self._model.generate(input=np.ascontiguousarray(audio), cache={})
-        if not isinstance(results, list) or any(not isinstance(item, dict) or 'text' not in item for item in results):
-            raise SenseVoiceModelUnavailable('FunASR returned invalid transcription results')
-        raw = ' '.join(str(item['text']).strip() for item in results)
+        requested = (language or "").strip().lower()
+        results = self._model.generate(
+            input=np.ascontiguousarray(audio),
+            cache={},
+            language=FUN_ASR_LANGUAGE_PROMPTS.get(requested),
+            itn=True,
+            batch_size_s=BATCH_SIZE_S,
+        )
+        raw = self._result_text(results)
         if _TAG_PREFIX.match(raw):
             return _parse_text(raw)
-        return raw.strip(), language
+        return raw, requested if requested in FUN_ASR_LANGUAGE_PROMPTS else None
+
+    def transcribe_batch(self, samples, *, language=None):
+        with self._inference_lock:
+            self.load()
+            requested = (language or "").strip().lower()
+            results = self._model.generate(
+                input=[np.ascontiguousarray(item, dtype=np.float32) for item in samples],
+                cache={},
+                language=FUN_ASR_LANGUAGE_PROMPTS.get(requested),
+                itn=True,
+                batch_size_s=BATCH_SIZE_S,
+            )
+            if not isinstance(results, list) or len(results) != len(samples):
+                raise ValueError("ASR batch result count mismatch")
+            detected = requested if requested in FUN_ASR_LANGUAGE_PROMPTS else None
+            return [(self._result_text([item]), detected) for item in results]
+
+    @staticmethod
+    def _result_text(results) -> str:
+        if not isinstance(results, list) or any(
+            not isinstance(item, dict) or "text" not in item for item in results
+        ):
+            raise SenseVoiceModelUnavailable("FunASR returned invalid transcription results")
+        return " ".join(str(item["text"]).strip() for item in results).strip()
 
 
 _runtimes: dict[tuple, SenseVoiceRuntime] = {}

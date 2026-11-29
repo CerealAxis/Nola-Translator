@@ -70,6 +70,8 @@ def map_local_error(message: str, *, stage: str) -> GatewayError:
     reason = message.removeprefix("ValueError: ").strip()
     if reason in ("glossaryUnsupported", "glossaryBudgetExceeded"):
         return GatewayError(GatewayErrorCode.CAPABILITY_MISMATCH, stage=stage, message=reason, provider_code=reason)
+    if message.startswith("ReadTimeout:"):
+        return GatewayError(GatewayErrorCode.TIMEOUT, stage=stage, message=message)
     lowered = message.lower()
     if "not installed" in lowered or "wrong task type" in lowered:
         code = GatewayErrorCode.MODEL_NOT_INSTALLED

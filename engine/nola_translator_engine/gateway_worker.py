@@ -98,8 +98,9 @@ def decode_file(encoded: str) -> np.ndarray:
 
 
 class PersistentSynthesizer:
-    def __init__(self, resources, model_id, compute):
+    def __init__(self, resources, model_id, compute, llama_manager=None):
         self.resources, self.model_id, self.compute = resources, model_id, compute
+        self.llama_manager = llama_manager
         self.runtime = None
         self.model = None
         self.pipeline = None
@@ -107,10 +108,32 @@ class PersistentSynthesizer:
         self.mode = ''
 
     def load(self):
-        from .recognition.crisp_asr import CrispAsrRuntime, prepare_crisp_synthesis
         root = self.resources.model_path(self.model_id)
         adapter = self.resources.adapter_for(self.model_id)
+        if adapter == 'piper-onnx':
+            from .synthesis.piper_onnx import PiperOnnxRuntime
+
+            self.runtime = PiperOnnxRuntime(root)
+            self.runtime.load()
+            self.voices = self.runtime.voices()
+            self.mode = 'piper'
+            return
+        if adapter in ('kokoro-onnx', 'kokoro-pytorch'):
+            from .compute import probe_devices
+            from .local_call import torch_device_for_tts
+            from .synthesis.kokoro import KokoroOnnxRuntime, KokoroPytorchRuntime
+
+            if adapter == 'kokoro-onnx':
+                self.runtime = KokoroOnnxRuntime(root)
+            else:
+                devices, _, _ = probe_devices(None)
+                self.runtime = KokoroPytorchRuntime(root, device=torch_device_for_tts(self.compute, devices))
+            self.runtime.load()
+            self.voices = self.runtime.voices()
+            self.mode = 'kokoro'
+            return
         if adapter == 'crisp-tts' or '-crisp-' in self.model_id:
+            from .recognition.crisp_asr import CrispAsrRuntime, prepare_crisp_synthesis
             self.runtime = CrispAsrRuntime(self.resources.recognition_weight_path(self.model_id),
                 threads=self.compute.cpuThreads or 4, use_acceleration=self.compute.recognitionDevice != 'cpu',
                 allow_cpu_fallback=self.compute.allowCpuFallback)
@@ -121,8 +144,13 @@ class PersistentSynthesizer:
             self.voices = list(self.runtime._session.speakers() or [])
             self.mode = 'crisp'
             return
-        if adapter == 'llama.cpp' or self.model_id.startswith('tts-qwen3-tts-llama-'):
-            raise ValueError('The llama.cpp TTS adapter does not support synthesis')
+        if adapter == 'llama.cpp' or '-llama-' in self.model_id:
+            if self.llama_manager is None:
+                raise ValueError('The llama.cpp TTS runtime is not ready')
+            self.voices = (self.llama_manager.tts_voices_sync()
+                           if 'kokoro' in self.model_id.casefold() else [])
+            self.mode = 'llama'
+            return
         from .compute import probe_devices
         from .local_call import load_qwen3_tts, torch_device_for_tts
         devices, _, _ = probe_devices(None)
@@ -144,11 +172,34 @@ class PersistentSynthesizer:
         self.mode = 'pipeline'
 
     def synthesize(self, text, voice='', *, language='auto', conditioning=None, reference_audio=None, controls=None):
-        from .local_call import encode_audio
         if conditioning and conditioning.get('kind') == 'preset':
             voice = conditioning['voiceId']
         if voice and voice not in self.voices:
             raise ValueError('Unknown voice')
+        if self.mode == 'llama':
+            wav = self.llama_manager.tts_sync(text, language=language, conditioning=conditioning,
+                voice=voice or None, reference_audio=reference_audio, controls=controls)
+            if not isinstance(wav, (bytes, bytearray)) or not wav:
+                raise ValueError('llama.cpp returned invalid synthesized audio')
+            return {'text': text, 'audio': 'data:audio/wav;base64,' + base64.b64encode(wav).decode('ascii')}
+        if self.mode == 'piper':
+            controls = controls or {}
+            return {
+                'text': text,
+                'audio': self.runtime.synthesize_data_uri(
+                    text, voice=voice or None, speed=controls.get('speed'), volume=controls.get('volume'),
+                ),
+            }
+        if self.mode == 'kokoro':
+            controls = controls or {}
+            return {
+                'text': text,
+                'audio': self.runtime.synthesize_data_uri(
+                    text, voice=voice or None, language=language,
+                    speed=controls.get('speed'), volume=controls.get('volume'),
+                ),
+            }
+        from .local_call import encode_audio
         if self.mode == 'crisp':
             session = self.runtime._session
             speaker = voice or (self.voices[0] if self.voices else '')
@@ -166,8 +217,13 @@ class PersistentSynthesizer:
         return {'text': text, 'audio': encode_audio(audio, rate)}
 
     def close(self):
+        if self.runtime is not None:
+            self.runtime.unload()
+            self.runtime = None
         self.pipeline = None
         self.model = None
+        # The owning EngineRuntime closes its shared llama-server manager exactly once.
+        self.llama_manager = None
         if self.runtime:
             self.runtime.unload()
             self.runtime = None
@@ -288,7 +344,14 @@ class GatewayWorker:
             raise ValueError('Selected model is unavailable or has the wrong capability')
         command = PrewarmModelsCommand(protocolVersion=1, requestId='gateway', type='prewarmModels', config=config)
         if self.kind == 'tts':
-            self.synthesizer = PersistentSynthesizer(self.runtime.resources, model_id, config.compute)
+            adapter = self.runtime.resources.adapter_for(model_id)
+            llama_manager = None
+            if adapter == 'llama.cpp' or '-llama-' in model_id:
+                from .local_call import prepare_llama_tts
+                await prepare_llama_tts(self.runtime, model_id, config.compute)
+                llama_manager = self.runtime.llama_manager
+            self.synthesizer = PersistentSynthesizer(
+                self.runtime.resources, model_id, config.compute, llama_manager=llama_manager)
             await asyncio.to_thread(self.synthesizer.load)
             return {'voices': self.synthesizer.voices}
         await self.runtime._configure_device_plan(command)

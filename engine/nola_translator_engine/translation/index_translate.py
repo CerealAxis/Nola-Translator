@@ -11,8 +11,7 @@ from .network import JsonRequester, OpenAICompatibleProvider, _post_json
 from .index_translate_languages import LANGUAGE_NAMES
 from ..model_capabilities import normalize
 from ..compute import cpu_threads, resolve_dtype
-from .m2m100 import _Bundle
-from .transformers_causal import CausalTranslationRuntime
+from .transformers_causal import CausalTranslationRuntime, _Bundle
 from ..backend.glossary import active_glossary
 
 PUBLIC_ENDPOINT = "https://index-translate.bilibili.com/v1"

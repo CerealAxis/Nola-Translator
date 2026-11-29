@@ -1,7 +1,7 @@
 """Transactional comic documents and immutable assets."""
 from __future__ import annotations
 
-from contextlib import contextmanager
+from contextlib import closing, contextmanager
 from copy import deepcopy
 from datetime import datetime, timezone
 from hashlib import sha256
@@ -10,9 +10,14 @@ import os
 from pathlib import Path
 import sqlite3
 import threading
-from uuid import uuid4
+from uuid import UUID, uuid4
 
-from .schemas import Config, PageEdit
+from .schemas import Config, PageEdit, Region, Stroke
+
+
+LEGACY_MIGRATION_ID = 'comic-library-v1-to-v2'
+MIGRATED_M2M_MODEL = 'resource:hy-mt2-1.8b-q3-k-m'
+LEGACY_M2M_MODELS = {'m2m100-418m', 'resource:m2m100-418m'}
 
 
 def now():
@@ -42,13 +47,202 @@ class Repository:
         CREATE TABLE IF NOT EXISTS edits(sequence INTEGER PRIMARY KEY AUTOINCREMENT,
           book_id TEXT NOT NULL, before_body TEXT NOT NULL, after_body TEXT NOT NULL,
           undone INTEGER NOT NULL DEFAULT 0);
+        CREATE TABLE IF NOT EXISTS migrations(id TEXT PRIMARY KEY, source_version INTEGER NOT NULL,
+          applied_at TEXT NOT NULL, result TEXT NOT NULL);
       ''')
+      self._migrate_legacy_library(db)
       for row in db.execute('SELECT id,body FROM jobs').fetchall():
         job = json.loads(row['body'])
         if job['status'] in ('running', 'pausing', 'cancelling'):
           job.update(status='failed', error='interrupted', active=None)
           job['failedPageIds'] = list(dict.fromkeys(job.get('failedPageIds', []) + [p for p in job['pages'] if p not in job['done']]))
           db.execute('UPDATE jobs SET body=? WHERE id=?', (json.dumps(job), job['id']))
+
+  def _migrate_legacy_library(self, db):
+    if db.execute('SELECT 1 FROM migrations WHERE id=?', (LEGACY_MIGRATION_ID,)).fetchone():
+      return
+    legacy_path = self.root / 'comic.sqlite3'
+    if not legacy_path.is_file():
+      return
+    applied_at = now()
+    with closing(sqlite3.connect(legacy_path.as_uri() + '?mode=ro', uri=True)) as legacy:
+      legacy.row_factory = sqlite3.Row
+      version = legacy.execute('PRAGMA user_version').fetchone()[0]
+      tables = {row['name'] for row in legacy.execute("SELECT name FROM sqlite_master WHERE type='table'")}
+      if version != 1 or not {'projects', 'deleted_projects'} <= tables:
+        raise ValueError('legacyComicSchemaUnsupported')
+      deleted = {row['id'] for row in legacy.execute('SELECT id FROM deleted_projects')}
+      result = {'projects': 0, 'pages': 0, 'assets': 0, 'remappedIds': 0}
+      copied_assets = set()
+      for row in legacy.execute('SELECT id,body FROM projects ORDER BY rowid'):
+        raw = json.loads(row['body'])
+        book = self._legacy_book(raw, row['id'] in deleted, applied_at, copied_assets)
+        if db.execute('SELECT 1 FROM books WHERE id=?', (book['id'],)).fetchone():
+          book['id'] = identity()
+          result['remappedIds'] += 1
+        db.execute('INSERT INTO books VALUES(?,?)', (book['id'], json.dumps(book, ensure_ascii=False)))
+        result['projects'] += 1
+        result['pages'] += len(book['pages'])
+      result['assets'] = len(copied_assets)
+      db.execute('INSERT INTO migrations VALUES(?,?,?,?)',
+        (LEGACY_MIGRATION_ID, version, applied_at, json.dumps(result, sort_keys=True)))
+
+  def _legacy_book(self, raw, deleted, applied_at, copied_assets):
+    if not isinstance(raw, dict):
+      raise ValueError('legacyComicInvalid')
+    project_id = str(UUID(str(raw.get('id'))))
+    revision = raw.get('revision', 0)
+    if type(revision) is not int or revision < 0:
+      raise ValueError('legacyComicInvalid')
+    chapters = []
+    for chapter in raw.get('chapters', []):
+      chapters.append({'id': str(UUID(str(chapter['id']))), 'title': str(chapter['title'])})
+    if not chapters:
+      chapters = [{'id': identity(), 'title': '第 1 话'}]
+    chapter_ids = {chapter['id'] for chapter in chapters}
+    pages = [self._legacy_page(page, chapter_ids, chapters[0]['id'], copied_assets)
+      for page in raw.get('pages', [])]
+    book = dict(id=project_id, title=str(raw.get('title', '')), revision=revision,
+      updatedAt=raw.get('updatedAt') if isinstance(raw.get('updatedAt'), str) else applied_at,
+      pageCount=len(pages), chapterCount=len(chapters), config=self._legacy_config(raw.get('config')),
+      chapters=chapters, pages=pages, jobs=[], quick=False, canUndo=False, canRedo=False)
+    if deleted:
+      book['deletedAt'] = applied_at
+    return book
+
+  def _legacy_page(self, raw, chapter_ids, fallback_chapter, copied_assets):
+    if not isinstance(raw, dict):
+      raise ValueError('legacyComicInvalid')
+    page_id = str(UUID(str(raw.get('id'))))
+    chapter_id = str(raw.get('chapterId', ''))
+    if chapter_id not in chapter_ids:
+      chapter_id = fallback_chapter
+    width, height = raw.get('width'), raw.get('height')
+    if type(width) not in (int, float) or type(height) not in (int, float) or width <= 0 or height <= 0:
+      raise ValueError('legacyComicInvalid')
+    source_asset = self._copy_legacy_asset(raw.get('sourceAsset'), copied_assets)
+    clean_asset = self._copy_legacy_asset(raw.get('cleanAsset'), copied_assets) if raw.get('hasClean') else None
+    rendered_asset = self._copy_legacy_asset(raw.get('renderedAsset'), copied_assets) if raw.get('hasRendered') else None
+    regions = [self._legacy_region(region) for region in raw.get('regions', [])]
+    strokes = [self._legacy_stroke(stroke) for stroke in raw.get('maskStrokes', [])
+      if stroke.get('visible') is not False and stroke.get('opacity') != 0]
+    status = raw.get('status')
+    if rendered_asset:
+      status = 'rendered'
+    elif status not in ('imported', 'detected', 'recognized', 'translated', 'rendered'):
+      status = 'translated' if any(region.get('targetText') for region in regions) else 'recognized' if regions else 'imported'
+    elif status == 'rendered':
+      status = 'translated' if any(region.get('targetText') for region in regions) else 'recognized' if regions else 'imported'
+    revision = raw.get('revision', 0)
+    if type(revision) is not int or revision < 0:
+      revision = 0
+    page = dict(id=page_id, chapterId=chapter_id, name=str(raw.get('name', '')), width=width, height=height,
+      regions=regions, maskStrokes=strokes, sourceAsset=source_asset, status=status,
+      hasClean=clean_asset is not None, hasRendered=rendered_asset is not None, revision=revision)
+    if clean_asset:
+      page['cleanAsset'] = clean_asset
+    if rendered_asset:
+      page['renderedAsset'] = rendered_asset
+    self.validate_page({'regions': regions, 'maskStrokes': strokes}, page)
+    return page
+
+  def _copy_legacy_asset(self, digest, copied_assets):
+    if not isinstance(digest, str) or len(digest) != 64 or any(c not in '0123456789abcdef' for c in digest):
+      raise ValueError('legacyComicAssetInvalid')
+    if digest in copied_assets:
+      return digest
+    source = self.root / 'assets' / (digest + '.png')
+    if not source.is_file():
+      raise ValueError('legacyComicAssetMissing')
+    data = source.read_bytes()
+    if sha256(data).hexdigest() != digest:
+      raise ValueError('legacyComicAssetInvalid')
+    target = self.assets / (digest + '.png')
+    if target.exists() and sha256(target.read_bytes()).hexdigest() != digest:
+      raise ValueError('assetIntegrity')
+    if not target.exists():
+      temporary = self.assets / (identity() + '.tmp')
+      try:
+        try:
+          os.link(source, temporary)
+        except OSError:
+          with temporary.open('xb') as stream:
+            stream.write(data)
+            stream.flush()
+            os.fsync(stream.fileno())
+        os.replace(temporary, target)
+      finally:
+        temporary.unlink(missing_ok=True)
+    copied_assets.add(digest)
+    return digest
+
+  @staticmethod
+  def _legacy_config(raw):
+    raw = raw if isinstance(raw, dict) else {}
+    model = raw.get('model', '')
+    if model in LEGACY_M2M_MODELS:
+      model = MIGRATED_M2M_MODEL
+    selection = raw.get('glossary')
+    if not isinstance(selection, dict) or selection.get('mode') not in ('auto', 'off', 'selected'):
+      selection = {'mode': 'auto'}
+    elif selection.get('mode') == 'selected':
+      identifiers = []
+      for value in selection.get('libraryIds', []) if isinstance(selection.get('libraryIds'), list) else []:
+        try:
+          identifiers.append(str(UUID(str(value))))
+        except ValueError:
+          pass
+      selection = {'mode': 'selected', 'libraryIds': identifiers}
+    else:
+      selection = {'mode': selection['mode']}
+    repair = raw.get('repairMethod', 'auto')
+    if repair == 'lama':
+      repair = 'lama-manga'
+    return Config(sourceLanguage=raw.get('sourceLanguage', 'ja'), targetLanguage=raw.get('targetLanguage', 'zh'),
+      normalModel=model, detector=raw.get('detector') if raw.get('detector') in ('auto', 'ppocr', 'rtdetr', 'rfdetr-seg') else 'auto',
+      ocr=raw.get('ocr') if raw.get('ocr') in ('auto', 'ppocr', 'manga-ocr') else 'auto',
+      repairMethod=repair if repair in ('auto', 'lama-manga', 'telea', 'solid') else 'auto',
+      glossary=selection).model_dump(mode='json')
+
+  @staticmethod
+  def _legacy_region(raw):
+    if not isinstance(raw, dict):
+      raise ValueError('legacyComicInvalid')
+    old_style = raw.get('style') if isinstance(raw.get('style'), dict) else {}
+    family = old_style.get('fontFamily')
+    if not family and isinstance(raw.get('fontMatch'), dict):
+      family = raw['fontMatch'].get('matchedFamily')
+    align = old_style.get('align') if old_style.get('align') in ('left', 'center', 'right') else 'center'
+    auto_font_size = old_style.get('autoFontSize')
+    style = dict(fontSize=min(200, max(6, float(old_style.get('fontSize', 23)))),
+      autoFontSize=True if auto_font_size is None else bool(auto_font_size), autoFont=False,
+      color=old_style.get('color', '#222222'), strokeColor=old_style.get('strokeColor', '#ffffff'),
+      strokeWidth=min(10, max(0, float(old_style.get('strokeWidth', 0)))),
+      lineSpacing=old_style.get('lineSpacing', 1.4),
+      direction=old_style.get('direction') if old_style.get('direction') in ('horizontal', 'vertical-rl') else 'horizontal',
+      align=align, blockAlign=align, autoLineSpacing=False, autoAlign=False, autoBlockAlign=False,
+      angle=old_style.get('angle', 0))
+    if isinstance(family, str) and family:
+      style['fontFamily'] = family
+    value = dict(id=raw.get('id'), sourceText=raw.get('sourceText', ''), targetText=raw.get('targetText'),
+      x=raw.get('x'), y=raw.get('y'), width=raw.get('width'), height=raw.get('height'),
+      confidence=raw.get('confidence'), locked=bool(raw.get('locked') or raw.get('editLocked')),
+      ignored=bool(raw.get('ignored') or raw.get('visible') is False),
+      manuallyEdited=bool(raw.get('manuallyEdited')), style=style,
+      qa=[item for item in raw.get('qa', []) if isinstance(item, str)][:20])
+    for field in ('sourceQuad', 'sourceLines'):
+      if raw.get(field) is not None:
+        value[field] = raw[field]
+    source_style = raw.get('sourceStyle')
+    if isinstance(source_style, dict) and type(source_style.get('fontSize')) in (int, float):
+      value['sourceFontSize'] = source_style['fontSize']
+    return Region.model_validate(value).model_dump(mode='json', exclude_none=True)
+
+  @staticmethod
+  def _legacy_stroke(raw):
+    if not isinstance(raw, dict):
+      raise ValueError('legacyComicInvalid')
+    return Stroke.model_validate({key: raw.get(key) for key in ('id', 'mode', 'size', 'points')}).model_dump(mode='json')
 
   @contextmanager
   def connection(self):

@@ -4,6 +4,7 @@ import { useI18n } from '@/i18n'
 import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
 import { ShortcutKeys } from '@/components/primitives/ShortcutKeys'
+import { notifyError } from '@/components/primitives/notify'
 import { EDITOR_SHORTCUT_DEFAULTS, matchesShortcut, shortcutFromEvent } from '../../../shared/keyboard-shortcuts'
 import { cn } from '@/lib/utils'
 import { MAX_SCREEN_REGIONS, type ScreenRegion, type ScreenSnapshot, type ScreenTranslationBridge, type ScreenWindowBootstrap } from '../../../shared/screen-translation'
@@ -44,14 +45,24 @@ export function ScreenRegionEditor({ api, snapshot }: { api: ScreenTranslationBr
   const [busy, setBusy] = useState(false)
   const drag = useRef<Drag | undefined>(undefined)
   const surface = useRef<HTMLDivElement>(null)
-  const cancel = () => { if (!busy) { setBusy(true); void api.command({ action: 'cancelEdit' }).catch(() => setBusy(false)) } }
+  const submit = (save: boolean) => {
+    if (busy || save && !regions.length) return
+    setBusy(true)
+    void api.command(save ? { action: 'regions', regions } : { action: 'cancelEdit' }).catch(error => {
+      notifyError(t('suite.actionFailed'), { cause: error })
+      setBusy(false)
+    })
+  }
   const remove = () => { setRegions(previous => previous.filter(region => region.id !== selected)); setSelected(undefined) }
   const bindings = { ...EDITOR_SHORTCUT_DEFAULTS, ...snapshot.config.editorShortcuts }
   useEffect(() => {
     const keydown = (event: KeyboardEvent) => {
       if (busy || event.isComposing) return
-      if (event.key === 'Enter') { event.preventDefault(); setBusy(true); void api.command({ action: 'regions', regions }).catch(() => setBusy(false)) }
-      else if (matchesShortcut(bindings.cancel, event)) { event.preventDefault(); cancel() }
+      if (event.key === 'Enter') {
+        if (event.target instanceof Element && event.target.closest('button')) return
+        event.preventDefault(); submit(true)
+      }
+      else if (matchesShortcut(bindings.cancel, event)) { event.preventDefault(); submit(false) }
       else if (matchesShortcut(bindings.remove, event) || bindings.remove === 'Delete' && shortcutFromEvent(event) === 'Backspace') { event.preventDefault(); remove() }
       else if (selected) {
         const motion = ([['fastLeft', -0.01, 0], ['fastRight', 0.01, 0], ['fastUp', 0, -0.01], ['fastDown', 0, 0.01],
@@ -102,8 +113,8 @@ export function ScreenRegionEditor({ api, snapshot }: { api: ScreenTranslationBr
       <div className="flex flex-wrap items-center gap-2"><Badge variant="secondary">{regions.length} / {MAX_SCREEN_REGIONS}</Badge>
         <Button variant="secondary" disabled={!selected || busy} onClick={remove}><Trash2 data-icon="inline-start" />{t('screen.remove')}<ShortcutKeys value={bindings.remove} /></Button>
         <Button variant="secondary" disabled={!regions.length || busy} onClick={() => { setRegions([]); setSelected(undefined) }}>{t('screen.clear')}</Button>
-        <Button variant="secondary" disabled={busy} onClick={cancel}><X data-icon="inline-start" />{t('screen.cancel')}<ShortcutKeys value={bindings.cancel} /></Button>
-        <Button disabled={!regions.length || busy} onClick={() => { setBusy(true); void api.command({ action: 'regions', regions }).catch(() => setBusy(false)) }}><Check data-icon="inline-start" />{t('screen.confirm')}</Button>
+        <Button variant="secondary" disabled={busy} onClick={() => submit(false)}><X data-icon="inline-start" />{t('screen.cancel')}<ShortcutKeys value={bindings.cancel} /></Button>
+        <Button disabled={!regions.length || busy} onClick={() => submit(true)}><Check data-icon="inline-start" />{t('screen.confirm')}</Button>
       </div></div>
   </div>
 }

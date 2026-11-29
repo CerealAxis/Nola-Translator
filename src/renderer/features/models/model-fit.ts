@@ -1,48 +1,259 @@
-import type { ComputeSettings, ComputeSnapshot } from '../../../shared/compute'
+import type { ComputeSettings, ComputeSnapshot, RuntimeSnapshot } from '../../../shared/compute'
 import type { ResourceRecord } from '../../../shared/contracts'
 import type { InferenceEngine } from '../../../shared/model-engines'
+import { isEngineAvailable } from './engine-availability'
 
 export type ModelFit = 'recommended' | 'tryable' | 'notRecommended'
+export type ModelFitEngine = InferenceEngine | 'opencv'
 
 const MB = 1024 * 1024
 const EXTRA_HEADROOM_MB = 1024
 
-/** Mirrors the engine's planning estimate so the catalog does not promise a model the loader will reject. */
-export function estimatedVramMb(record: Pick<ResourceRecord, 'provider' | 'downloadBytes' | 'installedBytes'>,
-  engine: InferenceEngine, compute: ComputeSettings): number | null {
+type FitRecord = Pick<ResourceRecord, 'provider' | 'downloadBytes' | 'installedBytes'>
+  & Partial<Pick<ResourceRecord, 'resourceId' | 'kind'>>
+
+type Capacity = { state: 'known'; mb: number } | { state: 'unknown' } | { state: 'unavailable' }
+
+export function estimatedVramMb(record: FitRecord,
+  engine: ModelFitEngine, compute: ComputeSettings): number | null {
   const bytes = record.downloadBytes ?? record.installedBytes
   if (!Number.isFinite(bytes) || bytes <= 0) return null
   const weightMb = bytes / MB
-  let factor = 1
+  let factor = engine === 'onnx' ? 1.25 : 1
   if (record.provider === 'qwen3-asr' && engine === 'pytorch' && (compute.quantization === 'auto' || compute.quantization === 'nf4')) factor = 0.5
   else if (record.provider === 'qwen3-asr' && engine === 'pytorch' && compute.quantization === '8bit') factor = 0.75
-  else if (compute.precision === 'fp32' && engine !== 'llama') factor = 2
-  const overhead = engine === 'llama' ? 512 + compute.contextSize / 4 : 1024
+  else if (compute.precision === 'fp32' && engine === 'pytorch') factor = 2
+  if (engine === 'pytorch') {
+    const id = record.resourceId?.toLowerCase() ?? ''
+    if (id.includes('-fp4')) factor = Math.max(factor, 4)
+    else if (id.includes('-fp8')) factor = Math.max(factor, 2)
+  }
+  const overhead = engine === 'llama' ? 512 + compute.contextSize / 4
+    : engine === 'onnx' || engine === 'opencv' || engine === 'sherpa' ? 256 : 1024
   return Math.ceil(Math.max(256, weightMb * factor) + overhead)
 }
 
-function supportsGpu(device: ComputeSnapshot['devices'][number], engine: InferenceEngine): boolean {
-  if (device.totalMemoryMb <= 0 || device.backend === 'cpu') return false
+function supportsGpu(device: ComputeSnapshot['devices'][number], engine: ModelFitEngine,
+  translation: boolean, runtimeBackend?: string): boolean {
+  if (device.backend === 'cpu') return false
+  if (translation ? !device.translation : !device.recognition) return false
   if (engine === 'llama') return device.llamaDevice !== null
   if (engine === 'pytorch') return device.torchDevice !== null
-  return device.backend === 'vulkan' || device.llamaDevice !== null
+  if (engine === 'crisp' || engine === 'onnx') {
+    const backend = runtimeBackend === 'cuda11' || runtimeBackend === 'cuda12' ? 'cuda' : runtimeBackend
+    return Boolean(backend) && device.backend === backend
+  }
+  return false
 }
 
-function availableVramMb(snapshot: ComputeSnapshot | null | undefined, engine: InferenceEngine): number | null {
-  const capacities = snapshot?.devices
-    .filter(device => supportsGpu(device, engine))
-    .map(device => device.freeMemoryMb > 0 ? device.freeMemoryMb : device.totalMemoryMb)
-    .filter(memory => memory > 0) ?? []
-  return capacities.length ? Math.max(...capacities) : null
+function deviceCapacity(device: ComputeSnapshot['devices'][number] | undefined): Capacity {
+  if (!device) return { state: 'unavailable' }
+  if (device.totalMemoryMb <= 0 || device.integrated) return { state: 'unknown' }
+  return { state: 'known', mb: Math.max(0, device.freeMemoryMb) }
 }
 
-/** A missing inventory is intentionally neutral: CPU fallback or a later device check may still work. */
-export function modelFit(record: Pick<ResourceRecord, 'provider' | 'downloadBytes' | 'installedBytes'>,
-  engine: InferenceEngine, compute: ComputeSettings, snapshot?: ComputeSnapshot | null): ModelFit {
-  const estimate = estimatedVramMb(record, engine, compute)
-  const available = availableVramMb(snapshot, engine)
-  if (estimate === null || available === null) return 'tryable'
+function cpuCapacity(snapshot: ComputeSnapshot): Capacity {
+  return deviceCapacity(snapshot.devices.find(device => device.id === 'cpu'))
+}
+
+function automaticCapacity(gpus: readonly ComputeSnapshot['devices'][number][], snapshot: ComputeSnapshot,
+  required: number, allowCpuFallback: boolean): Capacity {
+  const capacities = gpus.map(deviceCapacity)
+  const sufficient = capacities.filter((capacity): capacity is Extract<Capacity, { state: 'known' }> =>
+    capacity.state === 'known' && capacity.mb >= required)
+  if (sufficient.length) return sufficient.reduce((best, item) => item.mb > best.mb ? item : best)
+  if (capacities.some(capacity => capacity.state === 'unknown')) return { state: 'unknown' }
+  if (allowCpuFallback) return cpuCapacity(snapshot)
+  const known = capacities.filter((capacity): capacity is Extract<Capacity, { state: 'known' }> =>
+    capacity.state === 'known')
+  return known.length ? known.reduce((best, item) => item.mb > best.mb ? item : best) : { state: 'unavailable' }
+}
+
+function acceleratorCapacity(record: FitRecord, snapshot: ComputeSnapshot, engine: InferenceEngine,
+  compute: ComputeSettings, required: number, runtimeBackend?: string): Capacity {
+  if (engine === 'llama' && compute.gpuLayers === 0) return cpuCapacity(snapshot)
+  const translation = record.kind === 'translationModel'
+  const preferred = translation ? compute.translationDevice : compute.recognitionDevice
+  const gpus = snapshot.devices.filter(device => supportsGpu(device, engine, translation, runtimeBackend))
+  // ORT provider indices are not yet persisted with the OS hardware identity. On a
+  // multi-adapter backend it would be unsafe to rate the model against whichever card
+  // happens to have the most memory while inference still defaults to provider device 0.
+  if (engine === 'onnx' && gpus.length > 1) return { state: 'unknown' }
+  if (preferred === 'cpu') return cpuCapacity(snapshot)
+  if (preferred !== 'auto') {
+    const selected = snapshot.devices.find(device => device.id === preferred)
+    if (selected?.id === 'cpu') return cpuCapacity(snapshot)
+    if (selected && supportsGpu(selected, engine, translation, runtimeBackend)) {
+      const capacity = deviceCapacity(selected)
+      if (capacity.state !== 'known' || capacity.mb >= required) return capacity
+    }
+  }
+  return automaticCapacity(gpus, snapshot, required, compute.allowCpuFallback)
+}
+
+function isQwen3TtsPyTorch(record: FitRecord, engine: ModelFitEngine): boolean {
+  return engine === 'pytorch' && record.resourceId?.startsWith('tts-qwen3-tts-pytorch-') === true
+}
+
+function isQwen3AsrPyTorch(record: FitRecord, engine: ModelFitEngine): boolean {
+  return engine === 'pytorch' && record.provider === 'qwen3-asr'
+}
+
+function isVibeVoicePyTorch(record: FitRecord, engine: ModelFitEngine): boolean {
+  return engine === 'pytorch' && record.provider === 'vibevoice-transformers'
+}
+
+function qwen3AsrUsesCuda(record: FitRecord, engine: ModelFitEngine, compute: ComputeSettings,
+  snapshot: ComputeSnapshot): boolean {
+  if (!isQwen3AsrPyTorch(record, engine) || compute.quantization === 'none'
+    || compute.recognitionDevice === 'cpu') return false
+  const cuda = (device: ComputeSnapshot['devices'][number]) =>
+    device.backend === 'cuda' && device.recognition && device.torchDevice?.startsWith('cuda') === true
+  if (compute.recognitionDevice !== 'auto') {
+    const selected = snapshot.devices.find(device => device.id === compute.recognitionDevice)
+    return selected ? cuda(selected) : snapshot.devices.some(cuda)
+  }
+  return snapshot.devices.some(cuda)
+}
+
+function requiresCompressedTensors(record: FitRecord, engine: ModelFitEngine): boolean {
+  if (engine !== 'pytorch') return false
+  const id = record.resourceId?.toLowerCase() ?? ''
+  return ((id.startsWith('hy-mt2-') || id.startsWith('hy-mt3-'))
+      && !id.includes('-30b-a3b-') && id.endsWith('-fp8'))
+    || ((id.startsWith('index-translate-') || id.startsWith('index-nailong-'))
+      && (id.endsWith('-fp8') || id.endsWith('-fp4')))
+}
+
+function isIndexTranslatePyTorch(record: FitRecord, engine: ModelFitEngine): boolean {
+  return engine === 'pytorch' && record.provider === 'index-translate-transformers'
+}
+
+function isIndexNailongPyTorch(record: FitRecord, engine: ModelFitEngine): boolean {
+  return engine === 'pytorch' && record.resourceId?.startsWith('index-nailong-') === true
+}
+
+function isPpOcrPyTorch(record: FitRecord, engine: ModelFitEngine): boolean {
+  return engine === 'pytorch' && record.provider === 'pp-ocrv6-pytorch'
+}
+
+function isLlamaTts(record: FitRecord, engine: ModelFitEngine): boolean {
+  return engine === 'llama' && record.kind === 'ttsModel'
+}
+
+function isLlamaAsr(record: FitRecord, engine: ModelFitEngine): boolean {
+  return engine === 'llama' && record.kind === 'recognitionModel'
+}
+
+function isLlamaKokoro(record: FitRecord, engine: ModelFitEngine): boolean {
+  return isLlamaTts(record, engine) && record.resourceId === 'tts-kokoro-llama-f32'
+}
+
+function hyPyTorchArchitecture(record: FitRecord, engine: ModelFitEngine): 'dense' | 'v3' | null {
+  const id = record.resourceId?.toLowerCase() ?? ''
+  if (engine !== 'pytorch' || record.provider !== 'transformers-causal'
+    || (!id.startsWith('hy-mt2-') && !id.startsWith('hy-mt3-'))) return null
+  return id.includes('-30b-a3b-') ? 'v3' : 'dense'
+}
+
+function runtimeReady(record: FitRecord, engine: ModelFitEngine,
+  local: RuntimeSnapshot['local'] | null | undefined): boolean | null {
+  if (!local || engine === 'opencv') return null
+  if (isQwen3TtsPyTorch(record, engine)) {
+    return local.engine.status === 'ready' && local.engine.qwenTtsCompatible === true
+  }
+  if (isQwen3AsrPyTorch(record, engine)) {
+    return local.engine.status === 'ready' && local.engine.qwenAsrCompatible === true
+  }
+  if (isVibeVoicePyTorch(record, engine)) {
+    return local.engine.status === 'ready' && local.engine.vibeVoiceCompatible === true
+  }
+  if (isIndexTranslatePyTorch(record, engine)) {
+    return local.engine.status === 'ready' && local.engine.indexTranslateCompatible === true
+      && (!requiresCompressedTensors(record, engine) || local.engine.compressedTensorsCompatible === true)
+  }
+  if (isIndexNailongPyTorch(record, engine)) {
+    return local.engine.status === 'ready' && local.engine.qwen35TextCompatible === true
+      && (!requiresCompressedTensors(record, engine) || local.engine.compressedTensorsCompatible === true)
+  }
+  if (isPpOcrPyTorch(record, engine)) {
+    return local.engine.status === 'ready' && local.engine.ppOcrCompatible === true
+  }
+  if (isLlamaTts(record, engine)) {
+    if (local.llama.status !== 'ready') return false
+    const compatible = isLlamaKokoro(record, engine)
+      ? local.llama.llamaKokoroCompatible
+      : local.llama.llamaSpeechCompatible
+    return compatible ?? null
+  }
+  if (isLlamaAsr(record, engine)) {
+    if (local.llama.status !== 'ready') return false
+    return local.llama.llamaSpeechCompatible ?? null
+  }
+  const hyArchitecture = hyPyTorchArchitecture(record, engine)
+  if (hyArchitecture) {
+    const compatible = hyArchitecture === 'v3'
+      ? local.engine.hyV3Compatible === true
+      : local.engine.hyMtDenseCompatible === true
+    return local.engine.status === 'ready' && compatible
+      && (!requiresCompressedTensors(record, engine) || local.engine.compressedTensorsCompatible === true)
+  }
+  if (requiresCompressedTensors(record, engine)) {
+    return local.engine.status === 'ready' && local.engine.compressedTensorsCompatible === true
+  }
+  if (engine === 'onnx') {
+    return local.onnx?.status === 'ready'
+      && (record.provider !== 'onnx-genai' || local.onnx.onnxGenAiCompatible === true)
+  }
+  if (engine === 'sherpa') {
+    if (local.sherpa?.status !== 'ready') return false
+    return record.provider === 'funasr-sherpa' ? local.sherpa.funAsrCompatible ?? null : true
+  }
+  if (engine === 'crisp') {
+    if (local.crisp?.status !== 'ready') return false
+    if (record.provider === 'crisp-mt') return local.crisp.crispTranslationCompatible ?? null
+    if (record.kind === 'ttsModel') return local.crisp.crispTtsCompatible ?? null
+    return true
+  }
+  return isEngineAvailable(engine, local)
+}
+
+function availableCapacity(record: FitRecord, snapshot: ComputeSnapshot, engine: ModelFitEngine,
+  compute: ComputeSettings, local: RuntimeSnapshot['local'] | null | undefined, required: number): Capacity {
+  if (engine === 'opencv' || engine === 'sherpa') return cpuCapacity(snapshot)
+  if (engine === 'pytorch' && (record.provider === 'pp-ocrv6-pytorch'
+    || record.provider === 'manga-ocr-pytorch' || record.provider === 'lama')) {
+    return cpuCapacity(snapshot)
+  }
+  if (engine === 'onnx' && (record.provider === 'onnx-genai' || record.provider === 'piper-onnx')) return cpuCapacity(snapshot)
+  if (engine === 'crisp' || engine === 'onnx') {
+    const runtime = engine === 'crisp' ? local?.crisp : local?.onnx
+    const usesAccelerator = runtime?.status === 'ready' && runtime.gpuAvailable && runtime.backend !== 'cpu'
+    return usesAccelerator
+      ? acceleratorCapacity(record, snapshot, engine, compute, required, runtime.backend)
+      : cpuCapacity(snapshot)
+  }
+  return acceleratorCapacity(record, snapshot, engine, compute, required)
+}
+
+/** Unknown inventory stays neutral; confirmed missing runtimes and insufficient memory do not. */
+export function modelFit(record: FitRecord,
+  engine: ModelFitEngine, compute: ComputeSettings, snapshot?: ComputeSnapshot | null,
+  local?: RuntimeSnapshot['local'] | null): ModelFit {
+  const ready = runtimeReady(record, engine, local)
+  if (ready === false) return 'notRecommended'
+  if (!snapshot || (ready === null && !local)) return 'tryable'
+  const qwenAsrCuda = qwen3AsrUsesCuda(record, engine, compute, snapshot)
+  if (isQwen3AsrPyTorch(record, engine) && compute.quantization !== 'auto'
+    && compute.quantization !== 'none' && !qwenAsrCuda) return 'notRecommended'
+  if (qwenAsrCuda && local?.engine.bitsAndBytesCompatible !== true) return 'notRecommended'
+  const estimate = estimatedVramMb(record, engine,
+    isQwen3AsrPyTorch(record, engine) && !qwenAsrCuda ? { ...compute, quantization: 'none' } : compute)
+  if (estimate === null) return 'tryable'
   const required = estimate + compute.reservedVramMb
-  if (available < required) return 'notRecommended'
-  return available < required + EXTRA_HEADROOM_MB ? 'tryable' : 'recommended'
+  const available = availableCapacity(record, snapshot, engine, compute, local, required)
+  if (available.state === 'unknown') return 'tryable'
+  if (available.state === 'unavailable' || available.mb < required) return 'notRecommended'
+  if (ready === null && engine !== 'opencv') return 'tryable'
+  return available.mb < required + EXTRA_HEADROOM_MB ? 'tryable' : 'recommended'
 }

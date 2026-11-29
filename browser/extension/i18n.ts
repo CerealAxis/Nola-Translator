@@ -1,15 +1,11 @@
-import { browserEn, browserZh } from './locale-base'
-import { browserJa, browserKo, browserZhHK, browserZhTW } from './locale-regions'
 import { resolveUiLanguage } from '../../src/shared/languages'
-import type { UiLanguage, UiLanguagePreference } from '../../src/shared/languages'
+import type { UiLanguagePreference } from '../../src/shared/languages'
 import { appendSupportCode } from '../../src/shared/error-catalog'
 import { browserSupportCode } from './diagnostics'
-import { extensionCopy, extensionLocales } from './extension-copy'
-import { suiteLocales } from '../../src/renderer/i18n/translation-suite-ui'
-type SharedBrowserKey = keyof typeof browserZh
-type ExtensionKey = keyof typeof extensionCopy
-type SuiteKey = `suite.${keyof typeof suiteLocales.en}`
-export type BrowserKey = SharedBrowserKey | ExtensionKey | SuiteKey
+import { browserDictionaries } from './i18n/index'
+import type { BrowserKey } from './i18n/index'
+
+export type { BrowserKey } from './i18n/index'
 /**
  * An unrecognised code remains in store diagnostics while the UI uses actionable fallback copy.
  */
@@ -56,23 +52,15 @@ function isDictionaryKey(key: BrowserTextKey): key is BrowserKey {
 }
 export type BrowserUiLanguage = UiLanguagePreference
 
-const dictionaries: Record<UiLanguage, Record<SharedBrowserKey, string>> = {
-  'zh-CN': browserZh,
-  'zh-TW': browserZhTW,
-  'zh-HK': browserZhHK,
-  ko: browserKo,
-  ja: browserJa,
-  en: browserEn,
-}
-
 export function browserText(language: BrowserUiLanguage = 'en') {
   const locale = resolveUiLanguage(language, navigator.language)
-  const dictionary = dictionaries[locale]
+  const dictionary = browserDictionaries[locale]
   return (key: BrowserTextKey, values: Readonly<Record<string, string | number>> = {}): string => {
-    if (isDictionaryKey(key)) {
-      if (key.startsWith('suite.')) return suiteLocales[locale][key.slice(6) as keyof typeof suiteLocales.en].replace(/\{(\w+)\}/g, (match, name: string) => values[name] === undefined ? match : String(values[name]))
-      if (Object.hasOwn(extensionCopy, key)) return extensionCopy[key as ExtensionKey][extensionLocales.indexOf(locale)]
-      if (Object.hasOwn(dictionary, key)) return dictionary[key as SharedBrowserKey]
+    if (isDictionaryKey(key) && Object.hasOwn(dictionary, key)) {
+      const message = dictionary[key]
+      return key.startsWith('suite.')
+        ? message.replace(/\{(\w+)\}/g, (match, name: string) => values[name] === undefined ? match : String(values[name]))
+        : message
     }
     return dictionary.unknownError
   }
@@ -84,7 +72,9 @@ export function browserText(language: BrowserUiLanguage = 'en') {
 export function errorKey(code: string): BrowserTextKey {
   const alias = Object.hasOwn(ERROR_ALIASES, code) ? ERROR_ALIASES[code] : undefined
   if (alias) return alias
-  return Object.hasOwn(browserZh, code) || Object.hasOwn(extensionCopy, code) ? code as BrowserKey : `${UNKNOWN_PREFIX}${code}`
+  return !code.startsWith('suite.') && Object.hasOwn(browserDictionaries['zh-CN'], code)
+    ? code as BrowserKey
+    : `${UNKNOWN_PREFIX}${code}`
 }
 
 export function browserErrorDescription(t: ReturnType<typeof browserText>, cause: string, fallback?: BrowserTextKey): string {

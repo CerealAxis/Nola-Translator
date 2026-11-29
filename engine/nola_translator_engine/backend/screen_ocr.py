@@ -19,9 +19,12 @@ from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel, ConfigDict, Field
 
 from ..models.manager import ModelIntegrityError, ModelManager
-from ..models.ocr_catalog import (COMIC_DETECTOR, COMIC_DETECTOR_ID, OCR_DETECTOR, OCR_RECOGNIZERS,
-                                  PP_OCRV5_MOBILE, OCR_SPECS, OCR_LANGUAGES, OCR_RESOURCE_ID, RFDETR_SEG_ID,
-                                  LAMA_ONNX_ID, LAMA_MANGA_ONNX_ID, ANGLENET_ID, COMIC_FONT_CLASSIFIER_ID, COMIC_YUZU_FONT_ID)
+from ..models.ocr_catalog import (COMIC_DETECTOR_IDS, COMIC_DETECTOR_SPECS_BY_ID,
+                                  OCR_DETECTOR, OCR_RECOGNIZERS,
+                                  PP_OCRV5_MOBILE, OCR_SPECS, OCR_LANGUAGES, OCR_RESOURCE_ID,
+                                  RFDETR_SEG_IDS, RFDETR_SEG_SPECS_BY_ID, BABERU_OCR_IDS,
+                                  PPOCRV6_IDS, LAMA_ONNX_ID, LAMA_MANGA_ONNX_ID, ANGLENET_ID,
+                                  COMIC_FONT_CLASSIFIER_ID, COMIC_YUZU_FONT_ID)
 from ..protocol import NetworkSettings, ResourceRecord
 from ..debug_log import exception_fields, write as write_diagnostic
 from .gateway.resources import ConcurrencyGate
@@ -103,7 +106,7 @@ def _require_device_provider(provider: str) -> None:
 
 
 def _effective_device(resource_id: str, provider: str) -> str:
-    if resource_id == ANGLENET_ID or resource_id == LAMA_ONNX_ID:
+    if resource_id == ANGLENET_ID or resource_id == LAMA_ONNX_ID or resource_id.endswith("-pytorch"):
         return "cpu"
     if resource_id == "lama-manga" and provider != "cpu":
         raise ValueError("runtimeUnavailable")
@@ -729,7 +732,7 @@ class ScreenOcr:
 
                 cv2.setNumThreads(1)
                 directory = self._verify()
-                detector = COMIC_DETECTOR.files[0].path if self.spec.model_id == COMIC_DETECTOR_ID else OCR_DETECTOR
+                detector = self.spec.files[0].path if self.spec.model_id in COMIC_DETECTOR_IDS else OCR_DETECTOR
                 self._session(directory / detector)
                 for entry in self.spec.files:
                     if "_rec_" not in entry.path:
@@ -776,15 +779,26 @@ class ScreenOcr:
             if resource_id not in self._variants:
                 self._variants[resource_id] = MangaOcr(self.root, spec=OCR_SPECS[resource_id])
             return self._variants[resource_id]
-        if resource_id == 'baberu-ocr-onnx':
+        if resource_id == 'manga-ocr-pytorch':
+            if resource_id not in self._variants:
+                from .manga_ocr_pytorch import MangaOcrPyTorch
+                from ..models.speech_vision_expansion_catalog import MANGA_OCR_PYTORCH
+
+                self._variants[resource_id] = MangaOcrPyTorch(
+                    self.root,
+                    spec=MANGA_OCR_PYTORCH,
+                )
+            return self._variants[resource_id]
+        if resource_id in BABERU_OCR_IDS:
             if resource_id not in self._variants:
                 from .comic_ocr_providers import BaberuOcr
-                self._variants[resource_id] = BaberuOcr(self.root)
+                self._variants[resource_id] = BaberuOcr(self.root, spec=OCR_SPECS[resource_id])
             return self._variants[resource_id]
-        if resource_id == 'pp-ocrv6-medium-onnx':
+        if resource_id in PPOCRV6_IDS:
             if resource_id not in self._variants:
-                from .comic_ocr_providers import PPOcrV6
-                self._variants[resource_id] = PPOcrV6(self.root)
+                from .comic_ocr_providers import PPOcrV6, PPOcrV6PyTorch
+                recognizer = PPOcrV6PyTorch if resource_id.endswith("-pytorch") else PPOcrV6
+                self._variants[resource_id] = recognizer(self.root, spec=OCR_SPECS[resource_id])
             return self._variants[resource_id]
         if resource_id == 'paddleocr-vl-1.6-onnx':
             if resource_id not in self._variants:
@@ -801,14 +815,18 @@ class ScreenOcr:
                 from .comic_font_match import YuzuComicFontMatcher
                 self._variants[resource_id] = YuzuComicFontMatcher(self.root)
             return self._variants[resource_id]
-        if resource_id == COMIC_DETECTOR_ID:
+        if resource_id in COMIC_DETECTOR_IDS:
             if resource_id not in self._variants:
-                self._variants[resource_id] = ComicDetector(self.root, spec=COMIC_DETECTOR)
+                self._variants[resource_id] = ComicDetector(
+                    self.root, spec=COMIC_DETECTOR_SPECS_BY_ID[resource_id],
+                )
             return self._variants[resource_id]
-        if resource_id == RFDETR_SEG_ID:
+        if resource_id in RFDETR_SEG_IDS:
             if resource_id not in self._variants:
                 from .comic_ocr_providers import RfDetrSeg
-                self._variants[resource_id] = RfDetrSeg(self.root)
+                self._variants[resource_id] = RfDetrSeg(
+                    self.root, spec=RFDETR_SEG_SPECS_BY_ID[resource_id],
+                )
             return self._variants[resource_id]
         if resource_id not in OCR_SPECS:
             raise HTTPException(422, detail="invalidModel")
@@ -833,7 +851,7 @@ class ScreenOcr:
         from .comic_angle import ComicAngleNet
         from .comic_inpaint import ComicInpainter, OnnxComicInpainter
         from .comic_font_match import ComicFontMatcher
-        from .comic_ocr_providers import BaberuOcr, PaddleOcrVl, PPOcrV6, RfDetrSeg
+        from .comic_ocr_providers import BaberuOcr, PaddleOcrVl, PPOcrV6, PPOcrV6PyTorch, RfDetrSeg
 
         if isinstance(base, OnnxComicInpainter):
             instance = OnnxComicInpainter(self.root, manga=base.manga)
@@ -847,8 +865,16 @@ class ScreenOcr:
             instance = ComicDetector(self.root, spec=base.spec)
         elif isinstance(base, ComicFontMatcher):
             instance = ComicFontMatcher(self.root)
-        elif isinstance(base, (BaberuOcr, PPOcrV6, PaddleOcrVl, RfDetrSeg)):
-            instance = type(base)(self.root)
+        elif isinstance(base, PPOcrV6PyTorch):
+            instance = PPOcrV6PyTorch(self.root, spec=base.spec)
+        elif isinstance(base, PPOcrV6):
+            instance = PPOcrV6(self.root, spec=base.spec)
+        elif isinstance(base, BaberuOcr):
+            instance = BaberuOcr(self.root, spec=base.spec)
+        elif isinstance(base, RfDetrSeg):
+            instance = RfDetrSeg(self.root, spec=base.spec)
+        elif isinstance(base, PaddleOcrVl):
+            instance = PaddleOcrVl(self.root)
         elif type(base) is ScreenOcr:
             instance = ScreenOcr(self.root, manager=self.models, spec=base.spec)
         else:
@@ -992,7 +1018,7 @@ class ComicDetector(ScreenOcr):
         height, width = image.shape[:2]
         rgb = cv2.cvtColor(cv2.resize(image, (640, 640)), cv2.COLOR_BGR2RGB)
         tensor = np.ascontiguousarray(rgb.transpose(2, 0, 1)[None], dtype=np.float32) / 255
-        session = self._session(directory / COMIC_DETECTOR.files[0].path)
+        session = self._session(directory / self.spec.files[0].path)
         labels, boxes, scores = session.run(["labels", "boxes", "scores"], {
             "images": tensor, "orig_target_sizes": np.array([[width, height]], dtype=np.int64),
         })

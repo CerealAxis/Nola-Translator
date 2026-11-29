@@ -1,8 +1,36 @@
 import messages from '../../fixtures/protocol/messages.json'
 
 import { MAX_PROTOCOL_LINE_BYTES, parseCommandLine, parseEventLine } from '../../../src/shared/schemas'
+import { HYMT2_COMMUNITY_LLAMA_MODEL_IDS } from '../../../src/shared/hymt2'
+import { HYMT3_COMMUNITY_LLAMA_MODEL_IDS } from '../../../src/shared/hymt3'
+import { INDEX_TRANSLATE_ADDITIONAL_GGUF_MODEL_IDS } from '../../../src/shared/index-translate'
+import { QWEN35_MODEL_IDS } from '../../../src/shared/qwen35'
 
 describe('JSONL 协议校验', () => {
+  it('允许完整本地模型目录超过旧的 512 KiB 单行上限', () => {
+    const resources = Array.from({ length: 512 }, (_, index) => ({
+      resourceId: `test-model-${index}`,
+      kind: 'translationModel',
+      provider: 'llama.cpp',
+      name: `Test model ${index}`,
+      description: 'x'.repeat(1024),
+      languages: ['en'],
+      installed: false,
+      installedBytes: 0,
+      state: 'idle',
+      cancellable: false,
+    }))
+    const line = JSON.stringify({
+      protocolVersion: 1,
+      type: 'resources',
+      requestId: 'large-model-catalog',
+      storagePath: 'D:/models',
+      resources,
+    })
+    expect(new TextEncoder().encode(line).byteLength).toBeGreaterThan(512 * 1024)
+    expect(parseEventLine(line)).toMatchObject({ type: 'resources', resources: { length: 512 } })
+  })
+
   it.each(['huggingface', 'hf-mirror', 'modelscope'])('保留模型安装请求中的下载源 %s', downloadSource => {
     expect(parseCommandLine(JSON.stringify({
       protocolVersion: 1, type: 'manageResource', requestId: 'source-check',
@@ -59,14 +87,14 @@ describe('JSONL 协议校验', () => {
     expect(parseCommandLine(JSON.stringify(command))).not.toHaveProperty('futureOptionalField')
   })
 
-  it('拒绝超过 512 KiB 的单行', () => {
+  it('拒绝超过 4 MiB 的单行', () => {
     const oversized = JSON.stringify({
       protocolVersion: 1,
       type: 'hello',
       requestId: 'req-large',
       clientVersion: 'x'.repeat(MAX_PROTOCOL_LINE_BYTES)
     })
-    expect(() => parseCommandLine(oversized)).toThrow(/512 KiB/)
+    expect(() => parseCommandLine(oversized)).toThrow(/4 MiB/)
   })
 
   it('校验显式资源管理命令和状态事件', () => {
@@ -97,8 +125,15 @@ describe('JSONL 协议校验', () => {
     }))).toMatchObject({ type: 'resourceChanged', resource: { kind: 'translationModel', provider: 'hymt2' } })
   })
 
-  it('接受三档 Hy-MT2 量化并拒绝未知档位', () => {
-    for (const id of ['hy-mt2-1.8b-q4-k-m', 'hy-mt2-1.8b-q3-k-m', 'hy-mt2-1.8b-iq2-m']) {
+  it('接受新增本地翻译权重并拒绝未知档位', () => {
+    const supported = [
+      'hy-mt2-1.8b-q4-k-m', 'hy-mt2-1.8b-q3-k-m', 'hy-mt2-1.8b-iq2-m',
+      ...HYMT2_COMMUNITY_LLAMA_MODEL_IDS,
+      ...HYMT3_COMMUNITY_LLAMA_MODEL_IDS,
+      ...INDEX_TRANSLATE_ADDITIONAL_GGUF_MODEL_IDS,
+      ...QWEN35_MODEL_IDS,
+    ]
+    for (const id of supported) {
       expect(parseCommandLine(JSON.stringify({
         protocolVersion: 1, type: 'startSession', requestId: `start-${id}`,
         config: {

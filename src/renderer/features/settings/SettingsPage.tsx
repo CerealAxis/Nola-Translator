@@ -4,14 +4,13 @@ import { Fieldset } from '@base-ui/react/fieldset'
 import { LoaderCircle } from 'lucide-react'
 
 import type { AppSettings } from '@/bridge'
-import { Button } from '@/components/ui/button'
 import { Switch, SwitchThumb } from '@/components/ui'
 import { Card, CardContent } from '@/components/ui/card'
 import { FieldGroup } from '@/components/ui/field'
 import { Select, SelectContent, SelectGroup, SelectItem, SelectLabel, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { useI18n } from '@/i18n'
 import { DEFAULT_SETTINGS_TAB, useRoute } from '@/routes'
-import { actions, isEngineConnected, stores, useStore } from '@/store'
+import { isEngineConnected, stores, useStore } from '@/store'
 import { GeneralTab } from './tabs/GeneralTab'
 import { AudioTab } from './tabs/AudioTab'
 import { AppearanceTab, ResetCaptionAppearanceButton } from './tabs/AppearanceTab'
@@ -35,6 +34,7 @@ export function SettingsPage() {
   const route = useRoute()
   const { tab, path } = route
   const settings = useStore(stores.settings, (state) => state.settings)
+  const loading = useStore(stores.settings, (state) => state.loading)
   const loadError = useStore(stores.settings, (state) => state.loadError)
   const error = useStore(stores.settings, (state) => state.error)
   const active = tab ?? DEFAULT_SETTINGS_TAB
@@ -80,14 +80,7 @@ export function SettingsPage() {
         {active === 'shortcuts' && settings ? <div className="ms-auto" ref={setShortcutHeadingAction} /> : null}
       </header>}
       <div className="settings-panels">
-        {panels ? panels[active] : loadError ? (
-          <Card size="sm">
-            <CardContent className="flex flex-col items-start gap-3">
-              <p className="type-body font-semibold">{t('settings.loadFailed')}</p>
-              <Button variant="secondary" size="sm" onClick={() => void actions.settings.loadSettings().catch(() => undefined)}>{t('models.retry')}</Button>
-            </CardContent>
-          </Card>
-        ) : isEngineConnected() ? (
+        {panels ? panels[active] : loading && isEngineConnected() ? (
           <Card size="sm">
             <CardContent className="flex items-center gap-2" role="status">
               <LoaderCircle className="animate-spin" aria-hidden="true" size={16} />

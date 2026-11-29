@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 from dataclasses import asdict, dataclass, replace
+import ctypes
 import os
 from pathlib import Path
 import re
@@ -13,8 +14,8 @@ from pydantic import BaseModel, Field
 
 
 class ComputeOptions(BaseModel):
-    recognitionEngine: Literal["pytorch", "llama", "crisp"] = "pytorch"
-    translationEngine: Literal["auto", "pytorch", "llama"] = "auto"
+    recognitionEngine: Literal["pytorch", "llama", "crisp", "sherpa"] = "pytorch"
+    translationEngine: Literal["auto", "pytorch", "llama", "crisp", "onnx"] = "auto"
     recognitionDevice: str = Field(default="auto", min_length=1, max_length=512)
     translationDevice: str = Field(default="auto", min_length=1, max_length=512)
     allowCpuFallback: bool = True
@@ -50,8 +51,39 @@ def cpu_threads(requested: int = 0) -> int:
     return max(1, min(requested or max(1, available // 2), available))
 
 
+def _system_memory_mb() -> tuple[float, float]:
+    if os.name == "nt":
+        class MemoryStatus(ctypes.Structure):
+            _fields_ = [
+                ("dwLength", ctypes.c_ulong), ("dwMemoryLoad", ctypes.c_ulong),
+                ("ullTotalPhys", ctypes.c_ulonglong), ("ullAvailPhys", ctypes.c_ulonglong),
+                ("ullTotalPageFile", ctypes.c_ulonglong), ("ullAvailPageFile", ctypes.c_ulonglong),
+                ("ullTotalVirtual", ctypes.c_ulonglong), ("ullAvailVirtual", ctypes.c_ulonglong),
+                ("ullAvailExtendedVirtual", ctypes.c_ulonglong),
+            ]
+        status = MemoryStatus()
+        status.dwLength = ctypes.sizeof(status)
+        if ctypes.windll.kernel32.GlobalMemoryStatusEx(ctypes.byref(status)):
+            return status.ullTotalPhys / 2**20, status.ullAvailPhys / 2**20
+    try:
+        page_size = os.sysconf("SC_PAGE_SIZE")
+        total_pages = os.sysconf("SC_PHYS_PAGES")
+        available_pages = os.sysconf("SC_AVPHYS_PAGES")
+        return page_size * total_pages / 2**20, page_size * available_pages / 2**20
+    except (AttributeError, OSError, ValueError):
+        return 0, 0
+
+
+def _cpu_device() -> ComputeDevice:
+    total, free = _system_memory_mb()
+    return ComputeDevice(
+        "cpu", "CPU", "cpu", "cpu", totalMemoryMb=total, freeMemoryMb=free,
+        recognition=True, translation=True,
+    )
+
+
 def probe_devices(llama_dir: Path | None) -> tuple[list[ComputeDevice], list[str], str]:
-    devices = [ComputeDevice("cpu", "CPU", "cpu", "cpu", recognition=True, translation=True)]
+    devices = [_cpu_device()]
     notes: list[str] = []
     version = "unavailable"
     try:
@@ -149,17 +181,49 @@ def probe_devices(llama_dir: Path | None) -> tuple[list[ComputeDevice], list[str
 
 def model_memory_mb(path: Path, adapter: str, options: ComputeOptions) -> float:
     """Conservative planning estimate, not an allocation guarantee or a benchmark."""
-    files = [path] if path.is_file() else path.rglob("*")
+    files = _model_weight_files(path)
     weight_mb = sum(p.stat().st_size for p in files
-                    if p.is_file() and p.suffix in (".gguf", ".safetensors", ".bin", ".pt")) / 2**20
+                    if p.is_file() and (p.suffix in (".gguf", ".safetensors", ".bin", ".pt", ".onnx")
+                                        or p.name.endswith((".onnx.data", ".onnx_data", ".fp32.data")))) / 2**20
+    if adapter in ("piper-onnx", "kokoro-onnx", "onnx-causal", "onnx-genai", "onnx-seq2seq"):
+        return max(128, weight_mb * 1.25) + 256
     factor = 1.0
     if adapter == "qwen3-asr" and options.quantization in ("auto", "nf4"):
         factor = 0.5
     elif adapter == "qwen3-asr" and options.quantization == "8bit":
         factor = 0.75
-    elif options.precision == "fp32" and adapter not in ("llama.cpp", "llama-asr"):
+    elif options.precision == "fp32" and adapter not in ("llama.cpp", "llama-asr", "crisp-asr", "crisp-tts", "crisp-mt", "sherpa-onnx", "funasr-sherpa", "piper-onnx", "kokoro-onnx", "onnx-causal", "onnx-genai", "onnx-seq2seq"):
         factor = 2.0
+    model_name = path.name.casefold()
+    if adapter not in ("llama.cpp", "llama-asr", "crisp-asr", "crisp-tts", "crisp-mt", "sherpa-onnx", "funasr-sherpa", "piper-onnx", "kokoro-onnx", "onnx-causal", "onnx-genai", "onnx-seq2seq"):
+        if "-fp4" in model_name or model_name.endswith("fp4"):
+            factor = max(factor, 4.0)
+        elif "-fp8" in model_name or model_name.endswith("fp8"):
+            factor = max(factor, 2.0)
     return max(256, weight_mb * factor) + (512 + options.contextSize / 4 if adapter in ("llama.cpp", "llama-asr") else 1024)
+
+
+_GGUF_SHARD = re.compile(
+    r"^(?P<stem>.+)-(?P<index>\d{5})-of-(?P<count>\d{5})\.gguf$",
+    re.IGNORECASE,
+)
+
+
+def _model_weight_files(path: Path):
+    """Return every weight represented by a directory or one split-GGUF shard."""
+    if not path.is_file():
+        return path.rglob("*")
+    match = _GGUF_SHARD.fullmatch(path.name)
+    if match is None:
+        return [path]
+    count = int(match.group("count"))
+    siblings = [
+        path.with_name(
+            f"{match.group('stem')}-{index:05d}-of-{count:05d}.gguf"
+        )
+        for index in range(1, count + 1)
+    ]
+    return siblings if all(sibling.is_file() for sibling in siblings) else [path]
 
 
 def choose_devices(devices: list[ComputeDevice], options: ComputeOptions,
@@ -174,7 +238,18 @@ def choose_devices(devices: list[ComputeDevice], options: ComputeOptions,
             if task == "recognition":
                 if recognition_adapter == "crisp-cuda":
                     return d.id == "cpu" or d.backend == "cuda"
-                return d.id == "cpu" if recognition_adapter == "crisp-asr" else d.id == "cpu" or (d.llamaDevice is not None if recognition_adapter == "llama-asr" else d.recognition and d.torchDevice is not None)
+                return d.id == "cpu" if recognition_adapter in ("crisp-asr", "sherpa-onnx", "sensevoice-sherpa", "funasr-sherpa", "piper-onnx", "kokoro-onnx") else d.id == "cpu" or (d.llamaDevice is not None if recognition_adapter == "llama-asr" else d.recognition and d.torchDevice is not None)
+            if translation_adapter in ("crisp-mt", "crisp-mt-cpu", "onnx-genai"):
+                return d.id == "cpu"
+            if translation_adapter in ("onnx-causal", "onnx-seq2seq"):
+                return d.id == "cpu" or (
+                    d.translation
+                    and d.backend in ("cuda", "directml", "openvino", "qnn", "webgpu")
+                )
+            if translation_adapter == "crisp-mt-cuda":
+                return d.id == "cpu" or (
+                    d.backend == "cuda" and d.translation and d.torchDevice is not None
+                )
             return d.id == "cpu" or (d.translation and
                 (d.llamaDevice is not None if translation_adapter == "llama.cpp" else d.torchDevice is not None))
         if choice != "auto":
@@ -278,12 +353,15 @@ def release_failed_load(error: BaseException) -> None:
 
 
 def release_device_cache(device: str | None) -> None:
-    import torch
+    if not device or not device.startswith(("cuda", "xpu")):
+        return
     try:
+        import torch
+
         if device and device.startswith("cuda") and torch.cuda.is_available():
             with torch.cuda.device(device): torch.cuda.empty_cache()
         elif device and device.startswith("xpu") and torch.xpu.is_available():
             with torch.xpu.device(device): torch.xpu.empty_cache()
-    except RuntimeError:
+    except (ImportError, RuntimeError):
         # A lost device must not prevent cleanup or the configured CPU recovery.
         pass

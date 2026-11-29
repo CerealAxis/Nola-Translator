@@ -82,6 +82,20 @@ export function ComputeTab({ settings }: SettingsPanelProps) {
   const translation = options(compute.translationDevice)
   const plan = snapshot?.activePlan
   const actual = (value: unknown) => value === 'unknown' ? t('compute.planUnknown') : value === 'unloaded' ? t('compute.unloaded') : String(value ?? t('compute.noSession'))
+  /** Maps the engine's fixed device-plan sentences; returns null for anything unrecognized. */
+  const localizedReason = (reason: string): string | null => {
+    const preferred = /^(recognition|translation) 优先设备不可用，改为自动分配$/.exec(reason)
+    if (preferred) return t('compute.reasonPreferredUnavailable', {
+      task: t(preferred[1] === 'recognition' ? 'compute.recognitionTask' : 'compute.translationTask'),
+    })
+    switch (reason) {
+      case '优先设备显存不足，改为自动分配': return t('compute.reasonPreferredVramAuto')
+      case '所选组合的可用显存不足，回退 CPU': return t('compute.reasonComboVramCpuFallback')
+      case '翻译 GPU 卸载层数为 0，使用 CPU': return t('compute.reasonLayersZeroCpu')
+      case 'GPU 加载失败，已按设置回退 CPU': return t('compute.reasonLlamaGpuFallback')
+      default: return null
+    }
+  }
   const reportedComputeError = useRef<string | null>(null)
   useEffect(() => {
     // The effect reads `t`, which changes with the interface language. Without the guard the
@@ -122,7 +136,19 @@ export function ComputeTab({ settings }: SettingsPanelProps) {
     {plan ? <SettingGroup legend={t('compute.actual')}>
       <SettingsRow label={t('compute.recognitionActual')}><span>{actual(plan.recognitionActual)}</span></SettingsRow>
       <SettingsRow label={t('compute.translationActual')}><span>{actual(plan.translationActual)}</span></SettingsRow>
-      {Array.isArray(plan.reasons) ? plan.reasons.map((reason, index) => <p className="compute-hint" key={index}>{String(reason)}</p>) : null}
+      {Array.isArray(plan.reasons) ? (() => {
+        const notices: string[] = []
+        const technical: string[] = []
+        for (const reason of plan.reasons) {
+          const notice = localizedReason(String(reason))
+          if (notice) notices.push(notice)
+          else technical.push(String(reason))
+        }
+        return <>
+          {notices.map((notice, index) => <p className="compute-hint" key={index}>{notice}</p>)}
+          {technical.length ? <details className="compute-hint"><summary>{t('common.technicalDetails')}</summary>{technical.map((line, index) => <p key={index}>{line}</p>)}</details> : null}
+        </>
+      })() : null}
     </SettingGroup> : null}
     <RuntimeComponents />
   </div>

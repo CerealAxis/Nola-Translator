@@ -74,7 +74,7 @@ async def test_local_translation_disables_thinking_with_official_prompt():
 def test_transformers_loader_uses_official_multimodal_auto_classes_and_chat_prompt(tmp_path, monkeypatch):
     torch = pytest.importorskip("torch")
     transformers = pytest.importorskip("transformers")
-    from nola_translator_engine.translation.m2m100 import _Bundle
+    from nola_translator_engine.translation.transformers_causal import _Bundle
 
     captured = {}
 
@@ -190,7 +190,7 @@ def test_transformers_revision_drops_optional_draft_when_context_would_overflow(
 def test_index_batch_preserves_official_prompt_and_decodes_every_item(tmp_path):
     import torch
     from types import SimpleNamespace
-    from nola_translator_engine.translation.m2m100 import _Bundle
+    from nola_translator_engine.translation.transformers_causal import _Bundle
 
     calls = []
     class Batch(dict):

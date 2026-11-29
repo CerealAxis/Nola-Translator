@@ -25,9 +25,9 @@ def tensor():
 
 @pytest.mark.parametrize('mode', ['base', 'custom_voice', 'voice_design'])
 def test_qwen3_tts_probe_uses_local_tts_loader(tmp_path, monkeypatch, mode):
-    import sys
     from types import SimpleNamespace
     from nola_translator_engine import compute, local_models
+    from nola_translator_engine.synthesis import qwen3_tts
 
     (tmp_path / 'config.json').write_text(json.dumps({'model_type': 'qwen3_tts', 'tts_model_type': mode}))
     (tmp_path / 'model.safetensors').write_bytes(tensor())
@@ -36,8 +36,8 @@ def test_qwen3_tts_probe_uses_local_tts_loader(tmp_path, monkeypatch, mode):
 
     calls = []
 
-    def load(path, *, device_map, local_files_only):
-        assert (path, device_map, local_files_only) == (str(tmp_path), 'cpu', True)
+    def load(path, device):
+        assert (path, device) == (tmp_path, 'cpu')
         calls.append('load')
         return SimpleNamespace(
             get_supported_speakers=lambda: ['Vivian'],
@@ -49,7 +49,7 @@ def test_qwen3_tts_probe_uses_local_tts_loader(tmp_path, monkeypatch, mode):
         calls.append(kind)
         return [[0.5]], 24000
 
-    monkeypatch.setitem(sys.modules, 'qwen_tts', SimpleNamespace(Qwen3TTSModel=SimpleNamespace(from_pretrained=load)))
+    monkeypatch.setattr(qwen3_tts, 'load_qwen3_tts', load)
     monkeypatch.setattr(compute, 'probe_devices', lambda _: ([SimpleNamespace(torchDevice='cpu', recognition=True, score=0)], None, None))
     assert local_models._probe_runtime(tmp_path, entry, entry.adapter_id) == ('qwen3-tts', 'synthesis')
     assert calls == (['load', mode] if mode == 'custom_voice' else ['load'])
@@ -510,7 +510,7 @@ def test_asr_pipeline_accepts_preloaded_local_components_across_transformers_ver
     runtime.unload()
 
 
-def test_crisp_model_with_asr_and_tts_capabilities_keeps_working_recognition(tmp_path, monkeypatch):
+def test_crisp_model_without_translation_capability_keeps_working_recognition(tmp_path, monkeypatch):
     from types import SimpleNamespace
     from nola_translator_engine.local_models import _probe_runtime
     source = gguf(tmp_path / 'speech.gguf')
@@ -526,6 +526,40 @@ def test_crisp_model_with_asr_and_tts_capabilities_keeps_working_recognition(tmp
         def unload(self):
             closed.append(True)
     monkeypatch.setattr('nola_translator_engine.recognition.crisp_asr.CrispAsrRuntime', Runtime)
-    monkeypatch.setattr('nola_translator_engine.recognition.crisp_asr.crisp_capabilities', lambda _: {'tts', 'translate'})
+    monkeypatch.setattr('nola_translator_engine.recognition.crisp_asr.crisp_capabilities', lambda _: {'transcribe', 'tts'})
     assert _probe_runtime(tmp_path, entry, 'crisp-auto') == ('crisp-asr', 'recognition')
+    assert closed == [True]
+
+
+def test_crisp_translation_probe_uses_translate_text_and_never_transcribes(tmp_path, monkeypatch):
+    from nola_translator_engine.local_models import _probe_runtime
+
+    source = gguf(tmp_path / 'translation.gguf')
+    _, entry = inspect_local(source)
+    calls = []
+    closed = []
+
+    class Session:
+        def translate_text(self, text, source_language, target_language, *, max_tokens):
+            calls.append((text, source_language, target_language, max_tokens))
+            return '你好'
+
+    class Runtime:
+        def __init__(self, *args, **options):
+            self._session = Session()
+
+        def load(self):
+            pass
+
+        def transcribe(self, samples):
+            pytest.fail('translation weights must not be probed as ASR')
+
+        def unload(self):
+            closed.append(True)
+
+    monkeypatch.setattr('nola_translator_engine.recognition.crisp_asr.CrispAsrRuntime', Runtime)
+    monkeypatch.setattr('nola_translator_engine.recognition.crisp_asr.crisp_capabilities', lambda _: {'translate'})
+
+    assert _probe_runtime(tmp_path, entry, 'crisp-auto') == ('crisp-mt', 'translation')
+    assert calls == [('Hello.', 'en', 'zh', 64)]
     assert closed == [True]

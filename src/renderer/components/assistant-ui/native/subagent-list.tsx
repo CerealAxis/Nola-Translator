@@ -11,12 +11,17 @@ export interface SubagentItem {
   model: string;
 }
 
+export interface SubagentListLabels {
+  progressAria?: ((name: string) => string) | undefined;
+}
+
 export function SubagentList({
   agents,
   completedCount,
   progress,
   showSummary,
   summaryAgent,
+  labels,
   className,
   ...props
 }: Omit<
@@ -33,6 +38,7 @@ export function SubagentList({
   progress: readonly number[];
   showSummary: boolean;
   summaryAgent: SubagentItem;
+  labels?: SubagentListLabels | undefined;
 }) {
   return (
     <div
@@ -69,7 +75,7 @@ export function SubagentList({
             </div>
             <span
               role="progressbar"
-              aria-label={`${agent.name} progress`}
+              aria-label={(labels?.progressAria ?? ((agentName) => `${agentName} progress`))(agent.name)}
               aria-valuemin={0}
               aria-valuemax={100}
               aria-valuenow={percentage}
@@ -104,7 +110,7 @@ export function SubagentList({
           </div>
           <span
             role="progressbar"
-            aria-label={`${summaryAgent.name} progress`}
+            aria-label={(labels?.progressAria ?? ((agentName) => `${agentName} progress`))(summaryAgent.name)}
             aria-valuemin={0}
             aria-valuemax={100}
             className="bg-foreground/[0.06] inset-ring-border h-[3px] w-full overflow-hidden rounded-full inset-ring forced-colors:outline"

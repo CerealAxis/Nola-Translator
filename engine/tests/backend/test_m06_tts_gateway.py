@@ -51,6 +51,7 @@ def test_registry_registers_only_installed_callable_tts(tmp_path, monkeypatch):
     gateway = bootstrap.build_default_gateway(model_dir=tmp_path)
     assert {entry.definition.model_id for entry in gateway.registry.candidates(Operation.SYNTHESIZE)} == {
         MODEL, MIMO_TTS_MODEL, f"{MIMO_TTS_MODEL}-voicedesign", f"{MIMO_TTS_MODEL}-voiceclone",
+        "tts-qwen3-tts-llama-1.7b-base-q4-k-m",
         "tts-qwen3-tts-pytorch-0.6b-base-bf16", "nola-provider-tts"}
     match = gateway.match(MatchRequest(Operation.SYNTHESIZE, model_id=MODEL, target_language="en", required_outputs=["speech"]))
     assert match.profile.audio_output == "utterance"

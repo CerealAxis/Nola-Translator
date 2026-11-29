@@ -1,8 +1,28 @@
 import { loggedHandle } from './logged-ipc'
-import { BrowserWindow, dialog, ipcMain } from 'electron'
+import { app, BrowserWindow, dialog, ipcMain } from 'electron'
+import { readFile } from 'node:fs/promises'
+import { join } from 'node:path'
 import type { RuntimeManager } from './runtime-manager'
 import { isRuntimeKind, type RuntimeKind } from '../shared/compute'
 import type { EngineProcess } from './engine-process'
+import { resolveDataRoot } from './data-root'
+import { desktopText } from '../shared/i18n/desktop'
+import { resolveUiLanguage } from '../shared/languages'
+import type { UiLanguage, UiLanguagePreference } from '../shared/languages'
+
+/** Mirrors `app-ipc.ts`: native dialogs follow the persisted interface language before React mounts. */
+async function dialogLanguage(): Promise<UiLanguage> {
+  let preference: UiLanguagePreference = 'auto'
+  try {
+    const raw = JSON.parse(await readFile(join(resolveDataRoot(), 'settings.json'), 'utf8')) as { uiLanguage?: unknown }
+    if (typeof raw.uiLanguage === 'string' && ['auto', 'zh-CN', 'zh-TW', 'zh-HK', 'ko', 'ja', 'en'].includes(raw.uiLanguage)) {
+      preference = raw.uiLanguage as UiLanguagePreference
+    }
+  } catch {
+    // A missing or unreadable settings file falls back to the system locale.
+  }
+  return resolveUiLanguage(preference, app.getLocale())
+}
 
 /** Python import and DLL paths are fixed at launch; a changed selection needs a new child. */
 export async function recheckRuntimeEnvironment(manager: Pick<RuntimeManager, 'recheck' | 'selectedDirectories'>,
@@ -51,7 +71,7 @@ export function registerRuntimeIpc(manager: RuntimeManager, window: () => Browse
     const parent = window()
     if (!parent) return false
     const result = await dialog.showOpenDialog(parent, {
-      title: '导入离线推理运行包', properties: ['openFile'], filters: [{ name: 'Runtime package / dependency wheel', extensions: ['zip', 'whl'] }],
+      title: desktopText(await dialogLanguage(), 'runtime.importPackageTitle'), properties: ['openFile'], filters: [{ name: 'Runtime package / dependency wheel', extensions: ['zip', 'whl'] }],
     })
     if (result.canceled || !result.filePaths[0]) return false
     await manager.importArchive(result.filePaths[0])

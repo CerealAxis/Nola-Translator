@@ -43,7 +43,19 @@ async function prepareWindowsDevElectron() {
 
 const config = defineConfig({
   main: {
-    plugins: [externalizeDepsPlugin()]
+    plugins: [externalizeDepsPlugin()],
+    build: {
+      rollupOptions: {
+        output: {
+          // Keep each locale in its own resource chunk. Besides avoiding one oversized main-process
+          // bundle on Windows, this preserves the same per-locale boundary used by the source tree.
+          manualChunks(id) {
+            const match = id.replaceAll('\\', '/').match(/\/src\/shared\/i18n\/desktop\/locales\/([^/]+)\.ts$/)
+            return match ? `desktop-i18n-${match[1]}` : undefined
+          },
+        },
+      },
+    },
   },
   // 注意：不要动这一段的 `format: 'cjs'` / `entryFileNames: '[name].cjs'`。
   // `src/main/window-options.ts:6` 依赖 preload 产物就叫 `index.cjs`。

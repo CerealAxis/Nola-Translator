@@ -59,7 +59,14 @@ const searchKeys: Record<typeof sections[number], BrowserKey[]> = {
   glossary: ['sourceTerm', 'targetTerm', 'sites', 'exportCsv', 'importCsv'],
   backup: ['includeKeys', 'exportConfig', 'importConfig', 'clearCache', 'resetSettings'],
 }
-const languageLabels = ['简体中文', '繁體中文（台灣）', '繁體中文（香港）', '한국어', '日本語', 'English']
+const interfaceLanguageKeys = {
+  'zh-CN': 'interfaceLanguageZhCN',
+  'zh-TW': 'interfaceLanguageZhTW',
+  'zh-HK': 'interfaceLanguageZhHK',
+  ko: 'interfaceLanguageKo',
+  ja: 'interfaceLanguageJa',
+  en: 'interfaceLanguageEn',
+} as const satisfies Record<Exclude<Preferences['uiLanguage'], 'auto'>, BrowserKey>
 type Save = <K extends keyof Preferences>(key: K, value: Preferences[K]) => void
 
 function TextField({ label, value, onChange, multiline = false, type = 'text', description }: { label: string; value: string; onChange: (value: string) => void; multiline?: boolean; type?: string; description?: string }) {
@@ -98,7 +105,7 @@ function ProviderField({ label, value, providers, onChange, capability = 'mt', t
   return <ChoiceField label={label} value={value} options={[{ value: DISABLED_PROVIDER, label: t('providerNone') }, ...visibleProviderConnections(providers, value).filter(p => p.capabilities.includes(capability)).map(p => ({ value: p.id, label: p.name }))]} onChange={id => {
     if (id === DISABLED_PROVIDER) { onChange(id); return }
     const provider = providers.find(p => p.id === id)
-    if (provider) void requestProviderAccess(provider).then(granted => { if (!granted) throw new Error('permissionFailed'); onChange(id) }).catch(() => showToast({ type: 'error', description: t('permissionFailed') }))
+    if (provider) void requestProviderAccess(provider).then(granted => { if (!granted) throw new Error('providerPermission'); onChange(id) }).catch(() => showToast({ type: 'error', description: t('providerPermission') }))
   }} />
 }
 function ShortcutField({ label, value, defaultValue, onChange, modifierOnly = false, error, t }: { label: string; value: string; defaultValue: string; onChange(value: string): void; modifierOnly?: boolean; error?: string; t: T }) {
@@ -115,7 +122,7 @@ function ShortcutField({ label, value, defaultValue, onChange, modifierOnly = fa
 function LanguageMultiField({ settings, locale, save, t }: { settings: Preferences; locale: Parameters<typeof languageOptions>[0]; save: Save; t: T }) {
   const [query, setQuery] = useState('')
   const languages = languageOptions(locale)
-  return <Field><FieldLabel>{t('skipLanguages')}</FieldLabel><Popover><PopoverTrigger render={<Button variant="secondary" aria-label={t('skipLanguages')} />}><span className="nola-language-selection">{settings.skipLanguages.length ? languages.filter(option => settings.skipLanguages.includes(option.value)).map(option => option.label).join(', ') : t('none')}</span><ChevronDown data-icon="inline-end" /></PopoverTrigger><PopoverContent className="nola-hub-provider-picker"><PopoverTitle>{t('skipLanguages')}</PopoverTitle><InputGroup><InputGroupAddon><Search /></InputGroupAddon><InputGroupInput aria-label={t('searchLanguages')} placeholder={t('searchLanguages')} value={query} onChange={e => setQuery(e.target.value)} /></InputGroup>{languages.filter(option => option.label.toLocaleLowerCase().includes(query.toLocaleLowerCase())).map(option => <Toggle key={option.value} label={option.label} checked={settings.skipLanguages.includes(option.value)} onChange={checked => save('skipLanguages', checked ? [...settings.skipLanguages, option.value] : settings.skipLanguages.filter(value => value !== option.value))} />)}</PopoverContent></Popover></Field>
+  return <Field><FieldLabel>{t('skipLanguages')}</FieldLabel><Popover><PopoverTrigger render={<Button variant="secondary" aria-label={t('skipLanguages')} />}><span className="nola-language-selection">{settings.skipLanguages.length ? languages.filter(option => settings.skipLanguages.includes(option.value)).map(option => option.label).join(', ') : t('noneSelected')}</span><ChevronDown data-icon="inline-end" /></PopoverTrigger><PopoverContent className="nola-hub-provider-picker"><PopoverTitle>{t('skipLanguages')}</PopoverTitle><InputGroup><InputGroupAddon><Search /></InputGroupAddon><InputGroupInput aria-label={t('searchLanguages')} placeholder={t('searchLanguages')} value={query} onChange={e => setQuery(e.target.value)} /></InputGroup>{languages.filter(option => option.label.toLocaleLowerCase().includes(query.toLocaleLowerCase())).map(option => <Toggle key={option.value} label={option.label} checked={settings.skipLanguages.includes(option.value)} onChange={checked => save('skipLanguages', checked ? [...settings.skipLanguages, option.value] : settings.skipLanguages.filter(value => value !== option.value))} />)}</PopoverContent></Popover></Field>
 }
 function JsonField({ label, value, onChange, error }: { label: string; value: object; onChange: (value: Record<string, string>) => void; error: string }) {
   const id = useId()
@@ -175,7 +182,7 @@ function ProviderEditor({ providers, settings, onChange, t }: { providers: Provi
     if (!provider) return
     setPending(true)
     try {
-      if (!await requestProviderAccess(provider)) throw new Error('permissionFailed')
+      if (!await requestProviderAccess(provider)) throw new Error('providerPermission')
       const bundled = isBundledProviderCopy(provider)
       await onChange(providers.map(p => {
         if (p.id === provider.id) return provider
@@ -472,7 +479,7 @@ export function Options() {
       {!query && previewSections.includes(section) && <SettingsPreview key={section} kind={section as PreviewKind} settings={settings} t={t} />}
       {active.length === 0 && (documentMatches ? documentLink : <p>{t('noResults')}</p>)}
       {active.includes('general') && <><Group title={t('appearance')}>
-        <ChoiceField label={t('interfaceLanguage')} value={settings.uiLanguage} options={UI_LANGUAGES.map((value, index) => ({ value, label: index ? languageLabels[index - 1] : t('browserDefault') }))} onChange={value => save('uiLanguage', value as Preferences['uiLanguage'])} />
+        <ChoiceField label={t('interfaceLanguage')} value={settings.uiLanguage} options={UI_LANGUAGES.map(value => ({ value, label: value === 'auto' ? t('browserDefault') : t(interfaceLanguageKeys[value]) }))} onChange={value => save('uiLanguage', value as Preferences['uiLanguage'])} />
         <ChoiceField label={t('theme')} value={settings.theme} options={[{ value: 'auto', label: t('browserDefault') }, { value: 'light', label: t('light') }, { value: 'dark', label: t('dark') }]} onChange={value => save('theme', value as Preferences['theme'])} />
       </Group><Group title={t('translationLanguages')}><ChoiceField label={t('source')} value={settings.sourceLanguage} options={[{ value: 'auto', label: t('autoDetect') }, ...languageOptions(locale)]} onChange={value => save('sourceLanguage', value)} />
         <TargetLanguageField value={settings.pageLanguage} locale={locale} t={t} onChange={value => save('pageLanguage', value)} />
@@ -493,7 +500,7 @@ export function Options() {
       </Group><Group title={t('siteRules')}><SiteRules settings={settings} save={save} t={t} /></Group></>}
       {active.includes('video') && <><Group title={t('translationLanguages')}>
         {bind('subtitleProvider', 'provider')}<LiveServiceField settings={settings} providers={providers} t={t} /><TargetLanguageField value={settings.videoLanguage} locale={locale} t={t} onChange={value => save('videoLanguage', value)} />
-        <ChoiceField label={t('display')} value={settings.videoDisplay} options={[...modes, { value: 'source', label: t('originalOnly') }]} onChange={value => save('videoDisplay', value as Preferences['videoDisplay'])} />
+        <ChoiceField label={t('display')} value={settings.videoDisplay} options={[...modes, { value: 'source', label: t('sourceSubtitles') }]} onChange={value => save('videoDisplay', value as Preferences['videoDisplay'])} />
       </Group><Group title={t('sourceCaption')}>
         <ChoiceField t={t} label={t('subtitleFont')} value={settings.subtitleSourceFont} options={subtitleFontOptions(settings.subtitleSourceFont, t)} onChange={value => save('subtitleSourceFont', value)} /><RangeField label={t('fontSize')} value={settings.subtitleSourceSize} min={10} max={60} suffix="px" onChange={value => save('subtitleSourceSize', value)} /><ColorField label={t('subtitleColor')} value={settings.subtitleSourceColor} onChange={value => save('subtitleSourceColor', value)} />
       </Group><Group title={t('translatedCaption')}>

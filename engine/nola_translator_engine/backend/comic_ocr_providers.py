@@ -13,6 +13,30 @@ from .screen_ocr import ScreenOcr
 from ..models.ocr_catalog import BABERU_OCR, PPOCRV6, PADDLEOCR_VL, RFDETR_SEG
 
 
+def _ppocr_characters(directory: Path) -> list[str]:
+    text = (directory / "inference.yml").read_text(encoding="utf-8")
+    lines = text.splitlines()
+    try:
+        start = next(i for i, line in enumerate(lines) if line.strip() == "character_dict:") + 1
+    except StopIteration as exc:
+        raise ValueError("modelCorrupt") from exc
+    values = []
+    for line in lines[start:]:
+        if line and not line[0].isspace():
+            break
+        item = line.lstrip(" ")
+        if item.startswith("- "):
+            value = item[2:]
+            if len(value) >= 2 and value[0] == value[-1] == "'":
+                value = value[1:-1].replace("''", "'")
+            elif len(value) >= 2 and value[0] == value[-1] == '"':
+                value = json.loads(value)
+            values.append(value)
+    if not values:
+        raise ValueError("modelCorrupt")
+    return ["", *values, " "]
+
+
 def _crop_quad(image, quad):
     import cv2
 
@@ -27,11 +51,17 @@ def _crop_quad(image, quad):
 class BaberuOcr(ScreenOcr):
     """Baberu's three-graph ONNX decoder for multilingual manga text."""
 
-    def __init__(self, model_root: Path):
-        super().__init__(model_root, spec=BABERU_OCR)
+    def __init__(self, model_root: Path, spec=BABERU_OCR):
+        super().__init__(model_root, spec=spec)
         self.languages = ("ja", "zh", "zh-Hant", "ko", "en")
         self._vocab: list[str] = []
         self._content_ids: set[int] = set()
+
+    def _vision_path(self) -> str:
+        entry = next((item for item in self.spec.files if item.path.startswith("onnx/vision_")), None)
+        if entry is None:
+            raise ValueError("modelCorrupt")
+        return entry.path
 
     def _session_provider(self, path: Path) -> str:
         return "cpu" if path.name.startswith("decoder_") else self.execution_provider
@@ -44,7 +74,7 @@ class BaberuOcr(ScreenOcr):
                 import json
 
                 directory = self._verify()
-                for name in ("onnx/vision_int4.onnx", "onnx/decoder_prefill_int8.onnx", "onnx/decoder_step_int8.onnx"):
+                for name in (self._vision_path(), "onnx/decoder_prefill_int8.onnx", "onnx/decoder_step_int8.onnx"):
                     self._session(directory / name)
                 chars = json.loads((directory / "tokenizer/vocab.json").read_text(encoding="utf-8"))
                 self._vocab = [""] * 4 + list(chars)
@@ -69,7 +99,7 @@ class BaberuOcr(ScreenOcr):
         from PIL import Image
 
         directory = self._verify()
-        vision = self._session(directory / "onnx/vision_int4.onnx")
+        vision = self._session(directory / self._vision_path())
         prefill = self._session(directory / "onnx/decoder_prefill_int8.onnx")
         step = self._session(directory / "onnx/decoder_step_int8.onnx")
         image = Image.fromarray(crop[:, :, ::-1]).convert("RGB").resize((224, 224), Image.Resampling.BICUBIC)
@@ -130,11 +160,10 @@ class BaberuOcr(ScreenOcr):
 
 
 class PPOcrV6(ScreenOcr):
-    """PP-OCRv6 medium CTC recognizer with Lumina's vertical and line splitting."""
+    """PP-OCRv6 ONNX CTC recognizer with Lumina's vertical and line splitting."""
 
-    def __init__(self, model_root: Path):
-        super().__init__(model_root, spec=PPOCRV6)
-        self.languages = ("zh", "zh-Hant", "ja", "ko", "en")
+    def __init__(self, model_root: Path, spec=PPOCRV6):
+        super().__init__(model_root, spec=spec)
         self._characters: list[str] = []
 
     async def load(self):
@@ -144,27 +173,7 @@ class PPOcrV6(ScreenOcr):
             def load_weights():
                 directory = self._verify()
                 session = self._session(directory / "inference.onnx")
-                text = (directory / "inference.yml").read_text(encoding="utf-8")
-                lines = text.splitlines()
-                try:
-                    start = next(i for i, line in enumerate(lines) if line.strip() == "character_dict:") + 1
-                except StopIteration as exc:
-                    raise ValueError("modelCorrupt") from exc
-                values = []
-                for line in lines[start:]:
-                    if line and not line[0].isspace():
-                        break
-                    item = line.lstrip(" ")
-                    if item.startswith("- "):
-                        value = item[2:]
-                        if len(value) >= 2 and value[0] == value[-1] == "'":
-                            value = value[1:-1].replace("''", "'")
-                        elif len(value) >= 2 and value[0] == value[-1] == '"':
-                            value = json.loads(value)
-                        values.append(value)
-                if not values:
-                    raise ValueError("modelCorrupt")
-                self._characters = ["", *values, " "]
+                self._characters = _ppocr_characters(directory)
                 classes = session.get_outputs()[0].shape[-1]
                 if isinstance(classes, int) and classes != len(self._characters):
                     raise ValueError("modelCorrupt")
@@ -220,6 +229,67 @@ class PPOcrV6(ScreenOcr):
         finally:
             if owned:
                 await detector.release()
+
+
+class PPOcrV6PyTorch(PPOcrV6):
+    """Official PP-OCRv6 safetensors loaded by Transformers on CPU."""
+
+    async def load(self):
+        if self._closed or self._lock.locked() or self._loaded:
+            raise ValueError("resourceBusy")
+        async with self._lock:
+            def load_weights():
+                from transformers import AutoModelForTextRecognition
+
+                directory = self._verify()
+                model = AutoModelForTextRecognition.from_pretrained(
+                    directory, local_files_only=True, use_safetensors=True,
+                ).eval()
+                self._characters = _ppocr_characters(directory)
+                classes = getattr(model.config, "vocab_size", None)
+                if isinstance(classes, int) and classes != len(self._characters):
+                    raise ValueError("modelCorrupt")
+                self._sessions["torch-model"] = model
+            task = asyncio.create_task(asyncio.to_thread(load_weights))
+            try:
+                await asyncio.shield(task)
+                self._loaded = True
+            except BaseException:
+                try:
+                    await task
+                finally:
+                    self._loaded = False
+                    self._sessions.clear()
+                raise
+        return self.status()
+
+    def _recognize(self, crop):
+        import torch
+        from .lumina_ppocrv6 import postprocess, preprocess
+
+        self._verify()
+        model = self._sessions.get("torch-model")
+        if model is None:
+            raise ValueError("modelNotLoaded")
+        lines, vertical = preprocess.split_lines(crop)
+        parts, scores = [], []
+        for line in lines:
+            height, width = line.shape[:2]
+            if height < 24 and height * width < 550:
+                continue
+            tensor = torch.from_numpy(preprocess.preprocess(line)[None])
+            with torch.inference_mode():
+                output = model(pixel_values=tensor)
+            prediction = getattr(output, "logits", None)
+            if prediction is None:
+                prediction = getattr(output, "last_hidden_state", None)
+            if prediction is None:
+                raise ValueError("modelCorrupt")
+            text, score = postprocess.ctc_decode(self._characters, prediction[0].float().cpu().numpy())
+            if text and score >= .3:
+                parts.append(text)
+                scores.append(score)
+        return ("".join(parts) if vertical else "\n".join(parts)), float(np.mean(scores)) if scores else 0.0
 
 
 class PaddleOcrVl(ScreenOcr):
@@ -308,8 +378,8 @@ class PaddleOcrVl(ScreenOcr):
 class RfDetrSeg(ScreenOcr):
     """Lumina's optional RF-DETR layout segmenter and per-text mask provider."""
 
-    def __init__(self, model_root: Path):
-        super().__init__(model_root, spec=RFDETR_SEG)
+    def __init__(self, model_root: Path, spec=RFDETR_SEG):
+        super().__init__(model_root, spec=spec)
         self.languages = ()
         self.text_mask = None
         self.bubble_quads: list[list[list[float]]] = []
@@ -318,7 +388,7 @@ class RfDetrSeg(ScreenOcr):
         if self._closed or self._lock.locked() or self._loaded:
             raise ValueError("resourceBusy")
         async with self._lock:
-            task = asyncio.create_task(asyncio.to_thread(lambda: self._session(self._verify() / RFDETR_SEG.files[0].path)))
+            task = asyncio.create_task(asyncio.to_thread(lambda: self._session(self._verify() / self.spec.files[0].path)))
             try:
                 await asyncio.shield(task)
                 self._loaded = True
@@ -341,7 +411,7 @@ class RfDetrSeg(ScreenOcr):
         tensor = resized.astype(np.float32) / 255
         tensor = ((tensor - np.array([.485, .456, .406], np.float32)) /
                   np.array([.229, .224, .225], np.float32)).transpose(2, 0, 1)[None]
-        session = self._session(self._verify() / RFDETR_SEG.files[0].path)
+        session = self._session(self._verify() / self.spec.files[0].path)
         output_values = session.run(None, {session.get_inputs()[0].name: tensor.astype(
             np.float16 if "float16" in session.get_inputs()[0].type else np.float32)})
         outputs = {item.name.lower(): np.asarray(value) for item, value in zip(session.get_outputs(), output_values)}

@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { ArrowRight, ChevronRight, Newspaper } from 'lucide-react'
 
 import { Button } from '@/components/ui/button'
@@ -8,44 +8,24 @@ import {
   DialogTitle, DialogTrigger,
 } from '@/components/ui/dialog'
 import { Separator } from '@/components/ui/separator'
-import { notifyError } from '@/components/primitives/notify'
+import { dismissNotice, notifyError } from '@/components/primitives/notify'
 import { useI18n } from '@/i18n'
 import { actions, getBridge } from '@/store'
 import type { ReleaseAnnouncement } from '../../../shared/app-updates'
 import { ReleaseNotesMarkdown } from '../settings/AppUpdateNotice'
 import { HomeListRow } from './HomeListRow'
 
-const copyByLanguage = {
-  'zh-CN': {
-    heading: '版本动态', open: '打开公告', announcement: '更新公告', github: '在 GitHub 查看', empty: '暂无版本公告。', replay: '再次查看教程',
-  },
-  'zh-TW': {
-    heading: '版本動態', open: '開啟公告', announcement: '更新公告', github: '在 GitHub 查看', empty: '暫無版本公告。', replay: '再次查看教學',
-  },
-  'zh-HK': {
-    heading: '版本動態', open: '開啟公告', announcement: '更新公告', github: '在 GitHub 查看', empty: '暫無版本公告。', replay: '再次查看教學',
-  },
-  en: {
-    heading: 'Release notes', open: 'Open announcement', announcement: 'Release notes',
-    github: 'View on GitHub', empty: 'No release announcements yet.', replay: 'View tutorial again',
-  },
-  ja: {
-    heading: 'リリース情報', open: '更新情報を開く', announcement: 'リリースノート',
-    github: 'GitHub で表示', empty: 'リリースのお知らせはありません。', replay: 'ガイドをもう一度見る',
-  },
-  ko: {
-    heading: '릴리스 소식', open: '공지 열기', announcement: '릴리스 노트',
-    github: 'GitHub에서 보기', empty: '릴리스 공지가 없습니다.', replay: '튜토리얼 다시 보기',
-  },
-}
-
 type ReleaseFeed =
-  | { status: 'loading' | 'error' }
+  | { status: 'loading' }
+  | { status: 'error'; cause: unknown }
   | { status: 'ready'; releases: readonly ReleaseAnnouncement[] }
 
 function HomeReleaseRow({ release }: { release: ReleaseAnnouncement }) {
   const { language, t } = useI18n()
-  const { open, announcement, github, replay } = copyByLanguage[language]
+  const open = t('homeRelease.open')
+  const announcement = t('homeRelease.announcement')
+  const github = t('homeRelease.github')
+  const replay = t('homeRelease.replay')
   const [opening, setOpening] = useState(false)
   const date = new Intl.DateTimeFormat(language, { dateStyle: 'medium' }).format(new Date(release.publishedAt))
   const published = <time dateTime={release.publishedAt}>{date}</time>
@@ -102,29 +82,55 @@ function HomeReleaseRow({ release }: { release: ReleaseAnnouncement }) {
 }
 
 export function HomeReleaseAnnouncements() {
-  const { language, t } = useI18n()
-  const { heading, empty } = copyByLanguage[language]
+  const { t } = useI18n()
+  const heading = t('homeRelease.heading')
+  const empty = t('homeRelease.empty')
   const [feed, setFeed] = useState<ReleaseFeed>({ status: 'loading' })
   const [attempt, setAttempt] = useState(0)
+  const reportedFailure = useRef<unknown>(null)
+  const failureNotice = useRef<string | null>(null)
+
+  const retry = useCallback(() => {
+    if (failureNotice.current) dismissNotice(failureNotice.current)
+    failureNotice.current = null
+    setFeed({ status: 'loading' })
+    setAttempt(value => value + 1)
+  }, [])
 
   useEffect(() => {
     let active = true
     const request = getBridge()?.app.listRecentReleases?.()
     if (!request) {
-      setFeed({ status: 'error' })
+      setFeed({ status: 'error', cause: new Error('Release feed bridge unavailable') })
       return
     }
     void request.then(
       releases => { if (active) setFeed({ status: 'ready', releases }) },
-      () => { if (active) setFeed({ status: 'error' }) },
+      cause => { if (active) setFeed({ status: 'error', cause }) },
     )
     return () => { active = false }
   }, [attempt])
 
-  function retry() {
-    setFeed({ status: 'loading' })
-    setAttempt(value => value + 1)
-  }
+  useEffect(() => {
+    if (feed.status === 'error' && reportedFailure.current !== feed.cause) {
+      if (failureNotice.current) dismissNotice(failureNotice.current)
+      reportedFailure.current = feed.cause
+      failureNotice.current = notifyError(t('appUpdate.checkFailed'), {
+        cause: feed.cause,
+        action: { label: t('common.retry'), onPress: retry },
+      })
+    } else if (feed.status !== 'error') {
+      reportedFailure.current = null
+      if (feed.status === 'ready' && failureNotice.current) dismissNotice(failureNotice.current)
+      if (feed.status === 'ready') failureNotice.current = null
+    }
+  }, [feed, retry, t])
+
+  useEffect(() => () => {
+    if (failureNotice.current) dismissNotice(failureNotice.current)
+  }, [])
+
+  if (feed.status === 'error') return null
 
   return (
     <section className="nola-home-section" aria-labelledby="nola-home-releases-title">
@@ -132,12 +138,6 @@ export function HomeReleaseAnnouncements() {
       <Card>
         <CardContent>
           {feed.status === 'loading' && <p className="type-body" role="status">{t('common.loading')}</p>}
-          {feed.status === 'error' && (
-            <div className="flex flex-wrap items-center gap-2">
-              <p className="type-body" role="status">{t('appUpdate.checkFailed')}</p>
-              <Button variant="secondary" size="sm" onClick={retry}>{t('common.retry')}</Button>
-            </div>
-          )}
           {feed.status === 'ready' && (feed.releases.length > 0 ? (
             <ul className="m-0 list-none p-0" aria-label={heading}>
               {feed.releases.map((release, index) => (

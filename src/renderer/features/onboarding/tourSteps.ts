@@ -1,4 +1,4 @@
-import type { DictionaryKey } from '@/i18n/zh-CN'
+import type { DesktopTranslationKey } from '../../../shared/i18n/desktop'
 import type { OnboardingStepId } from '../../../shared/onboarding-tour'
 
 export interface TourStep {
@@ -7,12 +7,12 @@ export interface TourStep {
   target: string
   sourceCategory?: 'ASR' | 'MT'
   via?: string
-  title: DictionaryKey
-  body: DictionaryKey
+  title: DesktopTranslationKey
+  body: DesktopTranslationKey
 }
 
 export const tourTarget = (name: string): string => `[data-onboarding="${name}"]`
-const step = (id: OnboardingStepId, path: string, target: string, title: DictionaryKey, body: DictionaryKey, options: Partial<TourStep> = {}): TourStep => ({
+const step = (id: OnboardingStepId, path: string, target: string, title: DesktopTranslationKey, body: DesktopTranslationKey, options: Partial<TourStep> = {}): TourStep => ({
   id, path, target: tourTarget(target), title, body, ...options,
 })
 

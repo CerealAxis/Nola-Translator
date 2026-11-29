@@ -55,6 +55,7 @@ release-v[0-9]*/
 /logs/
 
 # IDE & AI tools
+/.audit-tmp/
 .zcode/
 /.codex/
 /.codex-attachments/

@@ -45,16 +45,46 @@ it('accepts one-character changes when the persisted text threshold is zero', as
 
 it('keeps other regions valid and rejects a late translation from a superseded region revision', async () => {
   let complete!: (text: string) => void
-  const translate = vi.fn((text: string) => text === 'first text'
+  const translate = vi.fn((text: string, _signal: AbortSignal) => text === 'first text'
     ? new Promise<string>(resolve => { complete = resolve }) : Promise.resolve(text.toUpperCase()))
   const pipeline = new ScreenPipeline(config, translate, () => {}, () => {})
   pipeline.update(region, [box('first text')], 200, 100)
   pipeline.update(other, [box('second area')], 200, 100)
+  pipeline.update(region, [box('intermediate text')], 200, 100)
   pipeline.update(region, [box('new text')], 200, 100)
   expect(translate.mock.calls.map(([text]) => text)).toEqual(['first text'])
+  expect(translate.mock.calls[0][1].aborted).toBe(false)
   complete('stale translation')
   await vi.waitFor(() => expect(pipeline.blocks().map(block => block.translation)).toEqual(['NEW TEXT', 'SECOND AREA']))
   expect(translate.mock.calls.map(([text]) => text)).toEqual(['first text', 'second area', 'new text'])
+})
+
+it('cancels an outstanding translation when the session stops', async () => {
+  const failed = vi.fn()
+  const translate = vi.fn((_text: string, signal: AbortSignal) => new Promise<string>((_, reject) => {
+    signal.addEventListener('abort', () => reject(signal.reason), { once: true })
+  }))
+  const pipeline = new ScreenPipeline(config, translate, () => {}, failed)
+  pipeline.update(region, [box('first text')], 200, 100)
+  pipeline.stop()
+  expect(translate.mock.calls[0][1].aborted).toBe(true)
+  expect(pipeline.blocks()).toEqual([])
+  await Promise.resolve()
+  expect(failed).not.toHaveBeenCalled()
+})
+
+it('retries a disconnected provider once, after the other current OCR blocks', async () => {
+  const disconnected = new Error('translationProviderUnavailable')
+  const translate = vi.fn<(text: string) => Promise<string>>()
+    .mockRejectedValueOnce(disconnected)
+    .mockResolvedValueOnce('second translation')
+    .mockRejectedValueOnce(disconnected)
+  const failed = vi.fn()
+  const pipeline = new ScreenPipeline(config, translate, () => {}, failed)
+  pipeline.update(region, [box('first block'), box('second block', 100)], 200, 100)
+  await vi.waitFor(() => expect(pipeline.blocks().map(block => block.status)).toEqual(['error', 'ready']))
+  expect(translate.mock.calls.map(([text]) => text)).toEqual(['first block', 'second block', 'first block'])
+  expect(failed).toHaveBeenCalledExactlyOnceWith(disconnected)
 })
 
 it('reuses repeated results and reapplies only the matching glossary change', async () => {

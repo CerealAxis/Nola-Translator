@@ -341,10 +341,6 @@ export function HubSearchTab({ onGoSources }: HubSearchTabProps) {
         {filters.map(item => <TabsTrigger key={item.id} value={item.id}>{item.label}</TabsTrigger>)}
       </TabsList>
     </TabsRoot>
-    {failed && !awaiting ? <Button variant="secondary" className="self-start" onClick={() => {
-      requested.current = true
-      setRefresh(value => value + 1)
-    }}>{t('errors.searchFailedAction')}</Button> : null}
     {awaiting ? <SearchSkeletons /> : null}
     {!awaiting && !failed && !nextCursor && visible.length === 0 ? <Empty>
       <EmptyTitle>{t('models.noResults')}</EmptyTitle>
@@ -374,7 +370,7 @@ export function HubSearchTab({ onGoSources }: HubSearchTabProps) {
     </div> : null}
     {!awaiting && !failed ? <div ref={bottom} className="models-search__pagination" aria-live="polite">
       {nextCursor ? <Button disabled={loadingMore} aria-busy={loadingMore} variant="secondary"  onClick={() => loadMore(announceSuccess)}>{loadingMore ? <Spinner /> : null}
-        {loadingMore ? t('common.loading') : moreFailed ? t('models.retry') : t('models.loadMore')}
+        {loadingMore ? t('common.loading') : t('models.loadMore')}
       </Button> : visible.length > 0 ? <p className="type-muted text-muted">{t('models.noMoreResults')}</p> : null}
     </div> : null}
     <DetailDrawer hit={detail} description={detail ? descriptionOf(detail.summary) : ''}

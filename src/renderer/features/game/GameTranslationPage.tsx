@@ -18,7 +18,6 @@ import { Input } from '@/components/ui/input'
 import { Switch, SwitchThumb } from '@/components/ui/switch'
 import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Spinner } from '@/components/ui/spinner'
-import { Alert, AlertDescription } from '@/components/ui/alert'
 import { useScreenLanguageModels } from '@/model-options'
 import type { ScreenSource } from '../../../shared/screen-translation'
 import type { GameCommand, GameProfile, GameSnapshot } from '../../../shared/game-translation'
@@ -79,14 +78,48 @@ export function GameTranslationPage({ gameId }: { gameId?: string }) {
   const [seconds, setSeconds] = useState(10)
   const [hookCode, setHookCode] = useState('')
   const pending = useRef(false)
+  const loadFailureReported = useRef(false)
+  const reportedRuntimeError = useRef<string | null>(null)
   const accept = (value: GameSnapshot) => setSnapshot(value)
   const load = async () => {
     if (!api) return
-    try { accept(await api.snapshot()); setFailed(false) }
-    catch { setFailed(true) }
+    setFailed(false)
+    try {
+      accept(await api.snapshot())
+      loadFailureReported.current = false
+    } catch (error) {
+      setFailed(true)
+      if (loadFailureReported.current) return
+      loadFailureReported.current = true
+      notifyError(t('suite.actionFailed'), {
+        cause: error,
+        action: {
+          label: t('suite.retry'),
+          onPress: () => {
+            loadFailureReported.current = false
+            void load()
+          },
+        },
+      })
+    }
   }
-  useEffect(() => { void load(); return api?.onChanged(accept) }, [api])
+  useEffect(() => {
+    loadFailureReported.current = false
+    void load()
+    return api?.onChanged(accept)
+  }, [api])
   const profile = snapshot?.profiles.find(item => item.id === gameId)
+  useEffect(() => {
+    const error = snapshot && snapshot.activeGameId === gameId ? snapshot.error : undefined
+    if (!error) {
+      reportedRuntimeError.current = null
+      return
+    }
+    const signature = String(error)
+    if (reportedRuntimeError.current === signature) return
+    reportedRuntimeError.current = signature
+    notifyError(t(gameIssueKey(error)), { cause: error })
+  }, [gameId, snapshot?.activeGameId, snapshot?.error, t])
   useEffect(() => {
     if (draftChanged.current && draftBase.current?.id === profile?.id) {
       if (JSON.stringify(profile) === JSON.stringify(draftBase.current)) setDraftRevision(snapshot?.revision ?? 0)
@@ -120,7 +153,7 @@ export function GameTranslationPage({ gameId }: { gameId?: string }) {
   if (!api) return <div className="game-page">
     <PageHeader title={t('suite.gameTitle')} subtitle={t('suite.gameDesktopOnly')} />
   </div>
-  if (!snapshot) return <div className="game-page"><PageHeader warning={t('suite.experimentalInDevelopment')} title={t('suite.gameTitle')} /><Card><CardContent>{failed ? <div className="flex flex-col items-start gap-3"><p>{t('suite.actionFailed')}</p><Button variant="secondary" onClick={() => void load()}>{t('suite.retry')}</Button></div> : <Spinner />}</CardContent></Card></div>
+  if (!snapshot) return <div className="game-page"><PageHeader warning={t('suite.experimentalInDevelopment')} title={t('suite.gameTitle')} /><Card><CardContent>{failed ? null : <Spinner />}</CardContent></Card></div>
   if (!gameId) return <div className="game-page"><PageHeader warning={t('suite.experimentalInDevelopment')} title={t('suite.gameTitle')} actions={<Button disabled={busy || !api} onClick={() => void run({ action: 'add' })}><Plus data-icon="inline-start" />{t('suite.addGame')}</Button>} />
     {!snapshot.profiles.length && <Empty><EmptyHeader><EmptyTitle>{t('suite.libraryEmpty')}</EmptyTitle></EmptyHeader><Button disabled={busy || !api} onClick={() => void run({ action: 'add' })}>{t('suite.addGame')}</Button></Empty>}
     <div className="game-library">{snapshot.profiles.map(item => <Card key={item.id}><CardHeader><CardTitle>{item.name}</CardTitle></CardHeader><CardContent className="flex flex-col items-start gap-3"><Gamepad2 aria-hidden="true" /><Button nativeButton={false} variant="secondary" render={<a href={`#/game-translation/${encodeURIComponent(item.id)}`} />}>{t('suite.connect')}</Button></CardContent></Card>)}</div>
@@ -135,7 +168,6 @@ export function GameTranslationPage({ gameId }: { gameId?: string }) {
   const charsets = { game: t('suite.auto'), shiftJis: 'Shift JIS', gbk: 'GBK', big5: 'Big5', hangul: 'Hangul' }
   const save = async () => { if (await run({ action: 'saveProfile', profile: draft, expectedRevision: draftRevision })) notifySuccess(t('suite.saved')) }
   return <div className="game-page"><PageHeader warning={t('suite.experimentalInDevelopment')} title={profile.name} actions={<div className="flex flex-wrap gap-2"><Button nativeButton={false} variant="secondary" render={<a href="#/game-translation" />}><ArrowLeft data-icon="inline-start" />{t('suite.gameLibrary')}</Button>{profile.executable && <Button variant="secondary" disabled={busy} onClick={() => void run({ action: 'launch', id: profile.id })}><Play data-icon="inline-start" />{t('suite.launch')}</Button>}{active ? <><Button variant="secondary" disabled={busy} onClick={() => void run({ action: snapshot.status === 'paused' ? 'resume' : 'pause' })}>{snapshot.status === 'paused' ? <Play data-icon="inline-start" /> : <Pause data-icon="inline-start" />}{t(snapshot.status === 'paused' ? 'suite.resume' : 'suite.pause')}</Button><Button variant="danger" onClick={() => void api?.command({ action: 'stop' }).then(accept).catch(error => notifyError(t('suite.actionFailed'), { cause: error }))}><Square data-icon="inline-start" />{t('screen.stop')}</Button></> : <Button disabled={busy || draft.source !== 'clipboard' && !sourceId || draft.source === 'hook' && !snapshot.hookAvailable} onClick={() => { void (async () => { if (await run({ action: 'saveProfile', profile: draft, expectedRevision: draftRevision })) await run({ action: 'connect', id: profile.id, sourceId: sourceId || undefined }) })() }}>{t('suite.connect')}</Button>}</div>} />
-    {snapshot.error && snapshot.activeGameId === gameId && <Alert><AlertDescription>{t(gameIssueKey(snapshot.error))}</AlertDescription></Alert>}
     <Card className="nola-settings-card"><CardContent className="nola-settings-content"><section className="nola-settings-section"><FieldGroup className="nola-settings-fields">
       <Field className="nola-settings-field"><FieldLabel htmlFor="game-name">{t('suite.gameName')}</FieldLabel><Input id="game-name" maxLength={80} value={draft.name} disabled={active || busy} onChange={event => patch({ name: event.target.value })} /></Field>
       <Field className="nola-settings-field"><FieldLabel htmlFor="game-source">{t('suite.textSource')}</FieldLabel><Select value={draft.source} disabled={active || busy} onValueChange={value => { if (value) patch({ source: value as GameProfile['source'] }) }}><SelectTrigger id="game-source"><SelectValue>{draft.source === 'ocr' ? 'OCR' : t(`suite.${draft.source}`)}</SelectValue></SelectTrigger><SelectContent><SelectGroup>{(['auto', 'ocr', 'clipboard', 'hook'] as const).map(source => <SelectItem key={source} value={source} disabled={source === 'hook' && !snapshot.hookAvailable}>{source === 'ocr' ? 'OCR' : t(`suite.${source}`)}</SelectItem>)}</SelectGroup></SelectContent></Select></Field>

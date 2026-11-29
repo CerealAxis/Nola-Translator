@@ -31,6 +31,21 @@ describe('model storage', () => {
       expect(await readFile(join(root, 'meetings', 'keep-or-remove'), 'utf8')).toBe('data')
     } finally { await rm(root, { recursive: true, force: true }) }
   })
+  it('preserves the repository dot-cache in development without keeping product caches', async () => {
+    const root = await mkdtemp(join(tmpdir(), 'nola-dev-cache-'))
+    try {
+      await mkdir(join(root, '.cache', 'headless-profile'), { recursive: true })
+      await writeFile(join(root, '.cache', 'headless-profile', 'CrashpadMetrics-active.pma'), 'busy')
+      await mkdir(join(root, 'cache', 'tmp'), { recursive: true })
+      await writeFile(join(root, 'cache', 'tmp', 'temporary'), 'remove')
+      await mkdir(join(root, 'models', '.downloads', 'partial'), { recursive: true })
+      await cleanupStorageCaches(root, { preserveDotCache: true })
+      expect(await readFile(join(root, '.cache', 'headless-profile', 'CrashpadMetrics-active.pma'), 'utf8')).toBe('busy')
+      expect(await readdir(root)).toContain('.cache')
+      expect(await readdir(join(root, 'models'))).toEqual([])
+      await expect(readdir(join(root, 'cache'))).rejects.toMatchObject({ code: 'ENOENT' })
+    } finally { await rm(root, { recursive: true, force: true }) }
+  })
   it('points the model directory at the default root and forces offline model loads', () => {
     const root = join(tmpdir(), 'user-data')
     const env = modelStorageEnvironment(root)

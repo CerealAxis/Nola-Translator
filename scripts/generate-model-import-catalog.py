@@ -11,9 +11,29 @@ sys.path.insert(0, str(ROOT / "engine"))
 
 from nola_translator_engine.models.crisp_catalog import (ADDITIONAL_TTS_NAMES, ADDITIONAL_TTS_SPECS,
     CRISP_ASR_SPECS, QWEN3_TTS_NAMES, QWEN3_TTS_SPECS)
-from nola_translator_engine.models.qwen_gguf_catalog import QWEN3_ASR_GGUF_SPECS
+from nola_translator_engine.models.asr_expansion_catalog import FUN_ASR_PYTORCH_NAMES, FUN_ASR_PYTORCH_SPECS
+from nola_translator_engine.models.funasr_onnx_catalog import FUN_ASR_ONNX_NAMES, FUN_ASR_ONNX_SPECS
+from nola_translator_engine.models.qwen_gguf_catalog import QWEN3_ASR_GGUF_NAMES, QWEN3_ASR_GGUF_SPECS
+from nola_translator_engine.models.kokoro_catalog import KOKORO_NAMES, KOKORO_SPECS
+from nola_translator_engine.models.piper_onnx_catalog import PIPER_ONNX_NAMES, PIPER_ONNX_SPECS
+from nola_translator_engine.models.sherpa_onnx_catalog import SHERPA_ONNX_ASR_NAMES, SHERPA_ONNX_ASR_SPECS
+from nola_translator_engine.models.speech_vision_expansion_catalog import (
+    MANGA_OCR_PYTORCH,
+    PIPER_MULTILINGUAL_ONNX_NAMES,
+    PIPER_MULTILINGUAL_ONNX_SPECS,
+    SENSEVOICE_SHERPA_ONNX_INT8,
+    VIBEVOICE_ASR_GGUF_SPECS,
+    VIBEVOICE_ASR_PYTORCH,
+)
 from nola_translator_engine.models.qwen35_catalog import QWEN35_NAMES
-from nola_translator_engine.models.ocr_catalog import HF_OCR_REPO, HF_OCR_REVISION, OCR_NAMES, OcrModelSpec
+from nola_translator_engine.models.hymt3_catalog import HYMT3_NAMES
+from nola_translator_engine.models.hymt3_onnx_catalog import HYMT3_ONNX_NAMES
+from nola_translator_engine.models.hymt2_official_catalog import HYMT2_ADDITIONAL_NAMES
+from nola_translator_engine.models.mt_expansion_catalog import MT_EXPANSION_NAMES
+from nola_translator_engine.models.mt_onnx_catalog import MT_ONNX_NAMES
+from nola_translator_engine.models.index_omni_catalog import INDEX_OMNI_NAILONG_NAMES
+from nola_translator_engine.models.ocr_catalog import (COMIC_DETECTOR_NAMES, HF_OCR_REPO,
+    HF_OCR_REVISION, OCR_NAMES, OcrModelSpec, RFDETR_SEG_NAMES)
 from nola_translator_engine.offline_models import VISUAL_SPECS, catalog_specs
 
 NAMES = {
@@ -39,7 +59,6 @@ NAMES = {
     "hy-mt2-1.8b-q3-k-m": "Hy-MT2 1.8B Q3_K_M",
     "hy-mt2-1.8b-iq2-m": "Hy-MT2 1.8B UD-IQ2_M",
     "hy-mt2-7b-q4-k-m": "Hy-MT2 7B Q4_K_M",
-    "m2m100-418m": "M2M100 418M",
     "index-translate-2b-q4-k-m": "Index-Translate 2B Q4_K_M",
     "index-translate-9b-q4-k-m": "Index-Translate 9B Q4_K_M",
     "index-translate-35b-a3b-q4-k-m": "Index-Translate 35B-A3B preview Q4_K_M",
@@ -63,22 +82,46 @@ NAMES = {
 }
 NAMES.update(QWEN3_TTS_NAMES)
 NAMES.update(ADDITIONAL_TTS_NAMES)
+NAMES.update(QWEN3_ASR_GGUF_NAMES)
+NAMES.update(FUN_ASR_PYTORCH_NAMES)
+NAMES.update(FUN_ASR_ONNX_NAMES)
+NAMES.update(SHERPA_ONNX_ASR_NAMES)
+NAMES.update(PIPER_ONNX_NAMES)
+NAMES.update(PIPER_MULTILINGUAL_ONNX_NAMES)
+NAMES.update(KOKORO_NAMES)
 NAMES.update(QWEN35_NAMES)
+NAMES.update(HYMT3_NAMES)
+NAMES.update(HYMT3_ONNX_NAMES)
+NAMES.update(HYMT2_ADDITIONAL_NAMES)
+NAMES.update(MT_EXPANSION_NAMES)
+NAMES.update(MT_ONNX_NAMES)
+NAMES.update(INDEX_OMNI_NAILONG_NAMES)
 NAMES.update({model_id: name.replace("mobile", "Mobile").replace(" (Japanese)", "")
               for model_id, name in OCR_NAMES.items()})
+NAMES.update(COMIC_DETECTOR_NAMES)
+NAMES.update(RFDETR_SEG_NAMES)
 NAMES["pp-ocrv5-mobile-ch-onnx"] = "PP-OCRv5 Mobile · ZH / EN / JA"
 NAMES.update({
-    "comic-rtdetr-onnx": "RT-DETR v2",
-    "comic-rfdetr-seg-onnx": "Koharu RF-DETR 2XL",
     "comic-anglenet-onnx": "AngleNet",
     "comic-font-classifier-onnx": "Storia Font",
     "comic-yuzu-font-onnx": "YuzuMarker Font",
     "lama-manga": "LaMa Manga",
     "comic-lama-onnx": "LaMa",
     "comic-lama-manga-onnx": "LaMa Manga",
+    SENSEVOICE_SHERPA_ONNX_INT8.model_id: "SenseVoiceSmall INT8 · ONNX",
+    VIBEVOICE_ASR_PYTORCH.model_id: "VibeVoice-ASR 8B BF16 · PyTorch",
+    MANGA_OCR_PYTORCH.model_id: "Manga OCR · PyTorch",
 })
-RECOGNITION_IDS = {"qwen3-asr-1.7b-hf", "qwen3-asr-0.6b-hf", "sensevoice-small", *(spec.model_id for spec in CRISP_ASR_SPECS), *(spec.model_id for spec in QWEN3_ASR_GGUF_SPECS)}
-TTS_IDS = {spec.model_id for spec in QWEN3_TTS_SPECS + ADDITIONAL_TTS_SPECS}
+NAMES.update({
+    spec.model_id: "VibeVoice-ASR 8B " + (
+        "Q4_K_M" if spec.model_id.endswith("q4-k-m")
+        else "Q8_0" if spec.model_id.endswith("q8-0")
+        else "BF16"
+    )
+    for spec in VIBEVOICE_ASR_GGUF_SPECS
+})
+RECOGNITION_IDS = {"qwen3-asr-1.7b-hf", "qwen3-asr-0.6b-hf", "sensevoice-small", SENSEVOICE_SHERPA_ONNX_INT8.model_id, VIBEVOICE_ASR_PYTORCH.model_id, *(spec.model_id for spec in CRISP_ASR_SPECS), *(spec.model_id for spec in QWEN3_ASR_GGUF_SPECS), *(spec.model_id for spec in FUN_ASR_PYTORCH_SPECS), *(spec.model_id for spec in FUN_ASR_ONNX_SPECS), *(spec.model_id for spec in SHERPA_ONNX_ASR_SPECS), *(spec.model_id for spec in VIBEVOICE_ASR_GGUF_SPECS)}
+TTS_IDS = {spec.model_id for spec in QWEN3_TTS_SPECS + ADDITIONAL_TTS_SPECS + PIPER_ONNX_SPECS + PIPER_MULTILINGUAL_ONNX_SPECS + KOKORO_SPECS}
 
 
 def generate() -> str:

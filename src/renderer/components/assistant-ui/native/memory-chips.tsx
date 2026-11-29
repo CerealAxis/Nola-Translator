@@ -13,14 +13,22 @@ export interface MemoryChip {
   change: MemoryChange;
 }
 
+export interface MemoryChipsLabels {
+  memory?: string | undefined;
+  remembered?: ((count: number) => string) | undefined;
+  forget?: ((text: string) => string) | undefined;
+}
+
 export function MemoryChips({
   chips,
   onForget,
+  labels,
   className,
   ...props
 }: Omit<ComponentProps<"div">, "children" | "chips" | "onForget"> & {
   chips: readonly MemoryChip[];
   onForget?: (id: string) => void;
+  labels?: MemoryChipsLabels | undefined;
 }) {
   const fresh = chips.filter((chip) => chip.change !== "existing").length;
 
@@ -34,7 +42,7 @@ export function MemoryChips({
       <div className="flex items-center gap-1.5">
         <BrainIcon className="text-muted-foreground size-3.5" />
         <span className={cn(mono, "text-muted-foreground")}>
-          {fresh > 0 ? `remembered ${fresh}` : "memory"}
+          {fresh > 0 ? (labels?.remembered ?? ((count) => `remembered ${count}`))(fresh) : (labels?.memory ?? "memory")}
         </span>
       </div>
 
@@ -53,7 +61,7 @@ export function MemoryChips({
             {onForget && (
               <button
                 type="button"
-                aria-label={`Forget "${chip.text}"`}
+                aria-label={(labels?.forget ?? ((text) => `Forget "${text}"`))(chip.text)}
                 onClick={() => onForget(chip.id)}
                 className={cn(ghostButton, "size-4")}
               >

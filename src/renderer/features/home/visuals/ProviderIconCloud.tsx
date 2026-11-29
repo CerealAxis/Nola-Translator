@@ -9,6 +9,7 @@ import OpenAI from '@lobehub/icons/es/OpenAI/components/Mono'
 import Qwen from '@lobehub/icons/es/Qwen/components/Color'
 import MiMo from '@lobehub/icons/es/XiaomiMiMo/components/Mono'
 import { useEffect, useRef } from 'react'
+import { useI18n } from '@/i18n'
 
 const providers = [
   { name: 'MiniMax', Mark: MiniMax },
@@ -37,6 +38,7 @@ const points = providers.map((_, index) => {
 })
 
 export function ProviderIconCloud({ playing }: { playing: boolean }) {
+  const { t } = useI18n()
   const canvasRef = useRef<HTMLCanvasElement>(null)
   const marksRef = useRef<HTMLDivElement>(null)
   const updatePlayback = useRef<(playing: boolean) => void>(null)
@@ -204,7 +206,7 @@ export function ProviderIconCloud({ playing }: { playing: boolean }) {
         width={stageSize}
         height={stageSize}
         role="img"
-        aria-label={'模型厂商标志：' + providers.map(({ name }) => name).join('、')}
+        aria-label={t('home.providerLogos', { name: providers.map(({ name }) => name).join('、') })}
       />
     </div>
   )

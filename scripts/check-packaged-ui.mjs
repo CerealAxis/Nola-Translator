@@ -8,18 +8,19 @@
  *
  * ---------------------------------------------------------------------------
  * 🔴 下面四条不可删。它们是唯一防「壳子应用」的检查 —— 页面能加载、但内容全空。
- * 🔴🔴 尤其第三条：`diagnostics['应用版本']` 的键是**中文**。
+ * 🔴🔴 尤其第三条：`diagnostics['App version']` 的键是诊断 JSON 的**英文技术字段名**。
  * ---------------------------------------------------------------------------
  *  1. typeof window.nolaTranslator === 'object'      桥接在不在
  *  2. document.styleSheets.length > 0                样式表在不在
  *  3. First button borderRadius !== '0px'            Product button styles are loaded
- *  4. diagnostics['应用版本'] === package.json 的 version   版本漂移
+ *  4. diagnostics['App version'] === package.json 的 version   版本漂移
  *
- * 第 4 条极易在重写时被"顺手改掉"：诊断对象的键是中文键
- * `应用版本`（见 `src/main/app-ipc.ts:38-48`），不是 `appVersion`、不是 `version`。
- * 改成英文键的那天，`diagnostics['应用版本']` 变成 `undefined`，`undefined !== '0.1.5'`
+ * 第 4 条极易在重写时被"顺手改掉"：诊断对象的键与
+ * `src/main/app-ipc.ts` `diagnostics()` 的英文字段名逐字一致（`App version`、`Engine status`），
+ * 不是 `appVersion`、不是 `version`。
+ * 键名漂移的那天，`diagnostics['App version']` 变成 `undefined`，`undefined !== '0.1.5'`
  * 恒为真 —— 断言还在，但它只会一直报红；反过来如果有人顺手把它改成
- * `diagnostics['应用版本'] ?? expectedVersion`，那它就永远不会报红，**版本漂移从此隐形**。
+ * `diagnostics['App version'] ?? expectedVersion`，那它就永远不会报红，**版本漂移从此隐形**。
  * 要动这一行之前，先去 `src/main/app-ipc.ts` 确认键名。
  *
  * 断言方式：CHECKS 是一张**具名**检查表，每条自带自己的证据。汇总成一个巨型布尔值的老写法
@@ -149,9 +150,9 @@ try {
       ]);
       return {
         ok: true,
-        // ⚠️ 中文键，见文件头第 4 条：不可改成英文，不可加 ?? 兜底。
-        appVersion: diagnostics['应用版本'],
-        engineState: diagnostics['引擎状态'],
+        // ⚠️ 英文字段名，见文件头第 4 条：与 app-ipc.ts diagnostics() 逐字一致，不可加 ?? 兜底。
+        appVersion: diagnostics['App version'],
+        engineState: diagnostics['Engine status'],
         deviceCount: devices.length
       };
     } catch (error) {
@@ -358,7 +359,7 @@ try {
     ['bridge-object', result.bridgeType === 'object', { bridgeType: result.bridgeType }],
     ['stylesheet-loaded', result.stylesheetCount > 0, { stylesheetCount: result.stylesheetCount }],
     ['first-button-rounded', Boolean(result.firstButtonRadius) && result.firstButtonRadius !== '0px', { firstButtonRadius: result.firstButtonRadius }],
-    // ⚠️ 中文键 '应用版本'，见文件头第 4 条
+    // ⚠️ 英文字段名 'App version'，见文件头第 4 条
     ['app-version-matches-package', bridgeProbe.ok && bridgeProbe.appVersion === expectedVersion, { appVersion: bridgeProbe.appVersion, expectedVersion, ok: bridgeProbe.ok }],
 
     // —— 主窗：不是壳子、没崩、字体对 ——

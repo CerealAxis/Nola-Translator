@@ -4,7 +4,7 @@ import type { ReactElement } from 'react'
 
 import type { ResourceRecord } from '@/bridge'
 import { I18nProvider } from '@/i18n'
-import { ModelCard, formatBytes, paramsOf, quantizationOf } from './ModelCard'
+import { ModelCard, descriptionKeyOf, formatBytes, paramsOf, quantizationOf } from './ModelCard'
 
 function record(partial: Partial<ResourceRecord> & Pick<ResourceRecord, 'resourceId'>): ResourceRecord {
   return {
@@ -59,12 +59,11 @@ describe('事实格式化（只写事实，不写形容词）', () => {
 
     const mt = record({ resourceId: 'hy-mt2-1.8b-q3-k-m', kind: 'translationModel', name: 'Hy-MT2 1.8B Q3_K_M' })
     expect(quantizationOf(mt)).toBe('Q3_K_M')
+    expect(quantizationOf(record({ resourceId: 'hy-mt3-7b-iq2', kind: 'translationModel' }))).toBe('IQ2')
 
-    const plain = record({ resourceId: 'm2m100-418m', kind: 'translationModel', name: 'M2M100 418M' })
-    expect(quantizationOf(plain)).toBeNull()
-    expect(paramsOf(plain)).toBe('418M')
     expect(paramsOf(record({ resourceId: 'sensevoice-small', name: 'SenseVoiceSmall' }))).toBe('234M')
     expect(paramsOf(record({ resourceId: 'sensevoice-small-crisp-q4-k', name: 'SenseVoiceSmall Q4_K' }))).toBe('234M')
+    expect(paramsOf(record({ resourceId: 'hy-mt3-30b-a3b-q4-k-m', kind: 'translationModel' }))).toBe('30B')
     expect(paramsOf(record({ resourceId: 'index-translate-35b-a3b-q4-k-m', kind: 'translationModel' }))).toBe('35B-A3B')
     expect(paramsOf(record({ resourceId: 'tts-piper-crisp-en-gb-cori-medium', kind: 'ttsModel' }))).toBeNull()
     expect(paramsOf(record({ resourceId: 'hub:custom-7b', name: 'Custom 7B' }))).toBeNull()
@@ -74,6 +73,32 @@ describe('事实格式化（只写事实，不写形容词）', () => {
       kind: 'ttsModel',
       name: 'Qwen3-TTS 0.6B Base Q8_0 · CrispASR',
     }))).toBe('0.6B')
+  })
+
+  it.each([
+    ['hy-mt2-1.8b-iq4-xs', 'IQ4_XS'],
+    ['hy-mt2-1.8b-iq4-nl', 'IQ4_NL'],
+    ['hy-mt3-1.8b-q2-k', 'Q2_K'],
+    ['hy-mt3-1.8b-q3-k-l', 'Q3_K_L'],
+    ['hy-mt3-1.8b-q3-k-s', 'Q3_K_S'],
+    ['hy-mt3-1.8b-q4-k-s', 'Q4_K_S'],
+    ['hy-mt3-1.8b-q5-k-m', 'Q5_K_M'],
+    ['hy-mt3-1.8b-q5-k-s', 'Q5_K_S'],
+    ['hy-mt3-1.8b-q6-k', 'Q6_K'],
+    ['hy-mt2-1.8b-q4-0', 'Q4_0'],
+    ['hy-mt2-1.8b-q4-1', 'Q4_1'],
+    ['hy-mt3-1.8b-f16', 'F16'],
+    ['hy-mt2-1.8b-bf16-gguf', 'BF16'],
+  ])('从目录 id %s 显示量化标识 %s', (resourceId, quantization) => {
+    expect(quantizationOf(record({ resourceId, kind: 'translationModel' }))).toBe(quantization)
+  })
+
+  it('uses one factual description for every Qwen3.5 scale and quantization', () => {
+    for (const resourceId of ['qwen35-0.8b-q8-0', 'qwen35-9b-q8-0', 'qwen35-27b-q5-k-m']) {
+      expect(descriptionKeyOf(record({ resourceId, kind: 'translationModel' }))).toBe('models.descriptions.qwen35Small')
+    }
+    expect(quantizationOf(record({ resourceId: 'qwen35-27b-q5-k-m', kind: 'translationModel' }))).toBe('Q5_K_M')
+    expect(quantizationOf(record({ resourceId: 'qwen35-9b-q8-0', kind: 'translationModel' }))).toBe('Q8_0')
   })
 })
 

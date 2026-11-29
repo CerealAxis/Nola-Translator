@@ -1,6 +1,6 @@
 import type { ResourceRecord } from '@/bridge'
 
-export type RecommendedFamily = 'qwen' | 'sensevoice' | 'funasr' | 'vibevoice' | 'mimo' | 'qwen35' | 'tts' | 'kokoro' | 'piper' | 'cosyvoice3' | 'hymt2' | 'index' | 'other'
+export type RecommendedFamily = 'qwen' | 'sensevoice' | 'funasr' | 'vibevoice' | 'mimo' | 'qwen35' | 'tts' | 'kokoro' | 'piper' | 'cosyvoice3' | 'hymt2' | 'hymt3' | 'index' | 'other'
 
 export const FAMILY_NAMES: Record<RecommendedFamily, string> = {
   qwen: 'Qwen3-ASR',
@@ -14,8 +14,9 @@ export const FAMILY_NAMES: Record<RecommendedFamily, string> = {
   piper: 'Piper',
   cosyvoice3: 'CosyVoice3',
   hymt2: 'Hy-MT2',
+  hymt3: 'HY-MT3',
   index: 'Index-Translate',
-  other: 'M2M100',
+  other: 'Other',
 }
 
 export function isQwen3TtsRecord(record: Pick<ResourceRecord, 'kind' | 'resourceId'>): boolean {
@@ -35,6 +36,7 @@ export function familyOf(record: ResourceRecord): RecommendedFamily {
   if (id.startsWith('tts-cosyvoice3-')) return 'cosyvoice3'
   if (record.kind === 'ttsModel') return 'tts'
   if (id.startsWith('hy-mt2-')) return 'hymt2'
-  if (id.startsWith('index-translate-')) return 'index'
+  if (id.startsWith('hy-mt3-')) return 'hymt3'
+  if (id.startsWith('index-translate-') || id.startsWith('index-nailong-')) return 'index'
   return 'other'
 }

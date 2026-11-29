@@ -5,11 +5,18 @@ import { PencilLineIcon, XIcon } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { ghostButton, mono, paper } from "./surfaces";
 
+export interface DraftRestoreLabels {
+  saved?: ((savedAt: string) => string) | undefined;
+  restore?: string | undefined;
+  discard?: string | undefined;
+}
+
 export function DraftRestore({
   draft,
   savedAt,
   onRestore,
   onDiscard,
+  labels,
   className,
   ...props
 }: Omit<
@@ -20,6 +27,7 @@ export function DraftRestore({
   savedAt: string;
   onRestore?: () => void;
   onDiscard?: () => void;
+  labels?: DraftRestoreLabels | undefined;
 }) {
   return (
     <div
@@ -36,7 +44,7 @@ export function DraftRestore({
       <div className="flex min-w-0 flex-1 flex-col">
         <span className="text-foreground/70 truncate type-muted">{draft}</span>
         <span className={cn(mono, "text-muted-foreground")}>
-          unsent draft · {savedAt}
+          {(labels?.saved ?? ((at) => `unsent draft · ${at}`))(savedAt)}
         </span>
       </div>
       <button
@@ -44,11 +52,11 @@ export function DraftRestore({
         onClick={onRestore}
         className="text-foreground/70 hover:bg-foreground/[0.06] hover:text-foreground/95 shrink-0 rounded-full px-2.5 py-1 type-small transition-[background-color,color,scale] duration-150 active:scale-[0.96]"
       >
-        Restore
+        {labels?.restore ?? "Restore"}
       </button>
       <button
         type="button"
-        aria-label="Discard the draft"
+        aria-label={labels?.discard ?? "Discard the draft"}
         onClick={onDiscard}
         className={cn(ghostButton, "size-7 shrink-0")}
       >

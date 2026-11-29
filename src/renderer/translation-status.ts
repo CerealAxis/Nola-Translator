@@ -5,7 +5,7 @@
  * as blank space is indistinguishable from "still translating", and the user
  * can do nothing about it either way.
  *
- * The dictionary lives at `shellUi.error.*` in `i18n/shell-ui.ts`; this is the
+ * The dictionary lives at `shellUi.error.*` in the desktop locale catalog; this is the
  * error-code-to-key map. A code the map does not know falls back to the
  * generic unknown reason rather than rendering as a blank.
  */

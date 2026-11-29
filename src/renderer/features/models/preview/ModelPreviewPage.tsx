@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { AudioLines, AudioWaveform, Brush, Languages, MessagesSquare, Mic, Plus, ScanLine, ScanText, Trash2 } from 'lucide-react'
 import type { ModelDownloadSource } from '@/bridge'
 import { notifyError, notifySuccess } from '@/components/primitives/notify'
@@ -121,13 +121,22 @@ function ModelSources({ type, saving, setSaving }: { type: ModelType; saving: bo
   const reportedLoadError = useRef<string | null>(null)
   const loadError = settingsError || (!loading && !loaded ? modelError : null)
   const loadErrorTitle = modelWorkspaceText(language, settingsError ? 'sourceLoadFailed' : 'localModelsLoadFailed')
+  const retryLoad = useCallback(() => {
+    if (!settings) void actions.settings.loadSettings().catch(() => undefined)
+    if (!loaded) void actions.models.loadModels({ includeDevices: false }).catch(() => undefined)
+  }, [loaded, settings])
 
   useIndexTranslateVisionSupplement(loaded, resources)
 
   useEffect(() => {
-    if (loadError && reportedLoadError.current !== loadError) notifyError(loadErrorTitle, { cause: loadError })
+    if (loadError && reportedLoadError.current !== loadError) {
+      notifyError(loadErrorTitle, {
+        cause: loadError,
+        action: { label: t('common.retry'), onPress: retryLoad },
+      })
+    }
     reportedLoadError.current = loadError
-  }, [loadError, loadErrorTitle])
+  }, [loadError, loadErrorTitle, retryLoad, t])
 
   useEffect(() => {
     if (!loaded && !stores.models.getState().loading) void actions.models.loadModels({ includeDevices: false }).catch(() => undefined)
@@ -176,15 +185,9 @@ function ModelSources({ type, saving, setSaving }: { type: ModelType; saving: bo
     })
   }
   return <>
-    {!settings || !loaded ? <div className="flex items-center gap-2" role="status">
-      {loadError ? <>
-        <span>{loadErrorTitle}</span>
-        <Button variant="secondary" size="sm" onClick={() => {
-          if (!settings) void actions.settings.loadSettings().catch(() => undefined)
-          if (!loaded) void actions.models.loadModels({ includeDevices: false }).catch(() => undefined)
-        }}>{t('common.retry')}</Button>
-      </> : <><Spinner />{t('common.loading')}</>}
-    </div> : null}
+    {(!settings || !loaded) && !loadError
+      ? <div className="flex items-center gap-2" role="status"><Spinner />{t('common.loading')}</div>
+      : null}
     <div key={type} className="model-workspace__panel">
       <CategoryWorkspace type={type} connections={connections} families={families} installed={installed}
         settingsReady={!!settings} saving={saving} credentials={credentials} busyIds={busyIds}

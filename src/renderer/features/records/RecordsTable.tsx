@@ -108,7 +108,7 @@ export function RecordsTable({ meetings, onOpen, onRename, onExport, onDelete, p
               const statusLabel = live
                 ? t('status.running')
                 : state === 'interrupted' ? t('homeRecordsUi.interrupted') : t('homeRecordsUi.completed')
-              const title = meeting.title || fallbackTitle(meeting)
+              const title = meeting.title || fallbackTitle(meeting, t('records.titleFallback'))
               // A row already under a rename or a delete has an unconfirmed write
               // behind it; selecting it would queue a second one against the same id.
               const pending = pendingIds.includes(meeting.meetingId)

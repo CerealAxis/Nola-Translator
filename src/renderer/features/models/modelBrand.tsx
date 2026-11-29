@@ -61,22 +61,21 @@ const COLOR_MARK_BY_BRAND: Record<KnownBrand, Mark> = {
 const REPO_TOKENS: ReadonlyArray<readonly [RegExp, KnownBrand]> = [
   [/qwen/i, 'qwen'],
   [/sensevoice|funaudiollm|fun-asr/i, 'alibaba'],
-  [/hy-?mt2|hunyuan/i, 'hunyuan'],
+  [/hy-?mt[23]|hunyuan/i, 'hunyuan'],
   [/index-translate|indexteam|bilibili/i, 'bilibili'],
   [/vibevoice|microsoft/i, 'microsoft'],
   [/mimo-v2|xiaomi/i, 'xiaomi-mimo'],
-  [/m2m100|nllb|llama/i, 'meta'],
+  [/nllb|llama/i, 'meta'],
 ]
 
 /** A local resource id is the family name itself, so it needs none of the repo heuristics. */
 const LOCAL_TOKENS: ReadonlyArray<readonly [RegExp, KnownBrand]> = [
   [/qwen/i, 'qwen'],
   [/sensevoice|fun-asr/i, 'alibaba'],
-  [/hy-?mt2|hunyuan/i, 'hunyuan'],
+  [/hy-?mt[23]|hunyuan/i, 'hunyuan'],
   [/index-translate/i, 'bilibili'],
   [/vibevoice/i, 'microsoft'],
   [/mimo-v2|xiaomi/i, 'xiaomi-mimo'],
-  [/m2m100/i, 'meta'],
 ]
 
 /** Last resort when the resourceId names no family; the keys are the built-in loader ids. */
@@ -84,10 +83,10 @@ const BY_PROVIDER: Record<string, KnownBrand> = {
   'qwen3-asr': 'qwen',
   sensevoice: 'alibaba',
   'hy-mt2': 'hunyuan',
+  hymt3: 'hunyuan',
   'index-translate': 'bilibili',
   'vibevoice-asr': 'microsoft',
   'mimo-v2.5-asr': 'xiaomi-mimo',
-  m2m100: 'meta',
 }
 
 const HUB_PREFIX = /^hub:(.+)$/
@@ -123,6 +122,7 @@ const visualMarks: Readonly<Record<string, string>> = {
   'comic-anglenet-onnx': kellenok,
   'comic-font-classifier-onnx': storia,
   'manga-ocr-onnx': mayocream,
+  'manga-ocr-pytorch': mayocream,
   'lama-manga': mayocream,
   'comic-lama-manga-onnx': mayocream,
   'comic-lama-onnx': opencv,

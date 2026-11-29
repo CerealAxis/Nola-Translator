@@ -27,7 +27,7 @@ function runtimes(): RuntimeSnapshot {
 beforeEach(() => {
   settingsStore.setState({ settings: DEFAULT_SETTINGS, runtimes: runtimes() })
   modelsStore.setState({ resources: [{ resourceId: DEFAULT_SETTINGS.recognition.modelId, provider: 'sensevoice', kind: 'recognitionModel', name: 'Speech model', description: '', languages: ['en'], installed: false, installedBytes: 0, downloadBytes: 1024, state: 'idle', cancellable: false }] })
-  offlineStore.setState({ available: true, mode: 'prepare', task: null, preview: null, busy: false, failed: false, downloadModelId: undefined, destination: null })
+  offlineStore.setState({ available: true, mode: 'prepare', task: null, preview: null, busy: false, failed: false, downloadModelId: undefined, downloadSource: undefined, destination: null })
 })
 afterEach(() => { cleanup(); vi.restoreAllMocks() })
 it('opens the folder picker first and shows the checked model only after selection', async () => {
@@ -88,7 +88,7 @@ it('blocks an invalid import preview and shows available space', () => {
 it('selects a model and download source, then starts the download to the chosen path', async () => {
   const user = userEvent.setup()
   const download = vi.spyOn(offlineActions, 'downloadModel').mockResolvedValue()
-  offlineStore.setState({ mode: 'model', downloadModelId: 'tts-qwen3-tts-pytorch-1.7b-base-bf16' })
+  offlineStore.setState({ mode: 'model', downloadModelId: 'tts-qwen3-tts-pytorch-1.7b-base-bf16', downloadSource: 'huggingface' })
   render(<OfflineDialog scope="model" />)
   expect(screen.getByRole('dialog', { name: '另存为' })).toBeInTheDocument()
   expect(screen.queryByRole('tablist')).not.toBeInTheDocument()
@@ -134,7 +134,7 @@ it('downloads to a typed path without retaining a previous folder token', () => 
   fireEvent.change(path, { target: { value: 'G:\\New' } })
   expect(offlineStore.getState().destination).toBeNull()
   fireEvent.click(screen.getByRole('button', { name: '下载模型' }))
-  expect(download).toHaveBeenCalledWith('hy-mt2-7b-q4-k-m', 'huggingface', 'G:\\New')
+  expect(download).toHaveBeenCalledWith('hy-mt2-7b-q4-k-m', 'hf-mirror', 'G:\\New')
 })
 it('shows resource counts rather than gigabytes while packaging', () => {
   offlineStore.setState({ task: { state: 'running', phase: 'pack', current: 1, total: 3 } })
@@ -161,4 +161,16 @@ it('includes dependency artifacts in the estimate for a runtime-only ZIP', () =>
   fireEvent.click(screen.getByRole('button', { name: '下一步' }))
   expect(screen.getByText('2.00 GB')).toBeInTheDocument()
   expect(screen.queryByText('包含模型和已固定的组件文件；额外依赖大小将在准备时确定。')).not.toBeInTheDocument()
+})
+
+it('maps a preview item issue to the localized copy and keeps the raw backend reason in technical details', async () => {
+  const user = userEvent.setup()
+  offlineStore.setState({ mode: 'bundle', preview: { token: 'zip', compatible: false, issues: ['checksumMismatch'], totalBytes: 1024, items: [{ id: 'm1', name: 'Speech model', kind: 'model', bytes: 1024, status: 'invalid', issue: 'checksumMismatch', reason: 'sha256 mismatch: expected aabbcc got ddeeff' }] } })
+  render(<OfflineDialog scope="runtime" />)
+  const triggers = screen.getAllByRole('button', { name: '导入说明' })
+  await user.hover(triggers[triggers.length - 1]!)
+  const tooltip = await screen.findByRole('tooltip')
+  expect(tooltip).toHaveTextContent('文件校验失败')
+  expect(tooltip).toHaveTextContent('技术详情')
+  expect(tooltip.querySelector('details')).toHaveTextContent('sha256 mismatch: expected aabbcc got ddeeff')
 })

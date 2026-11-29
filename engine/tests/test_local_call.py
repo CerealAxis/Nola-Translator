@@ -169,6 +169,134 @@ def test_crisp_tts_retries_runtime_error_on_cpu_after_unloading_vulkan(monkeypat
     assert events == ["vulkan-loaded", "vulkan-unloaded"]
 
 
+def test_llama_tts_synthesis_uses_prepared_server_and_returns_wav_data_url(tmp_path):
+    wav = base64.b64decode(wav_data_url().split(',', 1)[1])
+    calls = []
+    manager = SimpleNamespace(
+        tts_voices_sync=lambda: [],
+        tts_sync=lambda text, **options: calls.append((text, options)) or wav,
+    )
+    resources = SimpleNamespace(model_path=lambda _model_id: tmp_path,
+        adapter_for=lambda _model_id: 'llama.cpp')
+    compute = SimpleNamespace(recognitionDevice='cpu', cpuThreads=2, precision='auto', quantization='auto')
+    request = {
+        'resourceId': 'tts-qwen3-tts-llama-1.7b-base-q4-k-m', 'text': 'Hello.',
+        'language': 'en-US', 'conditioning': {'kind': 'engine-default'}, 'controls': {'seed': 7},
+    }
+
+    result = local_call.synthesize(resources, request, compute, manager)
+
+    assert base64.b64decode(result['audio'].split(',', 1)[1]) == wav
+    assert result['voices'] == []
+    assert calls == [('Hello.', {'language': 'en-US', 'conditioning': {'kind': 'engine-default'},
+                                 'voice': None, 'reference_audio': None, 'controls': {'seed': 7}})]
+
+
+def test_kokoro_llama_tts_inspects_and_selects_embedded_voice(tmp_path):
+    wav = base64.b64decode(wav_data_url().split(',', 1)[1])
+    calls = []
+    manager = SimpleNamespace(
+        tts_voices_sync=lambda: ['af_heart', 'bf_emma'],
+        tts_sync=lambda text, **options: calls.append((text, options)) or wav,
+    )
+    resources = SimpleNamespace(model_path=lambda _model_id: tmp_path,
+        adapter_for=lambda _model_id: 'llama.cpp')
+    compute = SimpleNamespace(recognitionDevice='cpu', cpuThreads=2, precision='auto', quantization='auto')
+    request = {
+        'resourceId': 'tts-kokoro-llama-f32', 'text': 'Hello.', 'language': 'en-GB',
+        'conditioning': {'kind': 'preset', 'voiceId': 'bf_emma'}, 'controls': {'speed': 1.2},
+    }
+
+    assert local_call.synthesize(resources, {**request, 'inspect': True}, compute, manager) == {
+        'text': '', 'voices': ['af_heart', 'bf_emma'],
+    }
+    result = local_call.synthesize(resources, request, compute, manager)
+
+    assert result['voices'] == ['af_heart', 'bf_emma']
+    assert calls == [('Hello.', {
+        'language': 'en-GB', 'conditioning': {'kind': 'preset', 'voiceId': 'bf_emma'},
+        'voice': 'bf_emma', 'reference_audio': None, 'controls': {'speed': 1.2},
+    })]
+
+
+async def test_prepare_llama_tts_selects_device_and_probes_audio_capability(monkeypatch, tmp_path):
+    from nola_translator_engine.compute import ComputeDevice, ComputeOptions
+    from unittest.mock import AsyncMock, Mock
+
+    weights = tmp_path / 'model.gguf'
+    projector = tmp_path / 'mmproj-model.gguf'
+    weights.write_bytes(b'weights')
+    projector.write_bytes(b'projector')
+    manager = SimpleNamespace(
+        mmproj_path=None, model_alias=None, chat_template='old',
+        switch_gguf=Mock(return_value=True), configure_compute=Mock(),
+        start=AsyncMock(return_value='cpu'), stop=AsyncMock(),
+        require_output_modality_sync=Mock(),
+    )
+    cpu = ComputeDevice('cpu', 'CPU', 'cpu', 'cpu', recognition=True, translation=True)
+    runtime = SimpleNamespace(
+        llama_manager=manager,
+        resources=SimpleNamespace(
+            translation_gguf_path=lambda _model_id: weights,
+            audio_projector_path=lambda _model_id: projector,
+            model_path=lambda _model_id: tmp_path,
+        ),
+        _probe_compute_inventory=AsyncMock(return_value=([cpu], [], 'test')),
+    )
+    compute = ComputeOptions(recognitionDevice='cpu')
+
+    await local_call.prepare_llama_tts(runtime, 'tts-qwen3-tts-llama-1.7b-base-q4-k-m', compute)
+
+    manager.switch_gguf.assert_called_once_with(weights)
+    assert manager.mmproj_path == projector
+    assert manager.model_alias == 'tts-qwen3-tts-llama-1.7b-base-q4-k-m'
+    manager.configure_compute.assert_called_once()
+    manager.start.assert_awaited_once_with(timeout_s=120)
+    manager.require_output_modality_sync.assert_called_once_with('audio')
+
+
+async def test_qwen_text_server_removes_stale_audio_projector_before_start(tmp_path):
+    from nola_translator_engine.compute import ComputeDevice, ComputeOptions
+    from unittest.mock import AsyncMock, Mock
+
+    model_id = 'qwen35-0.8b-q4-k-m'
+    weights = tmp_path / 'model.gguf'
+    projector = tmp_path / 'mmproj.gguf'
+    weights.write_bytes(b'weights')
+    projector.write_bytes(b'projector')
+    events = []
+
+    async def stop():
+        events.append('stop')
+
+    async def start():
+        assert manager.mmproj_path is None
+        events.append('start')
+        return 'cpu'
+
+    manager = SimpleNamespace(
+        mmproj_path=projector, model_alias=model_id, chat_template=None,
+        switch_gguf=Mock(return_value=False), configure_compute=Mock(),
+        stop=AsyncMock(side_effect=stop), start=AsyncMock(side_effect=start),
+    )
+    cpu = ComputeDevice('cpu', 'CPU', 'cpu', 'cpu', recognition=True, translation=True)
+    compute = ComputeOptions(translationDevice='cpu')
+    runtime = SimpleNamespace(
+        llama_manager=manager,
+        resources=SimpleNamespace(translation_gguf_path=lambda _model_id: weights),
+        _probe_compute_inventory=AsyncMock(return_value=([cpu], [], 'test')),
+        _local_call_language_model=(model_id, compute.model_dump_json()),
+    )
+
+    await local_call._start_qwen_server(runtime, model_id, compute)
+
+    manager.switch_gguf.assert_called_once_with(weights)
+    manager.stop.assert_awaited_once()
+    manager.start.assert_awaited_once()
+    manager.configure_compute.assert_called_once()
+    assert events == ['stop', 'start']
+
+
 def test_tts_cpu_retry_uses_offline_worker_and_drops_unrelated_environment(monkeypatch, tmp_path):
     captured = {}
 
@@ -298,6 +426,56 @@ async def test_offline_batch_calls_native_batch_once_and_keeps_result_order(monk
         await local_call.infer_batch(requests, runtime)
 
 
+async def test_local_call_runs_crisp_mt_through_device_load_and_native_translation(tmp_path, monkeypatch):
+    from unittest.mock import AsyncMock
+    from nola_translator_engine.compute import ComputeDevice
+    from nola_translator_engine.runtime import EngineRuntime
+    from nola_translator_engine.translation.crisp import CrispTranslationRuntime
+
+    model_id = 'wmt21-4.7b-en-x-crisp-q4-k'
+    runtime = EngineRuntime(tmp_path / 'models', lambda _event: None)
+    monkeypatch.setattr(runtime.resources, 'is_installed', lambda _model_id: True)
+    monkeypatch.setattr(runtime.resources.models, 'is_installed', lambda _spec: True)
+    runtime._probe_compute_inventory = AsyncMock(return_value=(
+        [ComputeDevice('cpu', 'CPU', 'cpu', torchDevice='cpu', recognition=True, translation=True)],
+        [], 1,
+    ))
+    calls = []
+
+    class Session:
+        backend = 'm2m100-wmt21'
+
+        def translate_text(self, text, source, target, *, max_tokens):
+            calls.append((text, source, target, max_tokens))
+            return 'translated'
+
+        def close(self):
+            pass
+
+    def load(crisp_runtime):
+        if crisp_runtime._session is None:
+            crisp_runtime._session = Session()
+
+    monkeypatch.setattr(CrispTranslationRuntime, 'load', load)
+    config = {
+        'recognitionProvider': 'aliyun', 'translationProvider': 'local',
+        'translationModelId': model_id, 'sourceLanguage': 'en', 'targetLanguages': ['zh'],
+        'compute': {'translationEngine': 'crisp'},
+    }
+    request = {
+        'kind': 'mt', 'resourceId': model_id, 'config': config,
+        'text': 'hello', 'source': 'en', 'target': 'zh',
+    }
+
+    try:
+        assert await local_call.infer(request, runtime) == {'text': 'translated'}
+        assert calls == [('hello', 'en', 'zh', 512)]
+        assert runtime.translation_provider.name == 'crisp-mt'
+        assert runtime._translation_device.id == 'cpu'
+    finally:
+        await runtime.close()
+
+
 def test_qwen_tts_batch_generates_and_encodes_each_result(tmp_path, monkeypatch):
     from nola_translator_engine.compute import ComputeOptions
     from unittest.mock import Mock
@@ -315,7 +493,9 @@ def test_qwen_tts_batch_generates_and_encodes_each_result(tmp_path, monkeypatch)
     results = local_call.synthesize_batch(resources, requests, compute)
     assert [item["text"] for item in results] == ["one", "two"]
     assert all(item["audio"].startswith("data:audio/wav;base64,") for item in results)
-    generate.assert_called_once_with(text=["one", "two"], speaker=["Alice", "Bob"], language="Auto")
+    generate.assert_called_once_with(
+        text=["one", "two"], speaker=["Alice", "Bob"], language="Auto", max_new_tokens=32,
+    )
 
 
 @pytest.mark.parametrize('initial_slots', [1, 3])

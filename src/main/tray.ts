@@ -3,10 +3,8 @@ import { join } from 'node:path'
 import type { AppSettings } from '../shared/settings'
 import type { FeatureActivitySnapshot } from '../shared/feature-activity'
 import { resolveUiLanguage } from '../shared/languages'
-import { gatewayEn, gatewayJa, gatewayKo, gatewayHk, gatewayTw, gatewayZh } from '../renderer/i18n/gateway-ui'
-import { meetingLocales } from '../renderer/i18n/meeting-ui'
-import { screenLocales } from '../renderer/i18n/screen-ui'
-import { suiteLocales } from '../renderer/i18n/translation-suite-ui'
+import { desktopDictionaries } from '../shared/i18n/desktop'
+import { appNameForLanguage } from '../shared/window-titles'
 
 export interface NolaTrayOptions {
   getSettings(): AppSettings
@@ -26,11 +24,11 @@ export interface NolaTrayOptions {
 export class NolaTray {
   private tray: Tray | null = null
   constructor(private readonly options: NolaTrayOptions) {}
+  private language() { return resolveUiLanguage(this.options.getSettings().uiLanguage, app.getLocale()) }
   private dictionary() {
-    const language = resolveUiLanguage(this.options.getSettings().uiLanguage, app.getLocale())
-    const gateway = ({ 'zh-CN': gatewayZh, 'zh-TW': gatewayTw, 'zh-HK': gatewayHk, en: gatewayEn, ja: gatewayJa, ko: gatewayKo })[language]
-    return { ...gateway, meeting: meetingLocales[language].title, 'screen-translation': screenLocales[language].title,
-      'game-translation': suiteLocales[language].gameTitle, 'comic-translation': suiteLocales[language].comicTitle, screen: screenLocales[language] }
+    const dictionary = desktopDictionaries[this.language()]
+    return { ...dictionary.gateway, meeting: dictionary.meeting.title, 'screen-translation': dictionary.screen.title,
+      'game-translation': dictionary.suite.gameTitle, 'comic-translation': dictionary.suite.comicTitle, screen: dictionary.screen }
   }
   async initialize(): Promise<void> {
     // Use a bundled image instead of relying on Windows shell extraction or its icon cache.
@@ -38,12 +36,13 @@ export class NolaTray {
     const icon = nativeImage.createFromPath(iconPath)
     if (icon.isEmpty()) throw new Error(`Tray icon could not be loaded: ${iconPath}`)
     this.tray = new Tray(icon.resize({ width: 32, height: 32 }))
-    this.tray.setToolTip('Nola Translator')
     this.tray.on('double-click', () => this.options.show())
     this.refresh()
   }
   refresh(): void {
     const t = this.dictionary()
+    // The tooltip follows the interface language, like the window titles do.
+    this.tray?.setToolTip(appNameForLanguage(this.language()))
     const activity = this.options.getActivity()
     this.tray?.setContextMenu(Menu.buildFromTemplate([
       { label: t.trayOpen, click: () => this.options.show() },

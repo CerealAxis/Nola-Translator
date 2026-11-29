@@ -2,9 +2,11 @@ from nola_translator_engine.backend.gateway.bootstrap import BUNDLED_ASR_ID, reg
 from nola_translator_engine.backend.gateway.capabilities import Operation
 from nola_translator_engine.backend.gateway.gateway import ModelRegistry
 from nola_translator_engine.models.catalog import QWEN3_ASR_0_6B_HF, SENSEVOICE_SMALL
+from nola_translator_engine.models.asr_expansion_catalog import FUN_ASR_PYTORCH_SPECS
 from nola_translator_engine.models.crisp_catalog import FUN_ASR_GGUF_SPECS, QWEN3_ASR_CRISP_SPECS
 from nola_translator_engine.models.manager import ModelManager
 from nola_translator_engine.models.qwen_gguf_catalog import QWEN3_ASR_GGUF_SPECS
+from nola_translator_engine.models.sherpa_onnx_catalog import SHERPA_ONNX_ASR_SPECS
 from nola_translator_engine.models.registry import CustomFile, CustomModelEntry, CustomModelRegistry
 from nola_translator_engine.model_capabilities import translation_configuration
 from nola_translator_engine.resources import RESOURCE_BY_ID
@@ -20,9 +22,11 @@ def test_local_asr_catalog_refresh(tmp_path, monkeypatch):
     models = (
         (QWEN3_ASR_0_6B_HF, "pytorch", "qwen3-asr"),
         (SENSEVOICE_SMALL, "pytorch", "sensevoice"),
+        (FUN_ASR_PYTORCH_SPECS[0], "pytorch", "fun-asr"),
         (QWEN3_ASR_GGUF_SPECS[0], "llama", "qwen3-asr"),
         (QWEN3_ASR_CRISP_SPECS[0], "crisp", "qwen3-asr"),
         (FUN_ASR_GGUF_SPECS[0], "crisp", "fun-asr"),
+        *((spec, "sherpa", "qwen3-asr") for spec in SHERPA_ONNX_ASR_SPECS),
     )
     installed = {spec.model_id for spec, _, _ in models}
     monkeypatch.setattr(ModelManager, "is_installed", lambda self, spec: spec.model_id in installed)

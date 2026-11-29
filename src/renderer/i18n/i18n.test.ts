@@ -1,8 +1,14 @@
 import { describe, expect, it } from 'vitest'
-import { en, ja, ko, zhCN, zhHK, zhTW } from './index'
+import { desktopDictionaries } from '../../shared/i18n/desktop'
 import { appNameForLanguage, resolveUiLanguage, translate } from '../i18n'
 import { supportErrorCodeForMessage } from '../../shared/error-catalog'
-import { browserJa, browserKo, browserZhHK, browserZhTW } from './browser-locales'
+
+const zhCN = desktopDictionaries['zh-CN']
+const zhTW = desktopDictionaries['zh-TW']
+const zhHK = desktopDictionaries['zh-HK']
+const en = desktopDictionaries.en
+const ko = desktopDictionaries.ko
+const ja = desktopDictionaries.ja
 
 /*
  * Interface language preferences live in the main-process settings store. The renderer resolves
@@ -31,12 +37,6 @@ const localeFlats = {
   ko: leaves(ko),
   ja: leaves(ja),
 }
-
-it('keeps extension browser copy aligned with the desktop dictionaries', () => {
-  for (const [extension, desktop] of [[browserZhTW, zhTW.browser], [browserZhHK, zhHK.browser], [browserKo, ko.browser], [browserJa, ja.browser]]) {
-    expect(extension).toEqual(desktop)
-  }
-})
 
 describe('语言由主进程设置决定', () => {
   it('核心品牌名按界面语言显示', () => {
@@ -109,7 +109,7 @@ describe('中英 key 树完全对齐', () => {
     //   2. 母语自称（简体中文这种语言名）
     //   3. overlay.preview* 是**故意用中文演示字幕渲染效果的样例文本**
     const allowed = new Set(['app.name', 'legal.license', 'screen.sceneHarbor', 'screen.sceneTerminal', 'screen.sceneDeparture'])
-    const allowedPrefix = ['language.', 'overlay.preview', 'modelsSettingsUi.previewTranslation']
+    const allowedPrefix = ['language.', 'languageOption.', 'overlay.preview', 'modelsSettingsUi.previewTranslation']
     // 纯占位符/单位串（'{percent}%'、'{speed} MB/s'）本来就该完全一致
     const isFormatOnly = (s: string) => !/[\u4e00-\u9fff]/.test(s)
     const untranslated = Object.keys(zh).filter(
@@ -161,7 +161,7 @@ describe('文案纪律（§1.5）', () => {
   })
 
   it('英文界面里的中文只允许出现在母语名与字幕样例里', () => {
-    const allowedPrefix = ['language.', 'overlay.preview', 'modelsSettingsUi.previewTranslation']
+    const allowedPrefix = ['language.', 'languageOption.', 'overlay.preview', 'modelsSettingsUi.previewTranslation']
     const sceneTranslation = new Set(['screen.sceneHarbor', 'screen.sceneTerminal', 'screen.sceneDeparture'])
     const hits = Object.entries(enFlat)
       .filter(([, v]) => /[\u4e00-\u9fff]/.test(v))

@@ -169,7 +169,6 @@ const RESOURCES = {
     { resourceId: 'qwen3-asr-1.7b-hf', kind: 'recognitionModel', provider: 'qwen3-asr', name: 'Qwen3-ASR 1.7B', description: '本地流式识别模型，加载时以 NF4 4-bit 量化运行。', languages: ['zh', 'en', 'ja'], installed: true, installedBytes: 4300000000, state: 'idle', cancellable: false },
     { resourceId: 'qwen3-asr-0.6b-hf', kind: 'recognitionModel', provider: 'qwen3-asr', name: 'Qwen3-ASR 0.6B', description: '体积更小的同系列流式识别模型。', languages: ['zh', 'en', 'ja'], installed: false, installedBytes: 0, downloadBytes: 1880619678, state: 'idle', cancellable: false },
     { resourceId: 'hy-mt2-1.8b-q4-k-m', kind: 'translationModel', provider: 'hymt2', name: 'Hy-MT2 1.8B Q4_K_M', description: '预量化 Q4_K_M 翻译模型，在本机 llama.cpp 上运行。', languages: ['zh', 'en'], installed: true, installedBytes: 1130000000, state: 'idle', cancellable: false },
-    { resourceId: 'm2m100-418m', kind: 'translationModel', provider: 'm2m100', name: 'M2M100 418M', description: '多对多翻译模型，由 transformers 在本机运行。', languages: ['zh', 'en'], installed: false, installedBytes: 0, downloadBytes: 1941936305, state: 'idle', cancellable: false },
   ],
 }
 
@@ -279,6 +278,13 @@ contextBridge.exposeInMainWorld('nolaTranslator', {
     snapshot: async () => ({ version: 1, revision: 0, status: 'idle', lines: [], hookAvailable: true,
       profiles: [{ id: '${suiteId}', name: '夜航', sourceLanguage: 'ja', targetLanguage: 'zh', source: 'auto', strategy: 'auto', glossarySelection: { mode: 'auto' } }] }),
     sources: async () => [{ kind: 'window', id: 'window:42:0', name: '夜航', thumbnail: '', width: 1280, height: 720 }],
+    command: async () => ({ version: 1, revision: 0, profiles: [], status: 'idle', lines: [], hookAvailable: true }),
+    chooseUnityDirectory: async () => 'D:/Games/LayoutFixture',
+    inspectUnityDirectory: async path => ({ status: 'recognized', path, executable: path + '/Fixture.exe', runtime: 'mono', architecture: 'x64', components: [] }),
+    unity: {
+      snapshot: async path => ({ path, installation: { status: 'installed', conflicts: [] }, connection: 'idle', status: 'idle', showOriginal: false, translated: 0, applied: 0 }),
+      onChanged: () => () => {},
+    },
     onChanged: () => () => {},
   },
   comic: { listProjects: async () => [${JSON.stringify(suiteProject)}], openProject: async () => (${JSON.stringify(suiteProject)}),
@@ -302,7 +308,7 @@ contextBridge.exposeInMainWorld('nolaTranslator', {
   getMeetingAudioUrl: async id => (meetings.find(m => m.meetingId === id)?.audioFile ? ${JSON.stringify(fixtureAudioUrl)} : null),
   listComputeDevices: async () => ({ devices: [], notes: [], torchVersion: '', activePlan: null }),
   getRuntimes: async () => ({ recipes: [], packages: [], recommendation: { engineId: null, llamaId: null, reasons: [] }, hardware: { adapters: [], nvidiaDriver: null, notes: [] }, local: { engine: { status: 'missing', managed: false, path: '', reason: '' }, llama: { status: 'missing', managed: false, path: '', reason: '' }, crisp: { status: 'missing', managed: false, path: '', reason: '' } }, operation: null, lastError: null, directory: '' }),
-  getDiagnostics: async () => ({ '引擎状态': 'ready', '语音识别': 'Qwen3-ASR 1.7B（nf4）', '本地翻译': 'Hy-MT2 · llama.cpp（cuda）' }),
+  getDiagnostics: async () => ({ 'Engine status': 'ready', 'Speech recognition': 'Qwen3-ASR 1.7B (nf4)', 'Local translation': 'Hy-MT2 · llama.cpp (cuda)' }),
   copyDiagnostics: async () => {},
   checkLatestRelease: async () => ({ currentVersion: '1.0.7', latestVersion: null, updateAvailable: false, releaseName: null, releaseNotes: '', releaseUrl: null }),
   hasTranslationCredential: async () => ${(process.argv.includes('--voices') || process.argv.includes('--tts-models') || process.argv.includes('--tts-selectors'))},
@@ -1125,6 +1131,77 @@ async function main() {
   }
 
   if (process.argv.includes('--translation-suite')) {
+    window.webContents.debugger.attach('1.3')
+    await window.webContents.debugger.sendCommand('Emulation.setFocusEmulationEnabled', { enabled: true })
+    const gameModes = [
+      { name: 'hook', fields: ['#game-software', '#game-hook-delay', '#game-code-page', '#game-hook-max-length'] },
+      { name: 'ocr', fields: ['#game-capture-mode', '#game-real-regions', '#game-ocr-mode', '#game-interval', '#game-threshold'] },
+      { name: 'unity', fields: ['#game-unity-directory', '#game-unity-frameworks', '#game-unity-max-characters'] },
+    ]
+    async function checkGameModes(context, keyboard = false) {
+      for (const [index, mode] of gameModes.entries()) {
+        if (keyboard) window.webContents.focus()
+        const selected = await window.webContents.executeJavaScript(`(() => {
+          const button = document.querySelectorAll('.nola-game-modes [data-slot="toggle-group-item"]')[${index}];
+          if (!button) return false;
+          if (${keyboard}) button.focus(); else button.click();
+          return true;
+        })()`)
+        if (keyboard && selected) {
+          window.webContents.sendInputEvent({ type: 'keyDown', keyCode: 'Space' })
+          window.webContents.sendInputEvent({ type: 'keyUp', keyCode: 'Space' })
+        }
+        await settle(window)
+        const state = await window.webContents.executeJavaScript(`(() => {
+          const page = document.querySelector('[data-slot="game-page"]');
+          const modes = [...document.querySelectorAll('.nola-game-modes [data-slot="toggle-group-item"]')];
+          const fields = ${JSON.stringify(mode.fields)}.map(selector => {
+            const element = document.querySelector(selector);
+            return { selector, visible: !!element && !!element.getClientRects().length && getComputedStyle(element).visibility !== 'hidden' };
+          });
+          const overflowing = [...document.querySelectorAll('[data-slot="game-page"], [data-slot="game-settings"], [data-slot="game-settings"] .nola-inline-field-controls')]
+            .filter(el => el.clientWidth > 0 && el.scrollWidth > el.clientWidth + 2)
+            .map(el => ({ className: el.className, text: el.innerText, width: el.clientWidth, scrollWidth: el.scrollWidth }));
+          return { modes: modes.length, selected: modes[${index}]?.getAttribute('aria-pressed'), fields,
+            focused: document.activeElement === modes[${index}],
+            preview: !!page?.querySelector('[data-slot="game-demo-scene"]'),
+            dark: document.documentElement.matches('.dark,[data-theme="dark"]'), overflowing,
+            documentOverflow: document.documentElement.scrollWidth > innerWidth + 2 };
+        })()`)
+        scenarios++
+        if (!selected || state.modes !== 3 || state.selected !== 'true' || keyboard && !state.focused || !state.preview || state.fields.some(field => !field.visible) ||
+          state.documentOverflow || state.overflowing.length || state.dark !== (context.theme === 'dark')) {
+          fail({ ...context, page: 'games', mode: mode.name, keyboard }, 'Game translation mode layout failed', { state })
+        }
+        if (mode.name === 'hook') {
+          await window.webContents.executeJavaScript(`document.querySelector('#game-software')?.click()`)
+          await settle(window)
+          const options = await window.webContents.executeJavaScript(`Array.from(document.querySelectorAll('[role="option"]')).map(option => option.textContent.trim())`)
+          scenarios++
+          if (!options.includes('夜航')) fail({ ...context, page: 'games', mode: 'hook' }, 'Running game selector is missing its bridge target', { options })
+          window.webContents.sendInputEvent({ type: 'keyDown', keyCode: 'Escape' })
+          window.webContents.sendInputEvent({ type: 'keyUp', keyCode: 'Escape' })
+          await settle(window)
+        }
+        if (mode.name === 'unity') {
+          await window.webContents.executeJavaScript(`document.querySelector('#game-unity-directory')?.closest('[data-slot="input-group"]')?.querySelector('button')?.click()`)
+          for (let attempt = 0; attempt < 40; attempt++) {
+            if (await window.webContents.executeJavaScript(`document.querySelector('#game-unity-directory')?.value.includes('LayoutFixture') && document.querySelector('[data-slot="game-settings"]')?.innerText.includes('Mono')`)) break
+            await delay(50)
+          }
+          const state = await window.webContents.executeJavaScript(`(() => ({
+            path: document.querySelector('#game-unity-directory')?.value,
+            metadata: document.querySelector('[data-slot="game-settings"]')?.innerText.includes('Mono'),
+            startDisabled: document.querySelector('[data-slot="game-page"] header .screen-page__actions button:last-child')?.disabled,
+            overflowing: [...document.querySelectorAll('[data-slot="game-settings"] .nola-inline-field-controls')]
+              .filter(el => el.clientWidth > 0 && el.scrollWidth > el.clientWidth + 2)
+              .map(el => ({ text: el.innerText, width: el.clientWidth, scrollWidth: el.scrollWidth })),
+          }))()`)
+          scenarios++
+          if (!state.path?.includes('LayoutFixture') || !state.metadata || !state.startDisabled || state.overflowing.length) fail({ ...context, page: 'games', mode: 'unity' }, 'Unity directory inspection fixture failed', { state })
+        }
+      }
+    }
     const pages = [
       ['screen', '#/screen-translation', 'screen-translation'],
       ['games', '#/game-translation', 'game-translation'],
@@ -1134,15 +1211,16 @@ async function main() {
       ['reader', `#/comic-translation/${suiteId}/reader`, 'comic-translation'],
       ['glossary', '#/settings/glossary', 'settings'],
       ['terms', `#/settings/glossary/${suiteId}`, 'settings'],
-    ].filter(([name]) => !process.argv.includes('--comic-editor') || name === 'editor')
-    for (const language of ['zh-CN', 'en', 'ja', 'ko', 'zh-TW', 'zh-HK']) for (const theme of ['light', 'dark']) for (const width of [1180, 760]) for (const zoom of (process.argv.includes('--comic-editor') ? [1, 2] : [1])) {
+    ].filter(([name]) => (!process.argv.includes('--comic-editor') || name === 'editor') && (!process.argv.includes('--game-layout-only') || name === 'games'))
+    const languages = process.argv.includes('--game-layout-only') ? ['zh-CN', 'ja'] : ['zh-CN', 'en', 'ja', 'ko', 'zh-TW', 'zh-HK']
+    for (const language of languages) for (const theme of ['light', 'dark']) for (const width of [1180, 760]) for (const zoom of (process.argv.includes('--comic-editor') ? [1, 2] : [1])) {
       window.webContents.setZoomFactor(zoom)
       window.setContentSize(width, 900)
       await window.webContents.executeJavaScript(`window.nolaTranslator.updateSettings(${JSON.stringify({ uiLanguage: language, theme, appearance: { reduceMotion: true } })})`)
       for (const [name, hash, page] of pages) {
         await goto(window, hash, page)
         await delay(180)
-        const required = { screen: '.screen-page', games: '.game-library', game: '#game-name', bookshelf: '.comic-bookshelf', editor: '.comic-workflow__inspector', reader: '.comic-page--reader', glossary: '.settings-panels', terms: '.settings-panels table' }[name]
+        const required = { screen: '.screen-page', games: '[data-slot="game-page"]', game: '#game-name', bookshelf: '.comic-bookshelf', editor: '.comic-workflow__inspector', reader: '.comic-page--reader', glossary: '.settings-panels', terms: '.settings-panels table' }[name]
         for (let attempt = 0; attempt < 40; attempt++) {
           if (await window.webContents.executeJavaScript(`!!document.querySelector(${JSON.stringify(required)}) && !!document.querySelector('.nola-main')?.innerText.trim()`)) break
           await delay(50)
@@ -1157,10 +1235,22 @@ async function main() {
         })()`)
         scenarios++
         if (!state.text || !state.required || !state.imagesReady || state.crashed || state.overflow || state.contentOverflow || /数据仅留|不捕获屏幕/.test(state.text)) fail({ language, theme, width, zoom, page: name }, 'Translation suite layout failed', { state })
+        if (name === 'games') {
+          await checkGameModes({ language, theme, width, zoom }, language === 'zh-CN' && theme === 'dark' && width === 760)
+          if (language === 'zh-CN' && width === 1180 && zoom === 1) {
+            window.webContents.setZoomFactor(2)
+            await settle(window)
+            await checkGameModes({ language, theme, width, zoom: 2 }, true)
+            window.webContents.setZoomFactor(zoom)
+            await settle(window)
+          }
+        }
         if (language === 'zh-CN') await writeFile(resolve(output, `suite-${name}-${theme}-${width}-${zoom}.png`), (await window.webContents.capturePage()).toPNG())
       }
     }
-    await writeFile(resolve(output, process.argv.includes('--comic-editor') ? 'translation-suite-editor-results.json' : 'translation-suite-results.json'), JSON.stringify({ scenarios, failures }, null, 2))
+    const resultsFile = process.argv.includes('--comic-editor') ? 'translation-suite-editor-results.json'
+      : process.argv.includes('--game-layout-only') ? 'translation-suite-game-results.json' : 'translation-suite-results.json'
+    await writeFile(resolve(output, resultsFile), JSON.stringify({ scenarios, failures }, null, 2))
     console.log(JSON.stringify({ scenarios, failures }, null, 2))
     window.destroy()
     app.exit(failures.length ? 1 : 0)

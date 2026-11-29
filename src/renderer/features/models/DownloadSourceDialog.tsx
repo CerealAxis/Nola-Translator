@@ -4,7 +4,7 @@ import type { ModelDownloadSource, ResourceRecord } from '@/bridge'
 import { Dialog, DialogCloseButton, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Button } from '@/components/ui/button'
 import { useI18n } from '@/i18n'
-import { downloadSourcesFor } from '../../../shared/model-download-sources'
+import { DEFAULT_MODEL_DOWNLOAD_SOURCE, downloadSourceFor, downloadSourcesFor } from '../../../shared/model-download-sources'
 import { DownloadSourceTabs } from './DownloadSourceTabs'
 
 export interface DownloadSourceDialogProps {
@@ -16,10 +16,13 @@ export interface DownloadSourceDialogProps {
 export function DownloadSourceDialog({ record, onClose, onSelect }: DownloadSourceDialogProps) {
   const { t } = useI18n()
   const popupRef = useRef<HTMLDivElement>(null)
-  const [selectedSource, setSelectedSource] = useState<ModelDownloadSource>('huggingface')
+  const [selectedSource, setSelectedSource] = useState<ModelDownloadSource>(DEFAULT_MODEL_DOWNLOAD_SOURCE)
   const options = record ? downloadSourcesFor(record.resourceId) : []
+  const activeSource = record ? downloadSourceFor(record.resourceId, selectedSource) : undefined
 
-  useEffect(() => { setSelectedSource('huggingface') }, [record?.resourceId])
+  useEffect(() => {
+    setSelectedSource(record ? downloadSourceFor(record.resourceId) ?? DEFAULT_MODEL_DOWNLOAD_SOURCE : DEFAULT_MODEL_DOWNLOAD_SOURCE)
+  }, [record?.resourceId])
 
   if (!record) return null
   return (
@@ -39,7 +42,7 @@ export function DownloadSourceDialog({ record, onClose, onSelect }: DownloadSour
           <div className="modal__body models-source-dialog__body">
             <DownloadSourceTabs
               options={options}
-              value={selectedSource}
+              value={activeSource ?? selectedSource}
               onValueChange={setSelectedSource}
               ariaLabel={t('models.downloadSources.title')}
               getLabel={option => t(option.labelKey)}
@@ -47,7 +50,7 @@ export function DownloadSourceDialog({ record, onClose, onSelect }: DownloadSour
           </div>
           <DialogFooter>
             <Button variant="secondary" onClick={onClose}>{t('common.cancel')}</Button>
-            <Button disabled={options.length === 0} onClick={() => onSelect(selectedSource)}>{t('models.retry')}</Button>
+            <Button disabled={!activeSource} onClick={() => { if (activeSource) onSelect(activeSource) }}>{t('models.retry')}</Button>
           </DialogFooter>
         </DialogContent>
     </Dialog>

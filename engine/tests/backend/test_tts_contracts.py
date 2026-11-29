@@ -56,9 +56,13 @@ def test_qwen_custom_and_design_receive_language_and_real_description():
     model = Mock()
     model.get_supported_speakers.return_value = ["serena"]
     generate_qwen3_tts(model, "custom_voice", "Hallo", "serena", language="de")
-    model.generate_custom_voice.assert_called_once_with(text="Hallo", speaker="serena", language="German")
+    model.generate_custom_voice.assert_called_once_with(
+        text="Hallo", speaker="serena", language="German", max_new_tokens=32,
+    )
     generate_qwen3_tts(model, "voice_design", "Bonjour", language="fr", conditioning={"kind": "design", "description": "A deep voice"})
-    model.generate_voice_design.assert_called_once_with(text="Bonjour", language="French", instruct="A deep voice")
+    model.generate_voice_design.assert_called_once_with(
+        text="Bonjour", language="French", instruct="A deep voice", max_new_tokens=32,
+    )
     with pytest.raises(ValueError, match="description"):
         generate_qwen3_tts(model, "voice_design", "hello")
     with pytest.raises(ValueError, match="reference voice"):
@@ -75,7 +79,28 @@ def test_qwen_clone_receives_reference_samples_and_target_language():
         reference_audio="data:audio/wav;base64," + base64.b64encode(buffer.getvalue()).decode())
     args = model.generate_voice_clone.call_args.kwargs
     assert args["language"] == "French" and args["ref_text"] == "Hello"
+    assert args["max_new_tokens"] == 32
+    assert args["non_streaming_mode"] is True
     assert args["ref_audio"][1] == 24000 and len(args["ref_audio"][0]) == 100
+
+
+def test_qwen_generation_limit_scales_with_text_and_caps_recipe() -> None:
+    from nola_translator_engine.local_call import _qwen3_tts_max_new_tokens
+
+    assert _qwen3_tts_max_new_tokens("Hi.") == 32
+    assert _qwen3_tts_max_new_tokens("x" * 33) == 132
+    assert _qwen3_tts_max_new_tokens(["short", "x" * 600]) == 2048
+
+    model = Mock()
+    generate_qwen3_tts(
+        model, "voice_design", "x" * 33, language="en",
+        conditioning={
+            "kind": "design", "description": "Clear voice",
+            "recipeSchema": "qwen3-tts-generation-v1",
+            "recipe": {"max_new_tokens": 2048},
+        },
+    )
+    assert model.generate_voice_design.call_args.kwargs["max_new_tokens"] == 132
 
 
 @pytest.mark.parametrize("supported,target,result", [("zh", "zh-CN", True), ("zh-CN", "zh-TW", False),

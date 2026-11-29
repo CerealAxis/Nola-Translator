@@ -276,7 +276,7 @@ function useAudioDevicePreview(sourceId: string, outputId: string, realtimeActiv
         if (!bridge) throw new Error('engineNotReady')
         await bridge.engine.previewAudioInput(source, setInputLevel, signal)
       }),
-    testOutput: () => run('output', t('settings.playAudioTestPrompt'), signal => playSpeakerPreview(outputId, setOutputLevel, signal)),
+    testOutput: () => run('output', t('settings.playSpeakerTestPrompt'), signal => playSpeakerPreview(outputId, setOutputLevel, signal)),
   }
 }
 

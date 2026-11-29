@@ -1,7 +1,7 @@
 import { cleanupRuntimeArtifacts, removeRuntimeArtifact, renameRuntimeDirectory } from './runtime-files'
 import { logDiagnostic, processFailure } from './session-log'
-import { randomUUID } from 'node:crypto'
-import { access, mkdir, readFile, readdir, rm, writeFile } from 'node:fs/promises'
+import { createHash, randomUUID } from 'node:crypto'
+import { access, cp, mkdir, readFile, readdir, rm, writeFile } from 'node:fs/promises'
 import { createWriteStream } from 'node:fs'
 import { finished } from 'node:stream/promises'
 import { isAbsolute, join, relative, resolve } from 'node:path'
@@ -18,11 +18,60 @@ const PYPI_INDEX = 'https://pypi.org/simple/'
 const WHEEL_DOWNLOAD_ATTEMPTS = 3
 const PIP_INSTALL_TIMEOUT_MS = 60 * 60_000
 const recipesSchema = z.object({ version: z.literal(1), recipes: z.array(runtimeRecipeSchema).max(256) })
+const dependencyAuditSchema = z.object({ missing: z.array(z.string()), blocked: z.array(z.string()), invalid: z.array(z.string()) })
+const DEPENDENCY_AUDIT = `# NOLA_DEPENDENCY_AUDIT
+import json, sys
+from importlib.metadata import distributions
+from pip._vendor.packaging.requirements import Requirement
+from pip._vendor.packaging.utils import canonicalize_name
+paths, roots = json.loads(sys.argv[1]), json.loads(sys.argv[2])
+sys.path[:0] = paths
+installed = {}
+for dist in distributions(path=paths):
+    name = canonicalize_name(dist.metadata.get('Name', ''))
+    if name and name not in installed:
+        installed[name] = dist
+protected = {'torch', 'torchvision', 'torchaudio', 'torch-directml', 'xformers'}
+missing, blocked, seen = set(), set(), {}
+queue = [(Requirement(value), {''}) for value in roots]
+while queue:
+    requirement, parent_extras = queue.pop()
+    if requirement.marker and not any(requirement.marker.evaluate({'extra': extra}) for extra in parent_extras):
+        continue
+    name = canonicalize_name(requirement.name)
+    dist = installed.get(name)
+    if dist is None or requirement.specifier and not requirement.specifier.contains(dist.version, prereleases=True):
+        (blocked if name in protected else missing).add(str(requirement))
+        continue
+    active_extras = {''} | set(requirement.extras)
+    new_extras = active_extras - seen.get(name, set())
+    if not new_extras:
+        continue
+    seen.setdefault(name, set()).update(new_extras)
+    for value in dist.requires or []:
+        queue.append((Requirement(value), new_extras))
+invalid = []
+if not missing and not blocked:
+    checks = [('librosa', 'librosa', '1.0.0')]
+    if any(canonicalize_name(Requirement(value).name) == 'compressed-tensors' for value in roots):
+        checks.append(('compressed_tensors', 'compressed-tensors', '0.19.0'))
+    for module, package, expected in checks:
+        try:
+            __import__(module)
+            if installed[package].version != expected:
+                invalid.append(f'{package}=={expected}')
+        except Exception:
+            invalid.append(f'{package}=={expected}')
+print(json.dumps({'missing': sorted(missing), 'blocked': sorted(blocked), 'invalid': sorted(invalid)}))`
 type Download = (wheel: RuntimeRecipe['wheel'], path: string, signal: AbortSignal, progress: (bytes: number) => void) => Promise<void>
 type Verify = (path: string, signal: AbortSignal) => Promise<string>
 type Wheel = RuntimeRecipe['wheel']
 /** `bytes` is the size the manifest declares, so a mirror answering with an HTML portal page is rejected. */
 type Probe = (url: string, bytes: number, signal: AbortSignal) => Promise<boolean>
+
+function requirementsFingerprint(recipe: RuntimeRecipe): string {
+  return createHash('sha256').update([...recipe.requirements].sort().join('\n')).digest('hex')
+}
 
 /** Install only libraries; every combination shares the app's Python 3.12 interpreter. */
 export class PythonEnvironments {
@@ -58,7 +107,9 @@ export class PythonEnvironments {
       }
       try {
         const marker = JSON.parse(await readFile(join(destination, 'runtime-installed.json'), 'utf8'))
-        if (marker.id === recipe.id && marker.kind === 'python') this.installedIds.add(recipe.id)
+        if (marker.id === recipe.id && marker.kind === 'python' && marker.requirementsFingerprint === requirementsFingerprint(recipe)) {
+          this.installedIds.add(recipe.id)
+        }
       } catch { /* Installation records, rather than folder names, grant repair ownership. */ }
     }
     await cleanupRuntimeArtifacts(this.directory, this.recipes.map(recipe => recipe.id), true)
@@ -67,6 +118,7 @@ export class PythonEnvironments {
     return this.recipes.map(recipe => ({ ...recipe, installed: this.installedIds.has(recipe.id), available: true, reason: '' }))
   }
   has(id: string): boolean { return this.recipes.some(r => r.id === id) }
+  isInstalled(id: string): boolean { return this.installedIds.has(id) }
   directoryFor(id: string): string { return this.inside(id) }
   async uninstall(id: string): Promise<void> {
     if (!this.has(id)) throw new Error('安装组合不存在')
@@ -80,13 +132,14 @@ export class PythonEnvironments {
     if (!state) throw new Error('安装组合不存在')
     if (state.installed && !repair) return
     const destination = this.inside(id)
+    const requirementsOnly = await this.canRepairRequirements(state, destination)
     const controller = new AbortController()
     const abort = (): void => controller.abort()
     offline?.signal.throwIfAborted()
     offline?.signal.addEventListener('abort', abort, { once: true })
     this.controller = controller
     this.lastError = null
-    const wheels = [state.wheel, ...state.companions]
+    const wheels = requirementsOnly ? [] : [state.wheel, ...state.companions]
     this.operation = { id, phase: 'download', bytes: 0, totalBytes: wheels.reduce((n, w) => n + w.bytes, 0), startedAt: Date.now() }
     const cache = this.inside('wheel-cache')
     const staging = this.inside(`staging-${id}-${randomUUID()}`)
@@ -131,13 +184,15 @@ export class PythonEnvironments {
           this.operation.phase = 'download'
         }
       }
-      await mkdir(staging, { recursive: true })
+      if (requirementsOnly) await cp(destination, staging, { recursive: true, force: false, errorOnExist: true })
+      else await mkdir(staging, { recursive: true })
       this.operation.phase = 'prepare'
       if (offline) {
         let childClosed: Promise<void> | undefined
         try {
           await new Promise<void>((resolveInstall, reject) => {
-            const child = execFile(join(this.baseDirectory, 'python.exe'), offlinePipArguments('install', offline.wheelhouse, offline.requirements, staging),
+            const child = execFile(join(this.baseDirectory, 'python.exe'), [...offlinePipArguments('install', offline.wheelhouse, offline.requirements, staging),
+              ...(requirementsOnly ? ['--upgrade'] : [])],
               { windowsHide: true, signal: controller.signal, timeout: 30 * 60_000, maxBuffer: 4 * 1024 * 1024,
                 env: { ...process.env, PYTHONUTF8: '1', PIP_CONFIG_FILE: 'nul' } }, error => error ? reject(error) : resolveInstall())
             childClosed = new Promise<void>(resolveClosed => { child.once('close', () => resolveClosed()) })
@@ -145,16 +200,19 @@ export class PythonEnvironments {
         } finally {
           if (controller.signal.aborted) await childClosed
         }
-      } else await this.installLibraries(state, artifacts, staging, controller.signal)
+      } else await this.installLibraries(state, artifacts, staging, controller.signal, requirementsOnly)
       this.operation.phase = 'check'
       const actual = await probeLocalEngine(join(this.baseDirectory, 'python.exe'), staging)
       if (actual.status !== 'ready' || actual.backend !== state.backend || actual.version.split('+')[0] !== state.torchVersion ||
         (state.xformersVersion && actual.xformersVersion !== state.xformersVersion)) {
         throw new Error(actual.reason || '安装后的组件版本或后端与所选组合不一致')
       }
+      if (requirementsOnly && (actual.qwenTtsCompatible !== true || state.requirements.includes('compressed-tensors==0.19.0')
+        && actual.compressedTensorsCompatible !== true)) throw new Error('升级后的组件依赖验证失败')
       controller.signal.throwIfAborted()
       await writeFile(join(staging, 'runtime-installed.json'), JSON.stringify({ id, kind: 'python', backend: state.backend,
-        torch: actual.version, xformersVersion: actual.xformersVersion, pythonAbi: state.pythonAbi }), 'utf8')
+        torch: actual.version, xformersVersion: actual.xformersVersion, pythonAbi: state.pythonAbi,
+        requirementsFingerprint: requirementsFingerprint(state) }), 'utf8')
       try {
         await access(destination)
         const marker = JSON.parse(await readFile(join(destination, 'runtime-installed.json'), 'utf8'))
@@ -188,7 +246,17 @@ export class PythonEnvironments {
     }
   }
 
-  private async installLibraries(state: RuntimeRecipe, artifacts: string[], staging: string, signal: AbortSignal): Promise<void> {
+  private async canRepairRequirements(state: RuntimeRecipe, destination: string): Promise<boolean> {
+    try {
+      const marker = JSON.parse(await readFile(join(destination, 'runtime-installed.json'), 'utf8'))
+      if (marker.id !== state.id || marker.kind !== 'python' || marker.requirementsFingerprint === requirementsFingerprint(state)) return false
+      const actual = await probeLocalEngine(join(this.baseDirectory, 'python.exe'), destination)
+      return actual.status === 'ready' && actual.backend === state.backend && actual.version.split('+')[0] === state.torchVersion
+        && (!state.xformersVersion || actual.xformersVersion === state.xformersVersion)
+    } catch { return false }
+  }
+
+  private async installLibraries(state: RuntimeRecipe, artifacts: string[], staging: string, signal: AbortSignal, requirementsOnly = false): Promise<void> {
     const temporary = this.inside('pip-temp')
     await mkdir(temporary, { recursive: true })
     const log = createWriteStream(this.inside(`install-${state.id}.log`))
@@ -203,14 +271,15 @@ export class PythonEnvironments {
     const proxy = network?.proxyForPip ? network.proxyUrl.trim() : ''
     const installDeadline = Date.now() + PIP_INSTALL_TIMEOUT_MS
     let childClosed: Promise<void> | undefined
-    const runPip = (pipIndex: string): Promise<void> => new Promise((resolveInstall, reject) => {
+    const runPip = (pipIndex: string, packages: string[], includeArtifacts: boolean): Promise<void> => new Promise((resolveInstall, reject) => {
         // Same-volume temporary files avoid copying the whole CUDA package a second time.
         // Compile only imported modules at runtime, rather than every dependency during installation.
         const child = execFile(join(this.baseDirectory, 'python.exe'), ['-I', '-u', '-m', 'pip', '--isolated', 'install',
           '--disable-pip-version-check', '--no-warn-script-location', '--no-cache-dir', '--no-compile', '--progress-bar', 'off', '--retries', '10', '--timeout', '120', '--target', staging,
+          ...(requirementsOnly ? ['--no-deps', '--upgrade'] : []),
           '--index-url', pipIndex,
           ...(proxy ? ['--proxy', proxy] : []),
-          ...artifacts, ...state.requirements], {
+          ...(includeArtifacts ? artifacts : []), ...packages], {
           // Dependency wheels can take hours on a slow but active connection; the old 30-minute
           // wall clock killed pip regardless of its own retry behavior.
           cwd: this.baseDirectory, windowsHide: true, signal, timeout: Math.max(1, installDeadline - Date.now()), maxBuffer: 4 * 1024 * 1024,
@@ -228,22 +297,41 @@ export class PythonEnvironments {
         }
       })
     try {
-      let lastError: unknown
-      for (const [indexPosition, index] of indexes.entries()) {
-        try {
-          await runPip(index)
-          lastError = undefined
-          break
-        } catch (error) {
-          lastError = error
-          if (indexPosition === indexes.length - 1) break
-          await childClosed
-          signal.throwIfAborted()
-          await rm(staging, { recursive: true, force: true })
-          await mkdir(staging, { recursive: true })
+      const install = async (packages: string[], includeArtifacts: boolean): Promise<void> => {
+        let lastError: unknown
+        for (const [indexPosition, index] of indexes.entries()) {
+          try {
+            await runPip(index, packages, includeArtifacts)
+            lastError = undefined
+            break
+          } catch (error) {
+            lastError = error
+            if (indexPosition === indexes.length - 1) break
+            await childClosed
+            signal.throwIfAborted()
+            await rm(staging, { recursive: true, force: true })
+            if (requirementsOnly) await cp(this.inside(state.id), staging, { recursive: true, force: false, errorOnExist: true })
+            else await mkdir(staging, { recursive: true })
+          }
+        }
+        if (lastError !== undefined) throw lastError
+      }
+      await install(state.requirements, true)
+      if (requirementsOnly) {
+        let previous = ''
+        for (let round = 0; round < 10; round += 1) {
+          const audit = await this.dependencyAudit(state, staging, signal)
+          if (audit.blocked.length) throw new Error(`运行时核心组件版本不兼容：${audit.blocked.join(', ')}`)
+          if (!audit.missing.length) {
+            if (audit.invalid.length) throw new Error(`运行时能力包验证失败：${audit.invalid.join(', ')}`)
+            break
+          }
+          const current = JSON.stringify(audit.missing)
+          if (current === previous || round === 9) throw new Error(`运行时依赖未能补齐：${audit.missing.join(', ')}`)
+          previous = current
+          await install(audit.missing, false)
         }
       }
-      if (lastError !== undefined) throw lastError
     } finally {
       // Abort callbacks can run before close; cleanup must wait until pip releases its files.
       if (signal.aborted) await childClosed
@@ -251,6 +339,17 @@ export class PythonEnvironments {
       const error = await logDone
       if (error instanceof Error) throw error
     }
+  }
+
+  private async dependencyAudit(state: RuntimeRecipe, target: string, signal: AbortSignal): Promise<z.infer<typeof dependencyAuditSchema>> {
+    const paths = [target, join(this.baseDirectory, 'Lib', 'site-packages')]
+    const stdout = await new Promise<string>((resolveAudit, reject) => {
+      execFile(join(this.baseDirectory, 'python.exe'), ['-I', '-c', DEPENDENCY_AUDIT, JSON.stringify(paths), JSON.stringify(state.requirements)],
+        { windowsHide: true, signal, timeout: 60_000, maxBuffer: 1024 * 1024, encoding: 'utf8',
+          env: { ...process.env, PYTHONUTF8: '1', PIP_CONFIG_FILE: 'nul' } },
+        (error, output) => error ? reject(error) : resolveAudit(output))
+    })
+    return dependencyAuditSchema.parse(JSON.parse(stdout))
   }
 
   /** Picks the first mirror that answers for this wheel's declared size, keeping the official address last. */

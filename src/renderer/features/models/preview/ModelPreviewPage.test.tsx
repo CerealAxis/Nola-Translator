@@ -12,6 +12,7 @@ import { configuredBatchSpeechModels } from '../../../../shared/model-availabili
 import { customCredentialSlot } from '../../../../shared/custom-models'
 import { offlineActions, offlineStore } from '@/store/offlineStore'
 import { Routes } from '@/routes'
+import * as notices from '@/components/primitives/notify'
 import ModelPreviewPage from './ModelPreviewPage'
 import { configuredConnections, createWorkspaceConnection, saveWorkspaceConnection } from './model-workspace-settings'
 
@@ -68,6 +69,26 @@ async function chooseCategory(user: ReturnType<typeof userEvent.setup>, name: st
   await user.click(screen.getByRole('combobox', { name: '模型分类' }))
   await user.click(await screen.findByRole('option', { name }))
 }
+
+it('reports model catalog failures only through Toast', async () => {
+  const notify = vi.spyOn(notices, 'notifyError').mockReturnValue('catalog-error')
+  const load = vi.spyOn(actions.models, 'loadModels').mockRejectedValue(new Error('ENGINE_PROTOCOL_ERROR'))
+  stores.models.setState({ resources: [], loaded: false, loading: false, error: 'ENGINE_PROTOCOL_ERROR' })
+
+  render(<ModelPreviewPage />)
+
+  await waitFor(() => expect(notify).toHaveBeenCalledWith('本地模型列表加载失败', expect.objectContaining({
+    cause: 'ENGINE_PROTOCOL_ERROR',
+    action: expect.objectContaining({ label: '重试', onPress: expect.any(Function) }),
+  })))
+  expect(screen.queryByText('本地模型列表加载失败')).not.toBeInTheDocument()
+  expect(screen.queryByRole('button', { name: '重试' })).not.toBeInTheDocument()
+  expect(screen.queryByRole('status')).not.toBeInTheDocument()
+
+  const retry = notify.mock.calls.at(-1)?.[1]?.action?.onPress
+  retry?.()
+  expect(load).toHaveBeenCalled()
+})
 
 it('opens search, download management, local import and runtime settings from the new page', async () => {
   const user = userEvent.setup()
@@ -359,9 +380,9 @@ it('filters cloud and local templates together within the selected capability', 
   act(() => offlineStore.setState(initialOffline))
   await user.click(screen.getByRole('button', { name: '添加模型' }))
   const download = within(screen.getByRole('dialog', { name: '添加模型' }))
-  expect(download.getByText('可尝试')).toBeVisible()
+  expect(download.getByText('可试用')).toBeVisible()
   await user.click(download.getByRole('button', { name: '安装' }))
-  expect(manage).toHaveBeenCalledExactlyOnceWith('qwen3-asr-0.6b-hf', 'install', 'huggingface')
+  expect(manage).toHaveBeenCalledExactlyOnceWith('qwen3-asr-0.6b-hf', 'install', 'hf-mirror')
   expect(screen.queryByRole('dialog', { name: '添加模型' })).toBeNull()
   expect(screen.getByRole('heading', { name: '已安装的模型' })).toBeVisible()
   expect(stores.models.getState().resources[0].installed).toBe(false)

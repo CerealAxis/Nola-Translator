@@ -37,9 +37,6 @@ from urllib.request import OpenerDirector, Request
 
 from .models.manager import HF_ENDPOINT, hf_endpoint, http_opener
 from .protocol import NetworkSettings
-from .translation.m2m100 import FLORES_LANGUAGES
-
-
 Slot = Literal["recognition", "translation"]
 Loader = Literal["llama.cpp", "transformers", "funasr"]
 
@@ -257,6 +254,8 @@ LLAMA_CPP_ARCHITECTURES: frozenset[str] = frozenset(
         "qwen2",
         "qwen3",
         "qwen3moe",
+        "qwen35",
+        "qwen35moe",
         "gemma",
         "gemma2",
         "gemma3",
@@ -336,30 +335,12 @@ SENSEVOICE_ADAPTER = RuntimeAdapter(
     languages=("zh", "en", "yue", "ja", "ko"),
 )
 
-M2M100_ADAPTER = RuntimeAdapter(
-    adapter_id="m2m100",
-    loader="transformers",
-    slot="translation",
-    label="transformers · M2M100ForConditionalGeneration",
-    # `m2m_100` with the underscore, because that is what the model's own config.json declares
-    # (verified against facebook/m2m100_418M).
-    model_types=frozenset({"m2m_100"}),
-    architectures=frozenset({"M2M100ForConditionalGeneration"}),
-    required_files=("config.json", "tokenizer_config.json", "vocab.json"),
-    weight_groups=(
-        ("pytorch_model.bin",),
-        ("model.safetensors",),
-        ("model.safetensors.index.json",),
-    ),
-    languages=tuple(sorted(FLORES_LANGUAGES)),
-)
-
 # AutoModelForCausalLM implementations in the bundled Transformers. Unlike the
 # recommendation list, these are format/loader capabilities, not repository IDs.
 CAUSAL_TRANSLATION_ADAPTER = RuntimeAdapter(
     adapter_id="transformers-causal", loader="transformers", slot="translation",
     label="transformers · AutoModelForCausalLM",
-    model_types=frozenset({"llama", "qwen2", "qwen3", "qwen3_moe", "mistral", "gemma", "gemma2", "gemma3_text", "hunyuan_v1_dense"}),
+    model_types=frozenset({"llama", "qwen2", "qwen3", "qwen3_moe", "qwen3_5_text", "mistral", "gemma", "gemma2", "gemma3_text", "hunyuan_v1_dense"}),
     required_files=("config.json", "tokenizer_config.json", "tokenizer.json"),
     weight_groups=(("model.safetensors",), ("model.safetensors.index.json",)),
 )
@@ -369,7 +350,6 @@ CAUSAL_TRANSLATION_ADAPTER = RuntimeAdapter(
 RUNTIME_ADAPTERS: tuple[RuntimeAdapter, ...] = (
     QWEN3_ASR_ADAPTER,
     SENSEVOICE_ADAPTER,
-    M2M100_ADAPTER,
     CAUSAL_TRANSLATION_ADAPTER,
 )
 
@@ -488,7 +468,8 @@ def _verdict_gguf(info: HubRepoInfo) -> RuntimeVerdict:
             f"{'、'.join(sorted(LLAMA_CPP_ARCHITECTURES))} 这些 decoder-only 架构。",
             info,
         )
-    if info.pipeline_tag not in (None, "translation", "text-generation", "conversational"):
+    qwen35_text = architecture in {"qwen35", "qwen35moe"} and info.pipeline_tag == "image-text-to-text"
+    if info.pipeline_tag not in (None, "translation", "text-generation", "conversational") and not qwen35_text:
         # Instruction-tuned text models can translate through a prompt. Audio tasks
         # still require the verified projector path above rather than a text prompt.
         return _reject(

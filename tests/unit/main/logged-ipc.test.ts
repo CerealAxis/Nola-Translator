@@ -75,3 +75,20 @@ it('records glossary and game operations without persisting their source, transl
     for (const value of ['private-original', 'private-translation', 'private-library', 'private-import']) expect(contents).not.toContain(value)
   } finally { await rm(directory, { recursive: true, force: true }) }
 })
+
+it.each([['game:command', 'openHook'], ['screen:command', 'regions']])('logs the %s action and support code without raw IPC failure content', async (channel, action) => {
+  const directory = await mkdtemp(join(tmpdir(), 'nola-game-ipc-'))
+  try {
+    await initializeSessionLog(directory, {})
+    configureIpcSenderValidation(() => {})
+    loggedHandle(channel, () => { throw Object.assign(new Error('private executable path'), { code: 'EACCES' }) })
+    const listener = handle.mock.calls.at(-1)![1]
+    const error = await listener({ sender: { id: 7 } }, { action, sourceId: 'private window' }).catch(restoreIpcError)
+    expect(error).toMatchObject({ supportCode: 'STO-024', correlationId: expect.any(String) })
+    const log = await readFile(sessionLogPath(), 'utf8')
+    const data = JSON.parse(log.trim().split('\n').at(-1)!).data
+    expect(data).toMatchObject({ action, correlationId: error.correlationId, classification: { supportCode: 'STO-024' } })
+    expect(log).not.toContain('private executable path')
+    expect(log).not.toContain('private window')
+  } finally { await rm(directory, { recursive: true, force: true }) }
+})

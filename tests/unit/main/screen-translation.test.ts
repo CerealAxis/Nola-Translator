@@ -72,6 +72,16 @@ it('defaults legacy settings to follow-gateway while preserving explicit process
   expect(screenProcessingMode(screenConfigSchema.parse({}))).toBe('default')
 })
 
+it.each(['m2m100-418m', 'resource:m2m100-418m'])('migrates the v1.2.3 cascade model %s on load and its next save', async model => {
+  vi.mocked(readConfig).mockResolvedValueOnce(JSON.stringify({ version: 2, config: { processingMode: 'cascade', model } }))
+  const { service } = create()
+  await (service as unknown as { ready: Promise<void> }).ready
+  expect(service.snapshot().config.model).toBe('resource:hy-mt2-1.8b-q3-k-m')
+
+  await service.configure({ ...service.snapshot().config, targetLanguage: 'ja' })
+  expect(vi.mocked(writeConfig).mock.calls.at(-1)?.[1]).not.toContain('m2m100')
+})
+
 it.each(['start', 'resume'] as const)('refuses S2S inherited from the gateway before %s opens capture or OCR', async action => {
   const settings = structuredClone(DEFAULT_SETTINGS)
   settings.realtime = { ...settings.realtime, defaultPipeline: 's2s', s2sModel: 'qwen3.5-livetranslate-flash-realtime' }
@@ -329,9 +339,53 @@ it('does not reopen region editing after the service has been disposed', async (
   expect(service.snapshot().status).toBe('ready')
 })
 
+it.each([false, true])('edits a temporary game region without overwriting screen settings (start=%s)', async startAfterConfirm => {
+  const { service, editor, frame, publish } = editorFixture()
+  await (service as unknown as { ready: Promise<void> }).ready
+  const before = service.snapshot().config
+  const start = vi.spyOn(service, 'start').mockResolvedValue()
+  const config = screenConfigSchema.parse({ captureMode: 'regions', sourceLanguage: 'ja', targetLanguage: 'zh', regions: [] })
+  await service.editForGame('translation', config, startAfterConfirm)
+  expect(service.snapshot()).toMatchObject({ status: 'editing', gameId: 'translation' })
+  const region = { id: crypto.randomUUID(), x: .1, y: .2, width: .3, height: .4 }
+  await fixture.handlers.get('screen:command')!({ sender: editor.webContents, senderFrame: frame }, { action: 'regions', regions: [region] })
+  expect(start).toHaveBeenCalledTimes(startAfterConfirm ? 1 : 0)
+  const { regionConfirmationId } = service.snapshot()
+  expect(regionConfirmationId).toEqual(expect.any(String))
+  expect(publish).toHaveBeenCalledWith(expect.objectContaining({ gameId: 'translation', regionConfirmationId, config: expect.objectContaining({ regions: [region] }) }))
+  const written = JSON.parse(String(vi.mocked(writeConfig).mock.calls.at(-1)?.[1]))
+  expect(written.config).toEqual(before)
+  await service.stop()
+  expect(service.snapshot().config).toEqual(before)
+})
+
+it('does not confirm game regions after an unsuccessful save or cancellation', async () => {
+  const { service, editor, frame, publish } = editorFixture()
+  const config = screenConfigSchema.parse({ captureMode: 'regions', regions: [] })
+  await service.editForGame('translation', config, false)
+  const invoke = fixture.handlers.get('screen:command')!
+  const sender = { sender: editor.webContents, senderFrame: frame }
+  const region = { id: crypto.randomUUID(), x: .1, y: .2, width: .3, height: .4 }
+  vi.mocked(writeConfig).mockRejectedValueOnce(new Error('FILE_NOT_ACCESSIBLE'))
+  await expect(invoke(sender, { action: 'regions', regions: [region] })).rejects.toThrow('FILE_NOT_ACCESSIBLE')
+  expect(service.snapshot()).toMatchObject({ status: 'editing', config: { regions: [] } })
+  await invoke(sender, { action: 'cancelEdit' })
+  expect(publish.mock.calls.every(([value]) => value.regionConfirmationId === undefined)).toBe(true)
+})
+
+it('keeps the game ID and correlation in a failed OCR start after screen cleanup', async () => {
+  const { service, gateway, publish } = create()
+  gateway.state = 'stopped'
+  await service.startForGame('translation', screenConfigSchema.parse({ captureMode: 'regions', regions: [] }))
+  await vi.waitFor(() => expect(publish.mock.lastCall?.[0]).toMatchObject({
+    status: 'error', gameId: undefined, failure: { gameId: 'translation', supportCode: 'GTW-001' },
+  }))
+  expect(service.snapshot().failure?.correlationId).toBe(service.snapshot().errorId)
+})
+
 function editorFixture(visible = true) {
   const owner = { isVisible: () => visible, isDestroyed: vi.fn(() => false), hide: vi.fn(), show: vi.fn(), focus: vi.fn() }
-  const { service } = create(undefined, false, DEFAULT_SETTINGS, () => owner as unknown as BrowserWindow)
+  const { service, publish } = create(undefined, false, DEFAULT_SETTINGS, () => owner as unknown as BrowserWindow)
   const frame = { url: 'file:///D:/Nola/out/renderer/screen.html' }
   const editor = Object.assign(new EventEmitter(), {
     webContents: { mainFrame: frame, isDestroyed: () => false, isLoadingMainFrame: () => true },
@@ -339,8 +393,18 @@ function editorFixture(visible = true) {
   })
   editor.destroy.mockImplementation(() => { editor.emit('closed') })
   const open = vi.spyOn(service as unknown as { openWindow(): BrowserWindow }, 'openWindow').mockReturnValue(editor as unknown as BrowserWindow)
-  return { service, owner, editor, frame, open }
+  return { service, owner, editor, frame, open, publish }
 }
+
+it('confirms a game OCR stop after the trusted toolbar window is destroyed', async () => {
+  const { service, editor: toolbar, frame, publish } = editorFixture()
+  vi.spyOn(service, 'start').mockResolvedValue()
+  await service.startForGame('translation', screenConfigSchema.parse({ captureMode: 'regions' }))
+  Object.assign(service, { toolbar })
+  await fixture.handlers.get('screen:command')!({ sender: toolbar.webContents, senderFrame: frame }, { action: 'stop' })
+  expect(toolbar.destroy).toHaveBeenCalledOnce()
+  expect(publish.mock.lastCall?.[0]).toMatchObject({ status: 'ready', toolbarStopConfirmationId: expect.any(String) })
+})
 
 it.each(['cancelEdit', 'regions'] as const)('hides the main window for editing and restores it after %s', async action => {
   const { service, owner, editor, frame } = editorFixture()
@@ -497,6 +561,19 @@ it('uses the native capture result without requiring a second OCR observation', 
   expect(inferOcr).toHaveBeenCalledOnce()
   expect(captureScreen.mock.calls[0][0]).toMatchObject({ mode: 'period', manual: false,
     regions: [{ x: 0, y: 0, width: 1920, height: 1080 }] })
+})
+
+it('translates recognized text for game sessions without a saved profile', async () => {
+  const { service, captureScreen, inferOcr } = create()
+  mockOverlay(service)
+  captureScreen.mockImplementationOnce(async request => ({
+    frames: request.regions.map(region => ({ id: region.id, image: 'data:image/png;base64,sample' })),
+  }))
+  inferOcr.mockResolvedValueOnce({ width: 100, height: 80, blocks: [{ id: 'one', text: 'New game', confidence: 1,
+    quad: [[10, 10], [60, 10], [60, 30], [10, 30]] }] })
+  await service.startForGame('translation', screenConfigSchema.parse({ sourceLanguage: 'en' }))
+  await vi.waitFor(() => expect(service.snapshot().blocks[0]).toMatchObject({ text: 'New game', translation: 'translated' }))
+  expect(service.snapshot()).toMatchObject({ status: 'running', gameId: 'translation' })
 })
 
 it('starts with cursor capture for new installs while migrating existing rectangles to fixed mode', async () => {

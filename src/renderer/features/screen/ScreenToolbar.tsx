@@ -5,16 +5,16 @@ import { Button } from '@/components/ui/button'
 import { Field, FieldLabel } from '@/components/ui/field'
 import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Switch, SwitchThumb } from '@/components/ui/switch'
-import { Spinner } from '@/components/ui/spinner'
+import { notifyOverlayError, notifyOverlaySuccess } from '@/components/primitives/notify'
 import type { ScreenCommand, ScreenConfig, ScreenSnapshot, ScreenSource, ScreenTranslationBridge } from '../../../shared/screen-translation'
 import { TooltipHint } from '@/components/ui/tooltip'
+import { pageText } from '../game/demo/page-copy'
 
 export function ScreenToolbar({ api, snapshot }: { api: ScreenTranslationBridge; snapshot: ScreenSnapshot }) {
-  const { t } = useI18n()
+  const { t, language } = useI18n()
   const [expanded, setExpanded] = useState(false)
   const [sources, setSources] = useState<ScreenSource[]>([])
   const [busy, setBusy] = useState(false)
-  const [failed, setFailed] = useState(false)
   const pending = useRef(false)
   const surface = useRef<HTMLElement>(null)
   const lastSize = useRef('')
@@ -38,19 +38,26 @@ export function ScreenToolbar({ api, snapshot }: { api: ScreenTranslationBridge;
     const observer = new ResizeObserver(resize)
     observer.observe(element)
     return () => observer.disconnect()
-  }, [api, expanded, failed, config.captureMode, sources, paused, reading, t])
+  }, [api, expanded, config.captureMode, sources, paused, reading, t])
+  const acknowledge = (action: ScreenCommand['action'], result: ScreenSnapshot) => {
+    if (result.error) return
+    if (action === 'pause' && result.status === 'paused') notifyOverlaySuccess(pageText(language, 'paused'))
+    else if ((result.status === 'running' || result.status === 'waiting') && (action === 'start' || action === 'resume')) {
+      notifyOverlaySuccess(pageText(language, action === 'start' ? 'translationStarted' : 'translationResumed'))
+    }
+  }
   const run = async (command: ScreenCommand) => {
     if (pending.current) return
-    pending.current = true; setBusy(true); setFailed(false)
-    try { await api.command(command) }
-    catch { setFailed(true) }
+    pending.current = true; setBusy(true)
+    try { acknowledge(command.action, await api.command(command)) }
+    catch (error) { notifyOverlayError(t('suite.actionFailed'), { cause: error }) }
     finally { pending.current = false; setBusy(false) }
   }
   const configure = async (next: ScreenConfig) => {
     if (pending.current) return
-    pending.current = true; setBusy(true); setFailed(false)
-    try { await api.command({ action: 'configure', config: next }); await api.command({ action: 'start' }) }
-    catch { setFailed(true) }
+    pending.current = true; setBusy(true)
+    try { await api.command({ action: 'configure', config: next }); acknowledge('start', await api.command({ action: 'start' })) }
+    catch (error) { notifyOverlayError(t('suite.actionFailed'), { cause: error }) }
     finally { pending.current = false; setBusy(false) }
   }
   const toggleSettings = async () => {
@@ -58,7 +65,7 @@ export function ScreenToolbar({ api, snapshot }: { api: ScreenTranslationBridge;
     setExpanded(next)
     try {
       if (next) setSources((await api.sources()).filter(source => source.kind === 'window'))
-    } catch { setFailed(true) }
+    } catch (error) { notifyOverlayError(t('suite.actionFailed'), { cause: error }) }
   }
   return <section ref={surface} className="screen-toolbar" aria-label={t('suite.toolbar')}>
     <div className="screen-toolbar__main">
@@ -66,11 +73,10 @@ export function ScreenToolbar({ api, snapshot }: { api: ScreenTranslationBridge;
       <Button variant="secondary" size="sm" disabled={busy} onClick={() => void toggleSettings()}>{t(`suite.${config.captureMode}`)}</Button>
       <Button variant="secondary" size="sm" tooltip={t('suite.readOnce')} disabled={busy || status === 'editing' || status === 'starting'} onClick={() => void run({ action: 'readOnce' })}><ScanText data-icon="inline-start" />{t('suite.readOnceAction')}</Button>
       <Button variant="secondary" size="sm" tooltip={t(paused || !reading ? 'suite.resume' : 'suite.pause')} disabled={busy || status === 'editing'} onClick={() => void run({ action: paused ? 'resume' : reading ? 'pause' : 'start' })}>{paused || !reading ? <Play data-icon="inline-start" /> : <Pause data-icon="inline-start" />}{t(paused || !reading ? 'suite.resumeAction' : 'suite.pauseAction')}</Button>
-      <Button variant="danger" size="sm" onClick={() => void api.command({ action: 'stop' }).catch(() => setFailed(true))}><Square data-icon="inline-start" />{t('screen.stop')}</Button>
+      <Button variant="danger" size="sm" onClick={() => void api.command({ action: 'stop' }).catch(error => notifyOverlayError(t('suite.actionFailed'), { cause: error }))}><Square data-icon="inline-start" />{t('screen.stop')}</Button>
       <Button variant="secondary" size="icon-sm" aria-label={t('suite.display')} aria-expanded={expanded} onClick={() => void toggleSettings()}><Settings2 /></Button>
       <Button variant="secondary" size="icon-sm" aria-label={t('suite.hideToolbar')} onClick={() => void run({ action: 'hideToolbar' })}><X /></Button>
     </div>
-    {failed && <div className="screen-toolbar__status" role="alert">{busy && <Spinner />}{t('suite.actionFailed')}</div>}
     {expanded && <div className="screen-toolbar__settings">
       <Field><FieldLabel htmlFor="toolbar-capture-mode">{t('suite.captureMode')}</FieldLabel>
         <Select value={config.captureMode} disabled={busy} onValueChange={value => { if (value) void configure({ ...config, captureMode: value as ScreenConfig['captureMode'] }) }}>

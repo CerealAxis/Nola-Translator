@@ -19,6 +19,12 @@ export type StorePatch = AppSettingsPatch & { modelStoragePath?: string; version
 
 class SettingsVersionError extends Error {}
 
+const RETIRED_M2M100_ID = 'm2m100-418m'
+const RETIRED_M2M100_BINDING = `resource:${RETIRED_M2M100_ID}`
+const DEFAULT_TRANSLATION_BINDING = `resource:${DEFAULT_SETTINGS.translation.localModelId}`
+const RETIRED_M2M100_POLICY_KEY = `mt:${RETIRED_M2M100_BINDING}`
+const DEFAULT_TRANSLATION_POLICY_KEY = `mt:${DEFAULT_TRANSLATION_BINDING}`
+
 function realtimeSettings(value: unknown): NonNullable<AppSettings['realtime']> {
   const source = value && typeof value === 'object' && !Array.isArray(value) ? value as Record<string, unknown> : {}
   const { s2sModel, virtualInputDeviceId, latencyDetection: _latencyDetection, ...other } = source
@@ -42,9 +48,39 @@ function sanitizeSourceLanguage(value: unknown): string {
 
 /** Any non-empty id up to 256 characters is accepted; the installed local models are not a fixed set. */
 function sanitizeLocalModelId(value: unknown): string {
+  if (value === RETIRED_M2M100_ID) return DEFAULT_SETTINGS.translation.localModelId
   return typeof value === 'string' && value.length > 0 && value.length <= 256
     ? value
     : DEFAULT_SETTINGS.translation.localModelId
+}
+
+function replaceRetiredTranslationBinding(value: string | undefined): string | undefined {
+  return value === RETIRED_M2M100_ID || value === RETIRED_M2M100_BINDING
+    ? DEFAULT_TRANSLATION_BINDING
+    : value
+}
+
+/** v1.2.3 exposed M2M100; keep its saved slots usable without restoring the retired model. */
+function migrateRetiredTranslationModel(settings: AppSettings): void {
+  settings.translation.localModelId = sanitizeLocalModelId(settings.translation.localModelId)
+  settings.modelGateway.mtModel = replaceRetiredTranslationBinding(settings.modelGateway.mtModel)
+  settings.modelGateway.mtFallbackModel = replaceRetiredTranslationBinding(settings.modelGateway.mtFallbackModel)
+
+  const policy = modelPolicyOf(settings)
+  const defaultWasRetired = policy.defaults.mt === RETIRED_M2M100_BINDING
+  const selectionWasRetired = policy.selections.mt === RETIRED_M2M100_BINDING
+  if (defaultWasRetired) policy.defaults.mt = DEFAULT_TRANSLATION_BINDING
+  if (selectionWasRetired) policy.selections.mt = DEFAULT_TRANSLATION_BINDING
+  const retiredEnabled = policy.enabled[RETIRED_M2M100_POLICY_KEY]
+  delete policy.enabled[RETIRED_M2M100_POLICY_KEY]
+  if (defaultWasRetired || selectionWasRetired) policy.enabled[DEFAULT_TRANSLATION_POLICY_KEY] = true
+  else if (retiredEnabled !== undefined && policy.enabled[DEFAULT_TRANSLATION_POLICY_KEY] === undefined) {
+    policy.enabled[DEFAULT_TRANSLATION_POLICY_KEY] = retiredEnabled
+  }
+  settings.modelPolicy = policy
+  if (settings.modelWorkspace?.managedBindings?.includes(RETIRED_M2M100_POLICY_KEY)) {
+    settings.modelWorkspace.managedBindings = settings.modelWorkspace.managedBindings.filter(key => key !== RETIRED_M2M100_POLICY_KEY)
+  }
 }
 
 /**
@@ -249,6 +285,7 @@ export class SettingsStore {
       )
       sanitizeCloudSettings(this.settings)
       migrateTtsSettings(this.settings)
+      migrateRetiredTranslationModel(this.settings)
     } catch (error) {
       if (error instanceof SettingsVersionError || ((error as NodeJS.ErrnoException)?.code && (error as NodeJS.ErrnoException).code !== 'ENOENT')) {
         this.loadFailure = error
@@ -302,6 +339,7 @@ export class SettingsStore {
     next.translation.targetLanguage = sanitizeTargetLanguage(next.translation.targetLanguage)
     next.translation.localModelId = sanitizeLocalModelId(next.translation.localModelId)
     sanitizeCloudSettings(next)
+    migrateRetiredTranslationModel(next)
     next.videoCaptions.audioSource = sanitizeVideoCaptionAudioSource(next.videoCaptions.audioSource)
     next.videoCaptions.audioDeviceId = next.videoCaptions.audioSource === 'system'
       ? sanitizeVideoCaptionDeviceId(next.videoCaptions.audioDeviceId)

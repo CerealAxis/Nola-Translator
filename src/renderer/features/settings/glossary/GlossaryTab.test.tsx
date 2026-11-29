@@ -1,6 +1,7 @@
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, expect, it, vi } from 'vitest'
 import * as store from '@/store'
+import * as notices from '@/components/primitives/notify'
 import type { NolaBridge } from '@/bridge'
 import type { GlossaryDocument } from '../../../../shared/glossary'
 import { GlossaryTab } from './GlossaryTab'
@@ -9,6 +10,26 @@ import userEvent from '@testing-library/user-event'
 afterEach(() => { cleanup(); vi.restoreAllMocks() })
 const id = '3d9f75b0-b0f0-4c35-8ae9-c7c03398e35e'
 const document: GlossaryDocument = { schemaVersion: 1, revision: 7, matchingRevision: 3, enabled: true, libraries: [{ id, name: 'Names', description: '', enabled: true, scope: { mode: 'global' }, entries: [] }] }
+it('reports a snapshot failure only through Toast and retries from the notice', async () => {
+  const error = new Error('glossary snapshot failed')
+  const snapshot = vi.fn().mockRejectedValueOnce(error).mockResolvedValue(document)
+  const notify = vi.spyOn(notices, 'notifyError').mockReturnValue('glossary-load-failed')
+  vi.spyOn(store, 'getBridge').mockReturnValue({ glossary: { snapshot, onChanged: () => () => {} } } as unknown as NolaBridge)
+
+  render(<GlossaryTab />)
+
+  await waitFor(() => expect(notify).toHaveBeenCalledWith('操作失败，请重试。', expect.objectContaining({
+    cause: error,
+    action: expect.objectContaining({ label: '重试', onPress: expect.any(Function) }),
+  })))
+  expect(screen.queryByText('操作失败，请重试。')).not.toBeInTheDocument()
+  expect(screen.queryByRole('button', { name: '重试' })).not.toBeInTheDocument()
+  expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+
+  notify.mock.calls.at(-1)?.[1]?.action?.onPress()
+  expect(await screen.findByText('Names')).toBeInTheDocument()
+  expect(snapshot).toHaveBeenCalledTimes(2)
+})
 it('saves a blank translation as keep and sends the confirmed document revision', async () => {
   const command = vi.fn(async () => ({ ...document, revision: 8 }))
   vi.spyOn(store, 'getBridge').mockReturnValue({ glossary: { snapshot: async () => document, command, onChanged: () => () => {} } } as unknown as NolaBridge)

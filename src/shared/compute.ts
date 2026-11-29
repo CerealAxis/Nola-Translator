@@ -3,8 +3,8 @@ import crispWheels from './crisp-runtime-wheels.json'
 import { z } from 'zod'
 
 export const computeSettingsSchema = z.object({
-  recognitionEngine: z.enum(['pytorch', 'llama', 'crisp']).default('pytorch'),
-  translationEngine: z.enum(['auto', 'pytorch', 'llama']).default('auto'),
+  recognitionEngine: z.enum(['pytorch', 'llama', 'crisp', 'sherpa']).default('pytorch'),
+  translationEngine: z.enum(['auto', 'pytorch', 'llama', 'crisp', 'onnx']).default('auto'),
   recognitionDevice: z.string().min(1).max(512).default('auto'),
   translationDevice: z.string().min(1).max(512).default('auto'),
   allowCpuFallback: z.boolean().default(true),
@@ -104,15 +104,31 @@ export type LocalRuntime = {
   managed?: boolean
   bundled?: boolean
   xformersVersion?: string
+  qwenTtsCompatible?: boolean
+  qwenAsrCompatible?: boolean
+  vibeVoiceCompatible?: boolean
+  qwen35TextCompatible?: boolean
+  bitsAndBytesCompatible?: boolean
+  compressedTensorsCompatible?: boolean
+  indexTranslateCompatible?: boolean
+  ppOcrCompatible?: boolean
+  hyMtDenseCompatible?: boolean
+  hyV3Compatible?: boolean
+  llamaSpeechCompatible?: boolean
+  llamaKokoroCompatible?: boolean
+  crispTranslationCompatible?: boolean
+  crispTtsCompatible?: boolean
+  funAsrCompatible?: boolean
   cudaVersion?: string
   executionProviders?: string[]
+  onnxGenAiCompatible?: boolean
 }
 export type RuntimeSnapshot = {
   packages: RuntimePackageState[]
   recipes: RuntimeRecipeState[]
   hardware: HardwareInventory
   recommendation: RuntimeRecommendation
-  local: { engine: LocalRuntime; llama: LocalRuntime; crisp?: LocalRuntime; onnx?: LocalRuntime }
+  local: { engine: LocalRuntime; llama: LocalRuntime; crisp?: LocalRuntime; sherpa?: LocalRuntime; onnx?: LocalRuntime }
   python?: { path: string; version: string; ready: boolean; reason: string }
   operation: { id: string; phase: 'download' | 'verify' | 'extract' | 'prepare' | 'check'; bytes: number; totalBytes: number; startedAt?: number; detail?: string } | null
   lastError: string | null

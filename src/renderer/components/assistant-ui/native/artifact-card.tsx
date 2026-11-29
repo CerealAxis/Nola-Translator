@@ -10,6 +10,7 @@ export function ArtifactCard({
   meta,
   generating = false,
   words = 0,
+  labels,
   className,
   ...props
 }: Omit<
@@ -20,6 +21,7 @@ export function ArtifactCard({
   meta: string;
   generating?: boolean;
   words?: number;
+  labels?: { writing?: string | undefined; words?: ((count: number) => string) | undefined } | undefined;
 }) {
   return (
     <div
@@ -50,10 +52,10 @@ export function ArtifactCard({
             )}
           >
             <ShimmerLabel className="relative inline-block">
-              Writing
+              {labels?.writing ?? "Writing"}
             </ShimmerLabel>
             <span>·</span>
-            <span className="tabular-nums">{words} words</span>
+            <span className="tabular-nums">{(labels?.words ?? ((count) => `${count} words`))(words)}</span>
           </p>
         ) : (
           <p

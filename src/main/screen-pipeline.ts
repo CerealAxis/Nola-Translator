@@ -1,4 +1,5 @@
 import type { ScreenBlurPatch, ScreenConfig, ScreenRegion, ScreenTextBlock } from '../shared/screen-translation'
+import { normalizeThrownError } from '../shared/ipc-error'
 
 export interface OcrBlock {
   text: string;
@@ -9,18 +10,19 @@ export interface OcrBlock {
 }
 interface RegionRevision {
   lastText: string;
-  abort: AbortController;
   blocks: ScreenTextBlock[];
   keys: string[];
 }
 
+const transientTranslationFailures = new Set(['ENG-004', 'MT-011', 'MT-014', 'NET-008', 'NET-009'])
+
 export class ScreenPipeline {
   private readonly regions = new Map<string, RegionRevision>()
   private readonly cache = new Map<string, string>()
-  private readonly pending: Array<{ region: RegionRevision; index: number }> = []
+  private readonly pending: Array<{ region: RegionRevision; index: number; retried?: true }> = []
+  private readonly abort = new AbortController()
   private revision = 0
   private translating = false
-  private stopped = false
 
   constructor(private readonly config: ScreenConfig,
     private readonly translate: (text: string, signal: AbortSignal) => Promise<string>,
@@ -33,7 +35,7 @@ export class ScreenPipeline {
   }
 
   update(region: ScreenRegion, input: OcrBlock[], width: number, height: number, force = false): void {
-    if (this.stopped) return
+    if (this.abort.signal.aborted) return
     const entries = input.filter(item => item.text.trim() && item.quad.length === 4)
     const boxes = entries.map(bounds)
     const vertical = boxes.reduce((ratio, box) => box.min > 0 ? ratio + Math.log(box.width / box.height) : ratio, 0) < 0
@@ -81,8 +83,7 @@ export class ScreenPipeline {
   }
 
   stop(): void {
-    this.stopped = true
-    for (const region of this.regions.values()) region.abort.abort()
+    this.abort.abort()
     this.pending.length = 0
     this.regions.clear()
   }
@@ -93,13 +94,12 @@ export class ScreenPipeline {
 
   private replace(id: string, text: string, blocks: ScreenTextBlock[]): void {
     const previous = this.regions.get(id)
-    previous?.abort.abort()
     if (previous) {
       for (let i = this.pending.length - 1; i >= 0; i--) {
         if (this.pending[i].region === previous) this.pending.splice(i, 1)
       }
     }
-    const region = { lastText: text, abort: new AbortController(), blocks, keys: blocks.map(block => this.key(block.text)) }
+    const region = { lastText: text, blocks, keys: blocks.map(block => this.key(block.text)) }
     this.regions.set(id, region)
     blocks.forEach((block, index) => {
       block.translation = this.cache.get(region.keys[index])
@@ -112,29 +112,41 @@ export class ScreenPipeline {
 
   private async drain(): Promise<void> {
     this.translating = true
+    const { signal } = this.abort
     try {
       let task = this.pending.shift()
       while (task) {
         const { region, index } = task
-        const { signal } = region.abort
         const block = region.blocks[index], key = region.keys[index]
-        if (!signal.aborted) {
+        const isCurrent = () => !signal.aborted && this.regions.get(block.regionId) === region
+        if (isCurrent()) {
           try {
             const cached = this.cache.get(key)
+            // Cancelling each OCR revision can restart the local model worker.
             const result = cached ?? await this.translate(block.text, signal)
-            if (!signal.aborted) {
+            if (!signal.aborted && this.key(block.text) === key) {
               this.cache.set(key, result)
               if (this.cache.size > 256) {
                 const earliest = this.cache.keys().next()
                 if (!earliest.done) this.cache.delete(earliest.value)
               }
+            }
+            if (isCurrent()) {
               block.translation = result
               block.status = 'ready'
             }
           } catch (error) {
-            if (!signal.aborted) { block.status = 'error'; this.failed(error) }
+            if (isCurrent()) {
+              const failure = normalizeThrownError(error)
+              if (!task.retried && failure.retryable && failure.supportCode && transientTranslationFailures.has(failure.supportCode)) {
+                this.pending.push({ region, index, retried: true })
+              } else {
+                block.status = 'error'
+                this.failed(error)
+              }
+            }
           }
-          if (!signal.aborted) this.changed()
+          if (isCurrent()) this.changed()
         }
         task = this.pending.shift()
       }

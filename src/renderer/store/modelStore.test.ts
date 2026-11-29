@@ -84,3 +84,28 @@ it('retries the snapshot once the engine reports ready after a failure', async (
   expect(list).toHaveBeenCalledTimes(2)
   expect(modelsStore.getState().error).toBeNull()
 })
+
+it('refreshes an already loaded catalog when a restarted engine reports ready', async () => {
+  const bridge = createIpcBridge()
+  let emit: (event: EngineChannelEvent) => void = () => undefined
+  vi.spyOn(bridge.events, 'onEngineEvent').mockImplementation((callback) => { emit = callback; return () => undefined })
+  vi.spyOn(bridge.settings, 'get').mockResolvedValue(DEFAULT_SETTINGS)
+  vi.spyOn(bridge.translation, 'hasCredential').mockResolvedValue(false)
+  const list = vi.spyOn(bridge.engine, 'listResources').mockResolvedValue({
+    storagePath: 'models',
+    resources: [{
+      resourceId: 'hy-mt3-1.8b-q4-k-m', kind: 'translationModel', provider: 'hymt3',
+      name: 'HY-MT3 1.8B', description: 'HY-MT3', languages: [], installed: false,
+      installedBytes: 0, state: 'idle', cancellable: false,
+    }],
+  })
+  const devices = vi.spyOn(bridge.engine, 'listDevices')
+  attachModelsStore(bridge)
+  modelsStore.setState({ loaded: true, resources: [] })
+
+  emit({ protocolVersion: 1, requestId: 'hello', type: 'ready', engineVersion: '1.1.0', capabilities: [] })
+
+  await vi.waitFor(() => expect(modelsStore.getState().resources[0]?.resourceId).toBe('hy-mt3-1.8b-q4-k-m'))
+  expect(list).toHaveBeenCalledOnce()
+  expect(devices).not.toHaveBeenCalled()
+})

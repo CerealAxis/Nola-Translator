@@ -13,6 +13,14 @@ interface CommandResult {
   output: string
 }
 
+export type SandboxReasonCode = 'unsupported' | 'notInstalled' | 'projectInvalid' | 'probeFailed' | 'unknown'
+
+class SandboxStatusError extends Error {
+  constructor(readonly code: SandboxReasonCode, message: string) {
+    super(message)
+  }
+}
+
 let cachedStatus: { checkedAt: number; result: Awaited<ReturnType<typeof sandboxStatus>> } | undefined
 
 function candidateCliPaths(): string[] {
@@ -24,7 +32,7 @@ function candidateCliPaths(): string[] {
 }
 
 async function resolveCliPath(): Promise<string> {
-  if (process.platform !== 'win32') throw new Error('The native Codex Windows sandbox is only available on Windows')
+  if (process.platform !== 'win32') throw new SandboxStatusError('unsupported', 'The native Codex Windows sandbox is only available on Windows')
   for (const candidate of candidateCliPaths()) {
     try {
       const resolved = await realpath(candidate)
@@ -34,7 +42,7 @@ async function resolveCliPath(): Promise<string> {
       // Try the next fixed or administrator-configured installation path.
     }
   }
-  throw new Error('OpenAI Codex CLI was not found; install it or set NOLA_CODEX_SANDBOX_CLI in the main-process environment')
+  throw new SandboxStatusError('notInstalled', 'OpenAI Codex CLI was not found; install it or set NOLA_CODEX_SANDBOX_CLI in the main-process environment')
 }
 
 function execute(cliPath: string, projectPath: string, command: string, signal: AbortSignal | undefined, timeout: number): Promise<CommandResult> {
@@ -110,26 +118,33 @@ async function resolveProjectDirectory(projectPath: string): Promise<string> {
   return resolved
 }
 
-export async function sandboxStatus(): Promise<{ available: boolean; backend: string; reason?: string }> {
+export async function sandboxStatus(): Promise<{ available: boolean; backend: string; reason?: string; reasonCode?: SandboxReasonCode }> {
   if (cachedStatus && Date.now() - cachedStatus.checkedAt < STATUS_TTL_MS) return cachedStatus.result
   let result: Awaited<ReturnType<typeof sandboxStatus>>
   try {
     const cliPath = await resolveCliPath()
     const hostPath = join(dirname(cliPath), 'codex-code-mode-host.exe')
     if (!(await stat(hostPath).then(info => info.isFile()).catch(() => false))) {
-      throw new Error('The Codex Windows sandbox host helper is missing beside codex.exe')
+      throw new SandboxStatusError('notInstalled', 'The Codex Windows sandbox host helper is missing beside codex.exe')
     }
-    const projectPath = await resolveProjectDirectory(process.cwd())
+    const projectPath = await resolveProjectDirectory(process.cwd()).catch(error => {
+      throw new SandboxStatusError('projectInvalid', error instanceof Error ? error.message : String(error))
+    })
     const probe = await execute(cliPath, projectPath, `echo ${PROBE_TOKEN}`, undefined, PROBE_TIMEOUT_MS)
     if (probe.exitCode !== 0 || !probe.output.includes(PROBE_TOKEN)) {
-      throw new Error('The Codex Windows sandbox probe did not complete successfully')
+      throw new SandboxStatusError('probeFailed', 'The Codex Windows sandbox probe did not complete successfully')
     }
     result = { available: true, backend: 'OpenAI Codex native Windows sandbox' }
   } catch (error) {
+    const message = error instanceof Error ? error.message : String(error)
+    const reasonCode: SandboxReasonCode = error instanceof SandboxStatusError
+      ? error.code
+      : /timed out/i.test(message) ? 'probeFailed' : 'unknown'
     result = {
       available: false,
       backend: 'OpenAI Codex native Windows sandbox',
-      reason: error instanceof Error ? error.message : String(error),
+      reason: message,
+      reasonCode,
     }
   }
   cachedStatus = { checkedAt: Date.now(), result }

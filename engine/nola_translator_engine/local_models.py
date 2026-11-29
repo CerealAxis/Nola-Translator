@@ -223,6 +223,8 @@ def _local_adapter(config: dict, metadata: dict, names: set[str]) -> tuple[str, 
     if any(name.lower().endswith('.gguf') for name in names):
         if any(Path(name).name.casefold().startswith('mmproj') for name in names):
             return 'llama-asr', 'recognition'
+        if metadata.get('general.architecture') in ('m2m100-wmt21', 'madlad'):
+            return 'crisp-mt', 'translation'
         return 'gguf-auto', 'translation'
     if not config and 'config.yaml' not in names:
         return 'crisp-auto', 'recognition'
@@ -231,8 +233,22 @@ def _local_adapter(config: dict, metadata: dict, names: set[str]) -> tuple[str, 
         return 'qwen3-asr', 'recognition'
     if model_type == 'qwen3_tts':
         return 'qwen3-tts', 'synthesis'
-    if model_type == 'm2m_100':
-        return 'm2m100', 'translation'
+    if (any(name.lower().endswith('.onnx') for name in names)
+            and isinstance(config.get('phoneme_id_map'), dict)
+            and isinstance(config.get('audio'), dict)
+            and isinstance(config['audio'].get('sample_rate'), int)):
+        return 'piper-onnx', 'synthesis'
+    if (model_type == 'style_text_to_speech_2'
+            and any(name.lower().endswith('.onnx') for name in names)
+            and 'tokenizer.json' in names
+            and any(name.startswith('voices/') and name.endswith('.bin') for name in names)):
+        return 'kokoro-onnx', 'synthesis'
+    if (isinstance(config.get('vocab'), dict)
+            and isinstance(config.get('plbert'), dict)
+            and isinstance(config.get('istftnet'), dict)
+            and any(name.lower().endswith('.pth') for name in names)
+            and any(name.startswith('voices/') and name.endswith('.pt') for name in names)):
+        return 'kokoro-pytorch', 'synthesis'
     if 'config.yaml' in names and any(name.endswith(('.pt', '.pth')) for name in names):
         return 'funasr', 'recognition'
     architectures = ' '.join(str(item) for item in config.get('architectures', []))
@@ -297,14 +313,21 @@ def inspect_local(source: Path, repo: str | None = None, network=None, progress=
         raise LocalModelError('invalidPackage', 'mmproj 音频编码器输出维度与主权重不匹配，请选择同一模型的配套文件。')
     config = {} if ggufs else _json(root / 'config.json')
     names = {name for _, name in files}
+    onnx_weights = [(path, name) for path, name in files if path.suffix.lower() == '.onnx']
+    if not ggufs and not config and len(onnx_weights) == 1:
+        sidecar = Path(f'{onnx_weights[0][0]}.json')
+        if sidecar.is_file():
+            config = _json(sidecar)
     native_weights = [path for path, _ in files if path.suffix.lower() in ('.bin', '.ggml', '.ggmf') and not _companion(path)] if not ggufs and not config and 'config.yaml' not in names else []
     if len(native_weights) > 1:
         raise LocalModelError('invalidPackage', 'Select one primary model weight')
     if not ggufs and not native_weights and not config and 'config.yaml' not in names:
         raise LocalModelError('missingFiles', 'config.json / config.yaml')
-    if not ggufs and not native_weights and not any(name.endswith(('.safetensors', '.bin', '.pt', '.pth')) for name in names):
+    if not ggufs and not native_weights and not any(name.endswith(('.safetensors', '.bin', '.pt', '.pth', '.onnx')) for name in names):
         raise LocalModelError('missingFiles', 'Model weights')
     adapter_id, slot = _local_adapter(config, metadata, names)
+    if onnx_weights and adapter_id not in ('piper-onnx', 'kokoro-onnx'):
+        raise LocalModelError('unsupportedModel', 'Only supported local ONNX synthesis packages can be imported')
     if ggufs or native_weights:
         # Store the primary before its auxiliary files; runtime selection reuses this order.
         files.sort(key=lambda item: (item[0] != (ggufs or native_weights)[0], item[1]))
@@ -317,6 +340,8 @@ def inspect_local(source: Path, repo: str | None = None, network=None, progress=
         if candidate_path.is_file():
             language_configs.append(_json(candidate_path))
     languages = _declared_languages(language_configs)
+    if adapter_id in ('kokoro-onnx', 'kokoro-pytorch'):
+        languages = ('en',)
     cached_repo = next((part.removeprefix('models--').replace('--', '/', 1) for part in root.parts if part.startswith('models--') and part.count('--') == 2), None)
     base_model_repo = metadata.get('general.base_model.0.repo_url')
     candidate = repo or cached_repo or config.get('_name_or_path') or metadata.get('general.source.huggingface.repository') or base_model_repo
@@ -368,7 +393,10 @@ def inspect_local(source: Path, repo: str | None = None, network=None, progress=
     if not isinstance(name, str) or not name.strip():
         # Container folders and identity hashes are not model names. GGUF filenames
         # remain meaningful even when the publisher omits general.name.
-        name = ggufs[0].stem if ggufs else candidate.split('/')[-1]
+        name = (ggufs[0].stem if ggufs else onnx_weights[0][0].stem
+                if adapter_id in ('piper-onnx', 'kokoro-onnx') else
+                next((path.stem for path, _ in files if path.suffix.lower() == '.pth'), candidate.split('/')[-1])
+                if adapter_id == 'kokoro-pytorch' else candidate.split('/')[-1])
     entry = CustomModelEntry(repo=candidate, revision='local-' + fingerprint, adapter_id=adapter_id,
         slot=slot, name=(name if isinstance(name, str) and name else candidate.split('/')[-1])[:200], files=tuple(hashed),
         languages=languages,
@@ -467,8 +495,13 @@ def probe_local(root: Path, entry: CustomModelEntry) -> CustomModelEntry:
     )
     for variant in variants:
         has_projector = any(Path(item.path).name.lower().startswith('mmproj') for item in variant.files)
-        candidates = (['llama-asr' if has_projector else 'llama.cpp', 'crisp-auto']
-                      if ggufs else [entry.adapter_id])
+        candidates = (
+            ['crisp-mt']
+            if ggufs and entry.adapter_id == 'crisp-mt'
+            else ['llama-asr' if has_projector else 'llama.cpp', 'crisp-auto']
+            if ggufs
+            else [entry.adapter_id]
+        )
         for adapter in candidates:
             result = None
             try:
@@ -516,7 +549,29 @@ def _probe_runtime(root: Path, entry: CustomModelEntry, adapter: str) -> tuple[s
     import numpy as np
 
     samples = (np.sin(np.arange(16000, dtype=np.float32) * (440 * 2 * np.pi / 16000)) * 0.1).astype(np.float32)
-    if adapter == 'crisp-auto':
+    if adapter == 'piper-onnx':
+        from .synthesis.piper_onnx import PiperOnnxRuntime
+
+        runtime = PiperOnnxRuntime(root)
+        try:
+            result = runtime.synthesize('Hello.')
+            if not result.chunks or result.sample_rate <= 0:
+                raise ValueError('Piper returned no valid synthesized audio')
+        finally:
+            runtime.unload()
+        return adapter, 'synthesis'
+    if adapter == 'kokoro-onnx':
+        from .synthesis.kokoro import KokoroOnnxRuntime
+
+        runtime = KokoroOnnxRuntime(root)
+        try:
+            result = runtime.synthesize('Hello.')
+            if not result.chunks or result.sample_rate <= 0:
+                raise ValueError('Kokoro ONNX returned no valid synthesized audio')
+        finally:
+            runtime.unload()
+        return adapter, 'synthesis'
+    if adapter in ('crisp-auto', 'crisp-mt'):
         from .recognition.crisp_asr import CrispAsrRuntime, prepare_crisp_synthesis, crisp_capabilities
 
         weight = next(item for item in entry.files if item.path.lower().endswith(('.gguf', '.bin', '.ggml', '.ggmf')))
@@ -525,6 +580,19 @@ def _probe_runtime(root: Path, entry: CustomModelEntry, adapter: str) -> tuple[s
             runtime.load()
             session = runtime._session
             capabilities = crisp_capabilities(session)
+            if 'translate' in capabilities:
+                errors = []
+                for source, target in (('en', 'zh'), ('de', 'en')):
+                    try:
+                        text = session.translate_text(
+                            'Hello.', source, target, max_tokens=64
+                        )
+                        if not isinstance(text, str) or not text.strip():
+                            raise ValueError('CrispASR returned an invalid translation')
+                        return 'crisp-mt', 'translation'
+                    except (RuntimeError, ValueError) as error:
+                        errors.append(error)
+                raise errors[-1]
             try:
                 text, _ = runtime.transcribe(samples)
                 if not isinstance(text, str):
@@ -579,6 +647,17 @@ def _probe_runtime(root: Path, entry: CustomModelEntry, adapter: str) -> tuple[s
     devices, _, _ = probe_devices(None)
     device = max((item for item in devices if item.torchDevice and item.recognition),
                  key=lambda item: item.score, default=devices[0]).torchDevice
+    if adapter == 'kokoro-pytorch':
+        from .synthesis.kokoro import KokoroPytorchRuntime
+
+        runtime = KokoroPytorchRuntime(root, device=device or 'cpu')
+        try:
+            result = runtime.synthesize('Hello.')
+            if not result.chunks or result.sample_rate <= 0:
+                raise ValueError('Kokoro PyTorch returned no valid synthesized audio')
+        finally:
+            runtime.unload()
+        return adapter, 'synthesis'
     if adapter == 'qwen3-tts':
         from .local_call import generate_qwen3_tts, load_qwen3_tts
 
@@ -589,7 +668,7 @@ def _probe_runtime(root: Path, entry: CustomModelEntry, adapter: str) -> tuple[s
             if rate <= 0 or not len(wavs) or not np.asarray(wavs[0]).size or not np.isfinite(wavs[0]).all():
                 raise ValueError('Qwen3-TTS returned no valid synthesized audio')
         return adapter, 'synthesis'
-    if adapter not in ('qwen3-asr', 'sensevoice', 'funasr', 'm2m100'):
+    if adapter not in ('qwen3-asr', 'sensevoice', 'funasr'):
         adapter = _transformers_adapter(root, adapter)
     if adapter == 'transformers-tts':
         from transformers import AutoConfig, AutoModelForTextToWaveform, AutoModelForTextToSpectrogram, pipeline
@@ -620,8 +699,7 @@ def _probe_runtime(root: Path, entry: CustomModelEntry, adapter: str) -> tuple[s
         return adapter, 'recognition'
 
     from .translation.transformers_causal import CausalTranslationRuntime, Seq2SeqTranslationRuntime
-    from .translation.m2m100 import M2M100Runtime
-    runtime_class = {'m2m100': M2M100Runtime, 'transformers-causal': CausalTranslationRuntime,
+    runtime_class = {'transformers-causal': CausalTranslationRuntime,
                      'transformers-seq2seq': Seq2SeqTranslationRuntime}[adapter]
     runtime = runtime_class(root, device=device)
     try:

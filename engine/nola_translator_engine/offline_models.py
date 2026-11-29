@@ -9,13 +9,31 @@ import time
 from typing import Callable
 
 from .models import catalog
+from .models.asr_expansion_catalog import FUN_ASR_PYTORCH_SPECS
+from .models.funasr_onnx_catalog import FUN_ASR_ONNX_SPECS
 from .models.crisp_catalog import ADDITIONAL_TTS_SPECS, CRISP_ASR_SPECS, QWEN3_TTS_SPECS
 from .models.manager import ModelIntegrityError, ModelManager, ModelSpec
 from .models.inpaint_catalog import LAMA_MANGA
-from .models.ocr_catalog import (OCR_SPECS, COMIC_DETECTOR, RFDETR_SEG, ANGLENET,
+from .models.hymt3_catalog import HYMT3_SPECS
+from .models.hymt3_onnx_catalog import HYMT3_ONNX_SPECS
+from .models.hymt2_official_catalog import HYMT2_ADDITIONAL_SPECS
+from .models.mt_expansion_catalog import MT_EXPANSION_SPECS
+from .models.mt_onnx_catalog import MT_ONNX_SPECS
+from .models.index_omni_catalog import INDEX_OMNI_NAILONG_SPECS
+from .models.ocr_catalog import (OCR_SPECS, COMIC_DETECTOR_SPECS, RFDETR_SEG_SPECS, ANGLENET,
     COMIC_FONT_CLASSIFIER, COMIC_YUZU_FONT, LAMA_ONNX, LAMA_MANGA_ONNX)
 from .models.qwen35_catalog import QWEN35_SPECS
 from .models.qwen_gguf_catalog import QWEN3_ASR_GGUF_SPECS
+from .models.kokoro_catalog import KOKORO_SPECS
+from .models.piper_onnx_catalog import PIPER_ONNX_SPECS
+from .models.sherpa_onnx_catalog import SHERPA_ONNX_ASR_SPECS
+from .models.speech_vision_expansion_catalog import (
+    MANGA_OCR_PYTORCH,
+    PIPER_MULTILINGUAL_ONNX_SPECS,
+    SENSEVOICE_SHERPA_ONNX_INT8,
+    VIBEVOICE_ASR_GGUF_SPECS,
+    VIBEVOICE_ASR_PYTORCH,
+)
 from .protocol import NetworkSettings
 
 Progress = Callable[[dict], None]
@@ -30,15 +48,21 @@ class OfflineError(RuntimeError):
 
 
 VISUAL_SPECS = {**OCR_SPECS, **{spec.model_id: spec for spec in (
-    COMIC_DETECTOR, RFDETR_SEG, ANGLENET, COMIC_FONT_CLASSIFIER, COMIC_YUZU_FONT,
-    LAMA_MANGA, LAMA_ONNX, LAMA_MANGA_ONNX,
+    *COMIC_DETECTOR_SPECS, *RFDETR_SEG_SPECS, ANGLENET, COMIC_FONT_CLASSIFIER, COMIC_YUZU_FONT,
+    LAMA_MANGA, LAMA_ONNX, LAMA_MANGA_ONNX, MANGA_OCR_PYTORCH,
 )}}
 
 
 def catalog_specs() -> dict[str, ModelSpec]:
     specs = {value.model_id: value for value in vars(catalog).values() if isinstance(value, ModelSpec)}
     specs.update((spec.model_id, spec) for spec in (
-        CRISP_ASR_SPECS + QWEN3_TTS_SPECS + ADDITIONAL_TTS_SPECS + QWEN35_SPECS + QWEN3_ASR_GGUF_SPECS
+        CRISP_ASR_SPECS + QWEN3_TTS_SPECS + ADDITIONAL_TTS_SPECS + QWEN35_SPECS
+        + QWEN3_ASR_GGUF_SPECS + FUN_ASR_PYTORCH_SPECS + FUN_ASR_ONNX_SPECS + SHERPA_ONNX_ASR_SPECS + HYMT2_ADDITIONAL_SPECS + HYMT3_SPECS
+        + HYMT3_ONNX_SPECS + MT_EXPANSION_SPECS + MT_ONNX_SPECS
+        + INDEX_OMNI_NAILONG_SPECS
+        + PIPER_ONNX_SPECS + KOKORO_SPECS
+        + PIPER_MULTILINGUAL_ONNX_SPECS + VIBEVOICE_ASR_GGUF_SPECS
+        + (SENSEVOICE_SHERPA_ONNX_INT8, VIBEVOICE_ASR_PYTORCH)
     ))
     return {**specs, **VISUAL_SPECS}
 
@@ -147,7 +171,7 @@ def _selections(source: Path) -> list[tuple[ModelSpec, str, Path]]:
             else:
                 matches = directory.name == spec.directory or any(
                     (directory / entry.path).exists() for entry in entries
-                    if entry.path.endswith((".gguf", ".safetensors", ".bin", ".pt")))
+                    if entry.path.endswith((".gguf", ".safetensors", ".bin", ".pt", ".onnx", ".onnx.data", ".onnx_data")))
             if matches:
                 candidates.append((spec, variant, directory))
     # Identical variants are common; retain one candidate per model, preferring a valid one.

@@ -59,6 +59,35 @@ describe('SecureCredentialStore', () => {
     expect(await readFile(path, 'utf8')).not.toContain('private-key')
   })
 
+  it('reads the v1.2.3 openai credential through the cloud alias without rewriting it', async () => {
+    const directory = await mkdtemp(join(tmpdir(), 'nola-legacy-secrets-'))
+    const path = join(directory, 'credentials.json')
+    try {
+      const original = JSON.stringify({ openai: workingEncryption.encryptString('legacy-key').toString('base64') }, null, 2)
+      await writeFile(path, original)
+      const store = new SecureCredentialStore(path, workingEncryption)
+      expect(await store.get('cloud')).toBe('legacy-key')
+      expect(await store.has('cloud')).toBe(true)
+      expect(await readFile(path, 'utf8')).toBe(original)
+    } finally { await rm(directory, { recursive: true, force: true }) }
+  })
+
+  it('prefers the current cloud credential and clears both current and legacy keys', async () => {
+    const directory = await mkdtemp(join(tmpdir(), 'nola-legacy-secrets-'))
+    const path = join(directory, 'credentials.json')
+    try {
+      await writeFile(path, JSON.stringify({
+        cloud: workingEncryption.encryptString('current-key').toString('base64'),
+        openai: workingEncryption.encryptString('legacy-key').toString('base64'),
+        other: 'keep',
+      }))
+      const store = new SecureCredentialStore(path, workingEncryption)
+      expect(await store.get('cloud')).toBe('current-key')
+      await store.remove('cloud')
+      expect(JSON.parse(await readFile(path, 'utf8'))).toEqual({ other: 'keep' })
+    } finally { await rm(directory, { recursive: true, force: true }) }
+  })
+
   it('preserves ciphertext byte-for-byte after decryption failure and can read it in the original context', async () => {
     const directory = await mkdtemp(join(tmpdir(), 'nola-stale-secrets-'))
     const path = join(directory, 'credentials.json')

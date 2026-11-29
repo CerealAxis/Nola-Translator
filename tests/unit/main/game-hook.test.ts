@@ -22,6 +22,18 @@ it('never probes or attaches after stop interrupts native resource validation', 
   expect(spawn).not.toHaveBeenCalled()
 })
 
+it('preserves a structured native probe failure when execFile rejects', async () => {
+  const hook = new GameHook('C:/Nola/hook')
+  vi.spyOn(hook, 'available').mockResolvedValue(true)
+  vi.mocked(execFile).mockImplementation(((_file: unknown, _args: unknown, _options: unknown, callback: (error: Error) => void) => {
+    callback(Object.assign(new Error('native process failed'), {
+      code: 3, stdout: '{"type":"error","code":"permissionDenied"}\n',
+    }))
+  }) as never)
+  await expect(hook.start('window:123:0', undefined, vi.fn())).rejects.toThrow('permissionDenied')
+  expect(spawn).not.toHaveBeenCalled()
+})
+
 it('reports broken native command pipes without an unhandled stream error', async () => {
   const hook = new GameHook('C:/Nola/hook'), changed = vi.fn()
   vi.spyOn(hook, 'available').mockResolvedValue(true)
@@ -42,3 +54,35 @@ it('reports broken native command pipes without an unhandled stream error', asyn
   child.emit('exit', 0)
   await hook.stop()
 })
+
+it('rejects explicit encodings with a version 3 native helper', async () => {
+  const hook = new GameHook('C:/Nola/hook')
+  vi.spyOn(hook, 'available').mockResolvedValue(true)
+  await expect(hook.start('window:123:0', undefined, vi.fn(), 'gbk')).rejects.toThrow('unsupportedHookCodePage')
+  expect(execFile).not.toHaveBeenCalled()
+  expect(spawn).not.toHaveBeenCalled()
+})
+
+it.each([['shift_jis', '932'], ['gbk', '936'], ['big5', '950'], ['utf-8', '65001']] as const)(
+  'passes %s to a version 4 native helper as code page %s', async (encoding, codePage) => {
+    const hook = new GameHook('C:/Nola/hook')
+    vi.spyOn(hook, 'available').mockImplementation(async () => {
+      ;(hook as unknown as { protocolVersion: number }).protocolVersion = 4
+      return true
+    })
+    vi.mocked(execFile).mockImplementation(((_file: unknown, _args: unknown, _options: unknown, callback: (error: null, result: unknown) => void) => {
+      callback(null, { stdout: JSON.stringify({ type: 'target', pid: 42, started: '123', architecture: 'x64', executable: 'C:/game.exe' }) })
+    }) as never)
+    const child = Object.assign(new EventEmitter(), { stdin: new PassThrough(), stdout: new PassThrough(), stderr: new PassThrough(), exitCode: null as number | null })
+    vi.mocked(spawn).mockReturnValue(child as never)
+    const starting = hook.start('window:123:0', undefined, vi.fn(), encoding)
+    await vi.waitFor(() => expect(spawn).toHaveBeenCalledOnce())
+    expect(vi.mocked(spawn).mock.calls[0][1]).toEqual(['--attach', '123', '42', '123', codePage])
+    expect(hook.encodingAvailable).toBe(true)
+    child.stdout.write('{"type":"ready"}\n')
+    await starting
+    child.exitCode = 0
+    child.emit('exit', 0)
+    await hook.stop()
+  },
+)

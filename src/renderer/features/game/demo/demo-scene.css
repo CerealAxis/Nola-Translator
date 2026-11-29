@@ -16,6 +16,14 @@
   position: relative;
 }
 
+.game-demo-session-status {
+  flex: none;
+  max-inline-size: 65%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .game-demo-titlebar:has(.game-demo-titlebar-action) {
   padding-inline-end: var(--space-4);
 }

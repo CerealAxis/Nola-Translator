@@ -91,14 +91,24 @@ def _local_placement(entry: RegistryEntry, devices: list[ComputeDevice], overrid
     device_field = "recognitionDevice" if kind in (ModelKind.ASR, ModelKind.TTS) else "translationDevice"
     if not devices:
         selected = "cpu"
-    elif adapter in ("crisp-asr", "crisp-tts"):
+    elif adapter in ("piper-onnx", "kokoro-onnx"):
+        selected = "cpu"
+    elif adapter in ("crisp-asr", "crisp-tts", "crisp-mt"):
         selected = "cpu"
         accelerator = crisp_acceleration_library()
         cuda = [device for device in devices if device.backend == "cuda" and device.totalMemoryMb > 0]
         if accelerator and accelerator[0] == "cuda" and len(cuda) == 1 and cuda_device_count() == 1:
             candidates = [device for device in devices if device.id == "cpu"] + cuda
-            recognition, _, _ = choose_devices(candidates, options, estimate, 0, None, "crisp-cuda")
-            selected = recognition.id
+            if adapter == "crisp-mt":
+                _, translation, _ = choose_devices(
+                    candidates, options, 0, estimate, "crisp-mt-cuda"
+                )
+                selected = translation.id
+            else:
+                recognition, _, _ = choose_devices(
+                    candidates, options, estimate, 0, None, "crisp-cuda"
+                )
+                selected = recognition.id
     elif kind in (ModelKind.ASR, ModelKind.TTS):
         recognition, _, _ = choose_devices(devices, options, estimate, 0, None, adapter)
         selected = recognition.id
@@ -239,17 +249,26 @@ def build_default_gateway(*, model_dir: Path | None = None, worker_factory: Call
 def register_local_asr(registry: ModelRegistry, root: Path | None = None) -> None:
     """Refresh installed built-in ASR entries without replacing unchanged registrations."""
     from ...models.catalog import QWEN3_ASR_0_6B_HF, QWEN3_ASR_1_7B_HF, SENSEVOICE_SMALL
+    from ...models.asr_expansion_catalog import FUN_ASR_PYTORCH_SPECS
     from ...models.crisp_catalog import CRISP_ASR_SPECS
+    from ...models.funasr_onnx_catalog import FUN_ASR_ONNX_SPECS
     from ...models.manager import ModelManager
     from ...models.qwen_gguf_catalog import QWEN3_ASR_GGUF_SPECS
+    from ...models.sherpa_onnx_catalog import SHERPA_ONNX_ASR_SPECS
+    from ...models.speech_vision_expansion_catalog import (
+        SENSEVOICE_SHERPA_ONNX_INT8,
+        VIBEVOICE_ASR_GGUF_SPECS,
+        VIBEVOICE_ASR_PYTORCH,
+    )
     from ...resources import RESOURCE_BY_ID
 
     root = root or _model_dir()
     manager = ModelManager(root) if root is not None else None
     for engine, specs in (
         ("crisp", CRISP_ASR_SPECS),
-        ("pytorch", (QWEN3_ASR_0_6B_HF, QWEN3_ASR_1_7B_HF, SENSEVOICE_SMALL)),
-        ("llama", QWEN3_ASR_GGUF_SPECS),
+        ("pytorch", (QWEN3_ASR_0_6B_HF, QWEN3_ASR_1_7B_HF, SENSEVOICE_SMALL, *FUN_ASR_PYTORCH_SPECS, VIBEVOICE_ASR_PYTORCH)),
+        ("llama", (*QWEN3_ASR_GGUF_SPECS, *VIBEVOICE_ASR_GGUF_SPECS)),
+        ("sherpa", (*SHERPA_ONNX_ASR_SPECS, SENSEVOICE_SHERPA_ONNX_INT8, *FUN_ASR_ONNX_SPECS)),
     ):
         for spec in specs:
             model_id = spec.model_id
@@ -290,6 +309,20 @@ def register_local_asr(registry: ModelRegistry, root: Path | None = None) -> Non
 def register_local_mt(registry: ModelRegistry, root: Path) -> None:
     from ...models.manager import ModelManager
     from ...models.qwen35_catalog import QWEN35_SPECS
+    from ...models.hymt3_catalog import HYMT3_GGUF_SPECS, HYMT3_TRANSFORMERS_SPECS
+    from ...models.hymt3_onnx_catalog import HYMT3_ONNX_SPECS
+    from ...models.hymt2_official_catalog import HYMT2_ADDITIONAL_GGUF_SPECS, HYMT2_TRANSFORMERS_SPECS
+    from ...models.mt_expansion_catalog import (
+        HYMT2_COMMUNITY_GGUF_SPECS,
+        HYMT3_COMMUNITY_GGUF_SPECS,
+        INDEX_TRANSLATE_ADDITIONAL_GGUF_SPECS,
+    )
+    from ...models.mt_onnx_catalog import HYMT2_1_8B_ONNX_Q4_K_M
+    from ...models.index_omni_catalog import (
+        INDEX_NAILONG_GGUF_SPECS,
+        INDEX_NAILONG_PYTORCH_SPECS,
+        INDEX_TRANSLATE_OMNI_GGUF_SPECS,
+    )
     from ...resources import (
         HYMT2_1_8B_IQ2_M,
         HYMT2_1_8B_Q3_K_M,
@@ -297,7 +330,6 @@ def register_local_mt(registry: ModelRegistry, root: Path) -> None:
         HYMT2_7B_Q4_K_M,
         INDEX_TRANSLATE_SPECS,
         INDEX_TRANSLATE_TRANSFORMERS_SPECS,
-        M2M100_418M,
         RESOURCE_BY_ID,
     )
 
@@ -305,9 +337,16 @@ def register_local_mt(registry: ModelRegistry, root: Path) -> None:
     for engine, specs in (
         ("llama", (
             HYMT2_1_8B_IQ2_M, HYMT2_1_8B_Q3_K_M, HYMT2_1_8B_Q4_K_M, HYMT2_7B_Q4_K_M,
-            *INDEX_TRANSLATE_SPECS, *QWEN35_SPECS,
+            *HYMT2_ADDITIONAL_GGUF_SPECS, *HYMT2_COMMUNITY_GGUF_SPECS,
+            *HYMT3_GGUF_SPECS, *HYMT3_COMMUNITY_GGUF_SPECS,
+            *INDEX_TRANSLATE_SPECS, *INDEX_TRANSLATE_ADDITIONAL_GGUF_SPECS,
+            *INDEX_TRANSLATE_OMNI_GGUF_SPECS, *INDEX_NAILONG_GGUF_SPECS, *QWEN35_SPECS,
         )),
-        ("pytorch", (M2M100_418M, *INDEX_TRANSLATE_TRANSFORMERS_SPECS)),
+        ("pytorch", (
+            *HYMT2_TRANSFORMERS_SPECS, *HYMT3_TRANSFORMERS_SPECS,
+            *INDEX_TRANSLATE_TRANSFORMERS_SPECS, *INDEX_NAILONG_PYTORCH_SPECS,
+        )),
+        ("onnx", (*HYMT3_ONNX_SPECS, HYMT2_1_8B_ONNX_Q4_K_M)),
     ):
         for spec in specs:
             installed = manager.is_installed(spec)
@@ -344,13 +383,12 @@ def register_local_mt(registry: ModelRegistry, root: Path) -> None:
 
 def register_local_tts(registry: ModelRegistry, root: Path) -> None:
     from ...models.manager import ModelManager
-    from ...resources import ADDITIONAL_TTS_SPECS, QWEN3_TTS_SPECS, RESOURCE_BY_ID
+    from ...models.speech_vision_expansion_catalog import PIPER_MULTILINGUAL_ONNX_SPECS
+    from ...resources import ADDITIONAL_TTS_SPECS, KOKORO_SPECS, PIPER_ONNX_SPECS, QWEN3_TTS_SPECS, RESOURCE_BY_ID
 
     manager = ModelManager(root)
-    for spec in (*QWEN3_TTS_SPECS, *ADDITIONAL_TTS_SPECS):
+    for spec in (*QWEN3_TTS_SPECS, *ADDITIONAL_TTS_SPECS, *PIPER_ONNX_SPECS, *PIPER_MULTILINGUAL_ONNX_SPECS, *KOKORO_SPECS):
         resource = RESOURCE_BY_ID[spec.model_id]
-        if resource.provider == "llama.cpp":
-            continue
         installed = manager.is_installed(spec)
         existing = registry.get(spec.model_id)
         if existing is not None:
@@ -358,7 +396,7 @@ def register_local_tts(registry: ModelRegistry, root: Path) -> None:
             continue
         if not installed:
             continue
-        # The installed Kokoro bundle supplies only the English af_heart voice.
+        # Kokoro's pinned PyTorch and ONNX snapshots provide English voices only.
         languages = ("en",) if "kokoro" in spec.model_id else resource.languages
         registry.register(
             local_tts_definition(

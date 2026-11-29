@@ -78,6 +78,24 @@ class ModelStorageError(RuntimeError):
     """
 
 
+class ModelDiskSpaceError(ModelStorageError):
+    code = "diskSpaceInsufficient"
+
+    def __init__(
+        self,
+        required_bytes: int,
+        available_bytes: int,
+        location: str = "模型存储盘",
+    ) -> None:
+        self.required_bytes = required_bytes
+        self.available_bytes = available_bytes
+        self.location = location
+        super().__init__(
+            "模型磁盘空间不足："
+            f"{location}本次操作尚需 {required_bytes} 字节，可用 {available_bytes} 字节"
+        )
+
+
 @dataclass(frozen=True, slots=True)
 class FileEntry:
     """One file in a snapshot: relative path, byte size, and a content digest to verify it against.
@@ -530,6 +548,40 @@ class ModelManager:
         """Bind one proxy-aware HTTP opener for all ranges in this model operation."""
         return ResumableParallelDownloader(self.cache_root, http_opener(network))
 
+    @staticmethod
+    def _same_volume(left: Path, right: Path) -> bool:
+        try:
+            return left.stat().st_dev == right.stat().st_dev
+        except OSError:
+            left_drive = os.path.splitdrive(str(left))[0].casefold()
+            right_drive = os.path.splitdrive(str(right))[0].casefold()
+            return bool(left_drive) and left_drive == right_drive
+
+    @staticmethod
+    def _require_disk_space(path: Path, required_bytes: int, location: str) -> None:
+        available_bytes = shutil.disk_usage(path).free
+        if available_bytes < required_bytes:
+            raise ModelDiskSpaceError(required_bytes, available_bytes, location)
+
+    def _check_download_space(self, pending_files: tuple[FileEntry, ...]) -> int:
+        required_bytes = sum(entry.size for entry in pending_files)
+        if self.fetcher is not None:
+            self._require_disk_space(self.model_root, required_bytes, "模型存储盘")
+            return required_bytes
+
+        self.cache_root.mkdir(parents=True, exist_ok=True)
+        largest_file = max(entry.size for entry in pending_files)
+        if self._same_volume(self.model_root, self.cache_root):
+            self._require_disk_space(
+                self.model_root,
+                required_bytes + largest_file,
+                "模型存储盘",
+            )
+        else:
+            self._require_disk_space(self.model_root, required_bytes, "模型存储盘")
+            self._require_disk_space(self.cache_root, largest_file, "下载缓存盘")
+        return required_bytes
+
     def model_path(self, spec: ModelSpec) -> Path:
         target = self.model_root / spec.directory
         if target.parent.resolve() != self.model_root or target.name in ('', '.', '..'):
@@ -539,6 +591,18 @@ class ModelManager:
     def _owned_directory(self, path: Path) -> bool:
         return (path.parent.resolve() == self.model_root and path.is_dir()
                 and not path.is_symlink() and not path.is_junction())
+
+    def remove_retired_directory(self, directory: str) -> bool:
+        """Remove one exact, directly owned model directory without following links."""
+        target = self.model_root / directory
+        if target.parent.resolve() != self.model_root or target.name != directory:
+            raise ModelStorageError("待清理模型目录必须是模型存储目录的直接子目录")
+        if not target.exists():
+            return False
+        if not self._owned_directory(target):
+            raise ModelStorageError("待清理模型目录不是本地目录")
+        shutil.rmtree(target)
+        return True
 
     def cleanup_stale(self, specs: list[ModelSpec]) -> None:
         """Recover interrupted swaps before removing known tempfile names; never follow junctions."""
@@ -578,6 +642,37 @@ class ModelManager:
             for entry in entries
         ) for entries in manifests)
 
+    def supplement_root_file(self, spec: ModelSpec, entry: FileEntry, contents: bytes) -> bool:
+        """Atomically add one newly required root file to a complete older manifest."""
+        matches = [candidate for candidate in spec.files if candidate.path == entry.path]
+        if len(matches) != 1 or matches[0] != entry or "/" in entry.path:
+            raise ModelStorageError("补充文件不属于模型清单根目录")
+        target = self.model_path(spec)
+        destination = target / entry.path
+        if (not self._owned_directory(target) or destination.exists()
+                or destination.is_symlink() or destination.is_junction()):
+            return False
+        legacy_files = tuple(candidate for candidate in spec.files if candidate != entry)
+        if not legacy_files or not all(
+            (target / candidate.path).is_file()
+            and (target / candidate.path).stat().st_size == candidate.size
+            for candidate in legacy_files
+        ):
+            return False
+        with tempfile.NamedTemporaryFile(
+            mode="wb", prefix=f".{destination.name}.upgrade-", dir=target, delete=False
+        ) as writer:
+            temporary = Path(writer.name)
+            writer.write(contents)
+        try:
+            self._verify_file(temporary, entry)
+            if destination.exists() or destination.is_symlink() or destination.is_junction():
+                return False
+            os.replace(temporary, destination)
+            return True
+        finally:
+            temporary.unlink(missing_ok=True)
+
     def ensure(
         self,
         spec: ModelSpec,
@@ -612,6 +707,7 @@ class ModelManager:
                 on_phase(name)
 
         self.model_root.mkdir(parents=True, exist_ok=True)
+        required_bytes = self._check_download_space(pending_files)
         # Sanitised from `directory`, never from `model_id`: a custom model's id carries
         # `hub:owner/name` and `tempfile` fails on the `:` and `/`, and the resulting OSError
         # classifies as `networkUnavailable` — a working network sent off to be debugged.
@@ -622,7 +718,7 @@ class ModelManager:
             raise ModelStorageError(
                 f"无法在模型目录 {self.model_root} 下创建临时目录：{error}"
             ) from error
-        total = sum(entry.size for entry in pending_files)
+        total = required_bytes
         done = 0
         try:
             phase("download")

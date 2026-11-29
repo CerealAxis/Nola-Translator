@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardFooter } from '@/components/ui/card'
@@ -45,23 +45,31 @@ export function RecordsPage(): ReactNode {
   const [pendingDelete, setPendingDelete] = useState<PendingDelete>(null)
   const [exporting, setExporting] = useState<MeetingMeta | null>(null)
   const [deletePending, setDeletePending] = useState(false)
+  const reportedLoadError = useRef<string | null>(null)
 
   useEffect(() => {
     // The store keeps the failure and the effect below reports it; this call only asks again.
     if (!loaded) void actions.meetings.loadMeetings().catch(() => undefined)
   }, [loaded])
 
-  /*
-   * A list that never arrived and a list that is empty are different states, and the
-   * empty state claims the user has no records. The store keeps the reason; the notice
-   * tells the user, and the retry button lets them ask again.
-   */
   const loadFailed = !loaded && !loading && loadError !== null
   const retryLoad = useCallback(() => {
     // A load already in progress resolves without reading anything.
     if (stores.meetings.getState().loading) return
     void actions.meetings.loadMeetings().catch(() => undefined)
   }, [])
+  useEffect(() => {
+    if (!loadFailed || !loadError) {
+      reportedLoadError.current = null
+      return
+    }
+    if (reportedLoadError.current === loadError) return
+    reportedLoadError.current = loadError
+    notifyError(t('errors.meetingsLoadFailed'), {
+      cause: loadError,
+      action: { label: t('common.retry'), onPress: retryLoad },
+    })
+  }, [loadError, loadFailed, retryLoad, t])
   const filtered = useMemo(() => {
     const text = filterText.trim().toLowerCase()
     const languageLabel = (code: string) => {
@@ -170,7 +178,7 @@ export function RecordsPage(): ReactNode {
         </div>
         <Card className="nola-record-card">
           <CardContent className="flex flex-1 flex-col">
-            {loading && !loaded ? <div className="nola-record-loading">{Array.from({ length: 5 }, (_, index) => <Skeleton key={index} data-testid="skeleton-row" className="h-12 w-full rounded-lg" />)}</div> : loadFailed ? <div className="nola-record-empty"><p className="type-body text-muted">{t('errors.meetingsLoadFailed')}</p><Button variant="default" onClick={retryLoad}>{t('common.retry')}</Button></div> : filtered.length === 0 ? <Empty className="nola-record-empty"><EmptyHeader><EmptyTitle>{isSearching ? t('records.noResults') : t('records.noRecords')}</EmptyTitle><EmptyDescription>{isSearching ? t('records.noResultsHint') : t('records.noRecordsHint')}</EmptyDescription></EmptyHeader><EmptyContent><Button variant="default" onClick={isSearching ? () => setFilterText('') : startSession}>{isSearching ? t('records.clearSearch') : t('records.startFirst')}</Button></EmptyContent></Empty> : <>
+            {loading && !loaded ? <div className="nola-record-loading">{Array.from({ length: 5 }, (_, index) => <Skeleton key={index} data-testid="skeleton-row" className="h-12 w-full rounded-lg" />)}</div> : loadFailed ? null : filtered.length === 0 ? <Empty className="nola-record-empty"><EmptyHeader><EmptyTitle>{isSearching ? t('records.noResults') : t('records.noRecords')}</EmptyTitle><EmptyDescription>{isSearching ? t('records.noResultsHint') : t('records.noRecordsHint')}</EmptyDescription></EmptyHeader><EmptyContent><Button variant="default" onClick={isSearching ? () => setFilterText('') : startSession}>{isSearching ? t('records.clearSearch') : t('records.startFirst')}</Button></EmptyContent></Empty> : <>
               <RecordsTable meetings={visible} pendingIds={pendingIds} sortAscending={sortAscending} onSortChange={setSortAscending} selectedKeys={selection} onSelectionChange={setSelection} onOpen={(id) => navigate(recordPath(id))} onRename={setRenaming} onExport={setExporting} onDelete={(meeting) => setPendingDelete({ kind: 'single', meeting })} />
             </>}
           </CardContent>

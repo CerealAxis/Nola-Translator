@@ -9,7 +9,7 @@ import { AudioPlayer } from '@/components/assistant-ui/native/media-player'
  * columns eat the remaining height.
  */
 
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
 import { ChevronRight, Download, Minus, Plus } from 'lucide-react'
 import ReactMarkdown from 'react-markdown'
@@ -20,6 +20,7 @@ import rehypeSanitize, { defaultSchema } from 'rehype-sanitize'
 import { DualColumnView } from '@/components/reading'
 import type { DualColumnSegment } from '@/components/reading'
 import { ErrorBoundary, PageHeader, StatusPill } from '@/components/primitives'
+import { notifyError } from '@/components/primitives/notify'
 import { Input } from '@/components/ui/input'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardFooter, CardHeader, CardTitle } from '@/components/ui/card'
@@ -51,22 +52,23 @@ export function RecordDetailPage(): ReactNode {
   const [exportOpen, setExportOpen] = useState(false)
   const [renameOpen, setRenameOpen] = useState(false)
   const [detailFailed, setDetailFailed] = useState(false)
+  const reportedFailure = useRef<string | null>(null)
 
-  /*
-   * A record that could not be read is not a record without captions. The empty state
-   * says the second thing, so the failure gets its own state and the notice tells the
-   * user why the reading pane is blank.
-   *
-   * `announce` is set when the user pressed the retry: the load that runs because the
-   * page opened puts the record in plain sight, so it stays quiet.
-   */
-  const load = useCallback(() => {
+  const load = useCallback(function loadDetail() {
     if (!id) return
     setDetailFailed(false)
-    void actions.meetings.loadMeetingDetail(id).catch(() => {
+    reportedFailure.current = null
+    void actions.meetings.loadMeetingDetail(id).catch((cause: unknown) => {
       setDetailFailed(true)
+      const identity = cause instanceof Error ? cause.message : String(cause)
+      if (reportedFailure.current === identity) return
+      reportedFailure.current = identity
+      notifyError(t('errors.meetingsLoadFailed'), {
+        cause,
+        action: { label: t('common.retry'), onPress: loadDetail },
+      })
     })
-  }, [id])
+  }, [id, t])
 
   useEffect(() => {
     load()
@@ -204,12 +206,7 @@ export function RecordDetailPage(): ReactNode {
           {gameRecord && <Input type="search" aria-label={t('suite.searchDialogueLog')} placeholder={t('suite.searchDialogueLog')} value={query} onChange={event => setQuery(event.target.value)} />}
           {detailLoading && !detail ? (
             <DualSkeleton t={t} />
-          ) : detailFailed ? (
-            <div className="flex flex-col items-start gap-3 p-6">
-              <p className="type-body text-muted">{t('errors.meetingsLoadFailed')}</p>
-              <Button size="sm" onClick={() => load()}>{t('common.retry')}</Button>
-            </div>
-          ) : segments.length === 0 ? (
+          ) : detailFailed ? null : segments.length === 0 ? (
             <div className="flex flex-col items-start gap-4 p-6">
               <h2 className="type-h4 text-foreground">{t('workspace.nothingYet')}</h2>
               <p className="type-muted text-muted">{t('workspace.nothingYetHint')}</p>

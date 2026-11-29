@@ -26,7 +26,7 @@ export interface SubagentDefinition { id: string; name: string; instructions: st
 export interface AgentActivity { id: string; kind: 'terminal' | 'subagent'; name: string; input: string; output?: string; status: 'running' | 'complete' | 'failed'; at: number }
 export interface AgentWorkspaceSnapshot {
   projects: AgentProject[]; selectedProject: string | null; skills: AgentSkill[];
-  subagents: SubagentDefinition[]; sandbox: { available: boolean; backend: string; reason?: string };
+  subagents: SubagentDefinition[]; sandbox: { available: boolean; backend: string; reason?: string; reasonCode?: 'unsupported' | 'notInstalled' | 'projectInvalid' | 'probeFailed' | 'unknown' };
   activity: AgentActivity[]
 }
 export const workspaceActionSchema = z.discriminatedUnion('action', [

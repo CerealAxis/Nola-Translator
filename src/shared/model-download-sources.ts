@@ -13,7 +13,19 @@ const SOURCES: readonly DownloadSourceOption[] = [
   { source: 'modelscope', labelKey: 'models.downloadSources.modelscope', tooltipKey: 'models.downloadSources.modelscopeHint' },
 ]
 
+export const DEFAULT_MODEL_DOWNLOAD_SOURCE: ModelDownloadSource = 'hf-mirror'
+
 export function downloadSourcesFor(resourceId: string): readonly DownloadSourceOption[] {
   const entry = modelImportEntry(resourceId)
   return SOURCES.filter(({ source }) => entry ? Boolean(entry.sources[source]) : source !== 'modelscope')
+}
+
+export function downloadSourceFor(
+  resourceId: string,
+  preferred: ModelDownloadSource = DEFAULT_MODEL_DOWNLOAD_SOURCE,
+): ModelDownloadSource | undefined {
+  const options = downloadSourcesFor(resourceId)
+  return options.find(option => option.source === preferred)?.source
+    ?? options.find(option => option.source === DEFAULT_MODEL_DOWNLOAD_SOURCE)?.source
+    ?? options[0]?.source
 }

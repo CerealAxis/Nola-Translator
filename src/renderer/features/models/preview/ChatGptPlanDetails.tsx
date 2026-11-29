@@ -14,14 +14,6 @@ import { CloudSourceHeader } from './CloudPreview'
 import { useCloudPreviewCopy } from './cloud-preview-copy'
 import type { Connection } from './cloud-preview-data'
 
-const messages = {
-  en: ['Continue with ChatGPT', 'Connected account', 'Disconnected', 'Allow ChatGPT plan usage', 'Disconnect', 'Finish signing in in your browser.', 'ChatGPT authorization or model loading failed.', 'Plan usage was declined. You can allow it here.', 'Signed out locally. You can revoke the connection in ChatGPT settings.', 'No models are available for this account.'],
-  'zh-CN': ['使用 ChatGPT 继续', '已连接的账户', '未登录', '授权使用订阅额度', '断开连接', '请在浏览器里完成登录。', 'ChatGPT 授权或模型读取失败。', '尚未授权使用订阅额度，可在这里重新授权。', '已退出本地登录，可在 ChatGPT 设置中撤销连接。', '此账户暂无可用模型。'],
-  'zh-TW': ['使用 ChatGPT 繼續', '已連線帳戶', '尚未登入', '授權使用訂閱額度', '中斷連線', '請在瀏覽器完成登入。', 'ChatGPT 授權或模型讀取失敗。', '尚未授權使用訂閱額度，可在此重新授權。', '已登出本機，可在 ChatGPT 設定中撤銷連線。', '此帳戶暫無可用模型。'],
-  ja: ['ChatGPT で続行', '接続中のアカウント', '未ログイン', 'プランの利用を許可', '接続を解除', 'ブラウザでログインを完了してください。', 'ChatGPT の認証またはモデル一覧の取得に失敗しました。', 'プランの利用が許可されていません。', 'ローカルでログアウトしました。ChatGPT の設定で接続を解除できます。', 'このアカウントで利用可能なモデルがありません。'],
-  ko: ['ChatGPT로 계속', '연결된 계정', '로그인하지 않음', '플랜 사용 허용', '연결 해제', '브라우저에서 로그인을 완료하세요.', 'ChatGPT 인증 또는 모델 목록을 불러오지 못했습니다.', '플랜 사용이 허용되지 않았습니다.', '로컬에서 로그아웃했습니다. ChatGPT 설정에서 연결을 해제할 수 있습니다.', '이 계정에서 사용할 수 있는 모델이 없습니다.'],
-} as const
-
 export function requestChatGptPlan(sourceId: string, action: ChatGptPlanRequest['action']) {
   const request = getBridge()?.app.chatGptPlan
   if (!request) return Promise.reject(new Error('CHATGPT_PLAN_UNAVAILABLE'))
@@ -33,10 +25,18 @@ export function ChatGptPlanDetails({ connection, creating, saving, onSave, onCan
   onSave: (value: Connection, edit?: 'connection' | 'models') => Promise<void>
   onCancel: () => void
 }) {
-  const { t, language } = useI18n()
+  const { t } = useI18n()
   const copy = useCloudPreviewCopy()
-  const [continueWith, accountLabel, disconnected, authorize, disconnect, waiting, failed, declined, localOnly, noModels] =
-    language === 'zh-HK' ? messages['zh-TW'] : messages[language] ?? messages.en
+  const continueWith = t('chatGptPlan.continueWith')
+  const accountLabel = t('chatGptPlan.accountLabel')
+  const disconnected = t('chatGptPlan.disconnected')
+  const authorize = t('chatGptPlan.authorize')
+  const disconnect = t('chatGptPlan.disconnect')
+  const waiting = t('chatGptPlan.waiting')
+  const failed = t('chatGptPlan.failed')
+  const declined = t('chatGptPlan.declined')
+  const localOnly = t('chatGptPlan.localOnly')
+  const noModels = t('chatGptPlan.noModels')
   const [draft, setDraft] = useState(connection)
   const draftRef = useRef(draft)
   const [savingIdentity, setSavingIdentity] = useState(false)

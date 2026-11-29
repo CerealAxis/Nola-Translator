@@ -20,7 +20,7 @@ import { stores, updateSettings, useStore } from '@/store'
 import { notifyError, notifySuccess } from '@/components/primitives/notify'
 import { offlineActions } from '@/store/offlineStore'
 import { DEFAULT_COMPUTE_SETTINGS } from '../../../../shared/compute'
-import { downloadSourcesFor } from '../../../../shared/model-download-sources'
+import { DEFAULT_MODEL_DOWNLOAD_SOURCE, downloadSourceFor, downloadSourcesFor } from '../../../../shared/model-download-sources'
 import { localChatSettingsOf, localChatSettingsSchema } from '../../../../shared/language-model'
 import { modelImportEntry } from '../../../../shared/model-import-catalog'
 import { DownloadSourceTabs } from '../DownloadSourceTabs'
@@ -164,8 +164,9 @@ export function LocalDownloadDialog({ family, installed, onClose, onInstall, bus
   const copy = useCloudPreviewCopy()
   const compute = useStore(stores.settings, state => state.settings?.compute) ?? DEFAULT_COMPUTE_SETTINGS
   const computeSnapshot = useStore(stores.settings, state => state.computeSnapshot)
+  const runtimes = useStore(stores.settings, state => state.runtimes?.local ?? null)
   const [resourceId, setResourceId] = useState('')
-  const [source, setSource] = useState<ModelDownloadSource>('huggingface')
+  const [source, setSource] = useState<ModelDownloadSource>(DEFAULT_MODEL_DOWNLOAD_SOURCE)
   const available = family.records.filter(record => !installed.has(record.resourceId) && canInstall(record, busyIds))
   const record = available.find(option => option.resourceId === resourceId) ?? available[0]
   if (!record) return null
@@ -183,8 +184,7 @@ export function LocalDownloadDialog({ family, installed, onClose, onInstall, bus
   const description = visualModelDescription(record, language) ?? (descriptionKey ? t(descriptionKey) : undefined)
   const entry = modelImportEntry(record.resourceId)
   const sources = entry ? downloadSourcesFor(record.resourceId) : []
-  const activeSource = sources.some(option => option.source === source) ? source : sources[0]?.source ?? 'huggingface'
-  const inferenceEngine = engine === 'onnx' || engine === 'opencv' ? null : engine
+  const activeSource = downloadSourceFor(record.resourceId, source) ?? DEFAULT_MODEL_DOWNLOAD_SOURCE
 
   return <Dialog open onOpenChange={open => { if (!open) onClose() }}>
     <DialogContent className="models-family-dialog modal__dialog local-model-download">
@@ -219,8 +219,7 @@ export function LocalDownloadDialog({ family, installed, onClose, onInstall, bus
           </section>}
         </div>
         <FamilyModelSelect selected={record} records={variants} installedIds={installed}
-          engine={familyId === 'tts' || visualSeriesOf(record) ? undefined : inferenceEngine ?? undefined}
-          compute={compute} computeSnapshot={computeSnapshot} onChange={setResourceId} />
+          engine={engine} compute={compute} computeSnapshot={computeSnapshot} runtimes={runtimes} onChange={setResourceId} />
         {sources.length > 0 && <section>
           <p className="models-family-dialog__label type-body">{t('models.downloadSources.title')}</p>
           <DownloadSourceTabs options={sources} value={activeSource} onValueChange={setSource}

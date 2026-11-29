@@ -62,6 +62,11 @@ async def test_translate_builds_official_prompt_with_full_names() -> None:
     }]
 
 
+def test_provider_reports_the_selected_hymt_family() -> None:
+    provider = HyMt2TranslationProvider(FakeManager(), name="hymt3")  # type: ignore[arg-type]
+    assert provider.name == "hymt3"
+
+
 async def test_translate_uses_traditional_chinese_name_for_zh_hant() -> None:
     manager = FakeManager()
     provider = HyMt2TranslationProvider(manager)  # type: ignore[arg-type]

@@ -19,7 +19,8 @@ it('reports a reader action failure without claiming that the interpretation pip
   expect(screen.queryByRole('alert')).not.toBeInTheDocument()
 })
 
-it('keeps the specific reported pipeline reason visible', () => {
+it('leaves pipeline failures to the shared Toast notice', () => {
   render(<MeetingReader snapshot={{ state: 'failed', passthroughActive: false, error: { key: 'meeting.stopFailed' } }} />)
-  expect(screen.getByRole('alert')).toHaveTextContent('未能确认会议口译已停止')
+  expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+  expect(screen.queryByText('未能确认会议口译已停止')).not.toBeInTheDocument()
 })

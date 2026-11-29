@@ -35,5 +35,49 @@ export const INDEX_TRANSLATE_LANGUAGE_NAMES: Readonly<Record<string, string>> = 
   'nap-latn': '那不勒斯语', 'hsb-latn': '上索布语', 'hil-latn': '希利盖农语', 'kal-latn': '格陵兰语',
 }
 export const INDEX_TRANSLATE_LANGUAGES: readonly string[] = Object.keys(INDEX_TRANSLATE_LANGUAGE_NAMES)
-export const INDEX_TRANSLATE_MODEL_IDS = ['index-translate-2b-q4-k-m', 'index-translate-9b-q4-k-m', 'index-translate-35b-a3b-q4-k-m'] as const
+export const INDEX_TRANSLATE_ADDITIONAL_GGUF_MODEL_IDS = [
+  'index-translate-2b-iq4-xs', 'index-translate-2b-q2-k',
+  'index-translate-2b-q3-k-l', 'index-translate-2b-q3-k-m', 'index-translate-2b-q3-k-s',
+  'index-translate-2b-q4-k-s', 'index-translate-2b-q5-k-m', 'index-translate-2b-q5-k-s',
+  'index-translate-2b-q6-k', 'index-translate-2b-q8-0', 'index-translate-2b-f16',
+  'index-translate-9b-iq4-xs', 'index-translate-9b-q2-k',
+  'index-translate-9b-q3-k-l', 'index-translate-9b-q3-k-m', 'index-translate-9b-q3-k-s',
+  'index-translate-9b-q4-k-s', 'index-translate-9b-q5-k-m', 'index-translate-9b-q5-k-s',
+  'index-translate-9b-q6-k', 'index-translate-9b-q8-0', 'index-translate-9b-f16',
+  'index-translate-35b-a3b-iq4-xs', 'index-translate-35b-a3b-q2-k',
+  'index-translate-35b-a3b-q3-k-l', 'index-translate-35b-a3b-q3-k-m',
+  'index-translate-35b-a3b-q3-k-s', 'index-translate-35b-a3b-q4-k-s',
+  'index-translate-35b-a3b-q5-k-m', 'index-translate-35b-a3b-q5-k-s',
+  'index-translate-35b-a3b-q6-k', 'index-translate-35b-a3b-q8-0',
+] as const
+
+const INDEX_NEW_GGUF_QUANTIZATIONS = [
+  'iq4-xs', 'q2-k', 'q3-k-s', 'q3-k-m', 'q3-k-l', 'q4-k-s', 'q4-k-m',
+  'q5-k-s', 'q5-k-m', 'q6-k', 'q8-0', 'f16',
+] as const
+
+export const INDEX_TRANSLATE_OMNI_MODEL_IDS = ['2b', '9b', '35b'].flatMap(size =>
+  INDEX_NEW_GGUF_QUANTIZATIONS.map(quantization => `index-translate-omni-${size}-${quantization}`),
+)
+
+export const INDEX_NAILONG_GGUF_MODEL_IDS = INDEX_NEW_GGUF_QUANTIZATIONS.map(
+  quantization => `index-nailong-9b-${quantization}`,
+)
+
+export const INDEX_NAILONG_TRANSFORMERS_MODEL_IDS = [
+  'index-nailong-9b-bf16', 'index-nailong-9b-fp8', 'index-nailong-9b-fp4',
+] as const
+
+export const INDEX_NAILONG_MODEL_IDS = [
+  ...INDEX_NAILONG_GGUF_MODEL_IDS,
+  ...INDEX_NAILONG_TRANSFORMERS_MODEL_IDS,
+]
+
+export const INDEX_TRANSLATE_MODEL_IDS = [
+  'index-translate-2b-q4-k-m',
+  'index-translate-9b-q4-k-m',
+  'index-translate-35b-a3b-q4-k-m',
+  ...INDEX_TRANSLATE_ADDITIONAL_GGUF_MODEL_IDS,
+  ...INDEX_TRANSLATE_OMNI_MODEL_IDS,
+]
 export const INDEX_TRANSLATE_TRANSFORMERS_MODEL_IDS = ['index-translate-2b-bf16', 'index-translate-2b-fp8', 'index-translate-2b-fp4', 'index-translate-9b-bf16', 'index-translate-9b-fp8', 'index-translate-9b-fp4', 'index-translate-35b-a3b-preview-bf16', 'index-translate-35b-a3b-preview-fp8', 'index-translate-35b-a3b-preview-fp4'] as const

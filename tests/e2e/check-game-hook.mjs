@@ -33,11 +33,13 @@ for (const bits of ['64', '32']) {
     await assert.rejects(run(resolve(root, `nola-game-hook${bits}.exe`), ['--attach', targetLine.handle, String(identity.pid), String(BigInt(identity.started) + 1n)], { windowsHide: true }), error => error.code === 3 && error.stdout.includes('targetChanged'))
     if (bits === '32') await assert.rejects(run(resolve(root, 'nola-game-hook64.exe'), ['--attach', targetLine.handle, String(identity.pid), identity.started], { windowsHide: true }), error => error.code === 3 && error.stdout.includes('targetChanged'))
     assert(await host.available(), 'Both verified native architectures must be installed')
+    assert.equal(host.encodingAvailable, true, 'The native helpers must advertise code page support')
+    await assert.rejects(run(resolve(root, `nola-game-hook${bits}.exe`), ['--attach', targetLine.handle, String(identity.pid), identity.started, '12345'], { windowsHide: true }), error => error.code === 3 && error.stdout.includes('unsupportedHookCodePage'))
     const events = []
     await host.start(`window:${targetLine.handle}:1`, executable, event => {
       events.push(event)
       if (answer && event.type === 'embedRequest') host.reply(event.token, 'Nola embedded translation')
-    })
+    }, bits === '64' ? 'gbk' : 'auto')
     const code = `ENHQN${bits === '64' ? '-1C' : '4'}@${targetLine.offset.toUpperCase()}:nola-game-hook-test-target.exe`
     try { await host.insert(code) }
     catch (error) {
@@ -49,6 +51,14 @@ for (const bits of ['64', '32']) {
       assert(!events.some(event => event.type === 'error'), JSON.stringify(events))
       assert(Date.now() - started < 15000, `No extracted fixture text: ${JSON.stringify(events.slice(-10))}`)
       await new Promise(resolveWait => setTimeout(resolveWait, 50))
+    }
+    if (bits === '64') {
+      await host.insert(`HSN-1C@${targetLine.ansiOffset.toUpperCase()}:nola-game-hook-test-target.exe`)
+      const deadline = Date.now() + 10000
+      while (!events.some(event => event.type === 'text' && event.text.includes('中文'))) {
+        assert(Date.now() < deadline, `GBK text not decoded: ${JSON.stringify(events.slice(-10))}`)
+        await new Promise(resolveWait => setTimeout(resolveWait, 50))
+      }
     }
     async function until(condition, description) {
       const deadline = Date.now() + 10000

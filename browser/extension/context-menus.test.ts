@@ -94,6 +94,23 @@ it('refuses a screenshot when the active tab changed', async () => {
   expect(captureVisibleTab).not.toHaveBeenCalled()
 })
 
+it('reports the site-disabled reason when the site is turned off before capture', async () => {
+  const event = () => ({ addListener: vi.fn() })
+  const onMessage = event(), clicked = event(), url = 'https://example.com/page'
+  vi.stubGlobal('chrome', {
+    runtime: { id: 'extension', onInstalled: event(), onStartup: event(), onMessage },
+    storage: { local: { get: vi.fn().mockResolvedValueOnce(DEFAULT_PREFERENCES).mockResolvedValue({ ...DEFAULT_PREFERENCES, siteBlacklist: ['example.com'] }) }, onChanged: event() },
+    contextMenus: { removeAll: vi.fn(), create: vi.fn(), onClicked: clicked }, commands: { onCommand: event() },
+    tabs: { sendMessage: vi.fn().mockResolvedValue({}), query: vi.fn().mockResolvedValue([{ id: 7, url }]), captureVisibleTab: vi.fn() },
+  })
+  setupContextMenus()
+  clicked.addListener.mock.calls[0][0]({ menuItemId: 'translateImage' }, { id: 7, url })
+  await vi.waitFor(() => expect(chrome.tabs.sendMessage).toHaveBeenCalledTimes(1))
+  const reply = vi.fn()
+  onMessage.addListener.mock.calls[0][0]({ type: 'captureImageTranslation' }, { id: 'extension', frameId: 0, tab: { id: 7 }, url }, reply)
+  await vi.waitFor(() => expect(reply).toHaveBeenCalledWith({ error: 'extensionDisabledOnSite' }))
+})
+
 it('retains the one-use image capture grant across worker restarts', async () => {
   const event = () => ({ addListener: vi.fn() })
   const onMessage = event(), clicked = event(), url = 'https://example.com/page'

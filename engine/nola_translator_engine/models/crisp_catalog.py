@@ -143,7 +143,7 @@ CRISP_TTS_SPECS = (
         "7ea854dcf5984de7a492fa4916ca0d602fea9e265eaed1217fb1f9faf95125a3"),
 )
 
-LLAMA_TTS_SPECS = (
+_QWEN3_LLAMA_TTS_SPECS = (
     ModelSpec("tts-qwen3-tts-llama-1.7b-base-q4-k-m", "tts-qwen3-tts-llama-1.7b-base-q4-k-m",
         "ggml-org/Qwen3-TTS-12Hz-1.7B-Base-GGUF", "ca27d74bc954b73dadab5b71ca265d87fc861a7c",
         (FileEntry("Qwen3-TTS-12Hz-1.7B-Base-Q4_K_M.gguf", 1_035_965_280,
@@ -230,7 +230,7 @@ PYTORCH_TTS_SPECS = (
         "391e8db219f292c515297cdceeb43e4eae67cdde35fa57e79a6a8a532fca0522", "98393ab8928e60376379ecb99a992b80b5926433", "aecd2cc4c1fe9edef1cb7ca7c401685a43879ad43f3f9e883f1c6760b61731e0"),
 )
 
-QWEN3_TTS_SPECS = CRISP_TTS_SPECS + LLAMA_TTS_SPECS + PYTORCH_TTS_SPECS
+QWEN3_TTS_SPECS = CRISP_TTS_SPECS + _QWEN3_LLAMA_TTS_SPECS + PYTORCH_TTS_SPECS
 
 KOKORO_TTS = ModelSpec(
     "tts-kokoro-crisp-q8-0", "tts-kokoro-crisp-q8-0",
@@ -257,6 +257,33 @@ KOKORO_TTS = ModelSpec(
     ),
 )
 
+KOKORO_F16_TTS = ModelSpec(
+    "tts-kokoro-crisp-f16", "tts-kokoro-crisp-f16",
+    "cstr/kokoro-82m-GGUF", "ab19534a3b5cc12bc2741478e9790eadb328654a",
+    (
+        FileEntry("kokoro-82m-f16.gguf", 163_728_096,
+                  "341d5e96c2d7f06fc71dbc8d955150a5b6e3a59840f8905cb3fbe9b12120df52"),
+        FileEntry("kokoro-voice-af_heart.gguf", 522_784,
+                  "14463a5a5204a16a382b2da87b4b0206fcda225b44b7c4627999eb527f49c018",
+                  repo="cstr/kokoro-voices-GGUF",
+                  revision="1c98db113c69e3feef9644cf0aaec5c0bea02a8e"),
+    ),
+)
+
+KOKORO_LLAMA_TTS = ModelSpec(
+    "tts-kokoro-llama-f32", "tts-kokoro-llama-f32",
+    "ggml-org/Kokoro-82M-GGUF", "ed4a98eab16351c7d803ff011e88267a5b036666",
+    (
+        FileEntry("Kokoro-82M-F32.gguf", 61_774_240,
+                  "be19298184f1a2577eb20e4689f1e2b315cbf474c39e113f192991fef3c85c6e"),
+        FileEntry("mmproj-Kokoro-82M-F16.gguf", 208_456_512,
+                  "071d20f53b7c5d64b08a24bff5dfb77c2ea0df843a7c6c2356998a735ec6929d"),
+    ),
+)
+
+KOKORO_TTS_SPECS = (KOKORO_TTS, KOKORO_F16_TTS, KOKORO_LLAMA_TTS)
+LLAMA_TTS_SPECS = _QWEN3_LLAMA_TTS_SPECS + (KOKORO_LLAMA_TTS,)
+
 PIPER_TTS = ModelSpec(
     "tts-piper-crisp-en-gb-cori-medium", "tts-piper-crisp-en-gb-cori-medium",
     "cstr/piper-voices-GGUF", "d1f80d187a377bb70fe06a064f49856e0972a98a",
@@ -271,6 +298,39 @@ PIPER_TTS = ModelSpec(
                   modelscope_revision="1af3d1266e50ed6e18ba0a114d987b557d759aa6"),
     ),
 )
+
+_PIPER_REPO = "cstr/piper-voices-GGUF"
+_PIPER_REVISION = "d1f80d187a377bb70fe06a064f49856e0972a98a"
+PIPER_ADDITIONAL_TTS_SPECS = (
+    _single(_PIPER_REPO, _PIPER_REVISION, "tts-piper-crisp", "de-de-eva-k-x-low",
+            "piper-de_DE-eva_k-x_low-f16.gguf", 10_089_664,
+            "47aa8a57aafaf27e0fefbe62496ebcd9c80b100b07ad4e83ee072913cbea90f1"),
+    _single(_PIPER_REPO, _PIPER_REVISION, "tts-piper-crisp", "de-de-karlsson-low",
+            "piper-de_DE-karlsson-low-f16.gguf", 31_370_176,
+            "5686a6c06e9d79d5f66d8be89c379679e27b83778564e10a5d9e9c31ffdbcc3e"),
+    _single(_PIPER_REPO, _PIPER_REVISION, "tts-piper-crisp", "de-de-kerstin-low",
+            "piper-de_DE-kerstin-low-f16.gguf", 31_370_176,
+            "d5dff07460089c9b6d3e433510a2428fd128c572d4a8586187bb3d97d17c6884"),
+    _single(_PIPER_REPO, _PIPER_REVISION, "tts-piper-crisp", "de-de-mls-medium",
+            "piper-de_DE-mls-medium-f16.gguf", 18_282_528,
+            "b7ef9aa4a228e3bf946d9bb9bfc2f44452dd385d784ffb74de07941d878d2d7e"),
+    _single(_PIPER_REPO, _PIPER_REVISION, "tts-piper-crisp", "de-de-ramona-low",
+            "piper-de_DE-ramona-low-f16.gguf", 31_370_176,
+            "0ce87a35a7c8ba6450514261d912233dad595b526aedaa74c1443d8fe7880fc4"),
+    _single(_PIPER_REPO, _PIPER_REVISION, "tts-piper-crisp", "de-de-thorsten-high",
+            "piper-de_DE-thorsten-high-f16.gguf", 56_771_072,
+            "4c23b2ddf93aaa844accac5d27c55159667e23cc44a87d8d6621e7092c00bcd0"),
+    _single(_PIPER_REPO, _PIPER_REVISION, "tts-piper-crisp", "de-de-thorsten-medium",
+            "piper-de_DE-thorsten-medium-f16.gguf", 31_418_848,
+            "2ec51736771e31d53ce494945ffd828c00f32d85674dfed9742f8468e87b3b5e"),
+    _single(_PIPER_REPO, _PIPER_REVISION, "tts-piper-crisp", "de-de-thorsten-emotional-medium",
+            "piper-de_DE-thorsten_emotional-medium-f16.gguf", 18_049_088,
+            "42c95537901e295dc364424f5242d333246fc39e8d7d3ce7da205e8275112510"),
+    _single(_PIPER_REPO, _PIPER_REVISION, "tts-piper-crisp", "en-us-libritts-r-medium",
+            "piper-en_US-libritts_r-medium-f16.gguf", 18_966_656,
+            "44ddb837b97039ccfd1baee93f28c48a8a805d5a03fb2de4b1ba1b4e7a71aeef"),
+)
+PIPER_TTS_SPECS = (PIPER_TTS,) + PIPER_ADDITIONAL_TTS_SPECS
 
 COSYVOICE3_TTS = ModelSpec(
     "tts-cosyvoice3-crisp-0.5b-q4-k", "tts-cosyvoice3-crisp-0.5b-q4-k",
@@ -299,11 +359,72 @@ COSYVOICE3_TTS = ModelSpec(
     ),
 )
 
-ADDITIONAL_TTS_SPECS = (KOKORO_TTS, PIPER_TTS, COSYVOICE3_TTS)
+_COSYVOICE3_REPO = "cstr/cosyvoice3-0.5b-2512-GGUF"
+_COSYVOICE3_REVISION = "aa0ea5eb7279bcf54668bcbaa7348019de7d7178"
+_COSYVOICE3_HIFT = FileEntry(
+    "cosyvoice3-hift-f16.gguf", 41_601_888,
+    "6df249e52901714f30f9bb163ff47cedfa56f6df3385567b657610eeb8b8cfd3",
+)
+_COSYVOICE3_VOICES = FileEntry(
+    "cosyvoice3-voices.gguf", 665_472,
+    "73b5cac894d8e715d418d0228d2878ad6e836a809ccb85799ff08ae5f63ac6a2",
+)
+_COSYVOICE3_FLOW_Q8 = FileEntry(
+    "cosyvoice3-flow-q8_0.gguf", 360_751_936,
+    "ab264405ca243baf9aa2f2f26959d213d3e3ca9fb204db2a0b582ed2ca243d86",
+)
+_COSYVOICE3_FLOW_F16 = FileEntry(
+    "cosyvoice3-flow-f16.gguf", 665_140_992,
+    "689566f06437567f764bfb50d3c06461c79bab97914ab8889b735e35498bd5f6",
+)
+
+
+def _cosyvoice3(model_id: str, llm: FileEntry, flow: FileEntry) -> ModelSpec:
+    return ModelSpec(model_id, model_id, _COSYVOICE3_REPO, _COSYVOICE3_REVISION,
+                     (llm, flow, _COSYVOICE3_HIFT, _COSYVOICE3_VOICES))
+
+
+COSYVOICE3_ADDITIONAL_TTS_SPECS = (
+    _cosyvoice3(
+        "tts-cosyvoice3-crisp-0.5b-f16",
+        FileEntry("cosyvoice3-llm-f16.gguf", 1_289_653_952,
+                  "f13149e1f695d79dcc707de45b3df58ccaf2ab7eba1dad4168ae2c778efe4e67"),
+        _COSYVOICE3_FLOW_F16,
+    ),
+    _cosyvoice3(
+        "tts-cosyvoice3-crisp-0.5b-rl-q4-k",
+        FileEntry("cosyvoice3-llm-rl-q4_k.gguf", 383_891_200,
+                  "6f70770750c3f302a6b1732fc9a02d97f33d86aa77282e46237cff3c55510d60"),
+        _COSYVOICE3_FLOW_Q8,
+    ),
+    _cosyvoice3(
+        "tts-cosyvoice3-crisp-0.5b-rl-f16",
+        FileEntry("cosyvoice3-llm-rl-f16.gguf", 1_289_653_952,
+                  "f7d5ace0dde950dc0f0dd53e347d51e6f4304f8181d6ed657d11288b09ca2497"),
+        _COSYVOICE3_FLOW_F16,
+    ),
+)
+COSYVOICE3_TTS_SPECS = (COSYVOICE3_TTS,) + COSYVOICE3_ADDITIONAL_TTS_SPECS
+
+ADDITIONAL_TTS_SPECS = KOKORO_TTS_SPECS + PIPER_TTS_SPECS + COSYVOICE3_TTS_SPECS
 ADDITIONAL_TTS_NAMES = {
     KOKORO_TTS.model_id: "Kokoro-82M Q8_0 · CrispASR",
+    KOKORO_F16_TTS.model_id: "Kokoro-82M F16 · CrispASR",
+    KOKORO_LLAMA_TTS.model_id: "Kokoro-82M F32 · llama.cpp",
     PIPER_TTS.model_id: "Piper English (UK) Cori Medium · CrispASR",
-    COSYVOICE3_TTS.model_id: "CosyVoice3 0.5B Q4_K · CrispASR",
+    PIPER_ADDITIONAL_TTS_SPECS[0].model_id: "Piper German Eva K X-Low · CrispASR",
+    PIPER_ADDITIONAL_TTS_SPECS[1].model_id: "Piper German Karlsson Low · CrispASR",
+    PIPER_ADDITIONAL_TTS_SPECS[2].model_id: "Piper German Kerstin Low · CrispASR",
+    PIPER_ADDITIONAL_TTS_SPECS[3].model_id: "Piper German MLS Medium · CrispASR",
+    PIPER_ADDITIONAL_TTS_SPECS[4].model_id: "Piper German Ramona Low · CrispASR",
+    PIPER_ADDITIONAL_TTS_SPECS[5].model_id: "Piper German Thorsten High · CrispASR",
+    PIPER_ADDITIONAL_TTS_SPECS[6].model_id: "Piper German Thorsten Medium · CrispASR",
+    PIPER_ADDITIONAL_TTS_SPECS[7].model_id: "Piper German Thorsten Emotional Medium · CrispASR",
+    PIPER_ADDITIONAL_TTS_SPECS[8].model_id: "Piper English (US) LibriTTS-R Medium · CrispASR",
+    COSYVOICE3_TTS.model_id: "CosyVoice3 0.5B Base Q4_K · CrispASR",
+    COSYVOICE3_ADDITIONAL_TTS_SPECS[0].model_id: "CosyVoice3 0.5B Base F16 · CrispASR",
+    COSYVOICE3_ADDITIONAL_TTS_SPECS[1].model_id: "CosyVoice3 0.5B RL Q4_K · CrispASR",
+    COSYVOICE3_ADDITIONAL_TTS_SPECS[2].model_id: "CosyVoice3 0.5B RL F16 · CrispASR",
 }
 
 

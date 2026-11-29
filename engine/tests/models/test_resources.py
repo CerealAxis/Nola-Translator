@@ -12,8 +12,9 @@ from nola_translator_engine import resources as resources_module
 from nola_translator_engine.models.inpaint_catalog import INPAINT_RESOURCE_ID
 from nola_translator_engine.models.ocr_catalog import (COMIC_DETECTOR_ID, OCR_SPECS, RFDETR_SEG_ID,
     LAMA_ONNX_ID, LAMA_MANGA_ONNX_ID, ANGLENET_ID, COMIC_FONT_CLASSIFIER_ID, COMIC_YUZU_FONT_ID)
-from nola_translator_engine.models.manager import FileEntry, ModelSpec
+from nola_translator_engine.models.manager import FileEntry, ModelDiskSpaceError, ModelSpec
 from nola_translator_engine.models.manager import ModelStorageError
+from nola_translator_engine.models.registry import CustomFile, CustomModelEntry, CustomModelRegistry
 from nola_translator_engine.protocol import ResourceRecord
 from nola_translator_engine.resources import (
     HYMT2_RESOURCE_ID,
@@ -23,13 +24,16 @@ from nola_translator_engine.resources import (
     INDEX_TRANSLATE_RESOURCE_IDS,
     INDEX_TRANSLATE_TRANSFORMERS_IDS,
     CRISP_ASR_SPECS,
+    FUN_ASR_PYTORCH_SPECS,
     QWEN3_ASR_GGUF_SPECS,
+    SHERPA_ONNX_ASR_SPECS,
     QWEN3_TTS_SPECS,
     ADDITIONAL_TTS_SPECS,
+    PIPER_ONNX_SPECS,
+    KOKORO_SPECS,
     QWEN35_SPECS,
     OCR_RESOURCE_ID,
     INDEX_TRANSLATE_SPECS,
-    M2M100_RESOURCE_ID,
     QWEN_06B_RESOURCE_ID,
     QWEN_RESOURCE_ID,
     SENSEVOICE_RESOURCE_ID,
@@ -38,10 +42,99 @@ from nola_translator_engine.resources import (
 )
 
 
+def test_v123_paddleocr_vl_install_is_completed_locally(tmp_path, monkeypatch):
+    config = resources_module.PADDLEOCR_VL_GENERATION_CONFIG
+    generation = resources_module.PADDLEOCR_VL_GENERATION_ENTRY
+    assert len(config) == generation.size
+    assert sha256(config).hexdigest() == generation.sha256
+    legacy = FileEntry("weights.bin", 7, sha256(b"weights").hexdigest())
+    spec = ModelSpec(
+        "paddleocr-vl-1.6-onnx", "paddleocr-vl-1.6-onnx", "owner/model", "revision",
+        (legacy, generation),
+    )
+    monkeypatch.setattr(resources_module, "PADDLEOCR_VL", spec)
+    target = tmp_path / spec.directory
+    target.mkdir()
+    (target / legacy.path).write_bytes(b"weights")
+
+    manager = ResourceManager(tmp_path, lambda _: None)
+
+    assert (target / generation.path).read_bytes() == config
+    assert manager.models.is_installed(spec) is True
+
+
+def test_v123_m2m100_identity_and_builtin_weights_are_retired(tmp_path):
+    registry = CustomModelRegistry(tmp_path)
+    entry = CustomModelEntry(
+        repo="owner/legacy-m2m100",
+        revision="a" * 40,
+        adapter_id="m2m100",
+        slot="translation",
+        name="Legacy M2M100",
+        directory="legacy-custom-m2m100",
+        files=(CustomFile("model.bin", 1, sha256(b"x").hexdigest()),),
+    )
+    registry.put(entry)
+    custom_directory = tmp_path / entry.resolved_directory
+    custom_directory.mkdir()
+    (custom_directory / "model.bin").write_bytes(b"x")
+    builtin_directory = tmp_path / "m2m100-418m"
+    builtin_directory.mkdir()
+    (builtin_directory / "pytorch_model.bin").write_bytes(b"remove")
+    similarly_named = tmp_path / "m2m100-418m-backup"
+    similarly_named.mkdir()
+    (similarly_named / "pytorch_model.bin").write_bytes(b"keep")
+
+    manager = ResourceManager(tmp_path, lambda _: None)
+
+    assert manager.registry.get(entry.resource_id) is None
+    assert CustomModelRegistry(tmp_path).get(entry.resource_id) is None
+    assert manager.is_registered(entry.resource_id) is False
+    assert all(record.resourceId != entry.resource_id for record in manager.list())
+    assert (custom_directory / "model.bin").read_bytes() == b"x"
+    assert not builtin_directory.exists()
+    assert (similarly_named / "pytorch_model.bin").read_bytes() == b"keep"
+
+
 @pytest.mark.parametrize('spec', CRISP_ASR_SPECS, ids=lambda spec: spec.model_id)
 def test_native_recognition_catalog_resolves_primary_weight(tmp_path, spec):
     manager = ResourceManager(tmp_path, lambda _: None)
     assert manager.recognition_weight_path(spec.model_id) == tmp_path / spec.directory / spec.files[0].path
+
+
+def test_additional_tts_catalog_registers_all_verified_variants(tmp_path):
+    manager = ResourceManager(tmp_path, lambda _: None)
+    existing = {
+        'tts-kokoro-crisp-q8-0',
+        'tts-piper-crisp-en-gb-cori-medium',
+        'tts-cosyvoice3-crisp-0.5b-q4-k',
+    }
+    expected_new = {
+        'tts-kokoro-crisp-f16',
+        'tts-kokoro-llama-f32',
+        'tts-piper-crisp-de-de-eva-k-x-low',
+        'tts-piper-crisp-de-de-karlsson-low',
+        'tts-piper-crisp-de-de-kerstin-low',
+        'tts-piper-crisp-de-de-mls-medium',
+        'tts-piper-crisp-de-de-ramona-low',
+        'tts-piper-crisp-de-de-thorsten-high',
+        'tts-piper-crisp-de-de-thorsten-medium',
+        'tts-piper-crisp-de-de-thorsten-emotional-medium',
+        'tts-piper-crisp-en-us-libritts-r-medium',
+        'tts-cosyvoice3-crisp-0.5b-f16',
+        'tts-cosyvoice3-crisp-0.5b-rl-q4-k',
+        'tts-cosyvoice3-crisp-0.5b-rl-f16',
+    }
+
+    assert {spec.model_id for spec in ADDITIONAL_TTS_SPECS} == existing | expected_new
+    assert all(entry.sha256 or entry.blob_sha1
+               for spec in ADDITIONAL_TTS_SPECS for entry in spec.files)
+    assert manager.adapter_for('tts-kokoro-llama-f32') == 'llama.cpp'
+    assert manager.adapter_for('tts-kokoro-crisp-f16') == 'crisp-tts'
+    assert manager.record('tts-kokoro-llama-f32').provider == 'llama.cpp'
+    assert manager.record('tts-kokoro-llama-f32').languages == ['en']
+    assert manager.record('tts-piper-crisp-de-de-kerstin-low').languages == ['de']
+    assert manager.record('tts-piper-crisp-en-us-libritts-r-medium').languages == ['en']
 
 
 def _tiny_qwen() -> tuple[ModelSpec, dict[str, bytes]]:
@@ -65,6 +158,7 @@ def _tiny_qwen() -> tuple[ModelSpec, dict[str, bytes]]:
 def test_resource_install_maps_full_disk_to_storage_error():
     error = OSError(errno.ENOSPC, "no space left on device")
     assert ResourceManager._error_code(error) == "diskSpaceInsufficient"
+    assert ResourceManager._error_code(ModelDiskSpaceError(10, 9)) == "diskSpaceInsufficient"
 
 
 def _tiny_hymt2() -> tuple[ModelSpec, dict[str, bytes]]:
@@ -77,24 +171,6 @@ def _tiny_hymt2() -> tuple[ModelSpec, dict[str, bytes]]:
         files=(FileEntry("Hy-MT2-1.8B-Q4_K_M.gguf", len(data), sha256(data).hexdigest()),),
     )
     return spec, {spec.url_for(spec.files[0]): data}
-
-
-def _tiny_m2m100() -> tuple[ModelSpec, dict[str, bytes]]:
-    payloads = {
-        "config.json": b'{"tiny": true}',
-        "pytorch_model.bin": b"M" * 64,
-    }
-    spec = ModelSpec(
-        model_id=M2M100_RESOURCE_ID,
-        directory=M2M100_RESOURCE_ID,
-        repo="facebook/m2m100_418M",
-        revision="pinned-test-revision",
-        files=tuple(
-            FileEntry(path, len(data), sha256(data).hexdigest())
-            for path, data in payloads.items()
-        ),
-    )
-    return spec, {spec.url_for(entry): payloads[entry.path] for entry in spec.files}
 
 
 @pytest.mark.parametrize("path", ["a\\..\\..\\x", "C:\\x", "\\x", "../x"])
@@ -162,14 +238,23 @@ def test_list_returns_every_builtin_resource(tmp_path: Path) -> None:
         HYMT2_RESOURCE_ID,
         HYMT2_Q3_RESOURCE_ID,
         HYMT2_IQ2_RESOURCE_ID,
-        M2M100_RESOURCE_ID,
         *INDEX_TRANSLATE_RESOURCE_IDS,
         *INDEX_TRANSLATE_TRANSFORMERS_IDS,
         *(spec.model_id for spec in QWEN3_ASR_GGUF_SPECS),
+        *(spec.model_id for spec in FUN_ASR_PYTORCH_SPECS),
+            *(spec.model_id for spec in SHERPA_ONNX_ASR_SPECS),
         *(spec.model_id for spec in CRISP_ASR_SPECS),
         HYMT2_7B_RESOURCE_ID,
+        *(spec.model_id for spec in resources_module.HYMT2_ADDITIONAL_GGUF_SPECS),
+        *(spec.model_id for spec in resources_module.HYMT2_COMMUNITY_GGUF_SPECS),
+        *(spec.model_id for spec in resources_module.HYMT2_TRANSFORMERS_SPECS),
+        *(spec.model_id for spec in resources_module.HYMT3_GGUF_SPECS),
+        *(spec.model_id for spec in resources_module.HYMT3_COMMUNITY_GGUF_SPECS),
+        *(spec.model_id for spec in resources_module.HYMT3_TRANSFORMERS_SPECS),
         *(spec.model_id for spec in QWEN3_TTS_SPECS),
         *(spec.model_id for spec in ADDITIONAL_TTS_SPECS),
+        *(spec.model_id for spec in PIPER_ONNX_SPECS),
+        *(spec.model_id for spec in KOKORO_SPECS),
         *(spec.model_id for spec in QWEN35_SPECS),
         *OCR_SPECS,
         INPAINT_RESOURCE_ID,
@@ -185,9 +270,8 @@ def test_list_returns_every_builtin_resource(tmp_path: Path) -> None:
     assert QWEN_06B_RESOURCE_ID == "qwen3-asr-0.6b-hf"
     assert SENSEVOICE_RESOURCE_ID == "sensevoice-small"
     assert HYMT2_RESOURCE_ID == "hy-mt2-1.8b-q4-k-m"
-    assert M2M100_RESOURCE_ID == "m2m100-418m"
 
-    qwen, qwen_small, sensevoice, hymt2, hymt2_q3, hymt2_iq2, m2m100 = records[:7]
+    qwen, qwen_small, sensevoice, hymt2, hymt2_q3, hymt2_iq2 = records[:6]
     assert qwen.kind == "recognitionModel"
     assert qwen.provider == "qwen3-asr"
     assert qwen.name == "Qwen3-ASR 1.7B"
@@ -209,6 +293,11 @@ def test_list_returns_every_builtin_resource(tmp_path: Path) -> None:
     assert sensevoice.languages == ["zh", "en", "yue", "ja", "ko"]
     assert sensevoice.installed is False
 
+    fun_asr = manager.record(FUN_ASR_PYTORCH_SPECS[0].model_id)
+    assert fun_asr.provider == "funasr"
+    assert fun_asr.name == "Fun-ASR Nano 2512"
+    assert manager.adapter_for(fun_asr.resourceId) == "funasr"
+
     assert hymt2.kind == "translationModel"
     assert hymt2.provider == "hymt2"
     assert hymt2.name == "Hy-MT2 1.8B Q4_K_M"
@@ -224,12 +313,6 @@ def test_list_returns_every_builtin_resource(tmp_path: Path) -> None:
     assert hymt2_iq2.provider == "hymt2"
     assert hymt2_iq2.downloadBytes == 722_666_176
 
-    assert m2m100.kind == "translationModel"
-    assert m2m100.provider == "m2m100"
-    assert m2m100.name == "M2M100 418M"
-    assert m2m100.downloadBytes == 1_941_936_305
-    assert m2m100.installed is False
-
     font_classifier = next(record for record in records if record.resourceId == COMIC_FONT_CLASSIFIER_ID)
     assert font_classifier.resourceId == COMIC_FONT_CLASSIFIER_ID
     assert font_classifier.kind == "detectModel"
@@ -244,6 +327,17 @@ def test_list_returns_every_builtin_resource(tmp_path: Path) -> None:
         else:
             assert record.languages
         assert ResourceRecord.model_validate(record.model_dump()) == record
+
+
+def test_ppocrv6_resource_records_expose_the_real_loader_and_languages(tmp_path: Path) -> None:
+    manager = ResourceManager(tmp_path / "models", lambda _event: None)
+    records = {record.resourceId: record for record in manager.list()}
+
+    assert records["pp-ocrv6-tiny-onnx"].provider == "pp-ocrv6"
+    assert records["pp-ocrv6-tiny-pytorch"].provider == "pp-ocrv6-pytorch"
+    assert records["pp-ocrv6-small-onnx"].name == "PP-OCRv6 Small"
+    assert "ja" in records["pp-ocrv6-medium-pytorch"].languages
+    assert "ko" not in records["pp-ocrv6-medium-pytorch"].languages
 
 
 @pytest.mark.parametrize("spec", INDEX_TRANSLATE_SPECS)
@@ -262,6 +356,44 @@ def test_index_translate_presets_include_verified_vision_projector_and_use_llama
     assert "zh" in capability.targetLanguages
     from nola_translator_engine.translation.index_translate_languages import LANGUAGE_NAMES
     assert set(capability.targetLanguages) == set(LANGUAGE_NAMES)
+    assert manager.translation_gguf_path(spec.model_id).name == spec.files[0].path
+
+
+@pytest.mark.parametrize("spec", resources_module.INDEX_TRANSLATE_ADDITIONAL_GGUF_SPECS)
+def test_index_translate_added_quantizations_keep_the_vision_projector(tmp_path, spec):
+    from nola_translator_engine.local_call import find_vision_projector
+
+    manager = ResourceManager(tmp_path / "models", lambda _event: None)
+    model_dir = manager.model_path(spec.model_id)
+    model_dir.mkdir(parents=True)
+    for entry in spec.files:
+        (model_dir / entry.path).touch()
+
+    weight = manager.translation_gguf_path(spec.model_id)
+    projector = find_vision_projector(model_dir, weight.name)
+    assert spec.model_id in INDEX_TRANSLATE_RESOURCE_IDS
+    assert manager.adapter_for(spec.model_id) == "llama.cpp"
+    assert manager.record(spec.model_id).provider == "index-translate"
+    assert manager.configuration(spec.model_id).engine == "llama"
+    assert projector == model_dir / spec.files[1].path
+
+
+@pytest.mark.parametrize(
+    ("spec", "provider"),
+    [
+        *((spec, "hymt2") for spec in resources_module.HYMT2_COMMUNITY_GGUF_SPECS),
+        *((spec, "hymt3") for spec in resources_module.HYMT3_COMMUNITY_GGUF_SPECS),
+    ],
+)
+def test_hymt_community_quantizations_use_the_llama_adapter(tmp_path, spec, provider):
+    manager = ResourceManager(tmp_path / "models", lambda _event: None)
+    record = manager.record(spec.model_id)
+
+    assert record.provider == provider
+    assert record.downloadBytes == spec.total_bytes
+    assert manager._spec(spec.model_id) is spec
+    assert manager.adapter_for(spec.model_id) == "llama.cpp"
+    assert manager.configuration(spec.model_id).engine == "llama"
     assert manager.translation_gguf_path(spec.model_id).name == spec.files[0].path
 
 
@@ -286,29 +418,6 @@ def test_hymt2_7b_uses_official_text_weights_and_existing_language_capabilities(
     assert manager.adapter_for(record.resourceId) == 'llama.cpp'
     assert manager.translation_gguf_path(record.resourceId).name == 'Hy-MT2-7B-Q4_K_M.gguf'
     assert 'zh-Hant' in manager.configuration(record.resourceId).targetLanguages
-
-async def test_install_m2m100_leaves_xdg_dirs_untouched(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    """M2M100 is not Hy-MT2, so installing it must not trigger the Argos-era XDG cleanup."""
-    spec, payloads = _tiny_m2m100()
-    monkeypatch.setattr(resources_module, "M2M100_418M", spec)
-
-    xdg_data = tmp_path / "xdg-data"
-    (xdg_data / "argos").mkdir(parents=True)
-    monkeypatch.setenv("XDG_DATA_HOME", str(xdg_data))
-
-    model_root = tmp_path / "models"
-    manager = ResourceManager(model_root, lambda _event: None)
-    manager.models.fetcher = _fetcher(payloads)
-
-    await manager.manage(M2M100_RESOURCE_ID, "install")
-    await manager.tasks[M2M100_RESOURCE_ID]
-
-    assert manager.is_installed(M2M100_RESOURCE_ID) is True
-    assert (manager.model_path(M2M100_RESOURCE_ID) / "config.json").is_file()
-    assert xdg_data.exists()
-
 
 async def test_install_hymt2_leaves_xdg_dirs_untouched(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch

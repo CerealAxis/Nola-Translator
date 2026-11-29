@@ -12,6 +12,7 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, Di
 import { SettingGroup, SettingSwitch } from './SettingsPage'
 import { SettingsRow } from './SettingsRow'
 import { formatBytes } from '../models/ModelCard'
+import { notifyError } from '@/components/primitives/notify'
 
 export function DesktopDataGroup() {
   const { t } = useI18n()
@@ -19,30 +20,45 @@ export function DesktopDataGroup() {
   const [snapshot, setSnapshot] = useState<DesktopDataSnapshot>()
   const [mode, setMode] = useState<'backup' | 'restore'>()
   const [busy, setBusy] = useState(false)
-  const [error, setError] = useState<string>()
+  const [loadAttempt, setLoadAttempt] = useState(0)
   const [audio, setAudio] = useState(true)
   const [models, setModels] = useState(false)
   const [keys, setKeys] = useState(false)
   const [password, setPassword] = useState('')
-  useEffect(() => {
-    let mounted = true
-    if (api) void api.snapshot().then(value => { if (mounted) setSnapshot(value) }).catch(() => { if (mounted) setError(t('desktopData.usageFailed')) })
-    return () => { mounted = false }
-  }, [api, t])
-  if (!api) return null
   const errorText = (cause: unknown) => {
     const normalized = normalizeThrownError(cause instanceof Error ? { message: cause.message.replace(/^Error invoking remote method '[^']+': (?:Error: )?/, '') } : cause)
     return normalized.supportCode && normalized.supportCode !== 'ERR-999' ? t(SUPPORT_ERROR_CATALOG[normalized.supportCode as keyof typeof SUPPORT_ERROR_CATALOG].messageKey) : t('desktopData.failed')
   }
+  useEffect(() => {
+    let mounted = true
+    if (api) void api.snapshot().then(value => {
+      if (!mounted) return
+      setSnapshot(value)
+      if (value.lastResult?.state === 'failed') {
+        const cause = new Error(value.lastResult.error)
+        notifyError(errorText(cause), { cause })
+      }
+    }).catch(cause => {
+      if (mounted) notifyError(t('desktopData.usageFailed'), {
+        cause,
+        action: { label: t('common.retry'), onPress: () => setLoadAttempt(value => value + 1) },
+      })
+    })
+    return () => { mounted = false }
+  }, [api, loadAttempt, t])
+  if (!api) return null
   const run = async () => {
     if (!mode || busy) return
-    setBusy(true); setError(undefined)
+    setBusy(true)
     try {
       const scheduled = mode === 'backup' ? await api.backup({ audio, models, ...(keys ? { password } : {}) }) : await api.restore(password || undefined)
       if (!scheduled) setBusy(false)
-    } catch (cause) { setError(errorText(cause)); setBusy(false) }
+    } catch (cause) {
+      setBusy(false)
+      notifyError(errorText(cause), { cause, action: { label: t('common.retry'), onPress: () => { void run() } } })
+    }
   }
-  const open = (next: 'backup' | 'restore') => { setPassword(''); setError(undefined); setMode(next) }
+  const open = (next: 'backup' | 'restore') => { setPassword(''); setMode(next) }
   const result = snapshot?.lastResult
   return <>
     <SettingGroup id="desktop-data-usage" legend={t('desktopData.usage')}>
@@ -53,11 +69,10 @@ export function DesktopDataGroup() {
     <SettingGroup id="desktop-data-backup" legend={t('desktopData.title')}>
       <SettingsRow label={t('desktopData.backup')}><Button variant="secondary" size="sm" disabled={busy} onClick={() => open('backup')}>{t('desktopData.backup')}</Button></SettingsRow>
       <SettingsRow label={t('desktopData.restore')}><Button variant="secondary" size="sm" disabled={busy} onClick={() => open('restore')}>{t('desktopData.restore')}</Button></SettingsRow>
-      {result && <div className="px-4 pb-4 break-words" role={result.state === 'failed' ? 'alert' : 'status'}>
-        {result.state === 'completed' ? t(result.action === 'backup' ? 'desktopData.backupDone' : 'desktopData.restoreDone') : errorText(new Error(result.error))}
+      {result?.state === 'completed' && <div className="px-4 pb-4 break-words" role="status">
+        {t(result.action === 'backup' ? 'desktopData.backupDone' : 'desktopData.restoreDone')}
         {result.path && <p className="type-muted">{result.path}</p>}
       </div>}
-      {!mode && error && <p role="alert" className="px-4 pb-4">{error}</p>}
     </SettingGroup>
     <Dialog open={!!mode} onOpenChange={value => { if (!value && !busy) { setMode(undefined); setPassword('') } }}>
       <DialogContent><DialogHeader>
@@ -74,7 +89,6 @@ export function DesktopDataGroup() {
           <Input type="password" autoComplete="off" value={password} disabled={busy} onChange={event => setPassword(event.target.value)} />
         </label>}
         {mode === 'restore' && <p className="type-muted">{t('desktopData.omitted')}</p>}
-        {error && <p role="alert">{error}</p>}
         <Button disabled={busy || mode === 'backup' && keys && password.length < 12} onClick={() => void run()}>
           {busy && <LoaderCircle aria-hidden="true" className="animate-spin" />}
           {t(busy ? 'desktopData.checking' : mode === 'restore' ? 'desktopData.restoreRestart' : 'desktopData.backupRestart')}
