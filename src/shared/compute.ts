@@ -121,7 +121,6 @@ export type LocalRuntime = {
   funAsrCompatible?: boolean
   cudaVersion?: string
   executionProviders?: string[]
-  onnxGenAiCompatible?: boolean
 }
 export type RuntimeSnapshot = {
   packages: RuntimePackageState[]

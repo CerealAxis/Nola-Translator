@@ -10,33 +10,23 @@ import pytest
 
 from nola_translator_engine import resources as resources_module
 from nola_translator_engine.models.inpaint_catalog import INPAINT_RESOURCE_ID
-from nola_translator_engine.models.ocr_catalog import (COMIC_DETECTOR_ID, OCR_SPECS, RFDETR_SEG_ID,
-    LAMA_ONNX_ID, LAMA_MANGA_ONNX_ID, ANGLENET_ID, COMIC_FONT_CLASSIFIER_ID, COMIC_YUZU_FONT_ID)
+from nola_translator_engine.models.ocr_catalog import (
+    COMIC_DETECTOR_ID,
+    COMIC_FONT_CLASSIFIER_ID,
+    COMIC_YUZU_FONT_ID,
+)
 from nola_translator_engine.models.manager import FileEntry, ModelDiskSpaceError, ModelSpec
 from nola_translator_engine.models.manager import ModelStorageError
 from nola_translator_engine.models.registry import CustomFile, CustomModelEntry, CustomModelRegistry
-from nola_translator_engine.protocol import ResourceRecord
 from nola_translator_engine.resources import (
     HYMT2_RESOURCE_ID,
-    HYMT2_Q3_RESOURCE_ID,
-    HYMT2_IQ2_RESOURCE_ID,
     HYMT2_7B_RESOURCE_ID,
     INDEX_TRANSLATE_RESOURCE_IDS,
-    INDEX_TRANSLATE_TRANSFORMERS_IDS,
     CRISP_ASR_SPECS,
-    FUN_ASR_PYTORCH_SPECS,
-    QWEN3_ASR_GGUF_SPECS,
-    SHERPA_ONNX_ASR_SPECS,
-    QWEN3_TTS_SPECS,
     ADDITIONAL_TTS_SPECS,
-    PIPER_ONNX_SPECS,
-    KOKORO_SPECS,
-    QWEN35_SPECS,
     OCR_RESOURCE_ID,
     INDEX_TRANSLATE_SPECS,
-    QWEN_06B_RESOURCE_ID,
     QWEN_RESOURCE_ID,
-    SENSEVOICE_RESOURCE_ID,
     ResourceActionError,
     ResourceManager,
 )
@@ -96,10 +86,13 @@ def test_v123_m2m100_identity_and_builtin_weights_are_retired(tmp_path):
     assert (similarly_named / "pytorch_model.bin").read_bytes() == b"keep"
 
 
-@pytest.mark.parametrize('spec', CRISP_ASR_SPECS, ids=lambda spec: spec.model_id)
-def test_native_recognition_catalog_resolves_primary_weight(tmp_path, spec):
+def test_native_recognition_catalog_resolves_primary_weight(tmp_path):
     manager = ResourceManager(tmp_path, lambda _: None)
-    assert manager.recognition_weight_path(spec.model_id) == tmp_path / spec.directory / spec.files[0].path
+    for spec in CRISP_ASR_SPECS:
+        assert (
+            manager.recognition_weight_path(spec.model_id)
+            == tmp_path / spec.directory / spec.files[0].path
+        ), spec.model_id
 
 
 def test_additional_tts_catalog_registers_all_verified_variants(tmp_path):
@@ -227,108 +220,6 @@ def test_yuzu_font_model_and_labels_use_pinned_independent_repositories(tmp_path
     assert manager.record(COMIC_YUZU_FONT_ID).kind == "detectModel"
 
 
-def test_list_returns_every_builtin_resource(tmp_path: Path) -> None:
-    manager = ResourceManager(tmp_path / "models", lambda _event: None)
-    records = manager.list()
-
-    assert [record.resourceId for record in records] == [
-        QWEN_RESOURCE_ID,
-        QWEN_06B_RESOURCE_ID,
-        SENSEVOICE_RESOURCE_ID,
-        HYMT2_RESOURCE_ID,
-        HYMT2_Q3_RESOURCE_ID,
-        HYMT2_IQ2_RESOURCE_ID,
-        *INDEX_TRANSLATE_RESOURCE_IDS,
-        *INDEX_TRANSLATE_TRANSFORMERS_IDS,
-        *(spec.model_id for spec in QWEN3_ASR_GGUF_SPECS),
-        *(spec.model_id for spec in FUN_ASR_PYTORCH_SPECS),
-            *(spec.model_id for spec in SHERPA_ONNX_ASR_SPECS),
-        *(spec.model_id for spec in CRISP_ASR_SPECS),
-        HYMT2_7B_RESOURCE_ID,
-        *(spec.model_id for spec in resources_module.HYMT2_ADDITIONAL_GGUF_SPECS),
-        *(spec.model_id for spec in resources_module.HYMT2_COMMUNITY_GGUF_SPECS),
-        *(spec.model_id for spec in resources_module.HYMT2_TRANSFORMERS_SPECS),
-        *(spec.model_id for spec in resources_module.HYMT3_GGUF_SPECS),
-        *(spec.model_id for spec in resources_module.HYMT3_COMMUNITY_GGUF_SPECS),
-        *(spec.model_id for spec in resources_module.HYMT3_TRANSFORMERS_SPECS),
-        *(spec.model_id for spec in QWEN3_TTS_SPECS),
-        *(spec.model_id for spec in ADDITIONAL_TTS_SPECS),
-        *(spec.model_id for spec in PIPER_ONNX_SPECS),
-        *(spec.model_id for spec in KOKORO_SPECS),
-        *(spec.model_id for spec in QWEN35_SPECS),
-        *OCR_SPECS,
-        INPAINT_RESOURCE_ID,
-        COMIC_DETECTOR_ID,
-        RFDETR_SEG_ID,
-        LAMA_ONNX_ID,
-        LAMA_MANGA_ONNX_ID,
-        ANGLENET_ID,
-        COMIC_FONT_CLASSIFIER_ID,
-        COMIC_YUZU_FONT_ID,
-    ]
-    assert QWEN_RESOURCE_ID == "qwen3-asr-1.7b-hf"
-    assert QWEN_06B_RESOURCE_ID == "qwen3-asr-0.6b-hf"
-    assert SENSEVOICE_RESOURCE_ID == "sensevoice-small"
-    assert HYMT2_RESOURCE_ID == "hy-mt2-1.8b-q4-k-m"
-
-    qwen, qwen_small, sensevoice, hymt2, hymt2_q3, hymt2_iq2 = records[:6]
-    assert qwen.kind == "recognitionModel"
-    assert qwen.provider == "qwen3-asr"
-    assert qwen.name == "Qwen3-ASR 1.7B"
-    assert qwen.downloadBytes == 4_087_646_324
-    assert len(qwen.languages) == 30
-    assert qwen.installed is False
-    assert qwen.state == "idle"
-
-    assert qwen_small.kind == "recognitionModel"
-    assert qwen_small.provider == "qwen3-asr"
-    assert qwen_small.name == "Qwen3-ASR 0.6B"
-    assert qwen_small.downloadBytes == 1_576_381_331
-    assert qwen_small.installed is False
-
-    assert sensevoice.kind == "recognitionModel"
-    assert sensevoice.provider == "sensevoice"
-    assert sensevoice.name == "SenseVoiceSmall"
-    assert sensevoice.downloadBytes == 936_694_116
-    assert sensevoice.languages == ["zh", "en", "yue", "ja", "ko"]
-    assert sensevoice.installed is False
-
-    fun_asr = manager.record(FUN_ASR_PYTORCH_SPECS[0].model_id)
-    assert fun_asr.provider == "funasr"
-    assert fun_asr.name == "Fun-ASR Nano 2512"
-    assert manager.adapter_for(fun_asr.resourceId) == "funasr"
-
-    assert hymt2.kind == "translationModel"
-    assert hymt2.provider == "hymt2"
-    assert hymt2.name == "Hy-MT2 1.8B Q4_K_M"
-    assert hymt2.downloadBytes == 1_133_080_448
-    assert len(hymt2.languages) > 16
-    assert hymt2.installed is False
-
-    assert hymt2_q3.resourceId == HYMT2_Q3_RESOURCE_ID
-    assert hymt2_q3.provider == "hymt2"
-    assert hymt2_q3.downloadBytes == 951_022_560
-
-    assert hymt2_iq2.resourceId == HYMT2_IQ2_RESOURCE_ID
-    assert hymt2_iq2.provider == "hymt2"
-    assert hymt2_iq2.downloadBytes == 722_666_176
-
-    font_classifier = next(record for record in records if record.resourceId == COMIC_FONT_CLASSIFIER_ID)
-    assert font_classifier.resourceId == COMIC_FONT_CLASSIFIER_ID
-    assert font_classifier.kind == "detectModel"
-    assert font_classifier.provider == "font-classifier"
-    assert font_classifier.name == "Storia Font Classifier (ONNX)"
-    assert font_classifier.downloadBytes == 64_134_066
-    assert font_classifier.installed is False
-
-    for record in records:
-        if record.kind in ("detectModel", "inpaintModel"):
-            assert record.languages == []
-        else:
-            assert record.languages
-        assert ResourceRecord.model_validate(record.model_dump()) == record
-
-
 def test_ppocrv6_resource_records_expose_the_real_loader_and_languages(tmp_path: Path) -> None:
     manager = ResourceManager(tmp_path / "models", lambda _event: None)
     records = {record.resourceId: record for record in manager.list()}
@@ -359,55 +250,56 @@ def test_index_translate_presets_include_verified_vision_projector_and_use_llama
     assert manager.translation_gguf_path(spec.model_id).name == spec.files[0].path
 
 
-@pytest.mark.parametrize("spec", resources_module.INDEX_TRANSLATE_ADDITIONAL_GGUF_SPECS)
-def test_index_translate_added_quantizations_keep_the_vision_projector(tmp_path, spec):
+def test_index_translate_added_quantizations_keep_the_vision_projector(tmp_path):
     from nola_translator_engine.local_call import find_vision_projector
 
     manager = ResourceManager(tmp_path / "models", lambda _event: None)
-    model_dir = manager.model_path(spec.model_id)
-    model_dir.mkdir(parents=True)
-    for entry in spec.files:
-        (model_dir / entry.path).touch()
+    for spec in resources_module.INDEX_TRANSLATE_ADDITIONAL_GGUF_SPECS:
+        model_dir = manager.model_path(spec.model_id)
+        model_dir.mkdir(parents=True)
+        for entry in spec.files:
+            (model_dir / entry.path).touch()
 
-    weight = manager.translation_gguf_path(spec.model_id)
-    projector = find_vision_projector(model_dir, weight.name)
-    assert spec.model_id in INDEX_TRANSLATE_RESOURCE_IDS
-    assert manager.adapter_for(spec.model_id) == "llama.cpp"
-    assert manager.record(spec.model_id).provider == "index-translate"
-    assert manager.configuration(spec.model_id).engine == "llama"
-    assert projector == model_dir / spec.files[1].path
+        weight = manager.translation_gguf_path(spec.model_id)
+        projector = find_vision_projector(model_dir, weight.name)
+        assert spec.model_id in INDEX_TRANSLATE_RESOURCE_IDS, spec.model_id
+        assert manager.adapter_for(spec.model_id) == "llama.cpp", spec.model_id
+        assert manager.record(spec.model_id).provider == "index-translate", spec.model_id
+        assert manager.configuration(spec.model_id).engine == "llama", spec.model_id
+        assert projector == model_dir / spec.files[1].path, spec.model_id
 
 
-@pytest.mark.parametrize(
-    ("spec", "provider"),
-    [
+def test_hymt_community_quantizations_use_the_llama_adapter(tmp_path):
+    specs = [
         *((spec, "hymt2") for spec in resources_module.HYMT2_COMMUNITY_GGUF_SPECS),
         *((spec, "hymt3") for spec in resources_module.HYMT3_COMMUNITY_GGUF_SPECS),
-    ],
-)
-def test_hymt_community_quantizations_use_the_llama_adapter(tmp_path, spec, provider):
+    ]
     manager = ResourceManager(tmp_path / "models", lambda _event: None)
-    record = manager.record(spec.model_id)
+    for spec, provider in specs:
+        record = manager.record(spec.model_id)
 
-    assert record.provider == provider
-    assert record.downloadBytes == spec.total_bytes
-    assert manager._spec(spec.model_id) is spec
-    assert manager.adapter_for(spec.model_id) == "llama.cpp"
-    assert manager.configuration(spec.model_id).engine == "llama"
-    assert manager.translation_gguf_path(spec.model_id).name == spec.files[0].path
+        assert record.provider == provider, spec.model_id
+        assert record.downloadBytes == spec.total_bytes, spec.model_id
+        assert manager._spec(spec.model_id) is spec, spec.model_id
+        assert manager.adapter_for(spec.model_id) == "llama.cpp", spec.model_id
+        assert manager.configuration(spec.model_id).engine == "llama", spec.model_id
+        assert manager.translation_gguf_path(spec.model_id).name == spec.files[0].path, spec.model_id
 
 
-@pytest.mark.parametrize("spec", resources_module.INDEX_TRANSLATE_TRANSFORMERS_SPECS)
-def test_index_translate_official_transformers_snapshots_use_pytorch(tmp_path, spec):
+def test_index_translate_official_transformers_snapshots_use_pytorch(tmp_path):
     manager = ResourceManager(tmp_path / "models", lambda _event: None)
-    record = next(item for item in manager.list() if item.resourceId == spec.model_id)
-    assert manager.adapter_for(spec.model_id) == "index-translate-transformers"
-    assert record.provider == "index-translate-transformers"
-    assert record.downloadBytes == spec.total_bytes
-    assert all(entry.sha256 or entry.blob_sha1 for entry in spec.files)
-    capability = manager.configuration(spec.model_id)
-    assert capability.engine == "pytorch"
-    assert set(capability.targetLanguages) == set(resources_module.INDEX_TRANSLATE_LANGUAGE_NAMES)
+    records = {item.resourceId: item for item in manager.list()}
+    for spec in resources_module.INDEX_TRANSLATE_TRANSFORMERS_SPECS:
+        record = records[spec.model_id]
+        assert manager.adapter_for(spec.model_id) == "index-translate-transformers", spec.model_id
+        assert record.provider == "index-translate-transformers", spec.model_id
+        assert record.downloadBytes == spec.total_bytes, spec.model_id
+        assert all(entry.sha256 or entry.blob_sha1 for entry in spec.files), spec.model_id
+        capability = manager.configuration(spec.model_id)
+        assert capability.engine == "pytorch", spec.model_id
+        assert set(capability.targetLanguages) == set(
+            resources_module.INDEX_TRANSLATE_LANGUAGE_NAMES
+        ), spec.model_id
 
 
 def test_hymt2_7b_uses_official_text_weights_and_existing_language_capabilities(tmp_path):

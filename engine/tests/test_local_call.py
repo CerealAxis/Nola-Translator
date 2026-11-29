@@ -429,11 +429,21 @@ async def test_offline_batch_calls_native_batch_once_and_keeps_result_order(monk
 async def test_local_call_runs_crisp_mt_through_device_load_and_native_translation(tmp_path, monkeypatch):
     from unittest.mock import AsyncMock
     from nola_translator_engine.compute import ComputeDevice
+    from nola_translator_engine.models.registry import CustomFile, CustomModelEntry
     from nola_translator_engine.runtime import EngineRuntime
     from nola_translator_engine.translation.crisp import CrispTranslationRuntime
 
-    model_id = 'wmt21-4.7b-en-x-crisp-q4-k'
     runtime = EngineRuntime(tmp_path / 'models', lambda _event: None)
+    entry = runtime.resources.registry.put(CustomModelEntry(
+        repo='local/crisp-mt-test',
+        revision='test',
+        adapter_id='crisp-mt',
+        slot='translation',
+        name='Crisp MT test model',
+        files=(CustomFile('model.gguf', 1, sha256='0' * 64),),
+        languages=('en', 'zh'),
+    ))
+    model_id = entry.resource_id
     monkeypatch.setattr(runtime.resources, 'is_installed', lambda _model_id: True)
     monkeypatch.setattr(runtime.resources.models, 'is_installed', lambda _spec: True)
     runtime._probe_compute_inventory = AsyncMock(return_value=(

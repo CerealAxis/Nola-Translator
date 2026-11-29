@@ -18,7 +18,6 @@ from .models.hymt3_catalog import HYMT3_SPECS
 from .models.hymt3_onnx_catalog import HYMT3_ONNX_SPECS
 from .models.hymt2_official_catalog import HYMT2_ADDITIONAL_SPECS
 from .models.mt_expansion_catalog import MT_EXPANSION_SPECS
-from .models.mt_onnx_catalog import MT_ONNX_SPECS
 from .models.index_omni_catalog import INDEX_OMNI_NAILONG_SPECS
 from .models.ocr_catalog import (OCR_SPECS, COMIC_DETECTOR_SPECS, RFDETR_SEG_SPECS, ANGLENET,
     COMIC_FONT_CLASSIFIER, COMIC_YUZU_FONT, LAMA_ONNX, LAMA_MANGA_ONNX)
@@ -58,7 +57,7 @@ def catalog_specs() -> dict[str, ModelSpec]:
     specs.update((spec.model_id, spec) for spec in (
         CRISP_ASR_SPECS + QWEN3_TTS_SPECS + ADDITIONAL_TTS_SPECS + QWEN35_SPECS
         + QWEN3_ASR_GGUF_SPECS + FUN_ASR_PYTORCH_SPECS + FUN_ASR_ONNX_SPECS + SHERPA_ONNX_ASR_SPECS + HYMT2_ADDITIONAL_SPECS + HYMT3_SPECS
-        + HYMT3_ONNX_SPECS + MT_EXPANSION_SPECS + MT_ONNX_SPECS
+        + HYMT3_ONNX_SPECS + MT_EXPANSION_SPECS
         + INDEX_OMNI_NAILONG_SPECS
         + PIPER_ONNX_SPECS + KOKORO_SPECS
         + PIPER_MULTILINGUAL_ONNX_SPECS + VIBEVOICE_ASR_GGUF_SPECS

@@ -2,7 +2,7 @@ import { z } from 'zod'
 import { INDEX_NAILONG_GGUF_MODEL_IDS, INDEX_NAILONG_TRANSFORMERS_MODEL_IDS, INDEX_TRANSLATE_LANGUAGES, INDEX_TRANSLATE_MODEL_IDS, INDEX_TRANSLATE_TRANSFORMERS_MODEL_IDS } from './index-translate'
 import { LANGUAGE_CODES, normalizeLanguage } from './languages'
 import { HYMT3_LANGUAGES, HYMT3_LLAMA_MODEL_IDS, HYMT3_ONNX_MODEL_IDS, HYMT3_TRANSFORMERS_MODEL_IDS } from './hymt3'
-import { HYMT2_ADDITIONAL_LLAMA_MODEL_IDS, HYMT2_ADDITIONAL_TRANSFORMERS_MODEL_IDS, HYMT2_ONNX_MODEL_IDS } from './hymt2'
+import { HYMT2_ADDITIONAL_LLAMA_MODEL_IDS, HYMT2_ADDITIONAL_TRANSFORMERS_MODEL_IDS } from './hymt2'
 import { QWEN35_MODEL_IDS } from './qwen35'
 import type { ResourceRecord } from './contracts'
 
@@ -65,7 +65,6 @@ export const RECOMMENDED_CONFIGURATIONS: Record<string, ModelConfiguration> = {
   'hy-mt2-7b-q4-k-m': translation(HYMT2_LANGUAGES, 'llama'),
   ...Object.fromEntries(HYMT2_ADDITIONAL_LLAMA_MODEL_IDS.map(id => [id, translation(HYMT2_LANGUAGES, 'llama')])),
   ...Object.fromEntries(HYMT2_ADDITIONAL_TRANSFORMERS_MODEL_IDS.map(id => [id, translation(HYMT2_LANGUAGES, 'pytorch')])),
-  ...Object.fromEntries(HYMT2_ONNX_MODEL_IDS.map(id => [id, translation(HYMT2_LANGUAGES, 'onnx')])),
   ...Object.fromEntries(HYMT3_LLAMA_MODEL_IDS.map(id => [id, translation(HYMT3_LANGUAGES, 'llama')])),
   ...Object.fromEntries(HYMT3_TRANSFORMERS_MODEL_IDS.map(id => [id, translation(HYMT3_LANGUAGES, 'pytorch')])),
   ...Object.fromEntries(HYMT3_ONNX_MODEL_IDS.map(id => [id, translation(HYMT3_LANGUAGES, 'onnx')])),

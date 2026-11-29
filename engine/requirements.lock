@@ -38,7 +38,6 @@ librosa==1.0.0
 numpy==2.5.1
 onnxruntime-directml==1.24.4; sys_platform == 'win32' and platform_machine == 'AMD64'
 onnxruntime==1.23.2; sys_platform != 'win32' or platform_machine != 'AMD64'
-onnxruntime-genai==0.17.1
 sherpa-onnx==2.0.3
 sherpa-onnx-core==2.0.3
 opencv-python-headless==4.11.0.86

@@ -1,4 +1,4 @@
-"""ONNX translation providers for ORT GenAI causal and Optimum seq2seq packages."""
+"""ONNX translation provider for Optimum sequence-to-sequence packages."""
 
 from __future__ import annotations
 
@@ -8,13 +8,9 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
-from ..backend.glossary import active_glossary
-from ..model_capabilities import normalize
-from ..models.hymt3_catalog import HYMT3_LANGUAGE_NAMES
 from .base import ProviderTranslation
-from .index_translate_languages import LANGUAGE_NAMES
 from .madlad import madlad_prompt
-from .onnx_causal import execution_provider_candidates, render_hymt3_chat
+from .onnx_causal import execution_provider_candidates
 from .transformers_causal import TransformersTranslationRuntime
 
 
@@ -28,33 +24,10 @@ def _package_directory(model_dir: Path, marker: str) -> Path:
     return matches[0]
 
 
-def _causal_prompt(tokenizer: Any, text: str, target: str) -> str:
-    prompt = _causal_instruction(text, target)
-    if tokenizer.chat_template:
-        return tokenizer.apply_chat_template(
-            [{"role": "user", "content": prompt}],
-            tokenize=False,
-            add_generation_prompt=True,
-            enable_thinking=False,
-        )
-    return prompt + "\n"
-
-
-def _causal_instruction(text: str, target: str) -> str:
-    target_code = normalize(target)
-    target_name = HYMT3_LANGUAGE_NAMES.get(target_code) or LANGUAGE_NAMES.get(target_code, target)
-    return (
-        f"Translate the following text into {target_name}. Only output the translation:"
-        f"{active_glossary.get()}\n{text}"
-    )
-
-
 @dataclass(slots=True)
 class _OnnxBundle:
     model: Any
     tokenizer: Any
-    api: Any = None
-    chat_template: str = ""
 
 
 @dataclass(slots=True)
@@ -65,81 +38,6 @@ class _OnnxSeq2SeqBundle:
     decoder_start_token_id: int
     eos_token_id: int
     backend: str
-
-
-class OnnxGenAiTranslationRuntime(TransformersTranslationRuntime):
-    model_label = "ONNX Runtime GenAI translation"
-
-    def __init__(self, model_dir, *, context_size=2048, **options):
-        super().__init__(model_dir, **options)
-        self.context_size = context_size
-
-    def _load_bundle(self):
-        import onnxruntime_genai as og
-        from tokenizers import Tokenizer
-
-        package = _package_directory(self.model_dir, "genai_config.json")
-        return _OnnxBundle(
-            model=og.Model(str(package)),
-            tokenizer=Tokenizer.from_file(str(package / "tokenizer.json")),
-            api=og,
-            chat_template=(package / "chat_template.jinja").read_text(encoding="utf-8"),
-        )
-
-    def _generate(self, text: str, target: str) -> str:
-        self.load()
-        bundle = self._bundle
-        assert bundle is not None
-        if bundle.chat_template:
-            import numpy as np
-
-            rendered = render_hymt3_chat(bundle.chat_template, _causal_instruction(text, target))
-            input_ids = np.asarray(
-                bundle.tokenizer.encode(rendered, add_special_tokens=False).ids,
-                dtype="int32",
-            )
-        else:
-            rendered = _causal_prompt(bundle.tokenizer, text, target)
-            input_ids = bundle.tokenizer(
-                rendered,
-                return_tensors="np",
-                add_special_tokens=False,
-            )["input_ids"].astype("int32")[0]
-        max_length = min(self.context_size, len(input_ids) + 512)
-        if max_length - len(input_ids) < 32:
-            raise ValueError("Translation input exceeds the ONNX model context window")
-        params = bundle.api.GeneratorParams(bundle.model)
-        params.set_search_options(max_length=max_length, do_sample=False)
-        generator = bundle.api.Generator(bundle.model, params)
-        generator.append_tokens(input_ids)
-        generated: list[int] = []
-        while not generator.is_done():
-            generator.generate_next_token()
-            generated.extend(int(token) for token in generator.get_next_tokens())
-        return bundle.tokenizer.decode(generated, skip_special_tokens=True).strip()
-
-    def _translate_batch_locked(self, texts, source, target):
-        del source
-        return [self._generate(text, target) for text in texts]
-
-    def _translate_locked(self, text, source, target):
-        del source
-        return self._generate(text, target)
-
-
-class OnnxGenAiTranslationProvider:
-    name = "onnx-genai"
-
-    def __init__(self, model_dir, **options):
-        self.runtime = OnnxGenAiTranslationRuntime(model_dir, **options)
-
-    async def translate(self, text, source, target):
-        content = await asyncio.to_thread(self.runtime.translate_sync, text, source, target)
-        return ProviderTranslation(content, (source, target))
-
-    async def translate_batch(self, texts, source, target):
-        results = await asyncio.to_thread(self.runtime.translate_batch_sync, texts, source, target)
-        return [ProviderTranslation(content, (source, target)) for content in results]
 
 
 class OnnxMadladTranslationRuntime(TransformersTranslationRuntime):

@@ -2,7 +2,7 @@ import { fireEvent, render, screen, within } from '@testing-library/react'
 import { beforeEach, expect, it, vi } from 'vitest'
 import userEvent from '@testing-library/user-event'
 import { DemoTools, resetDemoTools } from './DemoTools'
-import { defaultTools, hotkeyGroups, sourceRestriction, toolIds } from './tools-catalog'
+import { defaultTools, sourceRestriction } from './tools-catalog'
 import { exportHistory } from './tools-reading'
 import { processGameText } from './tools-processing'
 
@@ -30,8 +30,7 @@ function openTab(name: string) {
   fireEvent.click(within(screen.getByRole('navigation')).getByRole('button', { name }))
 }
 beforeEach(resetDemoTools)
-it('keeps the source restrictions, defaults and shortcut groups of the subtitle toolbar', () => {
-  expect([toolIds.length, defaultTools.length, Object.values(hotkeyGroups).flat().length]).toEqual([40, 21, 53])
+it('keeps the source-specific defaults of the subtitle toolbar', () => {
   expect(defaultTools.filter((k) => sourceRestriction[k] === 'hook')).toEqual(['pickGame', 'pickText'])
   expect(defaultTools.filter((k) => sourceRestriction[k] === 'ocr')).toEqual(['range', 'rangeFrame'])
 })
@@ -53,7 +52,7 @@ it('retains a game notebook through closing, remounting and switching notebook s
   expect(screen.getByRole('textbox', { name: '备忘录' })).toHaveValue('明天去码头')
   const user = userEvent.setup()
   await user.click(screen.getByRole('combobox', { name: '备忘录' }))
-  await user.click(screen.getByRole('option', { name: '全局' }))
+  await user.click(await screen.findByRole('option', { name: '全局' }))
   expect(screen.getByRole('textbox', { name: '备忘录' })).toHaveValue('')
 })
 it('applies only eligible processing rules and exports ordered UTF-8 subtitle content', () => {

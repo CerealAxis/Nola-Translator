@@ -87,7 +87,7 @@ from .translation.transformers_causal import CausalTranslationProvider, Seq2SeqT
 from .translation.index_translate import IndexTranslateTransformersProvider
 from .translation.onnx_causal import OnnxCausalTranslationProvider
 from .translation.madlad import MadladTranslationProvider
-from .translation.onnx_translation import OnnxGenAiTranslationProvider, OnnxMadladTranslationProvider
+from .translation.onnx_translation import OnnxMadladTranslationProvider
 from .recognition.base import ModelUnavailable, RecognitionUpdate, Recognizer
 from .recognition.aliyun import ALL_MODELS as ALIYUN_RECOGNITION_MODELS, INFERENCE_ASR_MODELS, AliyunInferenceRecognizer, AliyunRecognizer, CloudRecognitionError
 from .recognition.minimax import MODELS as MINIMAX_RECOGNITION_MODELS, MiniMaxRecognizer
@@ -1143,7 +1143,7 @@ class EngineRuntime:
         self._recognition_device, self._translation_device = a, b
         total_threads = cpu_threads(config.compute.cpuThreads)
         # PyTorch shares one process-wide thread pool; llama is a separate CPU consumer.
-        share_cpu = translation_adapter in ("llama.cpp", "crisp-mt", "onnx-genai") or adapter == "llama-asr"
+        share_cpu = translation_adapter in ("llama.cpp", "crisp-mt") or adapter == "llama-asr"
         self._torch_threads = max(1, total_threads // 2) if share_cpu else total_threads
         self._llama_threads = max(1, total_threads - self._torch_threads) if share_cpu else total_threads
         self._device_plan = {"recognition": asdict(a), "translation": asdict(b) if translation_adapter else None,
@@ -1161,7 +1161,7 @@ class EngineRuntime:
         local_provider = next((provider for provider in (self.translation_provider, self.fallback_translation_provider)
             if isinstance(provider, (CausalTranslationProvider, Seq2SeqTranslationProvider,
                                      IndexTranslateTransformersProvider, CrispTranslationProvider,
-                                     OnnxCausalTranslationProvider, OnnxGenAiTranslationProvider,
+                                     OnnxCausalTranslationProvider,
                                      OnnxMadladTranslationProvider, MadladTranslationProvider))), None)
         if local_provider is not None:
             if isinstance(local_provider, CrispTranslationProvider):
@@ -1273,11 +1273,6 @@ class EngineRuntime:
                 threads=self._torch_threads,
                 allow_cpu_fallback=config.compute.allowCpuFallback,
             )
-        if adapter == "onnx-genai":
-            return OnnxGenAiTranslationProvider(
-                self.resources.model_path(model_id), device="cpu",
-                context_size=config.compute.contextSize, threads=self._torch_threads,
-            )
         if adapter == "onnx-seq2seq":
             return OnnxMadladTranslationProvider(
                 self.resources.model_path(model_id),
@@ -1341,18 +1336,17 @@ class EngineRuntime:
         model_id = self._local_translation_model_id(config)
         if not self.resources.is_installed(model_id):
             raise ModelUnavailable(f"翻译模型不可用：{model_id}")
-        if self.resources.adapter_for(model_id) in ("crisp-mt", "transformers-causal", "transformers-seq2seq", "index-translate-transformers", "madlad-transformers", "onnx-causal", "onnx-genai", "onnx-seq2seq"):
+        if self.resources.adapter_for(model_id) in ("crisp-mt", "transformers-causal", "transformers-seq2seq", "index-translate-transformers", "madlad-transformers", "onnx-causal", "onnx-seq2seq"):
             local_providers = [provider for provider in (self.translation_provider, self.fallback_translation_provider)
                 if isinstance(provider, (CausalTranslationProvider, Seq2SeqTranslationProvider,
                                          IndexTranslateTransformersProvider, CrispTranslationProvider,
-                                         OnnxCausalTranslationProvider, OnnxGenAiTranslationProvider,
+                                         OnnxCausalTranslationProvider,
                                          OnnxMadladTranslationProvider, MadladTranslationProvider))]
             for local_provider in local_providers:
                 try:
                     await asyncio.to_thread(local_provider.runtime.load)
                 except Exception as error:
                     if isinstance(local_provider, (CrispTranslationProvider, OnnxCausalTranslationProvider,
-                                                   OnnxGenAiTranslationProvider,
                                                    OnnxMadladTranslationProvider)):
                         raise
                     if not (command.config.compute.allowCpuFallback and
@@ -1550,7 +1544,6 @@ class EngineRuntime:
             "index-translate-transformers",
             "madlad-transformers",
             "onnx-causal",
-            "onnx-genai",
             "onnx-seq2seq",
         ):
             return requested
@@ -2719,7 +2712,7 @@ class EngineRuntime:
         for provider in (self.translation_provider, self.fallback_translation_provider):
             if isinstance(provider, (CausalTranslationProvider, Seq2SeqTranslationProvider,
                                      IndexTranslateTransformersProvider, CrispTranslationProvider,
-                                     OnnxCausalTranslationProvider, OnnxGenAiTranslationProvider,
+                                     OnnxCausalTranslationProvider,
                                      OnnxMadladTranslationProvider, MadladTranslationProvider)):
                 runtimes.append(provider.runtime)
         waits = [asyncio.to_thread(runtime.wait_idle) for runtime in runtimes if hasattr(runtime, 'wait_idle')]
@@ -2740,7 +2733,7 @@ class EngineRuntime:
         for provider in (self.translation_provider, self.fallback_translation_provider):
             if isinstance(provider, (CausalTranslationProvider, Seq2SeqTranslationProvider,
                                      IndexTranslateTransformersProvider, CrispTranslationProvider,
-                                     OnnxCausalTranslationProvider, OnnxGenAiTranslationProvider,
+                                     OnnxCausalTranslationProvider,
                                      OnnxMadladTranslationProvider, MadladTranslationProvider)):
                 runtimes.append(provider.runtime)
         for runtime in runtimes:

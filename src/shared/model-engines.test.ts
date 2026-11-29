@@ -24,7 +24,6 @@ describe('model selected loader', () => {
     expect(modelEngines({ provider: 'piper-onnx' })).toEqual(['onnx'])
     expect(modelEngines({ provider: 'kokoro-onnx' })).toEqual(['onnx'])
     expect(modelEngines({ provider: 'onnx-causal' })).toEqual(['onnx'])
-    expect(modelEngines({ provider: 'onnx-genai' })).toEqual(['onnx'])
     expect(modelEngines({ provider: 'onnx-seq2seq' })).toEqual(['onnx'])
     expect(modelEngines({ provider: 'kokoro-pytorch' })).toEqual(['pytorch'])
     expect(modelEngines({ provider: 'pp-ocrv6-pytorch' })).toEqual(['pytorch'])

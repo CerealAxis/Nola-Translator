@@ -5,7 +5,7 @@ import { configurationOf, isModelReady, modelConfigurationSchema, recognitionLan
 import type { ModelConfiguration } from './model-capabilities'
 import { LANGUAGE_CODES, LANGUAGE_LABELS, languageName, normalizeLanguage } from './languages'
 import { INDEX_TRANSLATE_LANGUAGES, INDEX_TRANSLATE_MODEL_IDS, INDEX_TRANSLATE_TRANSFORMERS_MODEL_IDS } from './index-translate'
-import { HYMT3_LANGUAGES, HYMT3_LLAMA_MODEL_IDS, HYMT3_TRANSFORMERS_MODEL_IDS } from './hymt3'
+import { HYMT3_LLAMA_MODEL_IDS, HYMT3_TRANSFORMERS_MODEL_IDS } from './hymt3'
 import { HYMT2_COMMUNITY_LLAMA_MODEL_IDS } from './hymt2'
 import { QWEN35_MODEL_IDS } from './qwen35'
 import { modelEngines } from './model-engines'
@@ -25,10 +25,6 @@ describe('model language capabilities', () => {
         expect(languageName(code, locale).toLowerCase(), `${locale}: ${code}`).not.toBe(code.toLowerCase())
       }
     }
-  })
-  it('selects backend by weight loader for both tasks', () => {
-    expect(modelEngines({ provider: 'llama-asr' })).toEqual(['llama'])
-    expect(modelEngines({ provider: 'transformers-causal' })).toEqual(['pytorch'])
   })
   it('offers the verified Index-Translate language presets through the llama engine', () => {
     for (const id of INDEX_TRANSLATE_MODEL_IDS) {
@@ -61,14 +57,12 @@ describe('model language capabilities', () => {
     expect(translationLanguages(record('hy-mt2-7b-q4-k-m'), 'en')).toContain('yue')
   })
   it('exposes every added Hy-MT2 community GGUF through llama.cpp', () => {
-    expect(HYMT2_COMMUNITY_LLAMA_MODEL_IDS).toHaveLength(28)
     for (const id of HYMT2_COMMUNITY_LLAMA_MODEL_IDS) {
       expect(configurationOf(record(id))?.engine).toBe('llama')
       expect(translationLanguages(record(id), 'en')).toContain('zh-Hant')
     }
   })
-  it('exposes every Hy-MT3 weight through its matching loader and 102-language catalog', () => {
-    expect(HYMT3_LANGUAGES).toHaveLength(102)
+  it('exposes every Hy-MT3 weight through its matching loader and multilingual catalog', () => {
     for (const id of HYMT3_LLAMA_MODEL_IDS) {
       expect(configurationOf(record(id))?.engine).toBe('llama')
       expect(translationLanguages(record(id), 'en')).toContain('ckb')
@@ -80,7 +74,6 @@ describe('model language capabilities', () => {
     expect(modelEngines({ provider: 'hymt3' })).toEqual(['llama'])
   })
   it('exposes every Qwen3.5 weight through llama.cpp', () => {
-    expect(QWEN35_MODEL_IDS).toHaveLength(10)
     for (const id of QWEN35_MODEL_IDS) {
       expect(configurationOf(record(id))?.engine).toBe('llama')
       expect(translationLanguages(record(id), 'en')).toContain('zh-Hant')

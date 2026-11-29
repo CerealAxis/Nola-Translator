@@ -317,7 +317,6 @@ def register_local_mt(registry: ModelRegistry, root: Path) -> None:
         HYMT3_COMMUNITY_GGUF_SPECS,
         INDEX_TRANSLATE_ADDITIONAL_GGUF_SPECS,
     )
-    from ...models.mt_onnx_catalog import HYMT2_1_8B_ONNX_Q4_K_M
     from ...models.index_omni_catalog import (
         INDEX_NAILONG_GGUF_SPECS,
         INDEX_NAILONG_PYTORCH_SPECS,
@@ -346,7 +345,7 @@ def register_local_mt(registry: ModelRegistry, root: Path) -> None:
             *HYMT2_TRANSFORMERS_SPECS, *HYMT3_TRANSFORMERS_SPECS,
             *INDEX_TRANSLATE_TRANSFORMERS_SPECS, *INDEX_NAILONG_PYTORCH_SPECS,
         )),
-        ("onnx", (*HYMT3_ONNX_SPECS, HYMT2_1_8B_ONNX_Q4_K_M)),
+        ("onnx", HYMT3_ONNX_SPECS),
     ):
         for spec in specs:
             installed = manager.is_installed(spec)

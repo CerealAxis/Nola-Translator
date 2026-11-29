@@ -1,7 +1,5 @@
 import re
 
-import pytest
-
 from nola_translator_engine.models.catalog import HYMT2_1_8B_Q4_K_M, HYMT2_7B_Q4_K_M
 from nola_translator_engine.models.hymt2_official_catalog import (
     HYMT2_ADDITIONAL_GGUF_SPECS,
@@ -37,31 +35,39 @@ def test_hymt3_matrix_and_language_catalog_are_complete():
     assert {"zh-Hant", "yue", "ckb", "kk-cyrl", "mn-cyrl", "no"} <= set(HYMT3_LANGUAGE_NAMES)
 
 
-@pytest.mark.parametrize("spec", (*HYMT2_TRANSFORMERS_SPECS, *HYMT2_ADDITIONAL_GGUF_SPECS, *HYMT3_SPECS),
-                         ids=lambda spec: spec.model_id)
-def test_hymt_manifests_are_pinned_and_hash_every_file(spec):
-    assert re.fullmatch(r"[0-9a-f]{40}", spec.revision)
-    if spec.modelscope_repo:
-        assert re.fullmatch(r"[0-9a-f]{40}", spec.modelscope_revision)
-    assert spec.files
-    assert all(entry.size > 0 and (entry.sha256 or entry.blob_sha1) for entry in spec.files)
-    assert spec.url_for(spec.files[0], source="hf-mirror").startswith("https://hf-mirror.com/")
+def test_hymt_manifests_are_pinned_and_hash_every_file():
+    specs = (*HYMT2_TRANSFORMERS_SPECS, *HYMT2_ADDITIONAL_GGUF_SPECS, *HYMT3_SPECS)
+    for spec in specs:
+        assert re.fullmatch(r"[0-9a-f]{40}", spec.revision), spec.model_id
+        if spec.modelscope_repo:
+            assert re.fullmatch(r"[0-9a-f]{40}", spec.modelscope_revision), spec.model_id
+        assert spec.files, spec.model_id
+        assert all(
+            entry.size > 0 and (entry.sha256 or entry.blob_sha1)
+            for entry in spec.files
+        ), spec.model_id
+        assert spec.url_for(spec.files[0], source="hf-mirror").startswith(
+            "https://hf-mirror.com/"
+        ), spec.model_id
 
 
-@pytest.mark.parametrize("spec,engine,provider", [
-    *((spec, "llama", "hymt2") for spec in HYMT2_ADDITIONAL_GGUF_SPECS),
-    *((spec, "pytorch", "transformers-causal") for spec in HYMT2_TRANSFORMERS_SPECS),
-    *((spec, "llama", "hymt3") for spec in HYMT3_GGUF_SPECS),
-    *((spec, "pytorch", "transformers-causal") for spec in HYMT3_TRANSFORMERS_SPECS),
-], ids=lambda item: getattr(item, "model_id", str(item)))
-def test_hymt_resources_select_the_weight_loader(tmp_path, spec, engine, provider):
+def test_hymt_resources_select_the_weight_loader(tmp_path):
+    specs = [
+        *((spec, "llama", "hymt2") for spec in HYMT2_ADDITIONAL_GGUF_SPECS),
+        *((spec, "pytorch", "transformers-causal") for spec in HYMT2_TRANSFORMERS_SPECS),
+        *((spec, "llama", "hymt3") for spec in HYMT3_GGUF_SPECS),
+        *((spec, "pytorch", "transformers-causal") for spec in HYMT3_TRANSFORMERS_SPECS),
+    ]
     manager = ResourceManager(tmp_path / "models", lambda _event: None)
-    record = manager.record(spec.model_id)
-    assert record.provider == provider
-    assert record.downloadBytes == spec.total_bytes
-    assert manager.configuration(spec.model_id).engine == engine
-    assert manager.adapter_for(spec.model_id) == ("llama.cpp" if engine == "llama" else "transformers-causal")
-    if spec in HYMT3_SPECS:
-        assert len(record.languages) == 102
-    if engine == "llama":
-        assert manager.translation_gguf_path(spec.model_id).suffix == ".gguf"
+    for spec, engine, provider in specs:
+        record = manager.record(spec.model_id)
+        assert record.provider == provider, spec.model_id
+        assert record.downloadBytes == spec.total_bytes, spec.model_id
+        assert manager.configuration(spec.model_id).engine == engine, spec.model_id
+        assert manager.adapter_for(spec.model_id) == (
+            "llama.cpp" if engine == "llama" else "transformers-causal"
+        ), spec.model_id
+        if spec in HYMT3_SPECS:
+            assert len(record.languages) == 102, spec.model_id
+        if engine == "llama":
+            assert manager.translation_gguf_path(spec.model_id).suffix == ".gguf", spec.model_id

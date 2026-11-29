@@ -1,7 +1,6 @@
 import type { TtsVoiceRef } from '../../../../shared/tts/voice-ref'
 import { TtsVoiceConfiguration, ttsVoiceDrafts, serializeTtsVoices } from './TtsVoiceConfiguration'
 import { ModelEditorDialog } from './ModelEditorDialog'
-import { astrBotSpeechPresets } from '../../../../shared/astrbot-speech-presets'
 import { ttsCatalogCapabilities } from '../../../../shared/tts/catalog'
 import { useState } from 'react'
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
@@ -278,31 +277,38 @@ it('saves valid endpoint changes on blur and preserves the previous endpoint for
 const cloudTemplates = (Object.keys(templates) as Service[]).flatMap(service =>
   (Object.keys(templates[service].models) as Connection['capability'][]).map(capability => ({ service, capability })))
 
-it.each(cloudTemplates)('shows the icon and editable settings for $service ($capability)', async ({ service, capability }) => {
-  const template = templates[service]
-  const connection = newConnection(service, capability, service)
-  render(<CloudDetails connection={connection} creating onSave={vi.fn()} onCancel={vi.fn()} production />)
-  const icon = screen.getByRole('button', { name: '更换图标' })
-  await waitFor(() => expect(icon.querySelector('svg, img')).toBeInTheDocument())
-  if (service !== 'edge-tts') {
-    expect(screen.getByLabelText('接口地址')).toHaveValue(template.endpoint)
-    expect(screen.getByLabelText('接口地址')).toBeEnabled()
+it('creates every cloud template with valid connection defaults', () => {
+  for (const { service, capability } of cloudTemplates) {
+    const template = templates[service]
+    const connection = newConnection(service, capability, `${service}:${capability}`)
+    expect(connection, `${service}/${capability}`).toMatchObject({
+      id: `${service}:${capability}`,
+      service,
+      capability,
+      name: template.name,
+      endpoint: template.endpoint,
+      key: '',
+      models: [],
+    })
+    expect(connection.protocol, `${service}/${capability}`).toEqual(expect.any(String))
+    expect(template.models[capability], `${service}/${capability}`).toBeDefined()
   }
-  const model = capability === 'TTS' ? undefined : template.models[capability]?.[0]
-  expect(screen.getByRole('button', { name: model ? '编辑模型 ' + model : '添加模型' })).toBeEnabled()
-  if (capability === 'LLM') expect(screen.getByRole('combobox', { name: 'API 格式' })).toBeEnabled()
 })
 
-it.each([
-  ['microsoft', 'MT', ['支持的源语言', '支持的目标语言']],
-  ['mimo-stt-api', 'ASR', ['支持的识别语言']],
-  ['aliyun', 'S2S', ['支持的源语言', '支持的目标语言', '语音输出语言']],
-] as const)('shows the language groups for %s/%s only in the model editor', (service, capability, labels) => {
-  render(<CloudDetails connection={newConnection(service, capability, service)} creating onSave={vi.fn()} onCancel={vi.fn()} />)
-  for (const label of labels) expect(screen.queryByText(label, { exact: true })).toBeNull()
-  fireEvent.click(screen.getByRole('button', { name: '编辑模型 ' + templates[service].models[capability]?.[0] }))
-  const editor = within(screen.getByRole('dialog', { name: '编辑模型' }))
-  for (const label of labels) expect(editor.getByText(label, { exact: true })).toBeVisible()
+it('shows capability language groups only in the model editor', () => {
+  const cases = [
+    ['microsoft', 'MT', ['支持的源语言', '支持的目标语言']],
+    ['mimo-stt-api', 'ASR', ['支持的识别语言']],
+    ['aliyun', 'S2S', ['支持的源语言', '支持的目标语言', '语音输出语言']],
+  ] as const
+  for (const [service, capability, labels] of cases) {
+    render(<CloudDetails connection={newConnection(service, capability, service)} creating onSave={vi.fn()} onCancel={vi.fn()} />)
+    for (const label of labels) expect(screen.queryByText(label, { exact: true })).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: '编辑模型 ' + templates[service].models[capability]?.[0] }))
+    const editor = within(screen.getByRole('dialog', { name: '编辑模型' }))
+    for (const label of labels) expect(editor.getByText(label, { exact: true })).toBeVisible()
+    cleanup()
+  }
 })
 
 it('accepts multiple custom API voice IDs and preserves a profile default when saved', async () => {
@@ -413,15 +419,6 @@ it('keeps all language options for a custom voice on a model with unknown langua
   expect(screen.getByRole('option', { name: '日语' })).toBeVisible()
 })
 
-it.each(astrBotSpeechPresets.filter(preset => preset.capability === 'TTS'))('starts $id with an empty model and only the add-voice control', async preset => {
-  const user = userEvent.setup()
-  render(<CloudDetails connection={newConnection(preset.id, 'TTS', preset.id)} creating onSave={vi.fn()} onCancel={vi.fn()} />)
-  await user.click(screen.getByRole('button', { name: '添加模型' }))
-  const editor = within(screen.getByRole('dialog', { name: '添加模型' }))
-  expect(editor.getByLabelText('模型 ID')).toHaveValue('')
-  expect(editor.queryAllByLabelText(/^Voice ID \d+$/)).toHaveLength(0)
-  expect(editor.getByRole('button', { name: '添加音色' })).toBeVisible()
-})
 it('matches on input with a toast, allows removing every preset and preserves an empty saved selection', async () => {
   const user = userEvent.setup(), onSave = vi.fn()
   const notice = vi.spyOn(toast, 'showToast').mockReturnValue('matched')

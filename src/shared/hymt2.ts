@@ -4,8 +4,6 @@ export const HYMT2_ADDITIONAL_TRANSFORMERS_MODEL_IDS = [
   'hy-mt2-30b-a3b-bf16', 'hy-mt2-30b-a3b-fp8',
 ] as const
 
-export const HYMT2_ONNX_MODEL_IDS = ['hy-mt2-1.8b-onnx-q4-k-m'] as const
-
 export const HYMT2_COMMUNITY_LLAMA_MODEL_IDS = [
   'hy-mt2-1.8b-bf16-gguf', 'hy-mt2-1.8b-iq4-nl', 'hy-mt2-1.8b-iq4-xs',
   'hy-mt2-1.8b-q3-k-s', 'hy-mt2-1.8b-q4-0', 'hy-mt2-1.8b-q4-1',
@@ -29,5 +27,4 @@ export const HYMT2_ADDITIONAL_LLAMA_MODEL_IDS = [
 export const HYMT2_ADDITIONAL_MODEL_IDS = [
   ...HYMT2_ADDITIONAL_TRANSFORMERS_MODEL_IDS,
   ...HYMT2_ADDITIONAL_LLAMA_MODEL_IDS,
-  ...HYMT2_ONNX_MODEL_IDS,
 ] as const

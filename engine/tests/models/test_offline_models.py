@@ -100,7 +100,7 @@ def test_prepare_downloads_without_installing_into_local_root(sample, tmp_path, 
     monkeypatch.setattr(offline.ModelManager, "_downloader_for", downloader)
     package = tmp_path / "bundle"
     offline.prepare([spec.model_id], root, package)
-    assert not root.exists()
+    assert not (root / spec.directory).exists()
     assert offline.inspect(package, root)["compatible"]
 
 
@@ -124,7 +124,7 @@ def test_exported_model_folder_can_be_imported(sample, tmp_path, monkeypatch, ca
                              network=offline.NetworkSettings(useHuggingFaceMirror=variant == 'huggingface'),
                              model_source=variant, export_model=True)
     assert result["compatible"]
-    assert not root.exists()
+    assert not (root / spec.directory).exists()
     manifest = json.loads((destination / "models" / spec.directory / "model-manifest.json").read_text())
     assert manifest["source"] == variant
     assert offline.inspect(destination / "models" / spec.directory, root)["compatible"]

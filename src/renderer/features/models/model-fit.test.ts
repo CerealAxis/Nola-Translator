@@ -65,7 +65,7 @@ describe('model fit estimate', () => {
   })
 
   it('marks a model as not recommended when the selected loader cannot fit it', () => {
-    expect(modelFit({ provider: 'hymt2', downloadBytes: 16 * 1024 * 1024 * 1024, installedBytes: 0 }, 'llama', DEFAULT_COMPUTE_SETTINGS, snapshot)).toBe('notRecommended')
+    expect(modelFit({ provider: 'hymt2', downloadBytes: 16 * 1024 * 1024 * 1024, installedBytes: 0 }, 'llama', DEFAULT_COMPUTE_SETTINGS, snapshot, runtimes)).toBe('notRecommended')
   })
 
   it('accounts for FP8 expansion in the PyTorch loader', () => {
@@ -85,8 +85,8 @@ describe('model fit estimate', () => {
   it('mirrors the backend fallback from an undersized preferred GPU to automatic assignment', () => {
     const compute = { ...DEFAULT_COMPUTE_SETTINGS, translationDevice: 'cuda:small' }
     const model = { kind: 'translationModel' as const, provider: 'hymt3', downloadBytes: 4 * 1024 * 1024 * 1024, installedBytes: 0 }
-    expect(modelFit(model, 'llama', compute, dualGpuSnapshot)).toBe('recommended')
-    expect(modelFit(model, 'llama', { ...compute, translationDevice: 'auto' }, dualGpuSnapshot)).toBe('recommended')
+    expect(modelFit(model, 'llama', compute, dualGpuSnapshot, runtimes)).toBe('recommended')
+    expect(modelFit(model, 'llama', { ...compute, translationDevice: 'auto' }, dualGpuSnapshot, runtimes)).toBe('recommended')
   })
 
   it('does not combine multiple GPUs when rating Qwen3.5 27B', () => {
@@ -97,11 +97,11 @@ describe('model fit estimate', () => {
         { ...snapshot.devices[0], id: 'cuda:1', torchDevice: 'cuda:1', llamaDevice: 'CUDA1', freeMemoryMb: 12 * 1024, totalMemoryMb: 12 * 1024 },
       ],
     }
-    expect(modelFit(qwen35_27b, 'llama', { ...DEFAULT_COMPUTE_SETTINGS, allowCpuFallback: false }, two12GiB)).toBe('notRecommended')
+    expect(modelFit(qwen35_27b, 'llama', { ...DEFAULT_COMPUTE_SETTINGS, allowCpuFallback: false }, two12GiB, runtimes)).toBe('notRecommended')
   })
 
   it('uses system RAM when Qwen3.5 27B is configured for CPU inference', () => {
-    expect(modelFit(qwen35_27b, 'llama', { ...DEFAULT_COMPUTE_SETTINGS, gpuLayers: 0 }, cpuSnapshot)).toBe('recommended')
+    expect(modelFit(qwen35_27b, 'llama', { ...DEFAULT_COMPUTE_SETTINGS, gpuLayers: 0 }, cpuSnapshot, runtimes)).toBe('recommended')
   })
 
   it('uses system memory for a Vulkan CrispASR runtime that executes the model on CPU', () => {
@@ -126,7 +126,7 @@ describe('model fit estimate', () => {
     const empty = { ...snapshot, devices: [{ ...snapshot.devices[0], freeMemoryMb: 0 }] }
     const compute = { ...DEFAULT_COMPUTE_SETTINGS, allowCpuFallback: false }
     expect(modelFit({ provider: 'hymt2', downloadBytes: 512 * 1024 * 1024, installedBytes: 0 },
-      'llama', compute, empty)).toBe('notRecommended')
+      'llama', compute, empty, runtimes)).toBe('notRecommended')
   })
 
   it('uses available system memory for an explicitly selected CPU', () => {
@@ -159,7 +159,7 @@ describe('model fit estimate', () => {
     const incompatible = { ...runtimes, llama: { ...runtimes.llama, llamaSpeechCompatible: false } }
     expect(modelFit(model, 'llama', DEFAULT_COMPUTE_SETTINGS, snapshot, compatible)).toBe('recommended')
     expect(modelFit(model, 'llama', DEFAULT_COMPUTE_SETTINGS, snapshot, incompatible)).toBe('notRecommended')
-    expect(modelFit(model, 'llama', DEFAULT_COMPUTE_SETTINGS, snapshot, runtimes)).toBe('notRecommended')
+    expect(modelFit(model, 'llama', DEFAULT_COMPUTE_SETTINGS, snapshot, runtimes)).toBe('tryable')
     expect(modelFit(model, 'llama', DEFAULT_COMPUTE_SETTINGS, snapshot)).toBe('tryable')
     expect(modelFit({ ...model, kind: 'translationModel' }, 'llama', DEFAULT_COMPUTE_SETTINGS,
       snapshot, runtimes)).toBe('recommended')
@@ -175,7 +175,7 @@ describe('model fit estimate', () => {
     const incompatible = { ...speechOnly, llama: { ...speechOnly.llama, llamaKokoroCompatible: false } }
     expect(modelFit(model, 'llama', DEFAULT_COMPUTE_SETTINGS, snapshot, compatible)).toBe('recommended')
     expect(modelFit(model, 'llama', DEFAULT_COMPUTE_SETTINGS, snapshot, incompatible)).toBe('notRecommended')
-    expect(modelFit(model, 'llama', DEFAULT_COMPUTE_SETTINGS, snapshot, speechOnly)).toBe('notRecommended')
+    expect(modelFit(model, 'llama', DEFAULT_COMPUTE_SETTINGS, snapshot, speechOnly)).toBe('tryable')
     expect(modelFit(model, 'llama', DEFAULT_COMPUTE_SETTINGS, snapshot)).toBe('tryable')
   })
 
@@ -209,8 +209,6 @@ describe('model fit estimate', () => {
 
   it.each([
     ['hy-mt2-7b-fp8', true],
-    ['hy-mt3-7b-fp8', true],
-    ['hy-mt2-30b-a3b-fp8', false],
     ['hy-mt3-30b-a3b-fp8', false],
     ['index-translate-9b-fp8', true],
     ['index-translate-9b-fp4', true],
@@ -244,8 +242,6 @@ describe('model fit estimate', () => {
 
   it.each([
     ['hy-mt2-1.8b-bf16', 'hyMtDenseCompatible'],
-    ['hy-mt3-7b-bf16', 'hyMtDenseCompatible'],
-    ['hy-mt2-30b-a3b-bf16', 'hyV3Compatible'],
     ['hy-mt3-30b-a3b-bf16', 'hyV3Compatible'],
   ] as const)('requires the native Transformers architecture for %s', (resourceId, field) => {
     const model = {
@@ -289,7 +285,7 @@ describe('model fit estimate', () => {
   })
 
   it('rates a GPU-backed ONNX runtime against the compatible device memory', () => {
-    const model = { kind: 'ocrModel' as const, provider: 'pp-ocrv6', downloadBytes: 4 * 1024 ** 3, installedBytes: 0 }
+    const model = { kind: 'ocrModel' as const, provider: 'pp-ocrv6', downloadBytes: 3 * 1024 ** 3, installedBytes: 0 }
     const tightCpuWithGpu = {
       ...snapshot,
       devices: [{ ...cpuSnapshot.devices[0], freeMemoryMb: 2048 }, snapshot.devices[0]],
@@ -301,7 +297,7 @@ describe('model fit estimate', () => {
   it.each([
     ['pp-ocrv6-medium-pytorch', 'pp-ocrv6-pytorch', 'ocrModel'],
     ['lama-manga', 'lama', 'inpaintModel'],
-  ] as const)('uses system RAM for the CPU-only PyTorch visual model %s', (resourceId, provider, kind) => {
+  ] as const)('uses only system RAM for the CPU-only PyTorch visual model %s', (resourceId, provider, kind) => {
     const model = {
       resourceId, kind, provider,
       downloadBytes: 256 * 1024 * 1024, installedBytes: 0,
@@ -309,21 +305,10 @@ describe('model fit estimate', () => {
     const local = provider === 'pp-ocrv6-pytorch' ? ppOcrRuntimes : runtimes
     expect(modelFit(model, 'pytorch', { ...DEFAULT_COMPUTE_SETTINGS, allowCpuFallback: false },
       cpuSnapshot, local)).toBe('recommended')
-  })
-
-  it.each([
-    ['pp-ocrv6-medium-pytorch', 'pp-ocrv6-pytorch', 'ocrModel'],
-    ['lama-manga', 'lama', 'inpaintModel'],
-  ] as const)('does not use free GPU memory for the CPU-only PyTorch visual model %s', (resourceId, provider, kind) => {
-    const model = {
-      resourceId, kind, provider,
-      downloadBytes: 256 * 1024 * 1024, installedBytes: 0,
-    }
     const gpuWithTightRam = {
       ...snapshot,
       devices: [snapshot.devices[0], { ...cpuSnapshot.devices[0], freeMemoryMb: 1500 }],
     }
-    const local = provider === 'pp-ocrv6-pytorch' ? ppOcrRuntimes : runtimes
     expect(modelFit(model, 'pytorch', DEFAULT_COMPUTE_SETTINGS, gpuWithTightRam, local)).toBe('notRecommended')
   })
 

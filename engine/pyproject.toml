@@ -21,7 +21,6 @@ dependencies = [
   "numpy==1.26.4",
   "onnxruntime-directml==1.24.4; sys_platform == 'win32' and platform_machine == 'AMD64'",
   "onnxruntime==1.23.2; sys_platform != 'win32' or platform_machine != 'AMD64'",
-  "onnxruntime-genai==0.17.1",
   "onnx==1.23.2",
   "opencv-python-headless==4.11.0.86",
   "Pillow==12.3.0",

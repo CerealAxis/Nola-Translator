@@ -185,17 +185,17 @@ def model_memory_mb(path: Path, adapter: str, options: ComputeOptions) -> float:
     weight_mb = sum(p.stat().st_size for p in files
                     if p.is_file() and (p.suffix in (".gguf", ".safetensors", ".bin", ".pt", ".onnx")
                                         or p.name.endswith((".onnx.data", ".onnx_data", ".fp32.data")))) / 2**20
-    if adapter in ("piper-onnx", "kokoro-onnx", "onnx-causal", "onnx-genai", "onnx-seq2seq"):
+    if adapter in ("piper-onnx", "kokoro-onnx", "onnx-causal", "onnx-seq2seq"):
         return max(128, weight_mb * 1.25) + 256
     factor = 1.0
     if adapter == "qwen3-asr" and options.quantization in ("auto", "nf4"):
         factor = 0.5
     elif adapter == "qwen3-asr" and options.quantization == "8bit":
         factor = 0.75
-    elif options.precision == "fp32" and adapter not in ("llama.cpp", "llama-asr", "crisp-asr", "crisp-tts", "crisp-mt", "sherpa-onnx", "funasr-sherpa", "piper-onnx", "kokoro-onnx", "onnx-causal", "onnx-genai", "onnx-seq2seq"):
+    elif options.precision == "fp32" and adapter not in ("llama.cpp", "llama-asr", "crisp-asr", "crisp-tts", "crisp-mt", "sherpa-onnx", "funasr-sherpa", "piper-onnx", "kokoro-onnx", "onnx-causal", "onnx-seq2seq"):
         factor = 2.0
     model_name = path.name.casefold()
-    if adapter not in ("llama.cpp", "llama-asr", "crisp-asr", "crisp-tts", "crisp-mt", "sherpa-onnx", "funasr-sherpa", "piper-onnx", "kokoro-onnx", "onnx-causal", "onnx-genai", "onnx-seq2seq"):
+    if adapter not in ("llama.cpp", "llama-asr", "crisp-asr", "crisp-tts", "crisp-mt", "sherpa-onnx", "funasr-sherpa", "piper-onnx", "kokoro-onnx", "onnx-causal", "onnx-seq2seq"):
         if "-fp4" in model_name or model_name.endswith("fp4"):
             factor = max(factor, 4.0)
         elif "-fp8" in model_name or model_name.endswith("fp8"):
@@ -239,7 +239,7 @@ def choose_devices(devices: list[ComputeDevice], options: ComputeOptions,
                 if recognition_adapter == "crisp-cuda":
                     return d.id == "cpu" or d.backend == "cuda"
                 return d.id == "cpu" if recognition_adapter in ("crisp-asr", "sherpa-onnx", "sensevoice-sherpa", "funasr-sherpa", "piper-onnx", "kokoro-onnx") else d.id == "cpu" or (d.llamaDevice is not None if recognition_adapter == "llama-asr" else d.recognition and d.torchDevice is not None)
-            if translation_adapter in ("crisp-mt", "crisp-mt-cpu", "onnx-genai"):
+            if translation_adapter in ("crisp-mt", "crisp-mt-cpu"):
                 return d.id == "cpu"
             if translation_adapter in ("onnx-causal", "onnx-seq2seq"):
                 return d.id == "cpu" or (

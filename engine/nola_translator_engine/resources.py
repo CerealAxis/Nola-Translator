@@ -60,10 +60,6 @@ from .models.mt_expansion_catalog import (
     INDEX_TRANSLATE_ADDITIONAL_GGUF_SPECS,
     INDEX_TRANSLATE_ADDITIONAL_NAMES,
 )
-from .models.mt_onnx_catalog import (
-    HYMT2_1_8B_ONNX_Q4_K_M,
-    MT_ONNX_NAMES,
-)
 from .models.index_omni_catalog import (
     INDEX_NAILONG_GGUF_SPECS,
     INDEX_NAILONG_NAMES,
@@ -152,7 +148,6 @@ HYMT2_RESOURCE_ID = HYMT2_1_8B_Q4_K_M.model_id
 HYMT2_Q3_RESOURCE_ID = HYMT2_1_8B_Q3_K_M.model_id
 HYMT2_IQ2_RESOURCE_ID = HYMT2_1_8B_IQ2_M.model_id
 HYMT2_7B_RESOURCE_ID = HYMT2_7B_Q4_K_M.model_id
-HYMT2_ONNX_RESOURCE_ID = HYMT2_1_8B_ONNX_Q4_K_M.model_id
 _LEGACY_M2M100_DIRECTORY = "m2m100-418m"
 
 # The selected family and quantization share the same llama-server lifecycle.
@@ -285,17 +280,7 @@ def _definitions() -> tuple[ResourceDefinition, ...]:
     )
 
 
-RESOURCE_DEFINITIONS = _definitions() + (
-    ResourceDefinition(
-        HYMT2_ONNX_RESOURCE_ID,
-        "translationModel",
-        "onnx-genai",
-        MT_ONNX_NAMES[HYMT2_ONNX_RESOURCE_ID],
-        "Hy-MT2 1.8B Q4_K_M ONNX CPU 翻译模型，由 ONNX Runtime GenAI 运行。",
-        tuple(HYMT2_LANGUAGES),
-        HYMT2_1_8B_ONNX_Q4_K_M.total_bytes,
-    ),
-) + tuple(
+RESOURCE_DEFINITIONS = _definitions() + tuple(
     ResourceDefinition(spec.model_id, "translationModel", "index-translate",
         f"Index-Translate {size} Q4_K_M", "官方 Q4_K_M 文本翻译模型。",
         tuple(INDEX_TRANSLATE_LANGUAGE_NAMES), sum(entry.size for entry in spec.files))
@@ -740,8 +725,6 @@ class ResourceManager:
             return "vibevoice-transformers"
         if resource_id in (QWEN_RESOURCE_ID, QWEN_06B_RESOURCE_ID):
             return "qwen3-asr"
-        if resource_id == HYMT2_ONNX_RESOURCE_ID:
-            return "onnx-genai"
         if resource_id in HYMT2_RESOURCE_IDS or resource_id in INDEX_TRANSLATE_RESOURCE_IDS:
             return "llama.cpp"
         if resource_id in HYMT2_ADDITIONAL_GGUF_IDS:
@@ -1087,7 +1070,7 @@ class ResourceManager:
             )
         if definition.kind in ("ttsModel", "ocrModel", "detectModel", "inpaintModel"):
             return None
-        if definition.provider in ("onnx-causal", "onnx-genai"):
+        if definition.provider == "onnx-causal":
             return translation_configuration(languages, "onnx")
         return translation_configuration(
             languages,
@@ -1198,7 +1181,6 @@ class ResourceManager:
             **{spec.model_id: spec for spec in HYMT2_TRANSFORMERS_SPECS},
             **{spec.model_id: spec for spec in HYMT3_COMMUNITY_GGUF_SPECS},
             **{spec.model_id: spec for spec in CRISP_ASR_SPECS},
-            HYMT2_ONNX_RESOURCE_ID: HYMT2_1_8B_ONNX_Q4_K_M,
             **{spec.model_id: spec for spec in QWEN3_TTS_SPECS},
             **{spec.model_id: spec for spec in QWEN3_ASR_GGUF_SPECS},
             **{spec.model_id: spec for spec in FUN_ASR_PYTORCH_SPECS},

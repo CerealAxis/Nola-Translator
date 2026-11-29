@@ -7,7 +7,7 @@ export type TranslationRuntimeKind = 'torch' | 'llama' | 'crisp' | 'onnx'
 export function modelEngines(model: Pick<ResourceRecord, 'provider'>): InferenceEngine[] {
   if (['crisp-asr', 'crisp-tts', 'crisp-mt'].includes(model.provider)) return ['crisp']
   if (['sherpa-onnx', 'sensevoice-sherpa', 'funasr-sherpa'].includes(model.provider)) return ['sherpa']
-  if (['piper-onnx', 'kokoro-onnx', 'onnx-causal', 'onnx-genai', 'onnx-seq2seq',
+  if (['piper-onnx', 'kokoro-onnx', 'onnx-causal', 'onnx-seq2seq',
     'anglenet', 'font-classifier', 'rfdetr-seg', 'rtdetr', 'lama-manga-onnx',
     'lama-onnx', 'baberu', 'manga-ocr', 'paddleocr-vl', 'pp-ocrv5', 'pp-ocrv6'].includes(model.provider)) return ['onnx']
   if (['lama', 'qwen3-asr', 'sensevoice', 'transformers-asr', 'vibevoice-transformers',

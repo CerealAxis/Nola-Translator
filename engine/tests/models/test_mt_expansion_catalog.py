@@ -1,7 +1,5 @@
 import re
 
-import pytest
-
 from nola_translator_engine.models.catalog import (
     HYMT2_1_8B_IQ2_M,
     HYMT2_1_8B_Q3_K_M,
@@ -25,23 +23,25 @@ from nola_translator_engine.models.mt_expansion_catalog import (
 )
 
 
-@pytest.mark.parametrize("spec", MT_EXPANSION_SPECS, ids=lambda spec: spec.model_id)
-def test_mt_expansion_manifests_are_immutable_and_verifiable(spec):
-    assert re.fullmatch(r"[0-9a-f]{40}", spec.revision)
-    assert spec.files
-    assert all(entry.size > 0 for entry in spec.files)
-    assert all(
-        re.fullmatch(r"[0-9a-f]{64}", entry.sha256 or "")
-        or re.fullmatch(r"[0-9a-f]{40}", entry.blob_sha1 or "")
-        for entry in spec.files
-    )
-    assert spec.url_for(spec.files[0], source="hf-mirror").startswith("https://hf-mirror.com/")
-    if spec.modelscope_repo:
-        assert re.fullmatch(r"[0-9a-f]{40}", spec.modelscope_revision)
+def test_mt_expansion_manifests_are_immutable_and_verifiable():
+    for spec in MT_EXPANSION_SPECS:
+        assert re.fullmatch(r"[0-9a-f]{40}", spec.revision), spec.model_id
+        assert spec.files, spec.model_id
+        assert all(entry.size > 0 for entry in spec.files), spec.model_id
         assert all(
             re.fullmatch(r"[0-9a-f]{64}", entry.sha256 or "")
-            for entry in spec.files_for("modelscope")
-        )
+            or re.fullmatch(r"[0-9a-f]{40}", entry.blob_sha1 or "")
+            for entry in spec.files
+        ), spec.model_id
+        assert spec.url_for(spec.files[0], source="hf-mirror").startswith(
+            "https://hf-mirror.com/"
+        ), spec.model_id
+        if spec.modelscope_repo:
+            assert re.fullmatch(r"[0-9a-f]{40}", spec.modelscope_revision), spec.model_id
+            assert all(
+                re.fullmatch(r"[0-9a-f]{64}", entry.sha256 or "")
+                for entry in spec.files_for("modelscope")
+            ), spec.model_id
 
 
 def test_index_translate_matrix_has_every_single_file_quant_and_one_projector():

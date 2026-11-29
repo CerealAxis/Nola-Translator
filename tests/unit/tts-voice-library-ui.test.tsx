@@ -54,7 +54,7 @@ it('saves a design in a dialog without synthesis or preparation', async () => {
   render(<I18nProvider readSettings={false}><VoiceLibraryPage /></I18nProvider>)
   const user = userEvent.setup()
   await user.click(screen.getByRole('combobox', { name: '合成模型' }))
-  await user.click(screen.getByRole('option', { name: 'MiMo Design' }))
+  await user.click(await screen.findByRole('option', { name: 'MiMo Design' }))
   await user.click(await screen.findByRole('button', { name: '设计音色' }))
   const editor = within(screen.getByRole('dialog', { name: '设计音色' }))
   expect(editor.queryByRole('combobox', { name: '默认试听语言' })).not.toBeInTheDocument()

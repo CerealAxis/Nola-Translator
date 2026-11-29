@@ -203,7 +203,6 @@ function runtimeReady(record: FitRecord, engine: ModelFitEngine,
   }
   if (engine === 'onnx') {
     return local.onnx?.status === 'ready'
-      && (record.provider !== 'onnx-genai' || local.onnx.onnxGenAiCompatible === true)
   }
   if (engine === 'sherpa') {
     if (local.sherpa?.status !== 'ready') return false
@@ -225,7 +224,7 @@ function availableCapacity(record: FitRecord, snapshot: ComputeSnapshot, engine:
     || record.provider === 'manga-ocr-pytorch' || record.provider === 'lama')) {
     return cpuCapacity(snapshot)
   }
-  if (engine === 'onnx' && (record.provider === 'onnx-genai' || record.provider === 'piper-onnx')) return cpuCapacity(snapshot)
+  if (engine === 'onnx' && record.provider === 'piper-onnx') return cpuCapacity(snapshot)
   if (engine === 'crisp' || engine === 'onnx') {
     const runtime = engine === 'crisp' ? local?.crisp : local?.onnx
     const usesAccelerator = runtime?.status === 'ready' && runtime.gpuAvailable && runtime.backend !== 'cpu'

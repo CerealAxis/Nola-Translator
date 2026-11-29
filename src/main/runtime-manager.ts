@@ -203,7 +203,7 @@ export class RuntimeManager {
       crisp: this.local.crisp?.status === 'ready' && this.local.crisp.managed ? this.local.crisp.path : undefined,
       onnx: this.local.onnx?.status === 'ready' && this.local.onnx.managed ? this.local.onnx.path : undefined }
   }
-  async prepare(compute: ComputeSettings, translation: 'torch' | 'llama' | 'crisp' | 'onnx' | 'none' = 'llama', localRecognition = true, needsOnnxGenAi = false): Promise<void> {
+  async prepare(compute: ComputeSettings, translation: 'torch' | 'llama' | 'crisp' | 'onnx' | 'none' = 'llama', localRecognition = true): Promise<void> {
     if (this.operation || this.python?.operation) throw new Error('组件安装中，请等待完成')
     if (this.checking) await this.checking
     // Initialization and explicit rechecks validate the ABI; each caption start only verifies
@@ -228,7 +228,6 @@ export class RuntimeManager {
     if (needsCrisp && this.local.crisp?.status !== 'ready') throw new Error(`RUNTIME_CRISP: ${this.local.crisp?.reason || '尚未安装 CrispASR'}；请前往设置 → 计算设备安装`)
     if (needsSherpa && this.local.sherpa?.status !== 'ready') throw new Error(`RUNTIME_SHERPA: ${this.local.sherpa?.reason || '基础运行时缺少可用的 sherpa-onnx'}；请重新安装或修复应用`)
     if (needsOnnx && this.local.onnx?.status !== 'ready') throw new Error(`RUNTIME_ONNX: ${this.local.onnx?.reason || '尚未安装 ONNX Runtime'}；请前往设置 → 计算设备安装`)
-    if (needsOnnxGenAi && this.local.onnx?.onnxGenAiCompatible !== true) throw new Error('RUNTIME_ONNX_GENAI: 当前 ONNX Runtime 组件不包含 ONNX Runtime GenAI；请重新安装或修复 ONNX 组件')
   }
   private inside(name: string): string {
     const target = resolve(this.directory, name)
@@ -361,17 +360,10 @@ export class RuntimeManager {
       return missingLocalRuntime(path)
     }
     try {
-      const genAiProbe = `${ONNX_PROBE}
-import json
-try:
- import onnxruntime_genai as og
- genai_compatible = all(hasattr(og, name) for name in ("Model", "Generator", "GeneratorParams"))
-except Exception:
- genai_compatible = False
-print(json.dumps([ort.__version__, ort.get_available_providers(), genai_compatible]))`
-      const { stdout } = await run(this.pythonState.path, ['-I', '-c', genAiProbe, path],
+      const probe = `${ONNX_PROBE}; import json; print(json.dumps([ort.__version__, ort.get_available_providers()]))`
+      const { stdout } = await run(this.pythonState.path, ['-I', '-c', probe, path],
         { windowsHide: true, timeout: PROBE_TIMEOUT_MS })
-      const [version, providers, onnxGenAiCompatible] = JSON.parse(stdout) as [string, string[], boolean]
+      const [version, providers] = JSON.parse(stdout) as [string, string[]]
       const accelerator = providers.find(name => Object.hasOwn(ONNX_RUNTIME_PROVIDERS, name) && name !== 'CPUExecutionProvider')
       const backend = accelerator === 'TensorrtExecutionProvider' ? 'cuda' : accelerator ? ONNX_RUNTIME_PROVIDERS[accelerator].toLowerCase() : 'cpu'
       const runnable = await Promise.all(providers.filter(name => Object.hasOwn(ONNX_RUNTIME_PROVIDERS, name)).map(async provider => {
@@ -384,7 +376,7 @@ print(json.dumps([ort.__version__, ort.get_available_providers(), genai_compatib
       }))
       const executionProviders = runnable.filter(provider => provider !== null)
       const gpuAvailable = executionProviders.some(provider => ['DmlExecutionProvider', 'CUDAExecutionProvider', 'TensorrtExecutionProvider', 'WebGpuExecutionProvider'].includes(provider))
-      return { path, status: 'ready', backend, version, gpuAvailable, executionProviders, onnxGenAiCompatible, reason: '' }
+      return { path, status: 'ready', backend, version, gpuAvailable, executionProviders, reason: '' }
     } catch (error) {
       return { ...missingLocalRuntime(path), status: 'failed', reason: String(error) }
     }

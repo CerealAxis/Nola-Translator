@@ -761,7 +761,6 @@ if (!hasSingleInstanceLock) {
           ? session.targetLanguages.length > 0 && (provider === 'local' || session.fallbackTranslationProvider === 'local')
           : translationSettings.targetLanguage !== NO_TRANSLATION_LANGUAGE && (provider === 'local' || translationSettings.fallback.provider === 'local')
         let translation: TranslationRuntimeKind | 'none' = usesLocalTranslation ? 'llama' : 'none'
-        let needsOnnxGenAi = false
         if (localRecognition || usesLocalTranslation) {
           if (engine!.currentState !== 'ready') await engine!.start()
           const resources = await engine!.request({ protocolVersion: 1, type: 'listResources', requestId: `prepare-${randomUUID()}` }, 'resources')
@@ -771,7 +770,6 @@ if (!hasSingleInstanceLock) {
           const recognitionLoader = recognitionModel ? modelEngines(recognitionModel)[0] : undefined
           const translationLoader = translationModel ? modelEngines(translationModel)[0] : undefined
           if (usesLocalTranslation && translationLoader) translation = translationRuntimeKind(translationLoader)
-          needsOnnxGenAi = usesLocalTranslation && translationModel?.provider === 'onnx-genai'
           if (localRecognition && recognitionLoader && recognitionLoader !== 'onnx') compute.recognitionEngine = recognitionLoader
           if (usesLocalTranslation && (translationLoader === 'pytorch' || translationLoader === 'llama' || translationLoader === 'crisp' || translationLoader === 'onnx')) compute.translationEngine = translationLoader
           if (session) {
@@ -783,7 +781,7 @@ if (!hasSingleInstanceLock) {
             }
           }
         }
-        await runtimes.prepare(compute, translation, localRecognition, needsOnnxGenAi)
+        await runtimes.prepare(compute, translation, localRecognition)
         checkCancelled()
         const next = JSON.stringify(runtimes.selectedDirectories(compute))
         launchCompute = compute

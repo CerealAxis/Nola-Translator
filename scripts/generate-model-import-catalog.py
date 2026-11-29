@@ -30,7 +30,6 @@ from nola_translator_engine.models.hymt3_catalog import HYMT3_NAMES
 from nola_translator_engine.models.hymt3_onnx_catalog import HYMT3_ONNX_NAMES
 from nola_translator_engine.models.hymt2_official_catalog import HYMT2_ADDITIONAL_NAMES
 from nola_translator_engine.models.mt_expansion_catalog import MT_EXPANSION_NAMES
-from nola_translator_engine.models.mt_onnx_catalog import MT_ONNX_NAMES
 from nola_translator_engine.models.index_omni_catalog import INDEX_OMNI_NAILONG_NAMES
 from nola_translator_engine.models.ocr_catalog import (COMIC_DETECTOR_NAMES, HF_OCR_REPO,
     HF_OCR_REVISION, OCR_NAMES, OcrModelSpec, RFDETR_SEG_NAMES)
@@ -94,7 +93,6 @@ NAMES.update(HYMT3_NAMES)
 NAMES.update(HYMT3_ONNX_NAMES)
 NAMES.update(HYMT2_ADDITIONAL_NAMES)
 NAMES.update(MT_EXPANSION_NAMES)
-NAMES.update(MT_ONNX_NAMES)
 NAMES.update(INDEX_OMNI_NAILONG_NAMES)
 NAMES.update({model_id: name.replace("mobile", "Mobile").replace(" (Japanese)", "")
               for model_id, name in OCR_NAMES.items()})
