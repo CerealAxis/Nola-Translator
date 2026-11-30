@@ -207,7 +207,7 @@ export function RecordDetailPage(): ReactNode {
             <DualSkeleton t={t} />
           ) : detailFailed ? null : segments.length === 0 ? (
             <div className="flex flex-col items-start gap-4 p-6">
-              <h2 className="type-h4 text-foreground">{t('workspace.nothingYet')}</h2>
+              <h4 className="text-foreground">{t('workspace.nothingYet')}</h4>
               <p className="type-muted text-muted">{t('workspace.nothingYetHint')}</p>
               <Button size="sm" onClick={back}>
                 {t('nav.records')}

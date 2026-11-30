@@ -99,7 +99,7 @@ export function RecentMeetings(): ReactNode {
 
   return (
     <section className="nola-home-section" aria-labelledby="home-recent-heading">
-      <h2 id="home-recent-heading" className="nola-home-section__heading">{t('homeRecent.title')}</h2>
+      <h3 id="home-recent-heading" className="nola-home-section__heading">{t('homeRecent.title')}</h3>
       <Card className="nola-home__recent">
         <Tabs defaultValue="all">
           <CardHeader>

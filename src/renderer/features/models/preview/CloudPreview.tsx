@@ -92,7 +92,7 @@ export function CloudSourceHeader({ connection, onIdentityChange, disabled, chil
   return <header className="model-settings__header">
     <div className="model-settings__identity">
       <ProviderIconPicker service={connection.service} icon={connection.icon} disabled={disabled} onChange={icon => onIdentityChange({ icon })} />
-      <h2 className="type-h4" aria-label={renameInput !== null ? name : undefined}>
+      <h4 aria-label={renameInput !== null ? name : undefined}>
         {renameInput === null ? name : <Input className="model-settings__rename"
           autoFocus aria-label={t('settings.apiName')} maxLength={64} value={renameInput} onValueChange={setRenameInput}
           onBlur={() => finishRename(true)} onKeyDown={event => {
@@ -101,7 +101,7 @@ export function CloudSourceHeader({ connection, onIdentityChange, disabled, chil
             finishRename(event.key === 'Enter')
             requestAnimationFrame(() => renameButton.current?.focus())
           }} />}
-      </h2>
+      </h4>
       {renameInput === null && <Button ref={renameButton} variant="bare" size="icon-sm" type="button"
         disabled={disabled} aria-label={t('settings.apiName')} onClick={() => setRenameInput(name)}><Pencil /></Button>}
     </div>
@@ -237,7 +237,7 @@ export function CloudDetails({ connection, creating, onSave, onCancel, saving, s
           void saveConnection(draftRef.current)
         }
       }}>
-      <h3 className="model-settings__heading type-body font-semibold">{copy('connection')}</h3>
+      <p className="model-settings__heading type-body font-semibold">{copy('connection')}</p>
       {connection.capability !== 'MT' && !speech?.keyless && <SettingsRow label={t('settings.apiKey')}><div className="cpv-key settings-control-field">
           <Input aria-label={t('settings.apiKey')} type={keyVisible ? 'text' : 'password'} autoComplete="off" placeholder={t(storedKey ? 'modelsSettingsUi.savedKeyPlaceholder' : 'settings.apiKeyPlaceholder')} value={draft.key} onValueChange={key => patch({ key })} />
           <Button type="button" variant="bare" size="icon-sm" aria-pressed={keyVisible}
@@ -270,7 +270,7 @@ export function CloudDetails({ connection, creating, onSave, onCancel, saving, s
       </>}
     </form>
     <section className="cpv-models">
-      <div className="model-settings__heading"><h3 className="type-body font-semibold">{copy('models')}</h3>
+      <div className="model-settings__heading"><p className="type-body font-semibold">{copy('models')}</p>
         {draft.models.length > 1 && <Input className="cpv-model-search" type="search"
           aria-label={t('workbench.searchModels')} placeholder={t('workbench.searchModels')} value={search} onValueChange={setSearch} />}
         <div className="cpv-actions">

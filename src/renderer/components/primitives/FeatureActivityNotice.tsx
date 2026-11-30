@@ -29,7 +29,7 @@ export function FeatureActivityNotice() {
       received = true
       if (previous && document.visibilityState !== 'hidden') {
         const stopping = snapshot.state === 'stopping' || snapshot.state === 'stopped'
-        for (const kind of ['asr', 'mt', 'tts', 'llm'] as const) {
+        for (const kind of ['asr', 'mt', 'tts', 'llm', 'ocr'] as const) {
           const service = snapshot.services[kind]
           const before = previous.services[kind]
           if (!stopping && service?.state === 'failed' && (before?.state !== 'failed' || before.error !== service.error)) {

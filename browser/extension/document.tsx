@@ -279,7 +279,7 @@ export function DocumentWorkbench() {
     const isSource = side === 'source'
     const label = t(isSource ? 'documentOriginal' : 'documentTranslated')
     return <section className="nola-doc-pane" aria-label={label} lang={isSource ? source === 'auto' ? undefined : source : translatedTo ?? target}>
-      <h2>{label}</h2>
+      <p>{label}</p>
       <div className="nola-doc-scroll" ref={isSource ? left : right} onScroll={event => sync(event.currentTarget, isSource ? right.current : left.current)}>
         {opened.doc.sections.map((section, sectionNumber) => {
           const markup = section.markup(isSource ? emptyValues : values)
@@ -301,7 +301,7 @@ export function DocumentWorkbench() {
   return <main className="nola-doc-workbench">
     <header className="nola-doc-header">
       <TooltipHint content={t('settings')}><a href="options.html" data-slot="button" data-variant="secondary" aria-label={t('settings')} className={buttonVariants({ variant: 'secondary', size: 'icon-sm', className: 'button' })}><ArrowLeft aria-hidden="true" /></a></TooltipHint>
-      <h1>{t('documentTranslation')}</h1>
+      <h3>{t('documentTranslation')}</h3>
       {opened && <Tooltip><TooltipTrigger render={<span className="nola-doc-filename truncate" />}>{opened.file.name}</TooltipTrigger><TooltipContent>{opened.file.name}</TooltipContent></Tooltip>}
       {opened && <div className="nola-doc-header-actions">
         <Button variant="secondary" size="sm" disabled={Boolean(busy) || running} onClick={() => picker.current?.click()}><Upload data-icon="inline-start" />{t('documentChoose')}</Button>

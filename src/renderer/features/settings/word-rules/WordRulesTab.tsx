@@ -46,7 +46,7 @@ import {
 import { Textarea } from '@/components/ui/textarea'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { notifyError } from '@/components/primitives/notify'
-import { ProcessingIconButton, ProcessingPageHeading, textProcessingPath, type BreadcrumbEntry } from '../text-processing/ProcessingPage'
+import { ProcessingBackButton, ProcessingIconButton, ProcessingPageHeading, textProcessingPath, type BreadcrumbEntry } from '../text-processing/ProcessingPage'
 import { LANGUAGE_CODES, LANGUAGE_LABELS } from '../../../../shared/languages'
 import {
   exportWordRulesCsv,
@@ -229,12 +229,11 @@ export function WordRulesTab({ kind, libraryId }: { kind: WordRuleKind; libraryI
   const scopeName = (item: WordRuleLibrary) => item.scope.mode === 'global'
     ? scopeLabel('global') : item.scope.targets.map(target => scopeLabel(target.kind)).join(', ')
   const breadcrumbs: BreadcrumbEntry[] = [
-    { label: t('suite.textProcessing'), href: textProcessingPath },
+    { label: t('modelsSettingsUi.textRules'), href: textProcessingPath },
     { label: t('suite.textOptimize'), href: overview },
     { label: p(kind), href: library ? base : undefined },
     ...(library ? [{ label: library.name }] : []),
   ]
-
   const allSelected = visible.length > 0 && visible.every((entry) => selected.includes(entry.id))
   const someSelected = visible.some((entry) => selected.includes(entry.id)) && !allSelected
 
@@ -244,7 +243,6 @@ export function WordRulesTab({ kind, libraryId }: { kind: WordRuleKind; libraryI
         <>
           <ProcessingPageHeading
             title={p(kind)}
-            back={overview}
             breadcrumbs={breadcrumbs}
             actions={
               <Button size="sm" disabled={busy || !api} onClick={() => editLibrary()}>
@@ -299,7 +297,7 @@ export function WordRulesTab({ kind, libraryId }: { kind: WordRuleKind; libraryI
               ) : (
                 <Empty>
                   <EmptyHeader>
-                    <EmptyTitle>{p('empty')}</EmptyTitle>
+                    <EmptyTitle compact>{p('empty')}</EmptyTitle>
                   </EmptyHeader>
                 </Empty>
               )}
@@ -310,7 +308,6 @@ export function WordRulesTab({ kind, libraryId }: { kind: WordRuleKind; libraryI
         <>
           <ProcessingPageHeading
             title={library.name}
-            back={base}
             breadcrumbs={breadcrumbs}
             actions={
               <>
@@ -333,16 +330,19 @@ export function WordRulesTab({ kind, libraryId }: { kind: WordRuleKind; libraryI
             }
           />
           <div className="flex w-full flex-wrap items-center justify-between gap-2">
-            <InputGroup className="w-full max-w-xs">
-              <InputGroupAddon><Search aria-hidden="true" /></InputGroupAddon>
-              <InputGroupInput
-                type="search"
-                aria-label={t('suite.search')}
-                placeholder={t('suite.search')}
-                value={query}
-                onChange={event => { setQuery(event.target.value); setPage(0); setSelected([]) }}
-              />
-            </InputGroup>
+            <div className="flex min-w-0 items-center gap-2">
+              <ProcessingBackButton back={base} />
+              <InputGroup className="w-full max-w-xs">
+                <InputGroupAddon><Search aria-hidden="true" /></InputGroupAddon>
+                <InputGroupInput
+                  type="search"
+                  aria-label={t('suite.search')}
+                  placeholder={t('suite.search')}
+                  value={query}
+                  onChange={event => { setQuery(event.target.value); setPage(0); setSelected([]) }}
+                />
+              </InputGroup>
+            </div>
             <div className="text-processing-actions">
               <Tooltip>
                 <TooltipTrigger render={
@@ -602,7 +602,7 @@ export function WordRulesTab({ kind, libraryId }: { kind: WordRuleKind; libraryI
               ) : (
                 <Empty>
                   <EmptyHeader>
-                    <EmptyTitle>{t('suite.noMatches')}</EmptyTitle>
+                    <EmptyTitle compact>{t('suite.noMatches')}</EmptyTitle>
                   </EmptyHeader>
                   {query && (
                     <Button size="sm" variant="secondary" onClick={() => setQuery('')}>{t('suite.textClearSearch')}</Button>

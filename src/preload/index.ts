@@ -220,6 +220,8 @@ const api: NolaTranslatorApi = {
   },
   desktopData: {
     snapshot: () => invoke('desktop-data:snapshot'),
+    clearCache: () => invoke('desktop-data:clear-cache'),
+    clearLogs: () => invoke('desktop-data:clear-logs'),
     backup: options => invoke('desktop-data:backup', options),
     restore: password => invoke('desktop-data:restore', password),
   },

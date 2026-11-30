@@ -46,7 +46,7 @@ export function SourcePicker({ type, families, onCloud, onLocal, onClose }: Sour
       </InputGroup>
       <CardContent className="model-source-picker__body">
         {local.length > 0 && <section>
-          <h3 className="type-body font-semibold">{t('modelsSettingsUi.localModels')}</h3>
+          <p className="model-source-picker__label type-body font-semibold">{t('modelsSettingsUi.localModels')}</p>
           <div className="model-source-picker__grid">
             {local.map(family => {
               const name = localSeriesName(language, family.name)
@@ -58,7 +58,7 @@ export function SourcePicker({ type, families, onCloud, onLocal, onClose }: Sour
           </div>
         </section>}
         {capability && cloud.length > 0 && <section>
-          <h3 className="type-body font-semibold">{modelWorkspaceText(language, 'providers')}</h3>
+          <p className="model-source-picker__label type-body font-semibold">{modelWorkspaceText(language, 'providers')}</p>
           <div className="model-source-picker__grid">
             {cloud.map(service => {
               const name = templateName(service)

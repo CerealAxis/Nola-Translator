@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { AlertDialog } from '@base-ui/react/alert-dialog'
+import { AlertDialogTitle } from '@/components/ui/alert-dialog'
 import { TabsRoot, TabsList, TabsTrigger } from '@/components/ui'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { Button } from '@/components/ui/button'
@@ -247,7 +248,7 @@ export function RuntimeComponents() {
         <AlertDialog.Backdrop className="fixed inset-0 z-overlay bg-nola-ui-backdrop" />
           <AlertDialogContent className="max-w-md">
             <DialogHeader>
-              <AlertDialog.Title className="type-h4 text-foreground">{t('runtime.uninstallTitle')}</AlertDialog.Title>
+              <AlertDialogTitle className="text-foreground">{t('runtime.uninstallTitle')}</AlertDialogTitle>
             </DialogHeader>
             <AlertDialog.Description>
               {t(confirmKind === 'onnx' ? 'runtime.uninstallOnnxBody' : 'runtime.uninstallBody')}

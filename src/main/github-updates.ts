@@ -168,12 +168,36 @@ async function writeCache(path: string, cache: ReleaseCache): Promise<void> {
 }
 
 /** Checks the stable GitHub release, cached for one day to avoid repeated anonymous API calls. */
+const activeReleaseChecks = new Map<string, number>()
+const cachePathKey = (path: string) => process.platform === 'win32' ? path.toLowerCase() : path
+
+export function releaseCacheInUse(path: string): boolean {
+  return activeReleaseChecks.has(cachePathKey(path))
+}
+
 export async function checkLatestRelease(
   currentVersion: string,
   cachePath: string,
   force = false,
   fetcher: typeof fetch = fetch,
   now = Date.now(),
+): Promise<AppUpdateCheckResult> {
+  const key = cachePathKey(cachePath)
+  activeReleaseChecks.set(key, (activeReleaseChecks.get(key) ?? 0) + 1)
+  try { return await readLatestRelease(currentVersion, cachePath, force, fetcher, now) }
+  finally {
+    const remaining = (activeReleaseChecks.get(key) ?? 1) - 1
+    if (remaining) activeReleaseChecks.set(key, remaining)
+    else activeReleaseChecks.delete(key)
+  }
+}
+
+async function readLatestRelease(
+  currentVersion: string,
+  cachePath: string,
+  force: boolean,
+  fetcher: typeof fetch,
+  now: number,
 ): Promise<AppUpdateCheckResult> {
   let release = force ? null : await readCache(cachePath, now)
   if (!release) {

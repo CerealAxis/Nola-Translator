@@ -278,7 +278,7 @@ export function ThreadPicker({ open, onOpenChange, threads, onChange, embedded, 
         </details>
       </div>)}
       <div className={groupClass} aria-live="polite">
-        <div><h3 className="type-small">{label('merged')}</h3><p className="whitespace-pre-line type-body">
+        <div><p className="type-small">{label('merged')}</p><p className="whitespace-pre-line type-body">
           {threads.length ? Array.from(mergedText).length <= settings.outputSize ? mergedText : '' : label('emptyThreads')}
         </p></div>
         {embedded && <div className={groupClass}>
@@ -288,7 +288,7 @@ export function ThreadPicker({ open, onOpenChange, threads, onChange, embedded, 
               <SelectContent><SelectGroup>{embedModes.map(id => <SelectItem key={id} value={id}>{label(id)}</SelectItem>)}</SelectGroup></SelectContent>
             </Select>
           </label>
-          <div><h3 className="type-small">{label('embedded')}</h3><p className="whitespace-pre-line" style={{
+          <div><p className="type-small">{label('embedded')}</p><p className="whitespace-pre-line" style={{
             fontFamily: settings.changeFont && settings.font ? settings.font : undefined,
             fontSize: settings.changeScale ? settings.scale + 'em' : undefined,
           }}>{embeddedText(mode, current('dialogue'), translation ?? sample.translation, settings)}</p></div>

@@ -5,6 +5,7 @@
 
 import type { ReactNode } from 'react'
 import { AlertDialog } from '@base-ui/react/alert-dialog'
+import { AlertDialogTitle } from '@/components/ui/alert-dialog'
 import { LoaderCircle } from 'lucide-react'
 
 import { Button } from '@/components/ui/button'
@@ -38,9 +39,9 @@ export function RecordDeleteDialog({
         <AlertDialog.Backdrop className="fixed inset-0 z-overlay bg-nola-ui-backdrop" />
         <AlertDialogContent className="max-w-sm">
           <DialogHeader>
-            <AlertDialog.Title data-slot="dialog-title">
+            <AlertDialogTitle data-slot="dialog-title">
               {bulk ? t('records.deleteManyTitle', { count: selectedCount }) : t('records.deleteTitle')}
-            </AlertDialog.Title>
+            </AlertDialogTitle>
             <AlertDialog.Description data-slot="dialog-description">
               {bulk ? t('records.deleteManyBody') : t('records.deleteBody')}
             </AlertDialog.Description>

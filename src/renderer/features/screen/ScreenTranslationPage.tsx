@@ -231,7 +231,7 @@ export function ScreenTranslationPage() {
     <Card data-slot="screen-settings" className="nola-section-card nola-settings-card">
       <CardContent className="nola-settings-content">
         <FieldGroup className="nola-settings-fields" role="region" aria-labelledby="screen-translation-heading">
-          <h2 id="screen-translation-heading" className="nola-settings-heading">{t('screen.translationSettings')}</h2>
+          <h4 id="screen-translation-heading" className="nola-settings-heading">{t('screen.translationSettings')}</h4>
           {select('screen-processing', t('session.pipeline'), processingMode, [{ value: 'default', label: t('session.followDefault') }, { value: 'cascade', label: t('screen.cascade') }], value => patch('processingMode', value as 'default' | 'cascade'))}
           <Field className="nola-settings-field nola-language-pair-field">
             <ModelAvailabilityLabel label={t('shellUi.languageDirection')} hint={t('shellUi.languageDirectionHint')} />
@@ -248,7 +248,7 @@ export function ScreenTranslationPage() {
           <TextProcessingSceneField scene="screen" disabled={settingsDisabled} />
         </FieldGroup>
         <FieldGroup className="nola-settings-fields" role="region" aria-labelledby="screen-ocr-heading">
-          <h2 id="screen-ocr-heading" className="nola-settings-heading">{t('screen.ocrSettings')}</h2>
+          <h4 id="screen-ocr-heading" className="nola-settings-heading">{t('screen.ocrSettings')}</h4>
           {select('screen-capture-mode', t('suite.captureMode'), config.captureMode, ['cursor', 'regions', 'window'].map(value => ({ value, label: t(`suite.${value as 'cursor' | 'regions' | 'window'}`) })), value => patch('captureMode', value as ScreenConfig['captureMode']))}
           {config.captureMode === 'window' && select('screen-target-window', t('suite.selectWindow'), config.sourceId, sources.map(source => ({ value: source.id, label: source.name })), value => saveChanges({ sourceId: value, sourceName: sources.find(source => source.id === value)?.name ?? '' }), config.sourceId ? editArea : undefined)}
           {config.captureMode === 'regions' && <Field className="nola-settings-field"><FieldLabel htmlFor="screen-preset">{t('screen.regions')}</FieldLabel>
@@ -304,7 +304,7 @@ export function ScreenTranslationPage() {
           </Field>
         </FieldGroup>
         <FieldGroup className="nola-settings-fields" role="region" aria-labelledby="screen-style-heading">
-          <h2 id="screen-style-heading" className="nola-settings-heading">{t('screen.translationDisplay')}</h2>
+          <h4 id="screen-style-heading" className="nola-settings-heading">{t('screen.translationDisplay')}</h4>
           {select('screen-fontSize', t('screen.fontSize'), String(config.fontSize), [{ value: '0', label: t('screen.fontAuto') }, ...[12, 14, 16, 18, 20, 24, 28, 32, 36].map(value => ({ value: String(value), label: String(value) }))], value => patch('fontSize', Number(value)))}
           <Field className="nola-settings-field">
             <FieldLabel id="screen-opacity-label">{t('screen.blurOpacity')}</FieldLabel>

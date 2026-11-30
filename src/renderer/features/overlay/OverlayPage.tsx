@@ -138,7 +138,7 @@ export function OverlayPage() {
       <Card className="nola-section-card nola-settings-card" data-onboarding="quick-settings">
         <CardContent className="nola-settings-content">
           <FieldGroup className="nola-settings-fields">
-            <h2 className="nola-settings-heading">{t('session.processingGroup')}</h2>
+            <h4 className="nola-settings-heading">{t('session.processingGroup')}</h4>
             <RealtimePipelineFields hideInheritedModel className="nola-settings-field" model={settings.realtime?.quickS2sModel} gatewayModel={defaultRealtimeS2s(settings)}
               s2sReady={s2sReady} disabled={sessionActive} onChange={quickS2sModel => patch({ realtime: { quickS2sModel } })} />
             <TextProcessingSceneField scene="quick-interpret" disabled={sessionActive} />
@@ -164,7 +164,7 @@ export function OverlayPage() {
             </> : null}
           </FieldGroup>
           <FieldGroup className="nola-settings-fields">
-            <h2 className="nola-settings-heading">{t('session.audioLanguageGroup')}</h2>
+            <h4 className="nola-settings-heading">{t('session.audioLanguageGroup')}</h4>
             <div className="nola-settings-field" data-onboarding="quick-audio">
               <span>{t('shellUi.audioSource')}</span>
               <SettingSelect value={selectedSource} ariaLabel={t('shellUi.audioSource')} isDisabled={sessionActive}
@@ -180,7 +180,7 @@ export function OverlayPage() {
             </div>
           </FieldGroup>
           <FieldGroup className="nola-settings-fields">
-            <h2 className="nola-settings-heading">{t('session.captionGroup')}</h2>
+            <h4 className="nola-settings-heading">{t('session.captionGroup')}</h4>
             <div className="nola-settings-field">
               <span>{t('shellUi.showContent')}</span>
               <ToggleGroup aria-label={t('shellUi.showContent')} value={[display]} onValueChange={([next]) => { if (next) patch({ overlay: { showSource: next !== 'translation', showTranslation: next !== 'source' } }) }}>

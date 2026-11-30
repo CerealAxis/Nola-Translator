@@ -181,10 +181,9 @@
   .card__title {
     min-width: 0;
     margin: 0;
-    @apply type-h4;
     overflow-wrap: anywhere;
   }
-  .card[data-size="sm"] .card__title {
+  p.card__title {
     @apply type-body font-semibold;
   }
   .card__description {
@@ -474,10 +473,9 @@
   color: var(--nola-ui-muted-foreground);
 }
 
-.nola-dialog-content [data-slot="dialog-title"] {
+.nola-dialog-content :is([data-slot="dialog-title"], [data-slot="alert-dialog-title"]) {
   margin: 0;
   color: var(--nola-ui-card-foreground);
-  @apply type-h4;
 }
 
 .nola-dialog-content [data-slot="dialog-description"] {
@@ -982,9 +980,11 @@
 /* ===== 排版 ===== */
 
 @layer base {
-  :where(h1) { @apply type-h3; }
-  :where(h2) { @apply type-h4; }
-  :where(h3, h4, h5, h6) { @apply type-body font-semibold; }
+  h1 { @apply type-h1; }
+  h2 { @apply type-h2; }
+  h3 { @apply type-h3; }
+  h4 { @apply type-h4; }
+  h5, h6 { @apply type-body font-semibold; }
   :where(kbd) {
     @apply type-small;
   }
@@ -1931,7 +1931,6 @@ html[data-reduce-motion="true"] .nola-caption-track-sentence .nola-caption-entry
 }
 
 .nola-confirm-title {
-  @apply type-h4;
   color: #f5f5f5;
 }
 
@@ -4206,12 +4205,6 @@ svg[class~="text-danger-soft-foreground"],
   }
   [data-aui="markdown"] :is(h1, h2, h3, h4, h5, h6) {
     margin: 0.75em 0 0.25em;
-  }
-  [data-aui="markdown"] h1 {
-    @apply type-h4;
-  }
-  [data-aui="markdown"] :is(h2, h3, h4, h5, h6) {
-    @apply type-body font-semibold;
   }
   [data-aui="markdown"] blockquote {
     border-left: 2px solid color-mix(in oklab, var(--border) 60%, transparent);

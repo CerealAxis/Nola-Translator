@@ -199,7 +199,7 @@
   flex: none;
 }
 
-.model-settings__identity > h2 {
+.model-settings__identity > h4 {
   min-inline-size: 0;
 }
 
@@ -246,7 +246,7 @@
   overflow-y: auto;
 }
 
-.model-source-picker__body h3 {
+.model-source-picker__body .model-source-picker__label {
   margin-block-end: var(--label-gap);
 }
 

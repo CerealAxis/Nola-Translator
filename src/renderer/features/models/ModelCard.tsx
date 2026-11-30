@@ -175,7 +175,7 @@ export function ModelCard({
         {hasModelMark(record) && <CardAction><span aria-hidden="true" className={`models-card__icon models-card__icon--${record.kind === 'translationModel' ? 'translation' : 'recognition'}`}>
           <ModelMark record={record} kind={record.kind} />
         </span></CardAction>}
-          <CardTitle className="card__title">{visualModelName(record)}</CardTitle>
+          <CardTitle compact>{visualModelName(record)}</CardTitle>
           {descriptionLoading ? <div className="models-card__description-loading" aria-hidden="true">
             <Skeleton className="h-3 w-full rounded-[6px]" />
             <Skeleton className="h-3 w-3/4 rounded-[6px]" />

@@ -33,7 +33,7 @@ const OVERLAY_PAGE_TO_ROUTE: Record<OverlayTargetPage, { route: RouteId; path: s
   appearance: { route: 'settings', path: '#/settings/appearance' },
   captions: { route: 'overlay', path: '#/overlay' },
   resources: { route: 'models', path: '#/models' },
-  translation: { route: 'settings', path: '#/settings/audio' },
+  translation: { route: 'settings', path: '#/settings/translation' },
   torch: { route: 'settings', path: '#/settings/engine?component=engine' },
   llama: { route: 'settings', path: '#/settings/engine?component=llama' },
   crisp: { route: 'settings', path: '#/settings/engine?component=crisp' },

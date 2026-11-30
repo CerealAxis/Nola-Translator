@@ -87,7 +87,7 @@ export function BrowserTab() {
     <RefreshCw aria-hidden="true" />{t('errors.browserReconnectAction')}
   </Button>
   return (
-    <div className="settings-panel browser-settings">
+    <div className="settings-panel browser-settings type-body">
       {selected ? (
         <>
           <Button variant="secondary" size="sm" className="browser-settings__back" onClick={() => setSelectedBrowser(null)}>
@@ -97,7 +97,7 @@ export function BrowserTab() {
             <header className="browser-settings__detail-heading">
               <img className="browser-settings__icon" src={BROWSER_ICONS[selected.browser]} alt="" aria-hidden="true" />
               <div className="browser-settings__identity">
-                <h2>{browserName(selected.browser)}</h2>
+                <p>{browserName(selected.browser)}</p>
                 <p className="browser-settings__status" data-status={selected.extensionStatus} role="status">{extensionStatus(selected)}</p>
               </div>
             </header>
@@ -130,7 +130,7 @@ export function BrowserTab() {
         <section>
           <div className="browser-settings__heading">
             <div className="browser-settings__identity">
-              <h2>{t('browser.enable')}</h2>
+              <p>{t('browser.enable')}</p>
               <p>{t('browser.settingsDescription')}</p>
             </div>
             <div className="browser-settings__row-actions">
@@ -146,7 +146,7 @@ export function BrowserTab() {
                 <li key={kind} className="browser-settings__browser" aria-label={browserName(kind)}>
                   <img className="browser-settings__icon" src={BROWSER_ICONS[kind]} alt="" aria-hidden="true" />
                   <div className="browser-settings__identity">
-                    <h3>{browserName(kind)}</h3>
+                    <p>{browserName(kind)}</p>
                     <p className="browser-settings__status" data-status={info.extensionStatus} role="status">{extensionStatus(info)}</p>
                   </div>
                   <div className="browser-settings__row-actions">

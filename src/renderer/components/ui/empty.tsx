@@ -39,14 +39,12 @@ function EmptyMedia({
   )
 }
 
-function EmptyTitle({ className, ...props }: ComponentProps<"div">) {
+function EmptyTitle({ className, compact, ...props }: ComponentProps<"h4"> & { compact?: boolean }) {
+  const Title = compact ? "p" : "h4"
   return (
-    <div
+    <Title
       data-slot="empty-title"
-      className={cn(
-        "type-h4",
-        className
-      )}
+      className={cn(compact && "type-body font-semibold", className)}
       {...props}
     />
   )

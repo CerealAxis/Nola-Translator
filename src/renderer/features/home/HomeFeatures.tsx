@@ -31,7 +31,7 @@ export function HomeFeatures() {
 
   return (
     <section className="nola-home-section" aria-labelledby={headingId}>
-      <h2 className="nola-home-section__heading" id={headingId}>{t('homeFeatures.heading')}</h2>
+      <h3 className="nola-home-section__heading" id={headingId}>{t('homeFeatures.heading')}</h3>
       <div
         className="nola-home-bento"
         data-onboarding="home-entries"
@@ -63,7 +63,7 @@ export function HomeFeatures() {
               <div className="nola-home-bento-visual" aria-hidden="true"><Visual playing={playing} /></div>
               <div className="nola-home-bento-copy">
                 <Icon className="nola-home-bento-icon" aria-hidden="true" />
-                <h3 id={titleId}>{name}</h3>
+                <h4 id={titleId}>{name}</h4>
                 <p>{t(`homeFeatures.${route}`)}</p>
               </div>
               <div className="nola-home-bento-cta">

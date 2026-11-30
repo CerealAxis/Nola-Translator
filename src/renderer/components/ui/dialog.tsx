@@ -33,7 +33,7 @@ export function DialogCloseButton({ className, ...props }: DialogCloseButtonProp
 
 export interface DialogTitleProps extends ComponentProps<typeof BaseDialog.Title> {}
 export function DialogTitle(props: DialogTitleProps) {
-  return <BaseDialog.Title data-slot="dialog-title" {...props} />
+  return <BaseDialog.Title data-slot="dialog-title" render={<h4 />} {...props} />
 }
 export interface DialogDescriptionProps extends ComponentProps<typeof BaseDialog.Description> {}
 export function DialogDescription(props: DialogDescriptionProps) {

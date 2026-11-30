@@ -91,7 +91,7 @@ export function NotesPanel({ value, onChange, collapsed = false, onToggleCollaps
   return (
     <Card role="complementary" aria-label={t('notes.title')} className={['nola-workspace-notes', className].filter(Boolean).join(' ')}>
       <CardHeader className="nola-workspace-notes-heading">
-        <CardTitle className="card__title">{t('notes.title')}</CardTitle>
+        <CardTitle>{t('notes.title')}</CardTitle>
         <Tooltip><TooltipTrigger render={<span className="nola-workspace-notes-state" />}>{t('workspaceUi.notesLocal')}</TooltipTrigger><TooltipContent>{t('workspaceUi.notesLocalHint')}</TooltipContent></Tooltip>
       </CardHeader>
       <div className="nola-workspace-notes-tools" role="toolbar" aria-label={t('notes.title')}>

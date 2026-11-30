@@ -1,10 +1,7 @@
-import { synthesisVoiceRef } from '../../../shared/tts/settings-migration'
-import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
-import { useCallback, useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react'
-import { Activity, CircleHelp, Copy, Eye, EyeOff, Mic, Languages, RotateCcw, Volume2, Bot, ScanText } from 'lucide-react'
-import { createHighlighterCore } from 'shiki/core'
-import { createJavaScriptRegexEngine } from 'shiki/engine/javascript'
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react'
+import { ArrowLeft, CircleHelp, Copy, Eye, EyeOff, RotateCcw, Settings2 } from 'lucide-react'
 import { useI18n } from '@/i18n'
+import { useRoute } from '@/routes'
 import { getBridge, stores, updateSettings, useStore } from '@/store'
 import { requestFeatureStart } from '@/components/primitives/FeatureActivityNotice'
 import { PageHeader } from '@/components/primitives'
@@ -13,25 +10,27 @@ import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
 import { Card, CardAction, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { CodeBlock, CodeBlockActions, CodeBlockHeader, CodeBlockTitle } from '@/components/ui/code-block'
-import { Empty, EmptyHeader, EmptyMedia, EmptyTitle } from '@/components/ui/empty'
 import { Field, FieldDescription, FieldGroup, FieldLabel } from '@/components/ui/field'
 import { Input } from '@/components/ui/input'
 import { InputGroup, InputGroupAddon, InputGroupInput } from '@/components/ui/input-group'
 import { Switch, SwitchThumb } from '@/components/ui/switch'
 import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
-import { Alert, AlertDescription } from '@/components/ui/alert'
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
+import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
+import {
+  Dialog, DialogCloseButton, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger,
+} from '@/components/ui/dialog'
 import type { GatewayCapability, ModelGatewaySnapshot } from '../../../shared/model-gateway'
 import { gatewayConcurrency, bindingIsLocal, normalizeModelBinding } from '../../../shared/model-gateway'
 import { defaultModelBinding, modelEnablePatch } from '../../../shared/model-policy'
 import { defaultRealtimeS2s, MIMO_TTS_BINDING, MIMO_TTS_NAME, REALTIME_S2S_MODELS } from '../../../shared/settings'
+import { synthesisVoiceRef } from '../../../shared/tts/settings-migration'
 import { SettingSelect } from '../settings/SettingsPage'
+import { reportSettingsFailure } from '../settings/settingsErrorChannel'
 import { RealtimePipelineLabel, realtimeS2sNames } from '../workspace/RealtimePipelineSelect'
 import { ModelAvailabilityLabel } from '../workspace/ModelAvailabilityLabel'
 import { languageName } from '../../../shared/languages'
 import { useModelOptions } from '@/model-options'
-import { customModelsOf } from '../../../shared/custom-models'
 import { cloudModelsOf } from '../../../shared/cloud-models'
 import { gatewayBindingPatch } from '@/available-models'
 import { installedPlaygroundModels } from '../workbench/installed-models'
@@ -41,13 +40,23 @@ import { isEngineAvailable } from '../models/engine-availability'
 
 const CAPABILITIES: GatewayCapability[] = ['asr', 'mt', 'tts', 'llm', 'ocr']
 const PUBLIC_CAPABILITIES = ['asr', 'mt', 'tts'] as const
-const REQUEST_ICONS = { asr: Mic, mt: Languages, tts: Volume2, llm: Bot, ocr: ScanText }
+const CASCADE_MODELS = ['asr', 'mt', 'tts', 'fallback', 'llm', 'ocr'] as const
+const DIRECT_MODELS = ['s2s', 'llm', 'ocr'] as const
+const REQUESTS_PATH = '#/model-gateway/requests'
 
-const exampleHighlighter = createHighlighterCore({
-  themes: [import('shiki/themes/github-light.mjs'), import('shiki/themes/github-dark.mjs')],
-  langs: [import('shiki/langs/shellscript.mjs'), import('shiki/langs/javascript.mjs')],
-  engine: createJavaScriptRegexEngine({ forgiving: true }),
-})
+async function createExampleHighlighter() {
+  const [{ createHighlighterCore }, { createJavaScriptRegexEngine }] = await Promise.all([
+    import('shiki/core'),
+    import('shiki/engine/javascript'),
+  ])
+  return createHighlighterCore({
+    themes: [import('shiki/themes/github-light.mjs'), import('shiki/themes/github-dark.mjs')],
+    langs: [import('shiki/langs/shellscript.mjs'), import('shiki/langs/javascript.mjs')],
+    engine: createJavaScriptRegexEngine({ forgiving: true }),
+  })
+}
+
+let exampleHighlighter: ReturnType<typeof createExampleHighlighter> | undefined
 
 function GatewayExample({ code, language, copyLabel, onCopy }: {
   code: string; language: 'shellscript' | 'javascript'; copyLabel: string; onCopy: () => void
@@ -55,6 +64,7 @@ function GatewayExample({ code, language, copyLabel, onCopy }: {
   const [highlighted, setHighlighted] = useState<{ code: string; language: string; content: ReactNode } | null>(null)
   useEffect(() => {
     let active = true
+    exampleHighlighter ??= createExampleHighlighter()
     void exampleHighlighter.then(highlighter => {
       const { tokens } = highlighter.codeToTokens(code, { lang: language, themes: { light: 'github-light', dark: 'github-dark' }, defaultColor: false })
       if (active) setHighlighted({ code, language, content: tokens.map((line, lineIndex) => <span key={lineIndex}>{line.map((token, tokenIndex) =>
@@ -66,15 +76,21 @@ function GatewayExample({ code, language, copyLabel, onCopy }: {
   return <CodeBlock>
     <CodeBlockHeader>
       <CodeBlockTitle>{language === 'shellscript' ? 'curl' : 'JavaScript'}</CodeBlockTitle>
-      <CodeBlockActions><Tooltip><TooltipTrigger render={<Button variant="bare" size="icon-xs" aria-label={copyLabel} onClick={onCopy}><Copy aria-hidden="true" /></Button>} /><TooltipContent>{copyLabel}</TooltipContent></Tooltip></CodeBlockActions>
+      <CodeBlockActions>
+      <Button variant="bare" size="icon-sm" aria-label={copyLabel} tooltip={copyLabel} onClick={onCopy}>
+        <Copy aria-hidden="true" />
+      </Button>
+    </CodeBlockActions>
     </CodeBlockHeader>
-    <pre data-slot="code-block-content" tabIndex={0} dir="ltr" className="type-code overflow-x-auto p-4"><code>{highlighted?.code === code && highlighted.language === language ? highlighted.content : code}</code></pre>
+    <pre data-slot="code-block-content" tabIndex={0} dir="ltr" className="model-gateway-code type-code"><code>{highlighted?.code === code && highlighted.language === language ? highlighted.content : code}</code></pre>
   </CodeBlock>
 }
 
 export function ModelGatewayPage() {
   const { t, language } = useI18n()
+  const { back, gatewayRequests, navigate } = useRoute()
   const settings = useStore(stores.settings, state => state.settings)
+  const settingsLoadError = useStore(stores.settings, state => state.loadError)
   const modelOptions = useModelOptions(undefined, settings ? settings.modelGateway.mtModel || defaultModelBinding(settings, 'mt') : undefined)
   const runtimes = useStore(stores.settings, state => state.runtimes)
   const resources = useStore(stores.models, state => state.resources)
@@ -87,8 +103,19 @@ export function ModelGatewayPage() {
   const [keyBusy, setKeyBusy] = useState(false)
   const [key, setKey] = useState<string | null>(null)
   const [rotating, setRotating] = useState(false)
-  const [confirmS2sOff, setConfirmS2sOff] = useState(false)
   const [loadFailed, setLoadFailed] = useState(false)
+  const page = useRef<HTMLDivElement>(null)
+  const gatewayScrollTop = useRef(0)
+  const requestsButton = useRef<HTMLButtonElement>(null)
+  const returningFromRequests = useRef(false)
+  useLayoutEffect(() => {
+    const scroller = page.current?.closest<HTMLElement>('.nola-main')
+    if (scroller) scroller.scrollTop = gatewayRequests ? 0 : gatewayScrollTop.current
+    if (!gatewayRequests && returningFromRequests.current) {
+      requestsButton.current?.focus({ preventScroll: true })
+      returningFromRequests.current = false
+    }
+  }, [gatewayRequests])
   const retrySnapshot = useRef<() => void>(() => undefined)
   const reportedLoadFailure = useRef(false)
   const reportLoadFailure = useCallback((error: unknown) => {
@@ -118,8 +145,14 @@ export function ModelGatewayPage() {
     }
   }, [api, reportLoadFailure])
   useEffect(() => { retrySnapshot.current = () => { void refresh() } }, [refresh])
+  const reportedUnavailable = useRef(false)
   useEffect(() => {
-    if (!api) return
+    if (!api) {
+      if (!reportedUnavailable.current) notifyError(t('gateway.unavailable'))
+      reportedUnavailable.current = true
+      return
+    }
+    reportedUnavailable.current = false
     let alive = true
     let receivedChange = false
     const unsubscribe = api.onChanged(value => {
@@ -138,7 +171,7 @@ export function ModelGatewayPage() {
       if (alive && !receivedChange) { setLoadFailed(true); reportLoadFailure(error) }
     })
     return () => { alive = false; unsubscribe() }
-  }, [api, reportLoadFailure])
+  }, [api, reportLoadFailure, t])
   const performanceMonitorButton = api?.openPerformanceMonitor && <Button variant="secondary" onClick={() => {
     const state = snapshot?.state
     if (runtimeBusy || state === 'starting' || state === 'stopping') {
@@ -157,17 +190,56 @@ export function ModelGatewayPage() {
   }}>
     {t('windows.performanceMonitor')}
   </Button>
-  if (!api) return <Alert><AlertDescription>{t('gateway.unavailable')}</AlertDescription></Alert>
-  if (!settings || !snapshot) return <div className="model-gateway-page">
-    <PageHeader title={t('gateway.title')} subtitle={t('gateway.pageDescription')} actions={performanceMonitorButton} />
-    {loadFailed ? null : <p>{t('common.loading')}</p>}
+  const requestsLink = <Button ref={requestsButton} variant="secondary" onClick={() => {
+    gatewayScrollTop.current = page.current?.closest<HTMLElement>('.nola-main')?.scrollTop ?? 0
+    returningFromRequests.current = true
+    navigate(REQUESTS_PATH)
+  }}>{t('gateway.requestLog')}</Button>
+  if (gatewayRequests) return <div ref={page} className="model-gateway-page">
+    <PageHeader title={t('gateway.requestLog')} actions={
+      <Button variant="secondary" onClick={() => {
+        if (returningFromRequests.current) back()
+        else navigate('#/model-gateway')
+      }}>
+        <ArrowLeft data-icon="inline-start" aria-hidden="true" />{t('suite.back')}
+      </Button>
+    } />
+    {snapshot ? snapshot.requests.length > 0 ? (
+      <ul className="model-gateway-requests" aria-label={t('gateway.requestLog')}>
+        {snapshot.requests.map(request => <li key={request.id}>
+          <div className="model-gateway-request-info">
+            <div className="model-gateway-request-heading">
+              <span>{t(`gateway.${request.kind}`)}</span>
+              <time dateTime={new Date(request.startedAt).toISOString()}>
+                {new Date(request.startedAt).toLocaleString(language)}
+              </time>
+            </div>
+            <span className="model-gateway-request-model">{request.model}</span>
+          </div>
+          <div className="model-gateway-request-result">
+            <Badge variant={request.status === 'completed' ? 'success' : 'secondary'}>
+              {t(`gateway.${request.status}`)}
+            </Badge>
+            {request.durationMs !== undefined && <span className="type-muted tabular-nums">
+              {t('gateway.duration', { value: request.durationMs })}
+            </span>}
+          </div>
+        </li>)}
+      </ul>
+    ) : <p className="type-muted">{t('gateway.noRequests')}</p>
+      : api && !loadFailed && <p role="status">{t('common.loading')}</p>}
+  </div>
+  if (!api || !settings || !snapshot) return <div ref={page} className="model-gateway-page">
+    <PageHeader title={t('gateway.title')} actions={<>{requestsLink}{performanceMonitorButton}</>} />
+    {api && !loadFailed && !settingsLoadError && <p role="status">{t('common.loading')}</p>}
   </div>
   const config = settings.modelGateway
   const defaultS2sModel = defaultRealtimeS2s(settings)
-  const translationMode = defaultS2sModel ? 's2s' : 'cascade'
+  const translationMode = settings.realtime?.defaultPipeline ?? (defaultS2sModel ? 's2s' : 'cascade')
+  const direct = translationMode === 's2s'
   const configuredS2sModel = settings.realtime?.s2sModel ?? defaultS2sModel
   const s2sReady = configuredCloudModels.some(model => model.id === 'aliyun')
-  const s2sBlocked = translationMode === 's2s' && !s2sReady
+  const rows = direct ? DIRECT_MODELS : CASCADE_MODELS
   // Gateway candidates are ready local models and usable cloud connections; selection enables them.
   const localChoices = installedPlaygroundModels(resources, settings, credentials, t).flatMap(model => {
     if (!bindingIsLocal(model.id)) return []
@@ -209,7 +281,6 @@ export function ModelGatewayPage() {
     const seen = new Set<string>()
     return options.filter(option => !seen.has(option.id) && !!seen.add(option.id))
   })
-  const profiles = customModelsOf(settings.translation)
   /**
    * The binding the gateway loads for a capability. An empty stored field falls back to what the
    * business settings name, so a profile written before the gateway owned loading keeps working.
@@ -233,8 +304,14 @@ export function ModelGatewayPage() {
         notifyError(t('session.s2sSetupHint'))
         return
       }
+      if (operation === 'settings') {
+        reportSettingsFailure(t('gateway.actionFailed'), error)
+        return
+      }
       const current = operation === 'runtime' ? await api.snapshot().catch(() => null) : null
-      if (operation === 'settings' || !current || (current.state !== 'failed' && !Object.values(current.services).some(service => service?.state === 'failed'))) notifyError(t('gateway.actionFailed'), { cause: error })
+      if (!current || (current.state !== 'failed' && !Object.values(current.services).some(service => service?.state === 'failed'))) {
+        notifyError(t('gateway.actionFailed'), { cause: error })
+      }
     }
     finally {
       if (operation === 'settings') setPendingSettings(count => count - 1)
@@ -257,62 +334,122 @@ export function ModelGatewayPage() {
   const selectFallback = async (model: string) => {
     await updateSettings({ modelGateway: { mtFallbackModel: model === 'none' ? '' : normalizeModelBinding('mt', model) } })
   }
-  const modelLabel = (row: GatewayCapability | 'fallback' | 's2s') => t(row === 's2s' ? 'models.s2sModels' : row === 'fallback' ? 'gateway.fallbackModel' : `gateway.${row}`)
+  const modelLabel = (row: (typeof rows)[number]) => {
+    switch (row) {
+      case 'asr': return t('modelConfig.recognition')
+      case 'mt': return t('modelConfig.translation')
+      case 'tts': return t('modelConfig.synthesis')
+      case 's2s': return t('models.s2sModels')
+      case 'fallback': return t('gateway.fallbackModel')
+      default: return t(`gateway.${row}`)
+    }
+  }
+
   const concurrencyField = (row: GatewayCapability) => {
     const provider = concurrencyResource(row)?.provider
-    const crisp = provider === 'crisp-asr' || provider === 'crisp-tts'
-    const field = <Field data-disabled={changing || crisp || undefined}>
-      <FieldLabel className="sr-only" htmlFor={`gateway-concurrency-${row}`}>{t('gateway.concurrencyFor', { name: modelLabel(row) })}</FieldLabel>
-      <Input key={`${gatewayBinding(row)}:${concurrencyFor(row)}`} id={`gateway-concurrency-${row}`} type="number" min={1} step={1} disabled={changing || crisp}
-        defaultValue={concurrencyFor(row)} onBlur={event => {
-          const input = event.currentTarget
-          const value = Number(input.value)
-          const current = concurrencyFor(row)
-          if (Number.isSafeInteger(value) && value >= 1 && value !== current) {
-            void perform(() => updateSettings({ modelGateway: { concurrency: { [row]: value } } }), 'settings').then(() => { if (input.value === String(value)) input.value = String(gatewayConcurrency(gatewayBinding(row), stores.settings.getState().settings?.modelGateway.concurrency?.[row], concurrencyResource(row))) })
-          } else input.value = String(current)
-        }} />
-    </Field>
-    return field
+    const disabled = changing || provider === 'crisp-asr' || provider === 'crisp-tts'
+    return (
+      <Field key={row} data-disabled={disabled || undefined}>
+        <FieldLabel htmlFor={`gateway-concurrency-${row}`}>{modelLabel(row)}</FieldLabel>
+        <Input
+          key={`${gatewayBinding(row)}:${concurrencyFor(row)}`}
+          id={`gateway-concurrency-${row}`}
+          type="number"
+          min={1}
+          step={1}
+          disabled={disabled}
+          defaultValue={concurrencyFor(row)}
+          onKeyDown={event => {
+            if (event.key === 'Enter') event.currentTarget.blur()
+          }}
+          onBlur={event => {
+            const input = event.currentTarget
+            const value = input.valueAsNumber
+            if (!Number.isSafeInteger(value) || value < 1) {
+              input.value = String(concurrencyFor(row))
+              notifyWarning(t('gateway.invalidConcurrency'))
+              return
+            }
+            if (value === concurrencyFor(row)) return
+            void perform(() => updateSettings({ modelGateway: { concurrency: { [row]: value } } }), 'settings')
+              .then(() => {
+                if (input.value !== String(value)) return
+                const saved = stores.settings.getState().settings?.modelGateway.concurrency?.[row]
+                input.value = String(gatewayConcurrency(gatewayBinding(row), saved, concurrencyResource(row)))
+              })
+          }}
+        />
+      </Field>
+    )
   }
-  const modelPicker = (row: GatewayCapability | 'fallback') => {
+
+  const modelPicker = (row: (typeof rows)[number]) => {
+    if (row === 's2s') return (
+      <SettingSelect
+        id="gateway-model-s2s"
+        ariaLabel={modelLabel(row)}
+        isDisabled={changing || !s2sReady}
+        value={s2sReady ? configuredS2sModel ?? '' : ''}
+        options={[
+          { value: '', label: t('gateway.modelNoneShort') },
+          ...REALTIME_S2S_MODELS.map(value => ({ value, label: realtimeS2sNames[value] })),
+        ]}
+        onChange={value => {
+          const model = REALTIME_S2S_MODELS.find(item => item === value)
+          void perform(() => updateSettings({ realtime: { s2sModel: model ?? null } }), 'settings')
+        }}
+      />
+    )
+
     const fallback = row === 'fallback'
     const kind = fallback ? 'mt' : row
     const binding = fallback ? fallbackBinding() : config[kind] ? gatewayBinding(kind) : ''
     const options = choices.filter(choice => choice.kind === kind)
     const empty = fallback ? 'none' : '__disabled__'
     const emptyLabel = t(fallback ? 'gateway.fallbackNone' : 'gateway.proxyDisabled')
-    return <Select value={binding || empty} disabled={changing} onValueChange={value => {
-      if (value) void perform(() => fallback ? selectFallback(value) : selectModel(kind, value), 'settings')
-    }}>
-      <SelectTrigger id={`gateway-model-${row}`} aria-label={fallback ? modelLabel(row) : t('gateway.selectModel', { name: modelLabel(row) })}>
-        <SelectValue>{binding ? options.find(choice => choice.id === binding)?.name ?? t('gateway.modelNoneShort') : emptyLabel}</SelectValue>
-      </SelectTrigger>
-      <SelectContent><SelectGroup>
-        <SelectItem value={empty}>{emptyLabel}</SelectItem>
-        {options.map(choice => <SelectItem key={choice.id} value={choice.id}>{choice.name}</SelectItem>)}
-      </SelectGroup></SelectContent>
-    </Select>
+    return (
+      <Select value={binding || empty} disabled={changing} onValueChange={value => {
+        if (value) void perform(() => fallback ? selectFallback(value) : selectModel(kind, value), 'settings')
+      }}>
+        <SelectTrigger id={`gateway-model-${row}`} aria-label={t('gateway.selectModel', { name: modelLabel(row) })}>
+          <SelectValue>{binding ? options.find(choice => choice.id === binding)?.name ?? t('gateway.modelNoneShort') : emptyLabel}</SelectValue>
+        </SelectTrigger>
+        <SelectContent>
+          <SelectGroup>
+            <SelectItem value={empty}>{emptyLabel}</SelectItem>
+            {options.map(choice => <SelectItem key={choice.id} value={choice.id}>{choice.name}</SelectItem>)}
+          </SelectGroup>
+        </SelectContent>
+      </Select>
+    )
   }
-  const modelStatus = (kind: GatewayCapability | 'fallback') => {
-    if (kind === 'fallback') return <span className="text-muted">—</span>
-    if (!config[kind]) return <Badge variant="outline" className="text-muted">{t('gateway.proxyDisabled')}</Badge>
-    const { state } = snapshot.services[kind] ?? { state: 'stopped' }
-    const binding = gatewayBinding(kind)
-    return <div className="flex flex-col items-start gap-1">
-      <Badge variant={state === 'ready' ? 'success' : state === 'failed' ? 'danger' : 'secondary'}>{t(state === 'stopped' ? 'gateway.modelStopped' : state === 'failed' ? 'gateway.modelLoadFailed' : `gateway.${state}`)}</Badge>
-      {kind === 'llm' ? <FieldDescription>{profiles.find(profile => `custom:${profile.id}` === binding)?.apiFormat ?? (bindingIsLocal(binding) ? 'llama.cpp' : t('gateway.configureModel'))}</FieldDescription> : null}
-      {state === 'failed' ? <FieldDescription role="alert">{t('gateway.serviceFailed')}</FieldDescription> : null}
-    </div>
+
+  const modelStatus = (row: (typeof rows)[number]) => {
+    if (row === 'fallback') return null
+    if (row === 's2s') {
+      if (!configuredS2sModel || !s2sReady) return <span className="type-muted">{t('suite.textNotConfigured')}</span>
+      return (
+        <Tooltip>
+          <TooltipTrigger render={<span tabIndex={0} />}>
+            <Badge variant="secondary">{t('gateway.ready')}</Badge>
+          </TooltipTrigger>
+          <TooltipContent>{t('session.s2sSessionHint')}</TooltipContent>
+        </Tooltip>
+      )
+    }
+    if (!config[row]) return null
+    const state = snapshot.services[row]?.state ?? 'stopped'
+    if (state === 'failed') return <span className="type-muted">{t('gateway.modelNotReady')}</span>
+    return (
+      <Badge variant={state === 'ready' ? 'success' : 'secondary'}>
+        {t(state === 'stopped' ? 'gateway.modelStopped' : `gateway.${state}`)}
+      </Badge>
+    )
   }
-  const modelId = (kind: typeof PUBLIC_CAPABILITIES[number]) => {
-    const id = `nola-${kind}`
-    return <span className="model-gateway-model-id"><code>{id}</code><Tooltip>
-      <TooltipTrigger render={<Button variant="bare" size="icon-xs" aria-label={t('gateway.copyModelId', { model: id })} onClick={() => void copy(id)}><Copy aria-hidden="true" /></Button>} />
-      <TooltipContent>{t('gateway.copyModelId', { model: id })}</TooltipContent>
-    </Tooltip></span>
-  }
-  const address = snapshot.state === 'stopped' ? `http://127.0.0.1:${config.port}/v2` : snapshot.address.replace('://0.0.0.0', '://127.0.0.1') || `http://127.0.0.1:${config.port}/v2`
+
+  const address = running
+    ? snapshot.address.replace('://0.0.0.0', '://127.0.0.1')
+    : `http://127.0.0.1:${config.port}/v2`
   const example = (kind: typeof PUBLIC_CAPABILITIES[number]) => {
     const base = address.replace(/\/v2\/?$/, '').replace(/\/$/, '')
     if (kind === 'asr') return `curl ${base}/v2/audio/transcriptions \\\n  -H "Authorization: Bearer YOUR_API_KEY" \\\n  -F "model=nola-asr" -F "file=@audio.wav"`
@@ -341,144 +478,371 @@ socket.on('open', async () => {
   socket.send(JSON.stringify({ type: 'input_audio_buffer.commit' }));
   socket.send(JSON.stringify({ type: 'session.finish' }));
 });`
-  return <div className="model-gateway-page">
-    <PageHeader title={t('gateway.title')} subtitle={t('gateway.pageDescription')} actions={<>{performanceMonitorButton}<Button data-onboarding="gateway-start" variant={running ? 'danger' : 'default'} disabled={pendingSettings > 0 || changing || (!running && (s2sBlocked || config.externalEnabled === false && !CAPABILITIES.some(kind => config[kind])))} onClick={() => void perform(async () => {
-      const result = running ? await api.stop() : await requestFeatureStart(() => api.start(), 'model-gateway')
-      if (result) setSnapshot(result)
-    }, 'runtime')}>{t(running ? 'gateway.stop' : 'gateway.start')}</Button></>} />
-    <Card>
-      <CardHeader><CardTitle><RealtimePipelineLabel /></CardTitle></CardHeader>
-      <CardContent>
-        <SettingSelect ariaLabel={t('session.pipeline')} isDisabled={changing} value={translationMode} options={[
-          { value: 'cascade', label: t('session.cascade') }, { value: 's2s', label: t('session.directSpeech') },
-        ]} onChange={value => {
-          if (value === 's2s' && (!s2sReady || settings.realtime?.s2sModel === null)) {
-            notifyWarning(t('session.s2sModelRequired'))
-            return
-          }
-          if (value === 'cascade' || value === 's2s') {
-            void perform(() => updateSettings({ realtime: { defaultPipeline: value } }), 'settings')
-          }
-        }} />
-      </CardContent>
-    </Card>
-    <Card data-onboarding="gateway-capabilities"><CardHeader><CardTitle className="flex items-center gap-1">{t('gateway.capabilities')}<Tooltip><TooltipTrigger delay={300} render={<Button variant="secondary" size="icon-xs" className="-ms-[5px] border-transparent bg-transparent text-muted hover:bg-surface-secondary" aria-label={t('common.info')}><CircleHelp aria-hidden="true" className="size-3.5" /></Button>} /><TooltipContent className="z-popup max-w-96 whitespace-normal">{t('gateway.gatewayBindingHint')}</TooltipContent></Tooltip></CardTitle></CardHeader><CardContent><FieldGroup>
-      <Field>
-        <ModelAvailabilityLabel label={t('gateway.loadMode')} hint={<div className="flex max-w-80 flex-col gap-2 whitespace-normal">
-          <p><strong>{t('gateway.onDemand')}</strong><br />{t('gateway.onDemandHint')}</p>
-          <p><strong>{t('gateway.directLoad')}</strong><br />{t('gateway.directLoadHint')}</p>
-        </div>} />
-        <SettingSelect ariaLabel={t('gateway.loadMode')} isDisabled={changing} value={config.loadMode ?? 'on-demand'} options={[
-          { value: 'on-demand', label: t('gateway.onDemand') }, { value: 'direct', label: t('gateway.directLoad') },
-        ]} onChange={loadMode => {
-          if (loadMode === 'on-demand' || loadMode === 'direct') void perform(() => updateSettings({ modelGateway: { loadMode } }), 'settings')
-        }} />
-      </Field>
-      <div className="model-gateway-table-scroll">
-        <table className="model-gateway-table" aria-label={t('gateway.capabilities')}>
-          <thead><tr><th scope="col">{t('gateway.capabilityColumn')}</th><th scope="col">{t('gateway.modelColumn')}</th><th scope="col">{t('gateway.stateColumn')}</th><th scope="col"><ModelAvailabilityLabel label={t('gateway.concurrency')} hint={<span className="block max-w-80 whitespace-normal">{t('gateway.concurrencyHint')}</span>} /></th><th scope="col">{t('gateway.modelId')}</th></tr></thead>
-          <tbody>{(['asr', 'mt', 'tts', 's2s', 'llm', 'ocr', 'fallback'] as const).map(row => <tr key={row} data-onboarding={`gateway-${row}`}>
-            <th scope="row" className="font-normal"><Tooltip><TooltipTrigger type="button" className="cursor-help text-start">{modelLabel(row)}</TooltipTrigger><TooltipContent>{t(row === 's2s' ? 'models.s2sModelsHint' : row === 'fallback' ? 'gateway.fallbackHint' : `gateway.${row}Hint`)}</TooltipContent></Tooltip></th>
-            <td>{row === 's2s'
-              ? <SettingSelect ariaLabel={modelLabel(row)} isDisabled={changing || !s2sReady} value={s2sReady ? configuredS2sModel ?? 'off' : 'off'} options={[
-                { value: 'off', label: t('gateway.proxyDisabled') },
-                ...REALTIME_S2S_MODELS.map(value => ({ value, label: realtimeS2sNames[value] })),
-              ]} onChange={value => {
-                if (!s2sReady) return
-                const model = REALTIME_S2S_MODELS.find(item => item === value)
-                if (value === 'off') {
-                  if (translationMode === 's2s') setConfirmS2sOff(true)
-                  else void perform(() => updateSettings({ realtime: { s2sModel: null, defaultPipeline: 'cascade' } }), 'settings')
-                } else if (model) void perform(() => updateSettings({ realtime: { s2sModel: model, defaultPipeline: translationMode } }), 'settings')
-              }} />
-              : modelPicker(row)}</td>
-            <td>{row === 's2s'
-              ? configuredS2sModel && s2sReady
-                ? <FieldDescription>{t('session.s2sSessionHint')}</FieldDescription>
-                : <Badge variant="outline" className="text-muted">{t('gateway.proxyDisabled')}</Badge>
-              : modelStatus(row)}</td>
-            <td>{row === 's2s' ? <span className="text-muted">—</span> : row === 'fallback' ? <span className="type-muted">{t('gateway.concurrencySharedMt')}</span> : concurrencyField(row)}</td>
-            <td>{row === 'asr' || row === 'mt' || row === 'tts' ? modelId(row) : <span className="text-muted">—</span>}</td>
-          </tr>)}</tbody>
-        </table>
-      </div>
-      <Field>
-        <div className="model-gateway-capability">
-          <div className="flex items-center gap-1">
-            <FieldLabel htmlFor="gateway-external">{t('gateway.externalApi')}</FieldLabel>
-            <Tooltip>
-              <TooltipTrigger delay={300} render={<Button variant="secondary" size="icon-xs" className="-ms-[5px] border-transparent bg-transparent text-muted hover:bg-surface-secondary" aria-label={t('common.info')}><CircleHelp aria-hidden="true" className="size-3.5" /></Button>} />
-              <TooltipContent className="z-popup max-w-96 whitespace-normal">{t('gateway.externalHint')}</TooltipContent>
-            </Tooltip>
-          </div>
-          <Switch id="gateway-external" checked={config.externalEnabled !== false} disabled={changing} onCheckedChange={externalEnabled => void perform(() => updateSettings({ modelGateway: { externalEnabled } }), 'settings')}><SwitchThumb /></Switch>
-        </div>
-      </Field>
-      <Field><FieldLabel htmlFor="gateway-host">{t('gateway.network')}</FieldLabel><Select value={config.host} onValueChange={host => { if (host === '127.0.0.1' || host === '0.0.0.0') void perform(() => updateSettings({ modelGateway: { host } }), 'settings') }}><SelectTrigger id="gateway-host"><SelectValue>{t(config.host === '127.0.0.1' ? 'gateway.loopback' : 'gateway.lan')}</SelectValue></SelectTrigger><SelectContent><SelectGroup><SelectItem value="127.0.0.1">{t('gateway.loopback')}</SelectItem><SelectItem value="0.0.0.0">{t('gateway.lan')}</SelectItem></SelectGroup></SelectContent></Select>{config.host === '0.0.0.0' ? <FieldDescription>{t('gateway.lanHint')}</FieldDescription> : null}</Field>
-      <Field><FieldLabel htmlFor="gateway-port">{t('gateway.port')}</FieldLabel><Input key={config.port} id="gateway-port" type="number" min={1024} max={65535} defaultValue={config.port} onBlur={event => { const input = event.currentTarget; const port = Number(input.value); if (Number.isInteger(port) && port >= 1024 && port <= 65535 && port !== config.port) void perform(() => updateSettings({ modelGateway: { port } }), 'settings').then(() => { if (input.value === String(port)) input.value = String(stores.settings.getState().settings?.modelGateway.port ?? config.port) }); else input.value = String(config.port) }} /></Field>
-      <Field><FieldLabel htmlFor="gateway-target">{t('gateway.targetLanguage')}</FieldLabel><Select value={config.targetLanguage} onValueChange={targetLanguage => { if (targetLanguage) void perform(() => updateSettings({ modelGateway: { targetLanguage } }), 'settings') }}><SelectTrigger id="gateway-target"><SelectValue>{languageName(config.targetLanguage, language)}</SelectValue></SelectTrigger><SelectContent><SelectGroup>{targetLanguages.map(code => <SelectItem key={code} value={code}>{languageName(code, language)}</SelectItem>)}</SelectGroup></SelectContent></Select></Field>
-    </FieldGroup></CardContent></Card>
-    <Card data-onboarding="gateway-service"><CardContent><FieldGroup>
-        <Field>
-          <FieldLabel htmlFor="gateway-address">{t('gateway.address')}</FieldLabel>
-          <InputGroup>
-            <InputGroupInput id="gateway-address" readOnly value={address} />
-            <InputGroupAddon align="inline-end">
-              <Button variant="bare" size="icon-sm" aria-label={t('gateway.copy')} onClick={() => void copy(address)}><Copy aria-hidden="true" /></Button>
-            </InputGroupAddon>
-          </InputGroup>
-        </Field>
-        <Field>
-          <FieldLabel htmlFor="gateway-key">{t('gateway.key')}</FieldLabel>
-          <InputGroup>
-            <InputGroupInput id="gateway-key" readOnly type={key === null ? 'password' : 'text'} value={key ?? '••••••••••••••••'} />
-            <InputGroupAddon align="inline-end">
-              <Button variant="bare" size="icon-sm" disabled={keyBusy} aria-label={t(key !== null ? 'gateway.hide' : 'gateway.reveal')} onClick={() => { if (key !== null) setKey(null); else void perform(async () => setKey(await api.revealKey()), 'key') }}>{key === null ? <Eye aria-hidden="true" /> : <EyeOff aria-hidden="true" />}</Button>
-              <Button variant="bare" size="icon-sm" disabled={keyBusy} aria-label={t('gateway.copy')} onClick={() => void perform(async () => { await navigator.clipboard.writeText(await api.revealKey()); notifySuccess(t('gateway.copied')) }, 'key')}><Copy aria-hidden="true" /></Button>
-              <Button variant="bare" size="icon-sm" disabled={keyBusy} aria-label={t('gateway.rotate')} onClick={() => setRotating(true)}><RotateCcw aria-hidden="true" /></Button>
-            </InputGroupAddon>
-          </InputGroup>
-        </Field>
-        <div className="model-gateway-metrics"><p>{t('gateway.connections')}: <strong>{snapshot.connections}</strong></p><p>{t('gateway.activeRequests')}: <strong>{snapshot.activeRequests}</strong></p></div>
-      </FieldGroup></CardContent></Card>
-    <Card>
-      <CardHeader>
-        <CardTitle id="gateway-requests-title">{t('gateway.requests')}</CardTitle>
-        <CardAction><Badge variant="secondary">{snapshot.requests.length}</Badge></CardAction>
-      </CardHeader>
-      <CardContent>
-        {snapshot.requests.length ? <div className="model-gateway-requests-scroll" role="region" aria-labelledby="gateway-requests-title" tabIndex={0}>
-          <ul className="model-gateway-requests">
-            {snapshot.requests.map(request => {
-              const Icon = REQUEST_ICONS[request.kind]
-              return <li key={request.id}>
-                <span className="model-gateway-request-icon"><Icon aria-hidden="true" /></span>
-                <div className="model-gateway-request-info">
-                  <div className="model-gateway-request-heading">
-                    <span>{t(`gateway.${request.kind}`)}</span>
-                    <time dateTime={new Date(request.startedAt).toISOString()}>{new Date(request.startedAt).toLocaleTimeString(language)}</time>
+
+  return (
+    <div ref={page} className="model-gateway-page">
+      <PageHeader title={t('gateway.title')} actions={<>
+        {requestsLink}
+        {performanceMonitorButton}
+        <Button
+          data-onboarding="gateway-start"
+          variant={running ? 'danger' : 'default'}
+          disabled={pendingSettings > 0 || changing}
+          onClick={() => void perform(async () => {
+            if (!running && direct && (!configuredS2sModel || !s2sReady)) {
+              notifyWarning(t(s2sReady ? 'session.s2sModelRequired' : 'session.s2sSetupHint'))
+              return
+            }
+            if (!running && config.externalEnabled === false && !direct && !CAPABILITIES.some(kind => config[kind])) {
+              notifyWarning(t('gateway.noCapability'))
+              return
+            }
+            const result = running ? await api.stop() : await requestFeatureStart(() => api.start(), 'model-gateway')
+            if (result) setSnapshot(result)
+          }, 'runtime')}
+        >
+          {t(running ? 'gateway.stop' : 'gateway.start')}
+        </Button>
+      </>} />
+
+      <Card className="nola-section-card nola-settings-card" role="region" aria-labelledby="gateway-runtime-title">
+        <CardHeader>
+          <CardTitle id="gateway-runtime-title">{t('gateway.runtimeSettings')}</CardTitle>
+        </CardHeader>
+        <CardContent>
+          <FieldGroup className="nola-settings-fields model-gateway-fields">
+            <Field>
+              <RealtimePipelineLabel />
+              <SettingSelect
+                ariaLabel={t('session.pipeline')}
+                isDisabled={changing}
+                value={translationMode}
+                options={[
+                  { value: 'cascade', label: t('session.cascade') },
+                  { value: 's2s', label: t('session.directSpeech') },
+                ]}
+                onChange={value => {
+                  if (value !== 'cascade' && value !== 's2s') return
+                  void perform(async () => {
+                    await updateSettings({ realtime: {
+                      defaultPipeline: value,
+                      ...(value === 's2s' && { s2sModel: configuredS2sModel ?? null }),
+                    } })
+                    if (value === 's2s' && !s2sReady) notifyWarning(t('session.s2sSetupHint'))
+                  }, 'settings')
+                }}
+              />
+            </Field>
+            <Field>
+              <ModelAvailabilityLabel label={t('gateway.loadMode')} hint={<>
+                <p>{t('gateway.onDemandHint')}</p>
+                <p>{t('gateway.directLoadHint')}</p>
+              </>} />
+              <SettingSelect
+                ariaLabel={t('gateway.loadMode')}
+                isDisabled={changing}
+                value={config.loadMode ?? 'on-demand'}
+                options={[
+                  { value: 'on-demand', label: t('gateway.onDemand') },
+                  { value: 'direct', label: t('gateway.directLoad') },
+                ]}
+                onChange={loadMode => {
+                  if (loadMode === 'on-demand' || loadMode === 'direct') {
+                    void perform(() => updateSettings({ modelGateway: { loadMode } }), 'settings')
+                  }
+                }}
+              />
+            </Field>
+          </FieldGroup>
+        </CardContent>
+      </Card>
+
+      <Dialog>
+        <Card className="nola-section-card nola-settings-card" role="region" aria-labelledby="gateway-models-title">
+          <CardHeader>
+            <CardTitle id="gateway-models-title">{t('gateway.model')}</CardTitle>
+            <CardAction>
+              <DialogTrigger render={<Button size="sm" variant="secondary" />}>
+                {t('gateway.concurrencySettings')}
+              </DialogTrigger>
+            </CardAction>
+          </CardHeader>
+          <CardContent>
+            <FieldGroup
+              className="nola-settings-fields model-gateway-fields"
+              data-onboarding="gateway-capabilities"
+            >
+              {rows.map(row => (
+                <Field key={row} data-onboarding={`gateway-${row}`}>
+                  <div className="model-gateway-model-heading">
+                    <FieldLabel htmlFor={`gateway-model-${row}`}>{modelLabel(row)}</FieldLabel>
+                    {modelStatus(row)}
                   </div>
-                  <Tooltip><TooltipTrigger render={<span className="model-gateway-request-model truncate" />}>{request.model}</TooltipTrigger><TooltipContent>{request.model}</TooltipContent></Tooltip>
-                </div>
-                <div className="model-gateway-request-result">
-                  <Badge variant={request.status === 'failed' ? 'danger' : request.status === 'completed' ? 'success' : request.status === 'running' ? 'accent' : 'secondary'}>{t(`gateway.${request.status}`)}</Badge>
-                  {request.durationMs !== undefined ? <span className="model-gateway-request-duration">{t('gateway.duration', { value: request.durationMs })}</span> : null}
-                </div>
-              </li>
-            })}
-          </ul>
-        </div> : <Empty><EmptyHeader><EmptyMedia variant="icon"><Activity aria-hidden="true" /></EmptyMedia><EmptyTitle>{t('gateway.noRequests')}</EmptyTitle></EmptyHeader></Empty>}
-      </CardContent>
-    </Card>
-    <Card><CardHeader><CardTitle><ModelAvailabilityLabel label={t('gateway.examples')} hint={t('gateway.examplesHint')} /></CardTitle></CardHeader><CardContent><Tabs defaultValue="mt"><TabsList className="w-full" aria-label={t('gateway.examples')}>{PUBLIC_CAPABILITIES.map(kind => <TabsTrigger key={kind} value={kind}>{t(`gateway.${kind}`)}</TabsTrigger>)}<Tooltip><TooltipTrigger render={<TabsTrigger value="realtime" />}><span>{t('gateway.realtime')}</span><CircleHelp className="size-3.5" aria-hidden="true" /></TooltipTrigger><TooltipContent><div className="flex max-w-80 flex-col gap-2 whitespace-normal"><p>{t('gateway.realtimeHint')}</p><p>{t('gateway.realtimeBrowserHint')}</p></div></TooltipContent></Tooltip></TabsList>{PUBLIC_CAPABILITIES.map(kind => <TabsContent key={kind} value={kind} className="mt-[var(--panel-gap)]"><GatewayExample code={example(kind)} language="shellscript" copyLabel={t('gateway.copy')} onCopy={() => void copy(example(kind))} /></TabsContent>)}<TabsContent value="realtime" className="mt-[var(--panel-gap)]"><GatewayExample code={realtimeExample} language="javascript" copyLabel={t('gateway.copy')} onCopy={() => void copy(realtimeExample)} /></TabsContent></Tabs></CardContent></Card>
-    <Dialog open={confirmS2sOff} onOpenChange={setConfirmS2sOff}><DialogContent>
-      <DialogHeader><DialogTitle>{t('session.s2sDisableTitle')}</DialogTitle><DialogDescription>{t('session.s2sDisableHint')}</DialogDescription></DialogHeader>
-      <DialogFooter><Button variant="secondary" onClick={() => setConfirmS2sOff(false)}>{t('common.cancel')}</Button>
-        <Button disabled={pendingSettings > 0} onClick={() => void perform(async () => {
-          await updateSettings({ realtime: { s2sModel: null, defaultPipeline: 'cascade' } })
-          setConfirmS2sOff(false)
-        }, 'settings')}>{t('gateway.proxyDisabled')}</Button></DialogFooter>
-    </DialogContent></Dialog>
-    <Dialog open={rotating} onOpenChange={setRotating}><DialogContent><DialogHeader><DialogTitle>{t('gateway.rotateTitle')}</DialogTitle><DialogDescription>{t('gateway.rotateDescription')}</DialogDescription></DialogHeader><DialogFooter><Button variant="secondary" onClick={() => setRotating(false)}>{t('common.cancel')}</Button><Button disabled={keyBusy} onClick={() => void perform(async () => { const nextKey = await api.rotateKey(); if (key !== null) setKey(nextKey); setRotating(false) }, 'key')}>{t('gateway.rotate')}</Button></DialogFooter></DialogContent></Dialog>
-  </div>
+                  {modelPicker(row)}
+                </Field>
+              ))}
+            </FieldGroup>
+          </CardContent>
+        </Card>
+        <DialogContent className="model-gateway-concurrency-dialog">
+          <DialogHeader>
+            <DialogCloseButton />
+            <div className="settings-row__title">
+              <DialogTitle>{t('gateway.concurrencySettings')}</DialogTitle>
+              <Button
+                variant="bare"
+                size="icon-xs"
+                aria-label={t('common.info')}
+                tooltip={t('gateway.concurrencyHint')}
+              >
+                <CircleHelp aria-hidden="true" />
+              </Button>
+            </div>
+          </DialogHeader>
+          <FieldGroup className="model-gateway-concurrency-fields">
+            {(direct ? (['llm', 'ocr'] as const) : CAPABILITIES).map(concurrencyField)}
+          </FieldGroup>
+        </DialogContent>
+      </Dialog>
+
+      <Card
+        className="nola-section-card nola-settings-card"
+        role="region"
+        aria-labelledby="gateway-external-title"
+        data-onboarding="gateway-service"
+      >
+        <CardHeader>
+          <CardTitle id="gateway-external-title">{t('gateway.externalApi')}</CardTitle>
+          <CardAction>
+            <Switch
+              aria-labelledby="gateway-external-title"
+              checked={config.externalEnabled !== false}
+              disabled={changing}
+              onCheckedChange={externalEnabled => void perform(
+                () => updateSettings({ modelGateway: { externalEnabled } }), 'settings',
+              )}
+            >
+              <SwitchThumb />
+            </Switch>
+          </CardAction>
+        </CardHeader>
+        <CardContent className="model-gateway-api">
+          <FieldGroup className="nola-settings-fields model-gateway-fields">
+            <Field>
+              <FieldLabel htmlFor="gateway-address">{t('gateway.address')}</FieldLabel>
+              <Dialog>
+                <InputGroup>
+                  <InputGroupInput id="gateway-address" readOnly dir="ltr" value={address} />
+                  <InputGroupAddon align="inline-end">
+                    <DialogTrigger
+                      render={<Button
+                        variant="bare"
+                        size="icon-sm"
+                        aria-label={t('gateway.connectionSettings')}
+                        tooltip={t('gateway.connectionSettings')}
+                      />}
+                    >
+                      <Settings2 aria-hidden="true" />
+                    </DialogTrigger>
+                    <Button
+                      variant="bare"
+                      size="icon-sm"
+                      aria-label={t('gateway.copy')}
+                      tooltip={t('gateway.copy')}
+                      onClick={() => void copy(address)}
+                    >
+                      <Copy aria-hidden="true" />
+                    </Button>
+                  </InputGroupAddon>
+                </InputGroup>
+                <DialogContent>
+                  <DialogHeader>
+                    <DialogTitle>{t('gateway.connectionSettings')}</DialogTitle>
+                    <DialogCloseButton />
+                  </DialogHeader>
+                  <FieldGroup>
+                    <Field>
+                      <FieldLabel htmlFor="gateway-host">{t('gateway.network')}</FieldLabel>
+                      <SettingSelect
+                        id="gateway-host"
+                        ariaLabel={t('gateway.network')}
+                        value={config.host}
+                        isDisabled={changing}
+                        options={[
+                          { value: '127.0.0.1', label: t('gateway.loopback') },
+                          { value: '0.0.0.0', label: t('gateway.lan') },
+                        ]}
+                        onChange={host => {
+                          if (host === '127.0.0.1' || host === '0.0.0.0') {
+                            void perform(() => updateSettings({ modelGateway: { host } }), 'settings')
+                          }
+                        }}
+                      />
+                      {config.host === '0.0.0.0' && <FieldDescription>{t('gateway.lanHint')}</FieldDescription>}
+                    </Field>
+                    <Field>
+                      <FieldLabel htmlFor="gateway-port">{t('gateway.port')}</FieldLabel>
+                      <Input
+                        key={config.port}
+                        id="gateway-port"
+                        type="number"
+                        min={1024}
+                        max={65535}
+                        disabled={changing}
+                        defaultValue={config.port}
+                        onBlur={event => {
+                          const input = event.currentTarget
+                          const port = input.valueAsNumber
+                          if (!Number.isInteger(port) || port < 1024 || port > 65535) {
+                            input.value = String(config.port)
+                            notifyWarning(t('gateway.invalidPort'))
+                          } else if (port !== config.port) {
+                            void perform(() => updateSettings({ modelGateway: { port } }), 'settings').then(() => {
+                              if (input.value === String(port)) {
+                                input.value = String(stores.settings.getState().settings?.modelGateway.port ?? config.port)
+                              }
+                            })
+                          }
+                        }}
+                      />
+                    </Field>
+                    <Field>
+                      <FieldLabel htmlFor="gateway-target">{t('gateway.targetLanguage')}</FieldLabel>
+                      <Select
+                        value={config.targetLanguage}
+                        disabled={changing}
+                        onValueChange={targetLanguage => {
+                          if (targetLanguage) void perform(() => updateSettings({ modelGateway: { targetLanguage } }), 'settings')
+                        }}
+                      >
+                        <SelectTrigger id="gateway-target"><SelectValue>{languageName(config.targetLanguage, language)}</SelectValue></SelectTrigger>
+                        <SelectContent>
+                          <SelectGroup>
+                            {targetLanguages.map(code => <SelectItem key={code} value={code}>{languageName(code, language)}</SelectItem>)}
+                          </SelectGroup>
+                        </SelectContent>
+                      </Select>
+                    </Field>
+                  </FieldGroup>
+                </DialogContent>
+              </Dialog>
+            </Field>
+            <Field>
+              <FieldLabel htmlFor="gateway-key">{t('gateway.key')}</FieldLabel>
+              <InputGroup>
+                <InputGroupInput
+                  id="gateway-key"
+                  readOnly
+                  dir="ltr"
+                  type={key === null ? 'password' : 'text'}
+                  value={key ?? '••••••••••••••••'}
+                />
+                <InputGroupAddon align="inline-end">
+                  <Button
+                    variant="bare"
+                    size="icon-sm"
+                    disabled={keyBusy}
+                    aria-label={t(key === null ? 'gateway.reveal' : 'gateway.hide')}
+                    tooltip={t(key === null ? 'gateway.reveal' : 'gateway.hide')}
+                    onClick={() => {
+                      if (key !== null) setKey(null)
+                      else void perform(async () => setKey(await api.revealKey()), 'key')
+                    }}
+                  >
+                    {key === null ? <Eye aria-hidden="true" /> : <EyeOff aria-hidden="true" />}
+                  </Button>
+                  <Button
+                    variant="bare"
+                    size="icon-sm"
+                    disabled={keyBusy}
+                    aria-label={t('gateway.copy')}
+                    tooltip={t('gateway.copy')}
+                    onClick={() => void perform(async () => {
+                      await navigator.clipboard.writeText(await api.revealKey())
+                      notifySuccess(t('gateway.copied'))
+                    }, 'key')}
+                  >
+                    <Copy aria-hidden="true" />
+                  </Button>
+                  <Button
+                    variant="bare"
+                    size="icon-sm"
+                    disabled={keyBusy}
+                    aria-label={t('gateway.rotate')}
+                    tooltip={t('gateway.rotate')}
+                    onClick={() => setRotating(true)}
+                  >
+                    <RotateCcw aria-hidden="true" />
+                  </Button>
+                </InputGroupAddon>
+              </InputGroup>
+            </Field>
+          </FieldGroup>
+
+          <section className="model-gateway-example" aria-labelledby="gateway-example-title">
+            <h5 id="gateway-example-title" className="type-small">
+              <ModelAvailabilityLabel label={t('gateway.examples')} hint={t('gateway.examplesHint')} />
+            </h5>
+            <Tabs defaultValue="mt" className="model-gateway-example">
+              <TabsList className="model-gateway-example-tabs" aria-labelledby="gateway-example-title">
+                {PUBLIC_CAPABILITIES.map(kind => (
+                  <TabsTrigger key={kind} value={kind}>{t(`gateway.${kind}`)}</TabsTrigger>
+                ))}
+                <Tooltip>
+                  <TooltipTrigger render={<TabsTrigger value="realtime" />}>
+                    <span>{t('gateway.realtime')}</span>
+                    <CircleHelp aria-hidden="true" />
+                  </TooltipTrigger>
+                  <TooltipContent>
+                    <div className="model-gateway-example-hint">
+                      <p>{t('gateway.realtimeHint')}</p>
+                      <p>{t('gateway.realtimeBrowserHint')}</p>
+                    </div>
+                  </TooltipContent>
+                </Tooltip>
+              </TabsList>
+              {PUBLIC_CAPABILITIES.map(kind => {
+                const code = example(kind)
+                return (
+                  <TabsContent key={kind} value={kind}>
+                    <GatewayExample
+                      code={code}
+                      language="shellscript"
+                      copyLabel={t('gateway.copy')}
+                      onCopy={() => void copy(code)}
+                    />
+                  </TabsContent>
+                )
+              })}
+              <TabsContent value="realtime">
+                <GatewayExample
+                  code={realtimeExample}
+                  language="javascript"
+                  copyLabel={t('gateway.copy')}
+                  onCopy={() => void copy(realtimeExample)}
+                />
+              </TabsContent>
+            </Tabs>
+          </section>
+        </CardContent>
+      </Card>
+
+      <Dialog open={rotating} onOpenChange={setRotating}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>{t('gateway.rotateTitle')}</DialogTitle>
+            <DialogDescription>{t('gateway.rotateDescription')}</DialogDescription>
+          </DialogHeader>
+          <DialogFooter>
+            <Button variant="secondary" onClick={() => setRotating(false)}>{t('common.cancel')}</Button>
+            <Button disabled={keyBusy} onClick={() => void perform(async () => {
+              const nextKey = await api.rotateKey()
+              if (key !== null) setKey(nextKey)
+              setRotating(false)
+            }, 'key')}>{t('gateway.rotate')}</Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+    </div>
+  )
 }

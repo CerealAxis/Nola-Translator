@@ -30,7 +30,7 @@ import { Textarea } from '@/components/ui/textarea'
 import { TooltipHint, Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { useI18n } from '@/i18n'
 import { FeatureOptionCard } from './FeatureOptionDialog'
-import { ProcessingIconButton, ProcessingPageHeading, textProcessingPath, type BreadcrumbEntry } from './ProcessingPage'
+import { ProcessingBackButton, ProcessingIconButton, ProcessingNotFound, ProcessingPageHeading, textProcessingPath, type BreadcrumbEntry } from './ProcessingPage'
 import { parseInlineRegex } from './text-processing-engine'
 import type { ProcessingFeature } from './text-processing-features'
 import { usePreviewSetting, type FeatureOptions, type Rule, type RuleTable } from './text-processing-preview'
@@ -124,7 +124,7 @@ function RuleTables({
   const table = tables.find(item => item.id === tableId)
 
   const breadcrumbs: BreadcrumbEntry[] = [
-    { label: t('suite.textProcessing'), href: textProcessingPath },
+    { label: t('modelsSettingsUi.textRules'), href: textProcessingPath },
     { label: sectionLabel, href: back },
     { label: t(feature.label), href: tableId ? base : undefined },
   ]
@@ -138,7 +138,7 @@ function RuleTables({
         breadcrumbs={[...breadcrumbs, { label: table.name }]}
         onChange={rules => save(tables.map(item => item.id === table.id ? { ...item, rules } : item))}
       />
-    ) : <ProcessingPageHeading title={t('suite.notFound')} back={base} breadcrumbs={breadcrumbs} />
+    ) : <ProcessingNotFound back={base} />
   }
 
   function saveName() {
@@ -159,7 +159,6 @@ function RuleTables({
     <div className="settings-panel">
       <ProcessingPageHeading
         title={t(feature.label)}
-        back={back}
         breadcrumbs={breadcrumbs}
         actions={
           <Button size="sm" onClick={() => setNameDraft({ name: '' })}>
@@ -372,19 +371,22 @@ function RuleEntries({
 
   return (
     <div className="settings-panel">
-      <ProcessingPageHeading title={table.name} back={back} breadcrumbs={breadcrumbs} />
+      <ProcessingPageHeading title={table.name} breadcrumbs={breadcrumbs} />
       <div className="sr-only" aria-live="polite">{announcement}</div>
       <div className="flex w-full flex-wrap items-center justify-between gap-2">
-        <InputGroup className="w-full max-w-xs">
-          <InputGroupAddon><Search aria-hidden="true" /></InputGroupAddon>
-          <InputGroupInput
-            type="search"
-            aria-label={t('suite.textRuleSearch')}
-            placeholder={t('suite.textRuleSearch')}
-            value={query}
-            onChange={event => setQuery(event.target.value)}
-          />
-        </InputGroup>
+        <div className="flex min-w-0 items-center gap-2">
+          <ProcessingBackButton back={back} />
+          <InputGroup className="w-full max-w-xs">
+            <InputGroupAddon><Search aria-hidden="true" /></InputGroupAddon>
+            <InputGroupInput
+              type="search"
+              aria-label={t('suite.textRuleSearch')}
+              placeholder={t('suite.textRuleSearch')}
+              value={query}
+              onChange={event => setQuery(event.target.value)}
+            />
+          </InputGroup>
+        </div>
         <div className="text-processing-actions">
           <Input id={fileId} hidden type="file" tabIndex={-1} accept=".csv,.tsv,.txt"
             onChange={event => {
@@ -629,9 +631,8 @@ function FeatureForm({
     <div className="settings-panel">
       <ProcessingPageHeading
         title={t(feature.label)}
-        back={back}
         breadcrumbs={[
-          { label: t('suite.textProcessing'), href: textProcessingPath },
+          { label: t('modelsSettingsUi.textRules'), href: textProcessingPath },
           { label: sectionLabel, href: back },
           { label: t(feature.label) },
         ]}

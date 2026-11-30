@@ -3,6 +3,7 @@ import type { ModelPolicy } from './model-policy'
 import type { ModelWorkspace } from './model-workspace'
 import { DEFAULT_MODEL_GATEWAY, type ModelGatewaySettings } from './model-gateway'
 import { DEFAULT_COMPUTE_SETTINGS, type ComputeSettings } from './compute'
+import { DEFAULT_STORAGE_POLICY, type StoragePolicy } from './desktop-data'
 import { GITHUB_PROXY_AUTO } from './github-proxies'
 import { PYPI_MIRROR_AUTO, PYTORCH_WHEEL_MIRROR_AUTO } from './pypi-mirrors'
 
@@ -118,7 +119,9 @@ export type AppSettings = {
   network: NetworkSettings
   recognition: RecognitionSettings
   recording: RecordingSettings
+  storagePolicy: StoragePolicy
   appearance: AppearancePrefs
+  comicShortcuts: ComicShortcutSettings
   overlay: OverlaySettings
   videoCaptions: VideoCaptionSettings
   browserCaptions: BrowserCaptionStyleSettings
@@ -169,6 +172,10 @@ export type AppearancePrefs = {
   /** Set on the main window's document by the settings tab, so the caption overlay keeps animating. */
   reduceMotion: boolean
 }
+
+export const COMIC_SHORTCUT_COMMANDS = ['previous', 'next', 'applyNext', 'delete', 'undo', 'redo', 'selection'] as const
+export type ComicShortcutCommand = typeof COMIC_SHORTCUT_COMMANDS[number]
+export type ComicShortcutSettings = Record<ComicShortcutCommand, string>
 
 /**
  * A shipped recognition model, or a `hub:<owner>/<name>` id for a model installed from Hugging
@@ -305,7 +312,7 @@ export type CloudFormatDefaults = {
   cloudModel: string
 }
 
-export type AppSettingsPatch = Omit<Partial<AppSettings>, 'recognition' | 'recording' | 'appearance' | 'overlay' | 'videoCaptions' | 'browserCaptions' | 'translation' | 'compute' | 'network' | 'modelStoragePath' | 'version' | 'browserConnection' | 'synthesis' | 'modelGateway' | 'realtime'> & {
+export type AppSettingsPatch = Omit<Partial<AppSettings>, 'recognition' | 'recording' | 'storagePolicy' | 'appearance' | 'comicShortcuts' | 'overlay' | 'videoCaptions' | 'browserCaptions' | 'translation' | 'compute' | 'network' | 'modelStoragePath' | 'version' | 'browserConnection' | 'synthesis' | 'modelGateway' | 'realtime'> & {
   synthesis?: Partial<AppSettings['synthesis']>
   realtime?: Partial<RealtimeSettings>
   modelGateway?: Partial<ModelGatewaySettings>
@@ -313,7 +320,9 @@ export type AppSettingsPatch = Omit<Partial<AppSettings>, 'recognition' | 'recor
   compute?: Partial<ComputeSettings>
   recognition?: Partial<RecognitionSettings>
   recording?: Partial<RecordingSettings>
+  storagePolicy?: Partial<StoragePolicy>
   appearance?: Partial<AppearancePrefs>
+  comicShortcuts?: Partial<ComicShortcutSettings>
   overlay?: Partial<OverlaySettings>
   videoCaptions?: Partial<VideoCaptionSettings>
   browserCaptions?: Partial<BrowserCaptionStyleSettings>
@@ -408,10 +417,20 @@ export const DEFAULT_SETTINGS: AppSettings = {
   recording: {
     keepAudio: true,
   },
+  storagePolicy: { ...DEFAULT_STORAGE_POLICY },
   appearance: {
     interfaceFont: 'system',
     density: 'compact',
     reduceMotion: false,
+  },
+  comicShortcuts: {
+    previous: 'A',
+    next: 'D',
+    applyNext: 'CommandOrControl+Enter',
+    delete: 'Delete',
+    undo: 'CommandOrControl+Z',
+    redo: 'CommandOrControl+Shift+Z',
+    selection: 'Escape',
   },
   overlay: {
     mode: 'bottom',

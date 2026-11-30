@@ -8,6 +8,8 @@ import { z } from 'zod'
 import { DESKTOP_DATA_ENTRIES, type DesktopBackupOptions, type DesktopDataResult, type DesktopDataSnapshot } from '../shared/desktop-data'
 import type { EncryptionAdapter } from './secure-store'
 import { freeBytesForDirectory } from './disk-usage'
+import { cacheEntryAvailable, managedCacheEntries } from './model-storage'
+import { historicalLogBytes } from './session-log'
 
 const scrypt = promisify(derive)
 const manifestSchema = z.object({ version: z.literal(1), createdAt: z.string(), applicationVersion: z.string(),
@@ -15,7 +17,11 @@ const manifestSchema = z.object({ version: z.literal(1), createdAt: z.string(), 
   credentials: z.boolean() }).strict()
 const vaultSchema = z.object({ salt: z.string().length(32), iv: z.string().length(24), tag: z.string().length(32), data: z.string().max(4_000_000) }).strict()
 const STATE = 'desktop-data-state.json'
-const resultSchema = z.object({ action: z.enum(['backup', 'restore']), state: z.enum(['completed', 'failed']), path: z.string().optional(), error: z.string().optional(), at: z.string() }).strict()
+const resultSchema = z.object({
+  action: z.enum(['backup', 'restore']), state: z.enum(['completed', 'failed']),
+  path: z.string().optional(), error: z.string().optional(),
+  at: z.string(),
+}).strict()
 
 // Keep synchronous SQLite page checks off the Electron main thread.
 async function sqliteSnapshot(source: string, destination?: string): Promise<void> {
@@ -59,13 +65,23 @@ async function json(path: string, limit: number): Promise<unknown> {
   try { return JSON.parse(await readFile(path, 'utf8')) } catch (error) { if (error instanceof SyntaxError) throw new Error('DATA_BACKUP_INVALID'); throw error }
 }
 
-async function files(root: string, prefix = ''): Promise<Array<{ path: string; size: number }>> {
-  const info = await lstat(root)
+async function files(root: string, prefix = '', forUsage = false): Promise<Array<{ path: string; size: number }>> {
+  const info = await lstat(root).catch(error => {
+    if (!forUsage || (error as NodeJS.ErrnoException).code !== 'ENOENT') throw error
+  })
+  if (!info || forUsage && !info.isFile() && (!info.isDirectory() || info.isSymbolicLink())) return []
   if (info.isSymbolicLink()) throw new Error('DATA_LINK_UNSUPPORTED')
   if (info.isFile()) return [{ path: prefix, size: info.size }]
   if (!info.isDirectory()) throw new Error('DATA_LINK_UNSUPPORTED')
   const result: Array<{ path: string; size: number }> = []
-  for (const entry of await readdir(root)) result.push(...await files(join(root, entry), prefix ? `${prefix}/${entry}` : entry))
+  const entries = await readdir(root).catch(error => {
+    if (!forUsage || (error as NodeJS.ErrnoException).code !== 'ENOENT') throw error
+    return []
+  })
+  for (const entry of entries) {
+    if (prefix === 'models' && entry === '.downloads') continue
+    result.push(...await files(join(root, entry), prefix ? `${prefix}/${entry}` : entry, forUsage))
+  }
   return result
 }
 
@@ -92,17 +108,25 @@ export class DesktopDataManager {
 
   async snapshot(): Promise<DesktopDataSnapshot> {
     const usage: DesktopDataSnapshot['usage'] = {}
+    const modelRoot = this.modelRoot()
+    const [cache, logs] = await Promise.all([
+      managedCacheEntries(this.root, modelRoot),
+      historicalLogBytes(join(this.root, 'logs')),
+    ])
+    usage.cache = cache.reduce((sum, entry) => sum + entry.size, 0)
     for (const entry of DESKTOP_DATA_ENTRIES) {
-      const path = join(entry.kind === 'models' ? this.modelRoot() : this.root, entry.name)
+      if (entry.kind === 'cache') continue
+      const path = join(entry.kind === 'models' ? modelRoot : this.root, entry.name)
       if (!await exists(path)) continue
-      for (const file of await files(path, entry.name)) {
+      for (const file of await files(path, entry.name, true)) {
         const kind = entry.name === 'meetings' && /\.(?:wav|mp3)$/i.test(file.path) ? 'audio' : entry.kind
         usage[kind] = (usage[kind] ?? 0) + file.size
       }
     }
     let lastResult: DesktopDataResult | undefined
     try { lastResult = resultSchema.parse(await json(join(this.root, STATE), 8192)) } catch { /* A missing report does not hide usage. */ }
-    return { root: this.root, usage, lastResult }
+    const clearableCache = cache.filter(cacheEntryAvailable).reduce((sum, entry) => sum + entry.size, 0)
+    return { root: this.root, usage, clearable: { cache: clearableCache, logs }, lastResult }
   }
 
   get pending(): boolean { return !!this.operation || this.executing }
@@ -148,7 +172,8 @@ export class DesktopDataManager {
     await durableJson(join(this.root, STATE), { action: this.action, state: 'failed', error: 'DATA_WRITERS_NOT_CLOSED', at: new Date().toISOString() })
   }
 
-  private async report(action: DesktopDataResult['action'], path: string, operation: () => Promise<void>): Promise<void> {
+  private async report(action: DesktopDataResult['action'], path: string,
+    operation: () => Promise<void>): Promise<void> {
     let result: DesktopDataResult
     try { await operation(); result = { action, path, state: 'completed', at: new Date().toISOString() } }
     catch (error) { result = { action, state: 'failed', error: error instanceof Error ? (error as NodeJS.ErrnoException).code ?? error.message : 'DATA_BACKUP_INVALID', at: new Date().toISOString() } }

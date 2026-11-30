@@ -73,9 +73,8 @@ export default function PythonScriptForm({
     <div className="processing-script-page">
       <ProcessingPageHeading
         title={t(feature.label)}
-        back={back}
         breadcrumbs={[
-          { label: t('suite.textProcessing'), href: textProcessingPath },
+          { label: t('modelsSettingsUi.textRules'), href: textProcessingPath },
           { label: sectionLabel, href: back },
           { label: t(feature.label) },
         ]}

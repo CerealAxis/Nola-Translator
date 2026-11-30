@@ -24,13 +24,13 @@ import { Spinner } from '@/components/ui/spinner'
 import type { RouteId } from '@/bridge'
 import { useI18n } from '@/i18n'
 
-export type SettingsTab = 'general' | 'audio' | 'appearance' | 'browser' | 'shortcuts' | 'engine' | 'storage' | 'text-processing' | 'help' | 'developer'
+export type SettingsTab = 'general' | 'interface' | 'translation' | 'text-processing' | 'audio' | 'appearance' | 'browser' | 'shortcuts' | 'engine' | 'storage' | 'help' | 'developer'
 
 export type TextProcessingLibrary = 'glossary' | 'preserve-words' | 'subtitle-words'
 export type ModelManagementView = 'sources' | 'search' | 'downloads'
 
 const ALL_SETTINGS_TABS: readonly SettingsTab[] = [
-  'general', 'audio', 'appearance', 'browser', 'shortcuts', 'engine', 'storage', 'text-processing', 'help', 'developer',
+  'general', 'interface', 'translation', 'text-processing', 'audio', 'appearance', 'browser', 'shortcuts', 'engine', 'storage', 'help', 'developer',
 ]
 
 /**
@@ -52,6 +52,7 @@ export interface Route {
   tab?: SettingsTab
   /** Only `models` has this optional view. */
   modelManagementView?: ModelManagementView
+  gatewayRequests?: true
   /** 仅 `record` 有，是 meetingId。 */
   id?: string
   projectId?: string
@@ -195,7 +196,9 @@ export function parseRoute(hash: string): Route {
         path: '#/comic-translation' + segments.slice(1, reader ? 4 : 3).map(segment => `/${encodeURIComponent(safeDecode(segment))}`).join('') }
     }
     case 'model-gateway':
-      return { route: 'model-gateway', path: '#/model-gateway' }
+      return segments[1] === 'requests'
+        ? { route: 'model-gateway', gatewayRequests: true, path: '#/model-gateway/requests' }
+        : { route: 'model-gateway', path: '#/model-gateway' }
     case 'voices':
       return { route: 'voices', path: '#/voices' }
     case 'records': {
@@ -350,14 +353,14 @@ export function Routes({ pages }: RoutesProps): ReactNode {
   const content = useRef<HTMLDivElement>(null)
 
   useLayoutEffect(() => {
-    if (route === 'settings') return
+    if (route === 'settings' || route === 'model-gateway') return
     const scroller = content.current?.closest<HTMLElement>('.nola-main')
     if (scroller) scroller.scrollTop = 0
   }, [path, route])
 
   return (
     <div
-      key={route === 'models' || route === 'game-translation-demo' ? route : path}
+      key={route === 'models' || route === 'game-translation-demo' || route === 'model-gateway' ? route : path}
       ref={content}
       data-page={route}
       className="nola-page-enter nola-route-content"
@@ -372,7 +375,7 @@ export function Routes({ pages }: RoutesProps): ReactNode {
 function MissingPage({ title, label }: { title: string; label: string }): ReactNode {
   return (
     <Empty className="flex flex-col items-start gap-4 py-8">
-      <h1 className="type-h3 text-foreground">{title}</h1>
+      <h3 className="text-foreground">{title}</h3>
       <p className="type-muted flex items-center gap-2">
         <Spinner size="sm" />
         {label}

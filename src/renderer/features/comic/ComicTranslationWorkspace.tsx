@@ -125,6 +125,8 @@ import type {
   ComicRenderSettings,
 } from '../../../shared/comic'
 import { validComicQuad } from '../../../shared/comic'
+import { DEFAULT_SETTINGS } from '../../../shared/settings'
+import { normalizeShortcut, shortcutFromEvent } from '../../../shared/keyboard-shortcuts'
 import {
   ComicBubbleCanvas,
   ComicFrontendImage,
@@ -193,6 +195,7 @@ export function ComicTranslationWorkspace({
   const available = useAvailableModels()
   const gateway = useGatewaySnapshot()
   const settings = useStore(stores.settings, (state) => state.settings)
+  const comicShortcuts = settings?.comicShortcuts ?? DEFAULT_SETTINGS.comicShortcuts
   const resources = useStore(stores.models, (state) => state.resources)
   const credentials = useStore(stores.models, (state) => state.credentials)
   const installed = installedPlaygroundModels(
@@ -648,23 +651,31 @@ export function ComicTranslationWorkspace({
           ))
       )
         return
-      const key = event.key.toLowerCase(),
-        modifier = event.ctrlKey || event.metaKey
-      if (modifier && key === 'z') {
+      const pressed = shortcutFromEvent(event)
+      const matches = (binding: string) => !!pressed &&
+        normalizeShortcut(pressed) === normalizeShortcut(binding)
+      if (matches(comicShortcuts.undo)) {
         event.preventDefault()
-        void historyComicBook(
-          projectId,
-          event.shiftKey ? 'redo' : 'undo',
-        ).catch(report)
-      } else if (modifier && key === 'enter') {
+        void historyComicBook(projectId, 'undo').catch(report)
+      } else if (matches(comicShortcuts.redo)) {
+        event.preventDefault()
+        void historyComicBook(projectId, 'redo').catch(report)
+      } else if (matches(comicShortcuts.applyNext)) {
         event.preventDefault()
         navigatePage(1)
-      } else if (!modifier && key === 'a') navigatePage(-1)
-      else if (!modifier && key === 'd') navigatePage(1)
-      else if (key === 'delete' || key === 'backspace') {
+      } else if (matches(comicShortcuts.previous)) {
+        event.preventDefault()
+        navigatePage(-1)
+      } else if (matches(comicShortcuts.next)) {
+        event.preventDefault()
+        navigatePage(1)
+      } else if (matches(comicShortcuts.delete) || (comicShortcuts.delete === 'Delete' && pressed === 'Backspace')) {
         event.preventDefault()
         removeRegion()
-      } else if (key === 'escape') setTool('select')
+      } else if (matches(comicShortcuts.selection)) {
+        event.preventDefault()
+        setTool('select')
+      }
     }
     window.addEventListener('keydown', handle)
     return () => window.removeEventListener('keydown', handle)
@@ -1442,7 +1453,7 @@ export function ComicTranslationWorkspace({
         )}
         {!editing && (
           <aside className="comic-workflow__settings">
-            <h2>{p('translation')}</h2>
+            <p className="type-body font-semibold">{p('translation')}</p>
             <FieldGroup>
               <LanguageDirectionSelect
                 source={book.config.sourceLanguage}
@@ -1500,7 +1511,7 @@ export function ComicTranslationWorkspace({
               <TextProcessingSceneField key={projectId} scene={`comic:${projectId}`} />
             </FieldGroup>
             <Separator />
-            <h3>{p('style')}</h3>
+            <p className="type-body font-semibold">{p('style')}</p>
             <FieldGroup className="comic-workflow__fields">
               {fontField(
                 'comic-default-font',
@@ -1740,9 +1751,9 @@ export function ComicTranslationWorkspace({
                       <ChevronLeft />
                     </Button>,
                   )}
-                  <h2 aria-live="polite">
+                  <p className="type-small tabular-nums" aria-live="polite">
                     {p('bubble')} {regionIndex + 1} / {visibleRegions.length}
-                  </h2>
+                  </p>
                   {iconTooltip(
                     p('nextBubble'),
                     <Button
@@ -1882,7 +1893,7 @@ export function ComicTranslationWorkspace({
                       className="comic-workflow__geometry"
                       aria-label={p('position')}
                     >
-                      <h3>{p('position')}</h3>
+                      <p className="type-body font-semibold">{p('position')}</p>
                       <FieldGroup className="comic-workflow__geometry-fields">
                         {numericField(
                           'X',
@@ -1985,7 +1996,7 @@ export function ComicTranslationWorkspace({
           </aside>
         ) : (
           <aside className="comic-workflow__thumbnails">
-            <h2>{p('overview')}</h2>
+            <p className="type-body font-semibold">{p('overview')}</p>
             <div className="comic-workflow__thumbnail-list">
               {book.pages.map((item, index) => (
                 <div

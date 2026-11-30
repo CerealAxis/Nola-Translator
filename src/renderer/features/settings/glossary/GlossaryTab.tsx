@@ -35,7 +35,7 @@ import { Switch, SwitchThumb } from '@/components/ui/switch'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { Textarea } from '@/components/ui/textarea'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
-import { ProcessingIconButton, ProcessingPageHeading, textProcessingPath, type BreadcrumbEntry } from '../text-processing/ProcessingPage'
+import { ProcessingBackButton, ProcessingIconButton, ProcessingNotFound, ProcessingPageHeading, textProcessingPath, type BreadcrumbEntry } from '../text-processing/ProcessingPage'
 import { LANGUAGE_CODES, LANGUAGE_LABELS } from '../../../../shared/languages'
 import { glossaryEntrySchema, type GlossaryCommand, type GlossaryContext, type GlossaryDocument, type GlossaryEntry, type GlossaryLibrary, type GlossaryMatch } from '../../../../shared/glossary'
 import { exportGlossaryCsv, parseGlossaryCsv, planGlossaryImport, type GlossaryCsvResult } from '../../../../shared/glossary-csv'
@@ -148,6 +148,12 @@ export function GlossaryTab({ libraryId }: { libraryId?: string }) {
   }
   const base = textProcessingPath + '/glossary'
   const overview = textProcessingPath + '/optimization'
+  const breadcrumbs: BreadcrumbEntry[] = [
+    { label: t('modelsSettingsUi.textRules'), href: textProcessingPath },
+    { label: t('suite.textOptimize'), href: overview },
+    { label: t('suite.glossaryTitle'), href: library ? base : undefined },
+    ...(library ? [{ label: library.name }] : []),
+  ]
   const scopeName = (item: GlossaryLibrary) => item.scope.mode === 'global'
     ? t('suite.global') : item.scope.targets.map(target => scopeLabel(target.kind)).join(', ')
 
@@ -170,16 +176,9 @@ export function GlossaryTab({ libraryId }: { libraryId?: string }) {
     }
   }
 
-  const breadcrumbs: BreadcrumbEntry[] = [
-    { label: t('suite.textProcessing'), href: textProcessingPath },
-    { label: t('suite.textOptimize'), href: overview },
-    { label: t('suite.glossaryTitle'), href: library ? base : undefined },
-    ...(library ? [{ label: library.name }] : []),
-  ]
-
   if (!document) return (
     <div className="settings-panel">
-      <ProcessingPageHeading title={t('suite.glossaryTitle')} back={overview} breadcrumbs={breadcrumbs} />
+      <ProcessingPageHeading title={t('suite.glossaryTitle')} breadcrumbs={breadcrumbs} />
       <Card size="sm">
         <CardContent>
           {!loadFailed ? <div className="flex items-center gap-2"><Spinner /><span>{t('common.loading')}</span></div> : null}
@@ -187,7 +186,7 @@ export function GlossaryTab({ libraryId }: { libraryId?: string }) {
       </Card>
     </div>
   )
-  if (libraryId && !library) return <ProcessingPageHeading title={t('suite.notFound')} back={base} breadcrumbs={breadcrumbs} />
+  if (libraryId && !library) return <ProcessingNotFound back={base} />
 
   return (
     <div className="settings-panel">
@@ -195,7 +194,6 @@ export function GlossaryTab({ libraryId }: { libraryId?: string }) {
         <>
           <ProcessingPageHeading
             title={t('suite.glossaryTitle')}
-            back={overview}
             breadcrumbs={breadcrumbs}
             actions={
               <Button size="sm" disabled={busy} onClick={newLibrary}>
@@ -253,7 +251,7 @@ export function GlossaryTab({ libraryId }: { libraryId?: string }) {
               ) : (
                 <Empty>
                   <EmptyHeader>
-                    <EmptyTitle>{t('suite.emptyGlossary')}</EmptyTitle>
+                    <EmptyTitle compact>{t('suite.emptyGlossary')}</EmptyTitle>
                   </EmptyHeader>
                 </Empty>
               )}
@@ -264,7 +262,6 @@ export function GlossaryTab({ libraryId }: { libraryId?: string }) {
         <>
           <ProcessingPageHeading
             title={library.name}
-            back={base}
             breadcrumbs={breadcrumbs}
             actions={
               <>
@@ -291,16 +288,19 @@ export function GlossaryTab({ libraryId }: { libraryId?: string }) {
           />
           {library.description && <p className="type-muted">{library.description}</p>}
           <div className="flex w-full flex-wrap items-center justify-between gap-2">
-            <InputGroup className="w-full max-w-xs">
-              <InputGroupAddon><Search aria-hidden="true" /></InputGroupAddon>
-              <InputGroupInput
-                type="search"
-                aria-label={t('suite.search')}
-                placeholder={t('suite.search')}
-                value={query}
-                onChange={event => { setQuery(event.target.value); setPage(0) }}
-              />
-            </InputGroup>
+            <div className="flex min-w-0 items-center gap-2">
+              <ProcessingBackButton back={base} />
+              <InputGroup className="w-full max-w-xs">
+                <InputGroupAddon><Search aria-hidden="true" /></InputGroupAddon>
+                <InputGroupInput
+                  type="search"
+                  aria-label={t('suite.search')}
+                  placeholder={t('suite.search')}
+                  value={query}
+                  onChange={event => { setQuery(event.target.value); setPage(0) }}
+                />
+              </InputGroup>
+            </div>
             <div className="text-processing-actions">
               <Tooltip>
                 <TooltipTrigger render={
@@ -496,7 +496,7 @@ export function GlossaryTab({ libraryId }: { libraryId?: string }) {
               ) : (
                 <Empty>
                   <EmptyHeader>
-                    <EmptyTitle>{t('suite.noMatches')}</EmptyTitle>
+                    <EmptyTitle compact>{t('suite.noMatches')}</EmptyTitle>
                   </EmptyHeader>
                   {query && (
                     <Button size="sm" variant="secondary" onClick={() => setQuery('')}>{t('suite.textClearSearch')}</Button>

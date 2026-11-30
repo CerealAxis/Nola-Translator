@@ -99,7 +99,7 @@ function FileAction({ label, accept, disabled, onFile }: { label: string; accept
   return <div className="nola-file-action"><Button variant="secondary" disabled={disabled} onClick={() => input.current?.click()}><Upload data-icon="inline-start" />{label}</Button><input ref={input} type="file" aria-label={label} accept={accept} onChange={event => { const file = event.target.files?.[0]; event.target.value = ''; if (file) onFile(file) }} /></div>
 }
 function Group({ title, children }: { title?: string; children: ReactNode }) {
-  return <section className="nola-settings-section">{title && <h2>{title}</h2>}<FieldGroup>{children}</FieldGroup></section>
+  return <section className="nola-settings-section">{title && <h4>{title}</h4>}<FieldGroup>{children}</FieldGroup></section>
 }
 function ProviderField({ label, value, providers, onChange, capability = 'mt', t }: { label: string; value: string; providers: ProviderConnection[]; onChange: (value: string) => void; capability?: Capability; t: T }) {
   return <ChoiceField label={label} value={value} options={[{ value: DISABLED_PROVIDER, label: t('providerNone') }, ...visibleProviderConnections(providers, value).filter(p => p.capabilities.includes(capability)).map(p => ({ value: p.id, label: p.name }))]} onChange={id => {
@@ -475,7 +475,7 @@ export function Options() {
         </div> : null
       })}</nav>
     </aside>
-    <div className="nola-settings-main"><header className="nola-settings-title"><h1>{query ? t('search') : t(section)}</h1>{!query && <p>{t(descriptions[section])}</p>}</header>
+    <div className="nola-settings-main"><header className="nola-settings-title"><h3>{query ? t('search') : t(section)}</h3>{!query && <p>{t(descriptions[section])}</p>}</header>
       {!query && previewSections.includes(section) && <SettingsPreview key={section} kind={section as PreviewKind} settings={settings} t={t} />}
       {active.length === 0 && (documentMatches ? documentLink : <p>{t('noResults')}</p>)}
       {active.includes('general') && <><Group title={t('appearance')}>

@@ -27,7 +27,7 @@ import { getBridge, stores, updateSettings, useStore } from '@/store'
 import { SettingGroup, SettingSelect } from '../SettingsPage'
 import type { SettingsPanelProps } from '../SettingsPage'
 import { DEFAULT_SETTINGS, ALIYUN_ASR_MODELS, MINIMAX_RECOGNITION_MODELS, type MinimaxRecognitionModel, type RecognitionSettings } from '../../../../shared/settings'
-import { ApiKeyRow, TextRow, TranslationTab } from './TranslationTab'
+import { ApiKeyRow, TextRow } from './TranslationTab'
 import { speechOutputOptions, useAudioSourceOptions } from '@/audio-source-options'
 import { audioSourceFrom, useSpeechOutputDevices } from '@/features/workspace/SessionSetupDialog'
 import { probeAudioDevices } from '@/store/modelStore'
@@ -134,8 +134,6 @@ export function AudioTab({ settings }: SettingsPanelProps) {
           </div>
         </SettingsRow>
       </SettingGroup>
-
-      <TranslationTab settings={settings} />
 
       {provider !== 'aliyun' ? <SettingGroup legend={t('settings.vadGroup')} headingAction={
         <Button variant="secondary" size="sm" onClick={() => {

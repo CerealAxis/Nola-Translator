@@ -59,11 +59,11 @@ export function LocalDetails({ family, installed, onAdd, onRemove, busyIds = [] 
 
   return <div className="model-settings">
     <header className="model-settings__header">
-      <h2 className="model-settings__identity type-h4"><LocalMark family={family} />{localSeriesName(language, family.name)}</h2>
+      <h4 className="model-settings__identity"><LocalMark family={family} />{localSeriesName(language, family.name)}</h4>
     </header>
     <section className="cpv-models">
       <div className="model-settings__heading">
-        <h3 className="type-body font-semibold">{hasDownloads ? t('modelsSettingsUi.localModels') : modelWorkspaceText(language, 'installedModels')}</h3>
+        <p className="type-body font-semibold">{hasDownloads ? t('modelsSettingsUi.localModels') : modelWorkspaceText(language, 'installedModels')}</p>
         {family.records.some(record => !installed.has(record.resourceId) && canInstall(record, busyIds)) && <Button variant="secondary" size="sm" onClick={onAdd}>
           <Plus data-icon="inline-start" />{copy('addModel')}
         </Button>}

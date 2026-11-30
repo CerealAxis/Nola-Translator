@@ -13,17 +13,20 @@ import { ShortcutKeys, shortcutLabel } from '@/components/primitives/ShortcutKey
 import { notifyError } from '@/components/primitives/notify'
 import { useI18n } from '@/i18n'
 import { actions, getBridge, stores } from '@/store'
+import { useComicPrototypeText } from '@/features/comic/comic-prototype-copy'
 import { DEFAULT_MEETING_MODE } from '../../../../shared/meeting-mode'
 import { EDITOR_SHORTCUT_DEFAULTS, normalizeShortcut, shortcutFromEvent, type EditorShortcut } from '../../../../shared/keyboard-shortcuts'
+import { COMIC_SHORTCUT_COMMANDS, DEFAULT_SETTINGS, type ComicShortcutCommand } from '../../../../shared/settings'
 import { screenConfigSchema, type ScreenShortcuts, type ScreenSnapshot } from '../../../../shared/screen-translation'
 import type { SettingsPanelProps } from '../SettingsPage'
 
-type Row = { id: string; label: string; scope: 'global' | 'meeting' | 'editor'; value: string; defaultValue: string }
+type Row = { id: string; label: string; scope: 'global' | 'meeting' | 'editor' | 'comic'; value: string; defaultValue: string }
 const DEFAULTS = screenConfigSchema.parse({})
 const mac = typeof navigator !== 'undefined' && /Mac/i.test(navigator.platform)
 
 export function ShortcutsTab({ settings, headingActionTarget }: SettingsPanelProps & { headingActionTarget?: HTMLElement | null }) {
   const { t } = useI18n()
+  const p = useComicPrototypeText()
   const api = getBridge()?.screenTranslation
   const [snapshot, setSnapshot] = useState<ScreenSnapshot>()
   const [query, setQuery] = useState('')
@@ -60,10 +63,11 @@ export function ShortcutsTab({ settings, headingActionTarget }: SettingsPanelPro
     { id: 'meeting', label: t('meeting.passthroughKey'), scope: 'meeting', value: settings.meetingMode?.passthroughKey ?? DEFAULT_MEETING_MODE.passthroughKey, defaultValue: DEFAULT_MEETING_MODE.passthroughKey },
     ...Object.entries(EDITOR_SHORTCUT_DEFAULTS).map(([id, defaultValue]) => ({ id: `editor:${id}`, label: id === 'cancel' ? t('screen.cancel') : id === 'remove' ? t('screen.remove') : t(`shortcuts.actions.${id as Exclude<EditorShortcut, 'cancel' | 'remove'>}`),
       scope: 'editor' as const, value: config.editorShortcuts?.[id as EditorShortcut] ?? defaultValue, defaultValue })),
+    ...COMIC_SHORTCUT_COMMANDS.map(id => ({ id: `comic:${id}`, label: id === 'applyNext' ? p('next') : id === 'selection' ? p('selection') : t(`suite.${id}`),
+      scope: 'comic' as const, value: settings.comicShortcuts[id], defaultValue: DEFAULT_SETTINGS.comicShortcuts[id] })),
   ]
-  const scopeName = (scope: Row['scope']) => t(scope === 'global' ? 'shortcuts.global' : scope === 'meeting' ? 'meeting.title' : 'shortcuts.editor')
+  const scopeName = (scope: Row['scope']) => t(scope === 'global' ? 'shortcuts.global' : scope === 'meeting' ? 'meeting.title' : scope === 'comic' ? 'suite.comicTitle' : 'shortcuts.editor')
   const equal = (left: string, right: string) => normalizeShortcut(left, mac) === normalizeShortcut(right, mac)
-  const changed = rows.some(row => !equal(row.value, row.defaultValue))
   const visible = rows.filter(row => query.trim().toLowerCase().split(/[\s+]+/).every(term => `${row.label} ${scopeName(row.scope)} ${row.value} ${shortcutLabel(row.value)} ${normalizeShortcut(row.value, mac)}`.toLowerCase().includes(term)))
   const stopRecording = async () => { captured.current = null; if (api) await api.command({ action: 'shortcutRecording', active: false }) }
   const cancel = () => { setEditing(undefined); setDraft(''); void stopRecording().catch(() => setError(t('shortcuts.saveFailed'))) }
@@ -95,7 +99,10 @@ export function ShortcutsTab({ settings, headingActionTarget }: SettingsPanelPro
     saving.current = true; setBusy(true); setError('')
     try {
       await stopRecording()
-      if (row.id === 'meeting') {
+      if (row.id.startsWith('comic:')) {
+        const key = row.id.slice(6) as ComicShortcutCommand
+        await actions.settings.updateSettings({ comicShortcuts: { [key]: value } })
+      } else if (row.id === 'meeting') {
         await meetingIdle()
         await actions.settings.updateSettings({ meetingMode: { ...(stores.settings.getState().settings?.meetingMode ?? DEFAULT_MEETING_MODE), passthroughKey: value } })
       } else {
@@ -127,7 +134,7 @@ export function ShortcutsTab({ settings, headingActionTarget }: SettingsPanelPro
       accept(result)
       if (result.shortcutError) throw new Error('shortcutConflict')
       applied = true
-      await actions.settings.updateSettings({ meetingMode: { ...(stores.settings.getState().settings?.meetingMode ?? DEFAULT_MEETING_MODE), passthroughKey: DEFAULT_MEETING_MODE.passthroughKey } })
+      await actions.settings.updateSettings({ meetingMode: { ...(stores.settings.getState().settings?.meetingMode ?? DEFAULT_MEETING_MODE), passthroughKey: DEFAULT_MEETING_MODE.passthroughKey }, comicShortcuts: DEFAULT_SETTINGS.comicShortcuts })
     } catch (cause) {
       if (applied) { try { accept(await api.command({ action: 'shortcuts', shortcuts: previous })) } catch {} }
       setError(failure(cause))
@@ -145,13 +152,14 @@ export function ShortcutsTab({ settings, headingActionTarget }: SettingsPanelPro
     <TooltipTrigger render={<Button variant="bare" size="icon-sm" disabled={disabled} aria-label={label} onClick={onClick}>{content}</Button>} />
     <TooltipContent>{label}</TooltipContent>
   </Tooltip>
-  const restoreDefaults = <Button variant="secondary" size="sm" disabled={busy || !snapshot || !changed}
+  const restoreDefaults = <Button variant="secondary" size="sm" disabled={busy || !snapshot}
     onClick={() => void restoreAll()}>{t('shortcuts.restoreAll')}</Button>
-  return <div className="settings-panel shortcuts-page">
-    <div className="shortcuts-page__toolbar">
-      <InputGroup className="shortcuts-page__search"><InputGroupAddon><Search /></InputGroupAddon><InputGroupInput type="search" value={query} onChange={event => setQuery(event.target.value)} placeholder={t('shortcuts.search')} aria-label={t('shortcuts.search')} /></InputGroup>
-      {headingActionTarget ? createPortal(restoreDefaults, headingActionTarget) : restoreDefaults}
-    </div>
+  const headerActions = <div className="shortcuts-page__header-actions">
+    <InputGroup className="shortcuts-page__search"><InputGroupAddon><Search /></InputGroupAddon><InputGroupInput type="search" value={query} onChange={event => setQuery(event.target.value)} placeholder={t('shortcuts.search')} aria-label={t('shortcuts.search')} /></InputGroup>
+    {restoreDefaults}
+  </div>
+  return <div className="settings-panel shortcuts-page type-body">
+    {headingActionTarget ? createPortal(headerActions, headingActionTarget) : headerActions}
     {error && !editing && <Alert variant="danger"><AlertDescription>{error}</AlertDescription></Alert>}
     <div className="shortcuts-page__table">
       <Table aria-label={t('shortcuts.title')}><TableHeader><TableRow><TableHead>{t('shortcuts.command')}</TableHead><TableHead>{t('shortcuts.binding')}</TableHead><TableHead>{t('shortcuts.scope')}</TableHead><TableHead>{t('shortcuts.operations')}</TableHead></TableRow></TableHeader>
@@ -174,7 +182,7 @@ export function ShortcutsTab({ settings, headingActionTarget }: SettingsPanelPro
             {icon(t('shortcuts.deleteCommand', { command: row.label }), () => void save(row, ''), busy || !snapshot || !row.value, <Trash2 />)}
           </div></TableCell>
         </TableRow>)}
-        {!visible.length && <TableRow><TableCell colSpan={4}><Empty><EmptyHeader><EmptyTitle>{t('shortcuts.noResults')}</EmptyTitle></EmptyHeader></Empty></TableCell></TableRow>}
+        {!visible.length && <TableRow><TableCell colSpan={4}><Empty><EmptyHeader><EmptyTitle compact>{t('shortcuts.noResults')}</EmptyTitle></EmptyHeader></Empty></TableCell></TableRow>}
         </TableBody>
       </Table>
     </div>

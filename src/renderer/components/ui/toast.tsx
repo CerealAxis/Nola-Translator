@@ -81,7 +81,7 @@ function ToastViewport({ onEmpty, container, closeLabel }: ToastProviderProps) {
           {toast.type === 'error' ? <CircleX className="nola-toast-icon" aria-hidden="true" /> : null}
           {toast.type === 'loading' ? <LoaderCircle className="nola-toast-icon nola-toast-icon-loading" aria-hidden="true" /> : null}
           <div className="nola-toast-copy">
-            {toast.title ? <BaseToast.Title className="nola-toast-title" /> : null}
+            {toast.title ? <BaseToast.Title render={<p />} className="nola-toast-title" /> : null}
             {toast.description ? <BaseToast.Description className="nola-toast-description whitespace-pre-line" /> : null}
           </div>
           {/* Base UI can hide a high-priority toast from assistive technology during pointer interaction. */}

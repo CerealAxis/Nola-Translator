@@ -78,7 +78,7 @@ function loadSettings(): PreviewSettings {
 
 function Group({ title, children }: { title: string; children: ReactNode }) {
   return <FieldGroup className="nola-settings-fields" role="region" aria-label={title}>
-    <h2 className="nola-settings-heading">{title}</h2>{children}
+    <h4 className="nola-settings-heading">{title}</h4>{children}
   </FieldGroup>
 }
 

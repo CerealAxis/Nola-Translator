@@ -96,7 +96,7 @@ const defaultComponents = memoizeMarkdownComponents({
   h1: ({ className, ...props }) => (
     <h1
       className={cn(
-        "aui-md-h1 mt-5 mb-2 scroll-m-20 type-h4 first:mt-0 last:mb-0",
+        "aui-md-h1 mt-5 mb-2 scroll-m-20 first:mt-0 last:mb-0",
         className,
       )}
       {...props}
@@ -105,7 +105,7 @@ const defaultComponents = memoizeMarkdownComponents({
   h2: ({ className, ...props }) => (
     <h2
       className={cn(
-        "aui-md-h2 mt-5 mb-2 scroll-m-20 type-body font-semibold first:mt-0 last:mb-0",
+        "aui-md-h2 mt-5 mb-2 scroll-m-20 first:mt-0 last:mb-0",
         className,
       )}
       {...props}
@@ -114,7 +114,7 @@ const defaultComponents = memoizeMarkdownComponents({
   h3: ({ className, ...props }) => (
     <h3
       className={cn(
-        "aui-md-h3 mt-4 mb-1.5 scroll-m-20 type-body font-semibold first:mt-0 last:mb-0",
+        "aui-md-h3 mt-4 mb-1.5 scroll-m-20 first:mt-0 last:mb-0",
         className,
       )}
       {...props}
@@ -123,7 +123,7 @@ const defaultComponents = memoizeMarkdownComponents({
   h4: ({ className, ...props }) => (
     <h4
       className={cn(
-        "aui-md-h4 mt-3.5 mb-1 scroll-m-20 type-body font-semibold first:mt-0 last:mb-0",
+        "aui-md-h4 mt-3.5 mb-1 scroll-m-20 first:mt-0 last:mb-0",
         className,
       )}
       {...props}
@@ -132,7 +132,7 @@ const defaultComponents = memoizeMarkdownComponents({
   h5: ({ className, ...props }) => (
     <h5
       className={cn(
-        "aui-md-h5 mt-3 mb-1 type-body font-semibold first:mt-0 last:mb-0",
+        "aui-md-h5 mt-3 mb-1 first:mt-0 last:mb-0",
         className,
       )}
       {...props}
@@ -141,7 +141,7 @@ const defaultComponents = memoizeMarkdownComponents({
   h6: ({ className, ...props }) => (
     <h6
       className={cn(
-        "aui-md-h6 mt-3 mb-1 type-body font-semibold first:mt-0 last:mb-0",
+        "aui-md-h6 mt-3 mb-1 first:mt-0 last:mb-0",
         className,
       )}
       {...props}

@@ -29,11 +29,15 @@ export function ProcessingIconButton({
   )
 }
 
-export function ProcessingPageHeading({
-  title, back, actions, breadcrumbs,
-}: {
+export function ProcessingBackButton({ back }: { back: string | (() => void) }) {
+  const { t } = useI18n()
+  return typeof back === 'string'
+    ? <ProcessingIconButton label={t('suite.back')} nativeButton={false} render={<a href={back} />}><ArrowLeft /></ProcessingIconButton>
+    : <ProcessingIconButton label={t('suite.back')} onClick={back}><ArrowLeft /></ProcessingIconButton>
+}
+
+export function ProcessingPageHeading({ title, actions, breadcrumbs }: {
   title: string
-  back: string | (() => void)
   actions?: ReactNode
   breadcrumbs?: readonly BreadcrumbEntry[]
 }) {
@@ -41,38 +45,42 @@ export function ProcessingPageHeading({
   const heading = useRef<HTMLHeadingElement>(null)
   useEffect(() => { heading.current?.focus({ preventScroll: true }) }, [title])
   return (
-    <div className="flex min-w-0 flex-col gap-[var(--description-gap)]">
-      {breadcrumbs && breadcrumbs.length > 0 && (
-        <Breadcrumb aria-label={t('suite.textProcessing')}>
-          <BreadcrumbList>
-            {breadcrumbs.map((crumb, index) => (
-              <Fragment key={`${crumb.label}-${index}`}>
-                {index > 0 && <BreadcrumbSeparator />}
-                <BreadcrumbItem>
-                  {crumb.href ? (
-                    <a className="transition-colors hover:text-foreground" href={crumb.href}>{crumb.label}</a>
-                  ) : (
-                    <BreadcrumbPage>{crumb.label}</BreadcrumbPage>
-                  )}
-                </BreadcrumbItem>
-              </Fragment>
-            ))}
-          </BreadcrumbList>
-        </Breadcrumb>
-      )}
-      <header className="processing-page-heading">
-        <div className="processing-heading-title">
-          {typeof back === 'string' ? (
-            <ProcessingIconButton label={t('suite.back')} nativeButton={false} render={<a href={back} />}>
-              <ArrowLeft />
-            </ProcessingIconButton>
-          ) : (
-            <ProcessingIconButton label={t('suite.back')} onClick={back}><ArrowLeft /></ProcessingIconButton>
-          )}
-          <h1 id="settings-heading" ref={heading} tabIndex={-1} className="settings-page__heading">{title}</h1>
+    <>
+      <h3 id="settings-heading" ref={heading} tabIndex={-1} className="sr-only">{title}</h3>
+      {(breadcrumbs?.length || actions) ? (
+        <div className="flex min-w-0 flex-wrap items-center justify-between gap-2">
+          {breadcrumbs?.length ? (
+            <Breadcrumb aria-label={t('suite.textProcessing')}>
+              <BreadcrumbList>
+                {breadcrumbs.map((crumb, index) => (
+                  <Fragment key={`${crumb.label}-${index}`}>
+                    {index > 0 && <BreadcrumbSeparator />}
+                    <BreadcrumbItem>
+                      {crumb.href ? (
+                        <a className="transition-colors hover:text-foreground" href={crumb.href}>{crumb.label}</a>
+                      ) : (
+                        <BreadcrumbPage>{crumb.label}</BreadcrumbPage>
+                      )}
+                    </BreadcrumbItem>
+                  </Fragment>
+                ))}
+              </BreadcrumbList>
+            </Breadcrumb>
+          ) : null}
+          {actions ? <div className="ms-auto flex flex-wrap items-center justify-end gap-2">{actions}</div> : null}
         </div>
-        {actions && <div className="text-processing-actions">{actions}</div>}
-      </header>
+      ) : null}
+    </>
+  )
+}
+
+export function ProcessingNotFound({ back }: { back: string }) {
+  const { t } = useI18n()
+  return (
+    <div className="settings-panel flex flex-col items-start gap-3">
+      <h3 id="settings-heading" className="sr-only">{t('suite.notFound')}</h3>
+      <p className="type-muted">{t('suite.notFound')}</p>
+      <Button variant="secondary" size="sm" nativeButton={false} render={<a href={back} />}>{t('suite.back')}</Button>
     </div>
   )
 }

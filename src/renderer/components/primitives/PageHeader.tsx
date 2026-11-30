@@ -20,7 +20,7 @@ export interface PageHeaderProps {
 
 export function PageHeader({ title, titleId, warning, subtitle, actions }: PageHeaderProps) {
   const hasSubtitle = subtitle !== undefined && subtitle !== null && subtitle !== ''
-  const heading = <h1 id={titleId} className="type-h3 min-w-0 wrap-anywhere text-foreground">{title}</h1>
+  const heading = <h3 id={titleId} className="min-w-0 wrap-anywhere text-foreground">{title}</h3>
 
   return (
     <header

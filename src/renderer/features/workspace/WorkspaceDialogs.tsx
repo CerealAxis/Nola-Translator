@@ -3,6 +3,7 @@
 import { useMemo } from 'react'
 
 import { AlertDialog } from '@base-ui/react/alert-dialog'
+import { AlertDialogTitle } from '@/components/ui/alert-dialog'
 import { Button } from '@/components/ui/button'
 import { AlertDialogContent, Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 
@@ -31,7 +32,7 @@ export function StopSessionDialog({ isOpen, onOpenChange, onEnd }: StopSessionDi
         <AlertDialog.Backdrop className="fixed inset-0 z-overlay bg-nola-ui-backdrop" />
         <AlertDialogContent className="max-w-sm">
           <DialogHeader>
-            <AlertDialog.Title data-slot="dialog-title">{t('workspace.endConfirmTitle')}</AlertDialog.Title>
+            <AlertDialogTitle data-slot="dialog-title">{t('workspace.endConfirmTitle')}</AlertDialogTitle>
             <AlertDialog.Description data-slot="dialog-description">{t('workspace.endConfirmBody')}</AlertDialog.Description>
           </DialogHeader>
           <DialogFooter>

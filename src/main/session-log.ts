@@ -1,5 +1,5 @@
 import { appendFileSync, copyFileSync, createReadStream, createWriteStream, lstatSync, mkdirSync, readdirSync, renameSync, rmdirSync, unlinkSync, utimesSync } from 'node:fs'
-import { basename, dirname, join } from 'node:path'
+import { basename, dirname, join, relative } from 'node:path'
 import { randomUUID } from 'node:crypto'
 import { pipeline } from 'node:stream/promises'
 import { createGzip } from 'node:zlib'
@@ -7,11 +7,12 @@ import { createInterface } from 'node:readline'
 import type { Readable } from 'node:stream'
 import { supportErrorCodeForCause } from '../shared/error-catalog'
 import type { backendFailure } from './backend-error'
+import { DEFAULT_STORAGE_POLICY } from '../shared/desktop-data'
 
-const KEEP_LAUNCHES = 5
 const MAX_ENTRY_BYTES = 256 * 1024
 const secrets = new Set<string>()
 let file = ''
+let compression = Promise.resolve()
 let sequence = 0
 const activity = new Map<string, { count: number; last: number }>()
 
@@ -108,7 +109,7 @@ const PRIVATE_LOG_KEYS = new Set([
   'audiobase64', 'pcm', 'pcmdata', 'pcmbase64', 'database64',
 ])
 
-interface LogFile { name: string; launch: string; modified: number; regularFile: boolean; compressed: boolean }
+interface LogFile { name: string; launch: string; modified: number; size: number; regularFile: boolean; compressed: boolean }
 
 function logFiles(directory: string): LogFile[] {
   return readdirSync(directory).filter(name => /^startup-[\dTZ-]+-[a-f\d-]+(?:-part-\d+)?\.jsonl(?:\.gz)?$/.test(name))
@@ -116,19 +117,20 @@ function logFiles(directory: string): LogFile[] {
       const entry = lstatSync(join(directory, name))
       const baseName = name.replace(/\.gz$/, '')
       return { name, launch: baseName.replace(/-part-\d+\.jsonl$/, '.jsonl'), modified: entry.mtimeMs,
-        regularFile: entry.isFile() && !entry.isSymbolicLink(), compressed: name.endsWith('.jsonl.gz') }
+        size: entry.size, regularFile: entry.isFile() && !entry.isSymbolicLink(), compressed: name.endsWith('.jsonl.gz') }
     })
 }
 
 function pruneLogs(directory: string, keep: number): string[] {
-  const names = logFiles(directory)
+  const activeLaunch = file && !relative(directory, dirname(file)) ? basename(file) : undefined
+  const names = logFiles(directory).filter(entry => entry.regularFile && entry.launch !== activeLaunch)
   const launches = new Map<string, number>()
   for (const entry of names) launches.set(entry.launch, Math.max(launches.get(entry.launch) ?? 0, entry.modified))
   const retained = new Set([...launches].sort((a, b) => b[1] - a[1]).slice(0, keep).map(([launch]) => launch))
   for (const entry of names) {
-    if (!retained.has(entry.launch) && entry.regularFile) unlinkSync(join(directory, entry.name))
+    if (!retained.has(entry.launch)) unlinkSync(join(directory, entry.name))
   }
-  return names.filter(entry => retained.has(entry.launch) && entry.regularFile && !entry.compressed)
+  return names.filter(entry => retained.has(entry.launch) && !entry.compressed)
     .map(entry => join(directory, entry.name))
 }
 
@@ -176,27 +178,58 @@ export function redactLog(value: string): string {
 
 export function sessionLogPath(): string { return file }
 
-function finalizeLogDirectory(directory: string): void {
+function historicalLogs(directory: string): LogFile[] {
   try {
-    const previousLogs = pruneLogs(directory, KEEP_LAUNCHES)
-      .filter(path => path !== file)
-    void compressPreviousLogs(previousLogs)
+    const info = lstatSync(directory)
+    if (!info.isDirectory() || info.isSymbolicLink()) return []
+    const activeLaunch = file && !relative(directory, dirname(file)) ? basename(file) : undefined
+    return logFiles(directory).filter(entry => entry.regularFile && entry.launch !== activeLaunch)
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === 'ENOENT') return []
+    throw error
+  }
+}
+
+export async function historicalLogBytes(directory: string): Promise<number> {
+  await compression
+  return historicalLogs(directory).reduce((sum, entry) => sum + entry.size, 0)
+}
+
+export async function clearHistoricalLogs(directory: string): Promise<number> {
+  await compression
+  let bytes = 0
+  for (const entry of historicalLogs(directory)) {
+    try {
+      unlinkSync(join(directory, entry.name))
+      bytes += entry.size
+    } catch (error) {
+      if (!['ENOENT', 'EBUSY', 'EPERM', 'EACCES'].includes((error as NodeJS.ErrnoException).code ?? '')) throw error
+    }
+  }
+  return bytes
+}
+
+function finalizeLogDirectory(directory: string, keep: number): void {
+  try {
+    if (lstatSync(directory).isSymbolicLink()) return
+    compression = compressPreviousLogs(pruneLogs(directory, keep))
   } catch (error) {
     logDiagnostic('session-log.retention.failed', { directory, error })
   }
 }
 
 /** Move app-owned launch logs to the configured data root, keeping the active logger attached. */
-export function relocateSessionLogs(directory: string): void {
+export function relocateSessionLogs(directory: string, keep = DEFAULT_STORAGE_POLICY.logLaunches): void {
   if (!file) return
   const sourceDirectory = dirname(file)
   if (sourceDirectory.replace(/[\\/]+$/, '').toLowerCase() === directory.replace(/[\\/]+$/, '').toLowerCase()) {
-    finalizeLogDirectory(directory)
+    finalizeLogDirectory(directory, keep)
     return
   }
 
   try {
     mkdirSync(directory, { recursive: true })
+    if (lstatSync(directory).isSymbolicLink()) return
     const entries = logFiles(sourceDirectory).filter(entry => entry.regularFile)
       .sort((left, right) => Number(right.name === basename(file)) - Number(left.name === basename(file)))
     for (const entry of entries) {
@@ -230,7 +263,7 @@ export function relocateSessionLogs(directory: string): void {
     }
     try { rmdirSync(sourceDirectory) } catch { /* Keep the old folder if it still contains unrelated files. */ }
     logDiagnostic('session-log.relocated', { directory, currentLog: basename(file) })
-    finalizeLogDirectory(directory)
+    finalizeLogDirectory(directory, keep)
   } catch (error) {
     logDiagnostic('session-log.migration.failed', { directory, error })
   }
@@ -267,7 +300,6 @@ export function initializeSessionLog(directory: string, metadata: unknown): Prom
         if (partial.isFile() && !partial.isSymbolicLink()) unlinkSync(join(directory, name))
       } catch { /* A stale partial is best-effort cleanup. */ }
     }
-    pruneLogs(directory, KEEP_LAUNCHES - 1)
     file = join(directory, `startup-${new Date().toISOString().replace(/[:.]/g, '-')}-${randomUUID()}.jsonl`)
     sequence = 0
     activity.clear()

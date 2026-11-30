@@ -250,7 +250,7 @@ function CategoryWorkspace({ type, connections, families, installed, localSource
   return <>
     <aside className="model-workspace__rail" data-slot="source-list" aria-label={modelWorkspaceText(language, 'sources')}>
       <div className="model-workspace__rail-heading">
-        <h2 className="type-body font-semibold">{modelWorkspaceText(language, 'sources')}</h2>
+        <p className="type-body font-semibold">{modelWorkspaceText(language, 'sources')}</p>
         <Button size="sm" variant="secondary" data-onboarding="models-add-source" disabled={!settingsReady || saving} onClick={() => setPicker(true)}>
           <Plus data-icon="inline-start" />{modelWorkspaceText(language, 'add')}
         </Button>

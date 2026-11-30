@@ -134,7 +134,7 @@ export function HomeReleaseAnnouncements() {
 
   return (
     <section className="nola-home-section" aria-labelledby="nola-home-releases-title">
-      <h2 id="nola-home-releases-title" className="nola-home-section__heading">{heading}</h2>
+      <h3 id="nola-home-releases-title" className="nola-home-section__heading">{heading}</h3>
       <Card>
         <CardContent>
           {feed.status === 'loading' && <p className="type-body" role="status">{t('common.loading')}</p>}

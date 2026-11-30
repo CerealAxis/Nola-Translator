@@ -192,7 +192,7 @@ export function VoiceLibraryPage() {
           {tiles.map(tile => <Card key={voiceRefKey(tile.ref)} data-testid="voice-tile" className="group flex min-w-0 flex-col gap-[var(--field-gap)] p-[var(--panel-padding)]">
             <div className="flex min-w-0 items-center gap-[var(--field-gap)]">
               <Avatar size="lg"><AvatarFallback>{Array.from(tile.name).slice(0, 2).join('')}</AvatarFallback></Avatar>
-              <div className="min-w-0 flex-1"><h2 className="truncate type-body font-medium">{tile.name}</h2>
+              <div className="min-w-0 flex-1"><p className="truncate type-body font-medium">{tile.name}</p>
                 {tile.profile && <span className="type-muted">{new Date(tile.profile.createdAt).toLocaleDateString(language)}</span>}</div>
             </div>
             <div className="flex items-center justify-end gap-[var(--label-gap)] opacity-100 transition-opacity [@media(hover:hover)]:opacity-0 group-hover:opacity-100 group-focus-within:opacity-100">
@@ -293,7 +293,7 @@ export function VoiceLibraryPage() {
     </Dialog>
     {providerDialog && <ProviderVoicesDialog binding={binding} onClose={() => setProviderDialog(false)} onSaved={() => void refresh()}>
       {providerProfiles.length > 0 && <section className="flex flex-col gap-[var(--label-gap)]">
-        <h2 className="type-body font-medium">{text('voiceConfiguration')}</h2>
+        <p className="type-body font-medium">{text('voiceConfiguration')}</p>
         <div className="flex flex-wrap gap-[var(--label-gap)]">
           {providerProfiles.map(tile => <Button key={voiceRefKey(tile.ref)} variant="secondary" onClick={() => {
             setProviderDialog(false)

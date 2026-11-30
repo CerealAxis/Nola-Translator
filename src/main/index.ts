@@ -75,7 +75,9 @@ import { clearDataRootPointer, clearPendingDataMigration, defaultDataRoot, fallb
 import { freeBytesForDirectory } from './disk-usage'
 import { dataRootEntries, migrateDataRoot, planDataRootMigration } from './data-migration'
 import { MeetingStore } from './meeting-store'
-import { cleanupStorageCaches, modelStorageEnvironment } from './model-storage'
+import {
+  cleanupStorageCaches, clearIdleCache, modelStorageEnvironment, pruneManagedCache, recoverLegacyCacheJournal,
+} from './model-storage'
 import { registerEngineIpc } from './ipc'
 import { SessionController } from './session-controller'
 import { MeetingMode, MeetingModeError } from './meeting-mode'
@@ -466,11 +468,8 @@ if (!hasSingleInstanceLock) {
     app.once('will-quit', () => clearInterval(healthTimer))
     // Application data and Chromium state use separate roots.
     let dataRoot = resolveDataRoot()
-    // No workers are running yet. Also discard caches left at the affected release's C: root.
-    for (const root of new Set([dataRoot, legacyDefaultDataRoot()].filter((root): root is string => root !== null))) {
-      await cleanupStorageCaches(root, {
-        preserveDotCache: !app.isPackaged && sameDirectory(normalize(root), normalize(app.getAppPath())),
-      })
+    for (const root of new Set([dataRoot, legacyDefaultDataRoot(), readPendingDataMigration()?.from])) {
+      if (root) await recoverLegacyCacheJournal(root)
     }
     logDiagnostic('app.data-root', { dataRoot })
     // A data-root change runs here, before any store is constructed: this is the one moment the
@@ -583,19 +582,26 @@ if (!hasSingleInstanceLock) {
     }
     setSessionDataRoot(dataRoot)
     logDiagnostic('app.data-root.ready', { dataRoot })
-    relocateSessionLogs(join(dataRoot, 'logs'))
     const settings = new SettingsStore(join(dataRoot, 'settings.json'))
     const initialSettings = await settings.load()
+    relocateSessionLogs(join(dataRoot, 'logs'), initialSettings.storagePolicy.logLaunches)
     app.on('browser-window-created', (_event, window) => {
       const updateTitle = () => { if (!window.isDestroyed()) window.setTitle(windowTitleForUrl(window.webContents.getURL(), resolveUiLanguage(settings.current().uiLanguage, app.getLocale()))) }
       window.webContents.on('page-title-updated', event => { event.preventDefault(); updateTitle() })
       window.webContents.on('did-finish-load', updateTitle)
     })
-    if (initialSettings.modelStoragePath) {
-      await cleanupStorageCaches(initialSettings.modelStoragePath, {
-        preserveDotCache: !app.isPackaged && sameDirectory(normalize(initialSettings.modelStoragePath), normalize(app.getAppPath())),
-      })
+    const activeModelRoot = initialSettings.modelStoragePath || dataRoot
+    const legacyCacheRoot = legacyDefaultDataRoot()
+    if (!sameDirectory(activeModelRoot, dataRoot)) await recoverLegacyCacheJournal(activeModelRoot)
+    for (const root of new Set([dataRoot, activeModelRoot, legacyCacheRoot])) {
+      if (!root) continue
+      await cleanupStorageCaches(root, {
+        preserveManagedCache: sameDirectory(root, dataRoot) || sameDirectory(root, activeModelRoot),
+        preserveDotCache: !app.isPackaged && sameDirectory(normalize(root), normalize(app.getAppPath())),
+      }).catch(error => console.warn('storage cache preparation failed', error))
     }
+    await pruneManagedCache(dataRoot, activeModelRoot, initialSettings.storagePolicy)
+      .catch(error => console.warn('storage cache retention failed', error))
     const meetings = new MeetingStore(join(dataRoot, 'meetings'))
     const credentials = new SecureCredentialStore(join(dataRoot, 'credentials.json'), safeStorage)
     const chatGptPlan = new ChatGptPlan(new SecureCredentialStore(join(dataRoot, 'chatgpt-plan.json'), safeStorage), url => shell.openExternal(url))
@@ -1779,11 +1785,12 @@ if (!hasSingleInstanceLock) {
       return gameUnity!.control(unityControlSchema.parse(command))
     })
     createMainWindow(initialSettings.theme)
-    desktopData = new DesktopDataManager(dataRoot, safeStorage, app.getVersion(), () => settings.current().modelStoragePath || dataRoot)
+    desktopData = new DesktopDataManager(dataRoot, safeStorage, app.getVersion(), () => activeModelRoot)
     flushDesktopData = async () => { await Promise.all([settings.flush(), credentials.flush(), glossary.flush(), wordRules.flush(), textProcessing.flush(), meetings.flush()]) }
     disposeDesktopDataIpc = registerDesktopDataIpc(desktopData, {
       getWindow: () => mainWindow,
       busy: () => quitting || activity.snapshot().owner !== null || !!gameTranslation?.busy || componentInstalling || readPendingDataMigration() !== null,
+      clearCache: () => clearIdleCache(dataRoot, activeModelRoot),
       selectRoot: writeDataRootPointer,
     })
     disposeAppIpc = registerAppIpc({

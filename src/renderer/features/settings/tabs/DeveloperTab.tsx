@@ -10,6 +10,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
 import { AlertDialog } from '@base-ui/react/alert-dialog'
+import { AlertDialogTitle } from '@/components/ui/alert-dialog'
 import { Progress } from '@base-ui/react/progress'
 
 import { TabsRoot, TabsList, TabsTrigger } from '@/components/ui'
@@ -377,7 +378,7 @@ function DialogTrigger({ label, desc, tone, pending, open, onOpenChange, title, 
           <AlertDialog.Backdrop className="fixed inset-0 z-overlay bg-nola-ui-backdrop" />
           <AlertDialogContent className="max-w-md">
             <DialogHeader>
-              <AlertDialog.Title className="type-h4 text-foreground">{title}</AlertDialog.Title>
+              <AlertDialogTitle className="text-foreground">{title}</AlertDialogTitle>
             </DialogHeader>
             <div className="flex flex-col gap-3">
               <p className="type-body text-muted">{body}</p>
@@ -494,7 +495,7 @@ function DialogGroup() {
       <Dialog open={modalOpen} onOpenChange={setModalOpen}>
         <DialogContent className="max-w-md">
           <DialogHeader>
-            <DialogTitle className="type-h4 text-foreground">{t('dev.dialogModalTitle')}</DialogTitle>
+            <DialogTitle className="text-foreground">{t('dev.dialogModalTitle')}</DialogTitle>
           </DialogHeader>
           <div className="flex flex-col gap-3">
             <p className="type-body text-muted">{t('dev.dialogModalBody')}</p>
@@ -765,7 +766,7 @@ function StatusGroup() {
       <StatusRow label={t('dev.statusEmpty')} desc={t('dev.statusEmptyDesc')}>
         <Empty className="items-start p-0 py-2 text-left">
           <EmptyHeader className="items-start">
-            <EmptyTitle>{t('dev.statusEmptyTitle')}</EmptyTitle>
+            <EmptyTitle compact>{t('dev.statusEmptyTitle')}</EmptyTitle>
             <EmptyDescription>{t('dev.statusEmptyBody')}</EmptyDescription>
           </EmptyHeader>
           <EmptyContent className="items-start">

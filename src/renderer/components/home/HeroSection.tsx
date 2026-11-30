@@ -14,7 +14,7 @@ export function HeroSection(): ReactNode {
   return (
     <Card className="nola-home-hero">
       <CardContent className="nola-home-hero__copy flex flex-1 flex-col gap-1">
-        <h1>{t('app.name')}</h1>
+        <h3>{t('app.name')}</h3>
         <p>{t('homeRecordsUi.tagline')}</p>
         <div className="nola-home-hero__features">
           {features.map(({ icon: Icon, label }) => (

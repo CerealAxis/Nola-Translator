@@ -100,7 +100,7 @@ export function ChatGptPlanDetails({ connection, creating, saving, onSave, onCan
       </>}
     </CloudSourceHeader>
     <div className="settings-group">
-      <h3 className="model-settings__heading type-body font-semibold">{copy('connection')}</h3>
+      <p className="model-settings__heading type-body font-semibold">{copy('connection')}</p>
       <SettingsRow label={accountLabel}>
         <div className="cpv-actions min-w-0">
           <span className="min-w-0 wrap-anywhere">{account?.email || account?.name || disconnected}</span>
@@ -113,7 +113,7 @@ export function ChatGptPlanDetails({ connection, creating, saving, onSave, onCan
     </div>
     <section className="cpv-models">
       <div className="model-settings__heading">
-        <h3 className="type-body font-semibold">{copy('models')}</h3>
+        <p className="type-body font-semibold">{copy('models')}</p>
         <Button variant="secondary" size="sm" disabled={creating || !account?.authorized || needsSignIn || !!busy || saving} onClick={() => void run('models')}>
           <Plus data-icon="inline-start" />{copy('addModel')}
         </Button>

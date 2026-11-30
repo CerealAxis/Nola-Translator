@@ -15,9 +15,9 @@ window.setTimeout(() => {
   panel.setAttribute('role', 'alertdialog')
   panel.setAttribute('aria-modal', 'true')
   panel.style.cssText = 'position:relative;z-index:2;max-width:440px;margin:24px;padding:24px;border:1px solid #d6e3f5;border-radius:20px;background:#fff;color:#18253c;box-shadow:0 20px 60px #233e7133;font:14px system-ui'
-  const title = document.createElement('h2')
+  const title = document.createElement('h4')
   title.textContent = copy.title
-  title.style.cssText = 'margin:0 0 12px;font-size:18px'
+  title.style.cssText = 'margin:0 0 12px;font-size:1.25rem;line-height:1.75rem;font-weight:600'
   const detail = document.createElement('p')
   detail.textContent = copy.detail
   detail.style.cssText = 'line-height:1.6;margin:0 0 20px'

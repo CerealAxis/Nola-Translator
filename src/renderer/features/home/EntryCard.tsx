@@ -43,7 +43,7 @@ const TOOLTIP_CLASS =
 export interface EntryCardProps {
   /** Icon plate content at 24px; callers pass a lucide element. */
   icon: ReactNode
-  /** Card title. The main card uses `type-h3`, a sub card `type-h4`. */
+  /** Card title. */
   title: string
   /** Press handler. A sub card presses as a whole; on the main card the button calls it. */
   onPress: () => void
@@ -101,19 +101,11 @@ export function EntryCard({
     </span>
   )
 
+  const metadata = meta ? <span className="type-muted block w-full text-muted">{meta}</span> : null
   const heading = (
     <span className="flex w-full flex-col items-start gap-1">
-      <span
-        className={[
-          isMain ? 'type-h3' : 'type-h4',
-          'block w-full truncate text-foreground',
-        ]
-          .filter(Boolean)
-          .join(' ')}
-      >
-        {title}
-      </span>
-      {meta ? <span className="type-muted block w-full text-muted">{meta}</span> : null}
+      <span className="type-h4 block w-full truncate text-foreground">{title}</span>
+      {metadata}
     </span>
   )
 
@@ -131,7 +123,10 @@ export function EntryCard({
       >
         <CardHeader className="flex flex-col gap-4">
           {plate}
-          {heading}
+          <div className="flex w-full flex-col items-start gap-1">
+            <h3 className="w-full truncate text-foreground">{title}</h3>
+            {metadata}
+          </div>
         </CardHeader>
 
         {/*

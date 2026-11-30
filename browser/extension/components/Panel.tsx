@@ -72,7 +72,7 @@ export function Panel({ store, subtitles, toggleSubtitles, selectTrack, subtitle
   }}>
     <header className="nola-panel-header">
       {view !== 'main' && <Button variant="bare" size="icon-sm" className="nola-panel-close" aria-label={t('back')} onClick={() => setView(view === 'style' ? 'settings' : 'main')}><ArrowLeft /></Button>}
-      <span className="nola-panel-brand">{view === 'main' && <NolaLogo />}<h2 className="nola-heading">{title}</h2></span>
+      <span className="nola-panel-brand">{view === 'main' && <NolaLogo />}<span className="nola-heading">{title}</span></span>
       <Button variant="bare" size="icon-sm" className="nola-panel-close" aria-label={t('close')} onClick={store.closePanel}><X aria-hidden="true" /></Button>
     </header>
     {view === 'main' && <>

@@ -14,6 +14,7 @@ import { computeSettingsPatchSchema } from '../shared/compute'
 import { REALTIME_S2S_MODELS, RECOGNITION_MODEL_IDS, UI_FONTS } from '../shared/settings'
 import { meetingModeSettingsSchema } from '../shared/meeting-mode'
 import { ttsVoiceRefSchema } from '../shared/tts/voice-ref'
+import { storagePolicySchema } from '../shared/desktop-data'
 
 export const desktopTypographyShape = {
   interfaceFont: z.enum(UI_FONTS),
@@ -114,6 +115,7 @@ export const settingsPatchSchema = z.object({
     sourceLanguage: z.string().min(1).max(32).optional(),
     audioSource: z.string().min(1).max(128).optional(),
   }).partial().optional(),
+  storagePolicy: storagePolicySchema.partial().optional(),
   recording: z.object({
     keepAudio: z.boolean().optional(),
   }).partial().optional(),
@@ -121,6 +123,15 @@ export const settingsPatchSchema = z.object({
     interfaceFont: desktopTypographyShape.interfaceFont.optional(),
     density: desktopTypographyShape.density.optional(),
     reduceMotion: z.boolean().optional(),
+  }).partial().optional(),
+  comicShortcuts: z.object({
+    previous: z.string().max(100).optional(),
+    next: z.string().max(100).optional(),
+    applyNext: z.string().max(100).optional(),
+    delete: z.string().max(100).optional(),
+    undo: z.string().max(100).optional(),
+    redo: z.string().max(100).optional(),
+    selection: z.string().max(100).optional(),
   }).partial().optional(),
   overlay: z.object({
     mode: z.enum(['free', 'top', 'bottom']).optional(),

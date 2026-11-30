@@ -17,7 +17,7 @@ import { GlossaryTab } from '../glossary/GlossaryTab'
 import { WordRulesTab } from '../word-rules/WordRulesTab'
 import { useWordRules } from '../word-rules/useWordRules'
 import { FeatureOptionDialog } from './FeatureOptionDialog'
-import { ProcessingIconButton, ProcessingPageHeading, textProcessingPath } from './ProcessingPage'
+import { ProcessingIconButton, ProcessingNotFound, textProcessingPath } from './ProcessingPage'
 import { TextProcessingEditor } from './TextProcessingEditor'
 import { runPreprocessingPreview } from './text-processing-engine'
 import { optimization, preprocessing, vndb, type ProcessingFeature } from './text-processing-features'
@@ -189,7 +189,7 @@ export function TextProcessingTab({ route }: { route: Route }) {
     return feature?.editor ? (
       <TextProcessingEditor feature={feature} back={back} sectionLabel={sectionLabel} tableId={route.textProcessingTableId} />
     ) : (
-      <ProcessingPageHeading title={t('suite.notFound')} back={textProcessingPath} />
+      <ProcessingNotFound back={textProcessingPath} />
     )
   }
 

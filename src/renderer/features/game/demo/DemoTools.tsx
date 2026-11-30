@@ -524,7 +524,7 @@ function ToolWorkspace(props: ToolProps) {
               ))}
             </nav>
             <section className="gt-tool-body" aria-label={label(section)}>
-              <h3>{label(section)}</h3>
+              <p className="type-body font-semibold">{label(section)}</p>
               {section === 'toolbar' && (
                 <div className="gt-tool-stack">
                   {!(flags.hide || flags.through || flags.overlay) ? (
@@ -809,7 +809,7 @@ function ToolWorkspace(props: ToolProps) {
                     {label('send')}
                   </Button>
                   {clip && <output className="gt-tool-preview">{clip}</output>}
-                  <h4>{label('events')}</h4>
+                  <p className="type-body font-semibold">{label('events')}</p>
                   {log.length ? (
                     <ol className="gt-tool-log">
                       {log.map((row) => (

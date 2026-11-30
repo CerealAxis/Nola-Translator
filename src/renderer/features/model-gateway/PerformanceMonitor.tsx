@@ -52,7 +52,7 @@ function Plot({ title, data, series, unit = '', max, events = false, bars = fals
   eventTicks.push(eventUpper)
   return <section aria-label={title} className="monitor-tile">
     <header className="monitor-tile-header">
-      <h3 className="type-small">{title}</h3>
+      <p className="type-small">{title}</p>
       <span className="type-small tabular-nums text-muted-foreground">
         {headingValue ?? (events ? unit : reading)}
       </span>

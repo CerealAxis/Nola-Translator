@@ -13,6 +13,7 @@ import { LANGUAGE_CODES } from '../shared/languages'
 import { mergeModelPolicy, modelPolicyOf, modelPolicySchema } from '../shared/model-policy'
 import { meetingModeSettingsSchema } from '../shared/meeting-mode'
 import { migrateTtsSettings, persistedTtsSettings } from '../shared/tts/settings-migration'
+import { storagePolicyShape } from '../shared/desktop-data'
 
 // Store-internal patches may also touch fields the IPC schema exposes only through their own channels.
 export type StorePatch = AppSettingsPatch & { modelStoragePath?: string; version?: 3; browserConnection?: { enabled: boolean } }
@@ -237,10 +238,22 @@ export class SettingsStore {
         },
         recognition: { ...DEFAULT_SETTINGS.recognition, ...(raw.recognition ?? {}) },
         recording: { ...DEFAULT_SETTINGS.recording, ...(raw.recording ?? {}) },
+        storagePolicy: {
+          cacheLimitGb: storagePolicyShape.cacheLimitGb.safeParse(raw.storagePolicy?.cacheLimitGb).data
+            ?? DEFAULT_SETTINGS.storagePolicy.cacheLimitGb,
+          cacheDays: storagePolicyShape.cacheDays.safeParse(raw.storagePolicy?.cacheDays).data
+            ?? DEFAULT_SETTINGS.storagePolicy.cacheDays,
+          logLaunches: storagePolicyShape.logLaunches.safeParse(raw.storagePolicy?.logLaunches).data
+            ?? DEFAULT_SETTINGS.storagePolicy.logLaunches,
+        },
         appearance: {
           interfaceFont: desktopTypographyShape.interfaceFont.safeParse(raw.appearance?.interfaceFont).data ?? DEFAULT_SETTINGS.appearance.interfaceFont,
           density: desktopTypographyShape.density.safeParse(raw.appearance?.density).data ?? DEFAULT_SETTINGS.appearance.density,
           reduceMotion: typeof raw.appearance?.reduceMotion === 'boolean' ? raw.appearance.reduceMotion : DEFAULT_SETTINGS.appearance.reduceMotion,
+        },
+        comicShortcuts: {
+          ...DEFAULT_SETTINGS.comicShortcuts,
+          ...(settingsPatchSchema.safeParse({ comicShortcuts: raw.comicShortcuts }).data?.comicShortcuts ?? {}),
         },
         browserConnection: {
           enabled: typeof raw.browserConnection?.enabled === 'boolean'
@@ -320,7 +333,9 @@ export class SettingsStore {
         ...(patch.modelGateway?.concurrency ? { concurrency: { ...this.settings.modelGateway.concurrency, ...patch.modelGateway.concurrency } } : {}) },
       recognition: { ...this.settings.recognition, ...(patch.recognition ?? {}) },
       recording: { ...this.settings.recording, ...(patch.recording ?? {}) },
+      storagePolicy: { ...this.settings.storagePolicy, ...patch.storagePolicy },
       appearance: { ...this.settings.appearance, ...(patch.appearance ?? {}) },
+      comicShortcuts: { ...this.settings.comicShortcuts, ...(patch.comicShortcuts ?? {}) },
       overlay: { ...this.settings.overlay, ...(patch.overlay ?? {}) },
       videoCaptions: { ...this.settings.videoCaptions, ...(patch.videoCaptions ?? {}) },
       browserCaptions: { ...this.settings.browserCaptions, ...(patch.browserCaptions ?? {}) },

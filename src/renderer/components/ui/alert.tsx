@@ -2,7 +2,7 @@ import type { HTMLAttributes } from 'react'
 import { cn } from '@/lib/utils'
 
 export interface AlertProps extends HTMLAttributes<HTMLDivElement> { variant?: 'default' | 'accent' | 'danger' | 'warning' | 'success' }
-export interface AlertTitleProps extends HTMLAttributes<HTMLHeadingElement> {}
+export interface AlertTitleProps extends HTMLAttributes<HTMLParagraphElement> {}
 export interface AlertDescriptionProps extends HTMLAttributes<HTMLDivElement> {}
 
 export function Alert({ className, variant = 'default', ...props }: AlertProps) {
@@ -16,7 +16,7 @@ export function Alert({ className, variant = 'default', ...props }: AlertProps) 
   ].filter(Boolean).join(' '))} {...props} />
 }
 export function AlertTitle({ className, ...props }: AlertTitleProps) {
-  return <h3 data-slot="alert-title" className={cn('type-body font-medium text-nola-ui-foreground group-has-[>svg]/alert:col-start-2', className)} {...props} />
+  return <p data-slot="alert-title" className={cn('type-body font-medium text-nola-ui-foreground group-has-[>svg]/alert:col-start-2', className)} {...props} />
 }
 export function AlertDescription({ className, ...props }: AlertDescriptionProps) {
   return <div data-slot="alert-description" className={cn('type-body text-nola-ui-muted-foreground group-has-[>svg]/alert:col-start-2 [&_p:not(:last-child)]:mb-4', className)} {...props} />

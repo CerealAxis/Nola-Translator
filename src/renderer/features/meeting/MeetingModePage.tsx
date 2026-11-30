@@ -201,7 +201,7 @@ export function MeetingModePage() {
   const originalVolume = new Intl.NumberFormat(language, { style: 'percent' }).format(mode.duckVolume / 100)
   const preferences = <FieldGroup className="nola-settings-fields">
       <div className="col-span-full flex flex-wrap items-center justify-between gap-2">
-        <h2 className="nola-settings-heading">{t('meeting.translation')}</h2>
+        <h4 className="nola-settings-heading">{t('meeting.translation')}</h4>
         <Button nativeButton={false} variant="secondary" size="sm" render={<a href="#/settings/audio" />}>{t('settings.audioDevicesGroup')}</Button>
       </div>
       {mode.downlinkSource === 'cable' && mode.downlinkEnabled ? <Field className="nola-settings-field">
@@ -228,7 +228,7 @@ export function MeetingModePage() {
       <CardContent className="nola-settings-content">
         <FieldGroup className="nola-settings-fields">
           <div className="col-span-full flex flex-wrap items-center justify-between gap-2">
-            <h2 className="nola-settings-heading">{t('session.processingGroup')}</h2>
+            <h4 className="nola-settings-heading">{t('session.processingGroup')}</h4>
             <div className="flex flex-wrap gap-2">
               <Button variant="secondary" size="sm" disabled={locked || deviceState === 'loading'} onClick={() => void refresh()}>{deviceState === 'loading' && api ? <Spinner data-icon="inline-start" /> : <RefreshCw data-icon="inline-start" />}{t('meeting.refresh')}</Button>
               <Button nativeButton={false} variant="secondary" size="sm" render={<a href="#/settings/shortcuts" />}><Keyboard data-icon="inline-start" />{t('shortcuts.title')}</Button>
@@ -250,7 +250,7 @@ export function MeetingModePage() {
           <TextProcessingSceneField scene="meeting" disabled={locked} />
         </FieldGroup>
         <FieldGroup className="nola-settings-fields">
-          <h2 className="nola-settings-heading">{t('meeting.routing')}</h2>
+          <h4 className="nola-settings-heading">{t('meeting.routing')}</h4>
           <div className="nola-meeting-routes">
             <FieldGroup>
               <Field className="nola-meeting-route-heading"><FieldLabel htmlFor="meeting-send">{t('meeting.sendDirection')}</FieldLabel><Switch id="meeting-send" checked={mode.uplinkEnabled} onCheckedChange={value => change('uplinkEnabled', value)} disabled={locked}><SwitchThumb /></Switch></Field>

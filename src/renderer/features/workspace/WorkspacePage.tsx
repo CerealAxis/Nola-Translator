@@ -426,7 +426,7 @@ function IdleGuide({
         <span className="flex size-10 items-center justify-center rounded-[10px] bg-surface-tertiary text-primary">
           <Captions className="size-5" aria-hidden="true" />
         </span>
-        <h2 className="type-h4 text-foreground">{t('workspaceUi.idleTitle')}</h2>
+        <h4 className="text-foreground">{t('workspaceUi.idleTitle')}</h4>
         <p className="type-body text-muted">{t('workspace.nothingYetHint')}</p>
         {/*
          * A Toast is only for an engine that cannot start.

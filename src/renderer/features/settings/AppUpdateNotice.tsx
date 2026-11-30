@@ -13,6 +13,8 @@ import { notifyError } from '@/components/primitives/notify'
 import { useI18n } from '@/i18n'
 import { actions, stores, useStore } from '@/store'
 
+import './release-notes-markdown.css'
+
 const releaseNotesSchema: Schema = {
   ...defaultSchema,
   attributes: {

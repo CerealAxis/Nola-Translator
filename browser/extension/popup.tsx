@@ -100,7 +100,7 @@ export function Popup({ store }: PopupProps) {
   }
   return <main className="nola-popup">
     <div className="nola-popup-body">
-      <header className="nola-popup-header"><div className="nola-panel-brand"><NolaLogo /><h1>Nola Translator</h1></div><div className="nola-popup-header-tools">
+      <header className="nola-popup-header"><div className="nola-panel-brand"><NolaLogo /><span>Nola Translator</span></div><div className="nola-popup-header-tools">
         <Button variant="bare" size="icon-sm" aria-label={t('translationHub')} tooltip={t('translationHub')} onClick={() => openSettings('translationHub')}><Languages /></Button>
         {!location.pathname.endsWith('/sidepanel.html') && <Button variant="bare" size="icon-sm" aria-label={t('openTranslationPanel')} tooltip={t('openTranslationPanel')} onClick={openSidebar}><PanelRight /></Button>}
       </div></header>

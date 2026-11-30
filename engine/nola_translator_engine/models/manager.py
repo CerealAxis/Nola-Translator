@@ -6,6 +6,7 @@ from __future__ import annotations
 
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from collections.abc import Callable
+from contextlib import closing
 from dataclasses import dataclass
 from hashlib import sha1, sha256
 import json
@@ -13,6 +14,7 @@ import os
 from pathlib import Path
 import re
 import shutil
+import sqlite3
 import tempfile
 from threading import Event, Lock
 import time
@@ -227,7 +229,30 @@ class ResumableParallelDownloader:
         entry: FileEntry,
         progress: ProgressCallback,
     ) -> None:
-        cache_dir = self._cache_dir(url, entry)
+        cache_dir = self._cache_path(url, entry)
+        locks = cache_dir.parent / ".locks"
+        locks.mkdir(exist_ok=True)
+        lock_path = locks / f"{cache_dir.name}.sqlite3"
+        if locks.is_symlink() or locks.is_junction() or lock_path.is_symlink() or lock_path.is_junction():
+            raise ModelStorageError("模型下载缓存锁不是本地文件")
+        try:
+            with closing(sqlite3.connect(lock_path, timeout=0.2)) as connection:
+                while True:
+                    try:
+                        connection.execute("BEGIN IMMEDIATE")
+                        break
+                    except sqlite3.OperationalError as error:
+                        if error.sqlite_errorcode not in (sqlite3.SQLITE_BUSY, sqlite3.SQLITE_LOCKED):
+                            raise
+                        self._report_progress(progress, 0, entry.size)
+                self._download_locked(url, destination, entry, progress, cache_dir)
+        except _ProgressCallbackCancelled as stopped:
+            raise stopped.cause
+
+    def _download_locked(
+        self, url: str, destination: Path, entry: FileEntry, progress: ProgressCallback, cache_dir: Path,
+    ) -> None:
+        self._prepare_cache(cache_dir, entry)
         started_at = time.monotonic()
         try:
             download_url, ranges = (self._resolve_download(url, entry.size, progress)
@@ -241,20 +266,18 @@ class ResumableParallelDownloader:
                 self._download_parallel(download_url, destination, entry.size, cache_dir, progress)
             else:
                 self._download_sequential(download_url, destination, entry.size, cache_dir, progress)
-        except _ProgressCallbackCancelled as stopped:
+        except _ProgressCallbackCancelled:
             # Explicit cancellation discards resumable chunks. Pausing never raises from the
             # callback, so it keeps these files and resumes from the same byte ranges.
             shutil.rmtree(cache_dir, ignore_errors=True)
-            self._remove_empty_cache_root()
-            raise stopped.cause
+            raise
         shutil.rmtree(cache_dir, ignore_errors=True)
-        self._remove_empty_cache_root()
         write_diagnostic('engine', 'model.download.complete', {
             'file': entry.path, 'bytes': entry.size,
             'durationMs': round((time.monotonic() - started_at) * 1000),
         })
 
-    def _cache_dir(self, url: str, entry: FileEntry) -> Path:
+    def _cache_path(self, url: str, entry: FileEntry) -> Path:
         identity_data = json.dumps(
             {
                 "url": url,
@@ -274,9 +297,11 @@ class ResumableParallelDownloader:
         ):
             raise ModelStorageError("模型下载缓存目录不是本地目录")
         cache_root.mkdir(parents=True, exist_ok=True)
-        cache_dir = cache_root / identity
+        return cache_root / identity
+
+    def _prepare_cache(self, cache_dir: Path, entry: FileEntry) -> None:
         metadata = {
-            "identity": identity,
+            "identity": cache_dir.name,
             "size": entry.size,
             "chunk_size": self.chunk_size,
         }
@@ -297,8 +322,6 @@ class ResumableParallelDownloader:
             temporary = cache_dir / "metadata.json.tmp"
             temporary.write_text(json.dumps(metadata), encoding="utf-8")
             os.replace(temporary, metadata_path)
-        return cache_dir
-
     def _resolve_download(self, url: str, size: int, progress: ProgressCallback) -> tuple[str, bool]:
         # Resolve repository redirects once; every worker can then use the same CDN URL without
         # repeating the origin request. Cache identity still uses the stable repository URL.
@@ -527,14 +550,6 @@ class ResumableParallelDownloader:
             'attempt': attempt + 1, 'delayMs': round(delay * 1000), 'reason': type(error).__name__,
         })
         time.sleep(delay)
-
-    def _remove_empty_cache_root(self) -> None:
-        cache_root = self.model_root / ".downloads"
-        try:
-            cache_root.rmdir()
-        except OSError:
-            pass
-
 
 class ModelManager:
     def __init__(self, model_root: Path, fetcher: Fetcher | None = None, cache_root: Path | None = None) -> None:

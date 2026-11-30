@@ -59,7 +59,7 @@ function CrashFallback(): ReactNode {
 
   return (
     <div className="flex flex-col items-start gap-4 px-2 py-8 type-body text-muted">
-      <h1 className="type-h3 text-foreground">{t('status.error')}</h1>
+      <h3 className="text-foreground">{t('status.error')}</h3>
       <p className="type-body max-w-[var(--nola-content-max)] text-muted">{t('errors.pageCrashed')}</p>
 
       <div className="flex flex-wrap items-center gap-2">

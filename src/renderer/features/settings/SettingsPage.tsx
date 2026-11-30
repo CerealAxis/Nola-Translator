@@ -13,6 +13,8 @@ import { useI18n } from '@/i18n'
 import { DEFAULT_SETTINGS_TAB, useRoute } from '@/routes'
 import { isEngineConnected, stores, useStore } from '@/store'
 import { GeneralTab } from './tabs/GeneralTab'
+import { InterfaceTab } from './tabs/InterfaceTab'
+import { TranslationTab } from './tabs/TranslationTab'
 import { AudioTab } from './tabs/AudioTab'
 import { AppearanceTab, ResetCaptionAppearanceButton } from './tabs/AppearanceTab'
 import { StorageTab } from './tabs/StorageTab'
@@ -61,6 +63,8 @@ export function SettingsPage() {
 
   const panels = settings ? {
     general: <GeneralTab settings={settings} />,
+    interface: <InterfaceTab settings={settings} />,
+    translation: <TranslationTab settings={settings} />,
     shortcuts: <ShortcutsTab settings={settings} headingActionTarget={shortcutHeadingAction} />,
     audio: <AudioTab settings={settings} />,
     engine: <div className="settings-panel">
@@ -110,7 +114,7 @@ export function SettingGroup({ legend, legendHint, headingAction, actions, child
   return (
     <section id={id} className="settings-group" data-onboarding={onboardingTarget}>
       <div className="settings-group__heading">
-        <h2 id={headingId}>{legend}</h2>
+        <p id={headingId}>{legend}</p>
         {legendHint ? <span className="settings-group__hint">{legendHint}</span> : null}
         {headingAction ? <div className="ms-auto">{headingAction}</div> : null}
       </div>

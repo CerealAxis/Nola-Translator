@@ -297,7 +297,7 @@ export function ProcessingTools({
         ))}
       </div>
       <div>
-        <h3>{label('result')}</h3>
+        <p className="type-body font-semibold">{label('result')}</p>
         <output className="gt-tool-preview">{result || '—'}</output>
       </div>
       <Button variant="secondary" onClick={() => setOpen(!open)} aria-expanded={open}>

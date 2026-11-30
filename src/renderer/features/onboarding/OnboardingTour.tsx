@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { Button } from '@/components/ui/button'
-import { Card, CardDescription, CardHeader, CardTitle, CardContent } from '@/components/ui/card'
+import { Card, CardDescription, CardHeader, CardContent } from '@/components/ui/card'
 import { Dialog, DialogCloseButton, DialogContent, DialogTitle, DialogFooter } from '@/components/ui/dialog'
 import { useI18n } from '@/i18n'
 import { useRoute } from '@/routes'
@@ -55,7 +55,7 @@ function WelcomeDialog() {
         <DialogContent className="onboarding-welcome onboarding-dialog" finalFocus={false} aria-modal="true" aria-describedby="onboarding-welcome-description">
           {!required ? <DialogCloseButton aria-label={t('onboarding.exit')} /> : null}
           <CardHeader>
-            <CardTitle><DialogTitle>{t('onboarding.welcomeTitle')}</DialogTitle></CardTitle>
+            <DialogTitle className="card__title">{t('onboarding.welcomeTitle')}</DialogTitle>
             <CardDescription id="onboarding-welcome-description">{t('onboarding.welcomeIntro')}</CardDescription>
           </CardHeader>
           <DialogFooter>
@@ -280,7 +280,7 @@ function TourCompletion() {
   return <Dialog open onOpenChange={(open, details) => { if (details.reason === 'outside-press' || required) { details.cancel(); return } if (!open) actions.settings.stopOnboarding() }}>
     <DialogContent className="onboarding-dialog" data-onboarding="complete" finalFocus={false} aria-modal="true" aria-describedby="onboarding-complete-description">
       {!required ? <DialogCloseButton aria-label={t('onboarding.exit')} /> : null}
-      <CardHeader><CardTitle><DialogTitle>{t('onboarding.finishTitle')}</DialogTitle></CardTitle><CardDescription id="onboarding-complete-description">{t('onboarding.finishBody')}</CardDescription></CardHeader>
+      <CardHeader><DialogTitle className="card__title">{t('onboarding.finishTitle')}</DialogTitle><CardDescription id="onboarding-complete-description">{t('onboarding.finishBody')}</CardDescription></CardHeader>
       <CardContent>
         <p>{t('onboarding.replayHelp')}</p>
         {!resources.some(resource => resource.installed && (resource.kind === 'recognitionModel' || resource.kind === 'translationModel')) ? <p className="onboarding-welcome__support">{t('onboarding.noModels')}</p> : null}

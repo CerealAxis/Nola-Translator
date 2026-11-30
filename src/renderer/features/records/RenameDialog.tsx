@@ -5,6 +5,7 @@
 import { useCallback, useEffect, useId, useState } from 'react'
 import type { ReactNode } from 'react'
 import { AlertDialog } from '@base-ui/react/alert-dialog'
+import { AlertDialogTitle } from '@/components/ui/alert-dialog'
 
 import { useI18n } from '@/i18n'
 import { actions } from '@/store'
@@ -68,9 +69,9 @@ export function RenameDialog({ meetingId, initialTitle = '', onClose }: RenameDi
         <AlertDialog.Backdrop className="fixed inset-0 z-overlay bg-nola-ui-backdrop" />
         <AlertDialogContent className="max-w-md">
           <DialogHeader>
-            <AlertDialog.Title className="type-h4 text-foreground">
+            <AlertDialogTitle className="text-foreground">
               {t('records.renameTitle')}
-            </AlertDialog.Title>
+            </AlertDialogTitle>
           </DialogHeader>
 
           <Field data-disabled={pending || undefined}>
