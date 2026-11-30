@@ -11,15 +11,26 @@ import { HYMT3_MODEL_IDS } from '../shared/hymt3'
 import { HYMT2_ADDITIONAL_MODEL_IDS } from '../shared/hymt2'
 import { QWEN35_MODEL_IDS } from '../shared/qwen35'
 import { computeSettingsPatchSchema } from '../shared/compute'
-import { REALTIME_S2S_MODELS, RECOGNITION_MODEL_IDS, UI_FONTS } from '../shared/settings'
+import { DESKTOP_THEMES, REALTIME_S2S_MODELS, RECOGNITION_MODEL_IDS } from '../shared/settings'
 import { meetingModeSettingsSchema } from '../shared/meeting-mode'
 import { ttsVoiceRefSchema } from '../shared/tts/voice-ref'
 import { storagePolicySchema } from '../shared/desktop-data'
 
-export const desktopTypographyShape = {
-  interfaceFont: z.enum(UI_FONTS),
+import { desktopTypographySchema } from '../shared/desktop-appearance'
+
+const customDesktopColor = z.string().regex(/^#[0-9a-f]{6}$/i).nullable()
+export const desktopAppearanceSchema = z.object({
+  themeId: z.enum(DESKTOP_THEMES.map(theme => theme.id)),
+  accentColor: customDesktopColor,
+  backgroundColor: customDesktopColor,
+  foregroundColor: customDesktopColor,
+  typography: desktopTypographySchema,
+  bottomBar: z.enum(['fixed', 'floating']),
+  pageTransition: z.enum(['slide', 'fade']),
+  glass: z.enum(['off', 'standard', 'ultra']),
   density: z.enum(['compact', 'comfortable']),
-}
+  reduceMotion: z.boolean(),
+})
 
 /**
  * The runtime half of the settings contract.
@@ -119,11 +130,7 @@ export const settingsPatchSchema = z.object({
   recording: z.object({
     keepAudio: z.boolean().optional(),
   }).partial().optional(),
-  appearance: z.object({
-    interfaceFont: desktopTypographyShape.interfaceFont.optional(),
-    density: desktopTypographyShape.density.optional(),
-    reduceMotion: z.boolean().optional(),
-  }).partial().optional(),
+  appearance: desktopAppearanceSchema.partial().optional(),
   comicShortcuts: z.object({
     previous: z.string().max(100).optional(),
     next: z.string().max(100).optional(),

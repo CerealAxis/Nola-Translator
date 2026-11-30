@@ -14,6 +14,7 @@ import { notifyError } from '@/components/primitives/notify'
 export function MeetingReader({ snapshot }: { snapshot: MeetingModeSnapshot }) {
   const { t } = useI18n()
   const mode = useStore(stores.settings, state => state.settings?.meetingMode) ?? DEFAULT_MEETING_MODE
+  const fontSize = useStore(stores.settings, state => state.settings?.appearance.typography.body?.size) ?? 14
   const rawSegments = snapshot.segments ?? []
   const { segments } = useSubtitleSegments(rawSegments, null, '*', 'meeting')
   const labels = Object.fromEntries(segments.map(segment => {
@@ -29,7 +30,7 @@ export function MeetingReader({ snapshot }: { snapshot: MeetingModeSnapshot }) {
       <Button disabled={!active || snapshot.state === 'starting' || snapshot.state === 'stopping'} onClick={() => void getBridge()?.meetingMode?.stop().catch(error => notifyError(t('meeting.stopFailed'), { cause: error }))}>{t('meeting.stop')}</Button>
     </CardContent></Card>
     <Card className="nola-workspace-transcript"><CardHeader><CardTitle>{t('meeting.title')}</CardTitle></CardHeader>
-      <CaptionStage segments={segments} interim={null} layout="sentence" paused={snapshot.paused} showTimestamps speakerLabels={labels}
+      <CaptionStage segments={segments} interim={null} layout="sentence" fontSize={fontSize} paused={snapshot.paused} showTimestamps speakerLabels={labels}
         emptyState={<Empty><EmptyHeader><EmptyTitle>{t('meeting.waitingSpeech')}</EmptyTitle></EmptyHeader></Empty>} />
     </Card>
   </section>

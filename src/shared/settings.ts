@@ -164,13 +164,50 @@ export type RecordingSettings = {
 }
 
 export const UI_FONTS = ['system', 'Noto Sans SC', 'Noto Sans TC', 'Noto Sans HK', 'Noto Sans JP', 'Noto Sans KR'] as const
-export type UiFont = typeof UI_FONTS[number]
+export type UiFont = string
+
+export const TYPOGRAPHY_STYLES = ['h1', 'h2', 'h3', 'h4', 'body', 'small', 'muted', 'code'] as const
+export type TypographyStyle = typeof TYPOGRAPHY_STYLES[number]
+export type TypographyPreferences = Partial<Record<TypographyStyle, { font?: UiFont; size?: number | null }>>
+export const TYPOGRAPHY_SIZE = { min: 10, max: 72 } as const
+
+export const DESKTOP_THEMES = [{ id: 'nola', label: 'Nola Translator' }] as const
 
 export type AppearancePrefs = {
-  interfaceFont: UiFont
+  themeId: typeof DESKTOP_THEMES[number]['id']
+  accentColor: string | null
+  backgroundColor: string | null
+  foregroundColor: string | null
+  typography: TypographyPreferences
+  bottomBar: 'fixed' | 'floating'
+  pageTransition: 'slide' | 'fade'
+  glass: 'off' | 'standard' | 'ultra'
   density: 'compact' | 'comfortable'
-  /** Set on the main window's document by the settings tab, so the caption overlay keeps animating. */
   reduceMotion: boolean
+}
+
+export const DEFAULT_APPEARANCE: AppearancePrefs = {
+  themeId: 'nola',
+  accentColor: null,
+  backgroundColor: null,
+  foregroundColor: null,
+  typography: Object.fromEntries(TYPOGRAPHY_STYLES.map(style => [style, { font: 'system', size: null }])),
+  bottomBar: 'fixed',
+  pageTransition: 'fade',
+  glass: 'off',
+  density: 'compact',
+  reduceMotion: false,
+}
+
+export function mergeAppearance(base: AppearancePrefs, patch?: Partial<AppearancePrefs>): AppearancePrefs {
+  if (!patch) return base
+  if (!patch.typography) return { ...base, ...patch }
+  const typography = { ...base.typography }
+  for (const style of TYPOGRAPHY_STYLES) {
+    const change = patch.typography[style]
+    if (change) typography[style] = { ...typography[style], ...change }
+  }
+  return { ...base, ...patch, typography }
 }
 
 export const COMIC_SHORTCUT_COMMANDS = ['previous', 'next', 'applyNext', 'delete', 'undo', 'redo', 'selection'] as const
@@ -418,11 +455,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
     keepAudio: true,
   },
   storagePolicy: { ...DEFAULT_STORAGE_POLICY },
-  appearance: {
-    interfaceFont: 'system',
-    density: 'compact',
-    reduceMotion: false,
-  },
+  appearance: { ...DEFAULT_APPEARANCE },
   comicShortcuts: {
     previous: 'A',
     next: 'D',

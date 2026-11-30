@@ -2,7 +2,7 @@ import { once } from 'node:events'
 import { loggedHandle } from './logged-ipc'
 import { isModelEnabled, sceneModelBinding } from '../shared/model-policy'
 import type { ModelGatewaySnapshot } from '../shared/model-gateway'
-import { app, BrowserWindow, dialog, ipcMain, shell } from 'electron'
+import { app, BrowserWindow, dialog, ipcMain, nativeTheme, shell } from 'electron'
 import { createServer, type Server, type Socket } from 'node:net'
 import { randomBytes, randomUUID, timingSafeEqual } from 'node:crypto'
 import { logActivity, logDiagnostic } from './session-log'
@@ -11,7 +11,7 @@ import { mkdir, writeFile, access, rm, copyFile, rename } from 'node:fs/promises
 import { join, resolve } from 'node:path'
 import { execFile } from 'node:child_process'
 import { promisify } from 'node:util'
-import { FIREFOX_EXTENSION_ID, BROWSER_EXTENSION_ID, BROWSER_EXTENSION_VERSION, BROWSER_HOST_NAME, BROWSER_PROTOCOL_VERSION, browserRequestSchema, type BrowserCapabilityRequest, type BrowserCapabilityResult, type BrowserCaptionConfig, type BrowserConnectionStatus, type BrowserRequest, type BrowserResponse, type BrowserKind, type BrowserWireErrorCode } from '../shared/browser'
+import { FIREFOX_EXTENSION_ID, BROWSER_EXTENSION_ID, BROWSER_EXTENSION_VERSION, BROWSER_HOST_NAME, BROWSER_PROTOCOL_VERSION, browserRequestSchema, type BrowserAppearance, type BrowserCapabilityRequest, type BrowserCapabilityResult, type BrowserCaptionConfig, type BrowserConnectionStatus, type BrowserRequest, type BrowserResponse, type BrowserKind, type BrowserWireErrorCode } from '../shared/browser'
 import type { FeatureActivity, FeatureLease } from './feature-activity'
 import type { BrowserIntegrations } from './browser-integrations'
 import type { AudioDevice, SessionConfig, EngineEvent, EngineProcessState, PrewarmConfig, PrewarmResult } from '../shared/contracts'
@@ -108,6 +108,7 @@ export interface BrowserConnectionOptions {
   activity?: FeatureActivity
   sessions: SessionController
   getSettings(): AppSettings
+  getSystemTextScale?: () => number
   setEnabled(enabled: boolean): Promise<void>
   integrations?: BrowserIntegrations
   isOverlayVisible?(): boolean
@@ -164,6 +165,7 @@ export function browserSessionConfig(settings: AppSettings, request: Extract<Bro
 export class BrowserConnection {
   private server: Server | null = null
   private readonly clients = new Set<Client>()
+  private readonly appearanceSubscribers = new Map<Client, string>()
   private readonly token = randomBytes(32).toString('hex')
   private readonly pipe = `\\\\.\\pipe\\nola-browser-${process.pid}-${randomBytes(16).toString('hex')}`
   private readonly directory = join(process.env.LOCALAPPDATA ?? app.getPath('userData'), 'Nola', 'Browser')
@@ -189,6 +191,7 @@ export class BrowserConnection {
   constructor(private readonly options: BrowserConnectionOptions) {
     options.engine.on('event', this.onEvent)
     options.engine.on('state', this.onState)
+    nativeTheme.on('updated', this.publishAppearance)
     this.debugLog('connection', { pid: process.pid })
     /*
      * A channel of its own rather than another `browser:connection` action: the gate is not
@@ -415,6 +418,7 @@ export class BrowserConnection {
   }
   async dispose(): Promise<void> {
     this.disposing = true
+    nativeTheme.off('updated', this.publishAppearance)
     await this.stopCaptionService().catch(() => undefined)
     this.options.engine.off('event', this.onEvent)
     this.options.engine.off('state', this.onState)
@@ -424,6 +428,22 @@ export class BrowserConnection {
     const id = this.options.sessions.browserActive ? this.options.sessions.activeSessionId : null
     if (id) await this.options.sessions.stop(id).catch(() => undefined)
     await this.setEnabled(false)
+  }
+  publishAppearance = (): void => {
+    if (this.appearanceSubscribers.size === 0 || !this.enabled || this.disposing) return
+    const settings = this.options.getSettings()
+    const { accentColor, backgroundColor, foregroundColor, typography, density } = settings.appearance
+    const appearance: BrowserAppearance = {
+      theme: settings.theme === 'system' ? nativeTheme.shouldUseDarkColors ? 'dark' : 'light' : settings.theme,
+      accentColor, backgroundColor, foregroundColor, typography, density,
+      systemTextScale: this.options.getSystemTextScale?.() ?? 100,
+    }
+    const revision = JSON.stringify(appearance)
+    for (const [client, previous] of this.appearanceSubscribers) {
+      if (previous === revision) continue
+      this.appearanceSubscribers.set(client, revision)
+      this.send(client, { type: 'appearanceChanged', appearance })
+    }
   }
   private accept(socket: Socket): void {
     const client: Client = { socket, browser: 'chrome', helloReceived: false, authenticated: false, sessionId: null, starting: false, closed: false, pending: 0, pendingAudioMs: 0, epoch: 0, paused: false, audioGeneration: 0, audioRequestPrefix: `${this.audioRequestPrefix}${randomUUID()}-`, audioWindow: { count: 0, lastBytes: 0, lastAudioMs: 0, loggedAtMs: 0 }, translations: new Map() }
@@ -439,6 +459,7 @@ export class BrowserConnection {
       client.audioGeneration++
       client.pendingAudioMs = 0
       this.clients.delete(client)
+      this.appearanceSubscribers.delete(client)
       if (!this.disposing) {
         const task = client.sessionId ? this.options.sessions.stop(client.sessionId) : client.starting ? this.options.sessions.cancelBrowserStart() : null
         if (task) { this.cleanup.add(task); void task.finally(() => this.cleanup.delete(task)).catch(() => undefined) }
@@ -572,7 +593,7 @@ export class BrowserConnection {
         const textTranslation = this.options.textTranslationAvailable?.() ?? (this.options.translateText ? true : 'browserTextModelUnavailable')
         this.send(client, { type: 'result', id: request.id, value: {
           protocolVersion: compatible ? Math.min(client.protocolVersion ?? 2, BROWSER_PROTOCOL_VERSION) as 2 | 3 | typeof BROWSER_PROTOCOL_VERSION : 1,
-          features: { matchedGlossaryV1: compatible && (client.protocolVersion ?? 2) >= 4 },
+          features: { matchedGlossaryV1: compatible && (client.protocolVersion ?? 2) >= 4, desktopAppearanceV1: compatible && (client.protocolVersion ?? 2) >= 4 },
           capabilities: { mt: textTranslation === true, asr: Boolean(this.options.inferCapability), tts: Boolean(this.options.inferCapability), llm: Boolean(this.options.inferCapability), s2s: Boolean(this.options.useGateway) },
           extensionVersion: BROWSER_EXTENSION_VERSION, extensionCompatible: compatible,
           textTranslation: textTranslation === true,
@@ -585,6 +606,13 @@ export class BrowserConnection {
         return
       }
       if ((client.protocolVersion ?? 2) < 2 || (client.protocolVersion ?? 2) > BROWSER_PROTOCOL_VERSION) throw new Error('browserProtocolMismatch')
+      if (request.type === 'subscribeAppearance') {
+        if (!client.helloReceived || (client.protocolVersion ?? 2) < 4) throw new Error('browserProtocolMismatch')
+        this.appearanceSubscribers.set(client, '')
+        this.send(client, { type: 'result', id: request.id })
+        this.publishAppearance()
+        return
+      }
       if (request.type === 'cancel') {
         client.translations.get(request.requestId)?.abort()
         this.send(client, { type: 'result', id: request.id })

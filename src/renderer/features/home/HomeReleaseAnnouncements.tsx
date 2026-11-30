@@ -7,13 +7,13 @@ import {
   Dialog, DialogClose, DialogContent, DialogDescription, DialogFooter, DialogHeader,
   DialogTitle, DialogTrigger,
 } from '@/components/ui/dialog'
-import { Separator } from '@/components/ui/separator'
 import { dismissNotice, notifyError } from '@/components/primitives/notify'
 import { useI18n } from '@/i18n'
 import { actions, getBridge } from '@/store'
 import type { ReleaseAnnouncement } from '../../../shared/app-updates'
 import { ReleaseNotesMarkdown } from '../settings/AppUpdateNotice'
 import { HomeListRow } from './HomeListRow'
+import { HomeAnimatedList } from './HomeAnimatedList'
 
 type ReleaseFeed =
   | { status: 'loading' }
@@ -64,7 +64,7 @@ function HomeReleaseRow({ release }: { release: ReleaseAnnouncement }) {
           <DialogTitle>{title}</DialogTitle>
           <DialogDescription>{published}</DialogDescription>
         </DialogHeader>
-        <div className="app-update-dialog-body nola-scrollbar flex-1" role="region" aria-label={t('appUpdate.notes')} tabIndex={0}>
+        <div className="app-update-dialog-body nola-home-release-scroll nola-scrollbar flex-1" role="region" aria-label={t('appUpdate.notes')} tabIndex={0}>
           {release.notes.trim()
             ? <ReleaseNotesMarkdown notes={release.notes} releaseUrl={release.url} />
             : <p className="type-body">{t('appUpdate.notesUnavailable')}</p>}
@@ -138,16 +138,13 @@ export function HomeReleaseAnnouncements() {
       <Card>
         <CardContent>
           {feed.status === 'loading' && <p className="type-body" role="status">{t('common.loading')}</p>}
-          {feed.status === 'ready' && (feed.releases.length > 0 ? (
-            <ul className="m-0 list-none p-0" aria-label={heading}>
-              {feed.releases.map((release, index) => (
-                <li key={release.tag}>
-                  {index > 0 && <Separator />}
-                  <HomeReleaseRow release={release} />
-                </li>
-              ))}
-            </ul>
-          ) : <p className="type-body">{empty}</p>)}
+          <HomeAnimatedList
+            items={feed.status === 'ready' ? feed.releases : []}
+            label={heading}
+            getKey={release => release.tag}
+            renderItem={release => <HomeReleaseRow release={release} />}
+          />
+          {feed.status === 'ready' && feed.releases.length === 0 && <p className="type-body">{empty}</p>}
         </CardContent>
       </Card>
     </section>

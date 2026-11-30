@@ -13,6 +13,8 @@ import { ChoiceField } from './components/ChoiceField'
 import { usePortalContainer } from './components/usePortalContainer'
 import { browserErrorDescription, browserText } from './i18n'
 import { DEFAULT_PREFERENCES, observePreferences, savePreferences, type Preferences } from './preferences'
+import { applyBrowserAppearance, observeDesktopAppearance } from './appearance'
+import type { BrowserAppearance } from '../../src/shared/browser'
 import { requestProviderAccess, type ProviderConnection } from './providers'
 import { TooltipHint } from '../../src/renderer/components/ui/tooltip'
 
@@ -32,21 +34,23 @@ export const subtitleFontOptions = (value: string, t: ReturnType<typeof browserT
 
 export function usePreferences(): [Preferences, UiLanguage, ReturnType<typeof browserText>] {
   const [settings, setSettings] = useState(DEFAULT_PREFERENCES)
+  const [desktopAppearance, setDesktopAppearance] = useState<BrowserAppearance>()
   useEffect(() => observePreferences(setSettings), [])
+  useEffect(() => observeDesktopAppearance(setDesktopAppearance), [])
   const locale = resolveUiLanguage(settings.uiLanguage, navigator.language)
   useEffect(() => {
     const colorScheme = matchMedia('(prefers-color-scheme: dark)')
     const update = () => {
       const root = document.documentElement
       root.lang = locale
-      root.dataset.theme = settings.theme === 'auto' ? colorScheme.matches ? 'dark' : 'light' : settings.theme
+      applyBrowserAppearance(root, settings, desktopAppearance, colorScheme.matches)
     }
     colorScheme.addEventListener('change', update)
     update()
     return () => {
       colorScheme.removeEventListener('change', update)
     }
-  }, [locale, settings.theme])
+  }, [locale, settings.theme, settings.themeSource, desktopAppearance])
   return [settings, locale, browserText(settings.uiLanguage)]
 }
 

@@ -7,8 +7,10 @@ import { setupTabAudioRuntime } from './tab-audio-runtime'
 import { extensionGlossary, hasApplicableGlossary } from './glossary-store'
 import { loadPreferences, siteEnabled } from './preferences'
 import { setupDiagnosticsRuntime } from './diagnostics'
+import { setupAppearanceSync } from './appearance-runtime'
 
 setupDiagnosticsRuntime()
+setupAppearanceSync()
 setupProviderRuntime()
 setupContextMenus()
 setupSpeechRuntime()

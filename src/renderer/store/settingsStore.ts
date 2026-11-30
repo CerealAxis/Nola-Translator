@@ -12,6 +12,7 @@ import { synchronizeCustomModel } from '../../shared/custom-models'
 import type { NolaBridge } from '@/bridge'
 import type { AppSettings, AppSettingsPatch, AppUpdateCheckResult, ModelStorageInfo, PrewarmErrorCode, PrewarmResult } from '@/bridge'
 import { mergeModelPolicy } from '../../shared/model-policy'
+import { mergeAppearance } from '../../shared/settings'
 import type { OverlayMenuRequest, OverlayMenuPresentation } from '../../shared/overlay-menu'
 import type { BrowserConnectionAction, BrowserConnectionStatus, BrowserKind } from '../../shared/browser'
 import { createStore, createWriteQueue } from './createStore'
@@ -225,6 +226,9 @@ const DEBOUNCED_PATHS: ReadonlySet<string> = new Set([
   'overlay.sourceColor',
   'overlay.translationColor',
   'overlay.backgroundColor',
+  'appearance.accentColor',
+  'appearance.backgroundColor',
+  'appearance.foregroundColor',
   'videoCaptions.fontSize',
   'videoCaptions.position',
   'browserCaptions.sourceFontSize',
@@ -331,7 +335,7 @@ export function mergeSettings(base: AppSettings, patch: AppSettingsPatch): AppSe
     modelGateway: { ...base.modelGateway, ...patch.modelGateway,
       ...(patch.modelGateway?.concurrency ? { concurrency: { ...base.modelGateway.concurrency, ...patch.modelGateway.concurrency } } : {}) },
     recognition: { ...base.recognition, ...patch.recognition },
-    appearance: { ...base.appearance, ...patch.appearance },
+    appearance: mergeAppearance(base.appearance, patch.appearance),
     overlay: { ...base.overlay, ...patch.overlay },
     videoCaptions: { ...base.videoCaptions, ...patch.videoCaptions },
     browserCaptions: { ...base.browserCaptions, ...patch.browserCaptions },
@@ -521,6 +525,10 @@ function enqueueDebounced(patch: AppSettingsPatch): Promise<void> {
   const settled = new Promise<void>((resolve, reject) => {
     debounceWaiters.push({ resolve: () => resolve(), reject })
   })
+  if (debounceTimer !== null && patch.appearance && Object.keys(patch).length === 1) {
+    clearTimeout(debounceTimer)
+    debounceTimer = null
+  }
   if (debounceTimer === null) {
     debounceTimer = setTimeout(() => {
       debounceTimer = null

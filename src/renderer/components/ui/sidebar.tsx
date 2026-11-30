@@ -10,6 +10,7 @@ import { Tooltip, TooltipContent, TooltipTrigger } from './tooltip'
 import { ResizablePanel, ResizablePanelGroup } from './resizable'
 
 const SIDEBAR_WIDTH = { default: 250, min: 208, max: 320, icon: 56, collapseDistance: 32 } as const
+const SIDEBAR_SETTLE_MS = 330
 
 const SidebarContext = createContext<{
   open: boolean
@@ -39,10 +40,32 @@ function SidebarProvider({ defaultOpen, storageKey, ...props }: ComponentProps<t
   const groupElement = useRef<HTMLDivElement>(null)
   const compact = useRef(!defaultOpen)
   const resizeFrame = useRef(0)
+  const settleTimer = useRef(0)
   compact.current = !defaultOpen
   const panelRef = usePanelRef()
   const [open, setOpen] = useState(defaultOpen)
   const sidebarId = useId()
+
+  function cancelSidebarMotion() {
+    window.clearTimeout(settleTimer.current)
+    groupElement.current?.removeAttribute('data-prism-sidebar-transition')
+  }
+
+  function toggleSidebar() {
+    const panel = panelRef.current
+    if (!panel) return
+    const expand = panel.isCollapsed()
+    const group = groupElement.current
+    if (group && !window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      window.clearTimeout(settleTimer.current)
+      group.dataset.prismSidebarTransition = expand ? 'expand' : 'collapse'
+      settleTimer.current = window.setTimeout(cancelSidebarMotion, SIDEBAR_SETTLE_MS)
+    }
+    if (expand) panel.resize(expandedWidth.current)
+    else panel.collapse()
+  }
+
+  useEffect(() => () => window.clearTimeout(settleTimer.current), [])
   useEffect(() => {
     let previousWidth = 0
     const observer = new ResizeObserver(([entry]) => {
@@ -59,10 +82,7 @@ function SidebarProvider({ defaultOpen, storageKey, ...props }: ComponentProps<t
   }, [panelRef])
   return (
     <SidebarContext.Provider value={{ open, sidebarId, panelRef, initialWidth: defaultOpen ? initialWidth : SIDEBAR_WIDTH.icon,
-      toggleSidebar: () => {
-        if (open) panelRef.current?.collapse()
-        else panelRef.current?.resize(expandedWidth.current)
-      },
+      toggleSidebar,
       onResize: width => {
         if (width <= 0) return
         setOpen(width > SIDEBAR_WIDTH.icon + 1)
@@ -73,8 +93,14 @@ function SidebarProvider({ defaultOpen, storageKey, ...props }: ComponentProps<t
       },
     }}>
       <ResizablePanelGroup {...props} data-slot="sidebar-wrapper" orientation="horizontal" elementRef={groupElement}
-        onPointerDownCapture={() => cancelAnimationFrame(resizeFrame.current)}
-        onKeyDownCapture={() => cancelAnimationFrame(resizeFrame.current)} />
+        onPointerDownCapture={event => {
+          cancelAnimationFrame(resizeFrame.current)
+          if (event.target instanceof Element && event.target.closest('[data-separator]')) cancelSidebarMotion()
+        }}
+        onKeyDownCapture={event => {
+          cancelAnimationFrame(resizeFrame.current)
+          if (event.target instanceof Element && event.target.closest('[data-separator]')) cancelSidebarMotion()
+        }} />
     </SidebarContext.Provider>
   )
 }
@@ -94,7 +120,7 @@ function SidebarInset(props: ComponentProps<'div'>) {
   return <ResizablePanel data-slot="sidebar-inset" minSize={320} style={{ overflow: 'hidden' }} {...props} />
 }
 
-function SidebarTrigger({ expandLabel, collapseLabel, ...props }: Omit<ComponentProps<typeof Button>, 'children'> & {
+function SidebarTrigger({ expandLabel, collapseLabel, onClick, ...props }: Omit<ComponentProps<typeof Button>, 'children'> & {
   expandLabel: string
   collapseLabel: string
 }) {
@@ -110,7 +136,10 @@ function SidebarTrigger({ expandLabel, collapseLabel, ...props }: Omit<Component
       aria-expanded={open}
       aria-label={label}
       tooltip={label}
-      onClick={toggleSidebar}
+      onClick={event => {
+        onClick?.(event)
+        if (!event.defaultPrevented) toggleSidebar()
+      }}
     >
       <PanelLeft aria-hidden="true" />
     </Button>

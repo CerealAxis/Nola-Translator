@@ -1,10 +1,9 @@
-import { Fragment, useCallback, useEffect, useMemo, useRef, type ReactNode } from 'react'
+import { useCallback, useEffect, useMemo, useRef, type ReactNode } from 'react'
 import { AudioLines, BookOpen, ChevronRight, Gamepad2, Headphones, ScanText, type LucideIcon } from 'lucide-react'
 import { languageName, type MeetingMeta } from '@/bridge'
 import { dismissNotice, notifyError } from '@/components/primitives/notify'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardHeader } from '@/components/ui/card'
-import { Separator } from '@/components/ui/separator'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { endedAt, formatDateTime, formatDuration, sortByEndTime } from '@/features/records/recordLogic'
@@ -12,6 +11,7 @@ import { useI18n, type TranslationKey, type UiLanguage } from '@/i18n'
 import { pathOf, recordPath, useRoute } from '@/routes'
 import { actions, stores, useStore } from '@/store'
 import { HomeListRow } from './HomeListRow'
+import { HomeAnimatedList } from './HomeAnimatedList'
 
 const recentLimit = 3
 const features = {
@@ -119,20 +119,21 @@ export function RecentMeetings(): ReactNode {
               const canHaveRecords = filter !== 'screen-translation' && filter !== 'comic-translation'
               return (
                 <TabsContent key={filter} value={filter}>
-                  {records.length > 0 ? records.map((record, index) => {
-                    const feature = featureOf(record)
-                    return (
-                      <Fragment key={record.meetingId}>
-                        {index > 0 && <Separator />}
-                        <HomeListRow
-                          icon={features[feature].icon}
-                          title={t(features[feature].name)}
-                          detail={recordDetail(record, language)}
-                          action={action(feature, record)}
-                        />
-                      </Fragment>
-                    )
-                  }) : canHaveRecords && loading ? (
+                  <HomeAnimatedList
+                    items={records}
+                    label={t('homeRecent.title')}
+                    getKey={record => record.meetingId}
+                    renderItem={record => {
+                      const feature = featureOf(record)
+                      return <HomeListRow
+                        icon={features[feature].icon}
+                        title={t(features[feature].name)}
+                        detail={recordDetail(record, language)}
+                        action={action(feature, record)}
+                      />
+                    }}
+                  />
+                  {records.length === 0 && (canHaveRecords && loading ? (
                     <div className="grid gap-3 py-3" aria-busy="true">
                       {Array.from({ length: recentLimit }, (_, index) => (
                         <Skeleton key={index} className="h-10 w-full rounded-lg" />
@@ -145,7 +146,7 @@ export function RecentMeetings(): ReactNode {
                       detail={t('homeRecent.empty')}
                       action={action(emptyFeature)}
                     />
-                  )}
+                  ))}
                 </TabsContent>
               )
             })}

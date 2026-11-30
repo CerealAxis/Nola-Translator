@@ -3,8 +3,8 @@ import { createContext, useContext, useEffect, useMemo, useRef, useState } from 
 import { ActionBarPrimitive, AttachmentPrimitive, BranchPickerPrimitive, ComposerPrimitive, AuiIf, MessagePrimitive, ThreadPrimitive, useAui, useAuiState, useMessageTiming, type ToolCallMessagePart, type ToolCallMessagePartProps } from '@assistant-ui/react'
 import { createPortal } from 'react-dom'
 import { Button } from '@/components/ui/button'
-import { Input } from '@/components/ui/input'
 import { NavigationItem } from '@/components/primitives/NavigationItem'
+import { GlassBackdrop } from '@/components/primitives/GlassBackdrop'
 import { SidebarGroup, SidebarMenu, SidebarMenuItem } from '@/components/ui/sidebar'
 import { ArrowLeft, Archive, BrainCircuit, ChevronLeft, ChevronRight, Check, Copy, Ellipsis, Pencil, Pin, Plus, Search, Settings2, SquarePen, X } from 'lucide-react'
 import type { FileMessagePartProps } from '@assistant-ui/react'
@@ -14,6 +14,7 @@ import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/comp
 import { ThreadList } from '@/components/assistant-ui/native/thread-list'
 import { NativeAgentSettings } from './NativeAgentSettings'
 import { NativeComicSelector } from './NativeComicSelector'
+import { WorkbenchThreadSearch } from './WorkbenchThreadSearch'
 import { cancelComicReads } from './language-model-transport'
 import { DaySeparator } from '@/components/assistant-ui/native/day-separator'
 import { ContextBreakdown } from '@/components/assistant-ui/native/context-breakdown'
@@ -181,7 +182,7 @@ export function NativeAgentSurface(props: NativeAgentSurfaceProps) {
       <SidebarGroup><SidebarMenu>
         <SidebarMenuItem><NavigationItem icon={ArrowLeft} label={t('suite.back')} onPress={props.onBack} /></SidebarMenuItem>
       </SidebarMenu></SidebarGroup>
-      <div className="nola-workbench-sidebar__search relative"><Input type="search" className="ps-9" value={threadQuery} onChange={event => setThreadQuery(event.target.value)} placeholder={t('workbench.searchThreads')} aria-label={t('workbench.searchThreads')} /><Search className="pointer-events-none absolute start-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" aria-hidden="true" /></div>
+      <WorkbenchThreadSearch value={threadQuery} onChange={setThreadQuery} />
       <SidebarGroup><SidebarMenu><SidebarMenuItem><NavigationItem icon={SquarePen} label={t('workbench.newThread')} onPress={() => { setMemoryOpen(false); void aui.threads.switchToNewThread() }} /></SidebarMenuItem></SidebarMenu></SidebarGroup>
       <div className="nola-workbench-sidebar__threads"><ThreadList className="max-w-none" dateLabel={t('workbench.earlier')} threads={visibleItems.map(item => ({ id: item.id, title: item.title ?? t('workbench.newThread'), time: '', dateLabel: t((['workbench.today', 'workbench.yesterday', 'workbench.earlier'] as const)[groupOf(item)]), unread: item.isRunning, pinned: Boolean(item.custom?.pinned) }))} activeIndex={visibleItems.findIndex(item => item.id === activeId)} onActiveIndexChange={index => { setMemoryOpen(false); void aui.threads.switchToThread(visibleItems[index].id) }} onRename={(index, nextTitle) => { if (nextTitle.trim()) void aui.threads.item({ id: visibleItems[index].id }).rename(nextTitle.trim().slice(0, 80)) }} onPin={index => togglePin(visibleItems[index].id)} onArchive={index => { void aui.threads.item({ id: visibleItems[index].id }).archive() }} onDelete={index => { void aui.threads.item({ id: visibleItems[index].id }).delete() }} labels={{ more: t('workbench.moreOptions'), rename: t('workbench.renameThread'), pin: t('workbench.pin'), unpin: t('workbench.unpin'), archive: t('workbench.archive'), delete: t('workbench.delete') }} /></div>
     </div>, props.sidebar)}
@@ -221,7 +222,10 @@ function NativeConversation(props: NativeAgentSurfaceProps & { memoryOpen: boole
       {props.memoryOpen ? <div className="mx-auto flex w-full max-w-3xl flex-1 flex-col px-6"><Breadcrumb aria-label={t('workbench.chats')} className="py-5"><BreadcrumbList><BreadcrumbItem><button type="button" className="rounded-md text-muted-foreground hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring" onClick={props.onMemoryClose}>{t('workbench.chats')}</button></BreadcrumbItem><BreadcrumbSeparator /><BreadcrumbItem><BreadcrumbPage>{t('workbench.memory')}</BreadcrumbPage></BreadcrumbItem></BreadcrumbList></Breadcrumb><div className="flex flex-1 items-start justify-center"><NativeAgentSettings page="memory" snapshot={props.snapshot} onAction={props.onAction} busy={props.busy} model={props.models.find(model => model.id === props.config.model)?.name ?? ''} onPrompt={() => undefined} memories={props.memories} onMemories={props.onMemories} /></div></div> : <div className="mx-auto flex min-h-full w-full max-w-3xl flex-1 flex-col">
         {empty ? <div className="flex flex-1 flex-col items-center justify-center gap-6 py-8"><h3>{t('workbench.welcomeHeading')}</h3><div className="w-full px-6"><NativeComposer key={threadId} {...props} /></div></div> : <>
           <WorkbenchBranchContext.Provider value={{ browsing, setBrowsing }}><WorkbenchConfigContext.Provider value={props.config}><WorkbenchModelReadyContext.Provider value={props.models.some(model => model.id === props.config.model && model.kind === props.config.kind)}><div className="flex-1 py-8"><ThreadPrimitive.Messages components={{ UserMessage: NativeUserMessage, UserEditComposer: NativeUserEditComposer, AssistantMessage: NativeAssistantMessage }} /></div></WorkbenchModelReadyContext.Provider></WorkbenchConfigContext.Provider></WorkbenchBranchContext.Provider>
-          <div className="sticky bottom-0 w-full shrink-0 bg-background pb-5 pt-3"><NativeComposer key={threadId} {...props} /></div>
+          <div className="nola-workbench-dock sticky bottom-0 w-full shrink-0 bg-background pb-5 pt-3">
+            <GlassBackdrop />
+            <div className="relative"><NativeComposer key={threadId} {...props} /></div>
+          </div>
         </>}
       </div>}
     </ThreadPrimitive.Viewport>

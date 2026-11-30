@@ -112,18 +112,27 @@
     @apply type-body;
     zoom: var(--doc-zoom, 1);
   }
+  .nola-doc-sheet, .nola-doc-sheet :is(td, th), .nola-doc-slide {
+    font-family: var(--font-content);
+    font-size: var(--text-content);
+    line-height: var(--leading-content);
+  }
   .nola-doc-sheet :is(p, pre, ol, ul, table, blockquote) { margin-block: 0 1em; }
   .nola-doc-sheet :is(h1, h2, h3, h4, h5, h6) { margin-block: 0 .65em; }
   .nola-doc-sheet :is(ol, ul) { padding-inline-start: 1.5em; list-style: revert; }
   .nola-doc-sheet pre { overflow: auto; padding: calc(var(--spacing) * 2); background: var(--muted); }
+  .nola-doc-sheet :is(pre, code) {
+    font-family: var(--font-code);
+    font-size: var(--text-code);
+    line-height: var(--leading-code);
+  }
   .nola-doc-sheet a { color: var(--primary); text-decoration: underline; }
   .nola-doc-sheet img { max-width: 100%; height: auto; }
   .nola-doc-sheet :is(td, th) { border: 1px solid var(--border); padding: var(--spacing) calc(var(--spacing) * 2); vertical-align: top; }
-  .nola-doc-sheet th { @apply type-body; font-weight: var(--font-weight-medium); }
-  .nola-doc-sheet td { @apply type-body; }
+  .nola-doc-sheet th { font-weight: var(--font-weight-medium); }
   .nola-doc-sheet[data-format="xlsx"] table { width: 100%; table-layout: fixed; }
   .nola-doc-sheet[data-format="xlsx"] th { width: 3rem; background: var(--muted); }
-  .nola-doc-slide { position: relative; min-height: 8rem; border: 1px solid var(--border); overflow: auto; @apply type-body; }
+  .nola-doc-slide { position: relative; min-height: 8rem; border: 1px solid var(--border); overflow: auto; }
   .nola-doc-slide p { margin: 0; }
   @media (max-width: 42rem) {
     .nola-doc-workbench { height: auto; }
@@ -447,7 +456,7 @@
 
 :root, :host {
   --nola-font-family: system-ui, sans-serif;
-  --font-ui: system-ui, sans-serif;
+  --font-system: system-ui, sans-serif;
   --extension-popup-width: 376px;
   --extension-settings-width: 1040px;
   --extension-sidebar-width: 248px;

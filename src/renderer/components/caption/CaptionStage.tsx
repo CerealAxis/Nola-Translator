@@ -157,7 +157,7 @@ export function CaptionStage({
 
   const hasRows = rows.length > 0
   // The shared baseline must follow the type size, or the grid desyncs from the line height above A+.
-  const baselineStyle = { '--nola-baseline': `${(fontSize * 1.65).toFixed(2)}px` } as CSSProperties
+  const baselineStyle = { '--nola-baseline': `calc(${(fontSize * 1.65).toFixed(2)}px * var(--nola-text-scale, 1))` } as CSSProperties
   /** Failure reasons joined with ";"; empty when there are none, which leaves the column blank. */
   const failureText = (segment: CaptionSegment): string => translationErrorSummary(t, segment)
 

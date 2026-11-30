@@ -1,0 +1,47 @@
+.prism-selection {
+  position: fixed;
+  inset: 0;
+  z-index: var(--z-popover, 50);
+  pointer-events: none;
+  user-select: none;
+}
+.prism-selection__handle {
+  position: absolute;
+  width: 1.65rem;
+  height: 1.65rem;
+  transform: translateX(-50%);
+  touch-action: none;
+  pointer-events: auto;
+}
+.prism-selection__handle::after {
+  content: "";
+  display: block;
+  margin: auto;
+  width: .85rem;
+  height: .85rem;
+  background: var(--primary);
+  border-radius: 0 50% 50%;
+  transform: rotate(45deg);
+}
+.prism-selection__toolbar, .prism-selection__loupe {
+  position: absolute;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--popover);
+  color: var(--popover-foreground);
+  box-shadow: var(--shadow-md);
+}
+.prism-selection__toolbar {
+  display: flex;
+  pointer-events: auto;
+  padding: var(--space-1);
+  transform: translate(-50%, calc(-100% - var(--space-1)));
+}
+.prism-selection__loupe {
+  width: 7rem;
+  height: 3rem;
+  overflow: hidden;
+  border-radius: 2rem;
+  transform: translate(-50%, calc(-100% - .75rem));
+}
+.prism-selection__loupe > div { position: absolute; transform-origin: top left; }

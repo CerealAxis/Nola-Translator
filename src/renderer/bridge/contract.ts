@@ -123,6 +123,7 @@ export interface NolaBridge {
   }
   settings: {
     get(): Promise<AppSettings>
+    listInstalledFonts?(): Promise<string[]>
     update(patch: AppSettingsPatch): Promise<AppSettings>
     browserConnection?(action: BrowserConnectionAction, enabled?: boolean, browser?: BrowserKind): Promise<BrowserConnectionStatus>
     /**
@@ -264,6 +265,7 @@ export const BRIDGE_TIERS: Record<string, 'ipc' | 'ipc-new'> = {
   'overlay.setLocked': 'ipc',
   'settings.get': 'ipc',
   'settings.update': 'ipc',
+  'settings.listInstalledFonts': 'ipc',
   'settings.setCaptionService': 'ipc',
   'storage.get': 'ipc',
   'storage.choose': 'ipc',

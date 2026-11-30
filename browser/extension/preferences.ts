@@ -1,5 +1,6 @@
 import { LANGUAGE_CODES, type UiLanguagePreference } from '../../src/shared/languages'
 
+export const DESKTOP_APPEARANCE_KEY = 'desktopAppearance'
 export const UI_LANGUAGES: UiLanguagePreference[] = ['auto', 'zh-CN', 'zh-TW', 'zh-HK', 'ko', 'ja', 'en']
 export type DisplayMode = 'bilingual' | 'translation'
 export const MAX_WEB_TRANSLATION_CONCURRENCY = 16
@@ -64,6 +65,7 @@ export interface Preferences {
   siteRules: Array<{ host: string; excludeSelectors: string; includeSelectors: string }>
 
   uiLanguage: UiLanguagePreference
+  themeSource: 'local' | 'desktop'
   theme: 'auto' | 'light' | 'dark'
   pageLanguage: string
   pageDisplay: DisplayMode
@@ -102,7 +104,7 @@ export const DEFAULT_PREFERENCES: Preferences = {
   requestRate: 5, webConcurrency: 8, batchSize: 8, shortcutPage: 'Alt+T', shortcutSelection: 'Alt+S', shortcutHover: 'Alt', shortcutSubtitles: 'Alt+V',
   ttsVoice: '', ttsRate: 1, ttsPitch: 1, ttsVolume: 1, siteRules: [],
 
-  uiLanguage: 'auto', theme: 'auto', pageLanguage: 'zh', pageDisplay: 'bilingual', autoSites: [],
+  uiLanguage: 'auto', themeSource: 'local', theme: 'auto', pageLanguage: 'zh', pageDisplay: 'bilingual', autoSites: [],
   subtitleSourceSize: 16, subtitleSourceColor: '#ffffff', subtitleSourceFont: 'system-ui', subtitleTranslationSize: 16, subtitleTranslationColor: '#ffffff', subtitleTranslationFont: 'system-ui', subtitleTranslationFirst: false, subtitleBold: false, subtitlePauseOnHover: false,
   autoSubtitleSites: [], subtitleFont: 'system-ui', subtitleColor: '#ffffff', subtitleBackground: '#000000', subtitleBackgroundOpacity: 0.72, subtitleFollow: true, subtitlePositionX: 50, subtitlePositionY: 95,
   videoLanguage: 'zh', videoDisplay: 'bilingual', pipeline: 'cascade', subtitleSize: 16, subtitleOffset: 5,
@@ -162,6 +164,7 @@ export function readPreferences(values: Record<string, unknown>): Preferences {
     ttsPitch: typeof values.ttsPitch === 'number' && Number.isFinite(values.ttsPitch) ? Math.max(0, Math.min(2, values.ttsPitch)) : 1,
     ttsVolume: typeof values.ttsVolume === 'number' && Number.isFinite(values.ttsVolume) ? Math.max(0, Math.min(1, values.ttsVolume)) : 1,
     uiLanguage: UI_LANGUAGES.includes(values.uiLanguage as UiLanguagePreference) ? values.uiLanguage as UiLanguagePreference : 'auto',
+    themeSource: values.themeSource === 'desktop' ? 'desktop' : 'local',
     theme: values.theme === 'dark' || values.theme === 'light' ? values.theme : 'auto',
     pageLanguage: typeof values.pageLanguage === 'string' && LANGUAGE_CODES.includes(values.pageLanguage) ? values.pageLanguage : DEFAULT_PREFERENCES.pageLanguage,
     pageDisplay: values.pageDisplay === 'translation' ? 'translation' : 'bilingual',
@@ -194,7 +197,9 @@ export function observePreferences(onChange: (settings: Preferences) => void): (
     const requested = ++revision
     void loadPreferences().then(settings => { if (!disposed && revision === requested) onChange(settings) }).catch(() => undefined)
   }
-  const listener = (_changes: unknown, area: string) => { if (area === 'local') refresh() }
+  const listener = (changes: Record<string, unknown>, area: string) => {
+    if (area === 'local' && Object.keys(changes).some(key => key !== DESKTOP_APPEARANCE_KEY)) refresh()
+  }
   chrome.storage.onChanged.addListener(listener)
   refresh()
   return () => { disposed = true; chrome.storage.onChanged.removeListener(listener) }

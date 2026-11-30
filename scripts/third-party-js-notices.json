@@ -62,6 +62,7 @@
   "@lezer/highlight@1.2.5",
   "@lezer/lr@1.4.12",
   "@lezer/python@1.1.19",
+  "@liquefy-ui/core@1.2.1",
   "@lobehub/icons@5.22.0",
   "@lobehub/streamdown@1.4.0",
   "@lobehub/ui@5.54.0",

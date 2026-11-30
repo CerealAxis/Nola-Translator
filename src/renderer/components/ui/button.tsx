@@ -46,11 +46,40 @@ export interface ButtonProps extends Omit<ButtonPrimitive.Props, "className" | "
   tooltip?: string
 }
 
+const pressEffects = new WeakMap<HTMLElement, Animation>()
+
+function showPress(element: HTMLElement, point?: { clientX: number; clientY: number }) {
+  if (element.matches(':disabled, [aria-disabled="true"]') ||
+      element.ownerDocument.defaultView?.matchMedia('(prefers-reduced-motion: reduce)').matches ||
+      typeof KeyframeEffect === "undefined" ||
+      !("pseudoElement" in KeyframeEffect.prototype)) return
+
+  const { left, top, width, height } = element.getBoundingClientRect()
+  if (!width || !height) return
+  const x = point ? Math.min(width, Math.max(0, point.clientX - left)) : width / 2
+  const y = point ? Math.min(height, Math.max(0, point.clientY - top)) : height / 2
+  const origin = `${x}px ${y}px`
+  const radius = Math.hypot(Math.max(x, width - x), Math.max(y, height - y))
+
+  pressEffects.get(element)?.cancel()
+  const effect = element.animate([
+    { clipPath: `circle(0 at ${origin})`, opacity: 0, offset: 0 },
+    { opacity: 0.18, offset: 0.12 },
+    { clipPath: `circle(${radius}px at ${origin})`, opacity: 0, offset: 1 },
+  ], { duration: 530, easing: "cubic-bezier(0.18, 0, 0, 1)", pseudoElement: "::before" })
+  pressEffects.set(element, effect)
+}
+
 function Button({
   className,
   variant = "default",
   size = "default",
   tooltip,
+  onPointerDown,
+  onPointerLeave,
+  onPointerCancel,
+  onKeyDown,
+  onClick,
   ...props
 }: ButtonProps) {
   const button = (
@@ -60,6 +89,27 @@ function Button({
       data-variant={variant}
       className={cn("button", buttonVariants({ variant, size, className }))}
       {...props}
+      data-prism-press=""
+      onPointerDown={event => {
+        onPointerDown?.(event)
+        if (!event.defaultPrevented && event.isPrimary && event.button === 0) showPress(event.currentTarget, event)
+      }}
+      onPointerLeave={event => {
+        onPointerLeave?.(event)
+        if (event.buttons & 1) pressEffects.get(event.currentTarget)?.cancel()
+      }}
+      onPointerCancel={event => {
+        onPointerCancel?.(event)
+        pressEffects.get(event.currentTarget)?.cancel()
+      }}
+      onKeyDown={event => {
+        onKeyDown?.(event)
+        if (!event.defaultPrevented && !event.repeat && (event.key === "Enter" || event.key === " ")) showPress(event.currentTarget)
+      }}
+      onClick={event => {
+        onClick?.(event)
+        if (!event.defaultPrevented && event.detail === 0 && pressEffects.get(event.currentTarget)?.playState !== "running") showPress(event.currentTarget)
+      }}
     />
   )
   return tooltip ? <TooltipHint content={tooltip} disabledTrigger={props.disabled && !props.focusableWhenDisabled}>{button}</TooltipHint> : button

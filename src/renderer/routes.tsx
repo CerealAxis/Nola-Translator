@@ -13,12 +13,12 @@
  *   #/models          models
  *   #/settings/:tab   settings
  *
- * 路由切换只做 `opacity 0.85 -> 1` 的 160ms 淡入（`.nola-page-enter`），**不滑动**：
- * 桌面应用里横向滑动的页面切换像在演示 PPT。
  */
 
 import { Suspense, useCallback, useLayoutEffect, useMemo, useRef, useSyncExternalStore } from 'react'
 import type { ReactNode } from 'react'
+import { changeRoute } from './route-motion'
+import { settingsStore } from './store/settingsStore'
 import { Empty } from '@/components/ui/empty'
 import { Spinner } from '@/components/ui/spinner'
 import type { RouteId } from '@/bridge'
@@ -258,6 +258,7 @@ function safeDecode(value: string): string {
 // -- 订阅 ---------------------------------------------------------------------
 
 const listeners = new Set<() => void>()
+let pendingHash: string | null = null
 let cachedHash: string | null = null
 let cachedRoute: Route | null = null
 
@@ -268,20 +269,31 @@ function readHash(): string {
 /** 快照按 hash 缓存，保证同一帧内多次读拿到的是同一个对象引用。 */
 function getSnapshot(): Route {
   const hash = readHash()
-  if (hash === cachedHash && cachedRoute !== null) return cachedRoute
+  if ((hash === cachedHash || listeners.size > 0) && cachedRoute !== null) return cachedRoute
   cachedHash = hash
   cachedRoute = parseRoute(hash)
   return cachedRoute
 }
 
 function notify(): void {
-  for (const listener of [...listeners]) listener()
+  const hash = readHash()
+  if (hash === pendingHash || (pendingHash === null && hash === cachedHash)) return
+  const next = parseRoute(hash)
+  const previous = cachedRoute ?? next
+  pendingHash = hash
+  changeRoute(previous, next, settingsStore.getState().settings?.appearance.pageTransition ?? 'fade', SETTINGS_TABS, () => {
+    cachedHash = hash
+    cachedRoute = next
+    pendingHash = null
+    for (const listener of [...listeners]) listener()
+  })
 }
 
 function subscribe(listener: () => void): () => void {
   listeners.add(listener)
   if (listeners.size === 1 && typeof window !== 'undefined') {
     window.addEventListener('hashchange', notify)
+    if (readHash() !== cachedHash) notify()
   }
   return () => {
     listeners.delete(listener)
@@ -363,7 +375,7 @@ export function Routes({ pages }: RoutesProps): ReactNode {
       key={route === 'models' || route === 'game-translation-demo' || route === 'model-gateway' ? route : path}
       ref={content}
       data-page={route}
-      className="nola-page-enter nola-route-content"
+      className="nola-route-content"
     >
       <Suspense fallback={<div className="flex h-full items-center justify-center" role="status" aria-label={t('common.loading')}><Spinner /></div>}>
         {render ? render() : <MissingPage title={t(ROUTE_TITLES[route])} label={t('common.loading')} />}

@@ -3029,16 +3029,6 @@ svg[class~="text-danger-soft-foreground"],
   border: 1px solid var(--border);
 }
 
-:root[data-magicui-theme-vt]::view-transition-old(root),
-:root[data-magicui-theme-vt]::view-transition-new(root) {
-  animation: none;
-  mix-blend-mode: normal;
-}
-
-:root[data-magicui-theme-vt]::view-transition-new(root) {
-  clip-path: var(--magicui-theme-vt-clip-from);
-}
-
 .nola-language-direction {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);

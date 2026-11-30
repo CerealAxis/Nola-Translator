@@ -3,6 +3,7 @@ import { useCallback, useEffect, useLayoutEffect, useState } from 'react'
 import type { ReactNode } from 'react'
 import { Menu } from '@base-ui/react/menu'
 import { AnimatedThemeToggler } from '@/components/ui/animated-theme-toggler'
+import { transitionTheme } from '@/theme/theme-transition'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { Check, CircleHelp, Keyboard, Languages, Minus, Square, Copy, X } from 'lucide-react'
 import { useI18n } from '@/i18n'
@@ -39,7 +40,6 @@ export function TitleBar({ variant = 'brand', brand = true, sessionTitle, status
   const { t, uiLanguage, setLanguage } = useI18n()
   const { navigate } = useRoute()
   const { resolved, setTheme } = useNolaTheme()
-  const reduceMotion = useStore(settingsStore, state => state.settings?.appearance?.reduceMotion ?? false)
   const native = isElectronShell()
   const windowsShell = native && window.nolaTranslator?.isWindows === true
   const [maximized, setMaximized] = useState(false)
@@ -113,7 +113,7 @@ export function TitleBar({ variant = 'brand', brand = true, sessionTitle, status
         <Tooltip>
           <TooltipTrigger delay={800} render={
             <AnimatedThemeToggler className="nola-titlebar-icon" aria-label={themeLabel}
-              theme={dark ? 'dark' : 'light'} onThemeChange={setTheme} reduceMotion={reduceMotion} />
+              theme={dark ? 'dark' : 'light'} onThemeChange={setTheme} />
           } />
           <TooltipContent sideOffset={3} className={TOOLTIP_CLASS}>{themeLabel}</TooltipContent>
         </Tooltip></>}
@@ -232,11 +232,14 @@ export function useNolaTheme(): NolaThemeController {
   }, [resolved])
 
   const setTheme = useCallback((next: NolaThemePreference) => {
-    setLocal(next)
-    storeTheme(next)
-    void updateSettings({ theme: next }).catch(() => {
-      setLocal(preference)
-      storeTheme(preference)
+    if (next === preference) return
+    transitionTheme(() => {
+      setLocal(next)
+      storeTheme(next)
+      void updateSettings({ theme: next }).catch(() => {
+        setLocal(preference)
+        storeTheme(preference)
+      })
     })
   }, [preference])
   return { theme: preference, resolved, setTheme }

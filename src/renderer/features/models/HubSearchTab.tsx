@@ -1,10 +1,13 @@
 import { Spinner } from '@/components/ui/spinner'
 import { Alert, AlertTitle, AlertDescription } from '@/components/ui/alert'
 import { InputGroup, InputGroupAddon, InputGroupInput } from '@/components/ui/input-group'
-import { Dialog, DialogCloseButton, DialogContent, DialogHeader, DialogTitle, DialogFooter } from '@/components/ui/dialog'
+import { Drawer } from '@base-ui/react/drawer'
+import { Card } from '@/components/ui/card'
+import { DialogHeader, DialogFooter } from '@/components/ui/dialog'
 import { TabsRoot, TabsList, TabsTrigger } from '@/components/ui'
 
-import { AlertTriangle, Search, X } from 'lucide-react'
+import { AlertTriangle, GripHorizontal, Search, X } from 'lucide-react'
+import { AnimatePresence, motion, useIsPresent, useReducedMotion } from 'motion/react'
 import { Button } from '@/components/ui/button'
 import { Empty, EmptyTitle } from '@/components/ui/empty'
 
@@ -12,11 +15,12 @@ import { configurationOf } from '../../../shared/model-capabilities'
 import { ModelConfigurationDialog } from './ModelConfigurationDialog'
 import { DownloadSourceDialog } from './DownloadSourceDialog'
 /** Hub metadata hits arrive before the README card or any runtime inspection finishes. */
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type Ref } from 'react'
 import type { HubModelSummary, HubSearchResult, ModelDownloadSource, ResourceRecord } from '@/bridge'
 import { actions, stores, useStore } from '@/store'
 import type { HubKind } from '@/store'
 import { useI18n } from '@/i18n'
+import { useIsMobile } from '@/hooks/use-mobile'
 import { dismissNotice, notifyError, notifyRetryableFailure, notifySuccess } from '@/components/primitives/notify'
 import type { NotifyAction } from '@/components/primitives/notify'
 import { ModelCard, ModelCardSkeleton, formatBytes } from './ModelCard'
@@ -211,7 +215,7 @@ export function HubSearchTab({ onGoSources }: HubSearchTabProps) {
         setHits([])
         setFailed(true)
         reportFailure(translate.current('errors.searchFailed'), translate.current('errors.searchFailedDescription'), cause, {
-          label: translate.current('errors.searchFailedAction'),
+          label: translate.current('common.retry'),
           onPress: () => { requested.current = true; setRefresh((value) => value + 1) },
         })
       }).finally(() => { if (!cancelled) setAwaiting(false) })
@@ -345,14 +349,15 @@ export function HubSearchTab({ onGoSources }: HubSearchTabProps) {
     {!awaiting && !failed && !nextCursor && visible.length === 0 ? <Empty>
       <EmptyTitle>{t('models.noResults')}</EmptyTitle>
     </Empty> : null}
-    {!awaiting && !failed && visible.length > 0 ? <div className="models-grid">
+    {!awaiting && !failed && visible.length > 0 ? <div className="models-grid relative">
+      <AnimatePresence initial={false} mode="popLayout">
       {visible.map((hit) => {
         const summary = hit.summary
         const live = resources.find((item) => item.resourceId === summary.resourceId)
         const record = { ...(live ?? hubCardRecord(hit)), description: descriptionOf(summary) }
         const loadingDescription = !summary.description && descriptions[summary.repo] === undefined
         const liveId = live?.resourceId ?? summary.resourceId
-        return <ModelCard key={summary.repo} record={record} className="models-card--hub"
+        return <HubResultMotion key={summary.repo}><ModelCard record={record} className="models-card--hub"
           supportedEngines={summary.compatibility?.compatible
             ? [summary.compatibility.loader === 'llama.cpp' ? 'llama' : 'pytorch'] : undefined}
           descriptionLoading={loadingDescription}
@@ -365,8 +370,9 @@ export function HubSearchTab({ onGoSources }: HubSearchTabProps) {
           }) }}
           footer={<div className="flex flex-wrap gap-[var(--space-1)]">{live?.installed ? <Button variant="secondary" onClick={() => setConfiguring(live)}>{t(configurationOf(live) ? 'modelConfig.edit' : 'modelConfig.configure')}</Button> : null}<Button variant="secondary" size="sm" onClick={() => setDetail(hit)}>
             {t('models.openDetails')}
-          </Button></div>} />
+          </Button></div>} /></HubResultMotion>
       })}
+      </AnimatePresence>
     </div> : null}
     {!awaiting && !failed ? <div ref={bottom} className="models-search__pagination" aria-live="polite">
       {nextCursor ? <Button disabled={loadingMore} aria-busy={loadingMore} variant="secondary"  onClick={() => loadMore(announceSuccess)}>{loadingMore ? <Spinner /> : null}
@@ -378,28 +384,60 @@ export function HubSearchTab({ onGoSources }: HubSearchTabProps) {
   </div>
 }
 
+function HubResultMotion({ children, ref }: { children: ReactNode; ref?: Ref<HTMLDivElement> }) {
+  const present = useIsPresent()
+  const reduceMotion = useReducedMotion()
+  return <motion.div
+    ref={ref}
+    className="min-w-0"
+    inert={!present}
+    layout={reduceMotion ? false : 'position'}
+    initial={reduceMotion ? false : { opacity: 0, y: 8 }}
+    animate={{ opacity: 1, y: 0 }}
+    exit={{ opacity: 0, y: reduceMotion ? 0 : -4, transition: { duration: reduceMotion ? 0 : 0.12 } }}
+    transition={{ duration: reduceMotion ? 0 : 0.2, layout: { type: 'spring', visualDuration: 0.4, bounce: 0 } }}
+  >{children}</motion.div>
+}
+
 export function DetailDrawer({ hit, description, onClose, onInstall }: {
   hit: HubHit | null; description: string; onClose: () => void; onInstall: (hit: HubHit) => void
 }) {
   const { t } = useI18n()
+  const bottom = useIsMobile()
   const [closing, setClosing] = useState(false)
+  const [snapPoint, setSnapPoint] = useState(MODEL_DRAWER_SNAP_POINTS[1])
+  const detailsId = useId()
+  const expanded = snapPoint === MODEL_DRAWER_SNAP_POINTS[1]
   const summary = hit?.summary
-  return <Dialog
+  return <Drawer.Root
     open={hit !== null && !closing}
+    swipeDirection={bottom ? 'down' : 'left'}
+    snapPoints={bottom ? MODEL_DRAWER_SNAP_POINTS : undefined}
+    snapPoint={bottom ? snapPoint : undefined}
+    onSnapPointChange={point => { if (typeof point === 'number') setSnapPoint(point) }}
     onOpenChange={open => { if (!open) setClosing(true) }}
     onOpenChangeComplete={open => {
       if (open || !closing) return
       onClose()
+      setSnapPoint(MODEL_DRAWER_SNAP_POINTS[1])
       setClosing(false)
     }}
   >
-
-      <DialogContent className="model-detail-drawer">
+    <Drawer.Portal>
+      <Drawer.Backdrop data-slot="prism-drawer-backdrop" className="fixed inset-0 z-overlay bg-nola-ui-backdrop" />
+      <Drawer.Viewport className="prism-drawer-viewport">
+      <Drawer.Popup data-prism-drawer="" className="model-detail-drawer nola-dialog-content z-overlay" render={<Card data-slot="dialog-content" />}>
+        {bottom && <Button type="button" className="prism-drawer-grip" variant="bare" size="icon-xs"
+          aria-label={t('models.details')} aria-expanded={expanded} aria-controls={detailsId}
+          onClick={() => setSnapPoint(MODEL_DRAWER_SNAP_POINTS[expanded ? 0 : 1])}
+        ><GripHorizontal aria-hidden="true" /></Button>}
         <DialogHeader>
-          <DialogTitle>{summary ? repoName(summary.repo) : t('models.details')}</DialogTitle>
+          <Drawer.Title data-slot="dialog-title" render={<h4 />}>{summary ? repoName(summary.repo) : t('models.details')}</Drawer.Title>
         </DialogHeader>
-        <DialogCloseButton aria-label={t('common.close')} />
-        <div className="nola-scrollbar flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto">
+        <Drawer.Close aria-label={t('common.close')} render={<Button variant="secondary" size="icon" className="nola-dialog-close" />}>
+          <X aria-hidden="true" />
+        </Drawer.Close>
+        <Drawer.Content id={detailsId} className="nola-scrollbar flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto">
           {summary ? <>
             <p className="type-body text-muted">{description || t('models.noDescription')}</p>
             {summary.author ? <Row label={t('models.author')} value={summary.author} /> : null}
@@ -411,14 +449,17 @@ export function DetailDrawer({ hit, description, onClose, onInstall }: {
               {t('models.viewOnHub')}
             </a>
           </> : null}
-        </div>
+        </Drawer.Content>
         <DialogFooter>{hit ? <Button variant="default" onClick={() => onInstall(hit)}>
           {t('models.install')}
         </Button> : null}</DialogFooter>
-      </DialogContent>
-
-  </Dialog>
+      </Drawer.Popup>
+      </Drawer.Viewport>
+    </Drawer.Portal>
+  </Drawer.Root>
 }
+
+const MODEL_DRAWER_SNAP_POINTS = [0.55, 0.9]
 
 function Row({ label, value }: { label: string; value: string }) {
   return <div className="flex items-baseline justify-between gap-4 border-b border-separator pb-2">

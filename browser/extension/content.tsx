@@ -28,6 +28,8 @@ import { createPageTranslation } from './page-translation'
 import { createSubtitleTranslation } from './subtitle-translation'
 import { ImageTranslation, cropScreenshot, type ImageRect } from './image-translation'
 import { DEFAULT_PREFERENCES, DISABLED_PROVIDER, MAX_WEB_TRANSLATION_CONCURRENCY, matchesSitePatterns, siteEnabled, observePreferences, savePreferences } from './preferences'
+import { applyBrowserAppearance, observeDesktopAppearance } from './appearance'
+import type { BrowserAppearance } from '../../src/shared/browser'
 import css from './styles.css?inline'
 
 /**
@@ -51,6 +53,7 @@ function install(): void {
   const subtitles = createSubtitleTranslation(translator, () => refresh())
   const colorScheme = matchMedia('(prefers-color-scheme: dark)')
   let preferences = DEFAULT_PREFERENCES
+  let desktopAppearance: BrowserAppearance | undefined
   const notifyError = (code: string) => {
     recordDiagnostic('content', code)
     showToast({ type: 'error', description: browserErrorDescription(browserText(preferences.uiLanguage), code) })
@@ -407,9 +410,10 @@ function install(): void {
     const state = store.getSnapshot()
     const language = resolveUiLanguage(preferences.uiLanguage, navigator.language)
     const t = browserText(preferences.uiLanguage)
-    for (const { host } of surfaces) {
+    for (const { host, mount } of surfaces) {
       host.lang = language
-      host.dataset.theme = preferences.theme === 'auto' ? colorScheme.matches ? 'dark' : 'light' : preferences.theme
+      const mode = applyBrowserAppearance(mount, preferences, desktopAppearance, colorScheme.matches)
+      if (host.dataset.theme !== mode) host.dataset.theme = mode
     }
     const video = state.selectedVideo ?? state.videos[0]
     const fullscreen = deepFullscreenElement(document)
@@ -644,6 +648,10 @@ function install(): void {
     previousAuto = auto
     refresh()
   })
+  const unobserveAppearance = observeDesktopAppearance(next => {
+    desktopAppearance = next
+    refresh()
+  })
   let glossaryMatchingRevision: number | undefined
   const glossaryChanged = (changes: Record<string, { newValue?: unknown }>, area: string) => {
     if (area === 'local' && changes.providerRevision && siteEnabled(preferences, location.href)) refreshTranslationLimits(true)
@@ -696,7 +704,7 @@ function install(): void {
     // Each release must run even if another one can no longer reach the old context.
     for (const release of [
       () => { mutation.disconnect(); resize.disconnect(); actionsResize.disconnect(); panelResize.disconnect(); clearInterval(interval); clearInterval(desktopLimitsInterval); limitsRequest?.abort(); nativeTrack.restore(); updatePlayerCaptions(); unsubscribe() },
-      () => { unobservePreferences(); chrome.storage.onChanged.removeListener(glossaryChanged) },
+      () => { unobservePreferences(); unobserveAppearance(); chrome.storage.onChanged.removeListener(glossaryChanged) },
       () => {
         colorScheme.removeEventListener('change', refresh)
         chrome.runtime.onMessage.removeListener(onCommand)

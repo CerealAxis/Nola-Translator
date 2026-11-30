@@ -21,7 +21,7 @@ export function suppressNextDownloadStartNotice(resourceId: string) {
 export function notifyModelDownloadFailure(t: ReturnType<typeof useI18n>['t'], retry: () => void, options: Pick<NotifyOptions, 'description' | 'cause' | 'supportCode'> = {}) {
   notifyRetryableFailure(t('models.downloadFailed'), {
     ...options,
-    action: { label: t('errors.downloadFailedAction'), onPress: retry },
+    action: { label: t('common.retry'), onPress: retry },
   })
 }
 

@@ -320,7 +320,7 @@ export function OverlayControls({ active, locked }: OverlayControlsProps) {
           notifyError(t('errors.startFailedTitle'), {
             cause: error,
             description: t('errors.startFailedDescription'),
-            action: { label: t('errors.startFailedAction'), onPress: toggleMic, actionId: 'retry-session' },
+            action: { label: t('common.retry'), onPress: toggleMic, actionId: 'retry-session' },
           })
         } else console.warn('[overlay] startSession failed', error)
       })

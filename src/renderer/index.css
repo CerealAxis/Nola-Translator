@@ -2,6 +2,8 @@
 @import 'tailwindcss' source(none);
 @source './';
 @import './theme/product.css';
+@import './theme/desktop-appearance.css';
+@import './theme/prism-controls.css';
 @import "tw-shimmer";
 
 html,
@@ -2385,8 +2387,9 @@ html[data-reduce-motion="true"] .image-generation__grid::after { animation: none
 
 .nola-dual__scroll {
   @apply type-body;
-  font-size: calc(var(--text-body) * var(--reading-scale, 1));
-  line-height: calc(var(--leading-body) * var(--reading-scale, 1));
+  font-family: var(--font-content);
+  font-size: calc(var(--text-content) * var(--reading-scale, 1));
+  line-height: calc(var(--leading-content) * var(--reading-scale, 1));
   overflow-y: auto;
   min-height: 0;
   flex: 1;
@@ -5856,6 +5859,12 @@ td .text-processing-actions {
   min-width: 0;
 }
 
+.settings-row__control > .settings-slider[data-readout] {
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: var(--space-1);
+  max-width: var(--settings-control-max-width, 100%);
+}
+
 .settings-slider .number-field {
   width: 72px;
 }
@@ -5875,6 +5884,30 @@ td .text-processing-actions {
 .settings-slider__unit {
   color: var(--nola-ui-muted-foreground);
   @apply type-muted;
+}
+
+.number-field__group[data-unit-in-field] {
+  background: var(--nola-ui-field-background);
+}
+
+.number-field__group[data-unit-in-field] .number-field__input {
+  text-align: end;
+  padding-inline: var(--space-1);
+}
+
+.number-field__group[data-unit-in-field] .number-field__input:not(:focus) {
+  padding-inline-end: .25em;
+}
+
+.settings-number-unit {
+  flex: none;
+  padding-inline-end: var(--space-1);
+  color: var(--nola-ui-muted-foreground);
+  @apply type-body;
+}
+
+.number-field__group:focus-within .settings-number-unit {
+  display: none;
 }
 
 .settings-colors {
@@ -7281,6 +7314,9 @@ html[data-reduce-motion="true"] .dev-motion-dot[data-running="true"] {
 
 .native-agent-app .aui-md {
   @apply type-body;
+  font-family: var(--font-content);
+  font-size: var(--text-content);
+  line-height: var(--leading-content);
 }
 
 .native-agent-app .aui-md :is(code, pre) {

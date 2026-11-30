@@ -1,4 +1,5 @@
 import { contextBridge, ipcRenderer, webUtils } from 'electron'
+import { DESKTOP_APPEARANCE_BOOT, SYSTEM_TEXT_SCALE_CHANGED } from '../shared/bridge'
 import { createScreenPreload } from './screen-translation'
 
 import type { NolaTranslatorApi, EngineChannelEvent, OverlayTargetPage } from '../shared/bridge'
@@ -132,6 +133,7 @@ const channels = {
   openAppearance: 'app:open-appearance',
   appearanceRequested: 'app:appearance-requested',
   getSettings: 'app:get-settings', updateSettings: 'app:update-settings', settingsChanged: 'settings:changed',
+  listInstalledFonts: 'app:list-installed-fonts',
   minimizeMainWindow: 'app:window:minimize', toggleMainWindowMaximize: 'app:window:toggle-maximize',
   getMainWindowMaximized: 'app:window:is-maximized', mainWindowMaximizedChanged: 'app:window:maximized-changed',
   closeMainWindow: 'app:window:close',
@@ -170,6 +172,12 @@ ipcRenderer.on('comic:flush', (_event, token: string) => {
 })
 
 const api: NolaTranslatorApi = {
+  getDesktopAppearanceBoot: () => ipcRenderer.sendSync(DESKTOP_APPEARANCE_BOOT),
+  onSystemTextScaleChanged: listener => {
+    const callback = (_event: Electron.IpcRendererEvent, scale: number): void => listener(scale)
+    ipcRenderer.on(SYSTEM_TEXT_SCALE_CHANGED, callback)
+    return () => ipcRenderer.off(SYSTEM_TEXT_SCALE_CHANGED, callback)
+  },
   getPathForSelectedDirectory: (file, relativePath) => {
     const relative = relativePath.replaceAll('/', '\\')
     const rootEnd = relative.indexOf('\\')
@@ -481,6 +489,7 @@ const api: NolaTranslatorApi = {
     return () => ipcRenderer.off(channels.appearanceRequested, wrapped)
   },
   getSettings: () => invoke(channels.getSettings),
+  listInstalledFonts: () => invoke(channels.listInstalledFonts),
   getModelStorage: () => invoke(channels.getModelStorage),
   chooseModelStorageDirectory: () => invoke(channels.chooseModelStorageDirectory),
   restartApp: () => invoke(channels.restartApp),

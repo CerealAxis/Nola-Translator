@@ -5,6 +5,7 @@ import { Spinner } from './components/ui/spinner'
 import { ArrowLeft, AudioLines, LayoutDashboard, Settings, MessagesSquare, Network, Headphones, ScanText, BookOpen, Gamepad2 } from 'lucide-react'
 import { useI18n } from './i18n'
 import { DEFAULT_SETTINGS_TAB, SETTINGS_TABS, ROUTE_TITLES, Routes, pathOf, settingsPath, useRoute } from './routes'
+import { observeRouteSurface } from './route-motion'
 import { HomePage } from './features/home'
 import { ComicBooksLoading, ComicProjectLoading } from './features/comic/ComicLoading'
 import { SETTINGS_NAVIGATION } from './features/settings/settingsNavigation'
@@ -31,7 +32,9 @@ const VoiceLibraryPage = lazy(() => import('./features/voices/VoiceLibraryPage')
 /** Keep the Assistant-ui runtime outside the route element that is keyed by path. */
 export function ApplicationShell({ children, pages = APPLICATION_PAGES }: { children?: ReactNode; pages?: RoutesProps['pages'] }) {
   const navigation = useApplicationNavigation()
-  const { route } = useRoute()
+  const currentRoute = useRoute()
+  const { route } = currentRoute
+  useEffect(() => observeRouteSurface(currentRoute, currentRoute.navigate), [currentRoute])
   const { t } = useI18n()
   const active = route === 'workbench'
   const [opened, setOpened] = useState(active)

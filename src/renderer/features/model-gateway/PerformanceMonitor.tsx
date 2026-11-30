@@ -1,4 +1,4 @@
-import { createContext, useContext, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
+import { createContext, useContext, useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import { Clock3, Pause, Play, RefreshCw, Settings2, ZoomIn, ZoomOut } from 'lucide-react'
 import { Bar, CartesianGrid, ComposedChart, Line, ReferenceLine, XAxis, YAxis } from 'recharts'
 import { Button } from '@/components/ui/button'
@@ -29,9 +29,9 @@ function Filter({ label, value, options, change, clock }: {
   </Select>
 }
 
-function Plot({ title, data, series, unit = '', max, events = false, bars = false, bucketMs, headingValue }: {
+function Plot({ title, data, series, unit = '', max, events = false, bars = false, bucketMs, headingValue, summary }: {
   title: string; data: Sample[]; series: Series[]; unit?: string; max?: number; events?: boolean; bars?: boolean
-  bucketMs?: number; headingValue?: string
+  bucketMs?: number; headingValue?: string; summary?: ReactNode
 }) {
   const { grid, legend, start, end } = useContext(Appearance)
   const config = Object.fromEntries(series.map(s => [s.id, { label: s.label, color: 'var(--chart-' + s.color + ')' }]))
@@ -57,6 +57,7 @@ function Plot({ title, data, series, unit = '', max, events = false, bars = fals
         {headingValue ?? (events ? unit : reading)}
       </span>
     </header>
+    {summary}
     <ChartContainer config={config} className="performance-monitor-trend-chart">
       <ComposedChart accessibilityLayer data={data} margin={{ top: 8, right: 16, left: 0, bottom: 0 }}>
         {grid && <CartesianGrid stroke="var(--border)" />}
@@ -87,6 +88,17 @@ function Plot({ title, data, series, unit = '', max, events = false, bars = fals
         <i aria-hidden="true" className="inline-block h-0.5 w-3" style={{ background: 'var(--chart-' + s.color + ')' }} />{s.label}
       </span>)}</div>}
   </section>
+}
+
+function TaskProportion({ active, queued, activeLabel, queuedLabel }: {
+  active: number; queued: number; activeLabel: string; queuedLabel: string
+}) {
+  const total = active + queued
+  return <div className="monitor-task-proportion" role="img"
+    aria-label={`${activeLabel} ${active} · ${queuedLabel} ${queued}`}>
+    <span aria-hidden="true" style={{ width: total ? `${active / total * 100}%` : 0 }} />
+    <span aria-hidden="true" style={{ width: total ? `${queued / total * 100}%` : 0 }} />
+  </div>
 }
 
 export function PerformanceMonitor({ read }: { read?: () => Promise<GatewayPerformanceSnapshot> }) {
@@ -184,7 +196,10 @@ export function PerformanceMonitor({ read }: { read?: () => Promise<GatewayPerfo
     <Appearance.Provider value={{ grid, legend, start: data.start, end: data.end }}>
     <div className="monitor-tiles" data-compact={scale === 0} style={{ '--monitor-columns': columns, '--monitor-chart-height': `${height}rem` } as CSSProperties}>
       <Plot title={c('latency')} data={data.eventData} series={modelLines} events unit="ms" bucketMs={data.bucketMs} headingValue={`ms · ${c('logScale')}`} />
-      <Plot title={c('tasks')} data={data.tasks} series={[{ id: 'active', label: c('active'), color: 1 }, { id: 'queued', label: c('queued'), color: 4 }]} bars bucketMs={data.bucketMs} headingValue={`${c('current')} ${data.currentTasks.active + data.currentTasks.queued}`} />
+      <Plot title={c('tasks')} data={data.tasks} series={[{ id: 'active', label: c('active'), color: 1 }, { id: 'queued', label: c('queued'), color: 4 }]}
+        bars bucketMs={data.bucketMs} headingValue={`${c('current')} ${data.currentTasks.active + data.currentTasks.queued}`}
+        summary={<TaskProportion {...data.currentTasks} activeLabel={c('active')} queuedLabel={c('queued')} />}
+      />
     {data.adapters.filter(device => gpu === 'all' || device.id === gpu).map(device =>
       <section key={device.id} aria-label={device.label} className="contents">
           <Plot title={device.label + ' · ' + c('gpuMemory')} data={device.data} series={[

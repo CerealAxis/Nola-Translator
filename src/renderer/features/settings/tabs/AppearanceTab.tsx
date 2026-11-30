@@ -1,6 +1,5 @@
 import type { CSSProperties } from 'react'
 
-import { TabsRoot, TabsList, TabsTrigger } from '@/components/ui'
 import { Button } from '@/components/ui/button'
 import { ColorPicker } from '@/components/ui/color-picker'
 import { StyleSliderRow } from './BrowserTab'
@@ -14,8 +13,8 @@ import { useI18n } from '@/i18n'
 import { sessionStore, stores, updateSettings, useStore } from '@/store'
 import { reportSettingsFailure } from '../settingsErrorChannel'
 import { SettingsRow } from '../SettingsRow'
-import { SettingGroup, SettingSelect, SettingSwitch } from '../SettingsPage'
-import type { PickerOption, SettingsPanelProps } from '../SettingsPage'
+import { SettingGroup, SettingSelect, SettingSwitch, SettingTabs } from '../SettingsPage'
+import type { SettingsPanelProps } from '../SettingsPage'
 
 const PRESET_COLORS = ['#F7F7F7', '#D7DEE8', '#87D5FF', '#0D0E10', '#FFFFFF', '#4C9AFF']
 
@@ -94,17 +93,17 @@ export function AppearanceTab({ settings }: SettingsPanelProps) {
 
       <SettingGroup legend={t('modelsSettingsUi.layoutDisplay')}>
         <SettingsRow label={t('settings.overlayPosition')}>
-          <Choice label={t('settings.overlayPosition')} value={overlay.mode} options={[
+          <SettingTabs label={t('settings.overlayPosition')} value={overlay.mode} options={[
             { value:'free', label:t('settings.positionFree') }, { value:'top', label:t('settings.positionTop') }, { value:'bottom', label:t('settings.positionBottom') },
           ]} onChange={(mode) => write({ mode:mode as typeof overlay.mode })} />
         </SettingsRow>
         <SettingsRow label={t('settings.captionLayout')}>
-          <Choice label={t('settings.captionLayout')} value={overlay.layout} options={[
+          <SettingTabs label={t('settings.captionLayout')} value={overlay.layout} options={[
             { value:'rolling', label:t('workspace.layoutSplit') }, { value:'sentence', label:t('workspace.layoutSentence') },
           ]} onChange={(layout) => write({ layout:layout as typeof overlay.layout })} />
         </SettingsRow>
         <SettingsRow label={t('settings.overlayScheme')}>
-          <Choice label={t('settings.overlayScheme')} value={overlay.colorScheme} options={[
+          <SettingTabs label={t('settings.overlayScheme')} value={overlay.colorScheme} options={[
             { value:'dark', label:t('settings.schemeDark') }, { value:'light', label:t('settings.schemeLight') },
           ]} onChange={(value) => {
             const colorScheme = value as typeof overlay.colorScheme
@@ -129,14 +128,6 @@ export function AppearanceTab({ settings }: SettingsPanelProps) {
       </SettingGroup>
     </div>
   )
-}
-
-export interface ChoiceProps { label: string; value: string; options: PickerOption[]; onChange: (value: string) => void }
-
-function Choice({ label, value, options, onChange }: ChoiceProps) {
-  return <TabsRoot value={value} onValueChange={next => { if (next) onChange(next) }}><TabsList className="nola-segmented" aria-label={label}>
-    {options.map(option => <TabsTrigger key={option.value} value={option.value}>{option.label}</TabsTrigger>)}
-  </TabsList></TabsRoot>
 }
 
 export interface SliderRowProps { label: string; value: number; min: number; max: number; step: number; unit?: string; onChange: (value: number) => void }

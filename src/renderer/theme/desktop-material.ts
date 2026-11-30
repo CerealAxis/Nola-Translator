@@ -1,33 +1,51 @@
 import { settingsStore } from '@/store/settingsStore'
-import type { UiFont } from '../../shared/settings'
-import { loadInterfaceFont } from './interface-font'
+import { desktopAppearanceData, desktopAppearanceVariables } from '../../shared/desktop-appearance'
+import { DEFAULT_APPEARANCE } from '../../shared/settings'
 
-let requestedFont: UiFont | undefined
-let fontRequest = 0
+const root = document.documentElement
+const systemTheme = window.matchMedia('(prefers-color-scheme: dark)')
+const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)')
+let systemTextScale = Number(root.dataset.systemTextScale) || 100
+let previousVariables = (root.dataset.appearanceVariables ?? '').split(' ').filter(Boolean)
 
 function applyAppearancePreferences(): void {
-  const appearance = settingsStore.getState().settings?.appearance
-  const root = document.documentElement
-  root.dataset.density = appearance?.density ?? 'compact'
-  const font = appearance?.interfaceFont ?? 'system'
-  if (font !== requestedFont) {
-    requestedFont = font
-    const request = ++fontRequest
-    root.style.removeProperty('--nola-font-family')
-    root.dataset.fontState = font === 'system' ? 'ready' : 'loading'
-    void loadInterfaceFont(font).then(() => {
-      if (request !== fontRequest) return
-      if (font !== 'system') root.style.setProperty('--nola-font-family', `"${font}", var(--font-system)`)
-      root.dataset.fontState = 'ready'
-      window.dispatchEvent(new Event('nola-font-state'))
-    }).catch(() => {
-      if (request !== fontRequest) return
-      root.dataset.fontState = 'error'
-      window.dispatchEvent(new Event('nola-font-state'))
-    })
+  const settings = settingsStore.getState().settings
+  if (!settings) return
+  const { theme } = settings
+  const appearance = { ...DEFAULT_APPEARANCE, ...settings.appearance }
+  const dark = theme === 'dark' || (theme === 'system' && systemTheme.matches)
+  root.dataset.theme = dark ? 'dark' : 'light'
+  root.classList.toggle('dark', dark)
+  root.classList.toggle('light', !dark)
+  Object.assign(root.dataset, desktopAppearanceData(appearance))
+  const variables = desktopAppearanceVariables(appearance, systemTextScale)
+  for (const name of previousVariables) {
+    if (!(name in variables)) root.style.removeProperty(name)
   }
+  for (const [name, value] of Object.entries(variables)) {
+    if (root.style.getPropertyValue(name) !== value) root.style.setProperty(name, value)
+  }
+  previousVariables = Object.keys(variables)
+}
+
+function syncReducedMotion(): void {
+  root.toggleAttribute('data-reduce-motion', reducedMotion.matches)
+  if (reducedMotion.matches) root.dataset.reduceMotion = 'true'
 }
 
 applyAppearancePreferences()
+syncReducedMotion()
 const unsubscribe = settingsStore.subscribe(applyAppearancePreferences)
-import.meta.hot?.dispose(unsubscribe)
+const unsubscribeScale = window.nolaTranslator?.onSystemTextScaleChanged?.(scale => {
+  systemTextScale = scale
+  root.dataset.systemTextScale = String(scale)
+  applyAppearancePreferences()
+})
+systemTheme.addEventListener('change', applyAppearancePreferences)
+reducedMotion.addEventListener('change', syncReducedMotion)
+import.meta.hot?.dispose(() => {
+  unsubscribe()
+  unsubscribeScale?.()
+  systemTheme.removeEventListener('change', applyAppearancePreferences)
+  reducedMotion.removeEventListener('change', syncReducedMotion)
+})

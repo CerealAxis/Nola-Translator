@@ -241,6 +241,7 @@ export function createIpcBridge(): NolaBridge {
        */
       setCaptionService: (active) => call('setCaptionService', (injected) => injected.setCaptionService(active)),
       get: () => call('getSettings', (injected) => injected.getSettings()),
+      listInstalledFonts: () => call('listInstalledFonts', injected => injected.listInstalledFonts?.() ?? Promise.resolve([])),
       update: (patch) => call('updateSettings', (injected) => injected.updateSettings(patch)),
     },
     storage: {

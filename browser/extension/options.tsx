@@ -45,7 +45,7 @@ const sectionIcons = { general: Settings2, apiProviders: Plug, shortcuts: Keyboa
 const descriptions = { general: 'generalDescription', apiProviders: 'providersDescription', shortcuts: 'shortcutsDescription', web: 'webDescription', video: 'videoDescription', selection: 'selectionDescription', inputTranslation: 'inputDescription', tts: 'ttsDescription', translationHub: 'hubDescription', floatingButton: 'floatingDescription', contextMenu: 'contextDescription', glossary: 'glossaryDescription', backup: 'backupDescription' } as const
 const previewSections: readonly string[] = ['web', 'video', 'selection', 'inputTranslation', 'floatingButton', 'contextMenu']
 const searchKeys: Record<typeof sections[number], BrowserKey[]> = {
-  general: ['interfaceLanguage', 'theme', 'source', 'target', 'siteBlacklist'],
+  general: ['interfaceLanguage', 'theme', 'themeSource', 'localAppearance', 'followDesktopAppearance', 'source', 'target', 'siteBlacklist'],
   apiProviders: ['apiKey', 'baseUrl', 'model', 'webConcurrency', 'featureBindings', 'asr', 'tts', 's2s', 'llm', 'connection'],
   shortcuts: ['translatePage', 'translateSelection', 'hoverTranslation', 'video'],
   web: ['provider', 'display', 'pageScope', 'translateTitle', 'hoverTranslation', 'contextAware', 'minTextLength', 'skipLanguages', 'autoSites', 'neverAutoSites', 'pageStyle', 'customCss', 'prompt', 'requestRate', 'llmBatchSize', 'siteRules'],
@@ -480,7 +480,8 @@ export function Options() {
       {active.length === 0 && (documentMatches ? documentLink : <p>{t('noResults')}</p>)}
       {active.includes('general') && <><Group title={t('appearance')}>
         <ChoiceField label={t('interfaceLanguage')} value={settings.uiLanguage} options={UI_LANGUAGES.map(value => ({ value, label: value === 'auto' ? t('browserDefault') : t(interfaceLanguageKeys[value]) }))} onChange={value => save('uiLanguage', value as Preferences['uiLanguage'])} />
-        <ChoiceField label={t('theme')} value={settings.theme} options={[{ value: 'auto', label: t('browserDefault') }, { value: 'light', label: t('light') }, { value: 'dark', label: t('dark') }]} onChange={value => save('theme', value as Preferences['theme'])} />
+        <ChoiceField label={t('themeSource')} value={settings.themeSource} options={[{ value: 'local', label: t('localAppearance') }, { value: 'desktop', label: t('followDesktopAppearance') }]} onChange={value => save('themeSource', value as Preferences['themeSource'])} />
+        <ChoiceField label={t('theme')} value={settings.theme} disabled={settings.themeSource === 'desktop'} options={[{ value: 'auto', label: t('browserDefault') }, { value: 'light', label: t('light') }, { value: 'dark', label: t('dark') }]} onChange={value => save('theme', value as Preferences['theme'])} />
       </Group><Group title={t('translationLanguages')}><ChoiceField label={t('source')} value={settings.sourceLanguage} options={[{ value: 'auto', label: t('autoDetect') }, ...languageOptions(locale)]} onChange={value => save('sourceLanguage', value)} />
         <TargetLanguageField value={settings.pageLanguage} locale={locale} t={t} onChange={value => save('pageLanguage', value)} />
       </Group><Group title={t('siteScope')}>{list('siteBlacklist', 'siteBlacklist')}</Group></>}

@@ -254,7 +254,7 @@ function ToastGroup() {
           title: t('models.downloadFailed'),
           description: t('models.downloadFailedDescription'),
           actionProps: {
-            children: t('errors.downloadFailedAction'),
+            children: t('common.retry'),
             onClick: () => setDownloadTarget({ resourceId: 'sensevoice-small', name: 'SenseVoiceSmall' }),
           },
         }) }}

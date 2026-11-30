@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { desktopTypographySchema } from './desktop-appearance'
 import { glossaryTermsSchema } from './glossary'
 import extensionRelease from '../../browser/version.json'
 import type { AudioDevice, EngineErrorCode, EngineEvent } from './contracts'
@@ -14,6 +15,18 @@ export const BROWSER_PROTOCOL_VERSION = 4
 /** Extension releases are independent; compatibility is negotiated by protocol version. */
 export const BROWSER_EXTENSION_VERSION = extensionRelease.version
 
+const appearanceHex = z.string().regex(/^#[0-9a-f]{6}$/i).nullable()
+export const browserAppearanceSchema = z.object({
+  theme: z.enum(['light', 'dark']),
+  accentColor: appearanceHex,
+  backgroundColor: appearanceHex,
+  foregroundColor: appearanceHex,
+  typography: desktopTypographySchema,
+  systemTextScale: z.number().int().min(100).max(225),
+  density: z.enum(['compact', 'comfortable']),
+}).strict()
+export type BrowserAppearance = z.infer<typeof browserAppearanceSchema>
+
 const identity = { id: z.string().min(1).max(128) }
 const session = { ...identity, sessionId: z.string().min(1).max(128) }
 const timeline = { epoch: z.number().int().nonnegative(), videoTimeMs: z.number().nonnegative().finite(), playbackRate: z.number().positive().max(16) }
@@ -23,6 +36,7 @@ const model = z.string().min(1).max(512).optional()
 const audio = z.string().min(4).max(102400).regex(/^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/)
 export const browserRequestSchema = z.discriminatedUnion('type', [
   z.object({ ...identity, type: z.literal('hello'), browser: z.enum(['chrome', 'edge', 'firefox']).optional(), extensionVersion: z.string().min(1).max(32).optional(), protocolVersion: z.number().int().min(1).max(100).optional() }).strict(),
+  z.object({ ...identity, type: z.literal('subscribeAppearance') }).strict(),
   z.object({ ...identity, type: z.literal('generate'), model, messages: z.array(z.object({ role: z.enum(['system', 'user', 'assistant']), content: z.string().max(16000) }).strict()).min(1).max(32) }).strict(),
   z.object({ ...identity, type: z.literal('synthesize'), model, text: z.string().trim().min(1).max(4000), voice: z.string().max(256).optional() }).strict(),
   z.object({ ...identity, type: z.literal('voices'), model }).strict(),
@@ -106,7 +120,7 @@ export interface BrowserCaptionConfig {
 }
 export interface BrowserSummary {
   protocolVersion: 1 | 2 | 3 | typeof BROWSER_PROTOCOL_VERSION
-  features?: { matchedGlossaryV1: boolean }
+  features?: { matchedGlossaryV1: boolean; desktopAppearanceV1?: boolean }
   capabilities?: Record<'asr' | 'mt' | 'tts' | 's2s' | 'llm', boolean>
   textTranslation?: boolean
   textTranslationConcurrency?: number
@@ -129,6 +143,7 @@ export type BrowserResponse =
   | { type: 'result'; id: string; value?: BrowserSummary | { sessionId: string } | BrowserCapabilityResult }
   | { type: 'error'; id: string; code: BrowserWireErrorCode; message: string }
   | { type: 'event'; event: EngineEvent }
+  | { type: 'appearanceChanged'; appearance: BrowserAppearance }
   | { type: 'capabilityEvent'; id: string; event: { type: 'audio'; index: number; data: string } | { type: 'asr'; data: Record<string, unknown> } }
 export type BrowserKind = 'chrome' | 'edge' | 'firefox'
 export interface BrowserIntegrationInfo {

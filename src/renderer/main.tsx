@@ -115,7 +115,7 @@ function EngineDisconnectedNotice() {
     if (isEngineConnected()) return
     notifyError(t('errors.engineNotConnected'), {
       description: t('errors.engineNotConnectedDescription'),
-      action: { label: t('errors.pageCrashedAction'), onPress: () => window.location.reload() },
+      action: { label: t('common.retry'), onPress: () => window.location.reload() },
     })
   }, [t])
   return null
@@ -168,7 +168,7 @@ function SettingsErrorNotice() {
           loadNoticeId.current = notifyError(t('settings.loadFailed'), {
             cause: state.loadError,
             description: t('settings.loadFailedDescription'),
-            action: { label: t('settings.retryLoad'), onPress: () => {
+            action: { label: t('common.retry'), onPress: () => {
               handledLoad.current = null
               if (loadNoticeId.current !== null) dismissNotice(loadNoticeId.current)
               loadNoticeId.current = null

@@ -9,6 +9,7 @@ import { Switch, SwitchThumb } from '@/components/ui'
 import { Card, CardContent } from '@/components/ui/card'
 import { FieldGroup } from '@/components/ui/field'
 import { Select, SelectContent, SelectGroup, SelectItem, SelectLabel, SelectTrigger, SelectValue } from '@/components/ui/select'
+import { TabsRoot, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { useI18n } from '@/i18n'
 import { DEFAULT_SETTINGS_TAB, useRoute } from '@/routes'
 import { isEngineConnected, stores, useStore } from '@/store'
@@ -126,8 +127,12 @@ export function SettingGroup({ legend, legendHint, headingAction, actions, child
   )
 }
 
-export interface PickerOption { value: string; label: string; isDisabled?: boolean; group?: string }
+export interface PickerOption { value: string; label: string; isDisabled?: boolean; group?: string; fontFamily?: string }
 export interface SettingSelectProps { value: string; options: readonly PickerOption[]; onChange: (value: string) => void; ariaLabel: string; className?: string; isDisabled?: boolean; id?: string }
+
+function pickerLabel({ label, fontFamily }: PickerOption) {
+  return fontFamily ? <span style={{ fontFamily }}>{label}</span> : label
+}
 
 export function SettingSelect({ value, options, onChange, ariaLabel, className, isDisabled, id }: SettingSelectProps) {
   const groups = new Map<string | undefined, PickerOption[]>()
@@ -141,16 +146,38 @@ export function SettingSelect({ value, options, onChange, ariaLabel, className, 
     <div className={['select', 'settings-control-field', className].filter(Boolean).join(' ')}>
       <Select value={value} disabled={isDisabled} onValueChange={(next) => { if (typeof next === 'string') onChange(next) }}>
         <SelectTrigger id={id} className="settings-select-trigger" aria-label={ariaLabel}>
-          <SelectValue>{(current) => options.find((option) => option.value === current)?.label ?? String(current ?? '')}</SelectValue>
+          <SelectValue>{(current) => {
+            const option = options.find(item => item.value === current)
+            return option ? pickerLabel(option) : String(current ?? '')
+          }}</SelectValue>
         </SelectTrigger>
         <SelectContent className="settings-select-content" align="start" alignItemWithTrigger={false}>
           {[...groups].map(([group, items]) => <SelectGroup key={group ?? ''}>
             {group ? <SelectLabel>{group}</SelectLabel> : null}
-            {items.map(option => <SelectItem key={option.value} value={option.value} disabled={option.isDisabled} className="settings-select-item">{option.label}</SelectItem>)}
+            {items.map(option => <SelectItem key={option.value} value={option.value} disabled={option.isDisabled} className="settings-select-item">{pickerLabel(option)}</SelectItem>)}
           </SelectGroup>)}
         </SelectContent>
       </Select>
     </div>
+  )
+}
+
+export function SettingTabs({ label, value, options, onChange }: {
+  label: string
+  value: string
+  options: readonly PickerOption[]
+  onChange: (value: string) => void
+}) {
+  return (
+    <TabsRoot value={value} onValueChange={next => { if (typeof next === 'string') onChange(next) }}>
+      <TabsList className="nola-segmented" aria-label={label}>
+        {options.map(option => (
+          <TabsTrigger key={option.value} value={option.value} disabled={option.isDisabled}>
+            {option.label}
+          </TabsTrigger>
+        ))}
+      </TabsList>
+    </TabsRoot>
   )
 }
 

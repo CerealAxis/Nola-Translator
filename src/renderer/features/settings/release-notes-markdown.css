@@ -21,7 +21,7 @@
 
   min-width: 0;
   color: light-dark(#24292e, var(--foreground));
-  font: 1rem / 1.5 -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif, "Apple Color Emoji", "Segoe UI Emoji";
+  font: calc(var(--text-content) * 8 / 7) / 1.5 var(--font-content);
   letter-spacing: normal;
   overflow-wrap: anywhere;
 }
@@ -117,14 +117,14 @@
 }
 
 .app-update-markdown :is(code, kbd, pre) {
-  font-family: SFMono-Regular, Consolas, "Liberation Mono", Menlo, monospace;
+  font-family: var(--font-code);
 }
 
 .app-update-markdown :not(pre) > code {
   padding: 0.2em 0.4em;
   border-radius: 3px;
   background: light-dark(rgb(27 31 35 / 5%), var(--surface-secondary));
-  font-size: 85%;
+  font-size: var(--text-code);
 }
 
 .app-update-markdown kbd {
@@ -141,7 +141,7 @@
   overflow: auto;
   border-radius: 3px;
   background: var(--release-markdown-fill);
-  font-size: 85%;
+  font-size: var(--text-code);
   line-height: 1.45;
   overflow-wrap: normal;
   white-space: pre;

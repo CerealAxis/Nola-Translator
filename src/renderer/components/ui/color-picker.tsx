@@ -13,6 +13,8 @@ export interface ColorPickerProps {
   onChange: (value: string) => void
   container?: HTMLElement | null
   inline?: boolean
+  showValue?: boolean
+  reset?: { label: string; onClick: () => void }
 }
 
 interface Hsv { h: number; s: number; v: number }
@@ -43,7 +45,7 @@ function toHex({ h, s, v }: Hsv): string {
 }
 
 /** Retains hue for achromatic colours so moving through black or white does not reset the hue. */
-export function ColorPicker({ label, value, presets, onChange, container, inline = false }: ColorPickerProps) {
+export function ColorPicker({ label, value, presets, onChange, container, inline = false, showValue, reset }: ColorPickerProps) {
   const [hsv, setHsv] = useState(() => fromHex(value))
   const [draft, setDraft] = useState<string | null>(null)
   const emitted = useRef(value)
@@ -81,7 +83,7 @@ export function ColorPicker({ label, value, presets, onChange, container, inline
           <Slider.Control><Slider.Track><Slider.Thumb aria-label={`${label} · ${axis.toUpperCase()}`} aria-valuetext={`${Math.round(hsv[axis])}%`} /></Slider.Track></Slider.Control>
         </Slider.Root>)}
       </div>
-      <Slider.Root className="nola-color-picker__hue" orientation={inline ? 'vertical' : 'horizontal'} value={hsv.h} min={0} max={360} step={1} onValueChange={h => change({ ...hsv, h })}>
+      <Slider.Root className="nola-color-picker__hue" value={hsv.h} min={0} max={360} step={1} onValueChange={h => change({ ...hsv, h })}>
         <Slider.Control className="nola-color-picker__hue-control"><Slider.Track className="nola-color-picker__hue-track"><Slider.Thumb className="nola-color-picker__hue-thumb" aria-label={`${label} · H`} aria-valuetext={`${Math.round(hsv.h)}°`} /></Slider.Track></Slider.Control>
       </Slider.Root>
       <div className="nola-color-picker__presets" role="group" aria-label={label}>{presets.map(color => <Button key={color} variant="secondary" size="icon" className="nola-color-picker__preset" aria-label={`${label} ${color}`} aria-pressed={value.toUpperCase() === color.toUpperCase()} style={{ backgroundColor: color }} onClick={() => commitHex(color)}>{value.toUpperCase() === color.toUpperCase() ? <Check aria-hidden="true" style={{ color: fromHex(color).v > 60 ? '#000000' : '#FFFFFF' }} /> : null}</Button>)}</div>
@@ -93,12 +95,16 @@ export function ColorPicker({ label, value, presets, onChange, container, inline
   </>
   if (inline) return <div className="nola-color-picker nola-color-picker--inline" role="group" aria-label={label}>{controls}</div>
   return <Popover.Root>
-    <Popover.Trigger render={<Button variant="secondary" />} className="nola-color-picker__trigger" aria-label={label}>
-      <span className="nola-color-picker__swatch" style={{ backgroundColor: value }} aria-hidden="true" /><ChevronDown aria-hidden="true" />
+    <Popover.Trigger render={<Button variant="secondary" />} className="nola-color-picker__trigger"
+      aria-label={showValue ? `${label} · ${value}` : label}>
+      <span className="nola-color-picker__swatch" style={{ backgroundColor: value }} aria-hidden="true" />
+      {showValue && <span className="tabular">{value}</span>}
+      <ChevronDown aria-hidden="true" />
     </Popover.Trigger>
     <Popover.Portal container={container}><Popover.Positioner className="z-dropdown" sideOffset={8}><Popover.Popup className="nola-color-picker" aria-label={label} initialFocus={false}>
       <Popover.Title className="sr-only">{label}</Popover.Title>
       {controls}
+      {reset && <Popover.Close render={<Button variant="secondary" size="sm" />} onClick={reset.onClick}>{reset.label}</Popover.Close>}
     </Popover.Popup></Popover.Positioner></Popover.Portal>
   </Popover.Root>
 }

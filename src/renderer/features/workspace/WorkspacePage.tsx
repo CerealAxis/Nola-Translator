@@ -195,7 +195,7 @@ function QuickWorkspacePage() {
         notifyError(t('errors.startFailedTitle'), {
           cause: error,
           description: t('errors.startFailedDescription'),
-          action: { label: t('errors.startFailedAction'), onPress: () => { void start() } },
+          action: { label: t('common.retry'), onPress: () => { void start() } },
         })
       }
     }
@@ -347,7 +347,7 @@ function QuickWorkspacePage() {
                 interim={subtitle.interim}
                 layout={layout}
                 displayMode={displayMode}
-                fontSize={FONT_STEPS[fontStep]}
+                fontSize={(settings?.appearance.typography.body?.size ?? FONT_STEPS[1]) + FONT_STEPS[fontStep] - FONT_STEPS[1]}
                 paused={status === 'paused'}
                 showTimestamps
                 showSpeaker

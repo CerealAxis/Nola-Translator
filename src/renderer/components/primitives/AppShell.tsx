@@ -1,6 +1,7 @@
 /** Desktop shell geometry is owned here; route content owns its only padding. */
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import type { ReactNode } from 'react'
+import { LayoutGroup } from 'motion/react'
 import { Menu } from '@base-ui/react/menu'
 import { Globe, EllipsisVertical, LogIn, Settings, UserRound } from 'lucide-react'
 import nolaAvatarUrl from '@/assets/nola-avatar.png'
@@ -67,16 +68,16 @@ export function AppShell({ children, navigation, title, sidebarContent, heading,
           </SidebarHeader>
           <SidebarContent key={settings ? 'settings' : 'main'} className="nola-sidebar-nav"
             data-settings-navigation={settings || undefined} aria-label={t(settings ? 'modelsSettingsUi.settingsTabs' : 'shellUi.mainNavigation')}>
-            {sidebarContent ?? (navigation && (settings ? ['settings'] as const : ['overview', 'features', 'settings'] as const).map(section => (
+            {sidebarContent ?? <LayoutGroup>{navigation && (settings ? ['settings'] as const : ['overview', 'features', 'settings'] as const).map(section => (
               <SidebarGroup key={section}>
                 {section === 'features' && <SidebarGroupLabel>{t('shellUi.toolsGroup')}</SidebarGroupLabel>}
                 <SidebarMenu>
                   {navigation.filter(item => item.section === section).map(item => (
-                    <SidebarMenuItem key={item.id}><NavigationItem {...item} /></SidebarMenuItem>
+                    <SidebarMenuItem key={item.id}><NavigationItem {...item} animateSelection /></SidebarMenuItem>
                   ))}
                 </SidebarMenu>
               </SidebarGroup>
-            )))}
+            ))}</LayoutGroup>}
           </SidebarContent>
           <SidebarFooter className="nola-sidebar-footer">
             <SidebarMenu>

@@ -57,7 +57,6 @@ export function MoreTab() {
       const message = t('appUpdate.availableStatus', { version: result.latestVersion })
       const releaseUrl = result.releaseUrl
       notifyInfo(message, isReleaseUrl(releaseUrl) ? {
-        description: t('appUpdate.availableDescription'),
         action: { label: t('appUpdate.openRelease'), onPress: () => { void openAnnouncement(releaseUrl) } },
       } : {})
       return

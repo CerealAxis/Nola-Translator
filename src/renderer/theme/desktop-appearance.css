@@ -1,0 +1,73 @@
+.nola-record-notes-markdown {
+  font-family: var(--font-content);
+  font-size: var(--text-content);
+  line-height: var(--leading-content);
+}
+
+.nola-workbench-dock {
+  z-index: 1;
+}
+
+html[data-bottom-bar="floating"] .nola-workbench-dock {
+  inset-block-end: var(--space-2);
+  padding: var(--space-2);
+  margin-block-end: var(--space-2);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-xl);
+  box-shadow: var(--shadow-sm);
+}
+
+html[data-glass]:not([data-glass="off"]) .nola-workbench-dock {
+  background: transparent;
+}
+
+.nola-glass-backdrop {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  border-radius: inherit;
+  background: color-mix(in oklab, var(--background) 67%, transparent);
+  box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--foreground) 10%, transparent);
+  backdrop-filter: blur(var(--space-3)) saturate(1.2);
+}
+
+.appearance-miniature__caption-tools > :not(.nola-glass-backdrop) {
+  position: relative;
+}
+
+.nola-sidebar .nola-nav-button[data-sliding-selection] {
+  position: relative;
+  isolation: isolate;
+}
+
+.nola-sidebar .nola-nav-button[data-variant="nav"][data-sliding-selection][data-active="true"] {
+  background: transparent;
+}
+
+.nola-nav-selection {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  border-radius: inherit;
+  background: light-dark(var(--primary-hover), var(--sidebar-primary));
+  pointer-events: none;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .nola-sidebar [data-sliding-selection][data-active="true"] > svg {
+    animation: nola-nav-icon-select 260ms ease-out;
+  }
+}
+
+@keyframes nola-nav-icon-select {
+  0% { transform: scale(0.88); }
+  55% { transform: scale(1.12); }
+  100% { transform: scale(1); }
+}
+
+@media (prefers-reduced-transparency: reduce), (forced-colors: active) {
+  .nola-glass-backdrop {
+    background: var(--background);
+    backdrop-filter: none !important;
+  }
+}

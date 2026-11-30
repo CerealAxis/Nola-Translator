@@ -85,7 +85,8 @@ export function CaptionLine({
   const opacity = lineOpacity(distance) * (interim ? INTERIM_FADE : 1)
 
   const style: CSSProperties = {
-    fontSize: `${fontSize}px`,
+    fontFamily: 'var(--font-content)',
+    fontSize: `calc(${fontSize}px * var(--nola-text-scale, 1))`,
     lineHeight,
     letterSpacing: 'normal',
     opacity: paused ? opacity * PAUSED_DIM : opacity,

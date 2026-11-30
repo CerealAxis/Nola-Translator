@@ -195,28 +195,51 @@ export interface StyleSliderRowProps {
   max: number
   step: number
   unit?: string
-  onChange: (value: number) => void
+  onChange?: (value: number) => void
 }
 
-export function StyleSliderRow({ label, value, min, max, step, unit, onChange }: StyleSliderRowProps) {
+export function StyleNumberField({ label, value, min, max, step, unit, onChange, onCommit }: StyleSliderRowProps & {
+  onCommit?: (value: number) => void
+}) {
+  const { language } = useI18n()
+  return <NumberField.Root className="number-field"
+    min={min} max={max} step={step} value={value} locale={unit ? language : undefined}
+    onValueChange={next => { if (next !== null && Number.isFinite(next)) onChange?.(next) }}
+    onValueCommitted={next => { if (next !== null && Number.isFinite(next)) onCommit?.(next) }}>
+    <NumberField.Group className="number-field__group" data-unit-in-field={unit ? true : undefined}>
+      <NumberField.Input className="number-field__input tabular" aria-label={label} onKeyDown={onCommit ? event => {
+        if (event.key === 'Enter') event.currentTarget.blur()
+      } : undefined} />
+      {unit && <span className="settings-number-unit" aria-hidden="true">{unit}</span>}
+    </NumberField.Group>
+  </NumberField.Root>
+}
+
+export function StyleSliderRow({ label, value, min, max, step, unit, onChange, readOnlyValue }: StyleSliderRowProps & {
+  onChange: (value: number) => void
+  readOnlyValue?: boolean
+}) {
+  const { language } = useI18n()
   const scalar = (next: number | null) => {
     if (next !== null && Number.isFinite(next)) onChange(next)
   }
-  return <div className="settings-slider">
+  const formattedValue = unit === '%' ? (value / 100).toLocaleString(language, { style: 'percent' })
+    : [value.toLocaleString(language), unit].filter(Boolean).join(' ')
+
+  return <div className="settings-slider" data-readout={readOnlyValue || undefined}>
     <SliderRoot className="slider" min={min} max={max} step={step} value={value} onValueChange={scalar}>
       <SliderControl className="flex w-full touch-none items-center py-2 select-none">
         <SliderTrack className="slider__track relative h-1 w-full rounded-full bg-surface-tertiary">
           <SliderIndicator className="slider__fill rounded-full bg-primary" />
-          <SliderThumb className="slider__thumb size-3 rounded-full bg-primary focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-focus" aria-label={label} />
+          <SliderThumb className="slider__thumb size-3 rounded-full bg-primary focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-focus"
+            aria-label={label} aria-valuetext={readOnlyValue && unit ? formattedValue : undefined} />
         </SliderTrack>
       </SliderControl>
     </SliderRoot>
-    <NumberField.Root className="number-field" min={min} max={max} step={step} value={value} onValueChange={scalar}>
-      <NumberField.Group className="number-field__group">
-        <NumberField.Input className="number-field__input tabular" aria-label={label} />
-      </NumberField.Group>
-    </NumberField.Root>
-    <span className="settings-slider__unit">{unit}</span>
+    {readOnlyValue ? <output className="type-muted tabular text-end">{formattedValue}</output> : <>
+      <StyleNumberField label={label} min={min} max={max} step={step} value={value} onChange={scalar} />
+      <span className="settings-slider__unit">{unit}</span>
+    </>}
   </div>
 }
 

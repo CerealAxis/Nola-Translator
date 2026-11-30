@@ -1,0 +1,29 @@
+/* The dashboard and announcement reader opt in to an interactive native thumb. */
+:is(.nola-main:has(.nola-home--dashboard), .nola-home-release-scroll) {
+  scrollbar-width: auto !important;
+  scrollbar-color: auto;
+}
+
+:is(.nola-main:has(.nola-home--dashboard), .nola-home-release-scroll)::-webkit-scrollbar {
+  display: block;
+  width: var(--space-2);
+}
+
+:is(.nola-main:has(.nola-home--dashboard), .nola-home-release-scroll)::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+:is(.nola-main:has(.nola-home--dashboard), .nola-home-release-scroll)::-webkit-scrollbar-thumb {
+  border: calc(var(--space-1) / 2) solid transparent;
+  border-radius: var(--radius-full);
+  background: color-mix(in oklch, var(--foreground) 22%, transparent);
+  background-clip: content-box;
+}
+
+:is(.nola-main:has(.nola-home--dashboard), .nola-home-release-scroll)::-webkit-scrollbar-thumb:hover {
+  background-color: color-mix(in oklch, var(--foreground) 34%, transparent);
+}
+
+:is(.nola-main:has(.nola-home--dashboard), .nola-home-release-scroll)::-webkit-scrollbar-thumb:active {
+  background-color: color-mix(in oklch, var(--foreground) 54%, transparent);
+}

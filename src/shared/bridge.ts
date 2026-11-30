@@ -21,6 +21,9 @@ import type { BrowserConnectionAction, BrowserConnectionStatus, BrowserKind } fr
 import type { AppUpdateCheckResult, ReleaseAnnouncement } from './app-updates'
 import type { SupportErrorCode } from './error-catalog'
 
+export const DESKTOP_APPEARANCE_BOOT = 'app:appearance-boot'
+export const SYSTEM_TEXT_SCALE_CHANGED = 'app:system-text-scale-changed'
+
 export type DiagnosticCopyContext = {
   supportCode?: SupportErrorCode
   /** Engine request ID, when the failing operation reached the engine. */
@@ -78,6 +81,8 @@ export type EngineChannelEvent = EngineEvent | EngineLifecycleEvent
 export type OverlayTargetPage = 'appearance' | 'captions' | 'resources' | 'translation' | 'torch' | 'llama' | 'crisp'
 
 export type NolaTranslatorApi = {
+  getDesktopAppearanceBoot(): import('./desktop-appearance').DesktopAppearanceBoot | null
+  onSystemTextScaleChanged(listener: (scale: number) => void): () => void
   voices?: import('./tts/voice-library-api').VoiceLibraryApi
   desktopData?: import('./desktop-data').DesktopDataApi
   wordRules?: import('./word-rules').WordRulesBridge
@@ -201,6 +206,7 @@ export type NolaTranslatorApi = {
   openAppearance(page?: OverlayTargetPage): Promise<void>
   onOpenAppearance(listener: (page: OverlayTargetPage) => void): () => void
   getSettings(): Promise<AppSettings>
+  listInstalledFonts?(): Promise<string[]>
   getModelStorage(): Promise<ModelStorageInfo>
   chooseModelStorageDirectory(): Promise<ModelStorageInfo | null>
   restartApp(): Promise<void>

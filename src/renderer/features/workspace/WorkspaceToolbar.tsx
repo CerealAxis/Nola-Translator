@@ -121,7 +121,7 @@ export function WorkspaceToolbar(props: WorkspaceToolbarProps) {
         </div>}
         <div className="nola-workspace-view-controls">
           <TabsRoot value={props.displayMode} onValueChange={value => { if (value) props.onDisplayModeChange(value as CaptionDisplayMode) }}>
-            <TabsList className="nola-segmented" aria-label={t('workspace.displayMode')}>
+            <TabsList dragSelection className="nola-segmented" aria-label={t('workspace.displayMode')}>
               {modes.filter(mode => props.targetLanguage !== NO_TRANSLATION_LANGUAGE || mode.id === 'source').map(mode => <TabsTrigger key={mode.id} value={mode.id} aria-label={mode.label}>{mode.label}</TabsTrigger>)}
             </TabsList>
           </TabsRoot>

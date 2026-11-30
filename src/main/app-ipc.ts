@@ -1,7 +1,9 @@
 import { loggedHandle } from './logged-ipc'
+import { execFile } from 'node:child_process'
 import { writeFile } from 'node:fs/promises'
 import { sessionLogPath } from './session-log'
 import { basename, isAbsolute, join, normalize } from 'node:path'
+import { promisify } from 'node:util'
 
 import { app, BrowserWindow, clipboard, dialog, ipcMain, nativeTheme, screen, shell } from 'electron'
 
@@ -24,6 +26,7 @@ import { checkLatestRelease, isTrustedReleaseUrl, listRecentReleases } from './g
 
 const channels = {
   getSettings: 'app:get-settings', updateSettings: 'app:update-settings',
+  listInstalledFonts: 'app:list-installed-fonts',
   minimizeMainWindow: 'app:window:minimize', toggleMainWindowMaximize: 'app:window:toggle-maximize',
   getMainWindowMaximized: 'app:window:is-maximized', mainWindowMaximizedChanged: 'app:window:maximized-changed',
   closeMainWindow: 'app:window:close',
@@ -42,6 +45,17 @@ const channels = {
 } as const
 
 export const APP_IPC_CHANNELS = channels
+
+const run = promisify(execFile)
+
+async function listInstalledFonts(): Promise<string[]> {
+  if (process.platform !== 'win32') return []
+  const powershell = join(process.env.SystemRoot ?? 'C:\\Windows', 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe')
+  const command = '[Console]::OutputEncoding = [Text.Encoding]::UTF8; Add-Type -AssemblyName System.Drawing; ' +
+    '$fonts = [System.Drawing.Text.InstalledFontCollection]::new(); try { $fonts.Families | ForEach-Object Name } finally { $fonts.Dispose() }'
+  const { stdout } = await run(powershell, ['-NoProfile', '-NonInteractive', '-Command', command], { windowsHide: true, timeout: 5000 })
+  return [...new Set(stdout.split(/\r?\n/).map(name => name.trim()).filter(Boolean))]
+}
 
 /*
  * The caption lock is state about this run of the app rather than a preference: it is what the
@@ -106,7 +120,7 @@ async function diagnostics(engine: EngineProcess, settings: AppSettings): Promis
 export function registerAppIpc(options: {
   settings: SettingsStore
   initialSettings: AppSettings
-  settingsChanged?: () => Promise<void>
+  settingsChanged?: (patch?: AppSettingsPatch) => Promise<void>
   beforeSettingsChange?: (patch: AppSettingsPatch) => void
   meetings: MeetingStore
   /** Base of the meeting audio protocol, including the trailing `://` (e.g. `nola-audio://`). Concatenate the path directly. */
@@ -266,6 +280,10 @@ export function registerAppIpc(options: {
   applyTheme()
 
   loggedHandle(channels.getSettings, () => options.settings.current())
+  loggedHandle(channels.listInstalledFonts, event => {
+    if (event.sender !== options.getMainWindow()?.webContents) throw new Error('Access denied')
+    return listInstalledFonts()
+  })
   loggedHandle(channels.checkLatestRelease, (_event, force: unknown) =>
     checkLatestRelease(app.getVersion(), join(resolveDataRoot(), '.cache', 'github-release.json'), force === true))
   loggedHandle(channels.listRecentReleases, () => listRecentReleases())
@@ -354,7 +372,7 @@ export function registerAppIpc(options: {
     applyOverlay(patch.overlay?.mode !== undefined)
     applyTheme()
     broadcastSettings()
-    await options.settingsChanged?.()
+    await options.settingsChanged?.(patch)
     return current
   })
   loggedHandle(channels.listMeetings, () => options.meetings.list())

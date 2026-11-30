@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { PrismTextSelection } from '@/components/primitives/PrismTextSelection'
 import type { ReactNode } from 'react'
 import { SliderRoot, SliderControl, SliderTrack, SliderIndicator, SliderThumb } from '@/components/ui/slider'
 
@@ -36,7 +37,7 @@ export function DualColumnView({ segments, sourceLabel, targetLabel, fontScale =
           </SliderTrack>
         </SliderControl>
       </SliderRoot>
-      <div className="nola-dual__scroll nola-scrollbar" style={{ '--reading-scale': fontScale } as React.CSSProperties}>
+      <PrismTextSelection className="nola-dual__scroll nola-scrollbar" style={{ '--reading-scale': fontScale } as React.CSSProperties}>
         {segments.map((segment, index) => (
           <div className="nola-dual__pair" key={segment.id}>
             {(['source', 'target'] as const).map((variant) => {
@@ -48,7 +49,7 @@ export function DualColumnView({ segments, sourceLabel, targetLabel, fontScale =
             })}
           </div>
         ))}
-      </div>
+      </PrismTextSelection>
     </div>
   )
 }

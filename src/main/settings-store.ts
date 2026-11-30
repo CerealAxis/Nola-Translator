@@ -2,12 +2,12 @@ import { mkdir, readFile, rename, writeFile } from 'node:fs/promises'
 import { dirname, isAbsolute } from 'node:path'
 import { computeSettingsSchema, DEFAULT_COMPUTE_SETTINGS } from '../shared/compute'
 
-import { DEFAULT_SETTINGS, RECOGNITION_MODEL_IDS, SOURCE_LANGUAGE_OPTIONS, TARGET_LANGUAGE_OPTIONS, TRANSLATION_PROVIDERS, type AppSettings, type AppSettingsPatch } from '../shared/settings'
+import { DEFAULT_SETTINGS, mergeAppearance, RECOGNITION_MODEL_IDS, SOURCE_LANGUAGE_OPTIONS, TARGET_LANGUAGE_OPTIONS, TRANSLATION_PROVIDERS, type AppSettings, type AppSettingsPatch } from '../shared/settings'
 import { findGithubProxyNode, GITHUB_PROXY_AUTO, GITHUB_PROXY_OFF } from '../shared/github-proxies'
 import { findPypiMirrorNode, findPytorchWheelMirrorNode, PYPI_MIRROR_AUTO, PYPI_MIRROR_OFF, PYTORCH_WHEEL_MIRROR_AUTO, PYTORCH_WHEEL_MIRROR_OFF } from '../shared/pypi-mirrors'
 import { ALIYUN_RECOGNITION_MODELS, MINIMAX_RECOGNITION_MODELS, RECOGNITION_PROVIDERS } from '../shared/settings'
 import { remoteSourceLanguages, supportsRecognitionNativeTranslation } from '../shared/cloud-config'
-import { desktopTypographyShape, settingsPatchSchema } from './settings-schema'
+import { desktopAppearanceSchema, settingsPatchSchema } from './settings-schema'
 import { customModelSchema, synchronizeCustomModel } from '../shared/custom-models'
 import { LANGUAGE_CODES } from '../shared/languages'
 import { mergeModelPolicy, modelPolicyOf, modelPolicySchema } from '../shared/model-policy'
@@ -179,6 +179,7 @@ export class SettingsStore {
       const raw = JSON.parse(await readFile(this.path, 'utf8')) as Partial<AppSettings> & {
         version?: unknown
         realtime?: unknown
+        appearance?: Partial<AppSettings['appearance']> & { liquidGlass?: unknown }
         overlay?: Partial<AppSettings['overlay']> & {
           fontFamily?: unknown
         }
@@ -247,9 +248,14 @@ export class SettingsStore {
             ?? DEFAULT_SETTINGS.storagePolicy.logLaunches,
         },
         appearance: {
-          interfaceFont: desktopTypographyShape.interfaceFont.safeParse(raw.appearance?.interfaceFont).data ?? DEFAULT_SETTINGS.appearance.interfaceFont,
-          density: desktopTypographyShape.density.safeParse(raw.appearance?.density).data ?? DEFAULT_SETTINGS.appearance.density,
-          reduceMotion: typeof raw.appearance?.reduceMotion === 'boolean' ? raw.appearance.reduceMotion : DEFAULT_SETTINGS.appearance.reduceMotion,
+          ...DEFAULT_SETTINGS.appearance,
+          ...(typeof raw.appearance?.liquidGlass === 'boolean'
+            ? { glass: raw.appearance.liquidGlass ? 'standard' : 'off' }
+            : {}),
+          ...Object.fromEntries(Object.entries(desktopAppearanceSchema.shape).flatMap(([key, schema]) => {
+            const result = schema.safeParse(raw.appearance?.[key as keyof AppSettings['appearance']])
+            return result.success ? [[key, result.data]] : []
+          })),
         },
         comicShortcuts: {
           ...DEFAULT_SETTINGS.comicShortcuts,
@@ -334,7 +340,7 @@ export class SettingsStore {
       recognition: { ...this.settings.recognition, ...(patch.recognition ?? {}) },
       recording: { ...this.settings.recording, ...(patch.recording ?? {}) },
       storagePolicy: { ...this.settings.storagePolicy, ...patch.storagePolicy },
-      appearance: { ...this.settings.appearance, ...(patch.appearance ?? {}) },
+      appearance: mergeAppearance(this.settings.appearance, patch.appearance),
       comicShortcuts: { ...this.settings.comicShortcuts, ...(patch.comicShortcuts ?? {}) },
       overlay: { ...this.settings.overlay, ...(patch.overlay ?? {}) },
       videoCaptions: { ...this.settings.videoCaptions, ...(patch.videoCaptions ?? {}) },

@@ -17,6 +17,7 @@ import { TextProcessing } from './text-processing'
 import { textProcessingErrorKey } from '../shared/text-processing'
 import { desktopText } from '../shared/i18n/desktop'
 import { DesktopDataManager } from './desktop-data'
+import { getSystemTextScale, registerDesktopAppearance } from './desktop-appearance'
 import { drainLoggedIpc } from './logged-ipc'
 import { registerDesktopDataIpc } from './desktop-data-ipc'
 import { isManagedComicVisualResource } from '../shared/comic-resources'
@@ -187,9 +188,6 @@ function createMainWindow(theme: AppSettings['theme']): void {
     url.searchParams.set('theme', theme)
     void window.loadURL(url.toString())
   } else {
-    // The theme rides in on the query string because it is the only channel the page's main
-    // world can read synchronously: with contextIsolation + sandbox there is no window.process,
-    // so the pre-paint boot script would fall back to prefers-color-scheme and flash white.
     void window.loadFile(join(__dirname, '../renderer/index.html'), { query: { theme } })
   }
 }
@@ -584,6 +582,7 @@ if (!hasSingleInstanceLock) {
     logDiagnostic('app.data-root.ready', { dataRoot })
     const settings = new SettingsStore(join(dataRoot, 'settings.json'))
     const initialSettings = await settings.load()
+    await registerDesktopAppearance(() => settings.current(), () => browserConnection?.publishAppearance())
     relocateSessionLogs(join(dataRoot, 'logs'), initialSettings.storagePolicy.logLaunches)
     app.on('browser-window-created', (_event, window) => {
       const updateTitle = () => { if (!window.isDestroyed()) window.setTitle(windowTitleForUrl(window.webContents.getURL(), resolveUiLanguage(settings.current().uiLanguage, app.getLocale()))) }
@@ -1307,7 +1306,7 @@ if (!hasSingleInstanceLock) {
     const browserMtBinding = () => browserTextModel(settings.current(), gateway?.snapshot())
     const browserMtUnavailable = () => bindingIsLocal(sceneModelBinding(settings.current(), 'mt')) && gateway?.snapshot().state !== 'running'
       ? 'gatewayNotRunning' as const : 'browserTextModelUnavailable' as const
-    browserConnection = new BrowserConnection({ engine: browserEngine, sessions: browserSessions, activity, useGateway: true,
+    browserConnection = new BrowserConnection({ engine: browserEngine, sessions: browserSessions, activity, useGateway: true, getSystemTextScale,
       inferCapability: async (request, signal) => {
         if (!gateway) throw new Error('gatewayNotRunning')
         if (request.type === 'generate') {
@@ -1798,8 +1797,10 @@ if (!hasSingleInstanceLock) {
       settings,
       initialSettings,
       beforeSettingsChange: patch => gateway?.assertSettingsChange(patch),
-      settingsChanged: async () => {
+      settingsChanged: async patch => {
+        browserConnection?.publishAppearance()
         tray?.refresh()
+        if (patch && Object.keys(patch).every(key => key === 'theme' || key === 'appearance')) return
         if (!gateway) return
         if (gateway.snapshot().state === 'running') await gateway.reconfigure()
         const snapshot = await gateway.snapshotWithCatalog()
