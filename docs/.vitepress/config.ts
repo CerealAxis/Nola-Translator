@@ -15,7 +15,7 @@ import { copy, docsNav, localeNames, localePath, downloadUrl, repositoryUrl, lic
 import { normalizeEmptyIsCss } from '../scripts/normalize-empty-is-css.mjs'
 import { shadcnDemoEntry } from './shadcn-demo-entry'
 import { siteSeo } from './seo'
-import { defaultLocale, homePath } from './theme/siteLocale'
+import { homePath } from './theme/siteLocale'
 
 const base = process.env.DOCS_BASE ?? '/'
 const shadcnPreview = fileURLToPath(new URL('../media-src/vis/shadcn-base/', import.meta.url)).replace(/\\/g, '/')
@@ -129,9 +129,6 @@ export default withMermaid(defineConfig({
   lastUpdated: true,
   sitemap: seo.sitemap,
   transformHead: seo.transformHead,
-  transformHtml(html, _id, { pageData }) {
-    if (pageData.relativePath === 'index.md') return html.replace('<html lang="zh-CN"', `<html lang="${defaultLocale}"`)
-  },
   transformPageData(page) {
     seo.registerPage(page)
     if (page.relativePath.startsWith('vis/')) {

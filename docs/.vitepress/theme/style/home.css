@@ -1,0 +1,151 @@
+@property --nola-home-hue-start {
+  syntax: '<color>';
+  inherits: true;
+  initial-value: #1163a8;
+}
+
+@property --nola-home-hue-end {
+  syntax: '<color>';
+  inherits: true;
+  initial-value: #7d48ce;
+}
+
+.VPHome {
+  --nola-home-hue-start: var(--vp-c-brand-1);
+  --nola-home-hue-end: var(--color-purple);
+  --home-mark-width: clamp(7.5rem, 25vw, 11rem);
+  --vp-home-hero-image-background-image: linear-gradient(
+    135deg,
+    color-mix(in oklch, color-mix(in oklch, var(--nola-home-hue-start), var(--danger)) 58%, transparent),
+    color-mix(in oklch, var(--nola-home-hue-end) 68%, transparent)
+  );
+  --vp-home-hero-image-filter: blur(64px);
+  position: relative;
+  isolation: isolate;
+}
+
+.VPHome .VPHero .text {
+  text-decoration: underline;
+  text-decoration-color: color-mix(in oklch, var(--color-emerald) 78%, var(--vp-c-text-1));
+  text-decoration-thickness: 0.09em;
+  text-underline-offset: 0.15em;
+}
+
+@media (forced-colors: none) {
+  .VPHome .VPHero .name {
+    --vp-home-hero-name-color: transparent;
+    --vp-home-hero-name-background: linear-gradient(
+      108deg,
+      color-mix(in oklch, var(--nola-home-hue-start) 68%, var(--vp-c-text-1)),
+      color-mix(in oklch, var(--nola-home-hue-end) 75%, var(--vp-c-text-1))
+    );
+  }
+}
+
+.VPHome .VPHero .actions {
+  padding-top: 2.25rem;
+}
+
+.VPHome .VPHero .action:last-child .VPButton {
+  border-color: var(--vp-c-text-3);
+  background: transparent;
+}
+
+.VPHome .VPHero .action:last-child .VPButton:hover {
+  border-color: var(--vp-c-brand-1);
+  color: var(--vp-c-brand-1);
+}
+
+.VPHome .VPHero .image-container {
+  max-width: 100%;
+}
+
+.VPHome .VPHero .image-src {
+  width: var(--home-mark-width);
+  max-width: none;
+  max-height: none;
+  aspect-ratio: 4 / 5;
+  object-fit: contain;
+  padding: 0.75rem;
+  border: 0.375rem solid transparent;
+  border-radius: 1.125rem;
+  background:
+    linear-gradient(var(--vp-c-white), var(--vp-c-white)) padding-box,
+    linear-gradient(140deg, var(--vp-c-brand-2), var(--color-purple)) border-box;
+  box-shadow:
+    -0.65rem 0.9rem 0 -0.1rem color-mix(in oklch, var(--vp-c-brand-3) 55%, var(--vp-c-black)),
+    var(--vp-shadow-4);
+  transform: translate(-50%, -50%) rotate(-8deg);
+}
+
+.VPHome .VPFeature {
+  border-color: var(--vp-c-divider);
+  background: var(--vp-c-bg-elv);
+  box-shadow: var(--vp-shadow-3);
+  transition: border-color 200ms, transform 200ms;
+}
+
+.VPHome .VPFeature:focus-visible {
+  outline: 2px solid var(--vp-c-brand-1);
+  outline-offset: 3px;
+}
+
+@media (hover: hover) {
+  .VPHome .VPFeature:hover {
+    border-color: var(--vp-c-brand-1);
+    transform: translateY(-0.25rem);
+  }
+}
+
+@media (min-width: 960px) {
+  .VPHome {
+    --home-mark-width: clamp(10rem, 17vw, 13rem);
+  }
+
+  .VPHome .VPHero .container {
+    min-height: 15.5rem;
+  }
+}
+
+@media (max-width: 639px) {
+  .VPHome .VPHero .image-container {
+    height: 17rem;
+  }
+}
+
+@media (min-width: 768px) {
+  .VPNavBar.home .VPNavBarSearch .DocSearch-Button {
+    border-color: transparent;
+    background: transparent;
+  }
+
+  .VPNavBar.home .VPNavBarSearch .DocSearch-Button:is(:hover, :focus-visible) {
+    border-color: var(--vp-c-brand-1);
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) and (forced-colors: none) {
+  .VPHome {
+    animation: nola-home-colors 12s ease-in-out infinite alternate;
+  }
+}
+
+@keyframes nola-home-colors {
+  45% {
+    --nola-home-hue-start: var(--danger);
+    --nola-home-hue-end: var(--color-purple);
+  }
+
+  100% {
+    --nola-home-hue-start: var(--color-purple);
+    --nola-home-hue-end: var(--vp-c-brand-1);
+  }
+}
+
+@media (prefers-reduced-motion: reduce), (forced-colors: active) {
+  .VPHome .VPFeature,
+  .VPHome .VPFeature:hover {
+    transition: none;
+    transform: none;
+  }
+}

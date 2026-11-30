@@ -1,11 +1,11 @@
 <script setup lang="ts">
 import DefaultTheme from 'vitepress/theme'
-import { computed, nextTick, onMounted, onUnmounted, provide, ref, watch, watchEffect } from 'vue'
+import { computed, nextTick, onMounted, onUnmounted, ref, watch, watchEffect } from 'vue'
 import { useData, withBase } from 'vitepress'
 import Giscus from '@giscus/vue'
 import CookieConsent from './CookieConsent.vue'
-import { languageNoticeReadyKey } from './cookieConsent'
-import { copy } from './content'
+import SiteEffects from './SiteEffects.vue'
+import { copy, siteUrl } from './content'
 import { localeOfPath } from './siteLocale'
 import type { Locale } from './content'
 
@@ -27,8 +27,6 @@ const pageViewsLabel = computed(() => ({
 } satisfies Record<Locale, string>)[lang.value as Locale])
 const showPageViews = ref(false)
 const analyticsAllowed = ref(false)
-const languageNoticeReady = ref(false)
-provide(languageNoticeReadyKey, languageNoticeReady)
 const pageViews = ref<number>()
 const nearbyScrollbars = new Set<HTMLElement>()
 function hideScrollbars() {
@@ -75,11 +73,11 @@ const refreshImageZoom = async () => {
 onMounted(() => { void refreshImageZoom() })
 watch(() => page.value.relativePath, () => { void refreshImageZoom() }, { flush: 'post' })
 onMounted(() => {
-  showPageViews.value = location.hostname === 'nola.xaviermc.top'
+  showPageViews.value = location.hostname === new URL(siteUrl).hostname
 })
 watch([() => page.value.relativePath, analyticsAllowed, showPageViews], ([path, choice, enabled], _previous, onCleanup) => {
   pageViews.value = undefined
-  if (!enabled || !choice || path === 'index.md' || /^(?:zh-CN|zh-TW|zh-HK|en|ja|ko)\/index\.md$/.test(path)) return
+  if (!enabled || !choice || frontmatter.value.layout === 'home') return
   const callback = `NolaPageViews_${crypto.randomUUID().replaceAll('-', '')}`
   const script = document.createElement('script')
   // shortcut: WebKit can still strip third-party referrers, switch to explicit page IDs when a reachable API is available.
@@ -130,10 +128,8 @@ const categoryId = 'DIC_kwDOUvoCYs4DIc6Z'
       <a class="nola-doc-top" href="#VPContent">↑ {{ backToTop }}</a>
     </template>
   </DefaultTheme.Layout>
-  <CookieConsent
-    @analytics-change="analyticsAllowed = $event"
-    @language-notice-ready="languageNoticeReady = $event"
-  />
+  <SiteEffects :snow="frontmatter.layout === 'home'" />
+  <CookieConsent @analytics-change="analyticsAllowed = $event" />
 </template>
 
 <style scoped>

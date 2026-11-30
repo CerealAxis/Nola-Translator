@@ -63,7 +63,7 @@ browser/extension/         扩展：providers / provider-runtime、speech-runtim
                            content*、popup 与 sidepanel、glossary-*、translation-cache、i18n/、floating/
 browser/native_host/       Native Messaging 主机
 browser/tests/             扩展测试
-docs/                      help-docs/（用户文档与产品首页）、design-system/（设计规范、组件与工程规约）、
+docs/                      help-docs/（用户文档与 VitePress 文档首页）、design-system/（设计规范、组件与工程规约）、
                            media-src/、scripts/、public/、PRD/
 native/game-hook/          Windows Hook 辅助进程源码
 scripts/                   构建与运行时管理（含 build-game-hook.ps1）

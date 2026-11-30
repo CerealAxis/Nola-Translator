@@ -11,9 +11,9 @@ app.setPath('userData', path.resolve(__dirname, '../media-src/.electron-cache'))
 const root = path.resolve(__dirname, '../..')
 const locales = readmeOnly || guideOnly ? ['zh-CN'] : ['zh-CN', 'zh-TW', 'zh-HK', 'en', 'ja', 'ko']
 const pages = guideOnly ? ['home', 'workspace', 'session-setup', 'session-check', 'models', 'download-source', 'compute-environment', 'compute-components', 'crisp-loader', 'llama-cuda', 'llama-vulkan', 'llm-configuration', 'audio', 'browser'] : readmeOnly
-  ? ['home', 'overlay-scene', 'browser-scene', 'models', 'compute-environment', 'dark-mode', 'llm-configuration']
-  : ['home', 'workspace', 'models', 'overlay-scene', 'browser-scene']
-const routes = { home: '#/', workspace: '#/workspace', models: '#/models', 'overlay-scene': '#/', 'browser-scene': '#/', 'compute-environment': '#/settings/engine', 'dark-mode': '#/', 'llm-configuration': '#/settings/audio' }
+  ? ['home']
+  : ['home', 'browser-scene']
+const routes = { home: '#/', workspace: '#/workspace', models: '#/models', 'browser-scene': '#/', 'compute-environment': '#/settings/engine', 'llm-configuration': '#/settings/audio' }
 const sourceComponents = {
   'session-setup': ['src/renderer/features/workspace/SessionSetupDialog.tsx', 'src/renderer/features/workspace/WorkspacePage.tsx'],
   'session-check': ['src/renderer/features/workspace/PreflightDialog.tsx', 'src/renderer/features/workspace/WorkspacePage.tsx'],
@@ -24,10 +24,8 @@ const sourceComponents = {
   'llama-vulkan': ['src/renderer/features/settings/tabs/RuntimeComponents.tsx', 'src/renderer/features/settings/tabs/ComputeTab.tsx'],
   audio: ['src/renderer/features/settings/tabs/AudioTab.tsx', 'src/renderer/features/settings/SettingsPage.tsx'],
   browser: ['src/renderer/features/settings/tabs/BrowserTab.tsx', 'src/renderer/features/settings/SettingsPage.tsx'],
-  'overlay-scene': ['src/renderer/features/overlay/OverlayRoot.tsx', 'src/renderer/features/overlay/CaptionTrack.tsx', 'docs/media-src/Scene.tsx'],
   'browser-scene': ['browser/extension/styles.css', 'browser/extension/captionPresentation.ts', 'docs/media-src/Scene.tsx'],
   'compute-environment': ['src/renderer/features/settings/tabs/ComputeTab.tsx', 'src/renderer/features/settings/SettingsPage.tsx'],
-  'dark-mode': ['src/renderer/features/home/HomePage.tsx', 'src/renderer/components/primitives/AppShell.tsx'],
   'llm-configuration': ['src/renderer/features/settings/tabs/TranslationTab.tsx', 'src/renderer/features/settings/SettingsPage.tsx'],
   home: ['src/renderer/features/home/HomePage.tsx', 'src/renderer/features/home/RecentMeetings.tsx', 'src/renderer/components/home/HeroSection.tsx', 'src/renderer/components/primitives/AppShell.tsx'],
   workspace: ['src/renderer/features/workspace/WorkspacePage.tsx', 'src/renderer/components/caption/CaptionStage.tsx', 'src/renderer/components/notes/NotesPanel.tsx', 'src/renderer/features/workspace/WorkspaceToolbar.tsx'],
@@ -120,10 +118,10 @@ async function main() {
     if (event.level >= 2) console.error(`renderer console: ${event.message}`)
   })
   win.webContents.on('render-process-gone', (_event, details) => console.error(`renderer exited: ${JSON.stringify(details)}`))
-  const outputRoot = path.join(root, 'docs/public/screenshots')
-  await fs.mkdir(outputRoot, { recursive: true })
+  const outputRoot = path.join(root, 'artifacts', 'website-media')
+  const screenshots = path.join(outputRoot, 'screenshots')
   let manifest
-  const manifestPath = path.join(outputRoot, guideOnly ? 'zh-CN/guide/manifest.json' : 'manifest.json')
+  const manifestPath = path.join(screenshots, guideOnly ? 'zh-CN/guide/manifest.json' : 'manifest.json')
   await fs.mkdir(path.dirname(manifestPath), { recursive: true })
   try { manifest = JSON.parse(await fs.readFile(manifestPath, 'utf8')) } catch { manifest = { viewport, demoOnly: true, images: [] } }
   if (!guideOnly) {
@@ -146,7 +144,7 @@ async function main() {
   manifest.generatedAt = new Date().toISOString()
   try {
     for (const locale of locales) {
-      const localeDir = path.join(outputRoot, locale, guideOnly ? 'guide' : '')
+      const localeDir = path.join(screenshots, locale, guideOnly ? 'guide' : '')
       await fs.mkdir(localeDir, { recursive: true })
       for (const theme of themes) {
         for (const page of pages) {
@@ -208,15 +206,20 @@ async function main() {
           const buffer = png.toPNG()
           const size = png.getSize()
           const relativePath = capturePath(locale, page, theme)
-          const file = path.join(root, 'docs/public', relativePath)
+          const file = path.join(outputRoot, relativePath)
           await writeFileWithRetry(file, buffer)
-          if (!guideOnly && (page === 'home' || page === 'browser-scene')) {
+          if (!guideOnly && !readmeOnly) {
             await writeFileWithRetry(file.replace(/\.png$/, '.webp'), await encodeWebp(win, png))
           }
-          const demoDescription = ['overlay-scene', 'browser-scene'].includes(page)
+          if (!guideOnly && page === 'home' && theme === 'light') {
+            const documentPreview = path.join(root, 'docs/public', relativePath)
+            await fs.mkdir(path.dirname(documentPreview), { recursive: true })
+            await writeFileWithRetry(documentPreview, buffer)
+          }
+          const demoDescription = page === 'browser-scene'
             ? '真实字幕组件和扩展样式渲染于《Tears of Steel》视频场景；英文原文取自 00:00:23 的影片字幕，译文为演示译文。'
             : '真实 React 页面与 theme 渲染；内容由 docs/media-src/demo.ts 注入的虚构演示数据提供，不读取凭据、真实记录、音频或模型。'
-          manifest.images.push({ locale, page, theme: page === 'dark-mode' ? 'dark' : theme, path: relativePath, width: size.width, height: size.height, bytes: buffer.length, sourceComponents: sourceComponents[page], demoDescription })
+          manifest.images.push({ locale, page, theme, path: relativePath, width: size.width, height: size.height, bytes: buffer.length, sourceComponents: sourceComponents[page], demoDescription })
           console.log(`captured ${locale}/${page}${suffix}.png`)
         }
       }

@@ -5,7 +5,7 @@ import { resolve, dirname } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '../..')
-const outDir = resolve(root, 'docs/public/demo')
+const outDir = resolve(root, 'artifacts/website-demo')
 await build({
   configFile: false,
   root: resolve(root, 'docs/media-src'),

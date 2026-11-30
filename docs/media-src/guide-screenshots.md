@@ -8,7 +8,7 @@
 node docs/scripts/generate-screenshots.mjs --guide
 ```
 
-此选项仅更新本目录及其 `manifest.json`，不覆盖其他语言和既有海报。生成器等待字体和页面完成渲染，再由 Electron 捕获视口。`compute-components` 在计算设备页面滚动到底部，展示运行组件区域；三个加载器截图会打开对应版本选择菜单。
+此选项将截图和 `manifest.json` 写入 `artifacts/website-media/screenshots/zh-CN/guide/`。生成器等待字体和页面完成渲染，再由 Electron 捕获视口。`compute-components` 在计算设备页面滚动到底部，展示运行组件区域；三个加载器截图会打开对应版本选择菜单。
 
 | 文件 | 页面路由 | 演示参数 page |
 | --- | --- | --- |
@@ -30,5 +30,3 @@ node docs/scripts/generate-screenshots.mjs --guide
 每张图片对应的组件、主题、尺寸和文件大小记录在 `manifest.json`。内容由 `docs/media-src/demo.ts` 和 `docs/media-src/demoBridge.ts` 提供，截图生成逻辑在 `docs/scripts/capture-screenshots.cjs`。
 
 新建同传、开始前检查和下载源截图通过点击真实页面按钮打开相应窗口，等待内容和有限动画完成后捕获。所有动作留在内存演示中，不发起真实下载、采集或模型加载。
-
-`../overlay-scene.png` 和 `../browser-scene.png` 已改用 Blender Foundation 开放影片 *Tears of Steel* 的画面作为视频播放器背景。场景截图生成的素材、作者、CC BY 3.0 授权和裁切说明记录在 `docs/public/screenshots/manifest.json`。

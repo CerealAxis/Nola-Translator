@@ -1,7 +1,5 @@
 import type { DefaultTheme, HeadConfig, PageData, TransformContext } from 'vitepress'
-import { author } from '../../package.json'
-import { copy, docsNav, downloadUrl, localeNames, repositoryUrl, siteUrl, type Locale } from './theme/content'
-import { screenshotAlt } from './theme/landing-content'
+import { copy, docsNav, localeNames, siteUrl, type Locale } from './theme/content'
 import { defaultLocale, homePath, localeOfPath } from './theme/siteLocale'
 import { visSidebar } from './vis-sidebar'
 
@@ -21,7 +19,7 @@ const helpSections = {
 interface Crumb { text: string; path: string }
 
 const pagePath = (page: string) => '/' + page.replace(/(^|\/)index\.md$/, '$1').replace(/\.md$/, '')
-const canonicalPath = (path: string) => path === '/en/' ? '/' : path
+const canonicalPath = (path: string) => path === '/zh-CN/' ? '/' : path
 
 function designAncestors(items: DefaultTheme.SidebarItem[], path: string): Crumb[] | undefined {
   for (const item of items) {
@@ -60,8 +58,8 @@ function alternates(path: string, indexable: ReadonlySet<string>) {
     return indexable.has(url) ? [{ lang, url }] : []
   })
   if (links.length < 2) return []
-  const english = links.find(link => link.lang === defaultLocale)
-  return english ? [...links, { lang: 'x-default', url: english.url }] : links
+  const primary = links.find(link => link.lang === defaultLocale)
+  return primary ? [...links, { lang: 'x-default', url: primary.url }] : links
 }
 
 export function siteSeo(base: string) {
@@ -76,7 +74,7 @@ export function siteSeo(base: string) {
   return {
     registerPage(page: PageData) {
       const path = pagePath(page.relativePath)
-      if (path !== '/en/' && path !== '/404' && !page.frontmatter.noindex) indexable.add(path)
+      if (path !== '/zh-CN/' && path !== '/404' && !page.frontmatter.noindex) indexable.add(path)
       else indexable.delete(path)
       page.frontmatter.breadcrumbs = breadcrumbs(page)
     },
@@ -96,7 +94,7 @@ export function siteSeo(base: string) {
       const path = canonicalPath(pagePath(pageData.relativePath))
       const locale = localeOfPath(path, '/')
       const canonical = absolute(path)
-      const image = absolute(`/screenshots/${locale}/home.png`)
+      const image = absolute('/apple-touch-icon.png')
       const tags: HeadConfig[] = [
         ['link', { rel: 'canonical', href: canonical }],
         ['meta', { property: 'og:type', content: 'website' }],
@@ -106,27 +104,17 @@ export function siteSeo(base: string) {
         ['meta', { property: 'og:description', content: description }],
         ['meta', { property: 'og:url', content: canonical }],
         ['meta', { property: 'og:image', content: image }],
-        ['meta', { property: 'og:image:alt', content: screenshotAlt[locale].desktop }],
+        ['meta', { property: 'og:image:alt', content: 'Nola Translator' }],
         ['meta', { name: 'twitter:card', content: 'summary_large_image' }],
         ['meta', { name: 'twitter:title', content: title }],
         ['meta', { name: 'twitter:description', content: description }],
         ['meta', { name: 'twitter:image', content: image }],
-        ['meta', { name: 'twitter:image:alt', content: screenshotAlt[locale].desktop }],
+        ['meta', { name: 'twitter:image:alt', content: 'Nola Translator' }],
       ]
       for (const { lang, url } of alternates(path, indexable)) {
         tags.push(['link', { rel: 'alternate', hreflang: lang, href: absolute(url) }])
       }
-      if (path === '/') {
-        tags.push(
-          ['meta', { name: 'author', content: author }],
-          jsonLd('WebSite', { name: 'Nola Translator', url: canonical }),
-          jsonLd('SoftwareApplication', {
-            name: 'Nola Translator', url: canonical, description, image,
-            applicationCategory: 'UtilitiesApplication', operatingSystem: 'Windows',
-            downloadUrl, license: `${repositoryUrl}/blob/main/LICENSE`,
-          }),
-        )
-      }
+      if (path === '/') tags.push(jsonLd('WebSite', { name: 'Nola Translator Documentation', url: canonical }))
       const trail = breadcrumbs(pageData)
       if (trail.length > 1) {
         tags.push(jsonLd('BreadcrumbList', {
