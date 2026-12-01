@@ -7,13 +7,13 @@ import type {
 import {
   comicRegionStyle,
   useComicImage,
-  comicApi,
   comicSaving,
   comicTextQuad,
   comicWithTextQuad,
   visibleComicRegions,
 } from './comic-data'
 import { validComicQuad } from '../../../shared/comic'
+import { fontFamilyCss } from '../../../shared/desktop-appearance'
 import { useComicPrototypeText } from './comic-prototype-copy'
 import { Button } from '@/components/ui/button'
 import { ComicImage } from './ComicLoading'
@@ -23,6 +23,7 @@ export type ComicCanvasTool =
 interface CanvasProps {
   projectId: string
   page: ComicPage
+  language?: string
   original?: boolean
   editable?: boolean
   processing?: string
@@ -45,6 +46,7 @@ type Gesture = {
 export function ComicBubbleCanvas({
   projectId,
   page,
+  language,
   original = false,
   editable = false,
   processing,
@@ -56,33 +58,6 @@ export function ComicBubbleCanvas({
   onMask,
 }: CanvasProps) {
   const p = useComicPrototypeText()
-  useEffect(() => {
-    if (typeof FontFace === 'undefined' || !document.fonts) return
-    let active = true
-    const families = [
-      ...new Set(
-        page.regions
-          .map((region) => region.style.fontFamily)
-          .filter((family): family is string => !!family),
-      ),
-    ]
-    for (const family of families) {
-      if (document.fonts.check(`12px ${JSON.stringify(family)}`)) continue
-      void comicApi()
-        .readFont(family)
-        .then(async (url) => {
-          const font = await new FontFace(
-            family,
-            `url(${JSON.stringify(url)})`,
-          ).load()
-          if (active) document.fonts.add(font)
-        })
-        .catch(() => {})
-    }
-    return () => {
-      active = false
-    }
-  }, [page.regions])
   const root = useRef<HTMLDivElement>(null)
   const [displayWidth, setDisplayWidth] = useState(0)
   useEffect(() => {
@@ -335,56 +310,61 @@ export function ComicBubbleCanvas({
         </svg>
       )}
       {editable &&
-        regions.map((region, index) => (
-          <button
-            key={region.id}
-            type="button"
-            className="comic-bubble-canvas__region"
-            data-comic-region={region.id}
-            data-selected={editable && selected.includes(region.id)}
-            aria-label={`${p('bubble')} ${index + 1}`}
-            aria-pressed={editable && selected.includes(region.id)}
-            style={comicRegionStyle(page, region, displayWidth)}
-            onClick={(event) => {
-              if (event.detail === 0) onSelect(region.id, event.shiftKey)
-            }}
-          >
-            {!original && liveText && (
-              <span
-                className="comic-bubble-canvas__text"
-                style={{
-                  fontFamily: region.style.autoFont
-                    ? (region.resolvedLayout?.fontFamily ??
-                      region.style.fontFamily)
-                    : region.style.fontFamily,
-                  fontSize: `${((region.style.autoFontSize ? (region.resolvedLayout?.fontSize ?? region.style.fontSize) : region.style.fontSize) / page.width) * 100}cqw`,
-                  color: region.style.color,
-                  writingMode:
-                    region.style.direction === 'vertical-rl'
-                      ? 'vertical-rl'
-                      : 'horizontal-tb',
-                  textAlign: region.style.autoAlign
-                    ? (region.resolvedLayout?.align ?? 'center')
-                    : region.style.align,
-                  lineHeight: region.style.autoLineSpacing
-                    ? (region.resolvedLayout?.lineSpacing ?? 1.15)
-                    : (region.style.lineSpacing ?? 1.4),
-                  WebkitTextStroke: `${((region.style.strokeWidth ?? 0) / page.width) * 100}cqw ${region.style.strokeColor ?? '#ffffff'}`,
-                }}
-              >
-                {region.targetText ?? ''}
-              </span>
-            )}
-            {editable && (
-              <>
-                <span className="comic-bubble-canvas__number">{index + 1}</span>
-                {selected.includes(region.id) && tool !== 'perspective' && (
-                  <span className="comic-bubble-canvas__handle" data-resize />
-                )}
-              </>
-            )}
-          </button>
-        ))}
+        regions.map((region, index) => {
+          const family = region.style.autoFont
+            ? region.resolvedLayout?.fontFamily ?? region.style.fontFamily
+            : region.style.fontFamily
+          return (
+            <button
+              key={region.id}
+              type="button"
+              className="comic-bubble-canvas__region"
+              data-comic-region={region.id}
+              data-selected={editable && selected.includes(region.id)}
+              aria-label={`${p('bubble')} ${index + 1}`}
+              aria-pressed={editable && selected.includes(region.id)}
+              style={comicRegionStyle(page, region, displayWidth)}
+              onClick={(event) => {
+                if (event.detail === 0) onSelect(region.id, event.shiftKey)
+              }}
+            >
+              {!original && liveText && (
+                <span
+                  className="comic-bubble-canvas__text"
+                  lang={language}
+                  style={{
+                    fontFamily: family && family !== 'system'
+                      ? `${fontFamilyCss(family)}, var(--font-system)`
+                      : 'var(--font-system)',
+                    fontSize: `${((region.style.autoFontSize ? (region.resolvedLayout?.fontSize ?? region.style.fontSize) : region.style.fontSize) / page.width) * 100}cqw`,
+                    color: region.style.color,
+                    writingMode:
+                      region.style.direction === 'vertical-rl'
+                        ? 'vertical-rl'
+                        : 'horizontal-tb',
+                    textAlign: region.style.autoAlign
+                      ? (region.resolvedLayout?.align ?? 'center')
+                      : region.style.align,
+                    lineHeight: region.style.autoLineSpacing
+                      ? (region.resolvedLayout?.lineSpacing ?? 1.15)
+                      : (region.style.lineSpacing ?? 1.4),
+                    WebkitTextStroke: `${((region.style.strokeWidth ?? 0) / page.width) * 100}cqw ${region.style.strokeColor ?? '#ffffff'}`,
+                  }}
+                >
+                  {region.targetText ?? ''}
+                </span>
+              )}
+              {editable && (
+                <>
+                  <span className="comic-bubble-canvas__number">{index + 1}</span>
+                  {selected.includes(region.id) && tool !== 'perspective' && (
+                    <span className="comic-bubble-canvas__handle" data-resize />
+                  )}
+                </>
+              )}
+            </button>
+          )
+        })}
       {editable &&
         tool === 'perspective' &&
         regions

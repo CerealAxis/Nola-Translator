@@ -2543,7 +2543,6 @@ export const zhCN = {
       "visualStyle": "视觉风格",
       "advanced": "高级",
       "fontFamily": "{area}字体",
-      "builtInFonts": "内置字体",
       "systemFonts": "系统字体",
       "preview": "实时预览",
       "colorMode": "颜色模式",

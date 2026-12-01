@@ -666,8 +666,6 @@ if (!hasSingleInstanceLock) {
           NOLA_TTS_DATA_ROOT: dataRoot,
           NOLA_TEXT_PROCESSING_PATH: join(dataRoot, 'text-processing.json'),
           NOLA_COMIC_DIR: join(dataRoot, 'comics'),
-          NOLA_COMIC_FONT_PATH: app.isPackaged ? join(process.resourcesPath, 'fonts', 'NotoSansCJK-SC-VF.otf')
-            : join(app.getAppPath(), 'src', 'renderer', 'assets', 'fonts', 'NotoSansCJK-SC-VF.otf'),
         },
         journalDir: join(dataRoot, 'session-journal'),
       })

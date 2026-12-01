@@ -46,6 +46,7 @@ import { useI18n } from '@/i18n'
 import { useAvailableModels, useGatewaySnapshot } from '@/available-models'
 import { intersectLanguages, modelTranslationLanguages } from '@/model-options'
 import { bindingIsLocal } from '../../../shared/model-gateway'
+import { fontFamilyCss } from '../../../shared/desktop-appearance'
 import {
   callableModels,
   installedPlaygroundModels,
@@ -243,7 +244,7 @@ export function ComicTranslationWorkspace({
     }
   }, [projectId, page?.id, book?.revision])
   const [editing, setEditing] = useState(!!pageId)
-  const [fontFamilies, setFontFamilies] = useState<string[]>(['Noto Sans SC'])
+  const [fontFamilies, setFontFamilies] = useState<string[]>([])
   useEffect(() => {
     let active = true
     const api = getBridge()?.comic
@@ -252,9 +253,7 @@ export function ComicTranslationWorkspace({
         .listFonts()
         .then((fonts) => {
           if (active)
-            setFontFamilies([
-              ...new Set(['Noto Sans SC', ...fonts.map((font) => font.family)]),
-            ])
+            setFontFamilies(fonts.map((font) => font.family))
         })
         .catch((error) => {
           if (active) notifyError(t('suite.actionFailed'), { cause: error })
@@ -807,13 +806,17 @@ export function ComicTranslationWorkspace({
     value: string,
     onChange: (fontFamily: string) => void,
   ) => {
-    const choices = [...new Set(['auto', value, ...fontFamilies])]
+    const choices = ['auto', 'system', ...fontFamilies]
+    const selectedFont = choices.includes(value) ? value : 'system'
+    const label = (font: string) =>
+      font === 'auto' ? p('automatic') : font === 'system' ? t('settings.systemFont') : font
     return (
       <Field>
         <FieldLabel htmlFor={id}>{p('font')}</FieldLabel>
         <Combobox
           items={choices}
-          value={value}
+          value={selectedFont}
+          itemToStringLabel={label}
           modal={false}
           onValueChange={(font) => {
             if (font) onChange(font)
@@ -821,7 +824,7 @@ export function ComicTranslationWorkspace({
         >
           <ComboboxTrigger id={id} aria-label={p('font')}>
             <span className="select__value">
-              {value === 'auto' ? p('automatic') : value}
+              {label(selectedFont)}
             </span>
           </ComboboxTrigger>
           <ComboboxContent className="nola-language-popup" initialFocus={false}>
@@ -835,8 +838,8 @@ export function ComicTranslationWorkspace({
             <ComboboxList className="nola-language-list">
               {(font: string) => (
                 <ComboboxItem key={font} value={font}>
-                  <span style={{ fontFamily: JSON.stringify(font) }}>
-                    {font === 'auto' ? p('automatic') : font}
+                  <span style={{ fontFamily: fontFamilies.includes(font) ? fontFamilyCss(font) : undefined }}>
+                    {label(font)}
                   </span>
                 </ComboboxItem>
               )}
@@ -889,6 +892,7 @@ export function ComicTranslationWorkspace({
             key={`${page.id}-${original}`}
             projectId={projectId}
             page={activePage}
+            language={book.config.targetLanguage}
             original={original}
             processing={
               !original && processingPages.has(page.id)
@@ -930,7 +934,7 @@ export function ComicTranslationWorkspace({
         'comic-font',
         region.style.autoFont
           ? 'auto'
-          : (region.style.fontFamily ?? 'Noto Sans SC'),
+          : (region.style.fontFamily ?? 'system'),
         (fontFamily) =>
           style({
             autoFont: fontFamily === 'auto',

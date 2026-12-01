@@ -20,13 +20,12 @@ export async function exportPdf(sections: DocumentSection[], values: DocumentVal
     if (!view.renderTranslated) {
       if (!scanFont) {
         const [{ default: fontkit }, { default: fontUrl }] = await Promise.all([
-          import('@pdf-lib/fontkit'), import('../../src/renderer/assets/fonts/NotoSansCJK-SC-VF.otf?url'),
+          import('@pdf-lib/fontkit'), import('./assets/fonts/NotoSansCJKsc-Regular.ttf?url'),
         ])
         pdf.registerFontkit(fontkit)
         const response = await fetch(fontUrl)
         if (!response.ok) throw new Error('documentExportFailed')
-        // shortcut: embed the full CJK font until CFF2 subsetting is supported.
-        scanFont = await pdf.embedFont(await response.arrayBuffer())
+        scanFont = await pdf.embedFont(await response.arrayBuffer(), { subset: true })
       }
       const supported = new Set(scanFont.getCharacterSet())
       const margin = 48, size = 12, leading = 19

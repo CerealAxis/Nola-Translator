@@ -2546,7 +2546,6 @@ export const zhHK = {
       "visualStyle": "視覺風格",
       "advanced": "進階",
       "fontFamily": "{area}字型",
-      "builtInFonts": "內置字型",
       "systemFonts": "系統字型",
       "preview": "即時預覽",
       "colorMode": "色彩模式",

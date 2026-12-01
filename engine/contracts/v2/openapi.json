@@ -3291,7 +3291,7 @@
             "type": "string",
             "maxLength": 200,
             "title": "Fontfamily",
-            "default": "Noto Sans SC"
+            "default": "system"
           },
           "autoFont": {
             "type": "boolean",

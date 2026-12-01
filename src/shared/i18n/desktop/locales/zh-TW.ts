@@ -2546,7 +2546,6 @@ export const zhTW = {
       "visualStyle": "視覺風格",
       "advanced": "進階",
       "fontFamily": "{area}字型",
-      "builtInFonts": "內建字型",
       "systemFonts": "系統字型",
       "preview": "即時預覽",
       "colorMode": "色彩模式",

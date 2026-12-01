@@ -146,10 +146,6 @@
         "to": "game-unity"
       },
       {
-        "from": "src/renderer/assets/fonts/NotoSansCJK-SC-VF.otf",
-        "to": "fonts/NotoSansCJK-SC-VF.otf"
-      },
-      {
         "from": "build/tray.png",
         "to": "tray.png"
       },
@@ -160,10 +156,6 @@
       {
         "from": "release/Nola-Firefox-Extension.zip",
         "to": "browser/Nola-Firefox-Extension.zip"
-      },
-      {
-        "from": "src/renderer/assets/fonts/OFL-Noto-CJK.txt",
-        "to": "licenses/OFL-Noto-CJK.txt"
       },
       {
         "from": "engine/dist/NolaPythonEngine",
@@ -196,6 +188,7 @@
     ],
     "win": {
       "icon": "build/icon.ico",
+      "electronLanguages": ["en-US", "en-GB", "zh-CN", "zh-TW", "ja", "ko"],
       "target": [
         {
           "target": "nsis",

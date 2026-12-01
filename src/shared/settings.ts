@@ -163,7 +163,6 @@ export type RecordingSettings = {
   keepAudio: boolean
 }
 
-export const UI_FONTS = ['system', 'Noto Sans SC', 'Noto Sans TC', 'Noto Sans HK', 'Noto Sans JP', 'Noto Sans KR'] as const
 export type UiFont = string
 
 export const TYPOGRAPHY_STYLES = ['h1', 'h2', 'h3', 'h4', 'body', 'small', 'muted', 'code'] as const

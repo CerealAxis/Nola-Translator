@@ -63,13 +63,13 @@ def installed_candidate(candidate, fonts, text):
     label = re.sub(r'-(?:Thin|ExtraLight|Light|Regular|Medium|SemiBold|Bold|ExtraBold|Black)?(?:Italic)?$', '', label)
     matches = [item for item in fonts.list() if normalize(item['family']) == normalize(label)]
     for item in matches:
-        path = fonts.path(item['family'])
+        path, index = fonts.face(item['family'])
         try:
             from fontTools.ttLib import TTFont
         except ImportError:
             return dict(candidate)
         try:
-            with TTFont(str(path), fontNumber=0, lazy=True) as font:
+            with TTFont(str(path), fontNumber=index, lazy=True) as font:
                 characters = font.getBestCmap() or {}
                 if all(ord(character) in characters for character in text if not character.isspace()):
                     return {**candidate, 'matchedFamily': item['family']}
@@ -88,7 +88,8 @@ def category_font_family(fonts, text, serif, language='zh'):
     catalog=sorted(fonts.list(),key=lambda item:(order.get(item['family'].casefold(),len(order)),item['family']))
     for item in catalog:
         try:
-            with TTFont(str(fonts.path(item['family'])),fontNumber=0,lazy=True) as font:
+            path, index = fonts.face(item['family'])
+            with TTFont(str(path), fontNumber=index, lazy=True) as font:
                 if 'OS/2' not in font:
                     continue
                 panose=font['OS/2'].panose
@@ -110,7 +111,8 @@ def calligraphic_font_family(fonts, text):
         if not any(name in family for name in ('kaiti', 'kai ti', '楷', '行書', '行书', '書法', '书法')):
             continue
         try:
-            with TTFont(str(fonts.path(item['family'])), fontNumber=0, lazy=True) as font:
+            path, index = fonts.face(item['family'])
+            with TTFont(str(path), fontNumber=index, lazy=True) as font:
                 characters = font.getBestCmap() or {}
                 if all(ord(char) in characters for char in text if not char.isspace()):
                     return item['family']
@@ -186,7 +188,7 @@ async def match_comic_fonts(owner, image, regions, fonts, cache, language='zh'):
             description=descriptions[region['id']]
             result=await asyncio.to_thread(match_installed_candidates,description['candidates'],fonts,
                 region['targetText'],description.get('serif'),language) if description['candidates'] else dict(description)
-            family=result.get('matchedFamily') or fonts.automatic(region['targetText'])
+            family=result.get('matchedFamily') or fonts.automatic(region['targetText'], language)
             region['style']['fontFamily']=family
             region.setdefault('resolvedLayout',{})['fontMatch']={**result,'model':model_id,
                 'selectedFamily':family, 'substitution':result.get('substitution','fallback')}

@@ -91,8 +91,8 @@ def create_app(
 
     from .comics.service import ComicService
     from .comics.api import build_comic_router
-    comic_service = ComicService(Path(os.environ["NOLA_COMIC_DIR"]),
-                                 Path(os.environ["NOLA_COMIC_FONT_PATH"]), screen_ocr) if os.environ.get("NOLA_COMIC_DIR") and os.environ.get("NOLA_COMIC_FONT_PATH") else None
+    comic_service = (ComicService(Path(os.environ["NOLA_COMIC_DIR"]), screen_ocr)
+                     if os.environ.get("NOLA_COMIC_DIR") else None)
 
     @asynccontextmanager
     async def lifespan(app: FastAPI):

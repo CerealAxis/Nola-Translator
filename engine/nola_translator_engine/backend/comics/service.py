@@ -34,9 +34,9 @@ def preview_bytes(path, max_pixels):
 
 
 class ComicService:
-  def __init__(self, root: Path, font_path: Path, ocr=None):
+  def __init__(self, root: Path, ocr=None):
     self.repository = Repository(root)
-    self.fonts = Fonts(font_path)
+    self.fonts = Fonts()
     self.ocr = ocr
     self.stage_lock = asyncio.Lock()
     self.stage_tasks = {}
@@ -55,7 +55,7 @@ class ComicService:
       base = Image.fromarray(np.where(((mask > 0) & (brush == 0))[...,None], np.asarray(source), np.asarray(base)))
     await match_comic_fonts(self.ocr, source, page['regions'], self.fonts,
       self.font_matches, config['targetLanguage'])
-    return await asyncio.to_thread(render_page, base, page['regions'], self.fonts)
+    return await asyncio.to_thread(render_page, base, page['regions'], self.fonts, config['targetLanguage'])
 
   async def close(self):
     self.interrupt()

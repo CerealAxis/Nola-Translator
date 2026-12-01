@@ -2545,7 +2545,6 @@ export const ko = {
       "visualStyle": "시각 스타일",
       "advanced": "고급",
       "fontFamily": "{area} 글꼴",
-      "builtInFonts": "내장 글꼴",
       "systemFonts": "시스템 글꼴",
       "preview": "실시간 미리보기",
       "colorMode": "색상 모드",

@@ -58,9 +58,6 @@ async function run() {
         ...process.env,
         PYTHONPATH: resolve('engine'),
         NOLA_COMIC_DIR: resolve(output, `library-${Date.now()}`),
-        NOLA_COMIC_FONT_PATH: resolve(
-          'src/renderer/assets/fonts/NotoSansCJK-SC-VF.otf',
-        ),
       },
       windowsHide: true,
     },

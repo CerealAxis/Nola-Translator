@@ -2545,7 +2545,6 @@ export const ja = {
       "visualStyle": "ビジュアルスタイル",
       "advanced": "詳細設定",
       "fontFamily": "{area}のフォント",
-      "builtInFonts": "内蔵フォント",
       "systemFonts": "システムフォント",
       "preview": "ライブプレビュー",
       "colorMode": "カラーモード",

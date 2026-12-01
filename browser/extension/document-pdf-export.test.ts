@@ -25,18 +25,19 @@ it('exports the translated rendering at each original page size', async () => {
   expect(renderTranslated).toHaveBeenCalledWith(canvas, values, 2)
 })
 
-it('keeps a scan and includes its translation on a following page', async () => {
+it('keeps a scan and embeds multilingual text on a following page', async () => {
   const png = Uint8Array.from(Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/aX0AAAAASUVORK5CYII=', 'base64'))
   vi.stubGlobal('Blob', NodeBlob)
   vi.stubGlobal('document', { createElement: () => ({ toBlob: (done: (value: Blob) => void) => done(new Blob([png], { type: 'image/png' })) }) })
-  const font = await readFile('src/renderer/assets/fonts/NotoSansCJK-SC-VF.otf')
+  const font = await readFile('browser/extension/assets/fonts/NotoSansCJKsc-Regular.ttf')
   vi.stubGlobal('fetch', vi.fn(async () => ({ ok: true, arrayBuffer: async () => new Uint8Array(font).buffer })))
   const section: DocumentSection = {
     name: '', units: [{ id: 1, source: '' }], markup: () => '',
     page: { width: 612, height: 792, render: () => ({ promise: Promise.resolve(), cancel() {} }) },
   }
-  const result = await exportPdf([section], new Map([[1, '这是扫描页的译文。']]), 'zh-CN')
+  const result = await exportPdf([section], new Map([[1, '简体与繁體中文。日本語の訳文。한국어 번역.']]), 'zh-CN')
   const pdf = await PDFDocument.load(new Uint8Array(await result.arrayBuffer()))
   expect(pdf.getPageCount()).toBe(2)
   expect(pdf.getPages().map(page => page.getSize())).toEqual([{ width: 612, height: 792 }, { width: 612, height: 792 }])
+  expect(result.size).toBeLessThan(100_000)
 }, 30000)

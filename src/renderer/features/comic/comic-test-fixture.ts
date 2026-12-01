@@ -125,7 +125,7 @@ export function createComicTestBridge(pages = 2) {
     thumbnail: vi.fn(async () => 'data:image/png;base64,AA=='),
     exportProject: vi.fn(async () => true),
     listFonts: vi.fn(async () => [
-      { family: 'Noto Sans SC', weight: 400, italic: false },
+      { family: 'Segoe UI', weight: 400, italic: false },
     ]),
     readFont: vi.fn(async () => 'data:font/otf;base64,AA=='),
     onChanged: (listener) => {

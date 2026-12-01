@@ -2545,7 +2545,6 @@ export const en = {
       "visualStyle": "Visual style",
       "advanced": "Advanced",
       "fontFamily": "{area} font",
-      "builtInFonts": "Built-in fonts",
       "systemFonts": "System fonts",
       "preview": "Live preview",
       "colorMode": "Color mode",

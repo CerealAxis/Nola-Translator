@@ -106,7 +106,7 @@ export const comicRenderSettingsSchema = z
     autoLineSpacing: z.boolean().default(true),
     autoAlign: z.boolean().default(true),
     autoBlockAlign: z.boolean().default(true),
-    fontFamily: z.string().min(1).max(200).default('Noto Sans SC'),
+    fontFamily: z.string().min(1).max(200).default('system'),
     fontSize: z.number().min(6).max(200).default(23),
     autoSize: z.boolean().default(true),
     direction: z.enum(['auto', 'horizontal', 'vertical-rl']).default('auto'),

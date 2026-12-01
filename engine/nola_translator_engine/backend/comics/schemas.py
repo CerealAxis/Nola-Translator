@@ -31,7 +31,7 @@ Selection = AutoSelection | OffSelection | SelectedSelection
 
 
 class RenderSettings(Model):
-  fontFamily: str = Field(default='Noto Sans SC', max_length=200)
+  fontFamily: str = Field(default='system', max_length=200)
   autoFont: bool = True
   fontSize: float = Field(default=23, ge=6, le=200)
   autoSize: bool = True

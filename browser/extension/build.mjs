@@ -25,6 +25,8 @@ for (const name of ['background', 'content', 'capture-handle', 'worklet']) {
 }
 await mkdir(outDir, { recursive: true })
 await cp(resolve(root, '../../node_modules/pdfjs-dist/standard_fonts'), resolve(outDir, 'pdf-standard-fonts'), { recursive: true })
+await mkdir(resolve(outDir, 'licenses'), { recursive: true })
+await copyFile(resolve(root, 'assets/fonts/OFL-Noto-CJK.txt'), resolve(outDir, 'licenses/OFL-Noto-CJK.txt'))
 // Chrome loads no SVG for extension icons, so the shipped PNGs stand in for the project logo.
 await mkdir(resolve(outDir, 'icons'), { recursive: true })
 const iconNames = (await readdir(resolve(root, 'icons'))).filter(name => name.endsWith('.png'))

@@ -39,5 +39,5 @@ if ($LASTEXITCODE -ne 0) { throw 'Python runtime build failed' }
 $privatePython = Join-Path $projectRoot 'engine\dist\NolaPythonEngine\python.exe'
 & $privatePython -I -c "import sys,importlib.util; import onnxruntime,cv2,pypdfium2,piper,tokenizers; from importlib.metadata import version; from nola_translator_engine.synthesis.kokoro import KokoroPhonemizer; import nola_translator_engine.runtime; assert version('piper-tts') == '1.8.0' and version('kokoro') == '0.9.4' and version('qwen-tts') == '0.1.1' and version('tokenizers') == '0.23.1'; assert KokoroPhonemizer().phonemize('Hello.', british=False); assert 'DmlExecutionProvider' in onnxruntime.get_available_providers(); assert sys.version_info[:2] == (3,12); assert importlib.util.find_spec('torch') is None; assert importlib.util.find_spec('sympy') is None and importlib.util.find_spec('mpmath') is None"
 if ($LASTEXITCODE -ne 0) { throw 'Base runtime must work without Torch' }
-& $privatePython -I -c "import sys; from PIL import ImageFont; font=ImageFont.truetype(sys.argv[1],24); assert font.getbbox('漫画')[2] > 0" (Join-Path $projectRoot 'src\renderer\assets\fonts\NotoSansCJK-SC-VF.otf')
-if ($LASTEXITCODE -ne 0) { throw 'Comic runtime requires Pillow FreeType and the bundled CJK font' }
+& $privatePython -I -c "from nola_translator_engine.backend.comics.layout import Fonts; fonts=Fonts(); family=fonts.automatic('Nola', 'en'); assert fonts.load(family,24).getlength('Nola') > 0"
+if ($LASTEXITCODE -ne 0) { throw 'Comic runtime requires Pillow FreeType and system font access' }

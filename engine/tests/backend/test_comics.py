@@ -3,7 +3,6 @@ from __future__ import annotations
 import asyncio
 import io
 import json
-from pathlib import Path
 from uuid import uuid4
 import zipfile
 
@@ -14,12 +13,9 @@ from nola_translator_engine.backend.comics import ComicService
 from nola_translator_engine.backend.comics.formats import png_bytes, write_pdf
 from nola_translator_engine.backend.comics.schemas import Attempt, Completion, ExportRequest, ImportRequest, JobRequest, Mutation
 
-FONT = Path(__file__).resolve().parents[3] / 'src/renderer/assets/fonts/NotoSansCJK-SC-VF.otf'
-
-
 @pytest.fixture
 def service(tmp_path):
-  return ComicService(tmp_path / 'library', FONT)
+  return ComicService(tmp_path / 'library')
 
 
 def source(tmp_path, name='page.png', size=(300, 420)):
@@ -35,7 +31,7 @@ def imported(service, tmp_path):
 def bubble(text='Hello', target='你好'):
   return dict(id=str(uuid4()), x=20, y=30, width=180, height=180, sourceText=text,
     targetText=target, confidence=None, locked=False, ignored=False,
-    style=dict(fontSize=28, fontFamily='Noto Sans SC', color='#222222', direction='horizontal',
+    style=dict(fontSize=28, fontFamily='system', color='#222222', direction='horizontal',
       align='center', autoFontSize=True), qa=[])
 
 
@@ -53,7 +49,7 @@ def test_import_empty_library_real_dimensions_and_reopen(service, tmp_path):
   assert book['pages'][0]['width'] == 300
   assert book['pages'][0]['height'] == 420
   assert book['pages'][0]['regions'] == []
-  reopened = ComicService(service.repository.root, FONT)
+  reopened = ComicService(service.repository.root)
   assert reopened.repository.get(book['id'])['pages'] == book['pages']
 
 

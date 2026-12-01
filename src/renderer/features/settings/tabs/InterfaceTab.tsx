@@ -7,10 +7,10 @@ import { ColorPicker } from '@/components/ui/color-picker'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { useI18n } from '@/i18n'
 import { getBridge, updateSettings } from '@/store'
-import { fontFamilyCss, loadInterfaceFont } from '@/theme/interface-font'
+import { fontFamilyCss } from '../../../../shared/desktop-appearance'
 
 import {
-  DEFAULT_APPEARANCE, DEFAULT_SETTINGS, DESKTOP_THEMES, PALETTE_COLORS, TYPOGRAPHY_SIZE, TYPOGRAPHY_STYLES, UI_FONTS,
+  DEFAULT_APPEARANCE, DEFAULT_SETTINGS, DESKTOP_THEMES, PALETTE_COLORS, TYPOGRAPHY_SIZE, TYPOGRAPHY_STYLES,
   type PaletteColor, type TypographyStyle, type UiFont,
 } from '../../../../shared/settings'
 import { SettingGroup, SettingSelect, SettingTabs } from '../SettingsPage'
@@ -22,8 +22,6 @@ import { StyleNumberField } from './BrowserTab'
 import './interface-appearance.css'
 
 type ColorMode = 'light' | 'dark'
-const BUILT_IN_FONTS = UI_FONTS.filter(font => font !== 'system')
-const APP_FONT_NAMES = new Set(UI_FONTS.map(font => font.toLowerCase()))
 
 function cssHex(canvas: CanvasRenderingContext2D, color: string) {
   canvas.clearRect(0, 0, 1, 1)
@@ -42,7 +40,6 @@ export function InterfaceTab({ settings }: SettingsPanelProps) {
   const { theme, resolved, setTheme } = useNolaTheme()
   const mode: ColorMode = resolved === 'dark' ? 'dark' : 'light'
   const appearance = { ...DEFAULT_APPEARANCE, ...settings.appearance }
-  const [fontBusy, setFontBusy] = useState(false)
   const [installedFonts, setInstalledFonts] = useState<string[]>([])
   const [defaultColors, setDefaultColors] = useState<Partial<Record<PaletteColor, string>>>({})
   const [themeFontStacks, setThemeFontStacks] = useState<Partial<Record<TypographyStyle, string>>>({})
@@ -89,18 +86,6 @@ export function InterfaceTab({ settings }: SettingsPanelProps) {
     }
   }
 
-  async function changeFont(role: TypographyStyle, font: UiFont) {
-    setFontBusy(true)
-    try {
-      await loadInterfaceFont(font)
-      await saveAppearance({ typography: { [role]: { font } } })
-    } catch (cause) {
-      notifyError(t('settings.fontUnavailable'), { cause })
-    } finally {
-      setFontBusy(false)
-    }
-  }
-
   function resetAppearance() {
     void updateSettings({ theme: DEFAULT_SETTINGS.theme, appearance: DEFAULT_APPEARANCE }).catch(cause => {
       notifyError(t('settings.appearanceSaveFailed'), { cause })
@@ -112,15 +97,9 @@ export function InterfaceTab({ settings }: SettingsPanelProps) {
     { value: 'light', label: t('titleBar.themeLight') },
     { value: 'dark', label: t('titleBar.themeDark') },
   ] as const
-  const systemFonts = installedFonts
-    .filter(font => !APP_FONT_NAMES.has(font.toLowerCase()))
-    .sort(new Intl.Collator(language).compare)
-  const builtInFontsLabel = t('settings.desktopAppearance.builtInFonts')
   const systemFontsLabel = t('settings.desktopAppearance.systemFonts')
-  const fonts = [
-    ...BUILT_IN_FONTS.map(value => fontOption(value, builtInFontsLabel)),
-    ...systemFonts.map(value => fontOption(value, systemFontsLabel)),
-  ]
+  const fonts = [...installedFonts].sort(new Intl.Collator(language).compare)
+    .map(value => fontOption(value, systemFontsLabel))
   const typographyLabels: Record<TypographyStyle, string> = {
     h1: 'H1', h2: 'H2', h3: 'H3', h4: 'H4',
     body: t('settings.desktopAppearance.body'),
@@ -147,7 +126,7 @@ export function InterfaceTab({ settings }: SettingsPanelProps) {
       />
 
       <SettingGroup legend={t('settings.desktopAppearance.visualStyle')} headingAction={
-        <Button variant="secondary" size="sm" disabled={fontBusy} onClick={resetAppearance}>{t('modelsSettingsUi.resetAppearance')}</Button>
+        <Button variant="secondary" size="sm" onClick={resetAppearance}>{t('modelsSettingsUi.resetAppearance')}</Button>
       }>
         <SettingsRow label={colorModeLabel}>
           <SettingTabs label={colorModeLabel} value={theme} options={modeChoices}
@@ -198,15 +177,15 @@ export function InterfaceTab({ settings }: SettingsPanelProps) {
           const themeFont = families.find(name => fonts.some(option => option.value.toLowerCase() === name.toLowerCase()) ||
             (window.nolaTranslator?.isWindows && (name === 'Segoe UI' || name === 'Consolas')))
             ?? families.find(name => !name.startsWith('-') && name !== 'BlinkMacSystemFont')
-          const options = themeFont && stack ? [
-            { value: 'system', label: themeFont, fontFamily: stack },
-            ...fonts.filter(option => option.value.toLowerCase() !== themeFont.toLowerCase()),
-          ] : fonts
+          const options = [
+            { value: 'system', label: themeFont ?? 'system-ui', fontFamily: stack },
+            ...fonts.filter(option => option.value.toLowerCase() !== themeFont?.toLowerCase()),
+          ]
           return <SettingsRow key={role} label={label}>
             <div className="interface-appearance__typography">
               {stack && <SettingSelect ariaLabel={t('settings.desktopAppearance.fontFamily', { area: label })}
                 value={options.some(option => option.value === font) ? font : 'system'}
-                options={options} isDisabled={fontBusy} onChange={next => { void changeFont(role, next) }} />}
+                options={options} onChange={font => { void saveAppearance({ typography: { [role]: { font } } }) }} />}
               {value !== undefined && <StyleNumberField label={t('settings.desktopAppearance.fontSize', { area: label })}
                 unit="px" min={TYPOGRAPHY_SIZE.min} max={TYPOGRAPHY_SIZE.max} step={1} value={value}
                 onCommit={next => {
