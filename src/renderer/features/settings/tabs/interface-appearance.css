@@ -4,10 +4,6 @@
   border-radius: var(--radius-2xl);
 }
 
-.interface-appearance__advanced[aria-expanded="true"] > svg {
-  rotate: 180deg;
-}
-
 .interface-appearance__typography {
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(0, calc(var(--space-8) * 1.5));

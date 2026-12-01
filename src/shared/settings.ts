@@ -172,12 +172,13 @@ export type TypographyPreferences = Partial<Record<TypographyStyle, { font?: UiF
 export const TYPOGRAPHY_SIZE = { min: 10, max: 72 } as const
 
 export const DESKTOP_THEMES = [{ id: 'nola', label: 'Nola Translator' }] as const
+export const PALETTE_COLORS = ['white', 'blue', 'gray', 'red', 'chart-2', 'chart-3', 'chart-4', 'chart-5'] as const
+export type PaletteColor = typeof PALETTE_COLORS[number]
+export type PalettePreferences = Partial<Record<PaletteColor, string | null>>
 
 export type AppearancePrefs = {
   themeId: typeof DESKTOP_THEMES[number]['id']
-  accentColor: string | null
-  backgroundColor: string | null
-  foregroundColor: string | null
+  palette: PalettePreferences
   typography: TypographyPreferences
   bottomBar: 'fixed' | 'floating'
   pageTransition: 'slide' | 'fade'
@@ -188,26 +189,25 @@ export type AppearancePrefs = {
 
 export const DEFAULT_APPEARANCE: AppearancePrefs = {
   themeId: 'nola',
-  accentColor: null,
-  backgroundColor: null,
-  foregroundColor: null,
+  palette: Object.fromEntries(PALETTE_COLORS.map(color => [color, null])),
   typography: Object.fromEntries(TYPOGRAPHY_STYLES.map(style => [style, { font: 'system', size: null }])),
   bottomBar: 'fixed',
   pageTransition: 'fade',
-  glass: 'off',
+  glass: 'ultra',
   density: 'compact',
   reduceMotion: false,
 }
 
 export function mergeAppearance(base: AppearancePrefs, patch?: Partial<AppearancePrefs>): AppearancePrefs {
   if (!patch) return base
-  if (!patch.typography) return { ...base, ...patch }
+  const palette = patch.palette ? { ...base.palette, ...patch.palette } : base.palette
+  if (!patch.typography) return { ...base, ...patch, palette }
   const typography = { ...base.typography }
   for (const style of TYPOGRAPHY_STYLES) {
     const change = patch.typography[style]
     if (change) typography[style] = { ...typography[style], ...change }
   }
-  return { ...base, ...patch, typography }
+  return { ...base, ...patch, palette, typography }
 }
 
 export const COMIC_SHORTCUT_COMMANDS = ['previous', 'next', 'applyNext', 'delete', 'undo', 'redo', 'selection'] as const

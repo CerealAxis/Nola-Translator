@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { desktopTypographySchema } from './desktop-appearance'
+import { desktopPaletteSchema, desktopTypographySchema } from './desktop-appearance'
 import { glossaryTermsSchema } from './glossary'
 import extensionRelease from '../../browser/version.json'
 import type { AudioDevice, EngineErrorCode, EngineEvent } from './contracts'
@@ -15,12 +15,9 @@ export const BROWSER_PROTOCOL_VERSION = 4
 /** Extension releases are independent; compatibility is negotiated by protocol version. */
 export const BROWSER_EXTENSION_VERSION = extensionRelease.version
 
-const appearanceHex = z.string().regex(/^#[0-9a-f]{6}$/i).nullable()
 export const browserAppearanceSchema = z.object({
   theme: z.enum(['light', 'dark']),
-  accentColor: appearanceHex,
-  backgroundColor: appearanceHex,
-  foregroundColor: appearanceHex,
+  palette: desktopPaletteSchema,
   typography: desktopTypographySchema,
   systemTextScale: z.number().int().min(100).max(225),
   density: z.enum(['compact', 'comfortable']),

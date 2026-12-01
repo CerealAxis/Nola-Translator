@@ -2551,9 +2551,10 @@ export const ko = {
       "colorMode": "색상 모드",
       "standard": "표준",
       "colors": "색상",
-      "accent": "강조 색상",
-      "background": "배경색",
-      "foreground": "전경색",
+      "palette": {
+        "themeColor": "테마 색상 {index}",
+        "chartColor": "차트 색상 {index}"
+      },
       "resetColor": "{color} 복원",
       "body": "본문",
       "code": "코드",

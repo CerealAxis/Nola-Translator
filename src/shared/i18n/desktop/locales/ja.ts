@@ -2551,9 +2551,10 @@ export const ja = {
       "colorMode": "カラーモード",
       "standard": "標準",
       "colors": "カラー",
-      "accent": "アクセントカラー",
-      "background": "背景色",
-      "foreground": "前景色",
+      "palette": {
+        "themeColor": "テーマ色 {index}",
+        "chartColor": "グラフ色 {index}"
+      },
       "resetColor": "{color}を戻す",
       "body": "本文",
       "code": "コード",

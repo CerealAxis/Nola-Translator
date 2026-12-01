@@ -2552,9 +2552,10 @@ export const zhHK = {
       "colorMode": "色彩模式",
       "standard": "標準",
       "colors": "配色",
-      "accent": "強調色",
-      "background": "背景色",
-      "foreground": "前景色",
+      "palette": {
+        "themeColor": "主題色 {index}",
+        "chartColor": "圖表色 {index}"
+      },
       "resetColor": "還原{color}",
       "body": "正文",
       "code": "程式碼",

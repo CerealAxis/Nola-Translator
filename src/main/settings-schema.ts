@@ -16,14 +16,11 @@ import { meetingModeSettingsSchema } from '../shared/meeting-mode'
 import { ttsVoiceRefSchema } from '../shared/tts/voice-ref'
 import { storagePolicySchema } from '../shared/desktop-data'
 
-import { desktopTypographySchema } from '../shared/desktop-appearance'
+import { desktopPaletteSchema, desktopTypographySchema } from '../shared/desktop-appearance'
 
-const customDesktopColor = z.string().regex(/^#[0-9a-f]{6}$/i).nullable()
 export const desktopAppearanceSchema = z.object({
   themeId: z.enum(DESKTOP_THEMES.map(theme => theme.id)),
-  accentColor: customDesktopColor,
-  backgroundColor: customDesktopColor,
-  foregroundColor: customDesktopColor,
+  palette: desktopPaletteSchema,
   typography: desktopTypographySchema,
   bottomBar: z.enum(['fixed', 'floating']),
   pageTransition: z.enum(['slide', 'fade']),

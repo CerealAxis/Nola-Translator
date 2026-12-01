@@ -2551,9 +2551,10 @@ export const en = {
       "colorMode": "Color mode",
       "standard": "Standard",
       "colors": "Colors",
-      "accent": "Accent color",
-      "background": "Background",
-      "foreground": "Foreground",
+      "palette": {
+        "themeColor": "Theme color {index}",
+        "chartColor": "Chart color {index}"
+      },
       "resetColor": "Restore {color}",
       "body": "Body",
       "code": "Code",

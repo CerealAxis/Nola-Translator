@@ -37,7 +37,7 @@ export function AppearanceMiniature({ mode, appearance }: {
     <Card className="interface-appearance__stage" role="region" aria-label={t('settings.desktopAppearance.preview')}>
       <CardContent>
         <div className="appearance-miniature" data-theme={mode} data-density={appearance.density} data-dock={appearance.bottomBar}
-          data-glass={appearance.glass} data-motion={direction && appearance.pageTransition} data-direction={direction} style={desktopPalette(appearance) as CSSProperties}>
+          data-glass={appearance.glass} data-motion={direction && appearance.pageTransition} data-direction={direction} style={desktopPalette(appearance.palette) as CSSProperties}>
           <div className="appearance-miniature__sidebar">
             <div className="appearance-miniature__brand" aria-hidden="true">
               <i className="appearance-miniature__dot" /><i className="appearance-miniature__line appearance-miniature__line--strong" />

@@ -432,10 +432,10 @@ export class BrowserConnection {
   publishAppearance = (): void => {
     if (this.appearanceSubscribers.size === 0 || !this.enabled || this.disposing) return
     const settings = this.options.getSettings()
-    const { accentColor, backgroundColor, foregroundColor, typography, density } = settings.appearance
+    const { palette, typography, density } = settings.appearance
     const appearance: BrowserAppearance = {
       theme: settings.theme === 'system' ? nativeTheme.shouldUseDarkColors ? 'dark' : 'light' : settings.theme,
-      accentColor, backgroundColor, foregroundColor, typography, density,
+      palette, typography, density,
       systemTextScale: this.options.getSystemTextScale?.() ?? 100,
     }
     const revision = JSON.stringify(appearance)

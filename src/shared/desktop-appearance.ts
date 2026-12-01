@@ -1,5 +1,10 @@
 import { z } from 'zod'
-import { TYPOGRAPHY_SIZE, TYPOGRAPHY_STYLES, type AppearancePrefs, type TypographyPreferences } from './settings'
+import {
+  PALETTE_COLORS, TYPOGRAPHY_SIZE, TYPOGRAPHY_STYLES,
+  type AppearancePrefs, type PalettePreferences, type TypographyPreferences,
+} from './settings'
+
+export const desktopPaletteSchema = z.partialRecord(z.enum(PALETTE_COLORS), z.string().regex(/^#[0-9a-f]{6}$/i).nullable())
 
 export const desktopTypographySchema = z.partialRecord(z.enum(TYPOGRAPHY_STYLES), z.object({
   font: z.string().trim().min(1).max(200).regex(/^[^\u0000-\u001f\u007f]+$/),
@@ -10,54 +15,39 @@ export function fontFamilyCss(font: string): string {
   return '"' + font.replace(/["\\]/g, '\\$&') + '"'
 }
 
-function relativeLuminance(hex: string): number {
-  const channels = [1, 3, 5].map(offset => parseInt(hex.slice(offset, offset + 2), 16) / 255)
-  const linear = channels.map(channel => channel <= 0.04045 ? channel / 12.92 : ((channel + 0.055) / 1.055) ** 2.4)
-  return 0.2126 * linear[0]! + 0.7152 * linear[1]! + 0.0722 * linear[2]!
-}
+export function desktopPalette(palette: PalettePreferences): Record<string, string> {
+  const variables: Record<string, string> = {}
+  for (const color of PALETTE_COLORS) {
+    const hex = palette[color]
+    if (!hex) continue
+    const [red, green, blue] = [1, 3, 5].map(offset => {
+      const channel = Number.parseInt(hex.slice(offset, offset + 2), 16) / 255
+      return channel <= 0.04045 ? channel / 12.92 : ((channel + 0.055) / 1.055) ** 2.4
+    }) as [number, number, number]
 
-export function desktopPalette(appearance: AppearancePrefs): Record<string, string> {
-  const { accentColor, backgroundColor, foregroundColor } = appearance
-  const colors: Record<string, string> = {}
-  if (accentColor) {
-    const onAccent = relativeLuminance(accentColor) > 0.179 ? '#000000' : '#FFFFFF'
-    Object.assign(colors, {
-      '--primary': accentColor,
-      '--ring': accentColor,
-      '--primary-foreground': onAccent,
-      '--accent': 'color-mix(in oklab, var(--primary) 18%, var(--background))',
-      '--accent-foreground': 'color-mix(in oklab, var(--primary) 40%, var(--foreground))',
-      '--sidebar-primary': accentColor,
-      '--sidebar-primary-foreground': onAccent,
-      '--sidebar-accent': 'var(--accent)',
-      '--sidebar-accent-foreground': 'var(--accent-foreground)',
-      '--sidebar-ring': accentColor,
-      '--chart-1': accentColor,
-    })
+    // Convert linear sRGB to OKLab, then supply the channels used by the theme formulas.
+    const lmsL = Math.cbrt(0.4122214708 * red + 0.5363325363 * green + 0.0514459929 * blue)
+    const lmsM = Math.cbrt(0.2119034982 * red + 0.6806995451 * green + 0.1073969566 * blue)
+    const lmsS = Math.cbrt(0.0883024619 * red + 0.2817188376 * green + 0.6299787005 * blue)
+    const lightness = 0.2104542553 * lmsL + 0.7936177850 * lmsM - 0.0040720468 * lmsS
+    const a = 1.9779984951 * lmsL - 2.4285922050 * lmsM + 0.4505937099 * lmsS
+    const b = 0.0259040371 * lmsL + 0.7827717662 * lmsM - 0.8086757660 * lmsS
+    const chroma = Math.hypot(a, b)
+    const hue = chroma < 1e-6 ? 0 : (Math.atan2(b, a) * 180 / Math.PI + 360) % 360
+    const prefix = '--palette-' + color
+    variables[prefix + '-l'] = String(lightness)
+    if (color === 'chart-3' || color === 'chart-4' || color === 'chart-5') {
+      variables[prefix + '-ch'] = chroma + ' ' + hue
+    } else {
+      variables[prefix + '-c'] = String(chroma)
+      variables[prefix + '-h'] = String(hue)
+    }
+    if (color === 'blue') {
+      const luminance = 0.2126 * red + 0.7152 * green + 0.0722 * blue
+      variables['--primary-foreground'] = luminance > 0.179 ? '#000000' : '#FFFFFF'
+    }
   }
-  if (backgroundColor) {
-    const surfaceTint = relativeLuminance(backgroundColor) > 0.42 ? '#FFFFFF' : '#A5ACBF'
-    Object.assign(colors, {
-      '--background': backgroundColor,
-      '--card': `color-mix(in oklab, var(--background) 91%, ${surfaceTint})`,
-      '--popover': `color-mix(in oklab, var(--background) 85%, ${surfaceTint})`,
-      '--sidebar': 'color-mix(in oklab, var(--background) 94%, var(--foreground))',
-      '--muted': 'color-mix(in oklab, var(--background) 96%, var(--foreground))',
-      '--secondary': 'color-mix(in oklab, var(--background) 90%, var(--foreground))',
-      '--border': 'color-mix(in oklab, var(--background) 86%, var(--foreground))',
-      '--input': 'color-mix(in oklab, var(--background) 53%, var(--foreground))',
-      '--sidebar-border': 'var(--border)',
-    })
-  }
-  if (foregroundColor) {
-    Object.assign(colors, {
-      '--text-primary': foregroundColor,
-      '--text-secondary': 'color-mix(in oklab, var(--text-primary) 72%, var(--background))',
-      '--text-disabled': 'color-mix(in oklab, var(--text-primary) 34%, var(--background))',
-      '--secondary-foreground': 'var(--text-primary)',
-    })
-  }
-  return colors
+  return variables
 }
 
 export function desktopTypographyVariables(typography: TypographyPreferences, systemTextScale: number): Record<string, string> {
@@ -74,7 +64,7 @@ export function desktopTypographyVariables(typography: TypographyPreferences, sy
 }
 
 export function desktopAppearanceVariables(appearance: AppearancePrefs, systemTextScale: number): Record<string, string> {
-  return { ...desktopPalette(appearance), ...desktopTypographyVariables(appearance.typography, systemTextScale) }
+  return { ...desktopPalette(appearance.palette), ...desktopTypographyVariables(appearance.typography, systemTextScale) }
 }
 
 export function desktopAppearanceData(appearance: AppearancePrefs) {

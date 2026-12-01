@@ -1,10 +1,8 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
-import { ChevronDown } from 'lucide-react'
 
 import { useNolaTheme } from '@/components/primitives'
 import { notifyError } from '@/components/primitives/notify'
 import { Button } from '@/components/ui/button'
-import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible'
 import { ColorPicker } from '@/components/ui/color-picker'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { useI18n } from '@/i18n'
@@ -12,8 +10,8 @@ import { getBridge, updateSettings } from '@/store'
 import { fontFamilyCss, loadInterfaceFont } from '@/theme/interface-font'
 
 import {
-  DEFAULT_APPEARANCE, DEFAULT_SETTINGS, DESKTOP_THEMES, TYPOGRAPHY_SIZE, TYPOGRAPHY_STYLES, UI_FONTS,
-  type TypographyStyle, type UiFont,
+  DEFAULT_APPEARANCE, DEFAULT_SETTINGS, DESKTOP_THEMES, PALETTE_COLORS, TYPOGRAPHY_SIZE, TYPOGRAPHY_STYLES, UI_FONTS,
+  type PaletteColor, type TypographyStyle, type UiFont,
 } from '../../../../shared/settings'
 import { SettingGroup, SettingSelect, SettingTabs } from '../SettingsPage'
 import type { SettingsPanelProps } from '../SettingsPage'
@@ -24,18 +22,11 @@ import { StyleNumberField } from './BrowserTab'
 import './interface-appearance.css'
 
 type ColorMode = 'light' | 'dark'
-type ColorRole = 'accent' | 'background' | 'foreground'
-const SWATCHES = ['#1476DE', '#7C56C4', '#C94C66', '#207B59', '#FFFFFF', '#17181B']
-const ACCENT_PRESETS = ['#1476DE', '#207B59', '#D4A000', '#C94C66', '#D9641B', '#7C56C4']
 const BUILT_IN_FONTS = UI_FONTS.filter(font => font !== 'system')
 const APP_FONT_NAMES = new Set(UI_FONTS.map(font => font.toLowerCase()))
 
-function cssHex(canvas: CanvasRenderingContext2D, color: string, background?: string) {
+function cssHex(canvas: CanvasRenderingContext2D, color: string) {
   canvas.clearRect(0, 0, 1, 1)
-  if (background) {
-    canvas.fillStyle = background
-    canvas.fillRect(0, 0, 1, 1)
-  }
   canvas.fillStyle = color
   canvas.fillRect(0, 0, 1, 1)
   const rgb = canvas.getImageData(0, 0, 1, 1).data.slice(0, 3)
@@ -53,7 +44,8 @@ export function InterfaceTab({ settings }: SettingsPanelProps) {
   const appearance = { ...DEFAULT_APPEARANCE, ...settings.appearance }
   const [fontBusy, setFontBusy] = useState(false)
   const [installedFonts, setInstalledFonts] = useState<string[]>([])
-  const [defaultColors, setDefaultColors] = useState<Partial<Record<ColorRole | 'systemAccent', string>>>({})
+  const [defaultColors, setDefaultColors] = useState<Partial<Record<PaletteColor, string>>>({})
+  const [themeFontStacks, setThemeFontStacks] = useState<Partial<Record<TypographyStyle, string>>>({})
   const [defaultSizes, setDefaultSizes] = useState<Partial<Record<TypographyStyle, number>>>({})
   const tokenSource = useRef<HTMLSpanElement>(null)
 
@@ -78,16 +70,15 @@ export function InterfaceTab({ settings }: SettingsPanelProps) {
       sizes[role] = Number.parseFloat(getComputedStyle(probe).fontSize)
     }
     setDefaultSizes(sizes)
-    const canvas = document.createElement('canvas').getContext('2d', { willReadFrequently: true })
-    if (!canvas) return
     const style = getComputedStyle(element)
-    const background = style.getPropertyValue('--background').trim()
-    setDefaultColors({
-      accent: cssHex(canvas, style.getPropertyValue('--primary').trim()),
-      background: cssHex(canvas, background),
-      foreground: cssHex(canvas, style.getPropertyValue('--foreground').trim(), background),
-      systemAccent: cssHex(canvas, style.color),
-    })
+    setThemeFontStacks(Object.fromEntries(TYPOGRAPHY_STYLES.map(role => [
+      role, style.getPropertyValue('--theme-font-' + role).trim() ||
+        style.getPropertyValue(role === 'code' ? '--font-code-system' : '--font-system').trim(),
+    ])))
+    const canvas = document.createElement('canvas').getContext('2d', { willReadFrequently: true })
+    if (canvas) setDefaultColors(Object.fromEntries(PALETTE_COLORS.map(color => [
+      color, cssHex(canvas, style.getPropertyValue('--palette-' + color).trim()),
+    ])))
   }, [mode, appearance.themeId])
 
   async function saveAppearance(patch: Partial<typeof settings.appearance>) {
@@ -127,7 +118,6 @@ export function InterfaceTab({ settings }: SettingsPanelProps) {
   const builtInFontsLabel = t('settings.desktopAppearance.builtInFonts')
   const systemFontsLabel = t('settings.desktopAppearance.systemFonts')
   const fonts = [
-    { value: 'system', label: t('modelsSettingsUi.default') },
     ...BUILT_IN_FONTS.map(value => fontOption(value, builtInFontsLabel)),
     ...systemFonts.map(value => fontOption(value, systemFontsLabel)),
   ]
@@ -138,11 +128,7 @@ export function InterfaceTab({ settings }: SettingsPanelProps) {
     muted: 'Muted',
     code: t('settings.desktopAppearance.code'),
   }
-  const colorRows = [
-    { role: 'accent', label: t('settings.desktopAppearance.accent') },
-    { role: 'background', label: t('settings.desktopAppearance.background') },
-    { role: 'foreground', label: t('settings.desktopAppearance.foreground') },
-  ] as const
+  const swatches = PALETTE_COLORS.flatMap(color => defaultColors[color] ?? [])
   const colorModeLabel = t('settings.desktopAppearance.colorMode')
   const bottomBarLabel = t('settings.desktopAppearance.bottomBar')
   const transitionLabel = t('settings.desktopAppearance.pageTransition')
@@ -151,7 +137,7 @@ export function InterfaceTab({ settings }: SettingsPanelProps) {
 
   return (
     <div className="settings-panel">
-      <span ref={tokenSource} data-theme={mode} data-appearance={mode} style={{ color: 'AccentColor' }} hidden aria-hidden="true">
+      <span ref={tokenSource} data-theme={mode} data-appearance={mode} hidden aria-hidden="true">
         {TYPOGRAPHY_STYLES.map(role => <span key={role} data-typography-style={role}
           style={{ fontSize: 'calc(var(--nola-rem) * var(--base-text-' + role + '))' }} />)}
       </span>
@@ -184,20 +170,49 @@ export function InterfaceTab({ settings }: SettingsPanelProps) {
             </Select>
           </div>
         </SettingsRow>
-        {colorRows.map(({ role, label }) => {
-          const key = `${role}Color` as const
-          const value = appearance[key] ?? defaultColors[role]
-          const presets = role === 'accent' ? [...new Set([
-            ...(defaultColors.systemAccent ? [defaultColors.systemAccent] : []),
-            ...ACCENT_PRESETS, mode === 'dark' ? '#FFFFFF' : '#17181B',
-          ])] : SWATCHES
-          return <SettingsRow key={role} label={label}>
-            {value && <ColorPicker showValue label={label} value={value} presets={presets}
-              reset={appearance[key] ? {
+      </SettingGroup>
+
+      <SettingGroup legend={advancedLabel}>
+        {PALETTE_COLORS.map((color, index) => {
+          const label = color.startsWith('chart-')
+            ? t('settings.desktopAppearance.palette.chartColor', { index: color.slice('chart-'.length) })
+            : t('settings.desktopAppearance.palette.themeColor', { index: index + 1 })
+          const customColor = appearance.palette[color]
+          const value = customColor ?? defaultColors[color]
+          return <SettingsRow key={color} label={label}>
+            {value && <ColorPicker showValue label={label} value={value} presets={swatches}
+              reset={customColor ? {
                 label: t('settings.desktopAppearance.resetColor', { color: label }),
-                onClick: () => { void saveAppearance({ [key]: null }) },
+                onClick: () => { void saveAppearance({ palette: { [color]: null } }) },
               } : undefined}
-              onChange={color => { void saveAppearance({ [key]: color }) }} />}
+              onChange={next => { void saveAppearance({ palette: { [color]: next === defaultColors[color] ? null : next } }) }} />}
+          </SettingsRow>
+        })}
+        {TYPOGRAPHY_STYLES.map(role => {
+          const label = typographyLabels[role]
+          const { font = 'system', size } = appearance.typography[role] ?? {}
+          const baseline = defaultSizes[role]
+          const value = size ?? baseline
+          const stack = themeFontStacks[role]
+          const families = stack?.match(/"[^"]*"|'[^']*'|[^,]+/g)?.map(value => value.trim().replace(/^['"]|['"]$/g, '')) ?? []
+          const themeFont = families.find(name => fonts.some(option => option.value.toLowerCase() === name.toLowerCase()) ||
+            (window.nolaTranslator?.isWindows && (name === 'Segoe UI' || name === 'Consolas')))
+            ?? families.find(name => !name.startsWith('-') && name !== 'BlinkMacSystemFont')
+          const options = themeFont && stack ? [
+            { value: 'system', label: themeFont, fontFamily: stack },
+            ...fonts.filter(option => option.value.toLowerCase() !== themeFont.toLowerCase()),
+          ] : fonts
+          return <SettingsRow key={role} label={label}>
+            <div className="interface-appearance__typography">
+              {stack && <SettingSelect ariaLabel={t('settings.desktopAppearance.fontFamily', { area: label })}
+                value={options.some(option => option.value === font) ? font : 'system'}
+                options={options} isDisabled={fontBusy} onChange={next => { void changeFont(role, next) }} />}
+              {value !== undefined && <StyleNumberField label={t('settings.desktopAppearance.fontSize', { area: label })}
+                unit="px" min={TYPOGRAPHY_SIZE.min} max={TYPOGRAPHY_SIZE.max} step={1} value={value}
+                onCommit={next => {
+                  if (next !== value) void saveAppearance({ typography: { [role]: { size: next === baseline ? null : next } } })
+                }} />}
+            </div>
           </SettingsRow>
         })}
       </SettingGroup>
@@ -230,35 +245,6 @@ export function InterfaceTab({ settings }: SettingsPanelProps) {
             onChange={value => { if (value === 'compact' || value === 'comfortable') void saveAppearance({ density: value }) }} />
         </SettingsRow>
       </SettingGroup>
-
-      <Collapsible>
-        <SettingGroup legend={advancedLabel} headingAction={
-          <CollapsibleTrigger render={<Button variant="bare" size="icon-sm" />} className="interface-appearance__advanced" aria-label={advancedLabel}>
-            <ChevronDown aria-hidden="true" />
-          </CollapsibleTrigger>
-        }>
-          <CollapsibleContent>
-            {TYPOGRAPHY_STYLES.map(role => {
-              const label = typographyLabels[role]
-              const { font = 'system', size } = appearance.typography[role] ?? {}
-              const baseline = defaultSizes[role]
-              const value = size ?? baseline
-              return <SettingsRow key={role} label={label}>
-                <div className="interface-appearance__typography">
-                  <SettingSelect ariaLabel={t('settings.desktopAppearance.fontFamily', { area: label })}
-                    value={fonts.some(option => option.value === font) ? font : 'system'}
-                    options={fonts} isDisabled={fontBusy} onChange={next => { void changeFont(role, next) }} />
-                  {value !== undefined && <StyleNumberField label={t('settings.desktopAppearance.fontSize', { area: label })}
-                    unit="px" min={TYPOGRAPHY_SIZE.min} max={TYPOGRAPHY_SIZE.max} step={1} value={value}
-                    onCommit={next => {
-                      if (next !== value) void saveAppearance({ typography: { [role]: { size: next === baseline ? null : next } } })
-                    }} />}
-                </div>
-              </SettingsRow>
-            })}
-          </CollapsibleContent>
-        </SettingGroup>
-      </Collapsible>
     </div>
   )
 }

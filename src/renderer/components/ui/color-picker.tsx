@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import type { CSSProperties, PointerEvent } from 'react'
 import { Popover } from '@base-ui/react/popover'
 import { Slider } from '@base-ui/react/slider'
-import { Check, ChevronDown } from 'lucide-react'
+import { Check } from 'lucide-react'
 import { Button } from './button'
 import { Input } from './input'
 
@@ -98,8 +98,7 @@ export function ColorPicker({ label, value, presets, onChange, container, inline
     <Popover.Trigger render={<Button variant="secondary" />} className="nola-color-picker__trigger"
       aria-label={showValue ? `${label} · ${value}` : label}>
       <span className="nola-color-picker__swatch" style={{ backgroundColor: value }} aria-hidden="true" />
-      {showValue && <span className="tabular">{value}</span>}
-      <ChevronDown aria-hidden="true" />
+      {showValue && <span className="nola-color-picker__value tabular">{value}</span>}
     </Popover.Trigger>
     <Popover.Portal container={container}><Popover.Positioner className="z-dropdown" sideOffset={8}><Popover.Popup className="nola-color-picker" aria-label={label} initialFocus={false}>
       <Popover.Title className="sr-only">{label}</Popover.Title>

@@ -2549,9 +2549,10 @@ export const zhCN = {
       "colorMode": "颜色模式",
       "standard": "标准",
       "colors": "配色",
-      "accent": "强调色",
-      "background": "背景色",
-      "foreground": "前景色",
+      "palette": {
+        "themeColor": "主题色 {index}",
+        "chartColor": "图表色 {index}"
+      },
       "resetColor": "还原{color}",
       "body": "正文",
       "code": "代码",

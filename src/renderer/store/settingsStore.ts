@@ -226,9 +226,7 @@ const DEBOUNCED_PATHS: ReadonlySet<string> = new Set([
   'overlay.sourceColor',
   'overlay.translationColor',
   'overlay.backgroundColor',
-  'appearance.accentColor',
-  'appearance.backgroundColor',
-  'appearance.foregroundColor',
+  'appearance.palette',
   'videoCaptions.fontSize',
   'videoCaptions.position',
   'browserCaptions.sourceFontSize',
@@ -385,7 +383,9 @@ function mergePatches(a: AppSettingsPatch, b: AppSettingsPatch): AppSettingsPatc
       ? { recognition: { ...a.recognition, ...b.recognition } }
       : {}),
     ...(a.overlay || b.overlay ? { overlay: { ...a.overlay, ...b.overlay } } : {}),
-    ...(a.appearance || b.appearance ? { appearance: { ...a.appearance, ...b.appearance } } : {}),
+    ...(a.appearance || b.appearance ? { appearance: {
+      ...a.appearance, ...b.appearance, palette: { ...a.appearance?.palette, ...b.appearance?.palette },
+    } } : {}),
     ...(a.videoCaptions || b.videoCaptions ? { videoCaptions: { ...a.videoCaptions, ...b.videoCaptions } } : {}),
     ...(a.browserCaptions || b.browserCaptions ? { browserCaptions: { ...a.browserCaptions, ...b.browserCaptions } } : {}),
     ...(a.translation || b.translation ? { translation: { ...a.translation, ...b.translation } } : {}),
