@@ -59,7 +59,6 @@ export interface NolaBridge {
   comic?: import('../../shared/comic').ComicBridge
   gameTranslation?: import('../../shared/game-translation').GameTranslationBridge
   screenTranslation?: import('../../shared/screen-translation').ScreenTranslationBridge
-  workspaceView?: import('../../shared/workspace-view').WorkspaceViewApi
   gateway?: import('../../shared/model-gateway').ModelGatewayApi
   activity?: import('../../shared/feature-activity').FeatureActivityApi
   meetingMode?: import('../../shared/meeting-mode').MeetingModeApi
@@ -172,7 +171,6 @@ export interface NolaBridge {
     streamLanguageModel?(request: import('../../shared/language-model').LanguageModelStreamRequest): Promise<void>
     resolveLanguageModelAudio?(result: import('../../shared/language-model').LanguageModelAudioResult): Promise<void>
     onLanguageModelStream?(callback: (event: import('../../shared/language-model').LanguageModelStreamEvent) => void): () => void
-    showWorkspace?(): Promise<void>
     openMainPage?(path: string): Promise<void>
     openDefaultBrowser(): Promise<void>
     installVirtualCable?(): Promise<void>
@@ -280,7 +278,6 @@ export const BRIDGE_TIERS: Record<string, 'ipc' | 'ipc-new'> = {
   'diagnostics.get': 'ipc',
   'diagnostics.copy': 'ipc',
   'diagnostics.openLogs': 'ipc',
-  'app.showWorkspace': 'ipc',
   'app.openMainPage': 'ipc',
   'events.onMainPageRequested': 'ipc',
   'events.onMainErrorNotification': 'ipc',
@@ -318,8 +315,6 @@ export const BRIDGE_TIERS: Record<string, 'ipc' | 'ipc-new'> = {
   'screenTranslation.command': 'ipc',
   'screenTranslation.onChanged': 'ipc',
   'screenTranslation.windowBootstrap': 'ipc',
-  'workspaceView.read': 'ipc',
-  'workspaceView.update': 'ipc',
   'onboardingCard.available': 'ipc',
   'onboardingCard.show': 'ipc',
   'onboardingCard.hide': 'ipc',

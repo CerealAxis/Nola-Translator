@@ -12,16 +12,13 @@ sys.path.insert(0, str(ROOT / "engine"))
 from nola_translator_engine.models.crisp_catalog import (ADDITIONAL_TTS_NAMES, ADDITIONAL_TTS_SPECS,
     CRISP_ASR_SPECS, QWEN3_TTS_NAMES, QWEN3_TTS_SPECS)
 from nola_translator_engine.models.asr_expansion_catalog import FUN_ASR_PYTORCH_NAMES, FUN_ASR_PYTORCH_SPECS
-from nola_translator_engine.models.funasr_onnx_catalog import FUN_ASR_ONNX_NAMES, FUN_ASR_ONNX_SPECS
 from nola_translator_engine.models.qwen_gguf_catalog import QWEN3_ASR_GGUF_NAMES, QWEN3_ASR_GGUF_SPECS
 from nola_translator_engine.models.kokoro_catalog import KOKORO_NAMES, KOKORO_SPECS
 from nola_translator_engine.models.piper_onnx_catalog import PIPER_ONNX_NAMES, PIPER_ONNX_SPECS
-from nola_translator_engine.models.sherpa_onnx_catalog import SHERPA_ONNX_ASR_NAMES, SHERPA_ONNX_ASR_SPECS
 from nola_translator_engine.models.speech_vision_expansion_catalog import (
     MANGA_OCR_PYTORCH,
     PIPER_MULTILINGUAL_ONNX_NAMES,
     PIPER_MULTILINGUAL_ONNX_SPECS,
-    SENSEVOICE_SHERPA_ONNX_INT8,
     VIBEVOICE_ASR_GGUF_SPECS,
     VIBEVOICE_ASR_PYTORCH,
 )
@@ -83,8 +80,6 @@ NAMES.update(QWEN3_TTS_NAMES)
 NAMES.update(ADDITIONAL_TTS_NAMES)
 NAMES.update(QWEN3_ASR_GGUF_NAMES)
 NAMES.update(FUN_ASR_PYTORCH_NAMES)
-NAMES.update(FUN_ASR_ONNX_NAMES)
-NAMES.update(SHERPA_ONNX_ASR_NAMES)
 NAMES.update(PIPER_ONNX_NAMES)
 NAMES.update(PIPER_MULTILINGUAL_ONNX_NAMES)
 NAMES.update(KOKORO_NAMES)
@@ -106,7 +101,6 @@ NAMES.update({
     "lama-manga": "LaMa Manga",
     "comic-lama-onnx": "LaMa",
     "comic-lama-manga-onnx": "LaMa Manga",
-    SENSEVOICE_SHERPA_ONNX_INT8.model_id: "SenseVoiceSmall INT8 · ONNX",
     VIBEVOICE_ASR_PYTORCH.model_id: "VibeVoice-ASR 8B BF16 · PyTorch",
     MANGA_OCR_PYTORCH.model_id: "Manga OCR · PyTorch",
 })
@@ -118,7 +112,7 @@ NAMES.update({
     )
     for spec in VIBEVOICE_ASR_GGUF_SPECS
 })
-RECOGNITION_IDS = {"qwen3-asr-1.7b-hf", "qwen3-asr-0.6b-hf", "sensevoice-small", SENSEVOICE_SHERPA_ONNX_INT8.model_id, VIBEVOICE_ASR_PYTORCH.model_id, *(spec.model_id for spec in CRISP_ASR_SPECS), *(spec.model_id for spec in QWEN3_ASR_GGUF_SPECS), *(spec.model_id for spec in FUN_ASR_PYTORCH_SPECS), *(spec.model_id for spec in FUN_ASR_ONNX_SPECS), *(spec.model_id for spec in SHERPA_ONNX_ASR_SPECS), *(spec.model_id for spec in VIBEVOICE_ASR_GGUF_SPECS)}
+RECOGNITION_IDS = {"qwen3-asr-1.7b-hf", "qwen3-asr-0.6b-hf", "sensevoice-small", VIBEVOICE_ASR_PYTORCH.model_id, *(spec.model_id for spec in CRISP_ASR_SPECS), *(spec.model_id for spec in QWEN3_ASR_GGUF_SPECS), *(spec.model_id for spec in FUN_ASR_PYTORCH_SPECS), *(spec.model_id for spec in VIBEVOICE_ASR_GGUF_SPECS)}
 TTS_IDS = {spec.model_id for spec in QWEN3_TTS_SPECS + ADDITIONAL_TTS_SPECS + PIPER_ONNX_SPECS + PIPER_MULTILINGUAL_ONNX_SPECS + KOKORO_SPECS}
 
 

@@ -13,9 +13,15 @@ import cv2
 import numpy as np
 from PIL import Image, ImageDraw, ImageColor
 
+from ...models.ocr_catalog import COMIC_DETECTOR_SPECS, RFDETR_SEG_SPECS
 from .schemas import Style
 
 RESOURCE_WAIT_SECONDS = 30
+COMIC_DETECTORS = {'rtdetr': COMIC_DETECTOR_SPECS, 'rfdetr-seg': RFDETR_SEG_SPECS}
+AUTOMATIC_COMIC_DETECTORS = (
+  COMIC_DETECTOR_SPECS[0], RFDETR_SEG_SPECS[0],
+  *COMIC_DETECTOR_SPECS[1:], *RFDETR_SEG_SPECS[1:],
+)
 
 
 def ppocr_model(owner, language, detector=False):
@@ -97,13 +103,17 @@ def dominant_color(crop):
   return np.median(samples[keys == common], axis=0)
 
 
-def automatic_detector(owner, language):
-  from ...models.ocr_catalog import COMIC_DETECTOR, RFDETR_SEG
+def comic_detector(owner, language, choice):
+  if choice == 'ppocr':
+    return ppocr_model(owner, language, detector=True)
+  specs = AUTOMATIC_COMIC_DETECTORS if choice == 'auto' else COMIC_DETECTORS[choice]
   if owner is not None:
-    for spec in (COMIC_DETECTOR, RFDETR_SEG):
+    for spec in specs:
       if owner.models.is_installed(spec):
         return spec.model_id
-  return ppocr_model(owner, language, detector=True)
+  if choice == 'auto':
+    return ppocr_model(owner, language, detector=True)
+  return specs[0].model_id
 
 
 def largest_rectangle(mask):
@@ -354,13 +364,12 @@ def paragraph_groups(lines):
 
 
 async def detect(owner, image, config, existing):
-  choice = config['detector']
-  model = automatic_detector(owner, config['sourceLanguage']) if choice == 'auto' else ppocr_model(owner, config['sourceLanguage'], detector=True) if choice == 'ppocr' else {'rtdetr':'comic-rtdetr-onnx', 'rfdetr-seg':'comic-rfdetr-seg-onnx'}[choice]
+  model = comic_detector(owner, config['sourceLanguage'], config['detector'])
   async with resource(owner, model) as detector:
     quads = await detector.detect_comic(pixels(image))
     polygons = await detector.detect_comic_polygons(pixels(image)) if model.startswith('pp-ocrv5-') and hasattr(detector,'detect_comic_polygons') else []
     bubbles = deepcopy(getattr(detector,'bubble_quads',None))
-  block_detector = model in ('comic-rtdetr-onnx', 'comic-rfdetr-seg-onnx')
+  block_detector = any(model == spec.model_id for spec in AUTOMATIC_COMIC_DETECTORS)
   grouped_lines = []
   if block_detector:
     try:

@@ -44,7 +44,7 @@ export interface MeetingRouteTelemetry {
 export interface MeetingModeSnapshot {
   paused?: boolean
   meetingId?: string
-  segments?: readonly (CaptionSegment & { direction: 'uplink' | 'downlink'; speakerNumber?: number })[]
+  segments?: readonly (CaptionSegment & { direction: 'uplink' | 'downlink' })[]
   state: 'idle' | 'starting' | 'running' | 'stopping' | 'failed' | 'unknown'
   passthroughActive: boolean
   telemetry?: { uplink?: MeetingRouteTelemetry; downlink?: MeetingRouteTelemetry }

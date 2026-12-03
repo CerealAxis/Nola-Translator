@@ -23,7 +23,7 @@ export type PreviewFamily = {
 }
 
 export const engineNames: Record<Engine, string> = {
-  llama: 'llama.cpp', crisp: 'CrispASR', sherpa: 'ONNX', pytorch: 'PyTorch', onnx: 'ONNX', opencv: 'OpenCV',
+  llama: 'llama.cpp', crisp: 'CrispASR', pytorch: 'PyTorch', onnx: 'ONNX', opencv: 'OpenCV',
 }
 
 const familyOrder: Readonly<Record<string, number>> = { hymt3: 0, hymt2: 1, index: 2 }

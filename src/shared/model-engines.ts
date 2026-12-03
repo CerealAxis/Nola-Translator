@@ -1,12 +1,11 @@
 import type { ComputeSettings } from './compute'
 import type { ResourceRecord } from './contracts'
 
-export type InferenceEngine = 'pytorch' | 'llama' | 'crisp' | 'sherpa' | 'onnx'
+export type InferenceEngine = 'pytorch' | 'llama' | 'crisp' | 'onnx'
 export type TranslationRuntimeKind = 'torch' | 'llama' | 'crisp' | 'onnx'
 /** Compatibility follows the installed format and implemented loader, not the family name. */
 export function modelEngines(model: Pick<ResourceRecord, 'provider'>): InferenceEngine[] {
   if (['crisp-asr', 'crisp-tts', 'crisp-mt'].includes(model.provider)) return ['crisp']
-  if (['sherpa-onnx', 'sensevoice-sherpa', 'funasr-sherpa'].includes(model.provider)) return ['sherpa']
   if (['piper-onnx', 'kokoro-onnx', 'onnx-causal', 'onnx-seq2seq',
     'anglenet', 'font-classifier', 'rfdetr-seg', 'rtdetr', 'lama-manga-onnx',
     'lama-onnx', 'baberu', 'manga-ocr', 'paddleocr-vl', 'pp-ocrv5', 'pp-ocrv6'].includes(model.provider)) return ['onnx']

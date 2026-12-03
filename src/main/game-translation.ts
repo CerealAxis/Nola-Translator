@@ -10,7 +10,7 @@ import { emptyGlossary, type GlossaryDocument } from '../shared/glossary'
 import { emptyWordRules, protectTranslation, type WordRulesDocument } from '../shared/word-rules'
 import type { AppSettings } from '../shared/settings'
 import type { DirectModelRequest, DirectModelResult } from '../shared/agent-workspace'
-import type { ModelGatewaySnapshot } from '../shared/model-gateway'
+import { bindingIsLocal, type ModelGatewaySnapshot } from '../shared/model-gateway'
 import type { ScreenTranslation } from './screen-translation'
 import type { FeatureActivity, FeatureLease } from './feature-activity'
 import { GameHook, type GameHookEvent } from './game-hook'
@@ -543,10 +543,10 @@ export class GameTranslation {
         prepared?.selection ?? profile.excludedSelection)
       this.effectiveSignature = (processing?.snapshot().revision ?? 0) + ':' + originalGlossary.signature + originalProtection.signature
     }
+    const inferenceSignal = bindingIsLocal(model) ? signal : AbortSignal.any([signal, AbortSignal.timeout(25_000)])
     const result = await this.options.inferModel({ id: randomUUID(), kind: 'mt', model, text: protection.text, source: profile.sourceLanguage, target: profile.targetLanguage,
       taskMode: 'realtime', glossary: glossary.terms,
-      skipUnsupportedGlossary: prepared ? true : undefined },
-    AbortSignal.any([signal, AbortSignal.timeout(25000)]))
+      skipUnsupportedGlossary: prepared ? true : undefined }, inferenceSignal)
     const output = protection.restore(result.text)
     return { ...result, text: prepared ? await prepared.finish(output) : output }
   }

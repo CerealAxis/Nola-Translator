@@ -139,12 +139,14 @@ export function changeRoute(
     parent === previous.path || (next.route === 'record' && previous.route === 'home')
     || (next.projectId && previous.path === '#/comic-translation')
   ))
+  const recordTransition = (push && next.route === 'record') ||
+    (previous.route === 'record' && (pop || next.route === 'records'))
   const nestedTable = '.nola-records-table__container'
   scrollPositions.delete(previous.path)
   scrollPositions.set(previous.path, { main: main.scrollTop, table: main.querySelector(nestedTable)?.scrollTop ?? 0 })
   if (scrollPositions.size > 80) scrollPositions.delete(scrollPositions.keys().next().value!)
   const root = document.documentElement
-  const card = push && source && performance.now() - source.time < 700 && main.contains(source.element) ? source.element : undefined
+  const card = push && !recordTransition && source && performance.now() - source.time < 700 && main.contains(source.element) ? source.element : undefined
   source = undefined
   if (push) {
     const label = card && labelOf(card)
@@ -173,7 +175,7 @@ export function changeRoute(
   }
   const rank = (route: Route) => route.tab && previous.tab && next.tab
     ? settingsOrder.indexOf(route.tab) : navigationOrder.indexOf(section(route))
-  root.dataset.routeMotion = push ? (setCardBounds(main, card) ? 'open-card' : 'push') : pop ? 'pop' : style
+  root.dataset.routeMotion = recordTransition ? 'record' : push ? (setCardBounds(main, card) ? 'open-card' : 'push') : pop ? 'pop' : style
   root.style.setProperty('--route-forward', rank(next) < rank(previous) ? '-100%' : '100%')
   stopThemeTransition()
   const active = document.startViewTransition(commit)

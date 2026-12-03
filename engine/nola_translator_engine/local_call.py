@@ -117,7 +117,7 @@ def find_vision_projector(model_dir: Path, model_name: str) -> Path | None:
     return next((path for path in sorted(candidates, key=lambda item: ('q8_0' not in item.name.casefold(), item.name.casefold()))), None)
 
 
-def retry_tts_on_cpu(request):
+def retry_tts_on_cpu(request, model_dir=None):
     cpu_request = dict(request)
     config = dict(request['config'])
     compute = dict(config.get('compute') or {})
@@ -144,6 +144,8 @@ def retry_tts_on_cpu(request):
         'NOLA_TRANSLATOR_MODEL_DIR', 'NOLA_TRANSLATOR_LLAMA_DIR',
     ) if key in os.environ}
     env.update(HF_HUB_OFFLINE='1', TRANSFORMERS_OFFLINE='1', PYTHONIOENCODING='utf-8')
+    if model_dir is not None:
+        env['NOLA_TRANSLATOR_MODEL_DIR'] = str(model_dir)
     result = subprocess.run(
         [sys.executable, '-I', '-X', 'utf8', '-c', bootstrap],
         input=json.dumps(cpu_request), capture_output=True, text=True, encoding='utf-8', errors='replace',
@@ -230,7 +232,7 @@ def synthesize_crisp_text(session, text: str) -> np.ndarray:
 
 
 def synthesize(resources, request, compute, llama_manager=None):
-    from .recognition.crisp_asr import CrispAsrRuntime, prepare_crisp_synthesis
+    from .recognition.crisp_asr import CrispAsrRuntime, condition_qwen3_synthesis, crisp_synthesis_voices, prepare_crisp_synthesis, select_crisp_voice
     model_id = request['resourceId']
     root = resources.model_path(model_id)
     adapter = resources.adapter_for(model_id)
@@ -261,10 +263,14 @@ def synthesize(resources, request, compute, llama_manager=None):
     if adapter in ('kokoro-onnx', 'kokoro-pytorch'):
         from .synthesis.kokoro import KokoroOnnxRuntime, KokoroPytorchRuntime
 
+        cache_key = (*cache_key, compute.allowCpuFallback)
         runtime = _TTS_CACHE.get(cache_key)
         if runtime is None:
             if adapter == 'kokoro-onnx':
-                runtime = KokoroOnnxRuntime(root)
+                runtime = KokoroOnnxRuntime(
+                    root, use_acceleration=compute.recognitionDevice != 'cpu',
+                    allow_cpu_fallback=compute.allowCpuFallback,
+                )
             else:
                 from .compute import probe_devices
                 devices, _, _ = probe_devices(None)
@@ -299,21 +305,25 @@ def synthesize(resources, request, compute, llama_manager=None):
                 _TTS_CACHE[key] = runtime
             try:
                 session = runtime._session
-                prepare_crisp_synthesis(session, root)
-                voices = list(session.speakers() or [])
+                condition = request.get('conditioning') or {}
+                if 'qwen3-tts' in model_id.casefold():
+                    condition_qwen3_synthesis(session, root, condition, request.get('reference_audio'))
+                else:
+                    prepare_crisp_synthesis(session, root)
+                voices = crisp_synthesis_voices(session, root)
                 if request.get('inspect'):
                     return {'text': '', 'voices': voices}
-                condition = request.get('conditioning') or {}
                 voice = condition.get('voiceId') if condition.get('kind') == 'preset' else request.get('voice')
-                if voice:
-                    if voice not in voices:
-                        raise ValueError('Selected voice is not provided by this model')
-                    session.set_speaker_name(voice)
+                select_crisp_voice(session, voices, voice)
                 sample_rate = session.output_sample_rate()
                 if sample_rate <= 0:
                     raise ValueError('Selected CrispASR model does not provide speech synthesis')
                 audio = synthesize_crisp_text(session, request['text']) if 'kokoro' in model_id.casefold() else session.synthesize(request['text'])
-                return {'text': request['text'], 'audio': encode_audio(audio, sample_rate), 'voices': voices}
+                encoded_audio = encode_audio(audio, sample_rate)
+                if 'qwen3-tts' in model_id.casefold() and condition.get('kind') == 'reference-audio':
+                    _TTS_CACHE.pop(key, None)
+                    runtime.unload()
+                return {'text': request['text'], 'audio': encoded_audio, 'voices': voices}
             except Exception:
                 _TTS_CACHE.pop(key, None)
                 runtime.unload()
@@ -438,11 +448,14 @@ async def translate_image(runtime, request):
     projector = find_vision_projector(model_dir, weight_path.name)
     if projector is None:
         raise ValueError('当前本地 Index-Translate 模型缺少视觉投影文件（mmproj）。请在模型管理页补充下载该文件后重试。')
+    options = {'timeout_s': None} if request.get('managedMt') else {}
     if runtime.llama_manager.mmproj_path != projector:
         runtime.llama_manager.mmproj_path = projector
         await runtime.llama_manager.stop()
-        await runtime.llama_manager.start()
-    return await asyncio.to_thread(runtime.llama_manager.chat_sync, [{'role': 'user', 'content': content}], max_tokens=4096)
+        await runtime.llama_manager.start(**options)
+    return await asyncio.to_thread(
+        runtime.llama_manager.chat_sync, [{'role': 'user', 'content': content}], max_tokens=4096, **options,
+    )
 
 
 def create_runtime():
@@ -467,7 +480,7 @@ def create_runtime():
     return LocalCallRuntime(Path(os.environ['NOLA_TRANSLATOR_MODEL_DIR']), lambda _event: None)
 
 
-async def _start_qwen_server(runtime, model_id: str, compute) -> None:
+async def _start_qwen_server(runtime, model_id: str, compute, *, managed: bool = False) -> None:
     from .compute import choose_devices, model_memory_mb
 
     manager = runtime.llama_manager
@@ -487,7 +500,10 @@ async def _start_qwen_server(runtime, model_id: str, compute) -> None:
         manager.model_alias = model_id
         manager.configure_compute(device, compute)
         runtime._local_call_language_model = key
-    await manager.start()
+    if managed:
+        await manager.start(timeout_s=None)
+    else:
+        await manager.start()
 
 
 async def prepare_llama_tts(runtime, model_id: str, compute) -> None:
@@ -577,15 +593,17 @@ async def infer(request, runtime, *, prepare_only=False):
             from contextlib import aclosing
             from .translation.network import LocalQwenTranslationProvider
 
-            await _start_qwen_server(runtime, model_id, config.compute)
+            managed = bool(request.get('managedMt'))
+            await _start_qwen_server(runtime, model_id, config.compute, managed=managed)
             if prepare_only:
                 return None
             async with aclosing(LocalQwenTranslationProvider(
                 endpoint=runtime.llama_manager.api_base_url,
                 model=model_id,
                 context_window=config.compute.contextSize,
-                max_output_tokens=512,
+                max_output_tokens=64 if request.get('warmup') else 512,
                 history=request['history'],
+                managed=managed,
             )) as provider:
                 translated = await translate_with_glossary(provider, request)
             return {'text': translated.text}
@@ -595,7 +613,7 @@ async def infer(request, runtime, *, prepare_only=False):
         if getattr(runtime, '_local_call_translation_key', None) != translation_key:
             runtime._configure_translation(command)
             runtime._local_call_translation_key = translation_key
-        await runtime._ensure_translation_server(command)
+        await runtime._ensure_translation_server(command, managed=bool(request.get('managedMt')))
         if prepare_only:
             return None
         if request.get('image') and request.get('glossary'):
@@ -639,6 +657,8 @@ async def infer(request, runtime, *, prepare_only=False):
 
 async def translate_with_glossary(provider, request):
     from .backend.glossary import GlossaryTerm, active_glossary, glossary_prompt
+    from .translation.hymt2 import HyMt2TranslationProvider
+    from .translation.index_translate import IndexTranslateLocalProvider
     from .translation.network import _BudgetedChatProvider
 
     terms = [GlossaryTerm.model_validate(term) for term in request.get('glossary', [])]
@@ -655,7 +675,12 @@ async def translate_with_glossary(provider, request):
             raise ValueError('glossaryBudgetExceeded')
     token = active_glossary.set(instructions)
     try:
-        return await provider.translate(request['text'], request['source'], request['target'])
+        options = {}
+        if request.get('managedMt') and isinstance(provider, (HyMt2TranslationProvider, IndexTranslateLocalProvider)):
+            options['timeout_s'] = None
+            if request.get('warmup'):
+                options['max_tokens'] = 64
+        return await provider.translate(request['text'], request['source'], request['target'], **options)
     finally:
         active_glossary.reset(token)
 
@@ -690,9 +715,14 @@ async def infer_batch(requests, runtime):
                 raise ValueError('ASR batch result count mismatch')
             return [{'text': text, 'language': language} for text, language in results]
     elif not any(item.get('image') or 'history' in item or item.get('glossary') for item in requests):
+        from .translation.hymt2 import HyMt2TranslationProvider
+        from .translation.index_translate import IndexTranslateLocalProvider
+
         batch = getattr(runtime.translation_provider, 'translate_batch', None)
         if batch is not None:
-            results = await batch([item['text'] for item in requests], first['source'], first['target'])
+            options = {'timeout_s': None} if first.get('managedMt') and isinstance(
+                runtime.translation_provider, (HyMt2TranslationProvider, IndexTranslateLocalProvider)) else {}
+            results = await batch([item['text'] for item in requests], first['source'], first['target'], **options)
             if len(results) != len(requests):
                 raise ValueError('Translation batch result count mismatch')
             return [{'text': result.text} for result in results]

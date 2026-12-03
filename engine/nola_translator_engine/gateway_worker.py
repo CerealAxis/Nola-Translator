@@ -106,6 +106,7 @@ class PersistentSynthesizer:
         self.pipeline = None
         self.voices = []
         self.mode = ''
+        self._qwen_reference_used = False
 
     def load(self):
         root = self.resources.model_path(self.model_id)
@@ -124,7 +125,10 @@ class PersistentSynthesizer:
             from .synthesis.kokoro import KokoroOnnxRuntime, KokoroPytorchRuntime
 
             if adapter == 'kokoro-onnx':
-                self.runtime = KokoroOnnxRuntime(root)
+                self.runtime = KokoroOnnxRuntime(
+                    root, use_acceleration=self.compute.recognitionDevice != 'cpu',
+                    allow_cpu_fallback=self.compute.allowCpuFallback,
+                )
             else:
                 devices, _, _ = probe_devices(None)
                 self.runtime = KokoroPytorchRuntime(root, device=torch_device_for_tts(self.compute, devices))
@@ -133,7 +137,7 @@ class PersistentSynthesizer:
             self.mode = 'kokoro'
             return
         if adapter == 'crisp-tts' or '-crisp-' in self.model_id:
-            from .recognition.crisp_asr import CrispAsrRuntime, prepare_crisp_synthesis
+            from .recognition.crisp_asr import CrispAsrRuntime, crisp_synthesis_voices, prepare_crisp_synthesis
             self.runtime = CrispAsrRuntime(self.resources.recognition_weight_path(self.model_id),
                 threads=self.compute.cpuThreads or 4, use_acceleration=self.compute.recognitionDevice != 'cpu',
                 allow_cpu_fallback=self.compute.allowCpuFallback)
@@ -141,7 +145,7 @@ class PersistentSynthesizer:
             prepare_crisp_synthesis(self.runtime._session, root)
             if self.runtime._session.output_sample_rate() <= 0:
                 raise ValueError('The selected model cannot synthesize speech')
-            self.voices = list(self.runtime._session.speakers() or [])
+            self.voices = crisp_synthesis_voices(self.runtime._session, root)
             self.mode = 'crisp'
             return
         if adapter == 'llama.cpp' or '-llama-' in self.model_id:
@@ -201,11 +205,32 @@ class PersistentSynthesizer:
             }
         from .local_call import encode_audio
         if self.mode == 'crisp':
+            from .recognition.crisp_asr import select_crisp_voice
+
+            if self._qwen_reference_used:
+                self.runtime.unload()
+                self._qwen_reference_used = False
+            if not self.runtime.loaded:
+                self.runtime.load()
             session = self.runtime._session
-            speaker = voice or (self.voices[0] if self.voices else '')
-            if speaker:
-                session.set_speaker_name(speaker)
-            audio, rate = session.synthesize(text), session.output_sample_rate()
+            if 'qwen3-tts' in self.model_id.casefold():
+                from .recognition.crisp_asr import condition_qwen3_synthesis
+                self._qwen_reference_used = (conditioning or {}).get('kind') == 'reference-audio'
+                condition_qwen3_synthesis(session, self.resources.model_path(self.model_id), conditioning, reference_audio)
+            select_crisp_voice(session, self.voices, voice or (self.voices[0] if self.voices else None))
+            try:
+                audio, rate = session.synthesize(text), session.output_sample_rate()
+            except RuntimeError:
+                if self.runtime.execution_backend == 'cpu' or not self.compute.allowCpuFallback:
+                    raise
+                from .local_call import retry_tts_on_cpu
+                self.runtime.unload()
+                self._qwen_reference_used = False
+                return retry_tts_on_cpu({'kind': 'tts', 'resourceId': self.model_id, 'text': text,
+                    'voice': voice, 'language': language, 'conditioning': conditioning,
+                    'reference_audio': reference_audio, 'controls': controls,
+                    'config': {'sourceLanguage': 'auto', 'targetLanguages': [],
+                               'compute': self.compute.model_dump()}}, self.resources.model_root)
         elif self.mode in ('custom_voice', 'voice_design', 'base'):
             from .local_call import generate_qwen3_tts
             wavs, rate = generate_qwen3_tts(self.model, self.mode, text, voice, language=language,
@@ -224,9 +249,6 @@ class PersistentSynthesizer:
         self.model = None
         # The owning EngineRuntime closes its shared llama-server manager exactly once.
         self.llama_manager = None
-        if self.runtime:
-            self.runtime.unload()
-            self.runtime = None
 
 
 class GatewayWorker:

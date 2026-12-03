@@ -50,7 +50,8 @@ const pressEffects = new WeakMap<HTMLElement, Animation>()
 
 function showPress(element: HTMLElement, point?: { clientX: number; clientY: number }) {
   if (element.matches(':disabled, [aria-disabled="true"]') ||
-      element.ownerDocument.defaultView?.matchMedia('(prefers-reduced-motion: reduce)').matches ||
+      element.ownerDocument.documentElement.dataset.reduceMotion === 'true' ||
+      element.ownerDocument.defaultView?.matchMedia?.('(prefers-reduced-motion: reduce)').matches ||
       typeof KeyframeEffect === "undefined" ||
       !("pseudoElement" in KeyframeEffect.prototype)) return
 

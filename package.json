@@ -50,6 +50,7 @@
     "@lobehub/icons": "^5.22.0",
     "@msgpack/msgpack": "^3.1.3",
     "@pdf-lib/fontkit": "1.1.1",
+    "@shadcn/react": "0.3.1",
     "@tiptap/extension-image": "^3.32.0",
     "@tiptap/extension-list": "^3.32.0",
     "@tiptap/extension-table": "^3.32.0",

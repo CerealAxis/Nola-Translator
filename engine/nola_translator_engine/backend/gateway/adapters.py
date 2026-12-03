@@ -239,7 +239,8 @@ class LocalWorkerAdapter(Adapter):
 
     async def _call(self, instance: ModelInstance, request: WorkerRequest, ctx: CallContext, *, stage: str) -> dict[str, Any]:
         ctx.cancel_token.raise_if_cancelled()
-        timeout = None
+        # The MT worker budget covers native startup and inference.
+        timeout = 180.0 if stage == "mt" else None
         if ctx.deadline is not None:
             import time
 
@@ -256,6 +257,8 @@ class LocalWorkerAdapter(Adapter):
         request.payload["max_concurrency"] = limit
         request.payload["correlationId"] = ctx.request_id
         request.payload["taskId"] = ctx.task_id
+        if stage == "mt":
+            request.payload["managedMt"] = True
         try:
             if ctx.task_mode == "offline" and instance.definition.capabilities.concurrency.batching and limit > 1 and request.kind != "llm" and not request.payload.get("inspect"):
                 response = await worker.request_batch(request, limit=min(5, limit), timeout=timeout)
@@ -304,12 +307,15 @@ class LocalWorkerAdapter(Adapter):
         )
 
     async def translate(
-        self, instance: ModelInstance, ctx: CallContext, *, text: str, source: str, target: str
+        self, instance: ModelInstance, ctx: CallContext, *, text: str, source: str, target: str,
+        warmup: bool = False,
     ) -> TranslationResult:
         from ..glossary import protect_keep_terms
 
         protected, restore = protect_keep_terms(text, ctx.translation_context.get("glossary") or [])
         payload: dict[str, Any] = {"text": protected, "source": source, "target": target}
+        if warmup:
+            payload["warmup"] = True
         image = ctx.translation_context.get("image")
         if isinstance(image, str):
             from ...resources import INDEX_TRANSLATE_RESOURCE_IDS, INDEX_TRANSLATE_TRANSFORMERS_SPECS
@@ -430,7 +436,8 @@ class _NetworkMtAdapter(Adapter):
             raise GatewayError(
                 GatewayErrorCode.CAPABILITY_MISMATCH, stage="mt", message="translation requires committed source text"
             )
-        timeout = None if ctx.deadline is None else ctx.deadline - time.monotonic()
+        deadline = ctx.deadline if ctx.deadline is not None else ctx.cloud_deadline
+        timeout = None if deadline is None else deadline - time.monotonic()
         if timeout is not None and timeout <= 0:
             raise GatewayError(GatewayErrorCode.TIMEOUT, stage="mt", message="translation deadline expired")
         try:

@@ -13,8 +13,6 @@ dependencies = [
   "crispasr==0.8.55",
   "fastapi==0.162.0",
   "funasr==1.4.16",
-  "sherpa-onnx==2.0.3",
-  "sherpa-onnx-core==2.0.3",
   "kaldi-native-fbank==1.22.3",
   "lameenc==1.8.4",
   "librosa==1.0.0",
@@ -31,11 +29,16 @@ dependencies = [
   "espeakng-loader==0.2.4",
   "pydantic==2.13.4",
   "PyAudioWPatch==0.2.12.8",
+  "pyopenjtalk-plus==0.4.1.post10",
   "scipy==1.15.3",
+  "sentence-stream==1.4.0",
   "soundfile==0.14.0",
+  "SudachiDict-core==20261015",
+  "SudachiPy==0.7.0",
   "sentencepiece==0.2.1",
   "tokenizers==0.23.1",
   "transformers==5.17.0",
+  "unicode-rbnf==2.5.2",
   "uvicorn==0.54.0"
 ]
 

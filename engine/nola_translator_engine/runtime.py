@@ -31,6 +31,7 @@ from .hub import (
 )
 from .model_capabilities import normalize, supports_translation
 from .models.manager import ModelManager
+from .models.mt_expansion_catalog import HYMT3_COMMUNITY_GGUF_EOS_TOKEN_IDS
 from .models.registry import CustomFile
 from .protocol import (
     CaptionEvent,
@@ -94,9 +95,6 @@ from .recognition.minimax import MODELS as MINIMAX_RECOGNITION_MODELS, MiniMaxRe
 from .recognition.qwen_runtime import QwenRuntime, TransformersAsrRuntime, get_qwen_runtime
 from .recognition.qwen_streaming import create_qwen_recognizer
 from .recognition.sensevoice_runtime import SenseVoiceRuntime, FunAsrRuntime, get_sensevoice_runtime
-from .recognition.sherpa_onnx import SherpaOnnxRuntime
-from .recognition.sensevoice_sherpa import SenseVoiceSherpaRuntime
-from .recognition.funasr_sherpa import FunAsrSherpaRuntime
 from .recognition.vibevoice import VibeVoiceLlamaRuntime, VibeVoiceRuntime
 from .recognition.sensevoice_streaming import create_sensevoice_recognizer
 from .resources import (
@@ -960,7 +958,7 @@ class EngineRuntime:
             protocolVersion=1, type="modelsPrewarmed", requestId=command.requestId,
             state="ready", recognitionModelId=model_id, translationModelId=translation_model_id,
             elapsedMs=(monotonic() - started_at) * 1000,
-            device="cloud" if config.recognitionProvider != "local" else self._active_recognition_runtime.execution_backend if self.resources.adapter_for(model_id) in ("crisp-asr", "sherpa-onnx", "sensevoice-sherpa", "funasr-sherpa") else (
+            device="cloud" if config.recognitionProvider != "local" else self._active_recognition_runtime.execution_backend if self.resources.adapter_for(model_id) == "crisp-asr" else (
                 self._recognition_device.llamaDevice or "cpu" if self.resources.adapter_for(model_id) == "llama-asr"
                 else self._recognition_device.torchDevice),
             runtime=self._active_recognition_runtime.describe(),
@@ -1301,7 +1299,10 @@ class EngineRuntime:
             # Built-in and custom GGUF models share the same server and compute configuration.
             from .translation.hymt2 import HYMT2_7B_CHAT_TEMPLATE
             self.llama_manager.chat_template = HYMT2_7B_CHAT_TEMPLATE if model_id.startswith("hy-mt2-7b-") else self.resources.translation_chat_template(model_id)
-            self.llama_manager.switch_gguf(self.resources.translation_gguf_path(model_id))
+            self.llama_manager.switch_gguf(
+                self.resources.translation_gguf_path(model_id),
+                eos_token_id=HYMT3_COMMUNITY_GGUF_EOS_TOKEN_IDS.get(model_id),
+            )
             reserved_mb = config.compute.reservedVramMb
             if (self._recognition_device.id != 'cpu' and
                     (self._recognition_device.id == self._translation_device.id or
@@ -1328,7 +1329,7 @@ class EngineRuntime:
         from .recognition.qwen_runtime import CODE_TO_NAME
         return HYMT3_LANGUAGE_NAMES.get(code) or CODE_TO_NAME.get(code) or CODE_TO_NAME.get("fil" if code == "tl" else code) or code
 
-    async def _ensure_translation_server(self, command: ModelSelectionCommand) -> None:
+    async def _ensure_translation_server(self, command: ModelSelectionCommand, *, managed: bool = False) -> None:
         """A selected local translator must load successfully before reporting readiness."""
         config = command.config
         if not config.targetLanguages or not (config.translationProvider == "local" or config.fallbackTranslationProvider == "local"):
@@ -1374,7 +1375,10 @@ class EngineRuntime:
                     self._update_compute_plan("翻译 GPU 加载失败，回退 CPU")
             return
         try:
-            await self.llama_manager.start()
+            if managed:
+                await self.llama_manager.start(timeout_s=None)
+            else:
+                await self.llama_manager.start()
         except LlamaServerError as error:
             self._update_compute_plan(f"翻译运行时启动失败：{str(error)[:256]}")
             raise
@@ -1397,17 +1401,6 @@ class EngineRuntime:
         # whether the checkpoint layout actually fits.
         compute = command.config.compute
         adapter = self.resources.adapter_for(model_id)
-        if adapter in ("sherpa-onnx", "sensevoice-sherpa", "funasr-sherpa"):
-            runtime = (
-                SenseVoiceSherpaRuntime(model_path, threads=self._torch_threads)
-                if adapter == "sensevoice-sherpa"
-                else FunAsrSherpaRuntime(model_path, threads=self._torch_threads)
-                if adapter == "funasr-sherpa"
-                else SherpaOnnxRuntime(model_path, threads=self._torch_threads)
-            )
-            await asyncio.to_thread(runtime.load)
-            self._active_recognition_runtime = runtime
-            return StreamingRecognizer(runtime, **vad_options, source_language=language, on_update=self._emit_update)
         if adapter == "crisp-asr":
             backend = None if self.resources.registry.get(model_id) else self._crisp_backend(model_id)
             runtime = CrispAsrRuntime(self.resources.recognition_weight_path(model_id), backend=backend, threads=self._torch_threads,
@@ -1471,17 +1464,11 @@ class EngineRuntime:
         recognizer.on_update = self._emit_update
         return recognizer
 
-    def _recognition_runtime(self) -> QwenRuntime | SenseVoiceRuntime | TransformersAsrRuntime | VibeVoiceRuntime | LlamaAsrRuntime | CrispAsrRuntime | SherpaOnnxRuntime | SenseVoiceSherpaRuntime | FunAsrSherpaRuntime | RemoteRecognitionRuntime:
+    def _recognition_runtime(self) -> QwenRuntime | SenseVoiceRuntime | TransformersAsrRuntime | VibeVoiceRuntime | LlamaAsrRuntime | CrispAsrRuntime | RemoteRecognitionRuntime:
         """Runtime of the currently selected recognition model."""
         if self._active_recognition_runtime is not None:
             return self._active_recognition_runtime
         model_path = self.resources.model_path(self.active_model_id)
-        if self.resources.adapter_for(self.active_model_id) == "sensevoice-sherpa":
-            return SenseVoiceSherpaRuntime(model_path)
-        if self.resources.adapter_for(self.active_model_id) == "funasr-sherpa":
-            return FunAsrSherpaRuntime(model_path)
-        if self.resources.adapter_for(self.active_model_id) == "sherpa-onnx":
-            return SherpaOnnxRuntime(model_path)
         if self.resources.adapter_for(self.active_model_id) == "crisp-asr":
             backend = None if self.resources.registry.get(self.active_model_id) else self._crisp_backend(self.active_model_id)
             return CrispAsrRuntime(self.resources.recognition_weight_path(self.active_model_id), backend=backend)
@@ -2367,7 +2354,7 @@ class EngineRuntime:
             language = "fil"
         vad_options = {"max_segment_ms": config.max_segment_ms, "silence_end_ms": config.silence_end_ms}
         model_path = self.resources.model_path(self.active_model_id)
-        if self.resources.adapter_for(self.active_model_id) in ("crisp-asr", "llama-asr", "transformers-asr", "funasr", "sherpa-onnx", "sensevoice-sherpa", "funasr-sherpa"):
+        if self.resources.adapter_for(self.active_model_id) in ("crisp-asr", "llama-asr", "transformers-asr", "funasr"):
             return StreamingRecognizer(self._recognition_runtime(), **vad_options, source_language=language, on_update=self._emit_update)
         factory = (create_sensevoice_recognizer if self.resources.adapter_for(self.active_model_id) == "sensevoice"
                    else create_qwen_recognizer)

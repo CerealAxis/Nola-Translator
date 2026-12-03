@@ -11,7 +11,7 @@ const languages = z.array(language)
 const sourceLanguages = z.array(z.string().refine(code => code === 'auto' || language.safeParse(code).success))
 export const modelConfigurationSchema = z.object({
   slot: z.enum(['recognition', 'translation']),
-  engine: z.enum(['pytorch', 'llama', 'crisp', 'sherpa', 'onnx']),
+  engine: z.enum(['pytorch', 'llama', 'crisp', 'onnx']),
   languages,
   supportsAutoDetection: z.boolean(),
   sourceLanguages,
@@ -32,22 +32,15 @@ export const FUN_ASR_MLT_NANO_LANGUAGES: readonly string[] = ['zh', 'en', 'yue',
 export const VIBEVOICE_ASR_LANGUAGES: readonly string[] = ['en', 'zh', 'es', 'pt', 'de', 'ja', 'ko', 'fr', 'ru', 'id', 'sv', 'it', 'he', 'nl', 'pl', 'no', 'tr', 'th', 'ar', 'hu', 'ca', 'cs', 'da', 'fa', 'af', 'hi', 'fi', 'et', 'el', 'ro', 'vi', 'bg', 'is', 'sl', 'sk', 'lt', 'sw', 'uk', 'lv', 'hr', 'ne', 'sr', 'tl', 'ms', 'ur', 'mn', 'hy', 'jv']
 export const MIMO_ASR_LANGUAGES: readonly string[] = ['zh', 'en', 'yue']
 export const HYMT2_LANGUAGES: readonly string[] = ["zh", "en", "fr", "pt", "es", "ja", "tr", "ru", "ar", "ko", "th", "it", "de", "vi", "ms", "id", "tl", "hi", "zh-Hant", "pl", "cs", "nl", "km", "my", "fa", "gu", "ur", "te", "mr", "he", "bn", "ta", "uk", "bo", "kk", "mn", "ug", "yue"]
-const recognition = (codes: readonly string[], engine: 'pytorch' | 'llama' | 'crisp' | 'sherpa' = 'pytorch'): ModelConfiguration => ({ slot: 'recognition', engine, languages: [...codes], supportsAutoDetection: true, sourceLanguages: [], targetLanguages: [] })
+const recognition = (codes: readonly string[], engine: 'pytorch' | 'llama' | 'crisp' = 'pytorch'): ModelConfiguration => ({ slot: 'recognition', engine, languages: [...codes], supportsAutoDetection: true, sourceLanguages: [], targetLanguages: [] })
 const translation = (codes: readonly string[], engine: 'llama' | 'pytorch' | 'crisp' | 'onnx', targetCodes: readonly string[] = codes): ModelConfiguration => ({ slot: 'translation', engine, languages: [], supportsAutoDetection: engine !== 'crisp', sourceLanguages: [...(engine === 'crisp' ? [] : ['auto']), ...codes], targetLanguages: [...targetCodes] })
 export const RECOMMENDED_CONFIGURATIONS: Record<string, ModelConfiguration> = {
   'qwen3-asr-1.7b-hf': recognition(QWEN_LANGUAGES),
   'qwen3-asr-0.6b-hf': recognition(QWEN_LANGUAGES),
-  'qwen3-asr-0.6b-onnx-int8': recognition(QWEN_LANGUAGES, 'sherpa'),
-  'qwen3-asr-1.7b-onnx-int8': recognition(QWEN_LANGUAGES, 'sherpa'),
   ...Object.fromEntries(['0.6b', '1.7b'].flatMap(size => ['q4-k-m', 'q8-0', 'bf16', 'iq4-xs', 'q2-k', 'q3-k-l', 'q3-k-m', 'q3-k-s', 'q4-k-s', 'q5-k-m', 'q5-k-s', 'q6-k'].map(variant => `qwen3-asr-${size}-gguf-${variant}`)).map(id => [id, recognition(QWEN_LANGUAGES, 'llama')])),
   'sensevoice-small': recognition(['zh', 'en', 'yue', 'ja', 'ko']),
-  'sensevoice-small-onnx-int8': recognition(['zh', 'en', 'yue', 'ja', 'ko'], 'sherpa'),
   'fun-asr-nano-2512-pytorch': recognition(FUN_ASR_NANO_LANGUAGES),
   'fun-asr-mlt-nano-2512-pytorch': recognition(FUN_ASR_MLT_NANO_LANGUAGES),
-  ...Object.fromEntries(['int8', 'fp16', 'fp32'].map(variant => [
-    `fun-asr-nano-2512-onnx-${variant}`,
-    recognition(FUN_ASR_NANO_LANGUAGES, 'sherpa'),
-  ])),
   ...Object.fromEntries(['q4-k', 'q8-0', 'f16'].map(variant => [`sensevoice-small-crisp-${variant}`, recognition(['zh', 'en', 'yue', 'ja', 'ko'], 'crisp')])),
   ...Object.fromEntries(['0.6b', '1.7b'].flatMap(size => ['q4-k', 'q8-0', 'f16'].map(variant => `qwen3-asr-${size}-crisp-${variant}`)).map(id => [id, recognition(QWEN_LANGUAGES, 'crisp')])),
   ...Object.fromEntries(['fun-asr-nano', 'vibevoice-asr', 'mimo-v2.5-asr'].flatMap(family => {

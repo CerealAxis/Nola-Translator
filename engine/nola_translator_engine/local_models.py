@@ -96,7 +96,7 @@ def declared_languages_from_snapshot(root: Path, filenames: tuple[str, ...]) -> 
     return _declared_languages(configs)
 
 
-def _gguf(path: Path) -> dict:
+def _gguf(path: Path, *, tensor_names: set[str] | None = None) -> dict:
     # Metadata is bounded independently of weight size; never import or execute model code.
     metadata = {}
     with path.open('rb') as reader:
@@ -142,11 +142,13 @@ def _gguf(path: Path) -> dict:
         for _ in range(count):
             key = string()
             item = value(number('I'))
-            if (key.startswith(('general.', 'clip.', 'split.')) or key.endswith('.embedding_length')) and isinstance(item, (str, int, list)):
+            if (key.startswith(('general.', 'clip.', 'split.', 'piper.')) or key == 'voice.names' or key.endswith('.embedding_length')) and isinstance(item, (str, int, list)):
                 metadata[key] = item
         offsets = []
         for _ in range(tensors):
-            string()
+            name = string()
+            if tensor_names is not None:
+                tensor_names.add(name)
             dimensions = number('I')
             if dimensions < 1 or dimensions > 4 or any(number('Q') == 0 for _ in range(dimensions)):
                 raise LocalModelError('invalidPackage', 'Invalid GGUF tensor dimensions')
@@ -159,6 +161,33 @@ def _gguf(path: Path) -> dict:
         if any(offset % alignment or data_start + offset >= path.stat().st_size for offset in offsets):
             raise LocalModelError('missingFiles', 'GGUF contains no tensor data')
     return metadata
+
+
+def validate_piper_gguf(path: Path) -> None:
+    tensor_names: set[str] = set()
+    metadata = _gguf(path, tensor_names=tensor_names)
+
+    def layer_count(key: str, default: int) -> int:
+        count = metadata.get(key, default)
+        if type(count) is not int or not 0 <= count <= len(tensor_names):
+            raise LocalModelError('invalidPackage', f'Invalid Piper GGUF layer count {key}')
+        return count
+
+    def require_weights(prefix: str) -> None:
+        for suffix in ('weight', 'bias'):
+            name = f'{prefix}.{suffix}'
+            if name not in tensor_names:
+                raise LocalModelError('invalidPackage', f'Piper GGUF is missing tensor {name}')
+
+    # CrispASR 0.8.55 opens Piper sessions with missing convolution weights.
+    flow_layers = layer_count('piper.n_wn_layers', 4)
+    for flow in range(layer_count('piper.n_flow_blocks', 4)):
+        for layer in range(flow_layers):
+            require_weights(f'flow.flows.{2 * flow}.enc.in_layers.{layer}')
+    kernels = next((i for i in range(10) if not metadata.get(f'piper.resblock_kernel.{i}')), 10) or 3
+    for block in range(layer_count('piper.n_upsample_stages', 3) * kernels):
+        for conv in range(2):
+            require_weights(f'dec.resblocks.{block}.convs.{conv}')
 
 
 def _safetensors(path: Path) -> None:

@@ -733,6 +733,8 @@ class ModelManager:
             raise ModelStorageError(
                 f"无法在模型目录 {self.model_root} 下创建临时目录：{error}"
             ) from error
+        downloads = temp / "downloads"
+        staged_model = temp / "model"
         total = required_bytes
         done = 0
         try:
@@ -740,7 +742,7 @@ class ModelManager:
             fetcher = self.fetcher
             downloader = None if fetcher is not None else self._downloader_for(network)
             for entry in pending_files:
-                part = temp / f".{entry.path}.part"
+                part = downloads / entry.path
                 part.parent.mkdir(parents=True, exist_ok=True)
                 # cancellation checkpoint between files, so a fetcher that never reports per chunk still gets noticed
                 progress(done, total)
@@ -774,9 +776,9 @@ class ModelManager:
 
             phase("verify")
             for entry in pending_files:
-                part = temp / f".{entry.path}.part"
+                part = downloads / entry.path
                 self._verify_file(part, entry, lambda: progress(done, total))
-                destination = temp / entry.path
+                destination = staged_model / entry.path
                 destination.parent.mkdir(parents=True, exist_ok=True)
                 os.replace(part, destination)
 
@@ -786,8 +788,7 @@ class ModelManager:
                 for entry in pending_files:
                     destination = target / entry.path
                     destination.parent.mkdir(parents=True, exist_ok=True)
-                    os.replace(temp / entry.path, destination)
-                shutil.rmtree(temp, ignore_errors=True)
+                    os.replace(staged_model / entry.path, destination)
                 return target
             corrupt = self.model_root / f".{spec.directory}.corrupt"
             moved_old = False
@@ -801,7 +802,7 @@ class ModelManager:
                 os.replace(target, corrupt)
                 moved_old = True
             try:
-                os.replace(temp, target)
+                os.replace(staged_model, target)
             except OSError:
                 if moved_old:
                     os.replace(corrupt, target)

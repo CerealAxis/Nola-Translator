@@ -11,7 +11,7 @@ const noop = () => undefined
 const done = async () => undefined
 
 /** All desktop actions stay in memory. No IPC, captures, model downloads, or credentials exist here. */
-export function connectDemo(initial: AppSettings, onOverlay: (open: boolean) => void, onWorkspace: () => void = noop) {
+export function connectDemo(initial: AppSettings, onOverlay: (open: boolean) => void) {
   let settings = initial
   const gatewaySnapshot = (): ModelGatewaySnapshot => ({
     state: 'running', port: 8717, address: 'http://127.0.0.1:8717/v2', connections: 0, activeRequests: 0, requests: [],
@@ -177,7 +177,6 @@ export function connectDemo(initial: AppSettings, onOverlay: (open: boolean) => 
     diagnostics: { get: async () => ({ demo: 1 }), copy: done, openLogs: done },
     gateway: { snapshot: async () => gatewaySnapshot(), start: async () => gatewaySnapshot(), stop: async () => gatewaySnapshot(), onChanged: () => noop, revealKey: async () => 'demo-only', rotateKey: async () => 'demo-only' },
     app: {
-      showWorkspace: async () => onWorkspace(),
       openDefaultBrowser: async () => { location.hash = '#/video-captions' },
       listRecentReleases: async () => [],
       checkLatestRelease: async () => ({ currentVersion: 'Demo', latestVersion: null, updateAvailable: false, releaseName: null, releaseNotes: '', releaseUrl: null }),

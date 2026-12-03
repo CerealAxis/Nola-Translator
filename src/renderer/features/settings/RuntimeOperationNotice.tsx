@@ -1,13 +1,15 @@
-import { useEffect } from 'react'
-import { notifyError, notifyLoading, notifySuccess, sessionConflictMessage } from '@/components/primitives/notify'
+import { useEffect, useRef } from 'react'
+import { dismissNotice, notifyError, notifyLoading, notifySuccess, sessionConflictMessage } from '@/components/primitives/notify'
 import { useI18n } from '@/i18n'
-import { actions, stores } from '@/store'
+import { stores } from '@/store'
 import { isRuntimeFailureClaimed, isSessionConflictFailure } from './settingsErrorChannel'
-import { settingsPath } from '@/routes'
+import { settingsPath, useRoute } from '@/routes'
 
 /** Keep runtime operation feedback visible even when the user navigates away from settings. */
 export function RuntimeOperationNotice() {
   const { t } = useI18n()
+  const { navigate } = useRoute()
+  const progressNotice = useRef<string | null>(null)
   useEffect(() => {
     let previous = stores.settings.getState()
     return stores.settings.subscribe(() => {
@@ -16,22 +18,29 @@ export function RuntimeOperationNotice() {
       const wasBusy = previous.runtimeBusy
       const previousError = previous.runtimeError
       previous = current
-      const action = current.runtimeAction === 'uninstall' ? t('runtime.uninstall') : t('runtime.install')
+      const runtimeAction = current.runtimeAction
+      const action = runtimeAction?.type === 'uninstall' ? t('runtime.uninstall') : t('runtime.install')
       // The session mutex refuses a runtime change while a session is running. That refusal
       // carries a code rather than a sentence, so the notice names what the user has to close
       // instead of reading the code back.
       const conflict = current.runtimeError !== null && isSessionConflictFailure(current.runtimeError)
       const pipTimeout = current.runtimeError?.startsWith('PYTORCH_DEPENDENCY_TIMEOUT:') ?? false
       const pipDetails = pipTimeout ? current.runtimeError!.slice('PYTORCH_DEPENDENCY_TIMEOUT:'.length).trim() : undefined
-      if (!wasBusy && current.runtimeBusy) {
-        notifyLoading(t('runtime.operationStarted', { action }), {
+      if (!wasBusy && current.runtimeBusy && runtimeAction) {
+        progressNotice.current = notifyLoading(t('runtime.operationStarted', { action }), {
           action: { label: t('runtime.viewProgress'), onPress: () => {
-            void actions.settings.openMainPage(`${settingsPath('engine')}?component=engine`).catch(error => notifyError(t('errors.runtimeSettingsFailed'), { cause: error }))
+            const state = stores.settings.getState()
+            if (!state.runtimeBusy || state.runtimeAction !== runtimeAction) return
+            stores.settings.setState({ runtimeProgressRequested: true })
+            const target = settingsPath('engine')
+            if (window.location.hash.split('?')[0] !== target) navigate(target)
           } },
         })
         return
       }
       if (wasBusy && !current.runtimeBusy) {
+        if (progressNotice.current) dismissNotice(progressNotice.current)
+        progressNotice.current = null
         if (conflict) notifyError(sessionConflictMessage(t, current.runtimeError))
         else if (current.runtimeError) notifyError(
           pipTimeout ? t('runtime.pipDependencyTimeout') : t('runtime.operationFailed', { action }),
@@ -51,6 +60,6 @@ export function RuntimeOperationNotice() {
         )
       }
     })
-  }, [t])
+  }, [navigate, t])
   return null
 }

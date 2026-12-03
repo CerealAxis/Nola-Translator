@@ -327,7 +327,8 @@ html[data-overlay-toast="true"] #splash {
   .nola-route-content > * {
     min-width: 0;
   }
-  .nola-route-content[data-page="workspace"] {
+  .nola-route-content:has(> .nola-workspace),
+  .nola-route-content[data-page="record"] {
     height: 100%;
   }
   /*
@@ -611,22 +612,6 @@ html[data-overlay-toast="true"] #splash {
     gap: 12px;
     grid-template-columns: minmax(110px, 0.65fr) minmax(0, 1fr);
   }
-}
-
-/* The font-size group is three A- / A / A+ icon buttons, so its labels are
-   narrower than the default. */
-
-.nola-workspace-font-control .nola-segmented .tabs__tab {
-  padding-inline: 8px;
-}
-
-/* Narrow windows tighten the labels to the workspace toolbar's own breakpoint. */
-
-@media (max-width: 760px) {
-.nola-workspace-view-controls .nola-segmented .tabs__tab {
-    padding-inline: 9px;
-    @apply type-body;
-}
 }
 
 /* The caption cluster is the last thing in the bar, so it runs flush against the
@@ -2205,80 +2190,33 @@ html[data-reduce-motion="true"] .image-generation__grid::after { animation: none
 
 .nola-record-page__header {
   display: flex;
-  justify-content: space-between;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 20px;
+  gap: var(--label-gap) var(--page-heading-gap);
   min-width: 0;
   padding: 12px 0;
 }
 
 .nola-record-page__header h3 {
-  margin: 0 0 6px;
-  color: var(--foreground);
-}
-
-.nola-record-page__header p {
-  color: var(--nola-ui-muted-foreground);
   margin: 0;
-  @apply type-body;
-}
-
-.nola-record-page__start {
-  flex-shrink: 0;
-  border-radius: 12px;
-  min-height: 44px;
-  padding-inline: 20px;
-}
-
-.nola-record-page__search {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  align-items: center;
-  gap: var(--space-2);
-}
-
-.nola-record-page__search-summary {
-  display: flex;
-  align-items: center;
-  gap: var(--space-2);
-  min-width: 0;
-}
-
-.nola-record-page__search-summary > span {
-  white-space: nowrap;
+  color: var(--foreground);
 }
 
 .nola-record-page__search-field {
   width: min(380px, 100%);
-}
-
-.nola-record-page__search .search-field__group {
-  border: 1px solid var(--border);
-  border-radius: 12px;
-  min-height: 44px;
-  background: var(--surface);
-}
-
-.nola-record-page__search-summary > span, .nola-record-page__footer > span {
-  color: var(--nola-ui-muted-foreground);
-  @apply type-muted;
+  margin-inline-start: auto;
 }
 
 .nola-record-page__footer {
-  justify-content: space-between;
-  flex-wrap: wrap;
-}
-
-.nola-record-page__footer > span {
-  white-space: nowrap;
-  flex-shrink: 0;
+  justify-content: flex-end;
 }
 
 .nola-record-page__paging {
   display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
   align-items: center;
   gap: 12px;
-  margin-left: auto;
 }
 
 .nola-record-page__paging > .pagination {
@@ -2419,9 +2357,6 @@ html[data-reduce-motion="true"] .image-generation__grid::after { animation: none
   .nola-records-table__title {
     gap: 8px;
   }
-  .nola-record-page__header {
-    flex-wrap: wrap;
-  }
   .nola-dual__headers {
     grid-template-columns: 1fr 1fr;
   }
@@ -2499,6 +2434,9 @@ html[data-reduce-motion="true"] .image-generation__grid::after { animation: none
 
 .nola-record-page__bulk {
   display: flex;
+  flex: 0 0 100%;
+  flex-wrap: wrap;
+  justify-content: flex-end;
   align-items: center;
   gap: var(--space-1);
 }
@@ -6549,267 +6487,137 @@ html[data-reduce-motion="true"] .dev-motion-dot[data-running="true"] {
   }
 }
 
-/* workspace */
+/* Interpreting window */
+
+.nola-caption-message-avatar-fallback[data-slot="avatar-fallback"] {
+  background-color: var(--speaker-background);
+  color: var(--speaker-foreground);
+  font-variant-numeric: tabular-nums;
+  @apply type-small;
+}
+
+.nola-caption-message-avatar-fallback > svg {
+  width: var(--space-2);
+  height: var(--space-2);
+}
 
 @layer components {
   .nola-workspace {
+    flex: 1;
     display: flex;
     flex-direction: column;
-    gap: 16px;
+    gap: var(--panel-gap);
     width: 100%;
     min-width: 0;
     min-height: 0;
-    height: calc(100dvh - var(--nola-titlebar-h, 64px) - 48px);
   }
-  /* No horizontal padding: the title lines up with the toolbar card's own edge, the
-     way `PageHeader` places every other page's title against the content area. */
-  .nola-workspace-heading {
-    flex: none;
-    padding: 4px 0 0;
-  }
-.nola-workspace-heading h3 {
-    margin: 0 0 10px;
-    color: var(--foreground);
-}
-  .nola-workspace-toolbar.card {
-    flex: none;
-    padding: 0;
-    --card-spacing: var(--space-2);
-  }
-  .nola-workspace-toolbar-content {
-    padding: var(--card-spacing);
-  }
-  .nola-workspace-config {
-    display: flex;
-    align-items: center;
-    flex-wrap: wrap;
-    gap: 12px 20px;
-    padding-bottom: 16px;
-    border-bottom: 1px solid var(--separator);
-  }
-  .nola-workspace-audio {
-    display: flex;
-    flex-direction: row;
-    flex: 1 1 220px;
-    align-items: center;
-    gap: 12px;
-    min-width: 0;
-    text-align: left;
-  }
-.nola-workspace-audio .label {
-    white-space: nowrap;
-    @apply type-body;
-}
-  .nola-workspace-audio .select__trigger {
-    flex: 1;
-    min-width: 0;
-    height: var(--field-control-height);
-    border-radius: var(--field-radius);
-    background: var(--surface-secondary);
-    box-shadow: none;
-    border: 1px solid var(--border);
-  }
-  .nola-workspace-audio .select__value {
-    text-align: center;
-  }
-  .nola-workspace-audio svg, .nola-workspace-picker svg {
-    flex: none;
-    width: 18px;
-    height: 18px;
-    color: var(--primary);
-  }
-  .nola-workspace-field {
-    display: flex;
-    flex: 1 1 220px;
-    gap: 12px;
-    align-items: center;
-    min-width: 0;
-  }
-.nola-workspace-field > span {
-    white-space: nowrap;
-    @apply type-body;
-}
-  .nola-workspace-picker {
-    display: flex;
-    gap: var(--space-1);
-    align-items: center;
-    justify-content: start;
-    flex: 1;
-    min-width: 0;
-    height: var(--field-control-height);
-    padding: 0 var(--space-2);
-    border: 1px solid var(--border);
-    border-radius: var(--field-radius);
-    background: var(--surface-secondary);
-    @apply type-body;
-  }
-  .nola-workspace-picker > span {
-    flex: 1;
-    min-width: 0;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-    text-align: center;
-  }
-  .nola-workspace-picker:disabled {
-    opacity: 0.65;
-  }
-  .nola-workspace-overlay {
-    height: var(--field-control-height);
-    min-width: 0;
-    border: 1px solid var(--border);
-    border-radius: var(--radius-xl);
-    color: var(--primary);
-    @apply type-body;
-  }
-  .nola-workspace-view-controls {
-    display: flex;
-    align-items: center;
-    flex-wrap: wrap;
-    gap: 14px 20px;
-    padding-top: 14px;
-  }
-/* The TabsList supplies the shared segmented track and selection state. */
-  .nola-workspace-font-control {
-    display: flex;
-    align-items: center;
-    gap: 12px;
-    @apply type-body;
-}
-  .nola-workspace-font-control svg {
-    width: 14px;
-    height: 14px;
-  }
-  /*
-   * The shared switch root is the track, so the labelled variant turns the root into a
-   * row and keeps the track itself in a switch__control child.
-   */
-  .switch.nola-workspace-notes-switch {
-    display: flex;
-    align-items: center;
-    gap: 10px;
-    width: auto;
-    height: auto;
-    margin-inline-start: auto;
-    border-radius: var(--radius-xl);
-    background: transparent;
-  }
-  .switch.nola-workspace-overlay-switch {
-    margin-inline-start: 0;
-  }
-  .switch.nola-workspace-notes-switch[data-checked], .switch.nola-workspace-notes-switch[aria-checked="true"] {
-    background: transparent;
-  }
-  .switch.nola-workspace-notes-switch .switch__control {
-    flex: none;
-    width: 32px;
-    height: 18.4px;
-    border-radius: 9999px;
-    background: var(--nola-ui-input);
-  }
-  .switch.nola-workspace-notes-switch[data-checked] .switch__control, .switch.nola-workspace-notes-switch[aria-checked="true"] .switch__control {
-    background: var(--nola-ui-primary);
-  }
-.nola-workspace-notes-switch__label {
-    color: var(--foreground);
-    @apply type-body font-medium;
-}
-  .nola-workspace-notes-switch svg {
-    width: 18px;
-    height: 18px;
-    color: var(--primary);
-  }
-  .nola-workspace-body {
-    display: flex;
-    flex: 1 1 0;
-    gap: 16px;
-    min-width: 0;
-    min-height: 0;
-  }
+
   .nola-workspace-transcript.card {
-    gap: 0;
     flex: 1 1 0;
-    min-height: 0;
-    padding: 0;
-    --card-spacing: var(--space-2);
-  }
-  .nola-transcript-head {
-    display: grid;
-    flex: none;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    padding: var(--card-spacing);
-    border-bottom: 1px solid var(--border);
-  }
-  .nola-transcript-head .card__title + .card__title {
-    padding-inline-start: 18px;
-    border-inline-start: 1px solid var(--separator);
-  }
-  .nola-transcript-head:not([data-mode="both"]) {
-    grid-template-columns: minmax(0, 1fr);
-  }
-  .nola-workspace-caption [data-slot="caption-scroll"] {
-    padding: 0;
-  }
-  .nola-workspace-caption .nola-baseline-pair {
-    position: relative;
-    display: grid;
-    grid-template-columns: 62px minmax(0, 1fr) minmax(0, 1fr);
     gap: 0;
-    padding: 16px 10px;
-    border-bottom: 1px solid var(--separator);
+    min-width: 0;
+    min-height: 12rem;
+    padding: 0;
   }
-  .nola-workspace-caption .nola-baseline-pair::after {
-    display: none;
-  }
-  .nola-workspace-caption .nola-baseline-pair > * + * {
-    border-left: none;
-  }
-  .nola-workspace-caption .nola-baseline-pair[data-bilingual="false"] {
-    grid-template-columns: 62px minmax(0, 1fr);
-  }
-  .nola-workspace-caption [data-slot="caption-line"] {
-    padding: 0 14px;
-    overflow-wrap: anywhere;
-    opacity: 1 !important;
-  }
-  .nola-workspace-caption [data-slot="caption-line"] > .bg-accent {
-    display: none;
-  }
-  .nola-workspace-caption .nola-baseline-pair[data-bilingual="true"] [data-kind="translation"] {
-    border-inline-start: 1px solid var(--separator);
-  }
-.nola-caption-timestamp {
-    align-self: start;
-    padding-top: 5px;
-    color: var(--nola-ui-muted-foreground);
-    font-variant-numeric: tabular-nums;
-    @apply type-small;
-}
-  .nola-workspace-caption [data-latest="true"] {
-    border-radius: 10px;
-    background: var(--accent-soft);
-  }
-  .nola-workspace-caption [data-interim="true"] {
-    opacity: 1 !important;
-  }
-  .nola-workspace-caption[data-paused="true"] [data-slot="caption-line"] {
-    opacity: 1 !important;
-  }
-  .nola-workspace-caption .nola-caption-sentence {
-    gap: 8px;
-    padding: 16px 10px;
-    border-bottom: 1px solid var(--separator);
-  }
+
   .nola-workspace-empty {
-    display: flex;
     height: 100%;
-    min-height: 120px;
-    justify-content: center;
-    align-items: center;
-    flex-direction: column;
-    gap: 10px;
-    text-align: center;
+    min-height: 0;
   }
+
+  .nola-caption-stage {
+    --caption-metadata-width: calc(var(--space-6) * 2.25);
+    container: caption-stage / inline-size;
+    position: relative;
+    display: flex;
+    flex: 1 1 auto;
+    flex-direction: column;
+    min-width: 0;
+    min-height: 0;
+  }
+
+  .nola-caption-scroll,
+  .nola-caption-headings {
+    scrollbar-gutter: stable both-edges;
+  }
+
+  .nola-caption-scroll:focus-visible {
+    outline: 2px solid var(--ring);
+    outline-offset: -2px;
+  }
+
+  .nola-caption-messages {
+    display: flex;
+    flex-direction: column;
+    gap: var(--label-gap);
+    width: 100%;
+    margin-inline: auto;
+    padding-block: var(--label-gap);
+    padding-inline: var(--panel-padding);
+    list-style: none;
+  }
+
+  .nola-caption-headings {
+    display: none;
+    flex: none;
+    overflow: auto;
+    color: var(--muted-foreground);
+    padding-block-start: var(--panel-gap);
+    padding-inline: calc(var(--panel-padding) + var(--field-gap) + 1px);
+  }
+
+  .nola-caption-headings > div {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: var(--field-gap);
+    margin-inline-start: calc(var(--caption-metadata-width) + var(--field-gap));
+  }
+
+  .nola-caption-message-time {
+    color: var(--muted-foreground);
+    font-variant-numeric: tabular-nums;
+    @apply type-muted;
+  }
+
+  .nola-caption-message-avatar {
+    --speaker-background: var(--accent);
+    --speaker-foreground: var(--accent-foreground);
+  }
+
+  .nola-caption-message-avatar[data-speaker-tone="1"] { --speaker-color: var(--chart-1); }
+  .nola-caption-message-avatar[data-speaker-tone="2"] { --speaker-color: var(--chart-2); }
+  .nola-caption-message-avatar[data-speaker-tone="3"] { --speaker-color: var(--chart-3); }
+  .nola-caption-message-avatar[data-speaker-tone="4"] { --speaker-color: var(--chart-4); }
+  .nola-caption-message-avatar[data-speaker-tone="5"] { --speaker-color: var(--chart-5); }
+
+  .nola-caption-message-avatar[data-speaker-tone] {
+    --speaker-background: color-mix(in oklab, var(--speaker-color) 28%, var(--surface));
+    --speaker-foreground: var(--foreground);
+  }
+
+  .nola-caption-message-line {
+    margin: 0;
+    color: var(--foreground);
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+    @apply type-body;
+  }
+
+  .nola-caption-message-line[data-kind="translation"] {
+    font-weight: var(--font-weight-medium);
+  }
+
+  [data-slot="message-content"][data-bilingual="true"] [data-kind="source"],
+  .nola-caption-message-line[data-interim="true"] {
+    color: var(--muted-foreground);
+  }
+
+  .nola-workspace-paused {
+    flex: none;
+    padding: var(--label-gap) var(--panel-padding);
+    border-bottom: 1px solid var(--separator);
+  }
+
   .nola-workspace-notes.card {
     gap: 0;
     flex: 0 0 280px;
@@ -6981,158 +6789,85 @@ html[data-reduce-motion="true"] .dev-motion-dot[data-running="true"] {
     display: flex;
     flex: none;
     flex-wrap: wrap;
-    min-width: 0;
-    min-height: 72px;
-    gap: 14px;
     align-items: center;
-    padding: 14px 20px;
-    border: 1px solid var(--border);
-    border-radius: 16px;
-    background: var(--surface);
+    gap: var(--label-gap);
+    min-width: 0;
   }
-.nola-workspace-audio-status {
+
+  .nola-workspace-audio-status {
     display: flex;
     min-width: 0;
     align-items: center;
-    gap: 10px;
-    @apply type-small font-normal;
-}
+    gap: var(--label-gap);
+    color: var(--muted-foreground);
+    @apply type-body;
+  }
+
   .nola-workspace-audio-status > span:last-child {
-    max-width: 150px;
+    max-width: 16ch;
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
   }
+
   .nola-workspace-mic {
-    display: grid;
-    width: 36px;
-    height: 36px;
-    place-items: center;
-    background: var(--surface-secondary);
-    border-radius: var(--radius-full);
-    color: var(--primary);
-  }
-  .nola-workspace-wave {
     display: flex;
-    flex: 1 1 90px;
-    max-width: 290px;
-    height: 42px;
-    gap: 4px;
+    flex: none;
     align-items: center;
-    justify-content: center;
-    color: var(--primary);
-    opacity: 0.5;
   }
-  .nola-workspace-wave span {
-    width: 3px;
-    flex: 0 1 3px;
-    border-radius: 3px;
-    background: currentColor;
+
+  .nola-workspace-mic svg {
+    width: var(--space-2);
+    height: var(--space-2);
   }
+
   .nola-workspace-bar-spacer {
     flex: 1;
   }
-  @media (max-width: 1200px) {
-    .nola-workspace-heading {
-      padding-inline: 0;
-    }
-    .nola-workspace-notes.card {
-      flex-basis: 240px;
-    }
-  }
-  @media (max-width: 999px) {
-    .nola-workspace-body[data-notes-open="true"] {
-      flex-wrap: wrap;
-      overflow-y: auto;
-    }
-    .nola-workspace-body[data-notes-open="true"] .nola-workspace-transcript {
-      flex-basis: calc(100% - 1px);
-      min-height: 220px;
-    }
-    .nola-workspace-body[data-notes-open="true"] .nola-workspace-notes {
-      flex: 1 1 100%;
-      min-height: 220px;
-    }
-    .nola-workspace-wave {
-      display: none;
-    }
-    .nola-workspace-toolbar-content {
-      padding: var(--space-2);
-    }
-  }
+
   @media (max-width: 760px) {
-    .nola-workspace {
-      height: auto;
-      min-height: calc(100dvh - var(--nola-titlebar-h, 64px) - 48px);
-    }
-    .nola-workspace-body {
-      flex: none;
-      min-height: 300px;
-    }
-    .nola-workspace-transcript.card {
-      min-height: 300px;
-      max-height: 520px;
-    }
-    .nola-workspace-caption .nola-baseline-pair {
-      grid-template-columns: 1fr;
-      gap: 8px;
-    }
-    .nola-workspace-caption .nola-baseline-pair[data-bilingual="false"] {
-      grid-template-columns: 1fr;
-    }
-    .nola-workspace-caption .nola-baseline-pair[data-bilingual="true"] [data-kind="translation"] {
-      border: none;
-      color: var(--primary) !important;
-    }
-    .nola-workspace-caption [data-slot="caption-line"] {
-      padding-inline: 0;
-    }
-    .nola-workspace-config {
-      gap: 10px;
-    }
-    .nola-workspace-audio, .nola-workspace-field {
-      flex-basis: 100%;
-    }
-    .nola-workspace-view-controls {
-      gap: 10px;
-    }
-    .nola-workspace-notes-switch {
-      margin-inline-start: 0;
-    }
-    .nola-workspace-session-bar {
-      gap: 10px;
-      padding: 12px;
-    }
-    .nola-workspace-bar-spacer {
-      display: none;
+    .nola-caption-messages {
+      padding-inline: var(--field-gap);
     }
   }
 }
 
-@layer utilities {
-  .nola-workspace-audio.select {
-    border: 0;
-    background: transparent;
-    box-shadow: none;
-  }
+.nola-caption-stage [data-slot="bubble-content"][data-current="true"] {
+  border-color: var(--primary);
 }
 
-@layer components {
-  .nola-reader-window {
-    flex: 1;
-    min-height: 0;
-    padding: var(--space-2);
-    overflow: auto;
-    background: var(--background);
+@container caption-stage (min-width: 54rem) {
+  .nola-caption-headings { display: block; }
+
+  .nola-caption-stage [data-slot="bubble-content"] {
+    display: grid;
+    grid-template-columns: var(--caption-metadata-width) minmax(0, 1fr);
+    align-items: start;
+    gap: var(--field-gap);
   }
-  .nola-reader-window .nola-workspace {
-    height: 100%;
-    min-height: 0;
+
+  .nola-caption-stage [data-slot="message-content"] {
+    display: grid;
+    min-height: var(--space-4);
+    align-content: center;
   }
-  .nola-reader-window .nola-workspace-view-controls {
-    border: 0;
-    padding: 0;
+
+  .nola-caption-stage [data-bilingual="true"] {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    align-content: stretch;
+    gap: var(--field-gap);
   }
+
+  .nola-caption-headings span:last-child,
+  .nola-caption-stage [data-bilingual="true"] [data-kind="translation"] {
+    border-inline-start: 1px solid var(--separator);
+    padding-inline-start: var(--field-gap);
+  }
+
+  .nola-caption-headings span:last-child { border-inline-start-color: transparent; }
+  .nola-caption-stage [data-bilingual="true"] [data-kind] { grid-row: 1; align-content: center; }
+  .nola-caption-stage [data-bilingual="true"] [data-kind="source"] { grid-column: 1; }
+  .nola-caption-stage [data-bilingual="true"] [data-kind="translation"] { grid-column: 2; }
 }
 
 /* 工作台窗口 */

@@ -163,6 +163,7 @@ const captionSegmentSchema = z
     sourceLanguage: z.string().min(1).max(32).optional(),
     sourceText: z.string().max(16_384),
     speakerId: z.string().min(1).max(128).optional(),
+    speakerNumber: z.number().int().positive().optional(),
     speakerMetadataRevision: z.number().int().nonnegative().optional(),
     isFinal: z.boolean(),
     translations: z.array(translationSchema).max(8),

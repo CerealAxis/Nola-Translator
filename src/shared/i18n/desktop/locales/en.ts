@@ -159,6 +159,7 @@ export const en = {
     "refresh": "Refresh status"
   },
   "meeting": {
+    "unknownSpeaker": "Unknown speaker",
     "statusFailed": "Status unknown. Stop and restart interpreting.",
     "pauseFailed": "Could not pause or resume interpreting",
     "languageDirectionHint": "Both languages are also speech output targets, so choose explicit languages. Choices follow the current recognition, translation and speech models.",
@@ -190,7 +191,7 @@ export const en = {
     "latest": "Back to latest",
     "captionScope": "Caption scope",
     "both": "Both",
-    "showSpeaker": "Speaker labels",
+    "showSpeaker": "Speaker avatars",
     "localTestOnly": "A local audio test cannot confirm that the other person heard it.",
     "requirements": "Choose inputs, outputs and different languages, and enable at least one direction.",
     "applicationUnavailable": "The application exited or capture is unavailable. Refresh and select it again.",
@@ -1465,8 +1466,8 @@ export const en = {
     "G2Body": "Select Start to load the chosen local models. Wait for ASR and MT to show Ready before using them for interpretation and captions.",
     "U1Title": "Configure live interpretation",
     "U1Body": "Choose recognition and translation models and your source and target languages. Use system audio for computer sound or a microphone for conversations.",
-    "U2Title": "Open the interpretation window",
-    "U2Body": "Open this window to start recognition. The original text and translation appear in real time.",
+    "U2Title": "Open the live transcript",
+    "U2Body": "Return to Quick Interpretation to start. The original text and translation appear in real time.",
     "U3Title": "Preview floating captions",
     "U3Body": "Preview the original text, translation and appearance here. Changes apply to floating captions.",
     "U4Title": "Install the browser extension",
@@ -1862,7 +1863,6 @@ export const en = {
     "resizeSidebar": "Resize sidebar",
     "localAccount": "Local account",
     "overlay": "Floating captions",
-    "openOverlay": "Open floating captions",
     "captionPreview": "Caption preview",
     "overlaySettings": "Floating caption settings",
     "audioSource": "Audio source",
@@ -1929,7 +1929,7 @@ export const en = {
     "durationHours": "{hours} h"
   },
   "workspaceUi": {
-    "windowFailed": "Could not open the interpreting window",
+    "openTranscript": "Live transcript",
     "idleTitle": "Start live translation",
     "input": "Audio source",
     "systemAudio": "System audio",
@@ -2830,7 +2830,6 @@ export const en = {
     "torchRuntimeUnavailable": "The PyTorch runtime is unavailable. Check or repair it in settings.",
     "llamaRuntimeUnavailable": "The llama.cpp runtime is unavailable. Check or repair it in settings.",
     "crispRuntimeUnavailable": "CrispASR runtime unavailable",
-    "sherpaRuntimeUnavailable": "The sherpa-onnx runtime is unavailable. Repair or reinstall the app.",
     "pageCrashedAction": "Reload the window",
     "copyDiagnosticsAction": "Copy diagnostics",
     "copyDiagnosticsFailed": "Could not copy diagnostics",

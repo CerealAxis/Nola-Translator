@@ -86,18 +86,15 @@ from .models.asr_expansion_catalog import (
     FUN_ASR_PYTORCH_NAMES,
     FUN_ASR_PYTORCH_SPECS,
 )
-from .models.funasr_onnx_catalog import FUN_ASR_ONNX_NAMES, FUN_ASR_ONNX_SPECS
 from .models.qwen35_catalog import QWEN35_NAMES, QWEN35_SPECS
 from .models.qwen_gguf_catalog import QWEN3_ASR_GGUF_NAMES, QWEN3_ASR_GGUF_SPECS
 from .models.kokoro_catalog import KOKORO_LANGUAGES, KOKORO_NAMES, KOKORO_PYTORCH_SPEC, KOKORO_SPECS
 from .models.piper_onnx_catalog import PIPER_ONNX_LANGUAGES, PIPER_ONNX_NAMES, PIPER_ONNX_SPECS
-from .models.sherpa_onnx_catalog import SHERPA_ONNX_ASR_NAMES, SHERPA_ONNX_ASR_SPECS
 from .models.speech_vision_expansion_catalog import (
     MANGA_OCR_PYTORCH,
     PIPER_MULTILINGUAL_ONNX_LANGUAGES,
     PIPER_MULTILINGUAL_ONNX_NAMES,
     PIPER_MULTILINGUAL_ONNX_SPECS,
-    SENSEVOICE_SHERPA_ONNX_INT8,
     VIBEVOICE_ASR_GGUF_SPECS,
     VIBEVOICE_ASR_PYTORCH,
 )
@@ -161,8 +158,6 @@ HYMT3_TRANSFORMERS_IDS = tuple(spec.model_id for spec in HYMT3_TRANSFORMERS_SPEC
 HYMT3_ONNX_IDS = tuple(spec.model_id for spec in HYMT3_ONNX_SPECS)
 VIBEVOICE_ASR_GGUF_IDS = tuple(spec.model_id for spec in VIBEVOICE_ASR_GGUF_SPECS)
 VIBEVOICE_ASR_PYTORCH_ID = VIBEVOICE_ASR_PYTORCH.model_id
-SENSEVOICE_SHERPA_ONNX_ID = SENSEVOICE_SHERPA_ONNX_INT8.model_id
-FUN_ASR_ONNX_IDS = tuple(spec.model_id for spec in FUN_ASR_ONNX_SPECS)
 MANGA_OCR_PYTORCH_ID = MANGA_OCR_PYTORCH.model_id
 PIPER_MULTILINGUAL_ONNX_IDS = tuple(
     spec.model_id for spec in PIPER_MULTILINGUAL_ONNX_SPECS
@@ -170,17 +165,25 @@ PIPER_MULTILINGUAL_ONNX_IDS = tuple(
 
 # Legacy recognition model directories and leftover files, only ever removed by exact known name.
 _LEGACY_ASR_DIRS = (
-    "sherpa-onnx-streaming-zipformer-small-bilingual-zh-en-2023-02-16",
-    "sherpa-onnx-sense-voice-zh-en-ja-ko-yue-int8-2024-07-17",
     "faster-whisper-small",
 )
 _LEGACY_ASR_LEFTOVERS = (
     ".sherpa-zh-en-small.part",
     ".sensevoice-small.part",
     ".faster-whisper-small.part",
-    ".sherpa-onnx-streaming-zipformer-small-bilingual-zh-en-2023-02-16.corrupt",
-    ".sherpa-onnx-sense-voice-zh-en-ja-ko-yue-int8-2024-07-17.corrupt",
     ".faster-whisper-small.corrupt",
+)
+
+
+_RETIRED_ASR_MODEL_DIRECTORIES = (
+    "sherpa-onnx-streaming-zipformer-small-bilingual-zh-en-2023-02-16",
+    "sherpa-onnx-sense-voice-zh-en-ja-ko-yue-int8-2024-07-17",
+    "qwen3-asr-0.6b-onnx-int8",
+    "qwen3-asr-1.7b-onnx-int8",
+    "sensevoice-small-onnx-int8",
+    "fun-asr-nano-2512-onnx-int8",
+    "fun-asr-nano-2512-onnx-fp16",
+    "fun-asr-nano-2512-onnx-fp32",
 )
 
 
@@ -340,38 +343,6 @@ RESOURCE_DEFINITIONS = _definitions() + tuple(
         spec.total_bytes,
     )
     for spec in FUN_ASR_PYTORCH_SPECS
-) + tuple(
-    ResourceDefinition(
-        spec.model_id,
-        "recognitionModel",
-        "funasr-sherpa",
-        FUN_ASR_ONNX_NAMES[spec.model_id],
-        "Fun-ASR Nano 官方 ONNX 权重，由 sherpa-onnx 在 CPU 上运行。",
-        tuple(normalize(code) for code in FUN_ASR_NANO_LANGUAGES),
-        spec.total_bytes,
-    )
-    for spec in FUN_ASR_ONNX_SPECS
-) + tuple(
-    ResourceDefinition(
-        spec.model_id,
-        "recognitionModel",
-        "sherpa-onnx",
-        SHERPA_ONNX_ASR_NAMES[spec.model_id],
-        "Qwen3-ASR INT8 ONNX 权重，由 sherpa-onnx 在 CPU 上运行。",
-        tuple(normalize(code) for code in QWEN_LANGUAGES),
-        spec.total_bytes,
-    )
-    for spec in SHERPA_ONNX_ASR_SPECS
-) + (
-    ResourceDefinition(
-        SENSEVOICE_SHERPA_ONNX_ID,
-        "recognitionModel",
-        "sensevoice-sherpa",
-        "SenseVoiceSmall INT8 · ONNX",
-        "SenseVoiceSmall INT8 ONNX 权重，由 sherpa-onnx 在 CPU 上运行。",
-        ("zh", "en", "yue", "ja", "ko"),
-        SENSEVOICE_SHERPA_ONNX_INT8.total_bytes,
-    ),
 ) + tuple(
     ResourceDefinition(
         spec.model_id,
@@ -597,18 +568,24 @@ class ResourceManager:
                 "modelId": PADDLEOCR_VL.model_id,
                 **exception_fields(error),
             })
-        try:
-            if self.models.remove_retired_directory(_LEGACY_M2M100_DIRECTORY):
-                write_diagnostic("engine", "model.upgrade.complete", {
-                    "modelId": _LEGACY_M2M100_DIRECTORY,
+        retired_directories = (
+            _LEGACY_M2M100_DIRECTORY,
+            *_RETIRED_ASR_MODEL_DIRECTORIES,
+            *(f".{name}.corrupt" for name in _RETIRED_ASR_MODEL_DIRECTORIES),
+        )
+        for directory in retired_directories:
+            try:
+                if self.models.remove_retired_directory(directory):
+                    write_diagnostic("engine", "model.upgrade.complete", {
+                        "modelId": directory,
+                        "action": "remove",
+                    })
+            except (OSError, ModelStorageError) as error:
+                write_diagnostic("engine", "model.upgrade.failed", {
+                    "modelId": directory,
                     "action": "remove",
+                    **exception_fields(error),
                 })
-        except (OSError, ModelStorageError) as error:
-            write_diagnostic("engine", "model.upgrade.failed", {
-                "modelId": _LEGACY_M2M100_DIRECTORY,
-                "action": "remove",
-                **exception_fields(error),
-            })
         # Self-installed models live beside the built-in table, not inside it: the table is a
         # hand-maintained list of models the app ships with, and a user's own download is not
         # something it should have to learn about at build time.
@@ -713,12 +690,6 @@ class ResourceManager:
             return "llama-asr"
         if resource_id in {spec.model_id for spec in FUN_ASR_PYTORCH_SPECS}:
             return "funasr"
-        if resource_id in FUN_ASR_ONNX_IDS:
-            return "funasr-sherpa"
-        if resource_id in {spec.model_id for spec in SHERPA_ONNX_ASR_SPECS}:
-            return "sherpa-onnx"
-        if resource_id == SENSEVOICE_SHERPA_ONNX_ID:
-            return "sensevoice-sherpa"
         if resource_id in VIBEVOICE_ASR_GGUF_IDS:
             return "llama-asr"
         if resource_id == VIBEVOICE_ASR_PYTORCH_ID:
@@ -1065,7 +1036,6 @@ class ResourceManager:
                 languages,
                 "crisp" if definition.provider == "crisp-asr"
                 else "llama" if definition.provider == "llama-asr"
-                else "sherpa" if definition.provider in ("sherpa-onnx", "sensevoice-sherpa", "funasr-sherpa")
                 else "pytorch",
             )
         if definition.kind in ("ttsModel", "ocrModel", "detectModel", "inpaintModel"):
@@ -1089,7 +1059,6 @@ class ResourceManager:
         expected_engine = (
             "llama" if entry.adapter_id in ("llama.cpp", "llama-asr")
             else "crisp" if entry.adapter_id.startswith("crisp-")
-            else "sherpa" if entry.adapter_id in ("sherpa-onnx", "sensevoice-sherpa", "funasr-sherpa")
             else "onnx" if entry.adapter_id.startswith("onnx-")
             else "pytorch"
         )
@@ -1184,9 +1153,6 @@ class ResourceManager:
             **{spec.model_id: spec for spec in QWEN3_TTS_SPECS},
             **{spec.model_id: spec for spec in QWEN3_ASR_GGUF_SPECS},
             **{spec.model_id: spec for spec in FUN_ASR_PYTORCH_SPECS},
-            **{spec.model_id: spec for spec in FUN_ASR_ONNX_SPECS},
-            **{spec.model_id: spec for spec in SHERPA_ONNX_ASR_SPECS},
-            SENSEVOICE_SHERPA_ONNX_ID: SENSEVOICE_SHERPA_ONNX_INT8,
             **{spec.model_id: spec for spec in VIBEVOICE_ASR_GGUF_SPECS},
             VIBEVOICE_ASR_PYTORCH_ID: VIBEVOICE_ASR_PYTORCH,
             **{spec.model_id: spec for spec in ADDITIONAL_TTS_SPECS},

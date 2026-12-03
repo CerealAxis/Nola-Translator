@@ -144,6 +144,8 @@ def main() -> int:
                             payload, _, rest = buffer.partition(b"\n")
                             buffer = bytearray(rest)
                             write_message(sys.stdout.buffer, payload)
+                        if len(buffer) > MAX_MESSAGE_BYTES:
+                            raise ValueError("Invalid native message size")
                 except (OSError, ValueError) as error:
                     if pipe.read_stopped.is_set():
                         return

@@ -10,6 +10,7 @@ let previousVariables = (root.dataset.appearanceVariables ?? '').split(' ').filt
 
 function applyAppearancePreferences(): void {
   const settings = settingsStore.getState().settings
+  syncReducedMotion()
   if (!settings) return
   const { theme } = settings
   const appearance = { ...DEFAULT_APPEARANCE, ...settings.appearance }
@@ -29,12 +30,14 @@ function applyAppearancePreferences(): void {
 }
 
 function syncReducedMotion(): void {
-  root.toggleAttribute('data-reduce-motion', reducedMotion.matches)
-  if (reducedMotion.matches) root.dataset.reduceMotion = 'true'
+  if (reducedMotion.matches || settingsStore.getState().settings?.appearance.reduceMotion) {
+    root.dataset.reduceMotion = 'true'
+  } else {
+    delete root.dataset.reduceMotion
+  }
 }
 
 applyAppearancePreferences()
-syncReducedMotion()
 const unsubscribe = settingsStore.subscribe(applyAppearancePreferences)
 const unsubscribeScale = window.nolaTranslator?.onSystemTextScaleChanged?.(scale => {
   systemTextScale = scale

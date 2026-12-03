@@ -76,7 +76,7 @@ export function OfflineDialog({ scope }: OfflineDialogProps) {
   const engineOptions = runtimes?.recipes ?? []
   const llamaOptions = runtimes?.packages ?? []
   const runtimeIds = [engine, llama, crisp].filter(Boolean)
-  const supportsModel = (resource: ResourceRecord) => modelEngines(resource).some(loader => loader === 'sherpa' || loader === 'onnx' || ({ pytorch: engine, llama, crisp })[loader])
+  const supportsModel = (resource: ResourceRecord) => modelEngines(resource).some(loader => loader === 'onnx' || ({ pytorch: engine, llama, crisp })[loader])
   const modelIds = [recognition, translation].filter(id => id && resources.some(resource => resource.resourceId === id && supportsModel(resource)))
   const selected = resources.filter(resource => modelIds.includes(resource.resourceId))
   const runtimeNames = new Map([
@@ -102,7 +102,7 @@ export function OfflineDialog({ scope }: OfflineDialogProps) {
   const running = task?.state === 'running'
   const title = state.mode === 'model' ? (state.downloadModelId ? 'manualDownload' : 'modelImport') : state.mode === 'prepare' || (task && state.workflow === 'bundle-prepare') ? 'prepare' : 'bundleImport'
   const completedModelImport = state.mode === 'model' && task?.state === 'completed'
-  const loaderName = (loader: string) => loader === 'pytorch' ? 'PyTorch' : loader === 'crisp' ? 'CrispASR' : loader === 'sherpa' || loader === 'onnx' ? 'ONNX' : 'llama.cpp'
+  const loaderName = (loader: string) => loader === 'pytorch' ? 'PyTorch' : loader === 'crisp' ? 'CrispASR' : loader === 'onnx' ? 'ONNX' : 'llama.cpp'
   const modelPicker = (kind: 'recognitionModel' | 'translationModel', value: string, onChange: (value: string) => void, label: string) => {
     const options = resources.filter(item => item.kind === kind && !item.resourceId.startsWith('hub:'))
     const current = options.find(item => item.resourceId === value && supportsModel(item))
@@ -135,7 +135,7 @@ export function OfflineDialog({ scope }: OfflineDialogProps) {
       <div><dt>{t('offline.requiredSpace')}</dt><dd>{bytes(state.preview.totalBytes)}</dd></div>
       {state.preview.availableBytes !== undefined ? <div><dt>{t('offline.availableSpace')}</dt><dd>{bytes(state.preview.availableBytes)}</dd></div> : null}
     </dl>
-    {state.preview.items.some(item => { const record = resources.find(resource => resource.resourceId === item.id); return record && modelEngines(record).some(engine => runtimes?.local[engine === 'pytorch' ? 'engine' : engine === 'crisp' ? 'crisp' : engine === 'sherpa' ? 'sherpa' : engine === 'onnx' ? 'onnx' : 'llama']?.status !== 'ready') }) ? <p role="status">{t('offline.missingRuntime')}</p> : null}
+    {state.preview.items.some(item => { const record = resources.find(resource => resource.resourceId === item.id); return record && modelEngines(record).some(engine => runtimes?.local[engine === 'pytorch' ? 'engine' : engine === 'crisp' ? 'crisp' : engine === 'onnx' ? 'onnx' : 'llama']?.status !== 'ready') }) ? <p role="status">{t('offline.missingRuntime')}</p> : null}
   </section> : null
   return <Dialog open={visible} onOpenChange={open => { if (!open) offlineActions.close() }}>
     <DialogContent ref={popupRef} initialFocus={popupRef} className={state.mode === 'model' ? 'model-import-dialog max-w-lg' : 'offline-dialog max-w-lg'}>

@@ -136,6 +136,7 @@ let engineStateSeen = false
 
 let tickTimer: ReturnType<typeof setInterval> | null = null
 let interimTimer: ReturnType<typeof setTimeout> | null = null
+let pendingInterim: CaptionSegment | null = null
 /** Ticker pause ledger. */
 let pausedAtMs: number | null = null
 let pausedTotalMs = 0
@@ -281,16 +282,24 @@ function stopTicker(): void {
 
 /** Interim batching: only the last revision within 60ms is rendered. Later revisions overwrite the interim line, so dropping intermediates loses nothing. */
 function scheduleInterim(segment: CaptionSegment): void {
+  if (pendingInterim?.segmentId === segment.segmentId && pendingInterim.revision >= segment.revision) return
+  pendingInterim = segment
   if (interimTimer !== null) clearTimeout(interimTimer)
   interimTimer = setTimeout(() => {
     interimTimer = null
-    sessionStore.setState({ interim: segment })
+    pendingInterim = null
+    sessionStore.setState(state => {
+      if (state.segments.some(item => item.segmentId === segment.segmentId && item.revision >= segment.revision)
+          || state.interim?.segmentId === segment.segmentId && state.interim.revision >= segment.revision) return state
+      return { interim: segment }
+    })
   }, INTERIM_BATCH_MS)
 }
 
 function appendFinal(segment: CaptionSegment): void {
   sessionStore.setState((state) => {
-    const previous = state.segments.find((item) => item.segmentId === segment.segmentId)
+    const index = state.segments.findIndex(item => item.segmentId === segment.segmentId)
+    const previous = state.segments[index]
     // The engine sometimes resends a segment; a lower revision must not roll back a finalized one.
     if (previous && previous.revision > segment.revision) {
       // The finalized revision still supersedes the interim revision of the same
@@ -299,8 +308,12 @@ function appendFinal(segment: CaptionSegment): void {
       return state.interim?.segmentId === segment.segmentId ? { ...state, interim: null } : state
     }
 
-    const next = [...state.segments.filter((item) => item.segmentId !== segment.segmentId), segment]
-      .sort((left, right) => left.startedAtMs - right.startedAtMs)
+    const next = [...state.segments]
+    if (index < 0) next.push(segment)
+    else next[index] = segment
+    if (!previous || previous.startedAtMs !== segment.startedAtMs) {
+      next.sort((left, right) => left.startedAtMs - right.startedAtMs)
+    }
     // Over the cap, drop the oldest: finalized segments are only trimmed from the head.
     const capped = next.length > MAX_FINALIZED_SEGMENTS
       ? next.slice(next.length - MAX_FINALIZED_SEGMENTS)
@@ -526,6 +539,7 @@ export function clearSessionTranscript(): void {
     clearTimeout(interimTimer)
     interimTimer = null
   }
+  pendingInterim = null
   sessionStore.setState({ segments: [], interim: null, pausePending: false })
 }
 export function attachSessionStore(next: NolaBridge): void {
@@ -605,9 +619,11 @@ export function attachSessionStore(next: NolaBridge): void {
         // A late event from an older session must not pollute this one's captions.
         if (sessionId === null || event.sessionId !== sessionId) return
         if (event.segment.isFinal) {
-          if (interimTimer !== null) {
+          if (interimTimer !== null && pendingInterim?.segmentId === event.segment.segmentId
+              && pendingInterim.revision <= event.segment.revision) {
             clearTimeout(interimTimer)
             interimTimer = null
+            pendingInterim = null
           }
           appendFinal(event.segment)
         } else {
@@ -725,6 +741,7 @@ export function detachSessionStore(): void {
     clearTimeout(interimTimer)
     interimTimer = null
   }
+  pendingInterim = null
   pausedAtMs = null
   pausedTotalMs = 0
   // Reset to `idle`; the next attach re-reads, so a carried-over value would claim a readiness never seen.

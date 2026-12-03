@@ -351,7 +351,7 @@ class TranslationScheduler:
             ctx = CallContext(
                 operation=Operation.TRANSLATE, task_id=task.task_id,
                 session_id=self._uuid_or_none(self.session_id), pipeline_id=self.pipeline_id,
-                epoch=self.epoch, deadline=deadline, config_revision=task.config_revision,
+                epoch=self.epoch, cloud_deadline=deadline, config_revision=task.config_revision,
                 provider_options=self.provider_options,
                 translation_context={
                     **task.context, "glossary": glossary,
@@ -383,7 +383,7 @@ class TranslationScheduler:
                 arguments["request"] = replace(request, model_id=self.fallback_model_id)
                 started = unix_ms() if self.latency_detection else None
                 result = await self.gateway.translate(replace(
-                    ctx, deadline=time.monotonic() + self.final_deadline_s, provider_options=self.fallback_provider_options,
+                    ctx, cloud_deadline=time.monotonic() + self.final_deadline_s, provider_options=self.fallback_provider_options,
                 ), **arguments)
         except Exception as error:
             if task.task_class == "final" and self._current(task, state):

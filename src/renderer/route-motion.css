@@ -14,6 +14,15 @@
 :root[data-route-motion="slide"]::view-transition-new(nola-route) { --route-effect: route-slide-in; }
 :root[data-route-motion="fade"]::view-transition-old(nola-route) { --route-effect: route-fade-out; animation-duration: 220ms; }
 :root[data-route-motion="fade"]::view-transition-new(nola-route) { --route-effect: route-fade-in; animation-duration: 220ms; }
+:root[data-route-motion="record"] {
+  --record-fade-duration: 110ms;
+}
+:root[data-route-motion="record"]::view-transition-old(nola-route) {
+  animation: route-fade-out var(--record-fade-duration) ease-in both;
+}
+:root[data-route-motion="record"]::view-transition-new(nola-route) {
+  animation: route-fade-in var(--record-fade-duration) ease-out var(--record-fade-duration) both;
+}
 :root[data-route-motion="push"]::view-transition-old(nola-route),
 :root[data-route-motion="pop"]::view-transition-new(nola-route) { --route-effect: route-recede; }
 :root[data-route-motion="push"]::view-transition-new(nola-route),

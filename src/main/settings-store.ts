@@ -25,6 +25,13 @@ const RETIRED_M2M100_BINDING = `resource:${RETIRED_M2M100_ID}`
 const DEFAULT_TRANSLATION_BINDING = `resource:${DEFAULT_SETTINGS.translation.localModelId}`
 const RETIRED_M2M100_POLICY_KEY = `mt:${RETIRED_M2M100_BINDING}`
 const DEFAULT_TRANSLATION_POLICY_KEY = `mt:${DEFAULT_TRANSLATION_BINDING}`
+const RETIRED_LOCAL_MODELS = {
+  asr: ['qwen3-asr-0.6b-gguf-q2-k', 'qwen3-asr-0.6b-gguf-q3-k-s'],
+  tts: [
+    'tts-piper-crisp-de-de-thorsten-emotional-medium', 'tts-piper-crisp-de-de-mls-medium',
+    'tts-piper-crisp-en-us-libritts-r-medium', 'tts-piper-crisp-de-de-thorsten-high',
+  ],
+} as const
 
 function realtimeSettings(value: unknown): NonNullable<AppSettings['realtime']> {
   const source = value && typeof value === 'object' && !Array.isArray(value) ? value as Record<string, unknown> : {}
@@ -81,6 +88,39 @@ function migrateRetiredTranslationModel(settings: AppSettings): void {
   settings.modelPolicy = policy
   if (settings.modelWorkspace?.managedBindings?.includes(RETIRED_M2M100_POLICY_KEY)) {
     settings.modelWorkspace.managedBindings = settings.modelWorkspace.managedBindings.filter(key => key !== RETIRED_M2M100_POLICY_KEY)
+  }
+}
+
+function migrateRetiredLocalModels(settings: AppSettings): void {
+  const kinds = ['asr', 'tts'] as const
+  const retired = (kind: typeof kinds[number], binding: string | undefined) =>
+    RETIRED_LOCAL_MODELS[kind].some(id => binding === id || binding === `resource:${id}`)
+  if (retired('asr', settings.recognition.modelId)) {
+    settings.recognition.modelId = DEFAULT_SETTINGS.recognition.modelId
+  }
+  if (retired('tts', settings.synthesis.modelId)) {
+    settings.synthesis = { ...DEFAULT_SETTINGS.synthesis, voiceRef: { kind: 'engine-default' } }
+  }
+  const gateway = settings.modelGateway
+  const policy = modelPolicyOf(settings)
+  for (const kind of kinds) {
+    const model = `${kind}Model` as const
+    if (retired(kind, gateway[model])) gateway[model] = ''
+    if (gateway.externalModels && retired(kind, gateway.externalModels[kind])) {
+      gateway.externalModels = { ...gateway.externalModels, [kind]: '' }
+    }
+    if (retired(kind, policy.defaults[kind])) delete policy.defaults[kind]
+    if (retired(kind, policy.selections[kind])) delete policy.selections[kind]
+    for (const id of RETIRED_LOCAL_MODELS[kind]) delete policy.enabled[`${kind}:resource:${id}`]
+  }
+  settings.modelPolicy = policy
+  const workspace = settings.modelWorkspace
+  if (workspace?.managedBindings) {
+    settings.modelWorkspace = {
+      ...workspace,
+      managedBindings: workspace.managedBindings.filter(key => !kinds.some(kind =>
+        key.startsWith(`${kind}:`) && retired(kind, key.slice(4)))),
+    }
   }
 }
 
@@ -305,6 +345,7 @@ export class SettingsStore {
       sanitizeCloudSettings(this.settings)
       migrateTtsSettings(this.settings)
       migrateRetiredTranslationModel(this.settings)
+      migrateRetiredLocalModels(this.settings)
     } catch (error) {
       if (error instanceof SettingsVersionError || ((error as NodeJS.ErrnoException)?.code && (error as NodeJS.ErrnoException).code !== 'ENOENT')) {
         this.loadFailure = error
@@ -361,6 +402,7 @@ export class SettingsStore {
     next.translation.localModelId = sanitizeLocalModelId(next.translation.localModelId)
     sanitizeCloudSettings(next)
     migrateRetiredTranslationModel(next)
+    migrateRetiredLocalModels(next)
     next.videoCaptions.audioSource = sanitizeVideoCaptionAudioSource(next.videoCaptions.audioSource)
     next.videoCaptions.audioDeviceId = next.videoCaptions.audioSource === 'system'
       ? sanitizeVideoCaptionDeviceId(next.videoCaptions.audioDeviceId)

@@ -1,12 +1,12 @@
 import { useSubtitleSegments } from '../settings/word-rules/useSubtitleSegments'
 /** The quick-speak workspace: driven by the session store. */
 
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 
 import { Button } from '@/components/ui/button'
 import { Spinner } from '@/components/ui/spinner'
-import { Empty, EmptyHeader, EmptyTitle, EmptyDescription } from '@/components/ui/empty'
-import { Card, CardHeader, CardTitle } from '@/components/ui/card'
+import { Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from '@/components/ui/empty'
+import { Card } from '@/components/ui/card'
 import { Captions } from 'lucide-react'
 
 import { useAvailableModels } from '@/available-models'
@@ -14,14 +14,13 @@ import type { SessionState } from '@/store'
 import { actions, getBridge, sessionStore, stores, useStore } from '@/store'
 import { unsupportedRecognitionLanguageOf } from '@/store/sessionStore'
 import { CaptionStage } from '@/components/caption'
-import type { CaptionDisplayMode, CaptionLayout } from '@/components/caption'
 import { notifyError, notifyGatewayStartIssue, notifySuccess, notifyWarning, sessionConflictMessage } from '@/components/primitives/notify'
 import { FeatureActivityNotice, requestFeatureStart } from '@/components/primitives/FeatureActivityNotice'
 import { useI18n } from '@/i18n'
-import { recordPath, useRoute } from '@/routes'
+import { pathOf, recordPath, useRoute } from '@/routes'
 import { NO_TRANSLATION_LANGUAGE } from '@/bridge'
 import type { DiagnosticCopyContext } from '@/bridge'
-import { audioDeviceNameOf, targetLanguagePatch } from '@/session-config'
+import { audioDeviceNameOf } from '@/session-config'
 
 import { SessionBar } from './SessionBar'
 import { SessionSetupDialog } from './SessionSetupDialog'
@@ -30,28 +29,15 @@ import { errorCopyOf } from './error-copy'
 import { bindingIsLocal, normalizeModelBinding } from '../../../shared/model-gateway'
 import { isSessionAlreadyRunningError } from '../../../shared/ipc-error'
 import { SessionErrorDialog, StopSessionDialog } from './WorkspaceDialogs'
-import { WorkspaceToolbar } from './WorkspaceToolbar'
-import { MeetingReader } from '../meeting/MeetingReader'
+import { WorkspaceToolbar, useWorkspaceOverlay } from './WorkspaceToolbar'
 
 export { errorCopyOf } from './error-copy'
 
-/** Default reading size, one step smaller or larger. */
-const FONT_STEPS = [14, 16, 18] as const
-
 export function WorkspacePage() {
-  const meeting = useStore(sessionStore, state => state.meeting)
-  const quick = useStore(sessionStore, state => state.status)
-  if (meeting && (['starting', 'running', 'stopping', 'unknown'].includes(meeting.state)
-      || !!meeting.segments?.length && quick === 'idle')) return <MeetingReader snapshot={meeting} />
-  return <QuickWorkspacePage />
-}
-
-function QuickWorkspacePage() {
   const { t, language } = useI18n()
   const { navigate } = useRoute()
 
   const session = useStore(sessionStore, (state) => state)
-  const subtitle = useSubtitleSegments(session.segments, session.interim)
   const settings = useStore(stores.settings, (state) => state.settings)
   const devices = useStore(stores.models, (state) => state.devices)
   const catalog = useAvailableModels()
@@ -61,19 +47,11 @@ function QuickWorkspacePage() {
   const [pendingConfig, setPendingConfig] = useState<Parameters<typeof actions.session.startSession>[0] | null>(null)
   const [setupOpen, setSetupOpen] = useState(false)
   const [stopConfirmOpen, setStopConfirmOpen] = useState(false)
-  // -- View preferences: display mode is a setting (the overlay follows it),
-  //    while layout and size belong to the workspace alone ----------------
-  const overlay = settings?.overlay
-  const displayMode: CaptionDisplayMode = useMemo(() => {
-    if (settings?.translation.targetLanguage === NO_TRANSLATION_LANGUAGE) return 'source'
-    const source = overlay?.showSource ?? true
-    const target = overlay?.showTranslation ?? true
-    if (source && target) return 'both'
-    return source ? 'source' : 'translation'
-  }, [overlay?.showSource, overlay?.showTranslation, settings?.translation.targetLanguage])
-  const [layout, setLayout] = useState<CaptionLayout>('sentence')
-  const [fontStep, setFontStep] = useState(1)
-  const [overlayVisible, setOverlayVisible] = useState(false)
+  const targetLanguage = !['idle', 'error'].includes(session.status) && pendingConfig
+    ? pendingConfig.targetLanguages[0] ?? NO_TRANSLATION_LANGUAGE
+    : settings?.translation.targetLanguage ?? 'zh'
+  const subtitle = useSubtitleSegments(session.segments, session.interim, settings?.recognition.sourceLanguage)
+  const floating = useWorkspaceOverlay(true)
 
   const status = session.status
   const { errorCode, errorRequestId } = session
@@ -81,10 +59,10 @@ function QuickWorkspacePage() {
   useEffect(() => {
     if (errorRequestId === lastPlaybackNotice.current || status !== 'running') return
     lastPlaybackNotice.current = errorRequestId
-    if (!overlayVisible && (errorCode === 'AUDIOPLAYBACKUNAVAILABLE' || errorCode === 'PLAYBACKUNCONFIRMED' || errorCode === 'SYNTHESISFAILED')) {
+    if (!floating.visible && (errorCode === 'AUDIOPLAYBACKUNAVAILABLE' || errorCode === 'PLAYBACKUNCONFIRMED' || errorCode === 'SYNTHESISFAILED')) {
       notifyWarning(t(errorCopyOf(errorCode, 'stop').message))
     }
-  }, [errorCode, errorRequestId, overlayVisible, status, t])
+  }, [errorCode, errorRequestId, floating.visible, status, t])
   /**
    * `starting` is not active: the engine is still handshaking, so the guide
    * block stays and its CTA becomes pending. Switching to the transcript here
@@ -95,20 +73,6 @@ function QuickWorkspacePage() {
    * not interruptible.
    */
   const active = status === 'running' || status === 'paused' || status === 'stopping'
-
-  useEffect(() => {
-    const bridge = getBridge()
-    if (!bridge) return
-    let changed = false
-    const unsubscribe = bridge.events.onOverlayVisibilityChanged(visible => {
-      changed = true
-      setOverlayVisible(visible)
-    })
-    void bridge.overlay.getVisibility().then(visible => {
-      if (!changed) setOverlayVisible(visible)
-    }).catch(() => undefined)
-    return () => { changed = true; unsubscribe() }
-  }, [])
 
   // -- Open the session details dialog ------------------------------------
   const openSetup = useCallback(async () => {
@@ -214,7 +178,7 @@ function QuickWorkspacePage() {
     setStopConfirmOpen(false)
     try {
       await actions.session.stopSession()
-      if (meetingId && new URLSearchParams(window.location.search).get('workspace') !== '1') navigate(recordPath(meetingId))
+      if (meetingId) navigate(recordPath(meetingId))
     } catch {
       // SessionErrorDialog owns this failure and keeps the session available for another stop attempt.
     } finally {
@@ -259,8 +223,6 @@ function QuickWorkspacePage() {
   }, [navigate])
 
   const currentConfig = !['idle', 'error'].includes(status) ? pendingConfig : null
-  const sourceLanguage = currentConfig?.sourceLanguage ?? settings?.recognition.sourceLanguage ?? 'auto'
-  const targetLanguage = currentConfig ? currentConfig.targetLanguages[0] ?? NO_TRANSLATION_LANGUAGE : settings?.translation.targetLanguage ?? 'zh'
   const audioSource = currentConfig?.audioSource.kind === 'defaultOutput' ? 'defaultOutput' : currentConfig && 'deviceId' in currentConfig.audioSource ? currentConfig.audioSource.deviceId : settings?.realtime?.virtualInputDeviceId || settings?.recognition.audioSource || 'defaultOutput'
   const audioLabel = audioSource === 'defaultOutput' ? t('workspaceUi.systemAudio')
     : devices.find(device => device.deviceId === audioSource)?.name ?? (audioSource.startsWith('process:') ? t('session.applicationAudioUnavailable') : audioSource)
@@ -274,100 +236,26 @@ function QuickWorkspacePage() {
       className="nola-workspace"
     >
       <FeatureActivityNotice />
-      <WorkspaceToolbar readerOnly
-        audioSource={audioSource}
-        devices={devices}
-        onAudioSourceChange={(next) => { void actions.settings.updateSettings({ recognition: { audioSource: next }, realtime: { virtualInputDeviceId: '' } }).catch(() => undefined) }}
-        overlayVisible={overlayVisible}
-        onOverlayVisibleChange={visible => {
-          if (visible) {
-            void (async () => {
-              if (await notifyGatewayStartIssue(t)) return
-              const opened = await actions.settings.showOverlay('workspace')
-              if (opened === false) {
-                if (!await notifyGatewayStartIssue(t)) notifyError(t('errors.serviceConflict', { running: t('videoCaptions.title') }))
-              } else setOverlayVisible(true)
-            })().catch((error: unknown) => { notifyError(t('workspaceUi.overlayFailed'), { cause: error }) })
-            return
-          }
-          const bridge = getBridge()
-          if (!bridge) return
-          void bridge.overlay.hide().then(() => setOverlayVisible(false)).catch((error: unknown) => {
-            notifyError(t('workspaceUi.overlayFailed'), { cause: error })
-          })
-        }}
-        sourceLanguage={sourceLanguage}
-        targetLanguage={targetLanguage}
-        onSourceLanguageChange={(sourceLanguage) => {
-          void actions.settings.updateSettings({ recognition: { sourceLanguage } }).catch(() => undefined)
-        }}
-        onTargetLanguageChange={(targetLanguage) => {
-          void actions.settings.updateSettings(targetLanguagePatch(targetLanguage, settings?.translation.targetLanguage ?? 'zh')).catch(() => undefined)
-        }}
-        onLanguagePairChange={(sourceLanguage, targetLanguage) => {
-          void actions.settings.updateSettings({ recognition: { sourceLanguage }, translation: { targetLanguage } }).catch(() => undefined)
-        }}
-        displayMode={displayMode}
-        onDisplayModeChange={(mode) => {
-          void actions.settings
-            .updateSettings({ overlay: { showSource: mode !== 'translation', showTranslation: mode !== 'source' } })
-            .catch(() => undefined)
-        }}
-        layout={layout}
-        onLayoutChange={setLayout}
-        fontSize={FONT_STEPS[fontStep]}
-        onFontSizeChange={(size) => setFontStep(Math.max(0, FONT_STEPS.indexOf(size as (typeof FONT_STEPS)[number])))}
-        // The engine fixes the model when the session starts, so a later change
-        // to settings does not affect the running session.
-        sessionLocked={status !== 'idle' && status !== 'error'}
-        language={language}
+      <WorkspaceToolbar
+        title={t('home.quickStart')}
+        overlay={floating}
+        settingsPath={pathOf('overlay')}
+        settingsTourTarget="quick-settings-entry"
       />
 
-      {status === 'paused' ? (
-        <div
-          data-slot="paused-banner"
-          className="flex shrink-0 items-center gap-2 bg-warning-soft px-6 py-2 text-warning-soft-foreground"
-        >
-          <span className="size-1.5 shrink-0 rounded-full bg-warning" aria-hidden="true" />
-          <span className="type-muted">{t('workspace.paused')}</span>
-        </div>
-      ) : null}
-
-      <div className="nola-workspace-body" data-notes-open={false}>
-        <Card className="nola-workspace-transcript">
-          {active ? (
-            <>
-              <CardHeader className="nola-transcript-head" data-layout={layout} data-mode={displayMode}>
-                {displayMode !== 'translation' ? <CardTitle>{t('workspace.sourcePanel')}</CardTitle> : null}
-                {displayMode !== 'source' ? <CardTitle>{t('workspace.translationPanel')}</CardTitle> : null}
-              </CardHeader>
-              <CaptionStage
-                className="nola-workspace-caption"
-                segments={subtitle.segments}
-                interim={subtitle.interim}
-                layout={layout}
-                displayMode={displayMode}
-                fontSize={(settings?.appearance.typography.body?.size ?? FONT_STEPS[1]) + FONT_STEPS[fontStep] - FONT_STEPS[1]}
-                paused={status === 'paused'}
-                showTimestamps
-                showSpeaker
-                sourceLanguage={settings?.recognition.sourceLanguage ?? 'auto'}
-                emptyState={<Empty className="nola-workspace-empty"><EmptyHeader><EmptyTitle>{t('workspace.nothingYet')}</EmptyTitle><EmptyDescription>{t('workspace.nothingYetHint')}</EmptyDescription></EmptyHeader></Empty>}
-              />
-            </>
-          ) : (
-            <IdleGuide
-              // `session.status`, not the narrowed `status` above: this branch
-              // does not render while starting, but the button's pending state
-              // still has to line up.
-              starting={session.status === 'starting'}
-              engineStatus={session.engineStatus}
-              onStart={openSetup}
-            />
-          )}
-        </Card>
-
-      </div>
+      <Card className="nola-workspace-transcript">
+        {active ? (
+          <CaptionStage
+            key={session.sessionId}
+            segments={subtitle.segments}
+            interim={subtitle.interim}
+            sourceOnly={targetLanguage === NO_TRANSLATION_LANGUAGE}
+            paused={status === 'paused'}
+            showSpeaker
+            emptyState={<Empty className="nola-workspace-empty"><EmptyHeader><EmptyTitle>{t('workspace.nothingYet')}</EmptyTitle></EmptyHeader></Empty>}
+          />
+        ) : <IdleGuide starting={status === 'starting'} engineStatus={session.engineStatus} onStart={openSetup} />}
+      </Card>
 
       {active ? timer : null}
 
@@ -390,13 +278,6 @@ function QuickWorkspacePage() {
 
 const EMPTY_DRAFT: SetupDraft = { title: '', keepAudio: true }
 
-/**
- * The centred idle guide, and the only primary CTA on this screen.
- *
- * A dead engine reports the reason in the Alert below; an engine that has not
- * come up yet says nothing, and one that is reconnecting gets a single grey
- * line. See below for why the three differ.
- */
 function IdleGuide({
   starting,
   engineStatus,
@@ -421,40 +302,13 @@ function IdleGuide({
     })
   }, [engineStatus, onStart, t])
   return (
-    <div className="flex min-h-0 flex-1 items-center justify-center px-6 py-8">
-      <div className="flex max-w-96 flex-col items-start gap-3">
-        <span className="flex size-10 items-center justify-center rounded-[10px] bg-surface-tertiary text-primary">
-          <Captions className="size-5" aria-hidden="true" />
-        </span>
-        <h4 className="text-foreground">{t('workspaceUi.idleTitle')}</h4>
-        <p className="type-body text-muted">{t('workspace.nothingYetHint')}</p>
-        {/*
-         * A Toast is only for an engine that cannot start.
-         *
-         * `engineStatus` is observed in the main process (`engine-process.ts`
-         * emits `state`, `src/main/ipc.ts` forwards it as `engineStateChanged`,
-         * `sessionStore` maps it one to one). The main process starts the engine
-         * in `app.whenReady()`, so this window is not the thing that spawns it:
-         * `booting` is the first seconds after launch, and the `ensureReady()` in
-         * the `startSession` handler is a fallback for an engine that has actually
-         * gone away.
-         *
-         * Three non-ready values, three renderings, because the user's way out
-         * differs:
-         *   · `idle` / `booting` say nothing: nothing is broken, and the primary
-         *     CTA stays clickable. Reporting a fault here would also disable the
-         *     only action that could resolve it.
-         *   · `recovering` gets one grey line: the process just crashed but the
-         *     main process still has retries (250ms / 1s / 4s) and the engine will
-         *     return by itself. A retry action is unnecessary while that runs.
-         *   · `failed` is the real fault: the main process exhausted its retries
-         *     and it will not heal. Reuses the existing copy pair
-         *     (`engineNotReady` carries ENG-001, plus `engineNotReadyAction`).
-         *
-         * The button is disabled only while `starting`: `startSession` is already
-         * in flight, and the store sets `status: 'starting'` before any await,
-         * so that covers the engine handshake too.
-         */}
+    <Empty className="nola-workspace-empty">
+      <EmptyHeader>
+        <EmptyMedia variant="icon"><Captions aria-hidden="true" /></EmptyMedia>
+        <EmptyTitle>{t('workspaceUi.idleTitle')}</EmptyTitle>
+        <EmptyDescription>{t('workspace.nothingYetHint')}</EmptyDescription>
+      </EmptyHeader>
+      <EmptyContent>
         {engineStatus === 'recovering' ? (
           <p className="type-muted flex items-center gap-2 text-muted">
             <span className="size-1.5 shrink-0 rounded-full bg-warning" aria-hidden="true" />
@@ -464,15 +318,14 @@ function IdleGuide({
         <Button
           variant="default"
           size="default"
-          className="mt-2 rounded-full px-5"
           onClick={onStart}
           aria-busy={starting}
           disabled={starting}
         >
           {starting ? <Spinner /> : null}{starting ? t('workspace.starting') : t('workspace.start')}
         </Button>
-      </div>
-    </div>
+      </EmptyContent>
+    </Empty>
   )
 }
 

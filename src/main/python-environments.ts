@@ -69,8 +69,16 @@ type Wheel = RuntimeRecipe['wheel']
 /** `bytes` is the size the manifest declares, so a mirror answering with an HTML portal page is rejected. */
 type Probe = (url: string, bytes: number, signal: AbortSignal) => Promise<boolean>
 
+function indexVisionDigest(recipe: RuntimeRecipe): string | undefined {
+  if (!recipe.requirements.some(requirement => requirement.startsWith('compressed-tensors=='))) return undefined
+  return recipe.companions.find(wheel => wheel.filename.startsWith('torchvision-'))?.sha256
+}
+
 function requirementsFingerprint(recipe: RuntimeRecipe): string {
-  return createHash('sha256').update([...recipe.requirements].sort().join('\n')).digest('hex')
+  const requirements = [...recipe.requirements]
+  const vision = indexVisionDigest(recipe)
+  if (vision) requirements.push(`torchvision:${vision}`)
+  return createHash('sha256').update(requirements.sort().join('\n')).digest('hex')
 }
 
 /** Install only libraries; every combination shares the app's Python 3.12 interpreter. */
@@ -204,7 +212,8 @@ export class PythonEnvironments {
       this.operation.phase = 'check'
       const actual = await probeLocalEngine(join(this.baseDirectory, 'python.exe'), staging)
       if (actual.status !== 'ready' || actual.backend !== state.backend || actual.version.split('+')[0] !== state.torchVersion ||
-        (state.xformersVersion && actual.xformersVersion !== state.xformersVersion)) {
+        (state.xformersVersion && actual.xformersVersion !== state.xformersVersion) ||
+        (indexVisionDigest(state) && actual.indexTranslateCompatible !== true)) {
         throw new Error(actual.reason || '安装后的组件版本或后端与所选组合不一致')
       }
       if (requirementsOnly && (actual.qwenTtsCompatible !== true || state.requirements.includes('compressed-tensors==0.19.0')
@@ -253,6 +262,7 @@ export class PythonEnvironments {
       const actual = await probeLocalEngine(join(this.baseDirectory, 'python.exe'), destination)
       return actual.status === 'ready' && actual.backend === state.backend && actual.version.split('+')[0] === state.torchVersion
         && (!state.xformersVersion || actual.xformersVersion === state.xformersVersion)
+        && (!indexVisionDigest(state) || actual.indexTranslateCompatible === true)
     } catch { return false }
   }
 

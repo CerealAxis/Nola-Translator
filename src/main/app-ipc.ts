@@ -30,7 +30,6 @@ const channels = {
   minimizeMainWindow: 'app:window:minimize', toggleMainWindowMaximize: 'app:window:toggle-maximize',
   getMainWindowMaximized: 'app:window:is-maximized', mainWindowMaximizedChanged: 'app:window:maximized-changed',
   closeMainWindow: 'app:window:close',
-  showWorkspace: 'app:show-workspace',
   openMainPage: 'app:open-main-page',
   notifyMainError: 'app:overlay-error', mainErrorNotification: 'app:main-error-notification',
   openAppearance: 'app:open-appearance',
@@ -131,10 +130,8 @@ export function registerAppIpc(options: {
   getOverlayWindow: () => BrowserWindow | null
   isScreenToolbar?: (sender: Electron.WebContents) => boolean
   getMainWindow: () => BrowserWindow | null
-  getWorkspaceWindow?: () => BrowserWindow | null
   isDevelopmentWindow?: (window: BrowserWindow) => boolean
   isDevelopmentBuild?: boolean
-  showWorkspace?: () => Promise<void>
   showOverlayToast: (notification: MainErrorNotification, source: BrowserWindow) => void
   dismissOverlayToast: (source: BrowserWindow) => void
   triggerOverlayToastAction: (source: BrowserWindow, actionId: NonNullable<MainErrorNotification['actionId']>) => void
@@ -190,7 +187,6 @@ export function registerAppIpc(options: {
     if (value === 'retry-session' || value === 'runtime-engine' || value === 'runtime-llama') options.triggerOverlayToastAction(source, value)
   }
   ipcMain.on('app:overlay-toast-action', onOverlayToastAction)
-  loggedHandle(channels.showWorkspace, () => options.showWorkspace?.())
   loggedHandle(channels.openMainPage, (_event, path: unknown) => {
     if (typeof path !== 'string' || !/^#\/(?:models|model-gateway|settings\/[a-z-]+|records\/[a-zA-Z0-9-]+)$/.test(path)) throw new Error('Invalid main page')
     const window = options.getMainWindow()
@@ -342,7 +338,7 @@ export function registerAppIpc(options: {
   })
   const controlledWindow = (sender: Electron.WebContents): BrowserWindow | null => {
     const window = BrowserWindow.fromWebContents(sender)
-    return window && (window === options.getMainWindow() || window === options.getWorkspaceWindow?.() || options.isDevelopmentWindow?.(window)) ? window : null
+    return window && (window === options.getMainWindow() || options.isDevelopmentWindow?.(window)) ? window : null
   }
   loggedHandle(channels.minimizeMainWindow, (event) => {
     const window = controlledWindow(event.sender)

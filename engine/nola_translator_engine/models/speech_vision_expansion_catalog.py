@@ -4,26 +4,6 @@ from __future__ import annotations
 from .manager import FileEntry, ModelSpec
 
 
-SENSEVOICE_SHERPA_ONNX_INT8 = ModelSpec(
-    model_id="sensevoice-small-onnx-int8",
-    directory="sensevoice-small-onnx-int8",
-    repo="csukuangfj/sherpa-onnx-sense-voice-zh-en-ja-ko-yue-2024-07-17",
-    revision="2365baeacb507f821a0c8120fcee3d484dba7a07",
-    files=(
-        FileEntry(
-            "model.int8.onnx",
-            239_233_841,
-            "c71f0ce00bec95b07744e116345e33d8cbbe08cef896382cf907bf4b51a2cd51",
-        ),
-        FileEntry(
-            "tokens.txt",
-            315_894,
-            blob_sha1="2cfc92fc2ff26aaa690b7c01fd96b41109413881",
-        ),
-    ),
-)
-
-
 _VIBEVOICE_GGUF_REPO = "ggml-org/VibeVoice-ASR-GGUF"
 _VIBEVOICE_GGUF_REVISION = "e010fe1a89c48d696c11e57816c1da1b8406c305"
 _VIBEVOICE_PROJECTOR_Q8 = FileEntry(
@@ -169,6 +149,21 @@ MANGA_OCR_PYTORCH = ModelSpec(
 
 _PIPER_REPO = "rhasspy/piper-voices"
 _PIPER_REVISION = "613b6e5ad36ddca4e70e171957291483dc244d9f"
+PIPER_G2PW_ARCHIVE = FileEntry(
+    "zh/zh_CN/_resources/g2pw.tar.gz", 112_991_734,
+    "252c6f561c11014fbb243d70aec993a816d82109887b91edcda0261ab9967060",
+    repo="datasets/rhasspy/piper-checkpoints", revision="d9dcad1bab528e4cb78c823999b7fb4a591ce11e",
+)
+_BERT_REPO = "google-bert/bert-base-chinese"
+_BERT_REVISION = "8f23c25b06e129b6c986331a13d8d025a92cf0ea"
+PIPER_G2PW_TOKENIZER_FILES = (
+    FileEntry("tokenizer.json", 268_943, blob_sha1="dd9401af0a4713df0e75066ae78d5bf6fa6c7116",
+              repo=_BERT_REPO, revision=_BERT_REVISION),
+    FileEntry("tokenizer_config.json", 49, blob_sha1="2ba5de7675473164e07f3b3531748c9a6f113a2c",
+              repo=_BERT_REPO, revision=_BERT_REVISION),
+    FileEntry("vocab.txt", 109_540, blob_sha1="ca4f9781030019ab9b253c6dcb8c7878b6dc87a5",
+              repo=_BERT_REPO, revision=_BERT_REVISION),
+)
 _PIPER_ROWS = (
     ("zh-cn-chaowen-medium", "Chinese Chaowen Medium", "zh", "zh/zh_CN/chaowen/medium/zh_CN-chaowen-medium", 63_221_984, "83a5268616ad0aa2d3e2b67158824b5e23b24e0973473ce28859c059457b824e", 4_360, "e9a4595ba70c0fef57f45598dc236c41afcb064f"),
     ("ja-jp-hi-fi-captain-medium", "Japanese Hi-Fi Captain Medium", "ja", "ja/ja_JP/hi_fi_captain/medium/ja_JP-hi_fi_captain-medium", 76_753_841, "03353b7ccece261223ad74de482eb7fcc7477214eae481e4202350529082258c", 6_057, "95888b2553bb0ebbfe858a77e0d2b8ba25ce88ad"),
@@ -187,15 +182,18 @@ def _piper_catalog() -> tuple[tuple[ModelSpec, ...], dict[str, str], dict[str, t
     languages: dict[str, tuple[str, ...]] = {}
     for suffix, name, language, stem, size, digest, config_size, config_blob in _PIPER_ROWS:
         model_id = f"tts-piper-onnx-{suffix}"
+        files = (
+            FileEntry(f"{stem}.onnx", size, digest),
+            FileEntry(f"{stem}.onnx.json", config_size, blob_sha1=config_blob),
+        )
+        if language == "zh":
+            files += (PIPER_G2PW_ARCHIVE, *PIPER_G2PW_TOKENIZER_FILES)
         specs.append(ModelSpec(
             model_id=model_id,
             directory=model_id,
             repo=_PIPER_REPO,
             revision=_PIPER_REVISION,
-            files=(
-                FileEntry(f"{stem}.onnx", size, digest),
-                FileEntry(f"{stem}.onnx.json", config_size, blob_sha1=config_blob),
-            ),
+            files=files,
         ))
         names[model_id] = f"Piper {name} · ONNX Runtime"
         languages[model_id] = (language,)
@@ -207,7 +205,6 @@ PIPER_MULTILINGUAL_ONNX_SPECS, PIPER_MULTILINGUAL_ONNX_NAMES, PIPER_MULTILINGUAL
 )
 
 SPEECH_VISION_EXPANSION_SPECS = (
-    SENSEVOICE_SHERPA_ONNX_INT8,
     *VIBEVOICE_ASR_GGUF_SPECS,
     VIBEVOICE_ASR_PYTORCH,
     MANGA_OCR_PYTORCH,

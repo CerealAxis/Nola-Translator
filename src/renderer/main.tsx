@@ -13,12 +13,11 @@ import { dismissNotice, notifyError } from './components/primitives/notify'
 import { createIpcBridge, isIpcBridgeAvailable } from './bridge/ipc/ipcBridge'
 import { I18nProvider, useI18n } from './i18n'
 import type { TranslationKey } from './i18n'
-import { ErrorBoundary, TitleBar } from './components/primitives'
+import { ErrorBoundary } from './components/primitives'
 import { useRoute } from './routes'
 import { actions, disposeStores, initStores, isEngineConnected, stores, useStore } from './store'
 import type { SettingsCommand } from './store/settingsStore'
 import { OverlayRoot } from './features/overlay/OverlayRoot'
-import { WorkspacePage } from './features/workspace'
 import { OverlayMenuRoot } from './features/overlay/OverlayMenuRoot'
 import { RuntimeOperationNotice } from './features/settings/RuntimeOperationNotice'
 import { isSettingsErrorClaimed } from './features/settings/settingsErrorChannel'
@@ -43,7 +42,6 @@ import { initTextProcessing } from './features/settings/text-processing/text-pro
  */
 
 /** `?overlay=1` 走悬浮字幕的独立文档分叉，对齐主仓旧 `main.tsx` 的做法。 */
-const isWorkspaceDocument = new URLSearchParams(window.location.search).get('workspace') === '1'
 const isOverlayDocument = new URLSearchParams(window.location.search).get('overlay') === '1'
 const isOverlayMenuDocument = new URLSearchParams(window.location.search).get('overlayMenu') === '1'
 const isOverlayToastDocument = new URLSearchParams(window.location.search).get('overlayToast') === '1'
@@ -53,8 +51,8 @@ if (isOverlayToastDocument) document.documentElement.dataset.overlayToast = 'tru
 const bridge = createIpcBridge()
 const onOverlayToastEmpty = isOverlayToastDocument ? () => bridge.app.dismissOverlayToast?.() : undefined
 // Migration owns the data files before stores or engine IPC can safely start.
-if (!isMigrationDocument && !isOverlayToastDocument) initStores(bridge, { engineConnected: isIpcBridgeAvailable(), backgroundChecks: !isOverlayDocument && !isWorkspaceDocument, overlayMenu: isOverlayMenuDocument, offline: !isOverlayDocument && !isWorkspaceDocument })
-if (!isMigrationDocument && !isOverlayToastDocument && !isOverlayDocument && !isOverlayMenuDocument && !isWorkspaceDocument) initTextProcessing()
+if (!isMigrationDocument && !isOverlayToastDocument) initStores(bridge, { engineConnected: isIpcBridgeAvailable(), backgroundChecks: !isOverlayDocument, overlayMenu: isOverlayMenuDocument, offline: !isOverlayDocument })
+if (!isMigrationDocument && !isOverlayToastDocument && !isOverlayDocument && !isOverlayMenuDocument) initTextProcessing()
 
 function OverlayToastWindow() {
   useEffect(() => bridge.events.onMainErrorNotification?.(notification => {
@@ -252,26 +250,6 @@ function useSplashUntilEngineSettles(settled: boolean): void {
   }, [settled])
 }
 
-function WorkspaceWindow() {
-  const { t } = useI18n()
-  useEffect(() => {
-    const forward = () => {
-      const path = window.location.hash
-      if (!/^#\/(?:settings|models|records)(?:\/|$)/.test(path)) return
-      void actions.settings.openMainPage(path).catch(error => notifyError(t('errors.unknownFailure'), { cause: error }))
-      window.history.replaceState(null, '', `${window.location.pathname}${window.location.search}`)
-    }
-    window.addEventListener('hashchange', forward)
-    return () => window.removeEventListener('hashchange', forward)
-  }, [t])
-  return (
-    <div className="nola-app-shell">
-      <TitleBar helpItems={[]} />
-      <main className="nola-reader-window"><WorkspacePage /></main>
-    </div>
-  )
-}
-
 function Root() {
   const { t } = useI18n()
   const engineStatus = useStore(stores.session, state => state.engineStatus)
@@ -285,7 +263,7 @@ function Root() {
   }, [engineSettled])
   useSplashUntilEngineSettles(!isIpcBridgeAvailable() || engineSettled || startupTimedOut)
   useEffect(() => {
-    if (isOverlayDocument || isWorkspaceDocument || isMigrationDocument || isOverlayToastDocument || !isIpcBridgeAvailable()) return
+    if (isOverlayDocument || isMigrationDocument || isOverlayToastDocument || !isIpcBridgeAvailable()) return
     return bridge.comic?.onFlushRequested?.(flushPendingSettings)
   }, [])
   useEffect(() => {
@@ -295,10 +273,6 @@ function Root() {
     window.addEventListener('beforeunload', teardown)
     return () => window.removeEventListener('beforeunload', teardown)
   }, [])
-
-  if (isWorkspaceDocument) {
-    return <ErrorBoundary><WorkspaceWindow /><SettingsErrorNotice /><ModelCapabilityNotices /></ErrorBoundary>
-  }
 
   if (isOverlayDocument) {
     if (isOverlayMenuDocument) return <ErrorBoundary><OverlayMenuRoot /></ErrorBoundary>

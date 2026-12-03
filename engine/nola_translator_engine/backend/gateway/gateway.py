@@ -379,10 +379,18 @@ class _WorkerLoader:
                 adapter = self._gateway.adapters.require(Operation.TRANSLATE, instance.definition.capabilities.adapter_id)
                 if isinstance(adapter, LocalWorkerAdapter):
                     languages = instance.definition.capabilities.languages
-                    source = "en" if "en" in languages.input else next(iter(languages.input), "en")
-                    target = next((language for language in languages.text_output if language != source), "zh")
-                    ctx = CallContext(Operation.TRANSLATE, instance.instance_id, deadline=time.monotonic() + 180)
-                    await adapter.translate(instance, ctx, text="Hello.", source=source, target=target)
+                    source = "en" if "en" in languages.input else min(languages.input, default="en")
+                    targets = [language for language in languages.text_output if language != source]
+                    target = "zh" if "zh" in targets else min(targets, default="zh")
+                    ctx = CallContext(Operation.TRANSLATE, instance.instance_id)
+                    result = await adapter.translate(
+                        instance, ctx, text="Hello.", source=source, target=target, warmup=True,
+                    )
+                    if not result.text.strip():
+                        raise GatewayError(
+                            GatewayErrorCode.LOAD_FAILED, stage="mt", fatal_scope="instance",
+                            message="translation warmup returned empty text",
+                        )
             elif instance.definition.supports(Operation.SYNTHESIZE):
                 adapter = self._gateway.adapters.require(Operation.SYNTHESIZE, instance.definition.capabilities.adapter_id)
                 if isinstance(adapter, LocalWorkerAdapter):

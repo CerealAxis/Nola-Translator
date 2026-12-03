@@ -96,7 +96,6 @@ export type NolaTranslatorApi = {
   activity?: import('./feature-activity').FeatureActivityApi
   meetingMode?: import('./meeting-mode').MeetingModeApi
   screenTranslation?: import('./screen-translation').ScreenTranslationBridge
-  workspaceView?: import('./workspace-view').WorkspaceViewApi
   onboardingCard?: import('./onboarding-card').OnboardingCardApi
   requestQuit?(): Promise<void>
   confirmQuit?(): Promise<void>
@@ -184,7 +183,6 @@ export type NolaTranslatorApi = {
   getEngineState(): Promise<EngineProcessState>
   getSessionSnapshot?(): Promise<import('./session-reader').SessionReaderSnapshot | null>
   /** False is a browser-caption service conflict; the window was not shown. */
-  showWorkspace(): Promise<void>
   openMainPage(path: string): Promise<void>
   onMainPageRequested?(listener: (path: string) => void): () => void
   onDataMigrationProgress?(listener: (percent: number) => void): () => void

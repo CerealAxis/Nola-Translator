@@ -31,8 +31,9 @@ class _TorchMangaBundle:
 class MangaOcrPyTorch(MangaOcr):
     """Use the safetensors manga-ocr checkpoint through Transformers."""
 
-    def __init__(self, model_root, spec, *, device: str = "cpu", precision: str = "auto"):
+    def __init__(self, model_root, spec, *, device: str = "auto", precision: str = "auto"):
         super().__init__(model_root, spec)
+        self._requested_device = device
         self.device = device
         self.precision = precision
 
@@ -61,6 +62,7 @@ class MangaOcrPyTorch(MangaOcr):
                     pass
 
                 directory = self._verify()
+                self.device = self._automatic_torch_device(directory) if self._requested_device == "auto" else self._requested_device
                 processor = ViTImageProcessor.from_pretrained(
                     str(directory), local_files_only=True
                 )

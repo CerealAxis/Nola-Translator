@@ -13,8 +13,9 @@ from uuid import uuid4
 import numpy as np
 
 from ..audio.resample import AudioFrame, TARGET_SAMPLE_RATE
+from ..recognition.speaker import BufferedSpeakerTracker
 from .latency import unix_ms
-from .s2s_provider import LANGUAGE_ALIASES, QwenS2SSession, S2SObservation, S2SProtocolError
+from .s2s_provider import LANGUAGE_ALIASES, MODELS, QwenS2SSession, S2SObservation, S2SProtocolError
 from .sessions import Session
 
 AudioSink = Callable[[S2SObservation, str | None, str | None], Awaitable[None]]
@@ -53,6 +54,11 @@ class S2SPipeline:
         self._sources: OrderedDict[str, SourceSegment] = OrderedDict()
         self._segment_index = 0
         self._speaker_revision = 0
+        self._buffered_speakers = (
+            BufferedSpeakerTracker(emit)
+            if session.owner in ("quick_interpret", "meeting") and session.config.pipeline.s2s_model != MODELS[0]
+            else None
+        )
         self._targets: dict[str, dict[str, TargetSegment]] = {}
         self.receiver = asyncio.create_task(self._receive())
 
@@ -70,6 +76,8 @@ class S2SPipeline:
         if self._origin is None:
             self._origin = start_sample
         self._next_sample = start_sample + frame.samples.size
+        if self._buffered_speakers:
+            self._buffered_speakers.append(start_sample, frame.samples)
         pcm = np.clip(frame.samples * 32768, -32768, 32767).astype("<i2")
         await self.provider.append_audio(pcm.tobytes())
 
@@ -96,7 +104,7 @@ class S2SPipeline:
             if not self._current():
                 return
             if observation.kind == "source":
-                self._source(observation)
+                await self._source(observation)
             elif observation.kind in ("audio", "target"):
                 targets = self._targets.setdefault(observation.response_id, {})
                 target = targets.setdefault(observation.item_id, TargetSegment())
@@ -110,7 +118,7 @@ class S2SPipeline:
                 if self.on_audio:
                     await self.on_audio(observation, None, None)
 
-    def _source(self, observation: S2SObservation) -> None:
+    async def _source(self, observation: S2SObservation) -> None:
         segment = self._sources.get(observation.item_id)
         if segment is None:
             segment = SourceSegment(index=self._segment_index)
@@ -143,6 +151,13 @@ class S2SPipeline:
             if observation.ended_at_ms is not None:
                 cutoff = min(cutoff, self._origin + observation.ended_at_ms * TARGET_SAMPLE_RATE // 1000)
             span = {"start_sample": start, "end_sample": max(start, cutoff)}
+        if (self._buffered_speakers and not segment.speaker_id and observation.final
+                and span is not None and observation.ended_at_ms is not None):
+            segment.speaker_id = await self._buffered_speakers.identify(span, segment.segment_id)
+            if segment.speaker_id:
+                self._speaker_revision = self._buffered_speakers.revision
+            if not self._current():
+                return
         language = observation.language or self.session.config.source_language
 
         payload = {

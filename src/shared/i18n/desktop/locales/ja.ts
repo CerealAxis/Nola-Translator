@@ -159,6 +159,7 @@ export const ja = {
     "refresh": "状態を更新"
   },
   "meeting": {
+    "unknownSpeaker": "話者不明",
     "statusFailed": "通訳の状態を確認できません。停止してから再開してください。",
     "pauseFailed": "通訳を一時停止または再開できません",
     "languageDirectionHint": "双方の言語は翻訳音声の出力先にもなるため、明示的に選択してください。選択肢は現在の認識・翻訳・音声合成モデルに応じて変わります。",
@@ -190,7 +191,7 @@ export const ja = {
     "latest": "最新に戻る",
     "captionScope": "字幕の範囲",
     "both": "両方",
-    "showSpeaker": "話者ラベル",
+    "showSpeaker": "話者アイコン",
     "localTestOnly": "ローカルテスト後も、相手に実際に聞こえたか確認してください。",
     "requirements": "入出力と異なる言語を選び、少なくとも一方向を有効にしてください。",
     "applicationUnavailable": "アプリが終了したか音声を取得できません。更新して選び直してください。",
@@ -1465,8 +1466,8 @@ export const ja = {
     "G2Body": "起動を押して選択したローカルモデルを読み込みます。ASR と MT が準備完了になると、同時通訳や字幕で使えます。",
     "U1Title": "同時通訳の設定",
     "U1Body": "認識モデル、翻訳モデル、原文と訳文の言語を選びます。パソコンの音にはシステム音声、会話にはマイクを選びます。",
-    "U2Title": "同時通訳ウィンドウを開く",
-    "U2Body": "ここから同時通訳ウィンドウを開き、認識を開始します。原文と訳文がリアルタイムで表示されます。",
+    "U2Title": "リアルタイム通訳を開く",
+    "U2Body": "クイック通訳に戻って開始します。原文と訳文がリアルタイムで表示されます。",
     "U3Title": "フローティング字幕のプレビュー",
     "U3Body": "原文、訳文、字幕の見た目を確認できます。変更はフローティング字幕に反映されます。",
     "U4Title": "拡張機能をインストール",
@@ -1862,7 +1863,6 @@ export const ja = {
     "resizeSidebar": "サイドバーの幅を調整",
     "localAccount": "ローカルアカウント",
     "overlay": "字幕オーバーレイ",
-    "openOverlay": "字幕オーバーレイを開く",
     "captionPreview": "字幕プレビュー",
     "overlaySettings": "字幕オーバーレイの設定",
     "audioSource": "音声入力",
@@ -1929,7 +1929,7 @@ export const ja = {
     "durationHours": "{hours} 時間"
   },
   "workspaceUi": {
-    "windowFailed": "通訳ウィンドウを開けません",
+    "openTranscript": "リアルタイム通訳",
     "idleTitle": "リアルタイム通訳を開始",
     "input": "入力ソース",
     "systemAudio": "システム音声",
@@ -2830,7 +2830,6 @@ export const ja = {
     "torchRuntimeUnavailable": "PyTorch ランタイムを利用できません。設定で確認または修復してください。",
     "llamaRuntimeUnavailable": "llama.cpp ランタイムを利用できません。設定で確認または修復してください。",
     "crispRuntimeUnavailable": "CrispASR ランタイムを利用できません",
-    "sherpaRuntimeUnavailable": "sherpa-onnx ランタイムを利用できません。アプリを修復または再インストールしてください。",
     "pageCrashedAction": "ウィンドウを再読み込み",
     "copyDiagnosticsAction": "診断情報をコピー",
     "copyDiagnosticsFailed": "診断情報をコピーできません",

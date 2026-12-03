@@ -198,7 +198,7 @@ const sourceText = z.object({
   speaker_id: z.string().max(128).nullish(), speaker_metadata_revision: count.optional(),
 })
 const speakerChange = z.object({
-  segment_id: z.string(), speaker_id: z.string().max(128), speaker_metadata_revision: count,
+  segment_id: z.string().nullish(), speaker_id: z.string().max(128).nullish(), speaker_metadata_revision: count,
 })
 const targetText = z.object({
   segment_id: z.string().min(1), target_language: z.string(), target_revision: count, text: z.string(),
@@ -258,6 +258,7 @@ export class BackendSession {
   private readonly earlyAudio: PlaybackChunk[] = []
   private readonly rows = new Map<string, CaptionRow>()
   private readonly speakerChanges = new Map<string, { speakerId: string; revision: number }>()
+  private readonly speakerNumbers = new Map<string, number>()
   private readonly playbackJobs = new Map<string, 'waiting' | 'synthesizing' | 'playing'>()
   private playbackPhase: Extract<EngineEvent, { type: 'realtimePlayback' }>['phase'] = 'idle'
   private waitingCount = 0
@@ -519,6 +520,7 @@ export class BackendSession {
     this.earlyAudio.length = 0
     this.rows.clear()
     this.speakerChanges.clear()
+    this.speakerNumbers.clear()
     this.playbackJobs.clear()
   }
 
@@ -719,15 +721,10 @@ export class BackendSession {
           messageKey: error.message_key, correlationId: error.correlation_id || envelope.requestId } })
       return
     }
-    if (kind === 'speaker_changed') {
-      const change = speakerChange.parse(payload)
-      if (this.speakerChanges.size >= MAX_BUFFERED_EVENTS) this.speakerChanges.delete(this.speakerChanges.keys().next().value!)
-      this.speakerChanges.set(change.segment_id, { speakerId: change.speaker_id, revision: change.speaker_metadata_revision })
-      return
-    }
+    const change = kind === 'speaker_changed' ? speakerChange.parse(payload) : undefined
     const source = kind === 'source_text' || kind === 'source_committed' ? sourceText.parse(payload) : undefined
     const target = kind === 'translated_text' || kind === 'translation_committed' ? targetText.parse(payload) : undefined
-    const segmentId = source?.segment_id ?? target?.segment_id
+    const segmentId = source?.segment_id ?? target?.segment_id ?? change?.segment_id
     if (!segmentId) return
     if (this.browserTimeline && epoch !== this.inputEpoch) return
     if (epoch < this.epoch) return
@@ -735,8 +732,18 @@ export class BackendSession {
       this.epoch = epoch
       this.epochOffsetMs = this.captionEndMs
       this.rows.clear()
+      this.speakerChanges.clear()
     }
     let row = this.rows.get(segmentId)
+    if (change) {
+      const revision = change.speaker_metadata_revision
+      if (!change.speaker_id || revision < (this.speakerChanges.get(segmentId)?.revision ?? 0)) return
+      if (!this.speakerChanges.has(segmentId) && this.speakerChanges.size >= MAX_BUFFERED_EVENTS) {
+        this.speakerChanges.delete(this.speakerChanges.keys().next().value!)
+      }
+      this.speakerChanges.set(segmentId, { speakerId: change.speaker_id, revision })
+      if (!row || !this.applySpeaker(row.segment, change.speaker_id, revision)) return
+    }
     if (!row) {
       if (this.rows.size >= MAX_BUFFERED_EVENTS) this.rows.delete(this.rows.keys().next().value!)
       row = { sourceRevision: -1, targets: new Map(), segment: {
@@ -752,10 +759,8 @@ export class BackendSession {
       segment.sourceText = source.text
       segment.sourceLanguage = source.language
       const speaker = this.speakerChanges.get(segmentId)
-      if (source.speaker_id || speaker) {
-        segment.speakerId = source.speaker_id ?? speaker?.speakerId
-        segment.speakerMetadataRevision = source.speaker_metadata_revision ?? speaker?.revision ?? segment.speakerMetadataRevision
-      }
+      if (speaker) this.applySpeaker(segment, speaker.speakerId, speaker.revision)
+      if (source.speaker_id) this.applySpeaker(segment, source.speaker_id, source.speaker_metadata_revision ?? 0)
       segment.isFinal = kind === 'source_committed'
       if (source.audio_span) {
         segment.startedAtMs = this.epochOffsetMs + source.audio_span.start_sample / 16
@@ -784,5 +789,18 @@ export class BackendSession {
       } : {}), segment: {
       ...segment, translations: [...row.targets.values()].map(target => target.value),
     } })
+  }
+
+  private applySpeaker(segment: CaptionSegment, speakerId: string, revision: number): boolean {
+    if (segment.speakerMetadataRevision !== undefined && revision <= segment.speakerMetadataRevision) return false
+    let number = this.speakerNumbers.get(speakerId)
+    if (number === undefined) {
+      number = this.speakerNumbers.size + 1
+      this.speakerNumbers.set(speakerId, number)
+    }
+    segment.speakerId = speakerId
+    segment.speakerNumber = number
+    segment.speakerMetadataRevision = revision
+    return true
   }
 }

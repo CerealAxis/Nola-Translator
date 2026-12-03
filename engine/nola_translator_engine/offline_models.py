@@ -10,7 +10,6 @@ from typing import Callable
 
 from .models import catalog
 from .models.asr_expansion_catalog import FUN_ASR_PYTORCH_SPECS
-from .models.funasr_onnx_catalog import FUN_ASR_ONNX_SPECS
 from .models.crisp_catalog import ADDITIONAL_TTS_SPECS, CRISP_ASR_SPECS, QWEN3_TTS_SPECS
 from .models.manager import ModelIntegrityError, ModelManager, ModelSpec
 from .models.inpaint_catalog import LAMA_MANGA
@@ -25,11 +24,9 @@ from .models.qwen35_catalog import QWEN35_SPECS
 from .models.qwen_gguf_catalog import QWEN3_ASR_GGUF_SPECS
 from .models.kokoro_catalog import KOKORO_SPECS
 from .models.piper_onnx_catalog import PIPER_ONNX_SPECS
-from .models.sherpa_onnx_catalog import SHERPA_ONNX_ASR_SPECS
 from .models.speech_vision_expansion_catalog import (
     MANGA_OCR_PYTORCH,
     PIPER_MULTILINGUAL_ONNX_SPECS,
-    SENSEVOICE_SHERPA_ONNX_INT8,
     VIBEVOICE_ASR_GGUF_SPECS,
     VIBEVOICE_ASR_PYTORCH,
 )
@@ -56,12 +53,12 @@ def catalog_specs() -> dict[str, ModelSpec]:
     specs = {value.model_id: value for value in vars(catalog).values() if isinstance(value, ModelSpec)}
     specs.update((spec.model_id, spec) for spec in (
         CRISP_ASR_SPECS + QWEN3_TTS_SPECS + ADDITIONAL_TTS_SPECS + QWEN35_SPECS
-        + QWEN3_ASR_GGUF_SPECS + FUN_ASR_PYTORCH_SPECS + FUN_ASR_ONNX_SPECS + SHERPA_ONNX_ASR_SPECS + HYMT2_ADDITIONAL_SPECS + HYMT3_SPECS
+        + QWEN3_ASR_GGUF_SPECS + FUN_ASR_PYTORCH_SPECS + HYMT2_ADDITIONAL_SPECS + HYMT3_SPECS
         + HYMT3_ONNX_SPECS + MT_EXPANSION_SPECS
         + INDEX_OMNI_NAILONG_SPECS
         + PIPER_ONNX_SPECS + KOKORO_SPECS
         + PIPER_MULTILINGUAL_ONNX_SPECS + VIBEVOICE_ASR_GGUF_SPECS
-        + (SENSEVOICE_SHERPA_ONNX_INT8, VIBEVOICE_ASR_PYTORCH)
+        + (VIBEVOICE_ASR_PYTORCH,)
     ))
     return {**specs, **VISUAL_SPECS}
 

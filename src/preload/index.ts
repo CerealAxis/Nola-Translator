@@ -120,7 +120,6 @@ const channels = {
   resolvePlayback: 'engine:resolve-playback',
   event: 'engine:event',
   getEngineState: 'engine:get-state',
-  showWorkspace: 'app:show-workspace',
   openMainPage: 'app:open-main-page', mainPageRequested: 'app:main-page-requested',
   showOverlay: 'overlay:show',
   hideOverlay: 'overlay:hide',
@@ -285,10 +284,6 @@ const api: NolaTranslatorApi = {
     },
   },
   screenTranslation: createScreenPreload(ipcRenderer),
-  workspaceView: {
-    read: () => invoke('workspace:view'),
-    update: patch => invoke('workspace:view', patch),
-  },
   requestQuit: () => invoke('app:request-quit'),
   confirmQuit: () => invoke('app:confirm-quit'),
   onQuitRequested: callback => {
@@ -453,7 +448,6 @@ const api: NolaTranslatorApi = {
     ipcRenderer.on('app:data-migration-progress', listener)
     return () => ipcRenderer.off('app:data-migration-progress', listener)
   },
-  showWorkspace: () => invoke(channels.showWorkspace),
   openMainPage: path => invoke(channels.openMainPage, path),
   onMainPageRequested: listener => {
     const wrapped = (_event: Electron.IpcRendererEvent, path: string): void => listener(path)

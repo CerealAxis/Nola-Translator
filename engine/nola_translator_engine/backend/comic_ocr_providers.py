@@ -9,7 +9,7 @@ from pathlib import Path
 
 import numpy as np
 
-from .screen_ocr import ScreenOcr
+from .screen_ocr import ComicTextRecognizer, ScreenOcr
 from ..models.ocr_catalog import BABERU_OCR, PPOCRV6, PADDLEOCR_VL, RFDETR_SEG
 
 
@@ -48,7 +48,7 @@ def _crop_quad(image, quad):
                                borderMode=cv2.BORDER_REPLICATE)
 
 
-class BaberuOcr(ScreenOcr):
+class BaberuOcr(ComicTextRecognizer):
     """Baberu's three-graph ONNX decoder for multilingual manga text."""
 
     def __init__(self, model_root: Path, spec=BABERU_OCR):
@@ -147,19 +147,7 @@ class BaberuOcr(ScreenOcr):
         results = await self.recognize_comic(image, [quad], language)
         return results[0] if results else ("", 0.0)
 
-    async def detect_comic(self, image):
-        detector = self._detector()
-        owned = not detector._loaded
-        try:
-            if owned:
-                await detector.load()
-            return await detector.detect_comic(image)
-        finally:
-            if owned:
-                await detector.release()
-
-
-class PPOcrV6(ScreenOcr):
+class PPOcrV6(ComicTextRecognizer):
     """PP-OCRv6 ONNX CTC recognizer with Lumina's vertical and line splitting."""
 
     def __init__(self, model_root: Path, spec=PPOCRV6):
@@ -219,20 +207,8 @@ class PPOcrV6(ScreenOcr):
         results = await self.recognize_comic(image, [quad], language)
         return results[0] if results else ("", 0.0)
 
-    async def detect_comic(self, image):
-        detector = self._detector()
-        owned = not detector._loaded
-        try:
-            if owned:
-                await detector.load()
-            return await detector.detect_comic(image)
-        finally:
-            if owned:
-                await detector.release()
-
-
 class PPOcrV6PyTorch(PPOcrV6):
-    """Official PP-OCRv6 safetensors loaded by Transformers on CPU."""
+    """Official PP-OCRv6 safetensors loaded by Transformers."""
 
     async def load(self):
         if self._closed or self._lock.locked() or self._loaded:
@@ -244,7 +220,7 @@ class PPOcrV6PyTorch(PPOcrV6):
                 directory = self._verify()
                 model = AutoModelForTextRecognition.from_pretrained(
                     directory, local_files_only=True, use_safetensors=True,
-                ).eval()
+                ).to(self._automatic_torch_device(directory)).eval()
                 self._characters = _ppocr_characters(directory)
                 classes = getattr(model.config, "vocab_size", None)
                 if isinstance(classes, int) and classes != len(self._characters):
@@ -277,7 +253,7 @@ class PPOcrV6PyTorch(PPOcrV6):
             height, width = line.shape[:2]
             if height < 24 and height * width < 550:
                 continue
-            tensor = torch.from_numpy(preprocess.preprocess(line)[None])
+            tensor = torch.from_numpy(preprocess.preprocess(line)[None]).to(model.device)
             with torch.inference_mode():
                 output = model(pixel_values=tensor)
             prediction = getattr(output, "logits", None)
@@ -292,7 +268,7 @@ class PPOcrV6PyTorch(PPOcrV6):
         return ("".join(parts) if vertical else "\n".join(parts)), float(np.mean(scores)) if scores else 0.0
 
 
-class PaddleOcrVl(ScreenOcr):
+class PaddleOcrVl(ComicTextRecognizer):
     """Experimental PaddleOCR-VL 1.6 ONNX recognition, enabled only on explicit selection."""
 
     def __init__(self, model_root: Path):
@@ -362,18 +338,6 @@ class PaddleOcrVl(ScreenOcr):
     async def recognize_comic_box(self, image, quad, language, vertical):
         results = await self.recognize_comic(image, [quad], language)
         return results[0] if results else ("", 0.0)
-
-    async def detect_comic(self, image):
-        detector = self._detector()
-        owned = not detector._loaded
-        try:
-            if owned:
-                await detector.load()
-            return await detector.detect_comic(image)
-        finally:
-            if owned:
-                await detector.release()
-
 
 class RfDetrSeg(ScreenOcr):
     """Lumina's optional RF-DETR layout segmenter and per-text mask provider."""

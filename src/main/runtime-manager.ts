@@ -14,7 +14,7 @@ import { probeHardware } from './hardware-inventory'
 import { PythonEnvironments } from './python-environments'
 import { pytorchWheelUrls, PYTORCH_WHEEL_MIRROR_OFF } from '../shared/pypi-mirrors'
 import { GITHUB_PROXY_OFF } from '../shared/github-proxies'
-import { localCandidates, missingLocalRuntime, probeLocalCrisp, probeLocalEngine, probeLocalLlama, probeLocalSherpa } from './local-runtimes'
+import { localCandidates, missingLocalRuntime, probeLocalCrisp, probeLocalEngine, probeLocalLlama } from './local-runtimes'
 import { resolveGithubProxyNode } from './github-proxy-probe'
 import { isMainlandChina } from './network-region'
 import { OfflineRuntimes, type OfflineRuntimeProgress } from './offline-runtimes'
@@ -55,7 +55,7 @@ export class RuntimeManager {
   private lastError: string | null = null
   private python: PythonEnvironments | null = null
   private hardware: HardwareInventory = { adapters: [], nvidiaDriver: null, notes: [] }
-  private local: RuntimeSnapshot['local'] = { engine: missingLocalRuntime(), llama: missingLocalRuntime(), crisp: missingLocalRuntime(), sherpa: missingLocalRuntime() }
+  private local: RuntimeSnapshot['local'] = { engine: missingLocalRuntime(), llama: missingLocalRuntime(), crisp: missingLocalRuntime() }
   private pythonState: NonNullable<RuntimeSnapshot['python']> = { path: '', version: '', ready: false, reason: '' }
   private checking: Promise<void> | null = null
   constructor(readonly directory: string, private readonly catalogPath: string, private readonly extractScript: string,
@@ -184,10 +184,7 @@ export class RuntimeManager {
             : managedProbe.status !== 'missing' ? managedProbe : bundledDisabled ? missingLocalRuntime(base) : baseProbe
     }
     const onnx = components.includes('onnx') ? await this.checkOnnx() : this.local.onnx
-    const sherpa = this.pythonState.ready
-      ? await probeLocalSherpa(python, join(this.options.baseDirectory, 'Lib', 'site-packages'))
-      : { ...missingLocalRuntime(join(this.options.baseDirectory, 'Lib', 'site-packages')), status: 'failed' as const, reason: this.pythonState.reason }
-    this.local = { engine, llama, crisp, sherpa, onnx }
+    this.local = { engine, llama, crisp, onnx }
     logDiagnostic('runtime.components.checked', { components, python: this.pythonState, local: this.local })
     await this.saveSelection()
   }
@@ -211,12 +208,10 @@ export class RuntimeManager {
     const needsTorch = (localRecognition && compute.recognitionEngine === 'pytorch') || translation === 'torch'
     const needsLlama = (localRecognition && compute.recognitionEngine === 'llama') || translation === 'llama'
     const needsCrisp = (localRecognition && compute.recognitionEngine === 'crisp') || translation === 'crisp'
-    const needsSherpa = localRecognition && compute.recognitionEngine === 'sherpa'
     const needsOnnx = translation === 'onnx'
     const files = [this.pythonState.path, ...(needsTorch ? [join(this.local.engine.path, 'torch', '__init__.py')] : []),
       ...(needsLlama ? [join(this.local.llama.path, 'llama-server.exe')] : []),
       ...(needsCrisp && this.local.crisp?.path ? [join(this.local.crisp.path, 'crispasr', '__init__.py')] : []),
-      ...(needsSherpa && this.local.sherpa?.path ? [join(this.local.sherpa.path, 'sherpa_onnx', '__init__.py')] : []),
       ...(needsOnnx && this.local.onnx?.path ? [join(this.local.onnx.path, 'onnxruntime', '__init__.py')] : [])]
     if (!(await Promise.all(files.map(path => path ? access(path).then(() => true, () => false) : false))).every(Boolean)) {
       await this.recheck()
@@ -226,7 +221,6 @@ export class RuntimeManager {
       if (component.status !== 'ready') throw new Error(`RUNTIME_${kind === 'engine' ? 'TORCH' : 'LLAMA'}: ${component.reason || (kind === 'engine' ? '尚未安装 PyTorch' : '尚未安装 llama.cpp')}；请前往设置 → 计算设备选择组合${component.managed ? '重新安装／修复' : '安装'}`)
     }
     if (needsCrisp && this.local.crisp?.status !== 'ready') throw new Error(`RUNTIME_CRISP: ${this.local.crisp?.reason || '尚未安装 CrispASR'}；请前往设置 → 计算设备安装`)
-    if (needsSherpa && this.local.sherpa?.status !== 'ready') throw new Error(`RUNTIME_SHERPA: ${this.local.sherpa?.reason || '基础运行时缺少可用的 sherpa-onnx'}；请重新安装或修复应用`)
     if (needsOnnx && this.local.onnx?.status !== 'ready') throw new Error(`RUNTIME_ONNX: ${this.local.onnx?.reason || '尚未安装 ONNX Runtime'}；请前往设置 → 计算设备安装`)
   }
   private inside(name: string): string {
@@ -594,6 +588,7 @@ export class RuntimeManager {
     const pkg = this.packages.find(item => item.id === id)
     const crisp = CRISP_RUNTIME_VERSIONS.find(item => item.id === id)
     if (!recipe && !pkg && !crisp) return false
+    if (recipe && !this.python?.isInstalled(id)) return false
     const kind = crisp ? 'crisp' : recipe ? 'engine' : 'llama'
     const selected = this.local[kind]
     const directory = this.inside(id)

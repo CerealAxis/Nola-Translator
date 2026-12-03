@@ -55,7 +55,7 @@ export class SecureCredentialStore {
 
   async get(key: string): Promise<string> {
     return this.serialize(async () => {
-      const values = await this.read()
+      const values = await this.read(true)
       const stored = values[key] ?? values[LEGACY_SECRET_KEYS[key]]
       if (!stored) return ''
       if (!this.encryption.isEncryptionAvailable()) throw new Error('CREDENTIAL_ENCRYPTION_UNAVAILABLE')
@@ -96,16 +96,15 @@ export class SecureCredentialStore {
     await rename(temporary, this.path)
   }
 
-  private async read(): Promise<StoredSecrets> {
+  private async read(allowUnreadable = false): Promise<StoredSecrets> {
     try {
       const parsed = JSON.parse(await readFile(this.path, 'utf8')) as unknown
-      // A corrupt file can parse into `null` or an array; `read()` degrades to "nothing stored"
-      // rather than throwing at a caller that only asked whether a key exists.
-      if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return {}
+      if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) throw new Error('Invalid credential store')
       const values = parsed as StoredSecrets
       return values
-    } catch {
-      return {}
+    } catch (error) {
+      if (allowUnreadable || (error as NodeJS.ErrnoException).code === 'ENOENT') return {}
+      throw error
     }
   }
 }

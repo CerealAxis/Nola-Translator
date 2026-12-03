@@ -4,7 +4,7 @@ import { createRoot } from 'react-dom/client'
 import { Button } from '@/components/ui/button'
 import { ToastProvider } from '@/components/ui/toast'
 import { X } from 'lucide-react'
-import { APPLICATION_PAGES, ApplicationShell } from '@/application'
+import { ApplicationShell } from '@/application'
 import { OnboardingTour } from '@/features/onboarding'
 import { ModelCapabilityNotices } from '@/features/models/ModelCapabilityNotices'
 import { ModelDownloadNotice } from '@/features/models/ModelDownloadNotice'
@@ -16,7 +16,6 @@ import { useRoute } from '@/routes'
 import { stores, updateSettings } from '@/store'
 import { demoCopy, prepareDemo } from './demo'
 import { connectDemo } from './demoBridge'
-import { WorkspacePage } from '@/features/workspace/WorkspacePage'
 import { Scene } from './Scene'
 import './media.css'
 
@@ -29,15 +28,12 @@ const requestedTheme = params.get('theme')
 const settings = prepareDemo(locale, page, snapshot, requestedTheme === 'dark' || requestedTheme === 'light' ? requestedTheme : undefined)
 if (page.endsWith('-scene')) stores.session.setState({ status: 'running', segments: stores.session.getState().segments.slice(0, 1) })
 const sampleSegments = stores.session.getState().segments
-let showWorkspace: () => void = () => undefined
 let showOverlay: (open: boolean) => void = () => undefined
-const { publish, closeOverlay } = connectDemo(settings, open => showOverlay(open), () => showWorkspace())
+const { publish, closeOverlay } = connectDemo(settings, open => showOverlay(open))
 
 function DemoApp() {
   const { t, language } = useI18n()
   const { navigate } = useRoute()
-  const [workspaceOpen, setWorkspaceOpen] = useState(false)
-  showWorkspace = () => { setWorkspaceOpen(true); navigate('#/workspace') }
   const [overlayOpen, setOverlayOpen] = useState(false)
   showOverlay = setOverlayOpen
   useEffect(() => {
@@ -96,8 +92,7 @@ function DemoApp() {
   }, [navigate])
   return <>
     <div className="docs-desktop-surface z-base" inert={overlayOpen}>
-    {page.endsWith('-scene') ? <Scene browser={page === 'browser-scene'} /> : <ApplicationShell
-      pages={workspaceOpen ? { ...APPLICATION_PAGES, workspace: () => <WorkspacePage /> } : APPLICATION_PAGES}>
+    {page.endsWith('-scene') ? <Scene browser={page === 'browser-scene'} /> : <ApplicationShell>
       <OnboardingTour autoStart={false} />
     </ApplicationShell>}
     </div>

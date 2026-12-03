@@ -80,16 +80,20 @@ class IndexTranslateLocalProvider:
     def __init__(self, manager: LlamaServerManager) -> None:
         self.manager = manager
 
-    async def translate_batch(self, texts: list[str], source: str, target: str) -> list[ProviderTranslation]:
+    async def translate_batch(
+        self, texts: list[str], source: str, target: str, *, timeout_s: float | None = 120,
+    ) -> list[ProviderTranslation]:
         messages = [[{"role": "user", "content": f"{prompt_header(source, target)}\n\n{prompt_text(text)}"}] for text in texts]
-        contents = await asyncio.to_thread(self.manager.chat_batch_sync, messages,
+        contents = await asyncio.to_thread(self.manager.chat_batch_sync, messages, timeout_s=timeout_s,
             chat_template_kwargs={"enable_thinking": False}, max_tokens=1024)
         return [ProviderTranslation(content, (source, target)) for content in contents]
 
-    async def translate(self, text: str, source: str, target: str) -> ProviderTranslation:
+    async def translate(
+        self, text: str, source: str, target: str, *, timeout_s: float | None = 10, max_tokens: int = 1024,
+    ) -> ProviderTranslation:
         messages = [{"role": "user", "content": f"{prompt_header(source, target)}\n\n{prompt_text(text)}"}]
-        content = await asyncio.to_thread(self.manager.chat_sync, messages,
-            chat_template_kwargs={"enable_thinking": False}, max_tokens=1024)
+        content = await asyncio.to_thread(self.manager.chat_sync, messages, timeout_s=timeout_s,
+            chat_template_kwargs={"enable_thinking": False}, max_tokens=max_tokens)
         return ProviderTranslation(content, (source, target))
 
 
@@ -105,16 +109,23 @@ class IndexTranslateTransformersRuntime(CausalTranslationRuntime):
 
     def _load_bundle(self):
         import torch
-        from transformers import AutoModelForMultimodalLM, AutoProcessor
+        from transformers import AutoConfig, AutoModelForMultimodalLM, AutoProcessor
 
         self.device = self.device or "cpu"
         torch.set_num_threads(cpu_threads(self.threads))
-        processor = AutoProcessor.from_pretrained(
-            str(self.model_dir), local_files_only=True, trust_remote_code=False,
-        )
+        path = str(self.model_dir)
+        local_options = {"local_files_only": True, "trust_remote_code": False}
+        config = AutoConfig.from_pretrained(path, **local_options)
+        quantization = getattr(config, "quantization_config", None)
+        # Decompressed CPU weights retain the checkpoint's dtype.
+        if (self.device == "cpu" and isinstance(quantization, dict)
+                and quantization.get("quant_method") == "compressed-tensors"):
+            dtype = "auto"
+        else:
+            dtype = resolve_dtype(self.device, self.precision)
+        processor = AutoProcessor.from_pretrained(path, **local_options)
         model = AutoModelForMultimodalLM.from_pretrained(
-            str(self.model_dir), local_files_only=True, trust_remote_code=False,
-            torch_dtype=resolve_dtype(self.device, self.precision),
+            path, config=config, dtype=dtype, **local_options,
         ).to(self.device).eval()
         return _Bundle(model=model, tokenizer=processor)
 

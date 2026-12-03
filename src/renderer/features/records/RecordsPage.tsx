@@ -8,7 +8,7 @@ import { Select, SelectTrigger, SelectValue, SelectContent, SelectGroup, SelectI
 import { Pagination, PaginationContent, PaginationItem, PaginationLink } from '@/components/ui/pagination'
 import { Skeleton } from '@/components/ui/skeleton'
 import type { RecordSelection } from './RecordsTable'
-import { Mic, Search } from 'lucide-react'
+import { Search } from 'lucide-react'
 import { ErrorBoundary } from '@/components/primitives'
 import { notifyError, notifySuccess, notifyWarning } from '@/components/primitives/notify'
 import { useI18n } from '@/i18n'
@@ -160,22 +160,18 @@ export function RecordsPage(): ReactNode {
     <ErrorBoundary resetKey={path}>
       <div className="nola-record-page">
         <header className="nola-record-page__header">
-          <div><h3>{t('records.title')}</h3></div>
-          <Button variant="default" className="nola-record-page__start" onClick={startSession}><Mic aria-hidden="true" size={22} />{t('workspace.start')}</Button>
+          <h3>{t('records.title')}</h3>
+          <InputGroup className="nola-record-page__search-field">
+            <InputGroupInput type="search" value={filterText} onChange={(event) => { setFilterText(event.target.value); setPage(1); setSelection(new Set()) }} aria-label={t('records.search')} placeholder={t('records.searchPlaceholder')} />
+            <InputGroupAddon><Search aria-hidden="true" /></InputGroupAddon>
+          </InputGroup>
+          {selectedCount > 0 ? (
+            <div className="nola-record-page__bulk">
+              <Button variant="secondary" size="sm" onClick={() => setSelection(new Set())}>{t('records.clearSelection')}</Button>
+              <Button variant="danger" size="sm" onClick={() => setPendingDelete({ kind: 'bulk' })}>{t('records.deleteSelected', { count: selectedCount })}</Button>
+            </div>
+          ) : null}
         </header>
-        <div className="nola-record-page__search">
-          <div className="nola-record-page__search-summary">
-            <InputGroup className="nola-record-page__search-field">
-              <InputGroupInput type="search" value={filterText} onChange={(event) => { setFilterText(event.target.value); setPage(1); setSelection(new Set()) }} aria-label={t('records.search')} placeholder={t('records.searchPlaceholder')} />
-              <InputGroupAddon><Search aria-hidden="true" /></InputGroupAddon>
-            </InputGroup>
-            <span>{t('records.total', { count: filtered.length })}</span>
-          </div>
-          <div className={`nola-record-page__bulk${selectedCount === 0 ? ' invisible' : ''}`}>
-            <Button variant="secondary" size="sm" onClick={() => setSelection(new Set())}>{t('records.clearSelection')}</Button>
-            <Button variant="danger" size="sm" onClick={() => setPendingDelete({ kind: 'bulk' })}>{t('records.deleteSelected', { count: selectedCount })}</Button>
-          </div>
-        </div>
         <Card className="nola-record-card">
           <CardContent className="flex flex-1 flex-col">
             {loading && !loaded ? <div className="nola-record-loading">{Array.from({ length: 5 }, (_, index) => <Skeleton key={index} data-testid="skeleton-row" className="h-12 w-full rounded-lg" />)}</div> : loadFailed ? null : filtered.length === 0 ? <Empty className="nola-record-empty"><EmptyHeader><EmptyTitle>{isSearching ? t('records.noResults') : t('records.noRecords')}</EmptyTitle><EmptyDescription>{isSearching ? t('records.noResultsHint') : t('records.noRecordsHint')}</EmptyDescription></EmptyHeader><EmptyContent><Button variant="default" onClick={isSearching ? () => setFilterText('') : startSession}>{isSearching ? t('records.clearSearch') : t('records.startFirst')}</Button></EmptyContent></Empty> : <>
@@ -183,7 +179,6 @@ export function RecordsPage(): ReactNode {
             </>}
           </CardContent>
           {filtered.length > 0 ? <CardFooter className="nola-record-page__footer">
-            <span>{t('records.total', { count: filtered.length })}</span>
             <div className="nola-record-page__paging">
               <span className="nola-record-page__per-page">{t('records.perPage')}</span>
               <Select value={String(pageSize)}

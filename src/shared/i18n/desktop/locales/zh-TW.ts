@@ -159,6 +159,7 @@ export const zhTW = {
     "refresh": "重新整理狀態"
   },
   "meeting": {
+    "unknownSpeaker": "未知講者",
     "statusFailed": "傳譯狀態不明，請停止後重新啟動。",
     "pauseFailed": "無法暫停或繼續傳譯",
     "languageDirectionHint": "雙方語言也用於譯音輸出，因此需要明確指定；清單由目前辨識、翻譯及語音合成模型共同決定。",
@@ -190,7 +191,7 @@ export const zhTW = {
     "latest": "回到最新",
     "captionScope": "字幕範圍",
     "both": "雙方",
-    "showSpeaker": "說話者標籤",
+    "showSpeaker": "講者頭像",
     "localTestOnly": "本機音訊測試通過後，仍需對方確認實際聽到。",
     "requirements": "請選擇輸入、輸出及不同語言，並至少開啟一個方向。",
     "applicationUnavailable": "應用程式已結束或無法擷取音訊，請重新整理並選擇。",
@@ -1465,8 +1466,8 @@ export const zhTW = {
     "G2Body": "點選「啟動」載入選定的本機模型。ASR、MT 顯示「就緒」後，才能在口譯和字幕中使用。",
     "U1Title": "設定快速口譯",
     "U1Body": "選擇辨識模型、翻譯模型及原文與譯文語言。擷取電腦聲音選系統音訊，面對面交流選麥克風。",
-    "U2Title": "開啟口譯視窗",
-    "U2Body": "點選這裡開啟口譯視窗，在視窗中開始辨識。辨識出的原文和譯文會即時顯示。",
+    "U2Title": "開啟傳譯",
+    "U2Body": "點選這裡返回快速傳譯。開始後，原文和譯文會即時顯示。",
     "U3Title": "預覽懸浮字幕",
     "U3Body": "這裡預覽原文、譯文和字幕樣式，調整後會套用到懸浮字幕。",
     "U4Title": "安裝瀏覽器擴充功能",
@@ -1863,7 +1864,6 @@ export const zhTW = {
     "localAccount": "本機帳戶",
     "actionHint": "點擊下方按鈕重試本次操作。",
     "overlay": "懸浮字幕",
-    "openOverlay": "開啟懸浮字幕",
     "captionPreview": "字幕預覽",
     "overlaySettings": "懸浮字幕設定",
     "audioSource": "輸入聲源",
@@ -1929,7 +1929,7 @@ export const zhTW = {
     "durationHours": "{hours} 小時"
   },
   "workspaceUi": {
-    "windowFailed": "無法開啟傳譯視窗",
+    "openTranscript": "即時傳譯",
     "idleTitle": "開啟一場即時口譯",
     "input": "輸入來源",
     "systemAudio": "系統音訊",
@@ -2830,7 +2830,6 @@ export const zhTW = {
     "torchRuntimeUnavailable": "PyTorch 執行元件不可用，請前往設定檢查或修復。",
     "llamaRuntimeUnavailable": "llama.cpp 執行元件不可用，請前往設定檢查或修復。",
     "crispRuntimeUnavailable": "CrispASR 元件無法使用",
-    "sherpaRuntimeUnavailable": "sherpa-onnx 執行元件無法使用，請修復或重新安裝應用程式。",
     "pageCrashedAction": "重新載入介面",
     "copyDiagnosticsAction": "複製診斷資訊",
     "copyDiagnosticsFailed": "無法複製診斷資訊",

@@ -682,3 +682,21 @@ INDEX_TRANSLATE_35B_A3B_FP4 = _replace_index_spec(INDEX_TRANSLATE_35B_A3B_FP4,
         FileEntry("tokenizer.json", 19989325, "06b9509352d2af50381ab2247e083b80d32d5c0aba91c272ca9ff729b6a0e523"),
         FileEntry("tokenizer_config.json", 1127, "171ecbe7ddae98d11840698f7df2b8d5b4722139db0f0620d3bbf429bd656250"),
     ))
+
+
+def _with_index_fp4_processor(model: ModelSpec, fp8: ModelSpec) -> ModelSpec:
+    # The FP4 snapshots omit the processor metadata shipped with their FP8 counterparts.
+    hf = next(file for file in fp8.files if file.path == "processor_config.json")
+    modelscope = next(file for file in fp8.modelscope_files if file.path == "processor_config.json")
+    return _replace_index_spec(
+        model,
+        files=(*model.files, _replace_index_spec(hf, repo=fp8.repo, revision=fp8.revision)),
+        modelscope_files=(*model.modelscope_files, _replace_index_spec(
+            modelscope, modelscope_repo=fp8.modelscope_repo, modelscope_revision=fp8.modelscope_revision,
+        )),
+    )
+
+
+INDEX_TRANSLATE_2B_FP4 = _with_index_fp4_processor(INDEX_TRANSLATE_2B_FP4, INDEX_TRANSLATE_2B_FP8)
+INDEX_TRANSLATE_9B_FP4 = _with_index_fp4_processor(INDEX_TRANSLATE_9B_FP4, INDEX_TRANSLATE_9B_FP8)
+INDEX_TRANSLATE_35B_A3B_FP4 = _with_index_fp4_processor(INDEX_TRANSLATE_35B_A3B_FP4, INDEX_TRANSLATE_35B_A3B_FP8)

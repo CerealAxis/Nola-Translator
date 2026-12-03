@@ -186,7 +186,7 @@ export function ModelCard({
       <div className="models-card__status">
         <Badge>{t('modelsSettingsUi.localModels')}</Badge>
         {removal && state === 'removing' ? <StatusPill label={t('modelsSettingsUi.removing')} tone="accent" /> : (record.kind === 'recognitionModel' || record.kind === 'translationModel') && record.installed && !configurationOf(record) ? <StatusPill label={t('modelConfig.pending')} tone="warning" /> : <StatePill state={state} installed={record.installed} />}
-        {(supportedEngines ?? modelEngines(record)).map(engine => <Badge key={engine} >{engine === 'pytorch' ? 'PyTorch' : engine === 'crisp' ? 'CrispASR' : engine === 'sherpa' || engine === 'onnx' ? 'ONNX' : 'llama.cpp'}</Badge>)}
+        {(supportedEngines ?? modelEngines(record)).map(engine => <Badge key={engine} >{engine === 'pytorch' ? 'PyTorch' : engine === 'crisp' ? 'CrispASR' : engine === 'onnx' ? 'ONNX' : 'llama.cpp'}</Badge>)}
         {record.resourceId.startsWith('hub:local/') ? <Badge >{t('modelsSettingsUi.localImport')}</Badge> : null}
       </div>
 

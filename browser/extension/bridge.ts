@@ -22,7 +22,7 @@ function browserErrorCode(code: string): BrowserWireErrorCode {
 export function createBridge(name = 'nola-captions', openPort = () => chrome.runtime.connect({ name }),
   context: DiagnosticContext = 'content'): ExtensionBridge {
   let port: ChromePort | null = null
-  const pending = new Map<string, { resolve: (value: Extract<BrowserResponse, { type: 'result' }>['value']) => void; reject: (reason: Error) => void; timer: ReturnType<typeof setTimeout> }>()
+  const pending = new Map<string, { resolve: (value: Extract<BrowserResponse, { type: 'result' }>['value']) => void; reject: (reason: Error) => void; timer?: ReturnType<typeof setTimeout> }>()
   const listeners = new Set<(response: BrowserResponse) => void>()
   let disposed = false
   const rejectAll = (code: BrowserWireErrorCode): void => {
@@ -72,10 +72,10 @@ export function createBridge(name = 'nola-captions', openPort = () => chrome.run
         }
         const abort = () => { clearTimeout(timer); pending.delete(id); cancel(); reject(signal?.reason) }
         const finish = () => signal?.removeEventListener('abort', abort)
-        const timer = setTimeout(() => {
-          finish(); pending.delete(id); cancel()
-          reject(new BrowserFailure(input.type === 'audio' ? 'browserAudioBacklog' : input.type === 'translate' ? 'browserTranslationTimeout' : 'browserConnectionUnavailable'))
-        }, input.type === 'start' ? 180000 : input.type === 'audio' ? 2000 : input.type === 'finish' ? 11000 : input.type === 'translate' ? 30000 : 10000)
+        const timer = input.type === 'translate' ? undefined : setTimeout(() => {
+          finish(); pending.delete(id)
+          reject(new BrowserFailure(input.type === 'audio' ? 'browserAudioBacklog' : 'browserConnectionUnavailable'))
+        }, input.type === 'start' ? 180000 : input.type === 'audio' ? 2000 : input.type === 'finish' ? 11000 : 10000)
         pending.set(id, { resolve: value => { finish(); resolve(value) }, reject: error => {
           finish()
           if (input.type === 'hello' && error instanceof BrowserFailure && (error.code === 'invalidMessage' || error.code === 'unsupportedProtocol')) {

@@ -28,8 +28,8 @@ export const TOUR_STEPS: readonly TourStep[] = [
   step('U7', '#/model-gateway', 'gateway-asr', 'onboarding.U7Title', 'onboarding.U7Body', { via: tourTarget('nav-model-gateway') }),
   step('U8', '#/model-gateway', 'gateway-mt', 'onboarding.U8Title', 'onboarding.U8Body'),
   step('G2', '#/model-gateway', 'gateway-start', 'onboarding.G2Title', 'onboarding.G2Body'),
-  step('U1', '#/workspace', 'quick-settings', 'onboarding.U1Title', 'onboarding.U1Body', { via: tourTarget('nav-workspace') }),
-  step('U2', '#/workspace', 'open-workspace', 'onboarding.U2Title', 'onboarding.U2Body'),
+  step('U1', '#/overlay', 'quick-settings', 'onboarding.U1Title', 'onboarding.U1Body', { via: tourTarget('quick-settings-entry') }),
+  step('U2', '#/overlay', 'open-workspace', 'onboarding.U2Title', 'onboarding.U2Body'),
 ]
 
 const replacedLessons: Readonly<Partial<Record<string, OnboardingStepId>>> = {

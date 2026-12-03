@@ -87,7 +87,7 @@ def main() -> None:
         if not (staging / "python.exe").exists() or not (staging / "python312.dll").exists():
             raise RuntimeError("The base Python installation is incomplete")
         shutil.copytree(base / "DLLs", staging / "DLLs", ignore=shutil.ignore_patterns("__pycache__"))
-        for pattern in ("ffi-*.dll", "libssl-*.dll", "libcrypto-*.dll", "sqlite3.dll"):
+        for pattern in ("ffi-*.dll", "libssl-*.dll", "libcrypto-*.dll", "libexpat*.dll", "sqlite3.dll"):
             for source in (base / "Library" / "bin").glob(pattern):
                 shutil.copy2(source, staging / source.name)
         shutil.copytree(base / "Lib", staging / "Lib",
@@ -121,10 +121,10 @@ def main() -> None:
         # Exercise the packaged interpreter, not the build venv: source-only imports
         # cannot catch missing native audio dependencies in the actual desktop environment.
         subprocess.run([str(staging / "python.exe"), "-I", "-c",
-            "import io, ssl, sqlite3, numpy as np, lameenc, soundfile as sf, piper, sherpa_onnx, tokenizers; "
+            "import io, ssl, sqlite3, numpy as np, lameenc, soundfile as sf, piper, tokenizers; "
             "from importlib.metadata import version; "
+            "from xml.etree.ElementTree import fromstring; assert fromstring('<probe/>').tag == 'probe'; "
             "assert version('piper-tts') == '1.8.0' and version('kokoro') == '0.9.4' and version('qwen-tts') == '0.1.1'; "
-            "assert version('sherpa-onnx') == '2.0.3' and version('sherpa-onnx-core') == '2.0.3'; "
             "assert version('tokenizers') == '0.23.1'; "
             "assert sqlite3.connect(':memory:').execute('select 1').fetchone() == (1,); "
             "encoder = lameenc.Encoder(); encoder.set_bit_rate(128); encoder.set_in_sample_rate(24000); encoder.set_channels(1); "

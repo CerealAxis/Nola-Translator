@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { AlertDialog } from '@base-ui/react/alert-dialog'
 import { AlertDialogTitle } from '@/components/ui/alert-dialog'
 import { TabsRoot, TabsList, TabsTrigger } from '@/components/ui'
@@ -59,7 +59,12 @@ export function RuntimeComponents() {
   const state = useStore(stores.settings, s => s)
   const sessionBusy = useStore(stores.session, s => ['starting', 'running', 'paused', 'stopping'].includes(s.status))
   const runtimes = state.runtimes
-  const operation = runtimes?.operation
+  const { runtimeAction, runtimeProgressRequested } = state
+  const installation = state.runtimeBusy && runtimeAction?.type === 'install' ? runtimeAction : null
+  const reportedOperation = runtimes?.operation
+  const operation = installation && reportedOperation?.id !== installation.id ? null : reportedOperation
+  const progressId = installation?.id ?? operation?.id
+  const progress = useRef<HTMLDivElement>(null)
   const [now, setNow] = useState(Date.now)
   const [active, setActive] = useState<RuntimeKind>('engine')
   const [selected, setSelected] = useState<Record<RuntimeKind, string>>({ engine: '', llama: '', crisp: '', onnx: DEFAULT_ONNX_RUNTIME_ID })
@@ -92,6 +97,20 @@ export function RuntimeComponents() {
     return () => window.removeEventListener('hashchange', focus)
   }, [])
   useEffect(() => {
+    if (!runtimeProgressRequested || !runtimeAction) return
+    if (active !== runtimeAction.kind) {
+      setActive(runtimeAction.kind)
+      return
+    }
+    const frame = requestAnimationFrame(() => {
+      const target = progress.current ?? document.getElementById('runtime-engines-section')
+      target?.scrollIntoView({ block: progress.current ? 'center' : 'start' })
+      progress.current?.focus({ preventScroll: true })
+      stores.settings.setState({ runtimeProgressRequested: false })
+    })
+    return () => cancelAnimationFrame(frame)
+  }, [active, runtimeAction, runtimeProgressRequested])
+  useEffect(() => {
     if (!local) return
     const onnxId = local.onnx?.status === 'ready' && local.onnx.managed ? local.onnx.id : undefined
     const onnxRelease = ONNX_RUNTIME_VERSIONS.find(item => item.id === onnxId)
@@ -114,15 +133,15 @@ export function RuntimeComponents() {
     const recipe = kind === 'engine' ? runtimes?.recipes.find(r => r.id === component.id) : runtimes?.packages.find(p => p.id === component.id)
     return recipe?.name ?? `${kind === 'engine' ? 'Torch' : 'llama.cpp'} ${component.version} (${component.backend === 'directml' ? 'DirectML' : component.backend.toUpperCase()})${component.xformersVersion ? ` + xFormers ${component.xformersVersion}` : ''}`
   }
-  const installOne = async (id: string, reinstall: boolean) => {
+  const installOne = async (kind: RuntimeKind, id: string, reinstall: boolean) => {
     claimRuntimeFailure()
     try {
-      await actions.settings.installRuntimeComponent(id, reinstall)
+      await actions.settings.installRuntimeComponent(kind, id, reinstall)
       const error = stores.settings.getState().runtimeError
       if (error) notifyRetryableFailure(t('runtime.operationFailed', { action: t('runtime.install') }), {
         cause: error,
         description: error.startsWith('PYTORCH_DEPENDENCY_TIMEOUT:') ? t('runtime.pipDependencyTimeout') : t('runtime.operationFailedDescription'),
-        action: { label: t('runtime.retryOperation'), onPress: () => { void installOne(id, reinstall) } },
+        action: { label: t('runtime.retryOperation'), onPress: () => { void installOne(kind, id, reinstall) } },
       })
     } finally {
       releaseRuntimeFailure()
@@ -167,6 +186,8 @@ export function RuntimeComponents() {
   const elapsedSeconds = operation?.startedAt ? Math.max(0, Math.floor((now - operation.startedAt) / 1000)) : null
   const elapsed = elapsedSeconds === null ? '' : `${Math.floor(elapsedSeconds / 60)}:${String(elapsedSeconds % 60).padStart(2, '0')}`
   const speed = operation?.phase === 'download' ? downloadSpeed(operation.bytes, operation.startedAt) : ''
+  const percentage = operation?.phase === 'download' && operation.totalBytes > 0
+    ? Math.round(operation.bytes / operation.totalBytes * 100) : null
   const versions = runtimeVersionRows(local)
   const entries = {
     engine: runtimes?.recipes.map(item => ({
@@ -239,7 +260,7 @@ export function RuntimeComponents() {
             onChange={value => setForce(previous => ({ ...previous, [kind]: value }))} /></SettingsRow>
           <div className="runtime-actions gap-2">{uninstallable ? <Button variant="danger" size="sm" disabled={busy}
             onClick={() => setConfirmKind(kind)}>{t('runtime.uninstall')}</Button> : null}<Button variant="default" size="sm" disabled={busy || !selectedId || selectedId === 'current' || (same && !force[kind])}
-            onClick={() => void installOne(selectedId, force[kind])}>{same && !force[kind] ? <><Check aria-hidden="true" />{t('runtime.installed')}</> : force[kind] ? t('runtime.reinstall') : t('runtime.install')}</Button></div>
+            onClick={() => void installOne(kind, selectedId, force[kind])}>{same && !force[kind] ? <><Check aria-hidden="true" />{t('runtime.installed')}</> : force[kind] ? t('runtime.reinstall') : t('runtime.install')}</Button></div>
         </div>
       })}
     </SettingGroup>
@@ -262,15 +283,16 @@ export function RuntimeComponents() {
           </AlertDialogContent>
       </AlertDialog.Portal>
     </AlertDialog.Root>
-    {operation ? <div role="status" className="runtime-progress">
+    {progressId ? <div ref={progress} role="status" tabIndex={-1} className="runtime-progress">
       <div className="runtime-progress-copy">
-        <strong>{[...runtimes.recipes, ...runtimes.packages, ...CRISP_RUNTIME_VERSIONS, ...ONNX_RUNTIME_VERSIONS].find(component => component.id === operation.id)?.name}</strong>
-        <span>{t(`compute.${operation.phase}`)}{operation.phase === 'download' ? ` · ${operation.totalBytes > 0 ? Math.round(operation.bytes / operation.totalBytes * 100) : 0}%` : ''}
+        <strong>{[...(runtimes?.recipes ?? []), ...(runtimes?.packages ?? []), ...CRISP_RUNTIME_VERSIONS, ...ONNX_RUNTIME_VERSIONS].find(component => component.id === progressId)?.name}</strong>
+        <span>{operation ? t(`compute.${operation.phase}`) : t('runtime.checking')}
+          {percentage !== null ? ` · ${percentage}%` : ''}
           {speed ? ` · ${t('runtime.speed', { speed })}` : ''}
           {elapsed ? ` · ${t('runtime.elapsed', { time: elapsed })}` : ''}</span>
-        {operation.phase === 'prepare' && operation.detail ? <small>{operation.detail}</small> : null}
+        {operation?.phase === 'prepare' && operation.detail ? <small>{operation.detail}</small> : null}
       </div>
-      <Button variant="secondary" size="sm" onClick={() => { void cancelInstallation() }}>{t('runtime.cancel')}</Button>
+      {operation ? <Button variant="secondary" size="sm" onClick={() => { void cancelInstallation() }}>{t('runtime.cancel')}</Button> : null}
     </div> : null}
   </>
 }

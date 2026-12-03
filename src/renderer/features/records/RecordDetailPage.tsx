@@ -1,29 +1,19 @@
 import { AudioPlayer } from '@/components/assistant-ui/native/media-player'
-/**
- * Record detail: the two languages side by side, with a transport bar underneath.
- *
- * The reading-first screen — export is the only primary action, the transcript takes
- * the area, the type scales from 0.7 to 2.0, and three standing pills say where the
- * data came from and who wrote the translation. The route already supplies the page
- * frame, so this adds no max-width or padding; `flex-1` and `min-h-0` let the two
- * columns eat the remaining height.
- */
-
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
-import { ChevronRight, Download, Minus, Plus } from 'lucide-react'
+import { ChevronRight, Download } from 'lucide-react'
 import ReactMarkdown from 'react-markdown'
 import remarkGfm from 'remark-gfm'
 import rehypeRaw from 'rehype-raw'
 import rehypeSanitize, { defaultSchema } from 'rehype-sanitize'
 
-import { DualColumnView } from '@/components/reading'
-import type { DualColumnSegment } from '@/components/reading'
-import { ErrorBoundary, PageHeader, StatusPill } from '@/components/primitives'
+import { CaptionStage } from '@/components/caption'
+import { ErrorBoundary, PageHeader } from '@/components/primitives'
 import { notifyError } from '@/components/primitives/notify'
 import { Input } from '@/components/ui/input'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardFooter, CardHeader, CardTitle } from '@/components/ui/card'
+import { Skeleton } from '@/components/ui/skeleton'
 import { useI18n } from '@/i18n'
 import { formatChineseCaption } from '@/chinese-script'
 import { pathOf, useRoute } from '@/routes'
@@ -32,14 +22,6 @@ import { ExportDialog } from './ExportDialog'
 import { RenameDialog } from './RenameDialog'
 import { formatDateTime, formatClock } from './recordLogic'
 
-/** Type-scale bounds: 0.7 is still readable, 2.0 suits projection and low vision. */
-const SCALE_MIN = 0.7
-const SCALE_MAX = 2
-const SCALE_STEP = 0.1
-const HEADER_ACTION_CLASS = 'w-24 justify-center'
-/** Skeleton rows per column. */
-const SKELETON_PAIRS = 4
-
 export function RecordDetailPage(): ReactNode {
   const { t } = useI18n()
   const { id, navigate, path } = useRoute()
@@ -47,8 +29,7 @@ export function RecordDetailPage(): ReactNode {
   const detailLoading = useStore(stores.meetings, (state) => state.detailLoading)
 
   const [query, setQuery] = useState('')
-  const [fontScale, setFontScale] = useState(1)
-  const [currentIndex, setCurrentIndex] = useState<number | undefined>(undefined)
+  const [activeSegmentId, setActiveSegmentId] = useState<string>()
   const [exportOpen, setExportOpen] = useState(false)
   const [renameOpen, setRenameOpen] = useState(false)
   const [detailFailed, setDetailFailed] = useState(false)
@@ -74,23 +55,12 @@ export function RecordDetailPage(): ReactNode {
     load()
   }, [load])
 
-  // Switching records resets the type scale and the playhead: a reading position should not carry over.
   useEffect(() => {
     setQuery('')
-    setFontScale(1)
-    setCurrentIndex(undefined)
+    setActiveSegmentId(undefined)
   }, [id])
 
-  const changeScale = useCallback((delta: number) => {
-    setFontScale((previous) => {
-      const next = previous + delta
-      // Clamp to the range and keep one decimal, so 1.2000000000000002 never reaches the DOM.
-      return Math.round(Math.min(SCALE_MAX, Math.max(SCALE_MIN, next)) * 100) / 100
-    })
-  }, [])
-
-  // Transcript rows for the dual column. The engine can return several translations, so prefer the target language.
-  const segments = useMemo<DualColumnSegment[]>(() => {
+  const segments = useMemo(() => {
     if (!detail) return []
     return detail.segments.map((segment) => {
       const target =
@@ -98,10 +68,9 @@ export function RecordDetailPage(): ReactNode {
         segment.translations.find((item) => item.text !== undefined) ??
         segment.translations[0]
       return {
-        id: segment.segmentId,
-        source: formatChineseCaption(segment.sourceText, segment.sourceLanguage ?? detail.meta.sourceLanguage),
-        target: target?.text ?? '',
-        interim: !segment.isFinal,
+        ...segment,
+        sourceText: formatChineseCaption(segment.sourceText, segment.sourceLanguage ?? detail.meta.sourceLanguage),
+        translations: target ? [target] : [],
       }
     })
   }, [detail])
@@ -109,7 +78,7 @@ export function RecordDetailPage(): ReactNode {
   const gameRecord = detail?.meta.sourceKind === 'game'
   const visibleSegments = useMemo(() => {
     const needle = query.trim().toLocaleLowerCase()
-    return !gameRecord || !needle ? segments : segments.filter(row => row.source.toLocaleLowerCase().includes(needle) || row.target.toLocaleLowerCase().includes(needle))
+    return !gameRecord || !needle ? segments : segments.filter(row => row.sourceText.toLocaleLowerCase().includes(needle) || row.translations.some(item => item.text?.toLocaleLowerCase().includes(needle)))
   }, [gameRecord, query, segments])
 
   const back = useCallback(() => navigate(pathOf('records')), [navigate])
@@ -152,59 +121,27 @@ export function RecordDetailPage(): ReactNode {
             <>
               <Button
                 variant="secondary"
-                size="icon"
-                onClick={() => changeScale(-SCALE_STEP)}
-                disabled={fontScale <= SCALE_MIN}
-                aria-label={t('workspace.fontSmaller')}
-              >
-                <Minus aria-hidden="true" />
-              </Button>
-              <Button
-                variant="secondary"
-                size="icon"
-                onClick={() => changeScale(SCALE_STEP)}
-                disabled={fontScale >= SCALE_MAX}
-                aria-label={t('workspace.fontLarger')}
-              >
-                <Plus aria-hidden="true" />
-              </Button>
-              <Button
-                variant="secondary"
-                size="sm"
-                className={HEADER_ACTION_CLASS}
                 onClick={() => setRenameOpen(true)}
               >
                 {t('records.rename')}
               </Button>
-              {/* The only primary action on this screen. */}
               <Button
-                size="sm"
-                className={HEADER_ACTION_CLASS}
                 onClick={() => setExportOpen(true)}
                 disabled={!detail}
               >
-                <Download aria-hidden="true" />
+                <Download data-icon="inline-start" aria-hidden="true" />
                 {t('records.export')}
               </Button>
             </>
           }
         />
 
-        {/*
-         * Three standing declarations: where the data came from, where it is kept, and
-         * who wrote the translation. They use `legal.*` because this record has already
-         * finished, so nothing is being written.
-          */}
-        <div className="flex flex-wrap items-center gap-2">
-          <StatusPill label={t('legal.statusAutosave')} tone="neutral" size="sm" dot={false} />
-          <StatusPill label={t('legal.statusDataSafe')} tone="neutral" size="sm" dot={false} />
-          <StatusPill label={t('legal.aiGeneratedRecord')} tone="neutral" size="sm" dot={false} />
-        </div>
-
         <Card className="nola-record-card nola-record-detail__reading"><CardContent className="card__content">
           {gameRecord && <Input type="search" aria-label={t('suite.searchDialogueLog')} placeholder={t('suite.searchDialogueLog')} value={query} onChange={event => setQuery(event.target.value)} />}
           {detailLoading && !detail ? (
-            <DualSkeleton t={t} />
+            <div className="nola-caption-messages" role="status" aria-label={t('common.loading')}>
+              {Array.from({ length: 4 }, (_, index) => <Skeleton key={index} className="h-12 w-full" />)}
+            </div>
           ) : detailFailed ? null : segments.length === 0 ? (
             <div className="flex flex-col items-start gap-4 p-6">
               <h4 className="text-foreground">{t('workspace.nothingYet')}</h4>
@@ -214,14 +151,11 @@ export function RecordDetailPage(): ReactNode {
               </Button>
             </div>
           ) : !visibleSegments.length ? <p role="status">{t('records.noResults')}</p> : (
-            <DualColumnView
+            <CaptionStage
               segments={visibleSegments}
-              sourceLabel={t('records.detailSource')}
-              targetLabel={t('records.detailTranslation')}
-              fontScale={fontScale}
-              currentIndex={currentIndex}
-              onSplitChange={undefined}
-              className="min-h-0 flex-1 p-6"
+              activeSegmentId={activeSegmentId}
+              live={false}
+              showSpeaker
             />
           )}
 
@@ -235,12 +169,12 @@ export function RecordDetailPage(): ReactNode {
               onTimeChange={(ms) => {
                 if (!detail) return
                 // Which sentence the playhead is on: the last one starting at or before now.
-                let index = 0
-                for (let i = 0; i < detail.segments.length; i += 1) {
-                  if (detail.segments[i].startedAtMs <= ms) index = i
+                let segmentId: string | undefined
+                for (const segment of detail.segments) {
+                  if (segment.startedAtMs <= ms) segmentId = segment.segmentId
                   else break
                 }
-                setCurrentIndex(index)
+                setActiveSegmentId(segmentId)
               }}
             /> : <p className="p-[var(--panel-padding)] type-muted">{t('records.audioUnavailable')}</p>}
           </CardFooter>}
@@ -274,38 +208,6 @@ export function RecordDetailPage(): ReactNode {
         onClose={() => setRenameOpen(false)}
       />
     </ErrorBoundary>
-  )
-}
-
-type TFn = (
-  key: Parameters<ReturnType<typeof useI18n>['t']>[0],
-  vars?: Record<string, string | number>,
-) => string
-
-/** Two-column skeleton, four rows a side, each row close to a real line box. */
-function DualSkeleton({ t }: { t: TFn }): ReactNode {
-  return (
-    <div
-      data-testid="dual-skeleton"
-      // The skeleton mirrors the real view's column split, so the headers do not jump
-      // sideways at the moment the data lands.
-      style={{ gridTemplateColumns: 'var(--dual-split, 50%) 1px minmax(0, 1fr)' }}
-      className="grid min-h-0 flex-1 p-4"
-    >
-      <div className="flex flex-col gap-2 pr-3">
-        <span className="type-body font-semibold text-foreground">{t('records.detailSource')}</span>
-        {Array.from({ length: SKELETON_PAIRS }, (_, index) => (
-          <div key={index} className="h-4 w-full animate-pulse rounded-lg bg-surface-tertiary/70" />
-        ))}
-      </div>
-      <div aria-hidden="true" className="self-stretch bg-separator" />
-      <div className="flex flex-col gap-2 pl-3">
-        <span className="type-body font-semibold text-foreground">{t('records.detailTranslation')}</span>
-        {Array.from({ length: SKELETON_PAIRS }, (_, index) => (
-          <div key={index} className="h-4 w-full animate-pulse rounded-lg bg-surface-tertiary/70" />
-        ))}
-      </div>
-    </div>
   )
 }
 

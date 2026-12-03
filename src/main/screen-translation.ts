@@ -7,7 +7,7 @@ import type { IpcMainInvokeEvent, Rectangle, WebContents } from 'electron'
 import { electronShortcut } from '../shared/keyboard-shortcuts'
 import type { AppSettings } from '../shared/settings'
 import { defaultRealtimeS2s } from '../shared/settings'
-import type { ModelGatewaySnapshot } from '../shared/model-gateway'
+import { bindingIsLocal, type ModelGatewaySnapshot } from '../shared/model-gateway'
 import { screenProcessingMode, screenTranslationModel } from '../shared/screen-translation'
 import type { DirectModelRequest, DirectModelResult } from '../shared/agent-workspace'
 import { screenCommandSchema, screenConfigSchema, screenShortcutsSchema, screenPresetSchema, screenRegionSetSchema, type ScreenRegionSet, type ScreenRegionPreset, type ScreenShortcuts, type ScreenConfig, type ScreenCaptureRequest, type ScreenCaptureResult, type ScreenSnapshot, type ScreenSource, type ScreenOcrRequest, type ScreenOcrResult } from '../shared/screen-translation'
@@ -783,10 +783,10 @@ export class ScreenTranslation {
       const protection = protectTranslation(prepared?.protect === false ? emptyWordRules() : this.wordRulesDocument,
         input, source, context, prepared?.selection ?? this.state.config.excludedSelection)
       const terms = prepared?.glossary === false ? [] : this.glossaryMatch(context, input, prepared?.selection).terms
+      const inferenceSignal = bindingIsLocal(model) ? signal : AbortSignal.any([signal, AbortSignal.timeout(25_000)])
       const result = await this.options.inferModel({ id: randomUUID(), kind: 'mt', model, taskMode: 'realtime',
         text: protection.text, source, target, glossary: terms,
-        skipUnsupportedGlossary: prepared ? true : undefined },
-      AbortSignal.any([signal, AbortSignal.timeout(25000)]))
+        skipUnsupportedGlossary: prepared ? true : undefined }, inferenceSignal)
       if (epoch === this.state.epoch) this.state.translationMs = Date.now() - started
       const output = protection.restore(result.text)
       return prepared ? prepared.finish(output) : output

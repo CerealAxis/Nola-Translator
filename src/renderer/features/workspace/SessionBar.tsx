@@ -44,7 +44,7 @@ export function isoDuration(ms: number): string {
 export interface SessionBarProps {
   status: SessionStatus
   pausePending?: boolean
-  elapsedMs: number
+  elapsedMs?: number
   onPause: () => void
   onResume: () => void
   onStop: () => void
@@ -75,11 +75,11 @@ export function SessionBar({ status, pausePending, elapsedMs, onPause, onResume,
     >
       {audioLabel ? <div className="nola-workspace-audio-status"><span className="nola-workspace-mic"><Mic aria-hidden="true" /></span><span>{audioLabel}</span></div> : null}
       {playbackCopy ? <span className="type-muted text-muted" aria-live="polite">{t(playbackCopy)}{waitingSpeechCount ? ` · ${t('session.playbackQueueCount', { count: waitingSpeechCount })}` : ''}</span> : null}
-      {playbackJob && onResolvePlayback ? <div className="flex shrink-0 items-center gap-1">
-        {playbackJob.state === 'failed' ? <Button variant="secondary" size="sm" className="rounded-xl" disabled={busy} onClick={() => onResolvePlayback(playbackJob.jobId, 'retry')}>{t('session.retryPlayback')}</Button> : null}
-        <Button variant="secondary" size="sm" className="rounded-xl" disabled={busy} onClick={() => onResolvePlayback(playbackJob.jobId, 'skip')}>{t('session.skipPlayback')}</Button>
+      {playbackJob && onResolvePlayback ? <div className="flex flex-wrap items-center gap-(--label-gap)">
+        {playbackJob.state === 'failed' ? <Button variant="secondary" disabled={busy} onClick={() => onResolvePlayback(playbackJob.jobId, 'retry')}>{t('session.retryPlayback')}</Button> : null}
+        <Button variant="secondary" disabled={busy} onClick={() => onResolvePlayback(playbackJob.jobId, 'skip')}>{t('session.skipPlayback')}</Button>
       </div> : null}
-      <time
+      {elapsedMs !== undefined ? <time
         dateTime={isoDuration(elapsedMs)}
         data-slot="session-timer"
         // Every state other than `running` gets data-paused, which the CSS turns
@@ -95,39 +95,35 @@ export function SessionBar({ status, pausePending, elapsedMs, onPause, onResume,
           .join(' ')}
       >
         {formatElapsed(elapsedMs)}
-      </time>
+      </time> : null}
 
       <div className="nola-workspace-bar-spacer" />
 
-      <div className="flex shrink-0 items-center gap-2">
+      <div className="flex flex-wrap items-center gap-(--label-gap)">
         {paused ? (
-          <Button variant="secondary" size="sm" className="rounded-xl" onClick={onResume} disabled={busy} tooltip={t('workspace.resume')}>
-            {pausePending ? <Spinner /> : <Play aria-hidden="true" />}
+          <Button variant="secondary" onClick={onResume} disabled={busy} tooltip={t('workspace.resume')}>
+            {pausePending ? <Spinner /> : <Play data-icon="inline-start" aria-hidden="true" />}
             {t('workspace.resume')}
           </Button>
         ) : (
           <Button
             variant="secondary"
-            size="sm"
-            className="rounded-xl"
             onClick={onPause}
             disabled={!running || busy}
             tooltip={t('workspace.pause')}
           >
-            {pausePending ? <Spinner /> : <Pause aria-hidden="true" />}
+            {pausePending ? <Spinner /> : <Pause data-icon="inline-start" aria-hidden="true" />}
             {t('workspace.pause')}
           </Button>
         )}
 
         <Button
           variant="danger"
-          size="sm"
-          className="rounded-xl"
           onClick={onStop}
           disabled={busy}
           tooltip={t('workspace.endConfirm')}
         >
-          <CircleStop aria-hidden="true" />
+          <CircleStop data-icon="inline-start" aria-hidden="true" />
           {status === 'stopping' ? t('workspace.stopping') : t('workspace.stop')}
         </Button>
       </div>

@@ -164,7 +164,6 @@ const ERROR_ACTIONS: Record<SupportErrorCode, { target: ErrorActionTarget; label
   'RNT-001': { target: { kind: 'runtime', component: 'engine' }, label: 'runtime.goTorch' },
   'RNT-002': { target: { kind: 'runtime', component: 'llama' }, label: 'runtime.goLlama' },
   'RNT-003': { target: { kind: 'runtime', component: 'crisp' }, label: 'runtime.goCrisp' },
-  'RNT-004': { target: { kind: 'settings', tab: 'help' }, label: 'modelsSettingsUi.help' },
 
   // Session.
   'SES-004': { target: { kind: 'reset' }, label: 'errors.startFailedAction' },

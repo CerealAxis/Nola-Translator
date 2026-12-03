@@ -4,8 +4,12 @@ from __future__ import annotations
 import base64
 import gc
 import io
+import json
 import math
 from pathlib import Path
+import shutil
+import tarfile
+from tempfile import TemporaryDirectory
 import threading
 from typing import Any
 import wave
@@ -13,7 +17,13 @@ import wave
 import numpy as np
 
 from ..backend.gateway.operations import SynthesisChunk, SynthesisResult
+from ..models.speech_vision_expansion_catalog import PIPER_G2PW_ARCHIVE, PIPER_G2PW_TOKENIZER_FILES
 from ..recognition.base import ModelUnavailable
+
+
+_G2PW_FILES = {"g2pw.onnx": 159_287_362, "POLYPHONIC_CHARS.txt": 102_449, "MONOPHONIC_CHARS.txt": 120_779}
+_PINYIN_CACHE_DIR = ".nola-pinyin"
+_G2PW_CONFIG = "from pathlib import Path\nmodel_source = str(Path(__file__).resolve().parents[2])\n"
 
 
 class PiperOnnxUnavailable(ModelUnavailable):
@@ -40,7 +50,8 @@ class PiperOnnxRuntime:
         return f"Piper ONNX/{self.execution_backend}" if self.loaded else "unloaded"
 
     def _files(self) -> tuple[Path, Path]:
-        models = sorted(self.model_dir.rglob("*.onnx"))
+        cache = self.model_dir / _PINYIN_CACHE_DIR
+        models = sorted(path for path in self.model_dir.rglob("*.onnx") if cache not in path.parents)
         if len(models) != 1:
             raise PiperOnnxUnavailable(
                 f"Piper ONNX 目录应包含一个模型，实际找到 {len(models)} 个：{self.model_dir}"
@@ -49,6 +60,44 @@ class PiperOnnxRuntime:
         if not config.is_file():
             raise PiperOnnxUnavailable(f"缺少 Piper 音色配置：{config}")
         return models[0], config
+
+    def _pinyin_assets(self) -> Path:
+        archive = self.model_dir / PIPER_G2PW_ARCHIVE.path
+        if not archive.is_file() or not all(
+            (self.model_dir / entry.path).is_file() for entry in PIPER_G2PW_TOKENIZER_FILES
+        ):
+            raise PiperOnnxUnavailable("缺少 Piper 中文发音资源，请重新安装该音色。")
+        cache = self.model_dir / _PINYIN_CACHE_DIR
+        model = cache / "g2pW"
+        config = model / "config.py"
+
+        def prepared() -> bool:
+            return all((model / name).is_file() for name in _G2PW_FILES) and (
+                config.is_file() and config.read_text(encoding="utf-8") == _G2PW_CONFIG
+            )
+
+        if prepared():
+            return cache
+
+        cache.mkdir(exist_ok=True)
+        with TemporaryDirectory(dir=cache) as temporary:
+            staging = Path(temporary) / "g2pW"
+            staging.mkdir()
+            with tarfile.open(archive, "r:gz") as data:
+                for name, size in _G2PW_FILES.items():
+                    member = data.getmember(name)
+                    if not member.isfile() or member.size != size:
+                        raise PiperOnnxUnavailable(f"无效的 Piper 中文发音资源：{name}")
+                    with data.extractfile(member) as source, (staging / name).open("wb") as target:
+                        shutil.copyfileobj(source, target)
+            # Piper's g2pW defaults match the pinned archive. Point its tokenizer at the model directory.
+            (staging / "config.py").write_text(_G2PW_CONFIG, encoding="utf-8")
+            try:
+                staging.rename(model)
+            except FileExistsError:
+                if not prepared():
+                    raise
+        return cache
 
     def load(self) -> None:
         with self._lock:
@@ -60,7 +109,11 @@ class PiperOnnxRuntime:
             except ImportError as error:
                 raise PiperOnnxUnavailable("未安装 Piper ONNX 运行组件 piper-tts。") from error
             try:
-                self._voice = PiperVoice.load(model, config_path=config, use_cuda=self.use_cuda)
+                metadata = json.loads(config.read_text(encoding="utf-8"))
+                download_dir = self._pinyin_assets() if metadata.get("phoneme_type") == "pinyin" else self.model_dir
+                self._voice = PiperVoice.load(
+                    model, config_path=config, use_cuda=self.use_cuda, download_dir=download_dir,
+                )
                 self._synthesis_config = SynthesisConfig
             except Exception as error:
                 self._voice = None

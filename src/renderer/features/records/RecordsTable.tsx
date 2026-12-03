@@ -86,10 +86,12 @@ export function RecordsTable({ meetings, onOpen, onRename, onExport, onDelete, p
               </th> : null}
               <th scope="col" className="nola-records-table__name table__column">{t('records.columnName')}</th>
               <th scope="col" className="nola-records-table__time table__column" aria-sort={onSortChange ? (sortAscending ? 'ascending' : 'descending') : undefined}>
-                {onSortChange ? <Button variant="secondary" className="h-auto min-h-0 w-full justify-between border-0 bg-transparent p-0 type-body font-medium text-inherit" onClick={() => onSortChange(!sortAscending)}>
-                  {t('homeRecordsUi.time')}
-                  <span className="table__sortable-column-indicator" data-direction={sortAscending ? 'ascending' : 'descending'}><ChevronUp aria-hidden="true" size={12} /></span>
-                </Button> : t('homeRecordsUi.time')}
+                {onSortChange ? (
+                  <Button variant="bare" size="xs" className="border-0 px-0 text-inherit hover:text-primary" onClick={() => onSortChange(!sortAscending)}>
+                    {t('homeRecordsUi.time')}
+                    <ChevronUp data-icon="inline-end" aria-hidden="true" className={sortAscending ? undefined : 'rotate-180'} />
+                  </Button>
+                ) : t('homeRecordsUi.time')}
               </th>
               <th scope="col" className="nola-records-table__duration table__column">{t('records.columnDuration')}</th>
               <th scope="col" className="nola-records-table__language table__column">{t('homeRecordsUi.language')}</th>

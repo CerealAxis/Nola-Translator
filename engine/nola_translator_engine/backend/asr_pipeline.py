@@ -10,6 +10,7 @@ import numpy as np
 
 from ..audio.resample import AudioFrame
 from ..recognition.base import create_cloud_recognizer
+from ..recognition.speaker import BufferedSpeakerTracker, SpeakerInstallationError, SpeakerTracker
 from ..recognition.volume_gate import SileroVadSegmenter
 from .gateway.capabilities import CallContext, GatewayError, GatewayErrorCode, Operation
 from .gateway.gateway import MatchRequest
@@ -41,6 +42,7 @@ class CloudAsrPipeline:
         self.segments = OrderedDict()
         self.index = 0
         self.end_sample = 0
+        self.speakers = BufferedSpeakerTracker(emit) if session.owner in ("quick_interpret", "meeting") else None
 
     def _on_error(self, error):
         self.error = error
@@ -57,6 +59,8 @@ class CloudAsrPipeline:
     async def accept(self, frame, start_sample):
         self.check()
         self.end_sample = start_sample + frame.samples.size
+        if self.speakers:
+            self.speakers.append(start_sample, frame.samples)
         for update in await self.recognizer.accept(AudioFrame(frame.samples, start_sample / 16)):
             await self._update(update)
 
@@ -94,17 +98,23 @@ class CloudAsrPipeline:
             return
         start = max(0, round(update.started_at_ms * 16))
         end = max(start, self.end_sample if update.ended_at_ms is None else round(update.ended_at_ms * 16))
+        span = {"start_sample": start, "end_sample": end}
+        speaker_id = None
+        if self.speakers and after.committed and after.text.strip() and update.ended_at_ms is not None:
+            speaker_id = await self.speakers.identify(span, segment_id)
         payload = {
             "segment_id": segment_id, "utterance_id": segment_id, "segment_index": segment.index,
             "source_revision": after.revision, "text": after.text,
             "language": update.language or self.session.config.source_language,
-            "audio_span": {"start_sample": start, "end_sample": end},
+            "audio_span": span,
+            "speaker_id": speaker_id,
             "timing_quality": "estimated" if update.ended_at_ms is None else "segment",
         }
         self.session.source_revision_watermark += 1
         self.emit("source_text", {
             **payload, "text_state": "committed" if after.committed else "stable" if after.stable_end else "draft",
             "stable_end_offset": after.stable_end,
+            "speaker_metadata_revision": self.speakers.revision if speaker_id else 0,
         })
         if after.committed:
             self.emit("source_committed", {
@@ -151,10 +161,7 @@ class AsrPipeline:
         )
         self.segment_index = 0
         self.next_sample = None
-        self.speaker_embedder = None
-        self.speaker_profiles = {}
-        self.last_speaker = None
-        self.speaker_revision = 0
+        self.speakers = None
         self._final_jobs = deque()
         self._max_pending_finals = 8
         self._pending_preview = None
@@ -190,10 +197,8 @@ class AsrPipeline:
                     GatewayErrorCode.LOAD_FAILED, stage="vad",
                     message="Bundled voice activity detector could not be initialized",
                 ) from error
-            from ..recognition.speaker import SpeakerEmbedder, SpeakerInstallationError
-
             try:
-                self.speaker_embedder = await asyncio.to_thread(SpeakerEmbedder)
+                self.speakers = await asyncio.to_thread(SpeakerTracker, self.emit)
             except SpeakerInstallationError as error:
                 raise GatewayError(
                     GatewayErrorCode.MODEL_INTEGRITY, stage="speaker",
@@ -231,7 +236,7 @@ class AsrPipeline:
             if segment is not None:
                 self._queue_final(segment, "soft_silence_boundary")
         bounds = self.gate.current_bounds()
-        if bounds and allow_preview and self.speaker_embedder and bounds[1] >= self._next_speaker_probe_ms:
+        if bounds and allow_preview and self.speakers and bounds[1] >= self._next_speaker_probe_ms:
             self._next_speaker_probe_ms = bounds[1] + 300
             if await self._split_on_speaker_change():
                 bounds = self.gate.current_bounds()
@@ -264,7 +269,7 @@ class AsrPipeline:
             return False
         index, boundary_ms, previous, current = candidate
         self._speaker_boundary_ms = boundary_ms
-        embedder = self.speaker_embedder
+        embedder = self.speakers.embedder
         first, second = await asyncio.to_thread(lambda: (embedder.embed(previous), embedder.embed(current)))
         # Require both an acoustic pause and a strong embedding disagreement.
         if first is None or second is None or float(first @ second) > 0.35:
@@ -425,7 +430,9 @@ class AsrPipeline:
             language = job.language
             job = replace(job, flags=(*job.flags, "finalization_timeout"))
         span = self._span(job.segment)
-        speaker_id = await self._identify_speaker(job.segment.samples, span, segment_id=job.segment_id) if text.strip() else None
+        speaker_id = None
+        if self.speakers and text.strip():
+            speaker_id = await self.speakers.identify(job.segment.samples, span, job.segment_id)
         self._publish(
             job.agreement.commit(text), span,
             reason=job.reason if text.strip() else "empty_suppressed",
@@ -433,47 +440,6 @@ class AsrPipeline:
             utterance_id=job.utterance_id, segment_index=job.segment_index,
             language=language,
         )
-
-    async def _identify_speaker(self, samples, span, *, segment_id=None):
-        if self.speaker_embedder is None or samples.size < 32_000:
-            return None
-
-        def embeddings():
-            return self.speaker_embedder.embed(samples[-32_000:-8_000]), self.speaker_embedder.embed(samples[-24_000:])
-
-        first, second = await asyncio.to_thread(embeddings)
-        if first is None or second is None:
-            return None
-        similarity = float(first @ second)
-        # These thresholds favor an unknown label when a speaker match is ambiguous.
-        if similarity < 0.75:
-            return None
-        scores = sorted(
-            ((min(float(first @ profile), float(second @ profile)), key)
-             for key, profile in self.speaker_profiles.items()), reverse=True,
-        )
-        if scores and scores[0][0] >= 0.75:
-            if len(scores) > 1 and scores[0][0] - scores[1][0] < 0.08:
-                return None
-            speaker_id = scores[0][1]
-            confidence = scores[0][0]
-            average = self.speaker_profiles[speaker_id] * 3 + second
-            self.speaker_profiles[speaker_id] = average / np.linalg.norm(average)
-        elif (not scores or scores[0][0] < 0.45) and len(self.speaker_profiles) < 32:
-            speaker_id = str(uuid4())
-            self.speaker_profiles[speaker_id] = second
-            confidence = similarity
-        else:
-            return None
-        if speaker_id != self.last_speaker:
-            self.last_speaker = speaker_id
-            self.speaker_revision += 1
-            self.emit("speaker_changed", {
-                "speaker_id": speaker_id, "segment_id": segment_id or self.segment_id,
-                "speaker_metadata_revision": self.speaker_revision, "source": "local",
-                "confidence": min(1.0, confidence), "span": span,
-            })
-        return speaker_id
 
     @staticmethod
     def _span(segment):
@@ -496,7 +462,7 @@ class AsrPipeline:
         state = "committed" if snapshot.committed else "stable" if snapshot.stable_end else "draft"
         self.emit("source_text", {
             **payload, "text_state": state, "stable_end_offset": snapshot.stable_end,
-            "speaker_metadata_revision": self.speaker_revision if speaker_id else 0,
+            "speaker_metadata_revision": self.speakers.revision if speaker_id else 0,
         })
         if reason:
             self.emit("source_committed", {

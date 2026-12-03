@@ -1695,6 +1695,11 @@
             "path": "tokenizer_config.json",
             "size": 1127,
             "url": "https://huggingface.co/IndexTeam/Index-Translate-2B-FP4/resolve/bf49b475ce2b75307f4da835a9d2e06758a6f040/tokenizer_config.json"
+          },
+          {
+            "path": "processor_config.json",
+            "size": 1221,
+            "url": "https://huggingface.co/IndexTeam/Index-Translate-2B-FP8/resolve/e5f35a7f2d58ff91ef395128bebe3efcd01e4f62/processor_config.json"
           }
         ]
       },
@@ -1746,6 +1751,11 @@
             "path": "tokenizer_config.json",
             "size": 1127,
             "url": "https://hf-mirror.com/IndexTeam/Index-Translate-2B-FP4/resolve/bf49b475ce2b75307f4da835a9d2e06758a6f040/tokenizer_config.json"
+          },
+          {
+            "path": "processor_config.json",
+            "size": 1221,
+            "url": "https://hf-mirror.com/IndexTeam/Index-Translate-2B-FP8/resolve/e5f35a7f2d58ff91ef395128bebe3efcd01e4f62/processor_config.json"
           }
         ]
       },
@@ -1797,6 +1807,11 @@
             "path": "tokenizer_config.json",
             "size": 1127,
             "url": "https://www.modelscope.cn/models/IndexTeam/Index-Translate-2B-FP4/resolve/9bd0b05046ba66276881aec67e01cf6277919be4/tokenizer_config.json"
+          },
+          {
+            "path": "processor_config.json",
+            "size": 1221,
+            "url": "https://www.modelscope.cn/models/IndexTeam/Index-Translate-2B-FP8/resolve/1ef7c09149f60066dfa2276f602b80f885f7d17c/processor_config.json"
           }
         ]
       }
@@ -2250,6 +2265,11 @@
             "path": "tokenizer_config.json",
             "size": 1127,
             "url": "https://huggingface.co/IndexTeam/Index-Translate-9B-FP4/resolve/8e676876a2db89fa9e81be991b4fb10dd6d9da8c/tokenizer_config.json"
+          },
+          {
+            "path": "processor_config.json",
+            "size": 1221,
+            "url": "https://huggingface.co/IndexTeam/Index-Translate-9B-FP8/resolve/d467e031548df719a665509ce5bfc63c6a62af5c/processor_config.json"
           }
         ]
       },
@@ -2301,6 +2321,11 @@
             "path": "tokenizer_config.json",
             "size": 1127,
             "url": "https://hf-mirror.com/IndexTeam/Index-Translate-9B-FP4/resolve/8e676876a2db89fa9e81be991b4fb10dd6d9da8c/tokenizer_config.json"
+          },
+          {
+            "path": "processor_config.json",
+            "size": 1221,
+            "url": "https://hf-mirror.com/IndexTeam/Index-Translate-9B-FP8/resolve/d467e031548df719a665509ce5bfc63c6a62af5c/processor_config.json"
           }
         ]
       },
@@ -2352,6 +2377,11 @@
             "path": "tokenizer_config.json",
             "size": 1127,
             "url": "https://www.modelscope.cn/models/IndexTeam/Index-Translate-9B-FP4/resolve/01f4e6d0d1be228312327fa2bcd83a5d3a3e811e/tokenizer_config.json"
+          },
+          {
+            "path": "processor_config.json",
+            "size": 1221,
+            "url": "https://www.modelscope.cn/models/IndexTeam/Index-Translate-9B-FP8/resolve/14cee5c88f4391eb05989b7c5b9184f19b32903a/processor_config.json"
           }
         ]
       }
@@ -2995,6 +3025,11 @@
             "path": "tokenizer_config.json",
             "size": 1127,
             "url": "https://huggingface.co/IndexTeam/Index-Translate-35B-A3B-preview-FP4/resolve/111ff5e950f75dcccb1e631f65e936781a9c34d7/tokenizer_config.json"
+          },
+          {
+            "path": "processor_config.json",
+            "size": 1222,
+            "url": "https://huggingface.co/IndexTeam/Index-Translate-35B-A3B-preview-FP8/resolve/61e404249633cb84c0f54667fa138183483530c6/processor_config.json"
           }
         ]
       },
@@ -3056,6 +3091,11 @@
             "path": "tokenizer_config.json",
             "size": 1127,
             "url": "https://hf-mirror.com/IndexTeam/Index-Translate-35B-A3B-preview-FP4/resolve/111ff5e950f75dcccb1e631f65e936781a9c34d7/tokenizer_config.json"
+          },
+          {
+            "path": "processor_config.json",
+            "size": 1222,
+            "url": "https://hf-mirror.com/IndexTeam/Index-Translate-35B-A3B-preview-FP8/resolve/61e404249633cb84c0f54667fa138183483530c6/processor_config.json"
           }
         ]
       },
@@ -3117,6 +3157,11 @@
             "path": "tokenizer_config.json",
             "size": 1127,
             "url": "https://www.modelscope.cn/models/IndexTeam/Index-Translate-35B-A3B-preview-FP4/resolve/c7820f7431d788d810d9fc7b3505a79e86399dd4/tokenizer_config.json"
+          },
+          {
+            "path": "processor_config.json",
+            "size": 1222,
+            "url": "https://www.modelscope.cn/models/IndexTeam/Index-Translate-35B-A3B-preview-FP8/resolve/c7590f7dec74513f3a371eb7609ec8269c907c4c/processor_config.json"
           }
         ]
       }
@@ -5167,35 +5212,6 @@
     }
   },
   {
-    "id": "tts-piper-crisp-de-de-mls-medium",
-    "name": "Piper German MLS Medium · CrispASR",
-    "family": "tts",
-    "sources": {
-      "huggingface": {
-        "revision": "d1f80d187a377bb70fe06a064f49856e0972a98a",
-        "repositoryUrl": "https://huggingface.co/cstr/piper-voices-GGUF/tree/d1f80d187a377bb70fe06a064f49856e0972a98a",
-        "files": [
-          {
-            "path": "piper-de_DE-mls-medium-f16.gguf",
-            "size": 18282528,
-            "url": "https://huggingface.co/cstr/piper-voices-GGUF/resolve/d1f80d187a377bb70fe06a064f49856e0972a98a/piper-de_DE-mls-medium-f16.gguf"
-          }
-        ]
-      },
-      "hf-mirror": {
-        "revision": "d1f80d187a377bb70fe06a064f49856e0972a98a",
-        "repositoryUrl": "https://hf-mirror.com/cstr/piper-voices-GGUF/tree/d1f80d187a377bb70fe06a064f49856e0972a98a",
-        "files": [
-          {
-            "path": "piper-de_DE-mls-medium-f16.gguf",
-            "size": 18282528,
-            "url": "https://hf-mirror.com/cstr/piper-voices-GGUF/resolve/d1f80d187a377bb70fe06a064f49856e0972a98a/piper-de_DE-mls-medium-f16.gguf"
-          }
-        ]
-      }
-    }
-  },
-  {
     "id": "tts-piper-crisp-de-de-ramona-low",
     "name": "Piper German Ramona Low · CrispASR",
     "family": "tts",
@@ -5225,35 +5241,6 @@
     }
   },
   {
-    "id": "tts-piper-crisp-de-de-thorsten-high",
-    "name": "Piper German Thorsten High · CrispASR",
-    "family": "tts",
-    "sources": {
-      "huggingface": {
-        "revision": "d1f80d187a377bb70fe06a064f49856e0972a98a",
-        "repositoryUrl": "https://huggingface.co/cstr/piper-voices-GGUF/tree/d1f80d187a377bb70fe06a064f49856e0972a98a",
-        "files": [
-          {
-            "path": "piper-de_DE-thorsten-high-f16.gguf",
-            "size": 56771072,
-            "url": "https://huggingface.co/cstr/piper-voices-GGUF/resolve/d1f80d187a377bb70fe06a064f49856e0972a98a/piper-de_DE-thorsten-high-f16.gguf"
-          }
-        ]
-      },
-      "hf-mirror": {
-        "revision": "d1f80d187a377bb70fe06a064f49856e0972a98a",
-        "repositoryUrl": "https://hf-mirror.com/cstr/piper-voices-GGUF/tree/d1f80d187a377bb70fe06a064f49856e0972a98a",
-        "files": [
-          {
-            "path": "piper-de_DE-thorsten-high-f16.gguf",
-            "size": 56771072,
-            "url": "https://hf-mirror.com/cstr/piper-voices-GGUF/resolve/d1f80d187a377bb70fe06a064f49856e0972a98a/piper-de_DE-thorsten-high-f16.gguf"
-          }
-        ]
-      }
-    }
-  },
-  {
     "id": "tts-piper-crisp-de-de-thorsten-medium",
     "name": "Piper German Thorsten Medium · CrispASR",
     "family": "tts",
@@ -5277,64 +5264,6 @@
             "path": "piper-de_DE-thorsten-medium-f16.gguf",
             "size": 31418848,
             "url": "https://hf-mirror.com/cstr/piper-voices-GGUF/resolve/d1f80d187a377bb70fe06a064f49856e0972a98a/piper-de_DE-thorsten-medium-f16.gguf"
-          }
-        ]
-      }
-    }
-  },
-  {
-    "id": "tts-piper-crisp-de-de-thorsten-emotional-medium",
-    "name": "Piper German Thorsten Emotional Medium · CrispASR",
-    "family": "tts",
-    "sources": {
-      "huggingface": {
-        "revision": "d1f80d187a377bb70fe06a064f49856e0972a98a",
-        "repositoryUrl": "https://huggingface.co/cstr/piper-voices-GGUF/tree/d1f80d187a377bb70fe06a064f49856e0972a98a",
-        "files": [
-          {
-            "path": "piper-de_DE-thorsten_emotional-medium-f16.gguf",
-            "size": 18049088,
-            "url": "https://huggingface.co/cstr/piper-voices-GGUF/resolve/d1f80d187a377bb70fe06a064f49856e0972a98a/piper-de_DE-thorsten_emotional-medium-f16.gguf"
-          }
-        ]
-      },
-      "hf-mirror": {
-        "revision": "d1f80d187a377bb70fe06a064f49856e0972a98a",
-        "repositoryUrl": "https://hf-mirror.com/cstr/piper-voices-GGUF/tree/d1f80d187a377bb70fe06a064f49856e0972a98a",
-        "files": [
-          {
-            "path": "piper-de_DE-thorsten_emotional-medium-f16.gguf",
-            "size": 18049088,
-            "url": "https://hf-mirror.com/cstr/piper-voices-GGUF/resolve/d1f80d187a377bb70fe06a064f49856e0972a98a/piper-de_DE-thorsten_emotional-medium-f16.gguf"
-          }
-        ]
-      }
-    }
-  },
-  {
-    "id": "tts-piper-crisp-en-us-libritts-r-medium",
-    "name": "Piper English (US) LibriTTS-R Medium · CrispASR",
-    "family": "tts",
-    "sources": {
-      "huggingface": {
-        "revision": "d1f80d187a377bb70fe06a064f49856e0972a98a",
-        "repositoryUrl": "https://huggingface.co/cstr/piper-voices-GGUF/tree/d1f80d187a377bb70fe06a064f49856e0972a98a",
-        "files": [
-          {
-            "path": "piper-en_US-libritts_r-medium-f16.gguf",
-            "size": 18966656,
-            "url": "https://huggingface.co/cstr/piper-voices-GGUF/resolve/d1f80d187a377bb70fe06a064f49856e0972a98a/piper-en_US-libritts_r-medium-f16.gguf"
-          }
-        ]
-      },
-      "hf-mirror": {
-        "revision": "d1f80d187a377bb70fe06a064f49856e0972a98a",
-        "repositoryUrl": "https://hf-mirror.com/cstr/piper-voices-GGUF/tree/d1f80d187a377bb70fe06a064f49856e0972a98a",
-        "files": [
-          {
-            "path": "piper-en_US-libritts_r-medium-f16.gguf",
-            "size": 18966656,
-            "url": "https://hf-mirror.com/cstr/piper-voices-GGUF/resolve/d1f80d187a377bb70fe06a064f49856e0972a98a/piper-en_US-libritts_r-medium-f16.gguf"
           }
         ]
       }
@@ -5642,45 +5571,6 @@
     }
   },
   {
-    "id": "qwen3-asr-0.6b-gguf-q2-k",
-    "name": "Qwen3-ASR 0.6B Q2_K",
-    "family": "recognition",
-    "sources": {
-      "huggingface": {
-        "revision": "39c0af5b4099296b922e9b61db2fce4317fe2d35",
-        "repositoryUrl": "https://huggingface.co/mradermacher/Qwen3-ASR-0.6B-GGUF/tree/39c0af5b4099296b922e9b61db2fce4317fe2d35",
-        "files": [
-          {
-            "path": "Qwen3-ASR-0.6B.Q2_K.gguf",
-            "size": 347284960,
-            "url": "https://huggingface.co/mradermacher/Qwen3-ASR-0.6B-GGUF/resolve/39c0af5b4099296b922e9b61db2fce4317fe2d35/Qwen3-ASR-0.6B.Q2_K.gguf"
-          },
-          {
-            "path": "Qwen3-ASR-0.6B.mmproj-Q8_0.gguf",
-            "size": 214392608,
-            "url": "https://huggingface.co/mradermacher/Qwen3-ASR-0.6B-GGUF/resolve/39c0af5b4099296b922e9b61db2fce4317fe2d35/Qwen3-ASR-0.6B.mmproj-Q8_0.gguf"
-          }
-        ]
-      },
-      "hf-mirror": {
-        "revision": "39c0af5b4099296b922e9b61db2fce4317fe2d35",
-        "repositoryUrl": "https://hf-mirror.com/mradermacher/Qwen3-ASR-0.6B-GGUF/tree/39c0af5b4099296b922e9b61db2fce4317fe2d35",
-        "files": [
-          {
-            "path": "Qwen3-ASR-0.6B.Q2_K.gguf",
-            "size": 347284960,
-            "url": "https://hf-mirror.com/mradermacher/Qwen3-ASR-0.6B-GGUF/resolve/39c0af5b4099296b922e9b61db2fce4317fe2d35/Qwen3-ASR-0.6B.Q2_K.gguf"
-          },
-          {
-            "path": "Qwen3-ASR-0.6B.mmproj-Q8_0.gguf",
-            "size": 214392608,
-            "url": "https://hf-mirror.com/mradermacher/Qwen3-ASR-0.6B-GGUF/resolve/39c0af5b4099296b922e9b61db2fce4317fe2d35/Qwen3-ASR-0.6B.mmproj-Q8_0.gguf"
-          }
-        ]
-      }
-    }
-  },
-  {
     "id": "qwen3-asr-0.6b-gguf-q3-k-l",
     "name": "Qwen3-ASR 0.6B Q3_K_L",
     "family": "recognition",
@@ -5748,45 +5638,6 @@
             "path": "Qwen3-ASR-0.6B.Q3_K_M.gguf",
             "size": 413975008,
             "url": "https://hf-mirror.com/mradermacher/Qwen3-ASR-0.6B-GGUF/resolve/39c0af5b4099296b922e9b61db2fce4317fe2d35/Qwen3-ASR-0.6B.Q3_K_M.gguf"
-          },
-          {
-            "path": "Qwen3-ASR-0.6B.mmproj-Q8_0.gguf",
-            "size": 214392608,
-            "url": "https://hf-mirror.com/mradermacher/Qwen3-ASR-0.6B-GGUF/resolve/39c0af5b4099296b922e9b61db2fce4317fe2d35/Qwen3-ASR-0.6B.mmproj-Q8_0.gguf"
-          }
-        ]
-      }
-    }
-  },
-  {
-    "id": "qwen3-asr-0.6b-gguf-q3-k-s",
-    "name": "Qwen3-ASR 0.6B Q3_K_S",
-    "family": "recognition",
-    "sources": {
-      "huggingface": {
-        "revision": "39c0af5b4099296b922e9b61db2fce4317fe2d35",
-        "repositoryUrl": "https://huggingface.co/mradermacher/Qwen3-ASR-0.6B-GGUF/tree/39c0af5b4099296b922e9b61db2fce4317fe2d35",
-        "files": [
-          {
-            "path": "Qwen3-ASR-0.6B.Q3_K_S.gguf",
-            "size": 389923296,
-            "url": "https://huggingface.co/mradermacher/Qwen3-ASR-0.6B-GGUF/resolve/39c0af5b4099296b922e9b61db2fce4317fe2d35/Qwen3-ASR-0.6B.Q3_K_S.gguf"
-          },
-          {
-            "path": "Qwen3-ASR-0.6B.mmproj-Q8_0.gguf",
-            "size": 214392608,
-            "url": "https://huggingface.co/mradermacher/Qwen3-ASR-0.6B-GGUF/resolve/39c0af5b4099296b922e9b61db2fce4317fe2d35/Qwen3-ASR-0.6B.mmproj-Q8_0.gguf"
-          }
-        ]
-      },
-      "hf-mirror": {
-        "revision": "39c0af5b4099296b922e9b61db2fce4317fe2d35",
-        "repositoryUrl": "https://hf-mirror.com/mradermacher/Qwen3-ASR-0.6B-GGUF/tree/39c0af5b4099296b922e9b61db2fce4317fe2d35",
-        "files": [
-          {
-            "path": "Qwen3-ASR-0.6B.Q3_K_S.gguf",
-            "size": 389923296,
-            "url": "https://hf-mirror.com/mradermacher/Qwen3-ASR-0.6B-GGUF/resolve/39c0af5b4099296b922e9b61db2fce4317fe2d35/Qwen3-ASR-0.6B.Q3_K_S.gguf"
           },
           {
             "path": "Qwen3-ASR-0.6B.mmproj-Q8_0.gguf",
@@ -6543,411 +6394,6 @@
     }
   },
   {
-    "id": "fun-asr-nano-2512-onnx-int8",
-    "name": "Fun-ASR Nano 2512 INT8 · ONNX",
-    "family": "recognition",
-    "sources": {
-      "huggingface": {
-        "revision": "6f16bd378457e13f36ccf3910df9017f96c346fb",
-        "repositoryUrl": "https://huggingface.co/csukuangfj/sherpa-onnx-funasr-nano-int8-2025-12-30/tree/6f16bd378457e13f36ccf3910df9017f96c346fb",
-        "files": [
-          {
-            "path": "embedding.int8.onnx",
-            "size": 155584380,
-            "url": "https://huggingface.co/csukuangfj/sherpa-onnx-funasr-nano-int8-2025-12-30/resolve/6f16bd378457e13f36ccf3910df9017f96c346fb/embedding.int8.onnx"
-          },
-          {
-            "path": "encoder_adaptor.int8.onnx",
-            "size": 237792748,
-            "url": "https://huggingface.co/csukuangfj/sherpa-onnx-funasr-nano-int8-2025-12-30/resolve/6f16bd378457e13f36ccf3910df9017f96c346fb/encoder_adaptor.int8.onnx"
-          },
-          {
-            "path": "llm.int8.onnx",
-            "size": 600356593,
-            "url": "https://huggingface.co/csukuangfj/sherpa-onnx-funasr-nano-int8-2025-12-30/resolve/6f16bd378457e13f36ccf3910df9017f96c346fb/llm.int8.onnx"
-          },
-          {
-            "path": "Qwen3-0.6B/merges.txt",
-            "size": 1671853,
-            "url": "https://huggingface.co/csukuangfj/sherpa-onnx-funasr-nano-int8-2025-12-30/resolve/6f16bd378457e13f36ccf3910df9017f96c346fb/Qwen3-0.6B/merges.txt"
-          },
-          {
-            "path": "Qwen3-0.6B/tokenizer.json",
-            "size": 11422654,
-            "url": "https://huggingface.co/csukuangfj/sherpa-onnx-funasr-nano-int8-2025-12-30/resolve/6f16bd378457e13f36ccf3910df9017f96c346fb/Qwen3-0.6B/tokenizer.json"
-          },
-          {
-            "path": "Qwen3-0.6B/vocab.json",
-            "size": 2776833,
-            "url": "https://huggingface.co/csukuangfj/sherpa-onnx-funasr-nano-int8-2025-12-30/resolve/6f16bd378457e13f36ccf3910df9017f96c346fb/Qwen3-0.6B/vocab.json"
-          }
-        ]
-      },
-      "hf-mirror": {
-        "revision": "6f16bd378457e13f36ccf3910df9017f96c346fb",
-        "repositoryUrl": "https://hf-mirror.com/csukuangfj/sherpa-onnx-funasr-nano-int8-2025-12-30/tree/6f16bd378457e13f36ccf3910df9017f96c346fb",
-        "files": [
-          {
-            "path": "embedding.int8.onnx",
-            "size": 155584380,
-            "url": "https://hf-mirror.com/csukuangfj/sherpa-onnx-funasr-nano-int8-2025-12-30/resolve/6f16bd378457e13f36ccf3910df9017f96c346fb/embedding.int8.onnx"
-          },
-          {
-            "path": "encoder_adaptor.int8.onnx",
-            "size": 237792748,
-            "url": "https://hf-mirror.com/csukuangfj/sherpa-onnx-funasr-nano-int8-2025-12-30/resolve/6f16bd378457e13f36ccf3910df9017f96c346fb/encoder_adaptor.int8.onnx"
-          },
-          {
-            "path": "llm.int8.onnx",
-            "size": 600356593,
-            "url": "https://hf-mirror.com/csukuangfj/sherpa-onnx-funasr-nano-int8-2025-12-30/resolve/6f16bd378457e13f36ccf3910df9017f96c346fb/llm.int8.onnx"
-          },
-          {
-            "path": "Qwen3-0.6B/merges.txt",
-            "size": 1671853,
-            "url": "https://hf-mirror.com/csukuangfj/sherpa-onnx-funasr-nano-int8-2025-12-30/resolve/6f16bd378457e13f36ccf3910df9017f96c346fb/Qwen3-0.6B/merges.txt"
-          },
-          {
-            "path": "Qwen3-0.6B/tokenizer.json",
-            "size": 11422654,
-            "url": "https://hf-mirror.com/csukuangfj/sherpa-onnx-funasr-nano-int8-2025-12-30/resolve/6f16bd378457e13f36ccf3910df9017f96c346fb/Qwen3-0.6B/tokenizer.json"
-          },
-          {
-            "path": "Qwen3-0.6B/vocab.json",
-            "size": 2776833,
-            "url": "https://hf-mirror.com/csukuangfj/sherpa-onnx-funasr-nano-int8-2025-12-30/resolve/6f16bd378457e13f36ccf3910df9017f96c346fb/Qwen3-0.6B/vocab.json"
-          }
-        ]
-      }
-    }
-  },
-  {
-    "id": "fun-asr-nano-2512-onnx-fp16",
-    "name": "Fun-ASR Nano 2512 FP16 · ONNX",
-    "family": "recognition",
-    "sources": {
-      "huggingface": {
-        "revision": "6674f96e8553f5e33c09997b551dc563d817bc02",
-        "repositoryUrl": "https://huggingface.co/csukuangfj/sherpa-onnx-funasr-nano-fp16-2025-12-30/tree/6674f96e8553f5e33c09997b551dc563d817bc02",
-        "files": [
-          {
-            "path": "embedding.int8.onnx",
-            "size": 155584380,
-            "url": "https://huggingface.co/csukuangfj/sherpa-onnx-funasr-nano-fp16-2025-12-30/resolve/6674f96e8553f5e33c09997b551dc563d817bc02/embedding.int8.onnx"
-          },
-          {
-            "path": "encoder_adaptor.int8.onnx",
-            "size": 237792748,
-            "url": "https://huggingface.co/csukuangfj/sherpa-onnx-funasr-nano-fp16-2025-12-30/resolve/6674f96e8553f5e33c09997b551dc563d817bc02/encoder_adaptor.int8.onnx"
-          },
-          {
-            "path": "llm.fp16.onnx",
-            "size": 1192981814,
-            "url": "https://huggingface.co/csukuangfj/sherpa-onnx-funasr-nano-fp16-2025-12-30/resolve/6674f96e8553f5e33c09997b551dc563d817bc02/llm.fp16.onnx"
-          },
-          {
-            "path": "Qwen3-0.6B/merges.txt",
-            "size": 1671853,
-            "url": "https://huggingface.co/csukuangfj/sherpa-onnx-funasr-nano-fp16-2025-12-30/resolve/6674f96e8553f5e33c09997b551dc563d817bc02/Qwen3-0.6B/merges.txt"
-          },
-          {
-            "path": "Qwen3-0.6B/tokenizer.json",
-            "size": 11422654,
-            "url": "https://huggingface.co/csukuangfj/sherpa-onnx-funasr-nano-fp16-2025-12-30/resolve/6674f96e8553f5e33c09997b551dc563d817bc02/Qwen3-0.6B/tokenizer.json"
-          },
-          {
-            "path": "Qwen3-0.6B/vocab.json",
-            "size": 2776833,
-            "url": "https://huggingface.co/csukuangfj/sherpa-onnx-funasr-nano-fp16-2025-12-30/resolve/6674f96e8553f5e33c09997b551dc563d817bc02/Qwen3-0.6B/vocab.json"
-          }
-        ]
-      },
-      "hf-mirror": {
-        "revision": "6674f96e8553f5e33c09997b551dc563d817bc02",
-        "repositoryUrl": "https://hf-mirror.com/csukuangfj/sherpa-onnx-funasr-nano-fp16-2025-12-30/tree/6674f96e8553f5e33c09997b551dc563d817bc02",
-        "files": [
-          {
-            "path": "embedding.int8.onnx",
-            "size": 155584380,
-            "url": "https://hf-mirror.com/csukuangfj/sherpa-onnx-funasr-nano-fp16-2025-12-30/resolve/6674f96e8553f5e33c09997b551dc563d817bc02/embedding.int8.onnx"
-          },
-          {
-            "path": "encoder_adaptor.int8.onnx",
-            "size": 237792748,
-            "url": "https://hf-mirror.com/csukuangfj/sherpa-onnx-funasr-nano-fp16-2025-12-30/resolve/6674f96e8553f5e33c09997b551dc563d817bc02/encoder_adaptor.int8.onnx"
-          },
-          {
-            "path": "llm.fp16.onnx",
-            "size": 1192981814,
-            "url": "https://hf-mirror.com/csukuangfj/sherpa-onnx-funasr-nano-fp16-2025-12-30/resolve/6674f96e8553f5e33c09997b551dc563d817bc02/llm.fp16.onnx"
-          },
-          {
-            "path": "Qwen3-0.6B/merges.txt",
-            "size": 1671853,
-            "url": "https://hf-mirror.com/csukuangfj/sherpa-onnx-funasr-nano-fp16-2025-12-30/resolve/6674f96e8553f5e33c09997b551dc563d817bc02/Qwen3-0.6B/merges.txt"
-          },
-          {
-            "path": "Qwen3-0.6B/tokenizer.json",
-            "size": 11422654,
-            "url": "https://hf-mirror.com/csukuangfj/sherpa-onnx-funasr-nano-fp16-2025-12-30/resolve/6674f96e8553f5e33c09997b551dc563d817bc02/Qwen3-0.6B/tokenizer.json"
-          },
-          {
-            "path": "Qwen3-0.6B/vocab.json",
-            "size": 2776833,
-            "url": "https://hf-mirror.com/csukuangfj/sherpa-onnx-funasr-nano-fp16-2025-12-30/resolve/6674f96e8553f5e33c09997b551dc563d817bc02/Qwen3-0.6B/vocab.json"
-          }
-        ]
-      }
-    }
-  },
-  {
-    "id": "fun-asr-nano-2512-onnx-fp32",
-    "name": "Fun-ASR Nano 2512 FP32 · ONNX",
-    "family": "recognition",
-    "sources": {
-      "huggingface": {
-        "revision": "fcf912d5da5c7bb639404ae1d05232e923129fb0",
-        "repositoryUrl": "https://huggingface.co/csukuangfj/sherpa-onnx-funasr-nano-2025-12-30/tree/fcf912d5da5c7bb639404ae1d05232e923129fb0",
-        "files": [
-          {
-            "path": "embedding.onnx",
-            "size": 622331615,
-            "url": "https://huggingface.co/csukuangfj/sherpa-onnx-funasr-nano-2025-12-30/resolve/fcf912d5da5c7bb639404ae1d05232e923129fb0/embedding.onnx"
-          },
-          {
-            "path": "encoder_adaptor.onnx",
-            "size": 930411625,
-            "url": "https://huggingface.co/csukuangfj/sherpa-onnx-funasr-nano-2025-12-30/resolve/fcf912d5da5c7bb639404ae1d05232e923129fb0/encoder_adaptor.onnx"
-          },
-          {
-            "path": "llm.fp32.onnx",
-            "size": 1034258,
-            "url": "https://huggingface.co/csukuangfj/sherpa-onnx-funasr-nano-2025-12-30/resolve/fcf912d5da5c7bb639404ae1d05232e923129fb0/llm.fp32.onnx"
-          },
-          {
-            "path": "llm.fp32.data",
-            "size": 2384171008,
-            "url": "https://huggingface.co/csukuangfj/sherpa-onnx-funasr-nano-2025-12-30/resolve/fcf912d5da5c7bb639404ae1d05232e923129fb0/llm.fp32.data"
-          },
-          {
-            "path": "Qwen3-0.6B/merges.txt",
-            "size": 1671853,
-            "url": "https://huggingface.co/csukuangfj/sherpa-onnx-funasr-nano-2025-12-30/resolve/fcf912d5da5c7bb639404ae1d05232e923129fb0/Qwen3-0.6B/merges.txt"
-          },
-          {
-            "path": "Qwen3-0.6B/tokenizer.json",
-            "size": 11422654,
-            "url": "https://huggingface.co/csukuangfj/sherpa-onnx-funasr-nano-2025-12-30/resolve/fcf912d5da5c7bb639404ae1d05232e923129fb0/Qwen3-0.6B/tokenizer.json"
-          },
-          {
-            "path": "Qwen3-0.6B/vocab.json",
-            "size": 2776833,
-            "url": "https://huggingface.co/csukuangfj/sherpa-onnx-funasr-nano-2025-12-30/resolve/fcf912d5da5c7bb639404ae1d05232e923129fb0/Qwen3-0.6B/vocab.json"
-          }
-        ]
-      },
-      "hf-mirror": {
-        "revision": "fcf912d5da5c7bb639404ae1d05232e923129fb0",
-        "repositoryUrl": "https://hf-mirror.com/csukuangfj/sherpa-onnx-funasr-nano-2025-12-30/tree/fcf912d5da5c7bb639404ae1d05232e923129fb0",
-        "files": [
-          {
-            "path": "embedding.onnx",
-            "size": 622331615,
-            "url": "https://hf-mirror.com/csukuangfj/sherpa-onnx-funasr-nano-2025-12-30/resolve/fcf912d5da5c7bb639404ae1d05232e923129fb0/embedding.onnx"
-          },
-          {
-            "path": "encoder_adaptor.onnx",
-            "size": 930411625,
-            "url": "https://hf-mirror.com/csukuangfj/sherpa-onnx-funasr-nano-2025-12-30/resolve/fcf912d5da5c7bb639404ae1d05232e923129fb0/encoder_adaptor.onnx"
-          },
-          {
-            "path": "llm.fp32.onnx",
-            "size": 1034258,
-            "url": "https://hf-mirror.com/csukuangfj/sherpa-onnx-funasr-nano-2025-12-30/resolve/fcf912d5da5c7bb639404ae1d05232e923129fb0/llm.fp32.onnx"
-          },
-          {
-            "path": "llm.fp32.data",
-            "size": 2384171008,
-            "url": "https://hf-mirror.com/csukuangfj/sherpa-onnx-funasr-nano-2025-12-30/resolve/fcf912d5da5c7bb639404ae1d05232e923129fb0/llm.fp32.data"
-          },
-          {
-            "path": "Qwen3-0.6B/merges.txt",
-            "size": 1671853,
-            "url": "https://hf-mirror.com/csukuangfj/sherpa-onnx-funasr-nano-2025-12-30/resolve/fcf912d5da5c7bb639404ae1d05232e923129fb0/Qwen3-0.6B/merges.txt"
-          },
-          {
-            "path": "Qwen3-0.6B/tokenizer.json",
-            "size": 11422654,
-            "url": "https://hf-mirror.com/csukuangfj/sherpa-onnx-funasr-nano-2025-12-30/resolve/fcf912d5da5c7bb639404ae1d05232e923129fb0/Qwen3-0.6B/tokenizer.json"
-          },
-          {
-            "path": "Qwen3-0.6B/vocab.json",
-            "size": 2776833,
-            "url": "https://hf-mirror.com/csukuangfj/sherpa-onnx-funasr-nano-2025-12-30/resolve/fcf912d5da5c7bb639404ae1d05232e923129fb0/Qwen3-0.6B/vocab.json"
-          }
-        ]
-      }
-    }
-  },
-  {
-    "id": "qwen3-asr-0.6b-onnx-int8",
-    "name": "Qwen3-ASR 0.6B INT8 · ONNX",
-    "family": "recognition",
-    "sources": {
-      "huggingface": {
-        "revision": "68818b2313fe77bd06f6a7c5068ff3ef59d02b8a",
-        "repositoryUrl": "https://huggingface.co/csukuangfj2/sherpa-onnx-qwen3-asr-0.6B-int8-2026-03-25/tree/68818b2313fe77bd06f6a7c5068ff3ef59d02b8a",
-        "files": [
-          {
-            "path": "conv_frontend.onnx",
-            "size": 44148281,
-            "url": "https://huggingface.co/csukuangfj2/sherpa-onnx-qwen3-asr-0.6B-int8-2026-03-25/resolve/68818b2313fe77bd06f6a7c5068ff3ef59d02b8a/conv_frontend.onnx"
-          },
-          {
-            "path": "decoder.int8.onnx",
-            "size": 755914231,
-            "url": "https://huggingface.co/csukuangfj2/sherpa-onnx-qwen3-asr-0.6B-int8-2026-03-25/resolve/68818b2313fe77bd06f6a7c5068ff3ef59d02b8a/decoder.int8.onnx"
-          },
-          {
-            "path": "encoder.int8.onnx",
-            "size": 182491662,
-            "url": "https://huggingface.co/csukuangfj2/sherpa-onnx-qwen3-asr-0.6B-int8-2026-03-25/resolve/68818b2313fe77bd06f6a7c5068ff3ef59d02b8a/encoder.int8.onnx"
-          },
-          {
-            "path": "tokenizer/merges.txt",
-            "size": 1671853,
-            "url": "https://huggingface.co/csukuangfj2/sherpa-onnx-qwen3-asr-0.6B-int8-2026-03-25/resolve/68818b2313fe77bd06f6a7c5068ff3ef59d02b8a/tokenizer/merges.txt"
-          },
-          {
-            "path": "tokenizer/tokenizer_config.json",
-            "size": 12487,
-            "url": "https://huggingface.co/csukuangfj2/sherpa-onnx-qwen3-asr-0.6B-int8-2026-03-25/resolve/68818b2313fe77bd06f6a7c5068ff3ef59d02b8a/tokenizer/tokenizer_config.json"
-          },
-          {
-            "path": "tokenizer/vocab.json",
-            "size": 2776833,
-            "url": "https://huggingface.co/csukuangfj2/sherpa-onnx-qwen3-asr-0.6B-int8-2026-03-25/resolve/68818b2313fe77bd06f6a7c5068ff3ef59d02b8a/tokenizer/vocab.json"
-          }
-        ]
-      },
-      "hf-mirror": {
-        "revision": "68818b2313fe77bd06f6a7c5068ff3ef59d02b8a",
-        "repositoryUrl": "https://hf-mirror.com/csukuangfj2/sherpa-onnx-qwen3-asr-0.6B-int8-2026-03-25/tree/68818b2313fe77bd06f6a7c5068ff3ef59d02b8a",
-        "files": [
-          {
-            "path": "conv_frontend.onnx",
-            "size": 44148281,
-            "url": "https://hf-mirror.com/csukuangfj2/sherpa-onnx-qwen3-asr-0.6B-int8-2026-03-25/resolve/68818b2313fe77bd06f6a7c5068ff3ef59d02b8a/conv_frontend.onnx"
-          },
-          {
-            "path": "decoder.int8.onnx",
-            "size": 755914231,
-            "url": "https://hf-mirror.com/csukuangfj2/sherpa-onnx-qwen3-asr-0.6B-int8-2026-03-25/resolve/68818b2313fe77bd06f6a7c5068ff3ef59d02b8a/decoder.int8.onnx"
-          },
-          {
-            "path": "encoder.int8.onnx",
-            "size": 182491662,
-            "url": "https://hf-mirror.com/csukuangfj2/sherpa-onnx-qwen3-asr-0.6B-int8-2026-03-25/resolve/68818b2313fe77bd06f6a7c5068ff3ef59d02b8a/encoder.int8.onnx"
-          },
-          {
-            "path": "tokenizer/merges.txt",
-            "size": 1671853,
-            "url": "https://hf-mirror.com/csukuangfj2/sherpa-onnx-qwen3-asr-0.6B-int8-2026-03-25/resolve/68818b2313fe77bd06f6a7c5068ff3ef59d02b8a/tokenizer/merges.txt"
-          },
-          {
-            "path": "tokenizer/tokenizer_config.json",
-            "size": 12487,
-            "url": "https://hf-mirror.com/csukuangfj2/sherpa-onnx-qwen3-asr-0.6B-int8-2026-03-25/resolve/68818b2313fe77bd06f6a7c5068ff3ef59d02b8a/tokenizer/tokenizer_config.json"
-          },
-          {
-            "path": "tokenizer/vocab.json",
-            "size": 2776833,
-            "url": "https://hf-mirror.com/csukuangfj2/sherpa-onnx-qwen3-asr-0.6B-int8-2026-03-25/resolve/68818b2313fe77bd06f6a7c5068ff3ef59d02b8a/tokenizer/vocab.json"
-          }
-        ]
-      }
-    }
-  },
-  {
-    "id": "qwen3-asr-1.7b-onnx-int8",
-    "name": "Qwen3-ASR 1.7B INT8 · ONNX",
-    "family": "recognition",
-    "sources": {
-      "huggingface": {
-        "revision": "2717e9d4d2a696184c59b63a722b374d4d0fbb0c",
-        "repositoryUrl": "https://huggingface.co/paincupid/Qwen3-ASR-1.7B-ONNX-INT8/tree/2717e9d4d2a696184c59b63a722b374d4d0fbb0c",
-        "files": [
-          {
-            "path": "conv_frontend.onnx",
-            "size": 48080441,
-            "url": "https://huggingface.co/paincupid/Qwen3-ASR-1.7B-ONNX-INT8/resolve/2717e9d4d2a696184c59b63a722b374d4d0fbb0c/conv_frontend.onnx"
-          },
-          {
-            "path": "decoder.int8.onnx",
-            "size": 2037458645,
-            "url": "https://huggingface.co/paincupid/Qwen3-ASR-1.7B-ONNX-INT8/resolve/2717e9d4d2a696184c59b63a722b374d4d0fbb0c/decoder.int8.onnx"
-          },
-          {
-            "path": "encoder.int8.onnx",
-            "size": 314222162,
-            "url": "https://huggingface.co/paincupid/Qwen3-ASR-1.7B-ONNX-INT8/resolve/2717e9d4d2a696184c59b63a722b374d4d0fbb0c/encoder.int8.onnx"
-          },
-          {
-            "path": "tokenizer/merges.txt",
-            "size": 1671853,
-            "url": "https://huggingface.co/paincupid/Qwen3-ASR-1.7B-ONNX-INT8/resolve/2717e9d4d2a696184c59b63a722b374d4d0fbb0c/tokenizer/merges.txt"
-          },
-          {
-            "path": "tokenizer/tokenizer_config.json",
-            "size": 12487,
-            "url": "https://huggingface.co/paincupid/Qwen3-ASR-1.7B-ONNX-INT8/resolve/2717e9d4d2a696184c59b63a722b374d4d0fbb0c/tokenizer/tokenizer_config.json"
-          },
-          {
-            "path": "tokenizer/vocab.json",
-            "size": 2776833,
-            "url": "https://huggingface.co/paincupid/Qwen3-ASR-1.7B-ONNX-INT8/resolve/2717e9d4d2a696184c59b63a722b374d4d0fbb0c/tokenizer/vocab.json"
-          }
-        ]
-      },
-      "hf-mirror": {
-        "revision": "2717e9d4d2a696184c59b63a722b374d4d0fbb0c",
-        "repositoryUrl": "https://hf-mirror.com/paincupid/Qwen3-ASR-1.7B-ONNX-INT8/tree/2717e9d4d2a696184c59b63a722b374d4d0fbb0c",
-        "files": [
-          {
-            "path": "conv_frontend.onnx",
-            "size": 48080441,
-            "url": "https://hf-mirror.com/paincupid/Qwen3-ASR-1.7B-ONNX-INT8/resolve/2717e9d4d2a696184c59b63a722b374d4d0fbb0c/conv_frontend.onnx"
-          },
-          {
-            "path": "decoder.int8.onnx",
-            "size": 2037458645,
-            "url": "https://hf-mirror.com/paincupid/Qwen3-ASR-1.7B-ONNX-INT8/resolve/2717e9d4d2a696184c59b63a722b374d4d0fbb0c/decoder.int8.onnx"
-          },
-          {
-            "path": "encoder.int8.onnx",
-            "size": 314222162,
-            "url": "https://hf-mirror.com/paincupid/Qwen3-ASR-1.7B-ONNX-INT8/resolve/2717e9d4d2a696184c59b63a722b374d4d0fbb0c/encoder.int8.onnx"
-          },
-          {
-            "path": "tokenizer/merges.txt",
-            "size": 1671853,
-            "url": "https://hf-mirror.com/paincupid/Qwen3-ASR-1.7B-ONNX-INT8/resolve/2717e9d4d2a696184c59b63a722b374d4d0fbb0c/tokenizer/merges.txt"
-          },
-          {
-            "path": "tokenizer/tokenizer_config.json",
-            "size": 12487,
-            "url": "https://hf-mirror.com/paincupid/Qwen3-ASR-1.7B-ONNX-INT8/resolve/2717e9d4d2a696184c59b63a722b374d4d0fbb0c/tokenizer/tokenizer_config.json"
-          },
-          {
-            "path": "tokenizer/vocab.json",
-            "size": 2776833,
-            "url": "https://hf-mirror.com/paincupid/Qwen3-ASR-1.7B-ONNX-INT8/resolve/2717e9d4d2a696184c59b63a722b374d4d0fbb0c/tokenizer/vocab.json"
-          }
-        ]
-      }
-    }
-  },
-  {
     "id": "tts-piper-onnx-en-gb-cori-medium",
     "name": "Piper English (UK) Cori Medium · ONNX Runtime",
     "family": "tts",
@@ -7355,6 +6801,26 @@
             "path": "zh/zh_CN/chaowen/medium/zh_CN-chaowen-medium.onnx.json",
             "size": 4360,
             "url": "https://huggingface.co/rhasspy/piper-voices/resolve/613b6e5ad36ddca4e70e171957291483dc244d9f/zh/zh_CN/chaowen/medium/zh_CN-chaowen-medium.onnx.json"
+          },
+          {
+            "path": "zh/zh_CN/_resources/g2pw.tar.gz",
+            "size": 112991734,
+            "url": "https://huggingface.co/datasets/rhasspy/piper-checkpoints/resolve/d9dcad1bab528e4cb78c823999b7fb4a591ce11e/zh/zh_CN/_resources/g2pw.tar.gz"
+          },
+          {
+            "path": "tokenizer.json",
+            "size": 268943,
+            "url": "https://huggingface.co/google-bert/bert-base-chinese/resolve/8f23c25b06e129b6c986331a13d8d025a92cf0ea/tokenizer.json"
+          },
+          {
+            "path": "tokenizer_config.json",
+            "size": 49,
+            "url": "https://huggingface.co/google-bert/bert-base-chinese/resolve/8f23c25b06e129b6c986331a13d8d025a92cf0ea/tokenizer_config.json"
+          },
+          {
+            "path": "vocab.txt",
+            "size": 109540,
+            "url": "https://huggingface.co/google-bert/bert-base-chinese/resolve/8f23c25b06e129b6c986331a13d8d025a92cf0ea/vocab.txt"
           }
         ]
       },
@@ -7371,6 +6837,26 @@
             "path": "zh/zh_CN/chaowen/medium/zh_CN-chaowen-medium.onnx.json",
             "size": 4360,
             "url": "https://hf-mirror.com/rhasspy/piper-voices/resolve/613b6e5ad36ddca4e70e171957291483dc244d9f/zh/zh_CN/chaowen/medium/zh_CN-chaowen-medium.onnx.json"
+          },
+          {
+            "path": "zh/zh_CN/_resources/g2pw.tar.gz",
+            "size": 112991734,
+            "url": "https://hf-mirror.com/datasets/rhasspy/piper-checkpoints/resolve/d9dcad1bab528e4cb78c823999b7fb4a591ce11e/zh/zh_CN/_resources/g2pw.tar.gz"
+          },
+          {
+            "path": "tokenizer.json",
+            "size": 268943,
+            "url": "https://hf-mirror.com/google-bert/bert-base-chinese/resolve/8f23c25b06e129b6c986331a13d8d025a92cf0ea/tokenizer.json"
+          },
+          {
+            "path": "tokenizer_config.json",
+            "size": 49,
+            "url": "https://hf-mirror.com/google-bert/bert-base-chinese/resolve/8f23c25b06e129b6c986331a13d8d025a92cf0ea/tokenizer_config.json"
+          },
+          {
+            "path": "vocab.txt",
+            "size": 109540,
+            "url": "https://hf-mirror.com/google-bert/bert-base-chinese/resolve/8f23c25b06e129b6c986331a13d8d025a92cf0ea/vocab.txt"
           }
         ]
       }
@@ -22128,45 +21614,6 @@
             "path": "lama-manga.onnx",
             "size": 207482644,
             "url": "https://hf-mirror.com/mayocream/lama-manga-onnx/resolve/b55497aadbfcb9740e1ed16f008268d71b4f3f79/lama-manga.onnx"
-          }
-        ]
-      }
-    }
-  },
-  {
-    "id": "sensevoice-small-onnx-int8",
-    "name": "SenseVoiceSmall INT8 · ONNX",
-    "family": "recognition",
-    "sources": {
-      "huggingface": {
-        "revision": "2365baeacb507f821a0c8120fcee3d484dba7a07",
-        "repositoryUrl": "https://huggingface.co/csukuangfj/sherpa-onnx-sense-voice-zh-en-ja-ko-yue-2024-07-17/tree/2365baeacb507f821a0c8120fcee3d484dba7a07",
-        "files": [
-          {
-            "path": "model.int8.onnx",
-            "size": 239233841,
-            "url": "https://huggingface.co/csukuangfj/sherpa-onnx-sense-voice-zh-en-ja-ko-yue-2024-07-17/resolve/2365baeacb507f821a0c8120fcee3d484dba7a07/model.int8.onnx"
-          },
-          {
-            "path": "tokens.txt",
-            "size": 315894,
-            "url": "https://huggingface.co/csukuangfj/sherpa-onnx-sense-voice-zh-en-ja-ko-yue-2024-07-17/resolve/2365baeacb507f821a0c8120fcee3d484dba7a07/tokens.txt"
-          }
-        ]
-      },
-      "hf-mirror": {
-        "revision": "2365baeacb507f821a0c8120fcee3d484dba7a07",
-        "repositoryUrl": "https://hf-mirror.com/csukuangfj/sherpa-onnx-sense-voice-zh-en-ja-ko-yue-2024-07-17/tree/2365baeacb507f821a0c8120fcee3d484dba7a07",
-        "files": [
-          {
-            "path": "model.int8.onnx",
-            "size": 239233841,
-            "url": "https://hf-mirror.com/csukuangfj/sherpa-onnx-sense-voice-zh-en-ja-ko-yue-2024-07-17/resolve/2365baeacb507f821a0c8120fcee3d484dba7a07/model.int8.onnx"
-          },
-          {
-            "path": "tokens.txt",
-            "size": 315894,
-            "url": "https://hf-mirror.com/csukuangfj/sherpa-onnx-sense-voice-zh-en-ja-ko-yue-2024-07-17/resolve/2365baeacb507f821a0c8120fcee3d484dba7a07/tokens.txt"
           }
         ]
       }

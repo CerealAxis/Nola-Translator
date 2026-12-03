@@ -5,6 +5,7 @@ from __future__ import annotations
 import asyncio
 import base64
 import binascii
+from contextlib import suppress
 import ctypes
 import json
 import math
@@ -12,7 +13,9 @@ import os
 import re
 from pathlib import Path
 import struct
+from tempfile import NamedTemporaryFile
 import threading
+from time import sleep
 from typing import Literal
 
 from fastapi import APIRouter, HTTPException
@@ -384,11 +387,28 @@ class ScreenOcr:
 
     def _publish(self, **state) -> None:
         self._state = state
-        self.root.mkdir(parents=True, exist_ok=True)
         target = self.root / (STATE_FILE if self.spec.model_id == OCR_RESOURCE_ID else f".screen-ocr-{self.spec.model_id}-state.json")
-        staging = target.with_suffix(".tmp")
-        staging.write_text(json.dumps({"pid": os.getpid(), **state}), encoding="utf-8")
-        staging.replace(target)
+        staging = None
+        try:
+            self.root.mkdir(parents=True, exist_ok=True)
+            with NamedTemporaryFile(dir=self.root, prefix=target.stem, suffix=".tmp",
+                                    mode="w", encoding="utf-8", delete=False) as temporary:
+                staging = Path(temporary.name)
+                json.dump({"pid": os.getpid(), **state}, temporary)
+            for delay in (0.005, 0.01, 0.02, None):
+                try:
+                    staging.replace(target)
+                    return
+                except PermissionError:
+                    if os.name != "nt" or delay is None:
+                        raise
+                    sleep(delay)
+        except OSError as error:
+            write_diagnostic("engine", "screen.ocr.state.publishFailed", exception_fields(error))
+        finally:
+            if staging is not None:
+                with suppress(OSError):
+                    staging.unlink(missing_ok=True)
 
     def _verify(self) -> Path:
         directory = self.models.model_path(self.spec)
@@ -884,7 +904,35 @@ class ScreenOcr:
         return instance
 
 
-class MangaOcr(ScreenOcr):
+class ComicTextRecognizer(ScreenOcr):
+    def _automatic_torch_device(self, directory: Path) -> str:
+        from ..compute import ComputeOptions, choose_devices, model_memory_mb, probe_devices
+
+        options = ComputeOptions()
+        devices, _, _ = probe_devices(None)
+        selected, _, _ = choose_devices(devices, options, model_memory_mb(directory, "pytorch", options), 0, None)
+        return selected.torchDevice or "cpu"
+
+    def _detector(self):
+        for spec in (PP_OCRV5_MOBILE, *OCR_SPECS.values()):
+            if spec.model_id.startswith('pp-ocrv5-') and self.models.is_installed(spec):
+                return self.variant(spec.model_id)
+        raise ValueError('ocrUnavailable')
+
+    async def detect_comic(self, image):
+        detector = self._detector()
+        async with detector.lease:
+            owned = not detector._loaded
+            try:
+                if owned:
+                    await detector.load()
+                return await detector.detect_comic(image)
+            finally:
+                if owned:
+                    await detector.release()
+
+
+class MangaOcr(ComicTextRecognizer):
     """Vision-encoder/WordPiece-decoder OCR for complete Japanese comic paragraphs."""
     def __init__(self, model_root, spec):
         super().__init__(model_root, spec=spec)
@@ -968,23 +1016,6 @@ class MangaOcr(ScreenOcr):
 
     async def recognize_comic_box(self, image, quad, language, vertical):
         return await self.recognize_comic(image, [quad], language)
-
-    def _detector(self):
-        for spec in (PP_OCRV5_MOBILE, *OCR_SPECS.values()):
-            if spec.model_id.startswith('pp-ocrv5-') and self.models.is_installed(spec):
-                return self.variant(spec.model_id)
-        raise ValueError('ocrUnavailable')
-
-    async def detect_comic(self, image):
-        detector = self._detector()
-        owned = not detector._loaded
-        try:
-            if owned:
-                await detector.load()
-            return await detector.detect_comic(image)
-        finally:
-            if owned:
-                await detector.release()
 
     async def infer(self, request):
         if request.language not in ('auto', 'ja'):

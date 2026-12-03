@@ -79,6 +79,8 @@ export function recordPath(id: string): string {
   return `#/records/${encodeURIComponent(id)}`
 }
 
+export const MEETING_READER_PATH = '#/meeting/live'
+
 export function modelManagementPath(view: ModelManagementView = 'sources'): string {
   return view === 'sources' ? '#/models' : `#/models/${view}`
 }
@@ -175,7 +177,7 @@ export function parseRoute(hash: string): Route {
     case 'video-captions':
       return { route: 'settings', tab: 'browser', path: settingsPath('browser') }
     case 'meeting':
-      return { route: 'meeting', path: '#/meeting' }
+      return segments[1] === 'live' ? { route: 'meeting', reader: true, path: MEETING_READER_PATH } : { route: 'meeting', path: '#/meeting' }
     case 'screen-translation':
       return { route: 'screen-translation', path: '#/screen-translation' }
     case 'game-translation':

@@ -2,9 +2,9 @@ import { lazy, Suspense, useEffect, useLayoutEffect, useRef, useState, type Reac
 import { AppShell } from './components/primitives/AppShell'
 import { ErrorBoundary } from './components/primitives/ErrorBoundary'
 import { Spinner } from './components/ui/spinner'
-import { ArrowLeft, AudioLines, LayoutDashboard, Settings, MessagesSquare, Network, Headphones, ScanText, BookOpen, Gamepad2 } from 'lucide-react'
+import { ArrowLeft, AudioLines, LayoutDashboard, Settings, MessagesSquare, Network, Headphones, ScanText, BookOpen, Gamepad2, History } from 'lucide-react'
 import { useI18n } from './i18n'
-import { DEFAULT_SETTINGS_TAB, SETTINGS_TABS, ROUTE_TITLES, Routes, pathOf, settingsPath, useRoute } from './routes'
+import { DEFAULT_SETTINGS_TAB, MEETING_READER_PATH, SETTINGS_TABS, ROUTE_TITLES, Routes, pathOf, settingsPath, useRoute } from './routes'
 import { observeRouteSurface } from './route-motion'
 import { HomePage } from './features/home'
 import { ComicBooksLoading, ComicProjectLoading } from './features/comic/ComicLoading'
@@ -12,13 +12,16 @@ import { SETTINGS_NAVIGATION } from './features/settings/settingsNavigation'
 import { ScreenTranslationNotice } from './features/screen/ScreenTranslationNotice'
 import { GameTranslationNotice } from './features/game/GameTranslationNotice'
 import { GameUnityNotice } from './features/game/GameUnityNotice'
+import { stores, useStore } from './store'
 import type { RoutesProps } from './routes'
 import type { AppShellNavigationItem } from './components/primitives/AppShell'
 
 const WorkbenchPage = lazy(() => import('./features/workbench/WorkbenchPage').then(module => ({ default: module.WorkbenchPage })))
 const ModelGatewayPage = lazy(() => import('./features/model-gateway/ModelGatewayPage').then(module => ({ default: module.ModelGatewayPage })))
 const OverlayPage = lazy(() => import('./features/overlay/OverlayPage').then(module => ({ default: module.OverlayPage })))
+const WorkspacePage = lazy(() => import('./features/workspace/WorkspacePage').then(module => ({ default: module.WorkspacePage })))
 const MeetingModePage = lazy(() => import('./features/meeting/MeetingModePage').then(module => ({ default: module.MeetingModePage })))
+const MeetingReader = lazy(() => import('./features/meeting/MeetingReader').then(module => ({ default: module.MeetingReader })))
 const ScreenTranslationPage = lazy(() => import('./features/screen/ScreenTranslationPage').then(module => ({ default: module.ScreenTranslationPage })))
 const ComicTranslationPage = lazy(() => import('./features/comic/ComicFrontendPage').then(module => ({ default: module.ComicFrontendPage })))
 const GameTranslationPage = lazy(() => import('./features/game/GameTranslationPage').then(module => ({ default: module.GameTranslationPage })))
@@ -65,9 +68,9 @@ export function ApplicationShell({ children, pages = APPLICATION_PAGES }: { chil
 export const APPLICATION_PAGES = {
   voices: () => <VoiceLibraryPage />,
   home: () => <HomePage />,
-  workspace: () => <OverlayPage />,
+  workspace: () => <WorkspacePage />,
   overlay: () => <OverlayPage />,
-  meeting: () => <MeetingModePage />,
+  meeting: () => <MeetingRoutePage />,
   'screen-translation': () => <ScreenTranslationPage />,
   'comic-translation': () => <ComicRoutePage />,
   'game-translation': () => <GameRoutePage />,
@@ -79,6 +82,11 @@ export const APPLICATION_PAGES = {
   settings: () => <SettingsPage />,
   workbench: () => null, // ApplicationShell owns the persistent instance.
 } satisfies RoutesProps['pages']
+
+function MeetingRoutePage() {
+  const { reader } = useRoute()
+  return reader ? <MeetingReader /> : <MeetingModePage />
+}
 
 function ComicRoutePage() {
   const { projectId, pageId, reader } = useRoute()
@@ -97,6 +105,9 @@ function GameRoutePage() {
 export function useApplicationNavigation(): AppShellNavigationItem[] {
   const { t } = useI18n()
   const { route, path, tab, navigate } = useRoute()
+  const meetingOpen = useStore(stores.session, ({ meeting }) => !!meeting && (
+    ['starting', 'running', 'stopping', 'unknown'].includes(meeting.state) || !!meeting.segments?.length
+  ))
   const returnPath = useRef('#/')
   const workbenchReturnPath = useRef('#/')
   useLayoutEffect(() => {
@@ -130,7 +141,8 @@ export function useApplicationNavigation(): AppShellNavigationItem[] {
     ['overview', 'model-gateway', t('nav.modelGateway'), Network, '#/model-gateway'],
     ['overview', 'voices', t('tts.title'), AudioLines, '#/voices'],
     ['features', 'workspace', t('nav.workspace'), AudioLines, '#/workspace'],
-    ['features', 'meeting', t('meeting.navTitle'), Headphones, '#/meeting'],
+    ['features', 'meeting', t('meeting.navTitle'), Headphones, meetingOpen ? MEETING_READER_PATH : pathOf('meeting')],
+    ['features', 'records', t('nav.records'), History, '#/records'],
     ['features', 'screen-translation', t('screen.navTitle'), ScanText, '#/screen-translation'],
     ['features', 'game-translation', t('suite.gameTitle'), Gamepad2, '#/game-translation'],
     ['features', 'comic-translation', t('suite.comicTitle'), BookOpen, '#/comic-translation'],
@@ -138,7 +150,7 @@ export function useApplicationNavigation(): AppShellNavigationItem[] {
   return [
     ...entries.map(([section, id, label, icon, path]) => ({
       section, id, label, icon, path,
-      active: route === id || id === 'workspace' && route === 'overlay' || id === 'game-translation' && route === 'game-translation-demo',
+      active: route === id || id === 'workspace' && route === 'overlay' || id === 'records' && route === 'record' || id === 'game-translation' && route === 'game-translation-demo',
       onPress: () => navigate(path),
     })),
     { section: 'features', id: 'workbench', label: t('workbench.title'), icon: MessagesSquare, path: '#/workbench',

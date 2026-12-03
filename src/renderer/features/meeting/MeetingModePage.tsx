@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Captions, CircleHelp, MessagesSquare, RefreshCw, Keyboard } from 'lucide-react'
 import { ALIYUN_LANGUAGES, ALIYUN_S2S_SPEECH_LANGUAGES } from '../../../shared/cloud-config'
-import { SUPPORT_ERROR_CATALOG, supportErrorCodeForCause } from '../../../shared/error-catalog'
 import { normalizeLanguage } from '../../../shared/languages'
 import { intersectLanguages, useModelOptions } from '@/model-options'
 import { resolveModelBinding, useAvailableModels } from '@/available-models'
@@ -24,11 +23,12 @@ import { Spinner } from '@/components/ui/spinner'
 import { Switch, SwitchThumb } from '@/components/ui/switch'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { useI18n, type TranslationKey } from '@/i18n'
-import { hasDesktopTranslation } from '../../../shared/i18n/desktop'
+import { MEETING_READER_PATH, pathOf, useRoute } from '@/routes'
 import { actions, getBridge, stores, useStore } from '@/store'
 import { SettingSelect, type PickerOption } from '../settings/SettingsPage'
 import { TextProcessingSceneField } from '../settings/text-processing/TextProcessingSceneField'
 import { MeetingStage } from './MeetingStage'
+import { useMeetingErrorNotice } from './useMeetingErrorNotice'
 import { ModelAvailabilityLabel } from '../workspace/ModelAvailabilityLabel'
 
 const IDLE: MeetingModeSnapshot = { state: 'idle', passthroughActive: false }
@@ -39,16 +39,9 @@ const deviceLabels = {
   downlinkInputId: 'shellUi.audioSource', headphonesId: 'session.speechOutputDevice',
 } as const
 
-function errorCopy(error: MeetingModeSnapshot['error']): TranslationKey | undefined {
-  const key = error?.key
-  if (key?.startsWith('meeting.') && hasDesktopTranslation(key)) return key
-  if (key === 'session.slotBusy') return 'meeting.busy'
-  const code = supportErrorCodeForCause(error?.code)
-  return code !== 'ERR-999' ? SUPPORT_ERROR_CATALOG[code].messageKey : key ? 'meeting.pipelineFailed' : undefined
-}
-
 export function MeetingModePage() {
   const { t, language } = useI18n()
+  const { navigate } = useRoute()
   const api = getBridge()?.meetingMode
   const settings = useStore(stores.settings, state => state.settings) ?? DEFAULT_SETTINGS
   const saved = settings.meetingMode
@@ -175,7 +168,9 @@ export function MeetingModePage() {
       setSnapshot({ state: 'starting', passthroughActive: false })
       try {
         await actions.settings.updateSettings({ meetingMode: mode })
-        setSnapshot(await api.start(mode))
+        const started = await api.start(mode)
+        setSnapshot(started)
+        if (started.state === 'running' && window.location.hash === pathOf('meeting')) navigate(MEETING_READER_PATH)
       } catch (error) {
         notifyError(t('meeting.startFailed'), { cause: error })
         setSnapshot({ state: 'failed', passthroughActive: false })
@@ -187,17 +182,7 @@ export function MeetingModePage() {
       }
     }
   }
-  const localizedError = errorCopy(snapshot.error)
-  const lastError = useRef('')
-  const errorIdentity = JSON.stringify(snapshot.error ?? null)
-  useEffect(() => {
-    if (localizedError && lastError.current !== errorIdentity) {
-      const direction = snapshot.error?.direction
-      notifyError(`${direction ? `${t(`meeting.${direction}`)} · ` : ''}${t(localizedError)}`,
-        { supportCode: snapshot.error?.code ? supportErrorCodeForCause(snapshot.error.code) : undefined })
-    }
-    lastError.current = errorIdentity
-  }, [errorIdentity, localizedError, t])
+  useMeetingErrorNotice(snapshot.error)
   const originalVolume = new Intl.NumberFormat(language, { style: 'percent' }).format(mode.duckVolume / 100)
   const preferences = <FieldGroup className="nola-settings-fields">
       <div className="col-span-full flex flex-wrap items-center justify-between gap-2">
@@ -217,7 +202,7 @@ export function MeetingModePage() {
 
   return <section data-slot="meeting-page" className="flex min-w-0 flex-col gap-6">
     <PageHeader title={t('meeting.title')} subtitle={t('meeting.pageDescription')} actions={<>
-      <Button variant="secondary" onClick={() => void actions.settings.showWorkspace().catch(error => notifyError(t('workspaceUi.windowFailed'), { cause: error }))}><MessagesSquare data-icon="inline-start" />{t('meeting.conversation')}</Button>
+      <Button variant="secondary" onClick={() => navigate(MEETING_READER_PATH)}><MessagesSquare data-icon="inline-start" />{t('meeting.conversation')}</Button>
       <Button variant="secondary" onClick={() => void actions.settings.showOverlay('workspace').then(opened => { if (opened === false) notifyError(t('workspaceUi.overlayFailed')) }).catch(error => notifyError(t('workspaceUi.overlayFailed'), { cause: error }))}><Captions data-icon="inline-start" />{t('workspaceUi.openOverlay')}</Button>
       <Button disabled={!api || pending} onClick={() => void run()}>
         {pending ? <Spinner data-icon="inline-start" /> : null}{t(snapshot.state === 'starting' ? 'gateway.starting' : snapshot.state === 'stopping' ? 'gateway.stopping' : canStop ? 'meeting.stop' : 'meeting.start')}

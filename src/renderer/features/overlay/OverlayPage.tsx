@@ -9,8 +9,6 @@ import { synthesisVoiceRef } from '../../../shared/tts/settings-migration'
 import { Card, CardContent } from '@/components/ui/card'
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
 
-import { Spinner } from '@/components/ui/spinner'
-import { ExternalLink } from 'lucide-react'
 import { DEFAULT_SETTINGS, NO_TRANSLATION_LANGUAGE } from '@/bridge'
 import { LanguageDirectionSelect } from '@/components/primitives/LanguageDirectionSelect'
 import type { AppSettingsPatch } from '@/bridge'
@@ -129,10 +127,8 @@ export function OverlayPage() {
       <PageHeader title={t('home.quickStart')} subtitle={t('workspace.pageDescription')}
         actions={<>
           <Button variant="secondary" onClick={() => navigate('#/settings/appearance')}>{t('shellUi.appearance')}</Button>
-          <Button data-onboarding="open-workspace" variant="secondary" onClick={() => {
-            void actions.settings.showWorkspace().catch(error => notifyOverlayError(t('workspaceUi.windowFailed'), { cause: error }))
-          }}><ExternalLink aria-hidden="true" />{t('home.quickStart')}</Button>
-          <Button data-onboarding="open-overlay" onClick={() => void open()} disabled={opening || (!overlayVisible && !!s2sModel && !translationDisabled && !s2sReady)} aria-busy={opening}>{opening ? <Spinner /> : <ExternalLink aria-hidden="true" />}{t(overlayVisible ? 'overlay.close' : 'shellUi.openOverlay')}</Button>
+          <Button data-onboarding="open-workspace" variant="secondary" onClick={() => navigate('#/workspace')}>{t('workspaceUi.openTranscript')}</Button>
+          <Button data-onboarding="open-overlay" onClick={() => void open()} disabled={opening || (!overlayVisible && !!s2sModel && !translationDisabled && !s2sReady)} aria-busy={opening}>{t(overlayVisible ? 'overlay.close' : 'workspaceUi.openOverlay')}</Button>
         </>} />
       <OverlayCaptionPreview config={config} translationDisabled={translationDisabled} sessionActive={sessionActive} />
       <Card className="nola-section-card nola-settings-card" data-onboarding="quick-settings">

@@ -291,7 +291,7 @@ class TranslationPair(ProtocolModel):
 
 class ModelConfiguration(ProtocolModel):
     slot: Literal["recognition", "translation"]
-    engine: Literal["pytorch", "llama", "crisp", "sherpa", "onnx"]
+    engine: Literal["pytorch", "llama", "crisp", "onnx"]
     languages: list[str]
     supportsAutoDetection: bool
     sourceLanguages: list[str]

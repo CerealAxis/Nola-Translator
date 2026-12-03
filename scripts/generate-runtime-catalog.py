@@ -33,6 +33,13 @@ ROWS = [('2.15.0', ['cu132', 'xpu', 'cpu'], None, [])] + [
     ('2.3.1', ['cu121', 'cu118', 'cpu'], '0.0.27', ['cu121', 'cu118']),
 ]
 
+TORCHVISION_VERSIONS = {
+    '2.10.0': '0.25.0', '2.11.0': '0.26.0',
+    '2.12.0': '0.27.0', '2.12.1': '0.27.1',
+    '2.13.0': '0.28.0', '2.14.0': '0.29.2',
+    '2.14.1': '0.29.2', '2.15.0': '0.29.2',
+}
+
 
 def get(url):
     return urlopen(Request(url, headers={'User-Agent': 'Nola-runtime-catalog'}), timeout=60)
@@ -51,7 +58,7 @@ def wheel(backend, package, version):
                   if unquote(u.rsplit('/', 1)[-1]).startswith(f'{package}-{version}-')
                   or unquote(u.rsplit('/', 1)[-1]).startswith(f'{package}-{version}+{backend}-')]
     candidates = [u for u in candidates if 'win_amd64.whl' in u and
-                  any(tag in u for tag in ['-cp312-cp312-', '-cp39-abi3-', '-py39-none-'])]
+                  any(tag in u for tag in ['-cp312-cp312-', '-cp39-abi3-', '-py39-none-', '-py3-none-'])]
     if not candidates:
         raise ValueError(f'No Windows cp312 wheel: {package} {version} {backend}')
     url, fragment = urldefrag(candidates[0])
@@ -67,6 +74,13 @@ def wheel(backend, package, version):
         digest = hash_value.hexdigest()
     return {'url': url, 'filename': unquote(url.rsplit('/', 1)[-1]),
             'sha256': digest, 'bytes': size}
+
+
+def torchvision_wheel(backend, torch_version):
+    version = TORCHVISION_VERSIONS[torch_version]
+    if version == '0.29.2' and backend in ('cu126', 'cu130'):
+        version = '0.29.1'
+    return wheel(backend, 'torchvision', version)
 
 
 def recipe(args):
@@ -85,13 +99,14 @@ def recipe(args):
                                'funasr==1.4.16', 'librosa==1.0.0', 'sentencepiece==0.2.1',
                                'transformers==4.46.3' if tuple(map(int, version.split('.'))) < (2, 5, 0) else 'transformers==5.17.0']}
     if tuple(map(int, version.split('.'))) >= (2, 10, 0):
-        # Official Index-Translate FP8/NVFP4 snapshots use the compressed-tensors format.
+        # Index-Translate quantized snapshots need compressed tensors and Qwen's vision processor.
         result['requirements'].append('compressed-tensors==0.19.0')
+        result['companions'].append(torchvision_wheel(backend, version))
     if xf:
         result['id'] += '-xf-' + xf.replace('.', '-')
         result['name'] += f' + xFormers {xf}'
         result['xformersVersion'] = xf
-        result['companions'] = [wheel(backend, 'xformers', xf)]
+        result['companions'].append(wheel(backend, 'xformers', xf))
     return result
 
 

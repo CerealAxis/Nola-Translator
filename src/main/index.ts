@@ -28,7 +28,6 @@ import { inspectUnityDirectory } from './game-unity-directory'
 import { diagnoseGameFailure } from './game-diagnostics'
 import { glossaryMutationSchema, glossaryTestSchema } from '../shared/glossary'
 import { resolveGlossaryTerms } from '../shared/glossary-match'
-import { rememberWorkspaceWindow, registerWorkspaceView } from './workspace-view'
 import { configureIpcSenderValidation, loggedHandle } from './logged-ipc'
 import { modelEngines, supportsSelectedEngine, translationRuntimeKind, type TranslationRuntimeKind } from '../shared/model-engines'
 import { INDEX_TRANSLATE_MODEL_IDS } from '../shared/index-translate'
@@ -107,8 +106,6 @@ let overlayToastWindow: BrowserWindow | null = null
 let overlayToastTimer: NodeJS.Timeout | null = null
 const pendingOverlayToasts: MainErrorNotification[] = []
 let overlayToastReady = false
-let workspaceWindow: BrowserWindow | null = null
-let workspaceReady: Promise<void> = Promise.resolve()
 let engine: EngineProcess | null = null
 let backend: BackendSupervisor | null = null
 let backendInitialization: Promise<void> | null = null
@@ -143,7 +140,7 @@ const activity = new FeatureActivity(snapshot => {
 function assertFeatureSender(event: IpcMainInvokeEvent, mainOnly = false): void {
   const window = BrowserWindow.fromWebContents(event.sender)
   if (!window || window.isDestroyed() || event.senderFrame !== event.sender.mainFrame) throw new Error('Access denied')
-  if (mainOnly ? window !== mainWindow : ![mainWindow, workspaceWindow, overlayWindow].includes(window)) throw new Error('Access denied')
+  if (mainOnly ? window !== mainWindow : ![mainWindow, overlayWindow].includes(window)) throw new Error('Access denied')
   if (!isTrustedRendererUrl(event.sender.getURL(), __dirname)) throw new Error('Access denied')
 }
 function showMainWindow(): void {
@@ -222,48 +219,6 @@ function publishMigrationProgress(percent: number): void {
   if (migrationWindow && !migrationWindow.isDestroyed()) {
     migrationWindow.webContents.send('app:data-migration-progress', next)
   }
-}
-
-// Keep the reader mounted while hidden so captions and view preferences survive closing.
-function createWorkspaceWindow(theme: AppSettings['theme']): void {
-  const window = new BrowserWindow({
-    ...createMainWindowOptions(resolvePreloadPath(__dirname), theme, __dirname),
-    title: 'Nola Translator',
-    webPreferences: {
-      preload: resolvePreloadPath(__dirname), contextIsolation: true, sandbox: true,
-      nodeIntegration: false, backgroundThrottling: false,
-    },
-  })
-  workspaceWindow = window
-  rememberWorkspaceWindow(window)
-  const publishMaximized = () => window.webContents.send('app:window:maximized-changed', window.isMaximized())
-  window.on('maximize', publishMaximized)
-  window.on('unmaximize', publishMaximized)
-  window.on('close', event => {
-    if (quitting) return
-    event.preventDefault()
-    window.hide()
-  })
-  window.on('closed', () => { if (workspaceWindow === window) workspaceWindow = null })
-  window.webContents.on('render-process-gone', () => {
-    if (!window.isDestroyed()) window.destroy()
-  })
-  window.webContents.setWindowOpenHandler(({ url }) => {
-    if (url.startsWith('https://')) void shell.openExternal(url)
-    return { action: 'deny' }
-  })
-  if (process.env.ELECTRON_RENDERER_URL) {
-    const url = new URL(process.env.ELECTRON_RENDERER_URL)
-    url.searchParams.set('workspace', '1')
-    url.searchParams.set('theme', theme)
-    workspaceReady = window.loadURL(url.toString())
-  } else {
-    workspaceReady = window.loadFile(join(__dirname, '../renderer/index.html'), { query: { workspace: '1', theme } })
-  }
-  void workspaceReady.catch(error => {
-    if (!window.isDestroyed()) window.destroy()
-    console.error('workspace load failed', error)
-  })
 }
 
 function createOverlayWindow(theme: AppSettings['theme'], overlay: OverlaySettings): void {
@@ -404,7 +359,6 @@ if (!hasSingleInstanceLock) {
   })
 
   void app.whenReady().then(async () => {
-    registerWorkspaceView(() => workspaceWindow)
     const trustedContents = (contents: Electron.WebContents | null): boolean => {
       if (!contents || contents.isDestroyed()) return false
       const owner = BrowserWindow.fromWebContents(contents)
@@ -799,9 +753,8 @@ if (!hasSingleInstanceLock) {
           const response = await engine!.request({ protocolVersion: 1, type: 'listComputeDevices', requestId: `resolve-${randomUUID()}` }, 'computeDevices', 30_000)
           const hardware = (await runtimes.snapshot()).hardware
           session.compute = { ...compute,
-            recognitionDevice: compute.recognitionEngine === 'sherpa' ? 'cpu'
-              : localRecognition && compute.recognitionEngine !== 'crisp' ? resolveDeviceIntent(compute.recognitionDevice, hardware, response.devices, compute.recognitionEngine === 'llama' ? 'llama' : 'torch')
-                : compute.recognitionDevice === 'cpu' ? 'cpu' : 'auto',
+            recognitionDevice: localRecognition && compute.recognitionEngine !== 'crisp' ? resolveDeviceIntent(compute.recognitionDevice, hardware, response.devices, compute.recognitionEngine === 'llama' ? 'llama' : 'torch')
+              : compute.recognitionDevice === 'cpu' ? 'cpu' : 'auto',
             translationDevice: translation === 'none' ? 'auto'
               : translation === 'crisp' ? compute.translationDevice === 'cpu' ? 'cpu' : 'auto'
                 : translation === 'onnx' ? compute.translationDevice
@@ -978,7 +931,7 @@ if (!hasSingleInstanceLock) {
         const directConfig = s2sModel ? await prepareRealtimeCredentials(config, current, s2sModel) : undefined
         await ensureRealtimeBackend()
         if (!backend?.ready) throw new Error('realtimeBackendUnavailable')
-        const target = (workspaceWindow && !workspaceWindow.isDestroyed() ? workspaceWindow : mainWindow)?.webContents
+        const target = mainWindow?.webContents
         if (speech && (!target || target.isDestroyed())) return
         const token = randomUUID()
         let speechRelayToken: string | undefined
@@ -1142,7 +1095,7 @@ if (!hasSingleInstanceLock) {
         return { backend, uplink, downlink, releaseTts }
       } catch (error) { releaseTts(); throw error } finally { client.close() }
     }, snapshot => {
-      for (const window of [mainWindow, workspaceWindow, overlayWindow]) {
+      for (const window of [mainWindow, overlayWindow]) {
         if (window && !window.isDestroyed()) window.webContents.send('meeting-mode:changed', snapshot)
       }
     })
@@ -1340,6 +1293,7 @@ if (!hasSingleInstanceLock) {
       },
       textTranslationAvailable: () => browserMtBinding() ? true : browserMtUnavailable(),
       textTranslationConcurrency: () => gatewayConcurrency(browserMtBinding(), settings.current().modelGateway.concurrency?.mt),
+      textTranslationIsLocal: () => bindingIsLocal(browserMtBinding() ?? ''),
       translateText: async ({ text, sourceLanguage, targetLanguage, glossary }, signal) => {
         const model = browserMtBinding()
         if (!model || !gateway) throw new Error(browserMtUnavailable())
@@ -1823,15 +1777,6 @@ if (!hasSingleInstanceLock) {
       triggerOverlayToastAction: (source, actionId) => {
         if (source !== overlayToastWindow || actionId !== 'retry-session') return
         if (overlayWindow && !overlayWindow.isDestroyed()) overlayWindow.webContents.send('app:overlay-toast-action', actionId)
-      },
-      getWorkspaceWindow: () => workspaceWindow,
-      showWorkspace: async () => {
-        // Defer the reader renderer until requested to reduce startup memory; keep it when hidden.
-        if (!workspaceWindow || workspaceWindow.isDestroyed()) createWorkspaceWindow(settings.current().theme)
-        await workspaceReady
-        if (workspaceWindow?.isMinimized()) workspaceWindow.restore()
-        workspaceWindow?.show()
-        workspaceWindow?.focus()
       },
     })
     desktopEngine.on('event', (event) => {

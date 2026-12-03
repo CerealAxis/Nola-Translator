@@ -71,7 +71,7 @@ def _default_health_get(url: str, timeout: float) -> int:
         return 0
 
 
-def _post_chat(url: str, payload: object, timeout: float) -> Any:
+def _post_chat(url: str, payload: object, timeout: float | None) -> Any:
     """POST JSON to the local llama-server; a non-2xx response or network failure raises LlamaServerError."""
     body = json.dumps(payload, ensure_ascii=False).encode("utf-8")
     request = Request(
@@ -214,6 +214,7 @@ class LlamaServerManager:
         self._offloaded_layers: int | None = None
         self.fallback_reason: str | None = None
         self.chat_template: str | None = None
+        self._eos_token_id: int | None = None
         self.model_alias: str | None = None
         self.mmproj_path: Path | None = None
 
@@ -271,7 +272,7 @@ class LlamaServerManager:
             raise LlamaServerError("llama-server 未就绪")
         return f"http://{_HOST}:{self._port}/v1"
 
-    def switch_gguf(self, gguf_path: Path) -> bool:
+    def switch_gguf(self, gguf_path: Path, *, eos_token_id: int | None = None) -> bool:
         """Switch the selected GGUF; returns whether anything actually changed.
 
         llama-server cannot hot-swap models, so this clears the ready flag and lets the
@@ -280,9 +281,10 @@ class LlamaServerManager:
         outside the "already ready, return early" branch.
         """
         resolved = Path(gguf_path)
-        if self._gguf_path_explicit is not None and self._gguf_path_explicit == resolved:
+        if self._gguf_path_explicit == resolved and self._eos_token_id == eos_token_id:
             return False
         self._gguf_path_explicit = resolved
+        self._eos_token_id = eos_token_id
         self._ready = False
         self._device = None
         self._port = None
@@ -292,7 +294,7 @@ class LlamaServerManager:
             self._terminate(process)
         return True
 
-    async def start(self, *, timeout_s: float = 45.0) -> str:
+    async def start(self, *, timeout_s: float | None = 45.0) -> str:
         """Start llama-server and wait until ready; returns the actual device, raises LlamaServerError on failure."""
         if (
             self._ready
@@ -319,7 +321,7 @@ class LlamaServerManager:
         gpu_layers = "auto" if self._compute.gpuLayers == -1 else self._compute.gpuLayers
         attempts = [(0 if selected_cpu else gpu_layers, timeout_s)]
         if not selected_cpu and gpu_layers != 0 and self._compute.allowCpuFallback:
-            attempts.append((0, timeout_s * 2))
+            attempts.append((0, None if timeout_s is None else timeout_s * 2))
         for ngl, attempt_timeout in attempts:
             self._logs.clear()
             self._offloaded_layers = None
@@ -355,6 +357,8 @@ class LlamaServerManager:
                     args.append("--no-mmproj-offload")
             if self.chat_template is not None:
                 args.extend(["--chat-template", self.chat_template])
+            if self._eos_token_id is not None:
+                args.extend(["--override-kv", f"tokenizer.ggml.eos_token_id=int:{self._eos_token_id}"])
             if self.model_alias is not None:
                 args.extend(["--alias", self.model_alias])
             if ngl != 0 and self._selected_device and self._selected_device.backend == "openvino":
@@ -419,7 +423,7 @@ class LlamaServerManager:
         self._terminate(process)
 
     def chat_sync(
-        self, messages: list[dict], *, timeout_s: float = 10.0,
+        self, messages: list[dict], *, timeout_s: float | None = 10.0,
         chat_template_kwargs: dict[str, object] | None = None, max_tokens: int | None = None,
     ) -> str:
         """POST /v1/chat/completions for the owning task, returning generated text."""
@@ -558,7 +562,7 @@ class LlamaServerManager:
             return list(executor.map(lambda item: self._chat_locked(item, timeout_s=options.get("timeout_s", 120),
                 chat_template_kwargs=options.get("chat_template_kwargs"), max_tokens=options.get("max_tokens")), messages))
 
-    def _chat_locked(self, messages: list[dict], *, timeout_s: float,
+    def _chat_locked(self, messages: list[dict], *, timeout_s: float | None,
                      chat_template_kwargs: dict[str, object] | None = None,
                      max_tokens: int | None = None) -> str:
         port = self._port
@@ -588,10 +592,11 @@ class LlamaServerManager:
             raise LlamaServerError("llama-server 达到输出上限，请缩短输入或增大上下文窗口")
         return str(content).strip()
 
-    async def _wait_ready(self, process: Any, port: int, timeout_s: float) -> bool:
+    async def _wait_ready(self, process: Any, port: int, timeout_s: float | None) -> bool:
         """Poll /health until 200; a dead process or a timeout counts as failure."""
         url = f"http://{_HOST}:{port}/health"
-        deadline = asyncio.get_running_loop().time() + max(timeout_s, 0.0)
+        clock = asyncio.get_running_loop().time
+        deadline = None if timeout_s is None else clock() + max(timeout_s, 0.0)
         while True:
             if process.poll() is not None:
                 return False
@@ -602,7 +607,7 @@ class LlamaServerManager:
                 status = 0
             if status == 200:
                 return True
-            if asyncio.get_running_loop().time() >= deadline:
+            if deadline is not None and clock() >= deadline:
                 return False
             await self._sleep(_HEALTH_POLL_INTERVAL_S)
 
@@ -622,10 +627,12 @@ class LlamaServerManager:
         killed_tree = False
         if os.name == "nt" and isinstance(process, subprocess.Popen) and pid:
             try:
+                taskkill = Path(os.environ.get("SystemRoot", r"C:\Windows")) / "System32" / "taskkill.exe"
                 subprocess.run(
-                    ["taskkill", "/PID", str(pid), "/T", "/F"],
+                    [str(taskkill), "/PID", str(pid), "/T", "/F"],
                     capture_output=True,
                     timeout=10,
+                    check=True,
                 )
                 killed_tree = True
             except Exception:

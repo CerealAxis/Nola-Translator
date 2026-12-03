@@ -60,7 +60,7 @@ def prepare_crisp_synthesis(session, root: Path) -> None:
     codec = next((path for path in files if any(part in path.name.casefold() for part in ('tokenizer', 'codec', 'vocoder'))), None)
     if codec is not None:
         session.set_codec_path(str(codec))
-    voice = next((path for path in files if 'voice-' in path.name.casefold()), None)
+    voice = next((path for path in files if '-voice-' in path.name.casefold() or path.name.casefold().startswith('voice-')), None)
     if voice is not None:
         session.set_voice(str(voice))
     elif session.is_voice_design():
@@ -69,6 +69,51 @@ def prepare_crisp_synthesis(session, root: Path) -> None:
         speakers = session.speakers()
         if speakers:
             session.set_speaker_name(speakers[0])
+
+
+def crisp_synthesis_voices(session, root: Path) -> list[str]:
+    if session.backend == 'cosyvoice3-tts':
+        from ..local_models import _gguf_metadata
+
+        bank = root / 'cosyvoice3-voices.gguf'
+        names = _gguf_metadata(bank).get('voice.names', []) if bank.is_file() else []
+        return [name for name in names if isinstance(name, str) and name] if isinstance(names, list) else []
+    return list(session.speakers() or [])
+
+
+def select_crisp_voice(session, voices: list[str], voice: str | None = None) -> None:
+    if voice and voice not in voices:
+        raise ValueError('Selected voice is not provided by this model')
+    if session.backend == 'cosyvoice3-tts' and voices:
+        session.set_voice(voice or voices[0])
+    elif voice:
+        session.set_speaker_name(voice)
+
+
+def condition_qwen3_synthesis(session, root: Path, conditioning: dict | None, reference_audio: str | None) -> None:
+    condition = conditioning or {}
+    prepare_crisp_synthesis(session, root)
+    if condition.get('kind') == 'reference-audio':
+        import base64
+        import io
+        import soundfile as sf
+
+        if not reference_audio or not condition.get('transcript'):
+            raise ValueError('Voice cloning requires reference audio and its transcript')
+        samples, rate = sf.read(io.BytesIO(base64.b64decode(reference_audio.split(',', 1)[-1], validate=True)), dtype='float32')
+        if samples.ndim > 1:
+            samples = samples.mean(axis=1)
+        if rate != 24000:
+            from math import gcd
+            from scipy.signal import resample_poly
+            divisor = gcd(rate, 24000)
+            samples = resample_poly(samples, 24000 // divisor, rate // divisor)
+            rate = 24000
+        session.set_voice_samples(samples, rate, condition['transcript'])
+    elif condition.get('kind') == 'design':
+        if not session.is_voice_design() or not condition.get('description'):
+            raise ValueError('Voice design requires a VoiceDesign model and description')
+        session.set_instruct(condition['description'])
 
 
 class CrispAsrRuntime:
@@ -127,6 +172,14 @@ class CrispAsrRuntime:
                 except Exception as error:
                     raise ModelUnavailable(f"CrispASR 无法加载 {self.backend} 权重：{error}") from error
             self.backend = self._session.backend
+            if self.backend == 'piper':
+                from ..local_models import validate_piper_gguf
+
+                try:
+                    validate_piper_gguf(self.model_path)
+                except Exception:
+                    self._close_session()
+                    raise
 
     def transcribe(self, samples, *, prefix=None, language=None):
         audio = np.asarray(samples, dtype=np.float32).reshape(-1)
@@ -144,12 +197,15 @@ class CrispAsrRuntime:
 
     def unload(self) -> None:
         with self._lock:
-            if self._session is not None:
-                try:
-                    self._session.close()
-                finally:
-                    self._session = None
-                    self.execution_backend = "cpu"
-                    if self._accelerator_dlls is not None:
-                        self._accelerator_dlls.close()
-                        self._accelerator_dlls = None
+            self._close_session()
+
+    def _close_session(self) -> None:
+        if self._session is not None:
+            try:
+                self._session.close()
+            finally:
+                self._session = None
+                self.execution_backend = "cpu"
+                if self._accelerator_dlls is not None:
+                    self._accelerator_dlls.close()
+                    self._accelerator_dlls = None

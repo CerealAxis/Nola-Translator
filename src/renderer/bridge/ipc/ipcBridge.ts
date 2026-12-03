@@ -128,7 +128,6 @@ export function createIpcBridge(): NolaBridge {
     wordRules: adaptFeature(injectedApi()?.wordRules),
     textProcessing: adaptFeature(injectedApi()?.textProcessing),
     gameTranslation: adaptFeature(injectedApi()?.gameTranslation),
-    workspaceView: adaptFeature(injectedApi()?.workspaceView),
     requestQuit: () => call('requestQuit', api => api.requestQuit?.() ?? Promise.reject(new MissingIpcApiError('requestQuit'))),
     confirmQuit: () => call('confirmQuit', api => api.confirmQuit?.() ?? Promise.reject(new MissingIpcApiError('confirmQuit'))),
     onQuitRequested: cb => injectedApi()?.onQuitRequested?.(cb) ?? (() => undefined),
@@ -308,7 +307,6 @@ export function createIpcBridge(): NolaBridge {
         if (!api?.onLanguageModelStream) throw new Error('Language model streaming unavailable')
         return api.onLanguageModelStream(callback)
       },
-      showWorkspace: () => call('showWorkspace', injected => injected.showWorkspace()),
       openMainPage: path => call('openMainPage', injected => injected.openMainPage(path)),
       // No payload and no translation: the main process resolves the user's default browser
       // itself, so nothing about *which* browser crosses this boundary.

@@ -74,9 +74,16 @@ Thumbs.db
 /data-migration-pending.json
 /workspace-window.json
 /settings.json
+/settings.json.tmp
 /text-processing.json
 /credentials.json
+/credentials.json.tmp
 /screen-translation.json
+/game-translation.json
+/glossary.json
+/glossary.json.*.tmp
+/word-rules.json
+/word-rules.json.*.tmp
 
 # Application data & caches
 /history.jsonl
@@ -86,5 +93,6 @@ Thumbs.db
 /runtimes/
 /.cache/
 /comics/
+/local-call/
 /voices/
 /voices.sqlite3

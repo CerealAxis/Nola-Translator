@@ -195,10 +195,12 @@ class FunAsrRuntime(SenseVoiceRuntime):
         audio = np.asarray(samples, dtype=np.float32).reshape(-1)
         if not audio.size:
             return "", language
+        import torch
+
         self.load()
         requested = (language or "").strip().lower()
         results = self._model.generate(
-            input=np.ascontiguousarray(audio),
+            input=torch.from_numpy(np.ascontiguousarray(audio)),
             cache={},
             language=FUN_ASR_LANGUAGE_PROMPTS.get(requested),
             itn=True,
@@ -210,11 +212,14 @@ class FunAsrRuntime(SenseVoiceRuntime):
         return raw, requested if requested in FUN_ASR_LANGUAGE_PROMPTS else None
 
     def transcribe_batch(self, samples, *, language=None):
+        import torch
+
         with self._inference_lock:
             self.load()
             requested = (language or "").strip().lower()
             results = self._model.generate(
-                input=[np.ascontiguousarray(item, dtype=np.float32) for item in samples],
+                input=[torch.from_numpy(np.ascontiguousarray(item, dtype=np.float32))
+                       for item in samples],
                 cache={},
                 language=FUN_ASR_LANGUAGE_PROMPTS.get(requested),
                 itn=True,

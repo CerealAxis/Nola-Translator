@@ -7,7 +7,7 @@
  * three-step table: a step shows between rows 3 and 4 and readers notice the step.
  */
 
-import { useId, type CSSProperties } from 'react'
+import { memo, useId, type CSSProperties } from 'react'
 import type { SubtitleCopySpan } from '../../../shared/subtitle-word-rules'
 
 /** Floor for the ramp: earlier lines stop fading here rather than becoming unreadable. */
@@ -30,7 +30,7 @@ export type CaptionLineKind = 'source' | 'translation'
 
 export interface CaptionLineProps {
   /** Rows away from the current line; 0 is the line being spoken. Negative and non-finite read as 0. */
-  distance: number
+  distance?: number
   /** Unconfirmed segment: muted colour plus extra dimming, and no entrance motion. */
   interim?: boolean
   kind?: CaptionLineKind
@@ -52,6 +52,7 @@ export interface CaptionLineProps {
   /** Paused: multiplies by `PAUSED_DIM`, declared at the top of this file. */
   paused?: boolean
   className?: string
+  appearance?: 'caption' | 'message'
   'data-testid'?: string
   copySpans?: SubtitleCopySpan[]
 }
@@ -66,8 +67,8 @@ export function lineOpacity(distance: number): number {
   return Math.max(FOCUS_FLOOR, 1 - FOCUS_DECAY * steps)
 }
 
-export function CaptionLine({
-  distance,
+export const CaptionLine = memo(function CaptionLine({
+  distance = 0,
   interim = false,
   kind = 'source',
   text,
@@ -77,14 +78,16 @@ export function CaptionLine({
   entering = false,
   paused = false,
   className,
+  appearance = 'caption',
   'data-testid': testId,
   copySpans,
 }: CaptionLineProps) {
   const copyId = useId()
-  const current = distance <= 0 && !interim
+  const message = appearance === 'message'
+  const current = !message && distance <= 0 && !interim
   const opacity = lineOpacity(distance) * (interim ? INTERIM_FADE : 1)
 
-  const style: CSSProperties = {
+  const style: CSSProperties | undefined = message ? undefined : {
     fontFamily: 'var(--font-content)',
     fontSize: `calc(${fontSize}px * var(--nola-text-scale, 1))`,
     lineHeight,
@@ -112,7 +115,7 @@ export function CaptionLine({
       // the first stroke. `entering && !interim` is a hard condition: the engine revises
       // interim every 100-200ms, and replaying a 120ms animation at that rate is flicker.
       className={[
-        'relative my-0 min-w-0 flex-1 pl-3',
+        message ? 'nola-caption-message-line' : 'relative my-0 min-w-0 flex-1 pl-3',
         entering && !interim ? 'nola-caption-enter' : '',
         className ?? '',
       ]
@@ -129,4 +132,4 @@ export function CaptionLine({
         : confirmed}
     </p>
   )
-}
+})

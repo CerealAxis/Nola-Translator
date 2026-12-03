@@ -190,9 +190,6 @@ class _Route:
                 revision = payload.get("source_revision", 0)
                 if revision < row["_source_revision"] or row["isFinal"] and revision == row["_source_revision"] and event.event_type == "source_text":
                     continue
-                if revision > row["_source_revision"]:
-                    row["translations"] = []
-                    row["_targets"] = {}
                 row.update(sourceText=payload.get("text", ""), sourceLanguage=payload.get("language", "auto"),
                            isFinal=event.event_type == "source_committed", _source_revision=revision)
                 if span := payload.get("audio_span"):

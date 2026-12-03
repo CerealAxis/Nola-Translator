@@ -366,3 +366,4 @@ class CallContext:
     source_is_provisional: bool = False
     task_mode: Literal["realtime", "offline"] = "realtime"
     max_concurrency: int = 1
+    cloud_deadline: float | None = None

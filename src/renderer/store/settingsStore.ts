@@ -68,7 +68,8 @@ export interface SettingsState {
   computeChecking: boolean
   computeError: string | null
   runtimeBusy: boolean
-  runtimeAction: 'install' | 'uninstall' | null
+  runtimeAction: { type: 'install'; kind: RuntimeKind; id: string } | { type: 'uninstall'; kind: RuntimeKind } | null
+  runtimeProgressRequested: boolean
   runtimeChecking: boolean
   runtimeError: string | null
   appUpdate: AppUpdateCheckResult | null
@@ -100,7 +101,7 @@ const initialState: SettingsState = {
   captionServiceCode: null,
   captionServiceBusy: false,
   runtimes: null, computeSnapshot: null, computeChecking: false, computeError: null,
-  runtimeBusy: false, runtimeAction: null, runtimeChecking: false, runtimeError: null,
+  runtimeBusy: false, runtimeAction: null, runtimeProgressRequested: false, runtimeChecking: false, runtimeError: null,
   appUpdate: null, appUpdateChecking: false, appUpdateError: false,
 }
 
@@ -174,10 +175,10 @@ export function refreshComputeDevices(): Promise<void> {
   return task
 }
 
-export async function installRuntimeComponent(id: string, reinstall = false): Promise<void> {
+export async function installRuntimeComponent(kind: RuntimeKind, id: string, reinstall = false): Promise<void> {
   if (!bridge) throw new Error('IPC bridge unavailable')
   if (settingsStore.getState().runtimeBusy) return
-  settingsStore.setState({ runtimeBusy: true, runtimeAction: 'install', runtimeError: null })
+  settingsStore.setState({ runtimeBusy: true, runtimeAction: { type: 'install', kind, id }, runtimeError: null })
   const poll = setInterval(() => { void loadRuntimeComponents().catch(() => undefined) }, 1000)
   try {
     await bridge.runtimes.install(id, reinstall)
@@ -187,7 +188,7 @@ export async function installRuntimeComponent(id: string, reinstall = false): Pr
     settingsStore.setState({ runtimeError: errorMessage(error) })
   } finally {
     clearInterval(poll)
-    settingsStore.setState({ runtimeBusy: false })
+    settingsStore.setState({ runtimeBusy: false, runtimeProgressRequested: false })
     await loadRuntimeComponents().catch(() => undefined)
   }
 }
@@ -195,7 +196,7 @@ export async function installRuntimeComponent(id: string, reinstall = false): Pr
 export async function uninstallRuntimeComponent(kind: RuntimeKind): Promise<void> {
   if (!bridge) throw new Error('IPC bridge unavailable')
   if (settingsStore.getState().runtimeBusy) return
-  settingsStore.setState({ runtimeBusy: true, runtimeAction: 'uninstall', runtimeError: null })
+  settingsStore.setState({ runtimeBusy: true, runtimeAction: { type: 'uninstall', kind }, runtimeError: null })
   try {
     await bridge.runtimes.uninstall(kind)
     await loadRuntimeComponents()
@@ -203,7 +204,7 @@ export async function uninstallRuntimeComponent(kind: RuntimeKind): Promise<void
   } catch (error) {
     settingsStore.setState({ runtimeError: errorMessage(error) })
   } finally {
-    settingsStore.setState({ runtimeBusy: false })
+    settingsStore.setState({ runtimeBusy: false, runtimeProgressRequested: false })
     await loadRuntimeComponents().catch(() => undefined)
   }
 }
@@ -630,11 +631,6 @@ export function clearSettingsError(): void {
 export async function openMainPage(path: string): Promise<void> {
   if (!bridge?.app.openMainPage) throw new Error('Main window unavailable')
   await bridge.app.openMainPage(path)
-}
-
-export async function showWorkspace(): Promise<void> {
-  if (!bridge?.app.showWorkspace) throw new Error('Workspace window unavailable')
-  await bridge.app.showWorkspace()
 }
 
 export async function showOverlay(mode: 'standalone' | 'workspace' = 'standalone'): Promise<boolean> {

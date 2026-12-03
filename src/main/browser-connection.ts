@@ -103,6 +103,7 @@ export interface BrowserConnectionOptions {
   translateText?(request: Extract<BrowserRequest, { type: 'translate' }>, signal: AbortSignal): Promise<string>
   textTranslationAvailable?(): true | 'gatewayNotRunning' | 'browserTextModelUnavailable'
   textTranslationConcurrency?(): number
+  textTranslationIsLocal?(): boolean
   prepareS2s?: (model: string) => Promise<PrewarmResult>
   engine: EngineProcess
   activity?: FeatureActivity
@@ -686,7 +687,8 @@ export class BrowserConnection {
         if (client.translations.size >= (this.options.textTranslationConcurrency?.() ?? 4)) throw new Error('resourceBusy')
         if (client.translations.has(request.id)) throw new Error('invalidMessage')
         const controller = new AbortController()
-        const timer = setTimeout(() => controller.abort(new Error('browserTranslationTimeout')), 28_000)
+        const timer = this.options.textTranslationIsLocal?.() ? undefined
+          : setTimeout(() => controller.abort(new Error('browserTranslationTimeout')), 28_000)
         client.translations.set(request.id, controller)
         try {
           const result = await this.options.translateText(request, controller.signal)

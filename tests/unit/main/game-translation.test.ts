@@ -22,13 +22,13 @@ const game = gameProfileSchema.parse({ id: 'e6150071-1c14-4920-9419-79aff63a6472
 const services: GameTranslation[] = []
 afterEach(async () => { for (const service of services.splice(0)) await service.dispose(); vi.restoreAllMocks() })
 
-function create(saved = JSON.stringify({ version: 1, revision: 0, profiles: [game] })) {
+function create(saved = JSON.stringify({ version: 1, revision: 0, profiles: [game] }), settings = DEFAULT_SETTINGS) {
   vi.mocked(readFile).mockResolvedValue(saved)
-  const model = screenTranslationModel(screenConfigSchema.parse({}), DEFAULT_SETTINGS)
+  const model = screenTranslationModel(screenConfigSchema.parse({}), settings)
   const inferModel = vi.fn(async (_request: DirectModelRequest, _signal: AbortSignal) => ({ text: '译文' }))
   const screen = { subscribe: vi.fn(() => () => {}), stop: vi.fn(async () => {}), sources: vi.fn(async () => []), startForGame: vi.fn(), pause: vi.fn(), resume: vi.fn() }
   const service = new GameTranslation({ mainDir: 'C:/Nola/out/main', configPath: 'C:/Nola/game.json', screen: screen as unknown as ScreenTranslation,
-    settings: () => DEFAULT_SETTINGS, gatewaySnapshot: () => ({ state: 'running', availableModels: { mt: [{ binding: model, name: model, kind: 'mt', origin: 'cloud', free: true }] } }),
+    settings: () => settings, gatewaySnapshot: () => ({ state: 'running', availableModels: { mt: [{ binding: model, name: model, kind: 'mt', origin: 'cloud', free: true }] } }),
     inferModel, publish: vi.fn() })
   services.push(service)
   return { service, inferModel, screen }
@@ -60,6 +60,17 @@ it('routes Unity text through the shared game processing and gateway pipeline', 
   await expect(service.inferUnityText(' ', 'ja', 'zh', signal)).rejects.toThrow('invalidText')
   const aborted = new AbortController(); aborted.abort()
   await expect(service.inferUnityText('こんにちは', 'ja', 'zh', aborted.signal)).rejects.toThrow()
+})
+
+it('uses the caller cancellation signal for local game translation without a short deadline', async () => {
+  const model = 'resource:hy-mt2-1.8b-q4-k-m'
+  const { service, inferModel } = create(undefined, {
+    ...DEFAULT_SETTINGS,
+    modelGateway: { ...DEFAULT_SETTINGS.modelGateway, mtModel: model },
+  })
+  const controller = new AbortController()
+  await expect(service.inferUnityText('Hello', 'en', 'zh', controller.signal)).resolves.toBe('译文')
+  expect(inferModel).toHaveBeenCalledWith(expect.objectContaining({ model }), controller.signal)
 })
 
 it('drops buffered Hook text when paused and waits for fresh text after resume', async () => {

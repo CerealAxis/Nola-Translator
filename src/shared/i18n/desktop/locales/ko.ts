@@ -159,6 +159,7 @@ export const ko = {
     "refresh": "상태 새로 고침"
   },
   "meeting": {
+    "unknownSpeaker": "알 수 없는 화자",
     "statusFailed": "통역 상태를 확인할 수 없습니다. 중지한 뒤 다시 시작하세요.",
     "pauseFailed": "통역을 일시 중지하거나 재개할 수 없음",
     "languageDirectionHint": "양쪽 언어는 번역 음성의 출력 언어로도 사용되므로 명확히 선택해야 합니다. 목록은 현재 인식, 번역 및 음성 합성 모델에 따라 달라집니다.",
@@ -190,7 +191,7 @@ export const ko = {
     "latest": "최신으로 이동",
     "captionScope": "자막 범위",
     "both": "양쪽",
-    "showSpeaker": "화자 라벨",
+    "showSpeaker": "화자 아바타",
     "localTestOnly": "로컬 테스트 후에도 상대방이 실제로 들었는지 확인해야 합니다.",
     "requirements": "입출력과 서로 다른 언어를 선택하고 최소 한 방향을 켜세요.",
     "applicationUnavailable": "앱이 종료되었거나 캡처할 수 없습니다. 새로 고친 후 다시 선택하세요.",
@@ -1465,8 +1466,8 @@ export const ko = {
     "G2Body": "시작을 눌러 선택한 로컬 모델을 불러옵니다. ASR 과 MT 가 준비됨 상태가 되어야 통역과 자막에서 사용할 수 있습니다.",
     "U1Title": "실시간 통역 설정",
     "U1Body": "인식 모델, 번역 모델과 원문·번역 언어를 선택합니다. 컴퓨터 소리는 시스템 오디오, 대면 대화는 마이크를 선택하세요.",
-    "U2Title": "통역 창 열기",
-    "U2Body": "여기서 통역 창을 열고 인식을 시작합니다. 원문과 번역이 실시간으로 표시됩니다.",
+    "U2Title": "실시간 통역 열기",
+    "U2Body": "빠른 통역으로 돌아가 시작합니다. 원문과 번역이 실시간으로 표시됩니다.",
     "U3Title": "플로팅 자막 미리보기",
     "U3Body": "원문, 번역과 자막 모양을 미리 봅니다. 변경 내용은 플로팅 자막에 적용됩니다.",
     "U4Title": "브라우저 확장 프로그램 설치",
@@ -1862,7 +1863,6 @@ export const ko = {
     "resizeSidebar": "사이드바 너비 조절",
     "localAccount": "로컬 계정",
     "overlay": "플로팅 자막",
-    "openOverlay": "플로팅 자막 열기",
     "captionPreview": "자막 미리보기",
     "overlaySettings": "플로팅 자막 설정",
     "audioSource": "오디오 입력",
@@ -1929,7 +1929,7 @@ export const ko = {
     "durationHours": "{hours} 시간"
   },
   "workspaceUi": {
-    "windowFailed": "통역 창을 열 수 없음",
+    "openTranscript": "실시간 통역",
     "idleTitle": "실시간 통역 시작",
     "input": "입력 소스",
     "systemAudio": "시스템 오디오",
@@ -2830,7 +2830,6 @@ export const ko = {
     "torchRuntimeUnavailable": "PyTorch 런타임을 사용할 수 없습니다. 설정에서 확인하거나 복구하세요.",
     "llamaRuntimeUnavailable": "llama.cpp 런타임을 사용할 수 없습니다. 설정에서 확인하거나 복구하세요.",
     "crispRuntimeUnavailable": "CrispASR 런타임을 사용할 수 없음",
-    "sherpaRuntimeUnavailable": "sherpa-onnx 런타임을 사용할 수 없습니다. 앱을 복구하거나 다시 설치하세요.",
     "pageCrashedAction": "창 새로고침",
     "copyDiagnosticsAction": "진단 정보 복사",
     "copyDiagnosticsFailed": "진단 정보를 복사할 수 없음",

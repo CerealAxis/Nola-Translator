@@ -29,7 +29,7 @@ export function estimatedVramMb(record: FitRecord,
     else if (id.includes('-fp8')) factor = Math.max(factor, 2)
   }
   const overhead = engine === 'llama' ? 512 + compute.contextSize / 4
-    : engine === 'onnx' || engine === 'opencv' || engine === 'sherpa' ? 256 : 1024
+    : engine === 'onnx' || engine === 'opencv' ? 256 : 1024
   return Math.ceil(Math.max(256, weightMb * factor) + overhead)
 }
 
@@ -204,10 +204,6 @@ function runtimeReady(record: FitRecord, engine: ModelFitEngine,
   if (engine === 'onnx') {
     return local.onnx?.status === 'ready'
   }
-  if (engine === 'sherpa') {
-    if (local.sherpa?.status !== 'ready') return false
-    return record.provider === 'funasr-sherpa' ? local.sherpa.funAsrCompatible ?? null : true
-  }
   if (engine === 'crisp') {
     if (local.crisp?.status !== 'ready') return false
     if (record.provider === 'crisp-mt') return local.crisp.crispTranslationCompatible ?? null
@@ -219,7 +215,7 @@ function runtimeReady(record: FitRecord, engine: ModelFitEngine,
 
 function availableCapacity(record: FitRecord, snapshot: ComputeSnapshot, engine: ModelFitEngine,
   compute: ComputeSettings, local: RuntimeSnapshot['local'] | null | undefined, required: number): Capacity {
-  if (engine === 'opencv' || engine === 'sherpa') return cpuCapacity(snapshot)
+  if (engine === 'opencv') return cpuCapacity(snapshot)
   if (engine === 'pytorch' && (record.provider === 'pp-ocrv6-pytorch'
     || record.provider === 'manga-ocr-pytorch' || record.provider === 'lama')) {
     return cpuCapacity(snapshot)

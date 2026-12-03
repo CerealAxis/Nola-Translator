@@ -201,6 +201,7 @@ export type CaptionSegment = {
   endedAtMs?: number
   sourceLanguage?: string
   speakerId?: string
+  speakerNumber?: number
   speakerMetadataRevision?: number
   sourceText: string
   isFinal: boolean

@@ -200,8 +200,11 @@ class _KokoroRuntime:
 
 
 class KokoroOnnxRuntime(_KokoroRuntime):
-    def __init__(self, model_dir: Path) -> None:
+    def __init__(self, model_dir: Path, *, use_acceleration: bool = True,
+                 allow_cpu_fallback: bool = True) -> None:
         super().__init__(model_dir)
+        self._use_acceleration = use_acceleration
+        self._allow_cpu_fallback = allow_cpu_fallback
         self._session = None
         self._vocab: dict[str, int] = {}
         self._voices: dict[str, np.ndarray] = {}
@@ -214,7 +217,7 @@ class KokoroOnnxRuntime(_KokoroRuntime):
         with self._lock:
             if self.loaded:
                 return
-            models = sorted(self.model_dir.rglob("*.onnx"))
+            models = sorted(path for path in self.model_dir.rglob("*.onnx") if path.is_file())
             tokenizer = self.model_dir / "tokenizer.json"
             voices = sorted(self.model_dir.rglob("voices/*.bin"))
             if len(models) != 1 or not tokenizer.is_file() or not voices:
@@ -225,14 +228,7 @@ class KokoroOnnxRuntime(_KokoroRuntime):
                 vocab = data["model"]["vocab"]
                 if not isinstance(vocab, dict) or not vocab:
                     raise ValueError("empty tokenizer vocabulary")
-                options = ort.SessionOptions()
-                available = ort.get_available_providers()
-                providers = ["CPUExecutionProvider"]
-                if "DmlExecutionProvider" in available:
-                    options.enable_mem_pattern = False
-                    options.execution_mode = ort.ExecutionMode.ORT_SEQUENTIAL
-                    providers.insert(0, "DmlExecutionProvider")
-                session = ort.InferenceSession(str(models[0]), sess_options=options, providers=providers)
+                session = self._open_graph(ort, models[0])
                 loaded_voices = {
                     path.stem: np.fromfile(path, dtype=np.float32).reshape(-1, 1, 256)
                     for path in voices
@@ -243,6 +239,28 @@ class KokoroOnnxRuntime(_KokoroRuntime):
             self._vocab = {str(key): int(value) for key, value in vocab.items()}
             self._voices = loaded_voices
             self._phonemizer = KokoroPhonemizer()
+
+    def _open_graph(self, ort, graph: Path):
+        options = ort.SessionOptions()
+        # Higher optimization levels can crash or emit NaNs on these mixed-precision exports.
+        if graph.name in {"model_q4f16.onnx", "model_q8f16.onnx"}:
+            options.graph_optimization_level = ort.GraphOptimizationLevel.ORT_ENABLE_BASIC
+        cpu = "CPUExecutionProvider"
+        dml = "DmlExecutionProvider"
+        if self._use_acceleration and dml in ort.get_available_providers():
+            options.enable_mem_pattern = False
+            options.execution_mode = ort.ExecutionMode.ORT_SEQUENTIAL
+            try:
+                session = ort.InferenceSession(str(graph), sess_options=options, providers=[dml, cpu])
+                if not self._allow_cpu_fallback:
+                    if dml not in session.get_providers():
+                        raise KokoroUnavailable("Kokoro DirectML could not start")
+                    session.disable_fallback()
+                return session
+            except Exception:
+                if not self._allow_cpu_fallback:
+                    raise
+        return ort.InferenceSession(str(graph), sess_options=options, providers=[cpu])
 
     def voices(self) -> list[str]:
         with self._lock:
@@ -257,12 +275,18 @@ class KokoroOnnxRuntime(_KokoroRuntime):
             raise KokoroUnavailable("Kokoro ONNX phoneme context exceeds 510 tokens")
         styles = self._voices[voice]
         style = styles[min(len(tokens), len(styles) - 1)]
-        result = self._session.run(None, {
+        inputs = {
             "input_ids": np.asarray([[0, *tokens, 0]], dtype=np.int64),
             "style": np.asarray(style, dtype=np.float32),
             "speed": np.asarray([speed], dtype=np.float32),
-        })
-        return result[0]
+        }
+        try:
+            return self._session.run(None, inputs)[0]
+        except Exception:
+            if not self._allow_cpu_fallback or "DmlExecutionProvider" not in self._session.get_providers():
+                raise
+            self._session.set_providers(["CPUExecutionProvider"])
+            return self._session.run(None, inputs)[0]
 
     def unload(self) -> None:
         with self._lock:

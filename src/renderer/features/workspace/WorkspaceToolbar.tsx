@@ -1,154 +1,72 @@
-import { WorkspaceViewControls } from './WorkspaceViewControls'
-import { ModelAvailabilityLabel } from '@/features/workspace/ModelAvailabilityLabel'
-import { useModelOptions } from '@/model-options'
-import { Select, SelectContent, SelectFieldLabel, SelectGroup, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
-import { LanguageDirectionSelect } from '@/components/primitives/LanguageDirectionSelect'
-import { TabsRoot, TabsList, TabsTrigger } from '@/components/ui'
-
-import { Switch, SwitchThumb } from '@/components/ui/switch'
-import { translationLanguages } from '../../../shared/model-capabilities'
-import { defaultRealtimeS2s } from '../../../shared/settings'
-import { quickGatewayBinding } from '../../../shared/model-policy'
-import { ALIYUN_LANGUAGES, ALIYUN_S2S_SPEECH_LANGUAGES, remoteSourceLanguages } from '../../../shared/cloud-config'
-import { Card, CardContent } from '@/components/ui/card'
-import { Captions, Languages, Minus, Plus, SlidersHorizontal, Volume2 } from 'lucide-react'
-
-import { DEFAULT_SETTINGS, NO_TRANSLATION_LANGUAGE } from '@/bridge'
-import type { AudioDevice } from '@/bridge'
+import { useEffect, useState } from 'react'
+import { PageHeader } from '@/components/primitives/PageHeader'
+import { notifyError, notifyGatewayStartIssue } from '@/components/primitives/notify'
+import { Button } from '@/components/ui/button'
 import { useI18n } from '@/i18n'
-import type { CaptionDisplayMode, CaptionLayout } from '@/components/caption'
-import { swappedLanguagesOf, targetLanguagePatch } from '@/session-config'
-import type { UiLanguage } from '@/i18n'
-import { stores, updateSettings, useStore } from '@/store'
-import { notifyInfo } from '@/components/primitives/notify'
-import { useAvailableModels, useModelSelection, type AvailableModel } from '@/available-models'
+import { useRoute } from '@/routes'
+import { actions, getBridge } from '@/store'
 
-export interface WorkspaceToolbarProps {
-  readerOnly?: boolean
-  audioSource: string
-  devices: readonly AudioDevice[]
-  onAudioSourceChange: (value: string) => void
-  overlayVisible: boolean
-  onOverlayVisibleChange: (visible: boolean) => void
-  sourceLanguage: string
-  targetLanguage: string
-  onSourceLanguageChange: (code: string) => void
-  onTargetLanguageChange: (code: string) => void
-  onLanguagePairChange: (sourceLanguage: string, targetLanguage: string) => void
-  displayMode: CaptionDisplayMode
-  onDisplayModeChange: (mode: CaptionDisplayMode) => void
-  layout: CaptionLayout
-  onLayoutChange: (layout: CaptionLayout) => void
-  fontSize: number
-  onFontSizeChange: (fontSize: number) => void
-  sessionLocked: boolean
-  language: UiLanguage
+export function useWorkspaceOverlay(checkGateway = false) {
+  const { t } = useI18n()
+  const [visible, setVisible] = useState(false)
+  const [busy, setBusy] = useState(false)
+
+  useEffect(() => {
+    const bridge = getBridge()
+    if (!bridge) return
+    let changed = false
+    const unsubscribe = bridge.events.onOverlayVisibilityChanged(next => {
+      changed = true
+      setVisible(next)
+    })
+    void bridge.overlay.getVisibility().then(next => {
+      if (!changed) setVisible(next)
+    }).catch(() => undefined)
+    return () => { changed = true; unsubscribe() }
+  }, [])
+
+  const toggle = async () => {
+    setBusy(true)
+    try {
+      if (visible) {
+        await getBridge()?.overlay.hide()
+        setVisible(false)
+        return
+      }
+      if (checkGateway && await notifyGatewayStartIssue(t)) return
+      if (await actions.settings.showOverlay('workspace') !== false) {
+        setVisible(true)
+      } else if (!checkGateway) {
+        notifyError(t('workspaceUi.overlayFailed'))
+      } else if (!await notifyGatewayStartIssue(t)) {
+        notifyError(t('errors.serviceConflict', { running: t('videoCaptions.title') }))
+      }
+    } catch (cause) {
+      notifyError(t('workspaceUi.overlayFailed'), { cause })
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  return { visible, busy, toggle }
 }
 
-export function WorkspaceToolbar(props: WorkspaceToolbarProps) {
+interface WorkspaceToolbarProps {
+  title: string
+  settingsPath: string
+  settingsTourTarget?: string
+  overlay: ReturnType<typeof useWorkspaceOverlay>
+}
+
+export function WorkspaceToolbar({ title, settingsPath, settingsTourTarget, overlay }: WorkspaceToolbarProps) {
   const { t } = useI18n()
-  const settings = useStore(stores.settings, state => state.settings) ?? DEFAULT_SETTINGS
-  const browserActive = useStore(stores.settings, state => state.browser?.captionServiceActive === true || state.captionServiceBusy)
-  const locked = props.sessionLocked || browserActive
-  const catalog = useAvailableModels()
-  // The gateway may have loaded another model since the last session, and a cloud profile can lose
-  // its key; the picker follows what is callable and says so rather than failing at start.
-  const reportSwitch = (model: AvailableModel) => notifyInfo(t('gateway.modelSwitched', { name: model.name }),
-    { description: t(model.origin === 'gateway' ? 'gateway.modelSwitchedLoaded' : 'gateway.modelSwitchedCloud') })
-  const asr = useModelSelection('asr', catalog.asr, settings, reportSwitch, false, quickGatewayBinding(settings, 'asr'))
-  const translationOff = props.targetLanguage === NO_TRANSLATION_LANGUAGE
-  // A session that shows source text only has nothing to repair: replacing its model would turn
-  // translation back on by itself.
-  const mt = useModelSelection('mt', catalog.mt, settings, reportSwitch, translationOff, quickGatewayBinding(settings, 'mt'))
-  const modelOptions = useModelOptions(
-    asr.binding,
-    mt.binding,
-    props.sourceLanguage, props.targetLanguage)
-  const { translation } = modelOptions
-  const s2sModel = translationOff ? null : settings.realtime?.quickS2sModel === undefined ? defaultRealtimeS2s(settings) : settings.realtime.quickS2sModel
-  const sourceLanguages = s2sModel ? remoteSourceLanguages({ ...settings.recognition, provider: 'aliyun', aliyunModel: s2sModel }) : modelOptions.sourceLanguages
-  const targetLanguages = s2sModel ? settings.realtime?.outputMode === 'speech' ? ALIYUN_S2S_SPEECH_LANGUAGES : ALIYUN_LANGUAGES : modelOptions.targetLanguages
-  const translationChoices: AvailableModel[] = [{ binding: NO_TRANSLATION_LANGUAGE, name: t('workspaceUi.translationOff'), kind: 'mt', origin: 'cloud', free: true }, ...catalog.mt]
-  const translationValue = translationOff ? NO_TRANSLATION_LANGUAGE : mt.binding
-  const swappedLanguages = swappedLanguagesOf(props.sourceLanguage, props.targetLanguage, sourceLanguages, !s2sModel && translation ? translationLanguages(translation, props.targetLanguage) : targetLanguages)
-  const audioOptions = [{ value: 'defaultOutput', label: t('workspaceUi.systemAudio') }, ...props.devices.filter((device) => device.deviceId !== 'defaultOutput').map((device) => ({ value: device.deviceId, label: device.name }))]
-  const modes = [{ id: 'both', label: t('workspace.modeBoth') }, { id: 'source', label: t('workspace.modeSource') }, { id: 'translation', label: t('workspace.modeTranslation') }] as const
-  const pickTranslation = (value: string) => {
-    if (value === NO_TRANSLATION_LANGUAGE) { void updateSettings(targetLanguagePatch(NO_TRANSLATION_LANGUAGE, props.targetLanguage)).catch(() => undefined); return }
-    mt.select(value)
-  }
+  const { navigate } = useRoute()
   return (
-    <Card data-slot="workspace-toolbar" className="nola-workspace-toolbar">
-      <CardContent className="nola-workspace-toolbar-content">
-        {!props.readerOnly && <div className="nola-workspace-config">
-          <Select value={props.audioSource} onValueChange={value => { if (typeof value === 'string') props.onAudioSourceChange(value) }}>
-            <div className="nola-workspace-audio">
-              <SelectFieldLabel className="label">{t('workspaceUi.input')}</SelectFieldLabel>
-              <SelectTrigger disabled={locked} className="select__trigger">
-                <Volume2 aria-hidden="true" /><SelectValue className="select__value" />
-
-              </SelectTrigger>
-            </div>
-            <SelectContent className="select__popover rounded-xl border border-border bg-overlay p-1 shadow-overlay"><SelectGroup>
-              {audioOptions.map(option => <SelectItem key={option.value} value={option.value} label={option.label} className="list-box-item">{option.label}</SelectItem>)}
-            </SelectGroup></SelectContent>
-          </Select>
-          <div className="nola-workspace-field">
-            <span><ModelAvailabilityLabel label={t('session.recognitionModel')} hint={t('gateway.modelNoneHint')} /></span>
-            <Select value={asr.binding || null} onValueChange={value => { if (typeof value === 'string') asr.select(value) }}>
-              <SelectTrigger disabled={locked} className="nola-workspace-picker"><SlidersHorizontal aria-hidden="true" /><SelectValue>{value => asr.unavailable ? t('gateway.modelNoneShort') : catalog.asr.find(model => model.binding === value)?.name ?? String(value ?? '')}</SelectValue></SelectTrigger>
-              <SelectContent className="select__popover rounded-xl border border-border bg-overlay p-1 shadow-overlay"><SelectGroup>
-                {asr.unavailable ? <SelectItem value="none" disabled>{t('gateway.modelNoneShort')}</SelectItem> : null}
-                {catalog.asr.map(model => <SelectItem key={model.binding} value={model.binding} label={model.name} className="list-box-item">{model.name}</SelectItem>)}
-              </SelectGroup></SelectContent>
-            </Select>
-          </div>
-          <div className="nola-workspace-field">
-            <span><ModelAvailabilityLabel label={t('session.translationModel')} hint={t('gateway.modelNoneHint')} /></span>
-            <Select value={translationValue || null} onValueChange={value => { if (typeof value === 'string') pickTranslation(value) }}>
-              <SelectTrigger disabled={locked} aria-label={t('session.translationModel')} className="nola-workspace-picker"><Languages aria-hidden="true" /><SelectValue>{value => translationChoices.find(option => option.binding === value)?.name ?? t('gateway.modelNoneShort')}</SelectValue></SelectTrigger>
-              <SelectContent className="select__popover rounded-xl border border-border bg-overlay p-1 shadow-overlay"><SelectGroup>
-                {translationChoices.map(option => <SelectItem key={option.binding} value={option.binding} label={option.name} className="list-box-item">{option.name}</SelectItem>)}
-              </SelectGroup></SelectContent>
-            </Select>
-          </div>
-          <div className="nola-workspace-field nola-language-pair-field">
-            <ModelAvailabilityLabel label={t('workspaceUi.languages')} hint={t('shellUi.languageDirectionHint')} />
-            <LanguageDirectionSelect source={props.sourceLanguage} target={props.targetLanguage} sourceCodes={sourceLanguages} targetCodes={targetLanguages} unavailable={s2sModel ? undefined : modelOptions.languageUnavailable} requiredModels={modelOptions.requiredModels} disabled={locked}
-              onSourceChange={props.onSourceLanguageChange} onTargetChange={props.onTargetLanguageChange}
-              onSwap={swappedLanguages ? () => props.onLanguagePairChange(swappedLanguages.sourceLanguage, swappedLanguages.targetLanguage) : undefined} />
-          </div>
-        </div>}
-        <div className="nola-workspace-view-controls">
-          <TabsRoot value={props.displayMode} onValueChange={value => { if (value) props.onDisplayModeChange(value as CaptionDisplayMode) }}>
-            <TabsList dragSelection className="nola-segmented" aria-label={t('workspace.displayMode')}>
-              {modes.filter(mode => props.targetLanguage !== NO_TRANSLATION_LANGUAGE || mode.id === 'source').map(mode => <TabsTrigger key={mode.id} value={mode.id} aria-label={mode.label}>{mode.label}</TabsTrigger>)}
-            </TabsList>
-          </TabsRoot>
-          {props.targetLanguage !== NO_TRANSLATION_LANGUAGE && <TabsRoot value={props.layout} onValueChange={value => { if (value) props.onLayoutChange(value as CaptionLayout) }}>
-            <TabsList className="nola-segmented" aria-label={t('workspace.layout')}>
-              <TabsTrigger value="split" aria-label={t('workspace.layoutSplit')}>{t('workspace.layoutSplit')}</TabsTrigger>
-              <TabsTrigger value="sentence" aria-label={t('workspace.layoutSentence')}>{t('workspace.layoutSentence')}</TabsTrigger>
-            </TabsList>
-          </TabsRoot>}
-          <div className="nola-workspace-font-control"><span>{t('workspaceUi.fontSize')}</span>
-            <TabsRoot value={String(props.fontSize)} onValueChange={value => { if (value) props.onFontSizeChange(Number(value)) }}>
-              <TabsList className="nola-segmented" aria-label={t('workspaceUi.fontSize')}>
-                <TabsTrigger value="14" aria-label={t('workspace.fontSmaller')}><Minus aria-hidden="true" />A</TabsTrigger>
-                <TabsTrigger value="16" aria-label={t('overlay.size')}>A</TabsTrigger>
-                <TabsTrigger value="18" aria-label={t('workspace.fontLarger')}>A<Plus aria-hidden="true" /></TabsTrigger>
-              </TabsList>
-            </TabsRoot>
-          </div>
-          <WorkspaceViewControls />
-          <Switch checked={props.overlayVisible} onCheckedChange={props.onOverlayVisibleChange} className="nola-workspace-notes-switch nola-workspace-overlay-switch">
-            <Captions aria-hidden="true" />
-            <span className="nola-workspace-notes-switch__label">{t('workspaceUi.openOverlay')}</span>
-            <span className="switch__control"><SwitchThumb className="switch__thumb" /></span>
-          </Switch>
-
-        </div>
-      </CardContent>
-    </Card>
+    <PageHeader title={title} actions={<>
+        <Button variant="secondary" data-onboarding={settingsTourTarget} onClick={() => navigate(settingsPath)}>{t('nav.settings')}</Button>
+        <Button variant="secondary" aria-pressed={overlay.visible} aria-busy={overlay.busy} disabled={overlay.busy} onClick={() => void overlay.toggle()}>
+          {t('workspaceUi.openOverlay')}
+        </Button>
+    </>} />
   )
 }

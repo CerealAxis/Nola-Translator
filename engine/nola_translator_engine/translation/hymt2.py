@@ -109,10 +109,18 @@ class HyMt2TranslationProvider:
         )
         return [{"role": "user", "content": active_glossary.get() + '\n' + prompt if active_glossary.get() else prompt}]
 
-    async def translate_batch(self, texts: list[str], source: str, target: str) -> list[ProviderTranslation]:
-        results = await asyncio.to_thread(self.manager.chat_batch_sync, [self._messages(text, source, target) for text in texts])
+    async def translate_batch(
+        self, texts: list[str], source: str, target: str, *, timeout_s: float | None = 120,
+    ) -> list[ProviderTranslation]:
+        results = await asyncio.to_thread(
+            self.manager.chat_batch_sync, [self._messages(text, source, target) for text in texts], timeout_s=timeout_s,
+        )
         return [ProviderTranslation(content, (source, target)) for content in results]
 
-    async def translate(self, text: str, source: str, target: str) -> ProviderTranslation:
-        content = await asyncio.to_thread(self.manager.chat_sync, self._messages(text, source, target), timeout_s=180)
+    async def translate(
+        self, text: str, source: str, target: str, *, timeout_s: float | None = 180, max_tokens: int | None = None,
+    ) -> ProviderTranslation:
+        content = await asyncio.to_thread(
+            self.manager.chat_sync, self._messages(text, source, target), timeout_s=timeout_s, max_tokens=max_tokens,
+        )
         return ProviderTranslation(content, (source, target))

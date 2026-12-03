@@ -144,13 +144,13 @@ class LocalModelWorker:
                     break
                 first = self._batch_queue.pop(0)
                 request, _, _, limit = first
-                key = (request.kind, request.config, request.resource_id, request.gateway_device,
+                key = (first[2] is None, request.kind, request.config, request.resource_id, request.gateway_device,
                        request.payload.get("source"), request.payload.get("target"))
                 group = [first]
                 size = len(request.to_line("0"))
                 for item in list(self._batch_queue):
                     candidate = item[0]
-                    other = (candidate.kind, candidate.config, candidate.resource_id, candidate.gateway_device,
+                    other = (item[2] is None, candidate.kind, candidate.config, candidate.resource_id, candidate.gateway_device,
                              candidate.payload.get("source"), candidate.payload.get("target"))
                     candidate_size = len(candidate.to_line("0"))
                     if other == key and len(group) < min(limit, item[3]) and size + candidate_size < 39_000_000 and not candidate.payload.get("inspect"):
@@ -164,8 +164,9 @@ class LocalModelWorker:
                         results = [response]
                     else:
                         body = [json.loads(item[0].to_line(str(index))) for index, item in enumerate(group)]
+                        batch_timeout = max((item[2] for item in group if item[2] is not None), default=None)
                         response = await self.request(WorkerRequest("batch", request.config,
-                            payload={"requests": body}), timeout=max(item[2] or 600 for item in group))
+                            payload={"requests": body}), timeout=batch_timeout)
                         results = [{"error": response["error"]} for _ in group] if response.get("error") else response.get("results")
                         if not isinstance(results, list) or len(results) != len(group) or not all(isinstance(item, dict) for item in results):
                             raise ValueError("Invalid batch inference response")

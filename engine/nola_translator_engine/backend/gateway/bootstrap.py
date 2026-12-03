@@ -89,9 +89,10 @@ def _local_placement(entry: RegistryEntry, devices: list[ComputeDevice], overrid
     estimate = entry.definition.estimated_memory_mb
     kind = configuration.kind
     device_field = "recognitionDevice" if kind in (ModelKind.ASR, ModelKind.TTS) else "translationDevice"
-    if not devices:
-        selected = "cpu"
-    elif adapter in ("piper-onnx", "kokoro-onnx"):
+    if adapter == "kokoro-onnx":
+        # ONNX Runtime can expose DirectML independently of the PyTorch device probe.
+        selected = "cpu" if options.recognitionDevice == "cpu" else "auto"
+    elif not devices or adapter == "piper-onnx":
         selected = "cpu"
     elif adapter in ("crisp-asr", "crisp-tts", "crisp-mt"):
         selected = "cpu"
@@ -251,12 +252,9 @@ def register_local_asr(registry: ModelRegistry, root: Path | None = None) -> Non
     from ...models.catalog import QWEN3_ASR_0_6B_HF, QWEN3_ASR_1_7B_HF, SENSEVOICE_SMALL
     from ...models.asr_expansion_catalog import FUN_ASR_PYTORCH_SPECS
     from ...models.crisp_catalog import CRISP_ASR_SPECS
-    from ...models.funasr_onnx_catalog import FUN_ASR_ONNX_SPECS
     from ...models.manager import ModelManager
     from ...models.qwen_gguf_catalog import QWEN3_ASR_GGUF_SPECS
-    from ...models.sherpa_onnx_catalog import SHERPA_ONNX_ASR_SPECS
     from ...models.speech_vision_expansion_catalog import (
-        SENSEVOICE_SHERPA_ONNX_INT8,
         VIBEVOICE_ASR_GGUF_SPECS,
         VIBEVOICE_ASR_PYTORCH,
     )
@@ -268,7 +266,6 @@ def register_local_asr(registry: ModelRegistry, root: Path | None = None) -> Non
         ("crisp", CRISP_ASR_SPECS),
         ("pytorch", (QWEN3_ASR_0_6B_HF, QWEN3_ASR_1_7B_HF, SENSEVOICE_SMALL, *FUN_ASR_PYTORCH_SPECS, VIBEVOICE_ASR_PYTORCH)),
         ("llama", (*QWEN3_ASR_GGUF_SPECS, *VIBEVOICE_ASR_GGUF_SPECS)),
-        ("sherpa", (*SHERPA_ONNX_ASR_SPECS, SENSEVOICE_SHERPA_ONNX_INT8, *FUN_ASR_ONNX_SPECS)),
     ):
         for spec in specs:
             model_id = spec.model_id

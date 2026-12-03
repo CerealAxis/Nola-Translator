@@ -157,6 +157,7 @@ export const zhCN = {
     "refresh": "刷新状态"
   },
   "meeting": {
+    "unknownSpeaker": "未知讲话人",
     "statusFailed": "口译状态未知，请停止后重新启动。",
     "pauseFailed": "无法暂停或继续口译",
     "languageDirectionHint": "双方语言也用于译音输出，因此需要明确指定；清单由当前识别、翻译及语音合成模型共同决定。",
@@ -188,7 +189,7 @@ export const zhCN = {
     "latest": "回到最新",
     "captionScope": "字幕范围",
     "both": "双方",
-    "showSpeaker": "说话人标签",
+    "showSpeaker": "讲话人头像",
     "localTestOnly": "本机音频通路通过后，仍需对方确认实际听到。",
     "requirements": "先选择输入、输出和两种不同语言，至少开启一个方向。",
     "applicationUnavailable": "来源应用已退出或音频采集不可用，请刷新并重新选择。",
@@ -1463,8 +1464,8 @@ export const zhCN = {
     "G2Body": "点击“启动”加载选定的本地模型。ASR、MT 显示“就绪”后，才能在同传和字幕中使用这些模型。",
     "U1Title": "设置快速同传",
     "U1Body": "选择识别模型和翻译模型，再设置原文、译文语言。听电脑声音选系统音频，面对面交流选麦克风。",
-    "U2Title": "打开同传窗口",
-    "U2Body": "点击这里打开同传窗口，在窗口中开始识别。识别出的原文和译文会实时显示。",
+    "U2Title": "打开同传",
+    "U2Body": "点击这里回到快速同传。开始后，原文和译文会实时显示。",
     "U3Title": "预览悬浮字幕",
     "U3Body": "这里预览原文、译文和字幕样式，调整后会应用到悬浮字幕。",
     "U4Title": "安装浏览器扩展",
@@ -1860,7 +1861,6 @@ export const zhCN = {
     "resizeSidebar": "调整侧边栏宽度",
     "localAccount": "本地账户",
     "overlay": "悬浮字幕",
-    "openOverlay": "打开悬浮字幕",
     "captionPreview": "字幕预览",
     "overlaySettings": "悬浮字幕设置",
     "audioSource": "输入声源",
@@ -1927,7 +1927,7 @@ export const zhCN = {
     "durationHours": "{hours} 小时"
   },
   "workspaceUi": {
-    "windowFailed": "无法打开同传窗口",
+    "openTranscript": "实时同传",
     "idleTitle": "开启一场实时同传",
     "input": "输入来源",
     "systemAudio": "系统音频",
@@ -2828,7 +2828,6 @@ export const zhCN = {
     "torchRuntimeUnavailable": "PyTorch 运行组件不可用，请前往设置修复。",
     "llamaRuntimeUnavailable": "llama.cpp 运行组件不可用，请前往设置修复。",
     "crispRuntimeUnavailable": "CrispASR 组件不可用",
-    "sherpaRuntimeUnavailable": "sherpa-onnx 运行组件不可用，请修复或重新安装应用。",
     "pageCrashedAction": "重新载入界面",
     "copyDiagnosticsAction": "复制诊断信息",
     "copyDiagnosticsFailed": "无法复制诊断信息",
