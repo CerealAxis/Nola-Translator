@@ -17,8 +17,8 @@ export function TranslationTab({ settings }: SettingsPanelProps) {
   const translation = settings.translation
 
   return (
-    <div className="settings-panel" data-onboarding="translation-settings">
-      <SettingGroup id="translation-settings" onboardingTarget="translation-service" legend={t('settings.groupProvider')}>
+    <div className="settings-panel">
+      <SettingGroup id="translation-settings" legend={t('settings.groupProvider')}>
         <SettingsRow label={t('settings.translateIntermediate')} desc={t('settings.translateIntermediateHint')} descriptionTooltip>
           <SettingSwitch isSelected={translation.translateIntermediate} ariaLabel={t('settings.translateIntermediate')}
             onChange={next => { void updateSettings({ translation: { translateIntermediate: next } }).catch(() => undefined) }} />

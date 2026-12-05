@@ -6,7 +6,7 @@ import { Card, CardContent } from '@/components/ui/card'
 import { useI18n } from '@/i18n'
 import { GlassBackdrop } from '@/components/primitives/GlassBackdrop'
 import { desktopPalette } from '../../../../shared/desktop-appearance'
-import type { AppearancePrefs } from '../../../../shared/settings'
+import { desktopThemeBaseId, desktopThemePalette, type AppearancePrefs } from '../../../../shared/settings'
 
 const pages = ['home', 'workspace', 'records', 'settings'] as const
 type PreviewPage = typeof pages[number]
@@ -19,6 +19,7 @@ export function AppearanceMiniature({ mode, appearance }: {
   const [page, setPage] = useState<PreviewPage>('home')
   const [direction, setDirection] = useState<'next' | 'previous'>()
   const lastTransition = useRef(appearance.pageTransition)
+  const palette = desktopThemePalette(desktopThemeBaseId(appearance), mode, appearance.palette)
 
   useEffect(() => {
     if (lastTransition.current === appearance.pageTransition) return
@@ -37,7 +38,7 @@ export function AppearanceMiniature({ mode, appearance }: {
     <Card className="interface-appearance__stage" role="region" aria-label={t('settings.desktopAppearance.preview')}>
       <CardContent>
         <div className="appearance-miniature" data-theme={mode} data-density={appearance.density} data-dock={appearance.bottomBar}
-          data-glass={appearance.glass} data-motion={direction && appearance.pageTransition} data-direction={direction} style={desktopPalette(appearance.palette) as CSSProperties}>
+          data-glass={appearance.glass} data-motion={direction && appearance.pageTransition} data-direction={direction} style={desktopPalette(palette) as CSSProperties}>
           <div className="appearance-miniature__sidebar">
             <div className="appearance-miniature__brand" aria-hidden="true">
               <i className="appearance-miniature__dot" /><i className="appearance-miniature__line appearance-miniature__line--strong" />
@@ -143,7 +144,7 @@ function WorkspaceSketch() {
     <div className="appearance-miniature__card">
       <div className="appearance-miniature__caption">
         <div className="appearance-miniature__caption-text"><i className="appearance-miniature__line" /><i className="appearance-miniature__line" /></div>
-        <div className="appearance-miniature__caption-tools"><GlassBackdrop /><span className="appearance-miniature__dot" /><i /><i /></div>
+        <div className="appearance-miniature__caption-tools nola-glass-surface"><GlassBackdrop /><span className="appearance-miniature__dot" /><i /><i /></div>
       </div>
     </div>
     <div className="appearance-miniature__card appearance-miniature__fields">

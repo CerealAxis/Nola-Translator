@@ -348,7 +348,7 @@ export function TextProcessingTab({ route }: { route: Route }) {
 
   return (
     <>
-      <Tabs value={route.textProcessingSection ?? 'preprocess'}
+      <Tabs data-route-tabs="" value={route.textProcessingSection ?? 'preprocess'}
         onValueChange={value => { location.hash = value === 'optimization' ? optimizePath : textProcessingPath }}>
         <TabsList className="text-processing-tabs">
           <TabsTrigger value="preprocess">{t('suite.textPreprocess')}</TabsTrigger>

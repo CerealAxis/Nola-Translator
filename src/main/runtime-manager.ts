@@ -2,8 +2,8 @@ import { cleanupRuntimeArtifacts, removeRuntimeArtifact, renameRuntimeDirectory 
 import { logDiagnostic, processFailure } from './session-log'
 import { createHash, randomUUID } from 'node:crypto'
 import { createReadStream } from 'node:fs'
-import { access, mkdir, open, readFile, readdir, rename, rm, stat, writeFile } from 'node:fs/promises'
-import { dirname, isAbsolute, join, relative, resolve } from 'node:path'
+import { access, cp, lstat, mkdir, open, readFile, readdir, rename, rm, stat, writeFile } from 'node:fs/promises'
+import { dirname, isAbsolute, join, relative, resolve, toNamespacedPath } from 'node:path'
 import { execFile } from 'node:child_process'
 import { promisify } from 'node:util'
 import { net, session } from 'electron'
@@ -34,7 +34,14 @@ function matchesOnnxVersion(actual: LocalRuntime, item: OnnxVersion): boolean {
   return actual.status === 'ready' && actual.version === item.version && actual.backend === backend
 }
 
-type Options = { recipesPath: string; baseDirectory: string; localLlamaDirectory?: string; network?: () => NetworkSettings }
+type Options = {
+  recipesPath: string
+  baseDirectory: string
+  localLlamaDirectory?: string
+  bundledMigrationDirectory?: string
+  network?: () => NetworkSettings
+}
+type BundledKind = 'llama' | 'crisp' | 'onnx'
 
 /**
  * Chromium resolves every `net.fetch` through one session-wide proxy setting, so the rules are
@@ -47,7 +54,7 @@ export async function withSessionProxy<T>(proxyRules: string, action: () => Prom
   finally { await session.defaultSession.setProxy({ mode: 'direct' }) }
 }
 
-/** Checks never install. A successful explicit install is the only action that switches components. */
+/** Inventory checks reuse local runtimes. Downloads require an explicit install. */
 export class RuntimeManager {
   private packages: RuntimePackage[] = []
   private operation: RuntimeSnapshot['operation'] = null
@@ -98,12 +105,19 @@ export class RuntimeManager {
       }
     }
     await cleanupRuntimeArtifacts(this.directory, [...this.packages.map(item => item.id), ...wheelRuntimes.map(item => item.id)])
+    let saved: Partial<RuntimeSnapshot['local']> = {}
     try {
-      const saved = JSON.parse(await readFile(join(this.directory, 'current-components.json'), 'utf8')) as RuntimeSnapshot['local']
-      for (const kind of RUNTIME_KINDS) if (typeof saved[kind]?.path === 'string') this.local[kind] = { ...missingLocalRuntime(saved[kind].path), id: saved[kind].id }
+      saved = JSON.parse(await readFile(join(this.directory, 'current-components.json'), 'utf8')) ?? {}
+      for (const kind of RUNTIME_KINDS) {
+        const component = saved[kind]
+        if (kind === 'llama' && component?.bundled && !this.options.localLlamaDirectory) continue
+        if (typeof component?.path === 'string') {
+          this.local[kind] = { ...missingLocalRuntime(component.path), id: component.id }
+        }
+      }
     } catch { /* First launch discovers existing installations. */ }
     // Inventory is independent of model choice; prepare() alone enforces session requirements.
-    await this.recheck()
+    await this.checkComponents(RUNTIME_KINDS, saved)
   }
 
   async recheck(components: readonly RuntimeKind[] = RUNTIME_KINDS): Promise<void> {
@@ -112,7 +126,7 @@ export class RuntimeManager {
     this.checking = this.checkComponents(components).finally(() => { this.checking = null })
     return this.checking
   }
-  private async checkComponents(components: readonly RuntimeKind[]): Promise<void> {
+  private async checkComponents(components: readonly RuntimeKind[], saved?: Partial<RuntimeSnapshot['local']>): Promise<void> {
     const python = join(this.options.baseDirectory, 'python.exe')
     this.pythonState = { ...this.pythonState, path: python }
     const needsTorch = components.includes('engine')
@@ -124,6 +138,7 @@ export class RuntimeManager {
       this.pythonState = { path: python, version: '', ready: false, reason: String(error) }
       logDiagnostic('runtime.python-base.failed', { python, ...processFailure(error) })
     }
+    const finishMigration = saved && this.pythonState.ready ? await this.restoreBundledRuntimes(saved) : undefined
     const candidates = await localCandidates(this.options.baseDirectory, this.directory, this.options.localLlamaDirectory)
     const inspect = async (kind: 'engine' | 'llama', paths: string[]): Promise<LocalRuntime> => {
       let failure: LocalRuntime | null = null
@@ -187,6 +202,82 @@ export class RuntimeManager {
     this.local = { engine, llama, crisp, onnx }
     logDiagnostic('runtime.components.checked', { components, python: this.pythonState, local: this.local })
     await this.saveSelection()
+    await finishMigration?.().catch(error => logDiagnostic('runtime.migration.cleanup.failed', { error }))
+  }
+
+  private async restoreBundledRuntimes(saved: Partial<RuntimeSnapshot['local']>) {
+    const root = this.options.bundledMigrationDirectory
+    if (!root) return
+    const snapshot = await lstat(root).catch(() => undefined)
+    if (!snapshot?.isDirectory() || !(await access(join(root, 'ready')).then(() => true, () => false))) return
+    const handled = new Map<BundledKind, string | undefined>()
+    let complete = true
+    const kinds = ['llama', 'crisp', 'onnx'] as const
+    const modules = join(this.options.baseDirectory, 'Lib', 'site-packages')
+    const oldPaths = { llama: join(dirname(this.options.baseDirectory), 'llama'), crisp: modules, onnx: modules }
+    for (const kind of kinds) {
+      const source = join(root, kind)
+      const entry = await lstat(source).catch(() => undefined)
+      if (!entry) continue
+      try {
+        if (!entry.isDirectory()) throw new Error('Invalid runtime snapshot directory')
+        const previous = saved[kind]
+        const previousPath = typeof previous?.path === 'string' ? resolve(previous.path).toLowerCase() : ''
+        const selectedOtherRuntime = previous?.managed || (previous?.status === 'ready' && !previous.bundled
+          && previousPath !== resolve(oldPaths[kind]).toLowerCase())
+        const alreadyHandled = await access(this.bundledMigrationMarker(kind)).then(() => true, () => false)
+        const adoptedId = selectedOtherRuntime || alreadyHandled ? undefined : await this.adoptBundledRuntime(kind, source)
+        handled.set(kind, adoptedId)
+      } catch (error) {
+        complete = false
+        logDiagnostic('runtime.migration.failed', { kind, error })
+      }
+    }
+    // Save the chosen installations before retiring their recovery copies.
+    return async () => {
+      for (const [kind, adoptedId] of handled) {
+        const runtime = this.local[kind]
+        if (adoptedId && (runtime?.id !== adoptedId || runtime.status !== 'ready' || !runtime.managed)) {
+          complete = false
+          logDiagnostic('runtime.migration.activation.failed', { kind, id: adoptedId, runtime })
+          continue
+        }
+        await writeFile(this.bundledMigrationMarker(kind), '', 'utf8')
+      }
+      if (complete) await removeRuntimeArtifact(dirname(root), root)
+    }
+  }
+
+  private bundledMigrationMarker(kind: BundledKind): string {
+    return join(this.directory, `bundled-migration-${kind}.done`)
+  }
+
+  private async adoptBundledRuntime(kind: BundledKind, source: string): Promise<string | undefined> {
+    const probe = (path: string) => kind === 'llama' ? probeLocalLlama(path)
+      : kind === 'crisp' ? probeLocalCrisp(this.pythonState.path, path) : this.probeOnnx(path)
+    const actual = await probe(source)
+    const versions = kind === 'llama' ? this.packages : kind === 'crisp' ? CRISP_RUNTIME_VERSIONS : ONNX_RUNTIME_VERSIONS
+    const id = versions.find(item => item.backend === actual.backend && item.version === actual.version)?.id
+    if (actual.status !== 'ready' || !id) throw new Error(actual.reason || 'Previous runtime version is unavailable')
+    if (await this.bundledRuntimeDisabled(id)) return
+
+    const destination = this.inside(id)
+    if (await access(destination).then(() => true, () => false)) {
+      const marker = JSON.parse(await readFile(join(destination, 'runtime-installed.json'), 'utf8'))
+      if (marker.id !== id || marker.kind !== kind) throw new Error('Runtime installation destination is occupied')
+    } else {
+      const staging = this.inside(`staging-${id}-${randomUUID()}`)
+      try {
+        await cp(source, staging, { recursive: true, force: false, errorOnExist: true,
+          filter: async path => !(await lstat(path)).isSymbolicLink() })
+        await writeFile(join(staging, 'runtime-installed.json'), JSON.stringify({ id, kind }), 'utf8')
+        await renameRuntimeDirectory(staging, destination)
+      } finally {
+        await removeRuntimeArtifact(this.directory, staging)
+      }
+    }
+    this.local[kind] = { ...missingLocalRuntime(destination), id }
+    return id
   }
   private async saveSelection(): Promise<void> {
     await mkdir(this.directory, { recursive: true })
@@ -208,7 +299,7 @@ export class RuntimeManager {
     const needsTorch = (localRecognition && compute.recognitionEngine === 'pytorch') || translation === 'torch'
     const needsLlama = (localRecognition && compute.recognitionEngine === 'llama') || translation === 'llama'
     const needsCrisp = (localRecognition && compute.recognitionEngine === 'crisp') || translation === 'crisp'
-    const needsOnnx = translation === 'onnx'
+    const needsOnnx = localRecognition || translation === 'onnx'
     const files = [this.pythonState.path, ...(needsTorch ? [join(this.local.engine.path, 'torch', '__init__.py')] : []),
       ...(needsLlama ? [join(this.local.llama.path, 'llama-server.exe')] : []),
       ...(needsCrisp && this.local.crisp?.path ? [join(this.local.crisp.path, 'crispasr', '__init__.py')] : []),
@@ -396,6 +487,16 @@ export class RuntimeManager {
     const bundled = ONNX_RUNTIME_VERSIONS.find(item => item.version === base.version && item.backend === base.backend)
     return { ...base, id: bundled?.id, bundled: base.status === 'ready' }
   }
+
+  private async extractWheel(wheel: string, staging: string, temporary: string, signal: AbortSignal): Promise<void> {
+    // Keep pip's moves on the runtime volume and allow deep wheel paths on Windows.
+    const temp = toNamespacedPath(temporary)
+    await run(this.pythonState.path, ['-I', '-m', 'pip', '--isolated', 'install', '--no-deps', '--no-index',
+      '--ignore-installed', '--no-compile', '--target', toNamespacedPath(staging), wheel],
+    { windowsHide: true, timeout: 120_000, signal,
+      env: { ...process.env, PIP_CONFIG_FILE: 'nul', TEMP: temp, TMP: temp, TMPDIR: temp } })
+  }
+
   private async installOnnx(version: OnnxVersion, repair: boolean): Promise<void> {
     const current = this.local.onnx
     if (!repair && current?.status === 'ready' && current.id === version.id) return
@@ -424,8 +525,7 @@ export class RuntimeManager {
         this.operation.phase = 'verify'
         if (await this.digest(wheel, signal) !== version.sha256) throw new Error('ONNX Runtime wheel 校验失败')
         this.operation.phase = 'extract'
-        await run(this.pythonState.path, ['-I', '-m', 'pip', '--isolated', 'install', '--no-deps', '--no-index', '--ignore-installed', '--target', staging, wheel],
-          { windowsHide: true, timeout: 120_000, signal, env: { ...process.env, PIP_CONFIG_FILE: 'nul' } })
+        await this.extractWheel(wheel, staging, downloadDirectory, signal)
         this.operation.phase = 'check'
         const actual = await this.probeOnnx(staging)
         if (!matchesOnnxVersion(actual, version) || !actual.executionProviders?.includes('CPUExecutionProvider')) {
@@ -499,8 +599,7 @@ export class RuntimeManager {
       controller.signal.throwIfAborted()
       this.operation!.phase = 'extract'
       const python = this.pythonState.path
-      await run(python, ['-I', '-m', 'pip', '--isolated', 'install', '--no-deps', '--no-index', '--ignore-installed', '--target', staging, wheels[0]],
-        { windowsHide: true, timeout: 120_000, signal: controller.signal, env: { ...process.env, PIP_CONFIG_FILE: 'nul' } })
+      await this.extractWheel(wheels[0], staging, wheelDirectory, controller.signal)
       if (backend !== 'cpu') {
         const extract = [
           'import pathlib, shutil, sys, zipfile',

@@ -4,7 +4,6 @@ import { Card, CardAction, CardDescription, CardFooter, CardHeader, CardTitle } 
 import { ArrowRight } from 'lucide-react'
 
 export interface FeatureCardProps {
-  onboardingTarget?: string
   className?: string
   primary?: boolean
   icon: ReactNode
@@ -13,9 +12,9 @@ export interface FeatureCardProps {
   buttonText: string
   onButtonClick: () => void
 }
-export function FeatureCard({ primary, className, icon, title, description, buttonText, onButtonClick, onboardingTarget }: FeatureCardProps): ReactNode {
+export function FeatureCard({ primary, className, icon, title, description, buttonText, onButtonClick }: FeatureCardProps): ReactNode {
   return (
-    <Card className={['nola-entry', className].filter(Boolean).join(' ')} data-onboarding={onboardingTarget}>
+    <Card className={['nola-entry', className].filter(Boolean).join(' ')}>
       <div className="nola-entry__decoration" aria-hidden="true">{icon}</div>
       <CardHeader className="p-0">
         <CardTitle>{title}</CardTitle>

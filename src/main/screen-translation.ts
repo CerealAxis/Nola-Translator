@@ -186,7 +186,12 @@ export class ScreenTranslation {
     })
   }
 
-  snapshot(): ScreenSnapshot { return { ...this.state, config: { ...this.state.config, regions: [...this.state.config.regions] }, blocks: [...this.state.blocks], presets: structuredClone(this.presets), regionsVisible: !!this.highlights, captureRegions: this.captureRegions, overlayVisible: this.overlayVisible } }
+  snapshot(): ScreenSnapshot {
+    const captureSize = this.bounds && { width: this.bounds.width, height: this.bounds.height }
+    return { ...this.state, config: { ...this.state.config, regions: [...this.state.config.regions] },
+      blocks: [...this.state.blocks], presets: structuredClone(this.presets), regionsVisible: !!this.highlights,
+      captureRegions: this.captureRegions, overlayVisible: this.overlayVisible, captureSize }
+  }
 
   subscribe(listener: (snapshot: ScreenSnapshot) => void): () => void { this.listeners.add(listener); return () => this.listeners.delete(listener) }
 

@@ -1,25 +1,4 @@
 import { useEffect, useRef, useState } from 'react'
-import { stores } from '@/store'
-import { useStore } from '@/store/createStore'
-
-const reducedMotionQuery = '(prefers-reduced-motion: reduce)'
-
-export function useHomeReducedMotion() {
-  const appPreference = useStore(stores.settings, state => state.settings?.appearance?.reduceMotion ?? false)
-  const [systemPreference, setSystemPreference] = useState(() => window.matchMedia?.(reducedMotionQuery).matches ?? false)
-
-  useEffect(() => {
-    const query = window.matchMedia?.(reducedMotionQuery)
-    if (!query) return
-    function update(event: MediaQueryListEvent) {
-      setSystemPreference(event.matches)
-    }
-    query.addEventListener('change', update)
-    return () => query.removeEventListener('change', update)
-  }, [])
-
-  return appPreference || systemPreference
-}
 
 // 超出视口时暂停装饰动效，避免首页下方的卡片持续刷新。
 export function useHomeVisualViewport(threshold = 0.25) {

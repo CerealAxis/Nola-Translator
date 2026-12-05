@@ -206,10 +206,11 @@ html[data-overlay-toast="true"] #splash {
     flex: none;
     margin-block-end: var(--space-2);
   }
-  .nola-sidebar-brand img {
+  .nola-sidebar-brand__logo {
     width: 25px;
     height: 25px;
     flex: none;
+    pointer-events: none;
   }
   .nola-sidebar-nav {
     display: flex;
@@ -717,14 +718,17 @@ html[data-overlay-toast="true"] #splash {
   outline-color: var(--sidebar-ring);
 }
 
+.nola-sidebar .nola-nav-button:active {
+  translate: none;
+}
+
 .nola-sidebar .nola-nav-button[data-variant="nav"]:hover {
   background: var(--sidebar-accent);
   color: var(--sidebar-accent-foreground);
 }
 
 .nola-sidebar .nola-nav-button[data-variant="nav"][data-active="true"] {
-  /* 白字在浅色主题使用文档定义的 hover 蓝，以满足对比度要求。 */
-  background: light-dark(var(--primary-hover), var(--sidebar-primary));
+  background: var(--sidebar-selection-background);
   color: var(--sidebar-primary-foreground);
 }
 
@@ -1528,15 +1532,15 @@ html[data-reduce-motion="true"] .image-generation__grid::after { animation: none
   padding-inline: calc(var(--space-1) / 2);
 }
 
-.nola-home-feature-card:is(:hover, :focus-within, [data-onboarding-cta]) .nola-home-bento-copy {
+.nola-home-feature-card:is(:hover, :focus-within) .nola-home-bento-copy {
   transform: translateY(calc(-1 * var(--bento-shift)));
 }
 
-.nola-home-feature-card:is(:hover, :focus-within, [data-onboarding-cta]) .nola-home-bento-icon {
+.nola-home-feature-card:is(:hover, :focus-within) .nola-home-bento-icon {
   transform: scale(0.75);
 }
 
-.nola-home-feature-card:is(:hover, :focus-within, [data-onboarding-cta]) .nola-home-bento-cta {
+.nola-home-feature-card:is(:hover, :focus-within) .nola-home-bento-cta {
   opacity: 1;
   pointer-events: auto;
   transform: translateY(0);
@@ -4556,168 +4560,6 @@ html[data-reduce-motion="true"] .image-generation__grid::after { animation: none
   flex-shrink: 0;
 }
 
-/* onboarding */
-
-.onboarding-tour {
-  position: fixed;
-  inset: 0;
-  isolation: isolate;
-  pointer-events: none;
-}
-
-.onboarding-tour__blocker {
-  position: absolute;
-  inset: 0;
-  pointer-events: auto;
-}
-
-.onboarding-tour__mask {
-  position: absolute;
-  inset: 0;
-  pointer-events: none;
-}
-
-.onboarding-tour__scrim {
-  fill: var(--backdrop);
-}
-
-.onboarding-tour__aperture, .onboarding-tour__outline {
-  transition: x var(--dur-enter) var(--ease-nola), y var(--dur-enter) var(--ease-nola), width var(--dur-enter) var(--ease-nola), height var(--dur-enter) var(--ease-nola);
-}
-
-.onboarding-tour__outline {
-  fill: none;
-  stroke: var(--ring);
-  stroke-width: calc(var(--space-1) / 4);
-}
-
-.onboarding-tour__pulse {
-  fill: none;
-  stroke: var(--ring);
-  transform-box: fill-box;
-  transform-origin: center;
-  animation: onboarding-focus var(--dur-enter) var(--ease-nola);
-}
-
-@keyframes onboarding-focus {
-  from {
-    opacity: 0;
-    transform: scale(1.04);
-    stroke-width: var(--space-1);
-  }
-  to {
-    opacity: 1;
-    transform: scale(1);
-    stroke-width: calc(var(--space-1) / 4);
-  }
-}
-
-.onboarding-tour__card.card {
-  --card-spacing: var(--space-2);
-  position: absolute;
-  width: min(calc(var(--space-8) * 5), calc(100vw - var(--space-4)));
-  max-height: calc(100vh - var(--space-4));
-  overflow-y: auto;
-  pointer-events: auto;
-  box-shadow: var(--shadow-lg);
-  transition: left var(--dur-enter) var(--ease-nola), top var(--dur-enter) var(--ease-nola);
-}
-
-:root:is(.dark, [data-theme="dark"]) .onboarding-tour__card.card {
-  border-color: var(--border);
-  box-shadow: var(--shadow-lg);
-}
-
-.onboarding-tour__card > * {
-  flex-shrink: 0;
-}
-
-.onboarding-tour__card[data-ready="false"] {
-  visibility: hidden;
-}
-
-.onboarding-tour__card p {
-  margin: 0;
-  @apply type-body;
-  overflow-wrap: anywhere;
-}
-
-.onboarding-tour__card .button {
-  height: var(--field-control-height);
-  min-height: var(--field-control-height);
-}
-
-.onboarding-tour__card .button svg {
-  width: var(--space-2);
-  height: var(--space-2);
-  flex-shrink: 0;
-}
-
-.onboarding-tour__close.button svg {
-  width: var(--space-1);
-  height: var(--space-1);
-}
-
-.onboarding-tour__footer {
-  flex-direction: row;
-  justify-content: space-between;
-  align-items: center;
-  gap: var(--space-2);
-  padding: var(--space-2);
-}
-
-.onboarding-tour__progress {
-  color: var(--nola-ui-muted-foreground);
-  @apply type-muted;
-  font-variant-numeric: tabular-nums;
-}
-
-.onboarding-tour__keyboard:focus-within {
-  position: absolute;
-  top: var(--space-2);
-  right: var(--space-2);
-  pointer-events: auto;
-}
-
-.onboarding-dialog.nola-dialog-content {
-  width: min(calc(var(--space-8) * 6), calc(100vw - var(--space-4)));
-  padding: var(--space-3) var(--card-spacing) 0;
-}
-
-.onboarding-dialog.nola-dialog-content.card[data-slot="dialog-content"] > .nola-dialog-footer {
-  width: auto;
-  margin-inline: calc(var(--card-spacing) * -1);
-}
-
-.onboarding-dialog [data-slot="dialog-footer"] {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-1);
-}
-
-.onboarding-dialog__completion-header {
-  padding-inline-end: var(--space-7);
-}
-
-.onboarding-welcome__support {
-  margin: var(--space-3) 0 0;
-  @apply type-muted;
-  color: var(--nola-ui-muted-foreground);
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .onboarding-tour__card.card, .onboarding-tour__aperture, .onboarding-tour__outline {
-    transition: none;
-  }
-  .onboarding-tour__pulse {
-    animation: none;
-  }
-}
-
-:root[data-reduce-motion="true"] .onboarding-tour__pulse {
-  animation: none;
-}
-
 /* screen */
 
 :is(.screen-page, .nola-overlay-page, [data-slot="meeting-page"]) {
@@ -5006,34 +4848,31 @@ html[data-screen-window="true"]:has([data-slot="screen-region-editor"]) .nola-to
   pointer-events: none;
 }
 
-.screen-overlay__blur {
+.screen-overlay__patch {
   position: absolute;
+}
+
+.screen-overlay__paragraph {
+  margin: 0;
+  box-sizing: border-box;
+  color: var(--foreground);
+  font-family: var(--font-ui);
+  font-size: var(--screen-font-size);
+  font-weight: 400;
+  line-height: 1.2;
+  letter-spacing: normal;
+  overflow-wrap: anywhere;
+  white-space: pre-line;
 }
 
 .screen-overlay__block {
   position: absolute;
-  box-sizing: border-box;
   overflow: hidden;
-  color: var(--foreground);
-  font-family: var(--font-ui);
-  font-size: var(--screen-font-size);
-  line-height: 1.45;
-  letter-spacing: normal;
-  overflow-wrap: anywhere;
+  transform-origin: top left;
 }
 
-.screen-overlay__text {
-  position: absolute;
-  left: 50%;
-  top: 50%;
-  box-sizing: border-box;
-  overflow: hidden;
-  padding: var(--screen-text-padding);
-}
-
-.screen-overlay__block p {
-  margin: 0;
-  white-space: pre-wrap;
+.screen-overlay__block[data-fallback] {
+  background: var(--background);
 }
 
 .screen-page .nola-settings-content {
@@ -5773,11 +5612,6 @@ td .text-processing-actions {
   text-align: right;
   padding: 4px;
   @apply type-body;
-}
-
-.settings-slider__unit {
-  color: var(--nola-ui-muted-foreground);
-  @apply type-muted;
 }
 
 .number-field__group[data-unit-in-field] {
@@ -7083,31 +6917,6 @@ html[data-reduce-motion="true"] .dev-motion-dot[data-running="true"] {
   width: calc(var(--spacing) * 10);
   height: calc(var(--spacing) * 10);
   min-height: calc(var(--spacing) * 10);
-}
-
-/* 首次引导独立窗口 */
-
-/*
- * The onboarding card floats in a transparent child window: everything outside the card is
- * see-through and forwards clicks to the main window, so the document itself paints nothing.
- */
-
-html[data-onboarding-card],
-html[data-onboarding-card] body,
-html[data-onboarding-card] #root {
-  background: transparent;
-}
-
-/* Same hit model as the in-document tour root: only the card itself takes pointer events. */
-
-.onboarding-card-window {
-  position: fixed;
-  inset: 0;
-  pointer-events: none;
-}
-
-.onboarding-card-window .onboarding-tour__card {
-  transition: none;
 }
 
 /* Comic translation follows the host theme; document artwork keeps its own ink and paper. */

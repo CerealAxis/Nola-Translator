@@ -35,7 +35,7 @@ export function loggedHandle(channel: string, listener: Parameters<typeof ipcMai
   ipcMain.handle(channel, async (event, ...args: unknown[]) => {
     const operationId = randomUUID()
     const started = performance.now()
-    const privatePayload = /^(glossary|word-rules|text-processing|comic|game|meeting|desktop-data|screen|cloud-model):/.test(channel)
+    const privatePayload = /^(glossary|word-rules|text-processing|comic|game|meeting|desktop-data|screen|cloud-model|nola-account):/.test(channel)
     const privateArguments = privatePayload || /credential|hub:(search|model-card)|app:(agent-workspace|update-settings)|offline:select-model/.test(channel)
     const gameCall = channel.startsWith('game:')
     const privateFailure = gameCall || channel === 'screen:command'

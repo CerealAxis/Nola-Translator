@@ -240,7 +240,6 @@ export function WorkspacePage() {
         title={t('home.quickStart')}
         overlay={floating}
         settingsPath={pathOf('overlay')}
-        settingsTourTarget="quick-settings-entry"
       />
 
       <Card className="nola-workspace-transcript">

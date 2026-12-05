@@ -4,12 +4,13 @@ import { useI18n } from '@/i18n'
 import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
 import { ShortcutKeys } from '@/components/primitives/ShortcutKeys'
+import { GlassBackdrop } from '@/components/primitives/GlassBackdrop'
 import { notifyError } from '@/components/primitives/notify'
 import { EDITOR_SHORTCUT_DEFAULTS, matchesShortcut, shortcutFromEvent } from '../../../shared/keyboard-shortcuts'
 import { cn } from '@/lib/utils'
 import { MAX_SCREEN_REGIONS, type ScreenRegion, type ScreenSnapshot, type ScreenTranslationBridge, type ScreenWindowBootstrap } from '../../../shared/screen-translation'
 import { drawnRegion, movedRegion, resizeRegionEdge } from './region-geometry'
-import { layoutScreenOverlay, type OverlayLayout } from './overlay-layout'
+import { measureScreenOverlay, type OverlayLayout } from './overlay-layout'
 import { ScreenToolbar } from './ScreenToolbar'
 import type { GameTranslationBridge } from '../../../shared/game-translation'
 import { GameOverlay } from '../game/GameOverlay'
@@ -109,9 +110,12 @@ export function ScreenRegionEditor({ api, snapshot }: { api: ScreenTranslationBr
       style={{ left: `${region.x * 100}%`, top: `${region.y * 100}%`, width: `${region.width * 100}%`, height: `${region.height * 100}%` }}>
       {['nw', 'n', 'ne', 'e', 'se', 's', 'sw', 'w'].map(edge => <span key={edge} data-resize={edge} className="screen-editor__resize" />)}
     </div>)}
-    <div className="screen-editor__toolbar" onPointerDown={event => event.stopPropagation()}>
+    <div className="screen-editor__toolbar nola-glass-surface" onPointerDown={event => event.stopPropagation()}>
+      <GlassBackdrop />
       <div className="flex flex-wrap items-center gap-2"><Badge variant="secondary">{regions.length} / {MAX_SCREEN_REGIONS}</Badge>
-        <Button variant="secondary" disabled={!selected || busy} onClick={remove}><Trash2 data-icon="inline-start" />{t('screen.remove')}<ShortcutKeys value={bindings.remove} /></Button>
+        <Button variant="secondary" aria-label={t('screen.remove')} disabled={!selected || busy} onClick={remove}>
+          <Trash2 data-icon="inline-start" />{t('suite.delete')}<ShortcutKeys value={bindings.remove} />
+        </Button>
         <Button variant="secondary" disabled={!regions.length || busy} onClick={() => { setRegions([]); setSelected(undefined) }}>{t('screen.clear')}</Button>
         <Button variant="secondary" disabled={busy} onClick={() => submit(false)}><X data-icon="inline-start" />{t('screen.cancel')}<ShortcutKeys value={bindings.cancel} /></Button>
         <Button disabled={!regions.length || busy} onClick={() => submit(true)}><Check data-icon="inline-start" />{t('screen.confirm')}</Button>
@@ -123,33 +127,24 @@ function ScreenOverlay({ snapshot }: { snapshot: ScreenSnapshot }) {
   const { config, blocks } = snapshot
   const [layout, setLayout] = useState<OverlayLayout[]>([])
   useLayoutEffect(() => {
-    const update = () => {
-      const canvas = document.createElement('canvas'), context = canvas.getContext('2d')!
-      const style = getComputedStyle(document.documentElement)
-      const font = style.getPropertyValue('--font-ui').trim() || 'sans-serif'
-      const padding = Number.parseFloat(style.getPropertyValue('--space-1')) || 8
-      setLayout(layoutScreenOverlay(blocks, { width: window.innerWidth, height: window.innerHeight }, config.fontSize, config.showSource,
-        (text, size) => { context.font = `${size}px ${font}`; return context.measureText(text).width }, padding, snapshot.captureRegions ?? config.regions))
-    }
+    const update = () => setLayout(measureScreenOverlay(blocks, { width: window.innerWidth, height: window.innerHeight },
+      config.fontSize, config.showSource, config.targetLanguage, snapshot.captureRegions ?? config.regions).filter(block => !block.overflow))
     update(); window.addEventListener('resize', update)
     return () => window.removeEventListener('resize', update)
-  }, [blocks, config.fontSize, config.showSource, snapshot.captureRegions, config.regions])
+  }, [blocks, config.fontSize, config.showSource, config.targetLanguage, snapshot.captureRegions, config.regions])
   return <div className="screen-overlay" data-slot="screen-overlay" aria-hidden="true">
     {snapshot.status === 'running' && <>
       {layout.flatMap(block => block.patches?.map((patch, index) => <img key={`${block.id}:${index}`}
-        className="screen-overlay__blur" alt="" src={patch.image} style={{
+        className="screen-overlay__patch" alt="" src={patch.image} style={{
           left: `${patch.x * 100}%`, top: `${patch.y * 100}%`, width: `${patch.width * 100}%`,
           height: `${patch.height * 100}%`, opacity: config.opacity,
         }} />) ?? [])}
-      {layout.map(block => <div key={block.id} className="screen-overlay__block" data-overflow={block.overflow || undefined}
-        style={{ left: block.x, top: block.y, width: block.width, height: block.height, color: block.ink,
-          '--screen-font-size': `${block.fontSize}px`, '--screen-text-padding': `${block.padding}px`,
-        } as CSSProperties}>
-        <div className="screen-overlay__text" style={{ width: block.textWidth, height: block.textHeight,
-          transform: `translate(-50%, -50%) rotate(${block.angle}deg)` }}>
-          <p lang={config.targetLanguage} dir="auto">{block.text}</p>
-        </div>
-      </div>)}
+      {layout.map(block => <p key={block.id} className="screen-overlay__paragraph screen-overlay__block"
+        data-fallback={!block.patches?.length || undefined} lang={config.targetLanguage} dir="auto"
+        style={{ left: block.x, top: block.y, width: block.width, height: block.height,
+          transform: block.angle ? `rotate(${block.angle}deg)` : undefined,
+          color: block.patches?.length ? block.ink : undefined, '--screen-font-size': `${block.fontSize}px`,
+        } as CSSProperties}>{block.text}</p>)}
     </>}
   </div>
 }

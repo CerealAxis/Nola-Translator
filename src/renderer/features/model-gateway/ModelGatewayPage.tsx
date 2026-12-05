@@ -485,7 +485,6 @@ socket.on('open', async () => {
         {requestsLink}
         {performanceMonitorButton}
         <Button
-          data-onboarding="gateway-start"
           variant={running ? 'danger' : 'default'}
           disabled={pendingSettings > 0 || changing}
           onClick={() => void perform(async () => {
@@ -570,10 +569,9 @@ socket.on('open', async () => {
           <CardContent>
             <FieldGroup
               className="nola-settings-fields model-gateway-fields"
-              data-onboarding="gateway-capabilities"
             >
               {rows.map(row => (
-                <Field key={row} data-onboarding={`gateway-${row}`}>
+                <Field key={row}>
                   <div className="model-gateway-model-heading">
                     <FieldLabel htmlFor={`gateway-model-${row}`}>{modelLabel(row)}</FieldLabel>
                     {modelStatus(row)}
@@ -609,7 +607,6 @@ socket.on('open', async () => {
         className="nola-section-card nola-settings-card"
         role="region"
         aria-labelledby="gateway-external-title"
-        data-onboarding="gateway-service"
       >
         <CardHeader>
           <CardTitle id="gateway-external-title">{t('gateway.externalApi')}</CardTitle>

@@ -5,12 +5,12 @@ window.setTimeout(() => {
   if (!root || root.childElementCount || !splash || splash.hasAttribute('data-exit')) return
   const locale = (navigator.language || '').toLowerCase()
   const copy = locale.startsWith('zh')
-    ? { title: '界面启动失败', detail: '界面在 45 秒内未能载入。请重新载入；如果问题反复出现，请附上本次启动日志。', reload: '重新载入界面' }
+    ? { title: '界面启动失败', detail: '界面在 45 秒内未能载入。请重新载入；如果问题反复出现，请附上本次启动日志。', reload: '重新加载' }
     : locale.startsWith('ja')
-      ? { title: 'インターフェースの起動に失敗しました', detail: 'インターフェースは 45 秒以内に読み込まれませんでした。再読み込みしてください。問題が繰り返される場合は、今回の起動ログを添えてお問い合わせください。', reload: 'インターフェースを再読み込み' }
+      ? { title: 'インターフェースの起動に失敗しました', detail: 'インターフェースは 45 秒以内に読み込まれませんでした。再読み込みしてください。問題が繰り返される場合は、今回の起動ログを添えてお問い合わせください。', reload: '再読み込み' }
       : locale.startsWith('ko')
-        ? { title: '인터페이스 시작 실패', detail: '인터페이스가 45초 이내에 로드되지 않았습니다. 다시 로드해 주세요. 문제가 반복되면 이번 시작 로그를 첨부해 문의해 주세요.', reload: '인터페이스 다시 로드' }
-      : { title: 'The interface did not start', detail: 'The interface did not load within 45 seconds. Reload it; if this repeats, include the current launch log.', reload: 'Reload the window' }
+        ? { title: '인터페이스 시작 실패', detail: '인터페이스가 45초 이내에 로드되지 않았습니다. 다시 로드해 주세요. 문제가 반복되면 이번 시작 로그를 첨부해 문의해 주세요.', reload: '새로고침' }
+      : { title: 'The interface did not start', detail: 'The interface did not load within 45 seconds. Reload it; if this repeats, include the current launch log.', reload: 'Reload' }
   const panel = document.createElement('div')
   panel.setAttribute('role', 'alertdialog')
   panel.setAttribute('aria-modal', 'true')

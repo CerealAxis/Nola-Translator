@@ -48,11 +48,12 @@ export type { HubCompatibility, HubInspectResult, HubModelSummary, HubSearchResu
 export type { PrewarmErrorCode, PrewarmResult } from '../../shared/contracts'
 
 /** Route id for this app's multi-window UI; `routes.tsx` holds the hash mapping. */
-export type RouteId = 'voices' | 'workbench' | 'home' | 'workspace' | 'overlay' | 'meeting' | 'screen-translation' | 'game-translation' | 'game-translation-demo' | 'comic-translation' | 'model-gateway' | 'records' | 'record' | 'models' | 'settings'
+export type RouteId = 'onboarding' | 'voices' | 'workbench' | 'home' | 'workspace' | 'overlay' | 'meeting' | 'screen-translation' | 'game-translation' | 'game-translation-demo' | 'comic-translation' | 'model-gateway' | 'records' | 'record' | 'models' | 'settings'
 
 export interface NolaBridge {
   voices?: import('../../shared/tts/voice-library-api').VoiceLibraryApi
   desktopData?: import('../../shared/desktop-data').DesktopDataApi
+  nolaAccount?: import('../../shared/nola-account').NolaAccountApi
   wordRules?: import('../../shared/word-rules').WordRulesBridge
   textProcessing?: import('../../shared/text-processing').TextProcessingBridge
   glossary?: import('../../shared/glossary').GlossaryBridge
@@ -62,7 +63,6 @@ export interface NolaBridge {
   gateway?: import('../../shared/model-gateway').ModelGatewayApi
   activity?: import('../../shared/feature-activity').FeatureActivityApi
   meetingMode?: import('../../shared/meeting-mode').MeetingModeApi
-  onboardingCard?: import('../../shared/onboarding-card').OnboardingCardApi
   requestQuit?(): Promise<void>
   confirmQuit?(): Promise<void>
   onQuitRequested?(callback: () => void): () => void
@@ -160,6 +160,7 @@ export interface NolaBridge {
    * button, which must not invent a start page to satisfy `shell.openExternal`.
    */
   app: {
+    isMainlandChina?(): Promise<boolean>
     listComics?(): Promise<import('../../shared/comic').ComicProjectSummary[]>
     cancelLanguageModel?(id: string): Promise<void>
     releaseDirectModel?(): Promise<void>
@@ -237,6 +238,8 @@ export interface NolaBridge {
  * Two methods have no UI caller: `overlay.hide` and `overlay.resize`.
  */
 export const BRIDGE_TIERS: Record<string, 'ipc' | 'ipc-new'> = {
+  'nolaAccount.command': 'ipc',
+  'nolaAccount.onChanged': 'ipc',
   'app.cancelLanguageModel': 'ipc',
   'app.releaseDirectModel': 'ipc',
     'app.agentWorkspace': 'ipc',
@@ -279,6 +282,7 @@ export const BRIDGE_TIERS: Record<string, 'ipc' | 'ipc-new'> = {
   'diagnostics.copy': 'ipc',
   'diagnostics.openLogs': 'ipc',
   'app.openMainPage': 'ipc',
+  'app.isMainlandChina': 'ipc',
   'events.onMainPageRequested': 'ipc',
   'events.onMainErrorNotification': 'ipc',
   'events.onOverlayToastAction': 'ipc',
@@ -315,17 +319,6 @@ export const BRIDGE_TIERS: Record<string, 'ipc' | 'ipc-new'> = {
   'screenTranslation.command': 'ipc',
   'screenTranslation.onChanged': 'ipc',
   'screenTranslation.windowBootstrap': 'ipc',
-  'onboardingCard.available': 'ipc',
-  'onboardingCard.show': 'ipc',
-  'onboardingCard.hide': 'ipc',
-  'onboardingCard.sendState': 'ipc',
-  'onboardingCard.onState': 'ipc',
-  'onboardingCard.onPlacement': 'ipc',
-  'onboardingCard.sendAction': 'ipc',
-  'onboardingCard.onAction': 'ipc',
-  'onboardingCard.sendRect': 'ipc',
-  'onboardingCard.onRect': 'ipc',
-  'onboardingCard.sendHit': 'ipc',
 }
 
 /**

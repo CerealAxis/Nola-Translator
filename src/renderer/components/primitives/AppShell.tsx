@@ -2,10 +2,6 @@
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import type { ReactNode } from 'react'
 import { LayoutGroup } from 'motion/react'
-import { Menu } from '@base-ui/react/menu'
-import { Globe, EllipsisVertical, LogIn, Settings, UserRound } from 'lucide-react'
-import nolaAvatarUrl from '@/assets/nola-avatar.png'
-import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar'
 import { Button } from '@/components/ui/button'
 import { Separator } from '@/components/ui/separator'
 import { ResizableHandle } from '@/components/ui/resizable'
@@ -16,12 +12,14 @@ import {
 import { useIsMobile } from '@/hooks/use-mobile'
 import { useI18n } from '@/i18n'
 import { useRoute } from '@/routes'
-import nolaLogoUrl from '../../../../assets/brand/nola-logo.svg'
-import { notifyInfo } from './notify'
+import nolaLogoSvg from '../../../../assets/brand/nola-logo.svg?raw'
+import { SidebarAccount } from './SidebarAccount'
 import { FeatureActivityNotice } from './FeatureActivityNotice'
 import { TitleBar } from './TitleBar'
 import { NavigationItem } from './NavigationItem'
 import type { NavigationItemProps } from './NavigationItem'
+
+const nolaLogoMarkup = { __html: nolaLogoSvg }
 
 export interface AppShellNavigationItem extends NavigationItemProps {
   id: string
@@ -38,14 +36,11 @@ export interface AppShellProps {
   className?: string
 }
 
-const ACCOUNT_MENU_ITEM = 'nola-menu-item flex cursor-pointer items-center gap-3 rounded-[var(--radius-xl)] px-3 py-2 type-body'
-
 export function AppShell({ children, navigation, title, sidebarContent, heading, actions, className = '' }: AppShellProps) {
   const { t } = useI18n()
   const { navigate } = useRoute()
   const compact = useIsMobile(1025)
   const name = 'Nola Translator'
-  const account = t('shellUi.localAccount')
   const settings = navigation?.some(item => item.id === 'settings-back')
   const pageTitle = title ?? (settings ? t('nav.settings') : navigation?.find(item => item.active)?.label) ?? name
   const home = navigation?.find(item => item.id === 'home')
@@ -60,7 +55,7 @@ export function AppShell({ children, navigation, title, sidebarContent, heading,
               <SidebarMenuItem>
                 <Button type="button" variant="bare" aria-label={name}
                   className="nola-sidebar-brand" onClick={settings || sidebarContent ? () => navigate('#/') : home?.onPress}>
-                  <img src={nolaLogoUrl} alt="" />
+                  <span className="nola-sidebar-brand__logo" aria-hidden="true" dangerouslySetInnerHTML={nolaLogoMarkup} />
                   <span className="nola-sidebar-copy" aria-hidden="true">{name}</span>
                 </Button>
               </SidebarMenuItem>
@@ -82,36 +77,7 @@ export function AppShell({ children, navigation, title, sidebarContent, heading,
           <SidebarFooter className="nola-sidebar-footer">
             <SidebarMenu>
               <SidebarMenuItem>
-                <Menu.Root>
-                  <div className="nola-sidebar-account">
-                    <Avatar aria-hidden="true">
-                      <AvatarImage src={nolaAvatarUrl} alt="" />
-                      <AvatarFallback><UserRound className="size-4" /></AvatarFallback>
-                    </Avatar>
-                    <span className="nola-sidebar-copy nola-sidebar-account__copy">
-                      <span className="truncate">{account}</span>
-                    </span>
-                    <Menu.Trigger render={<Button type="button" variant="bare" size="icon" className="nola-sidebar-account__action" aria-label={t('homeRecordsUi.moreActions', { name: account })} />}>
-                      <EllipsisVertical aria-hidden="true" />
-                    </Menu.Trigger>
-                  </div>
-                  <Menu.Portal>
-                    <Menu.Positioner className="z-dropdown" side="top" align="start" sideOffset={4}>
-                      <Menu.Popup data-slot="dropdown-menu-content" className="z-dropdown min-w-56 rounded-nola-ui-xl bg-overlay p-1 text-overlay-foreground shadow-overlay">
-                        <div className="flex items-center gap-2 px-3 py-2">
-                          <Avatar aria-hidden="true"><AvatarImage src={nolaAvatarUrl} alt="" /><AvatarFallback><UserRound /></AvatarFallback></Avatar>
-                          <div className="min-w-0"><div className="truncate">{account}</div></div>
-                        </div>
-                        <Separator />
-                        <Menu.List>
-                          <Menu.Item className={ACCOUNT_MENU_ITEM} onClick={() => navigate('#/settings/general')}><Settings aria-hidden="true" />{t('nav.settings')}</Menu.Item>
-                          <Menu.Item className={ACCOUNT_MENU_ITEM} render={<a href="https://nolax.org" target="_blank" rel="noreferrer" />}><Globe aria-hidden="true" />{t('shellAccount.website')}</Menu.Item>
-                          <Menu.Item className={ACCOUNT_MENU_ITEM} onClick={() => notifyInfo(t('shellAccount.unavailable'))}><LogIn aria-hidden="true" />{t('shellAccount.login')}</Menu.Item>
-                        </Menu.List>
-                      </Menu.Popup>
-                    </Menu.Positioner>
-                  </Menu.Portal>
-                </Menu.Root>
+                <SidebarAccount />
               </SidebarMenuItem>
             </SidebarMenu>
           </SidebarFooter>

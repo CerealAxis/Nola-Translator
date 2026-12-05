@@ -13,6 +13,7 @@ import { Card, CardContent } from '@/components/ui/card'
 import { Checkbox } from '@/components/ui/checkbox'
 import { Field, FieldGroup, FieldLabel } from '@/components/ui/field'
 import { Input } from '@/components/ui/input'
+import { UnitNumberInput } from '@/components/ui/input-group'
 import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
@@ -103,8 +104,8 @@ function NumberSetting({ id, title, value, min, max, disabled, onChange, hint, u
   const { language } = useI18n()
   return <Field className="nola-settings-field">
     <FieldHeading id={id} title={title} hint={hint} />
-    <Input id={id} type={unit && draft === null ? 'text' : 'number'} inputMode="numeric" min={min} max={max} disabled={disabled}
-      value={draft ?? (unit ? `${value} ${unit}` : String(value))}
+    <UnitNumberInput id={id} unit={unit} inputMode="numeric" min={min} max={max} disabled={disabled}
+      value={draft ?? String(value)}
       onFocus={() => setDraft(String(value))}
       onChange={event => setDraft(event.currentTarget.value)}
       onBlur={event => {

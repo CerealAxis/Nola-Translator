@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { ArrowDown, UserRound } from 'lucide-react'
-import { useReducedMotion } from 'motion/react'
+import { usePrefersReducedMotion } from '@/theme/motion-preferences'
 
 import type { CaptionSegment, Translation } from '@/bridge'
 import { Avatar, AvatarFallback } from '@/components/ui/avatar'
@@ -12,7 +12,6 @@ import {
   MessageScrollerProvider, MessageScrollerViewport,
 } from '@/components/ui/message-scroller'
 import { useI18n } from '@/i18n'
-import { stores, useStore } from '@/store'
 import { translationErrorSummary } from '@/translation-status'
 import type { SubtitleCopyMetadata } from '../../../shared/subtitle-word-rules'
 
@@ -66,9 +65,7 @@ export function CaptionStage({
   segments, interim, sourceOnly = false, live = true, activeSegmentId, paused = false, emptyState, showSpeaker = false,
 }: CaptionStageProps) {
   const { t } = useI18n()
-  const reduceSystemMotion = useReducedMotion()
-  const reduceAppMotion = useStore(stores.settings, state => state.settings?.appearance.reduceMotion ?? false)
-  const reduceMotion = reduceSystemMotion || reduceAppMotion
+  const reduceMotion = usePrefersReducedMotion()
   const scrollRef = useRef<HTMLDivElement>(null)
   const [selecting, setSelecting] = useState(false)
 

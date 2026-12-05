@@ -3,7 +3,7 @@ import { ChevronRight, Gamepad2, HelpCircle, SkipForward, Trash2, X } from 'luci
 import artwork from '@/assets/lantern-letters.webp'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent } from '@/components/ui/card'
-import { Input } from '@/components/ui/input'
+import { UnitNumberInput } from '@/components/ui/input-group'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Switch, SwitchThumb } from '@/components/ui/switch'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
@@ -115,11 +115,13 @@ function Toggle({ label, checked, onChange }: { label: string; checked: boolean;
     <Switch id={id} checked={checked} onCheckedChange={onChange}><SwitchThumb /></Switch></div>
 }
 
-function NumberField({ label, value, change, min, max, step }: { label: string; value: number; change: (v: number) => void; min: number; max: number; step: number }) {
+function NumberField({ label, value, change, min, max, step, unit }: {
+  label: string; value: number; change: (v: number) => void; min: number; max: number; step: number; unit?: string
+}) {
   const id = useId()
   const [draft, setDraft] = useState<string | null>(null)
   return <div className="game-demo-scene-field"><label htmlFor={id}>{label}</label>
-    <Input id={id} type="number" min={min} max={max} step={step} value={draft ?? value}
+    <UnitNumberInput id={id} unit={unit} min={min} max={max} step={step} value={draft ?? value}
       onChange={event => {
         setDraft(event.currentTarget.value)
         if (event.currentTarget.validity.valid && Number.isFinite(event.currentTarget.valueAsNumber)) change(event.currentTarget.valueAsNumber)
@@ -435,8 +437,8 @@ export function DemoScene({ sessionPreview, onSelectionEnd, savedRegions, onRegi
               <SelectTrigger id={id + '-method'} size="sm"><SelectValue /></SelectTrigger>
               <SelectContent>{(['periodic', 'image', 'trigger'] as const).map(value => <SelectItem key={value} value={value}>{s(value)}</SelectItem>)}</SelectContent>
             </Select></div>
-          {method === 'periodic' && <NumberField label={s('period')} value={period} change={setPeriod} min={.1} max={100} step={.1} />}
-          {method === 'trigger' && <NumberField label={s('delay')} value={triggerDelay} change={setTriggerDelay} min={0} max={100} step={.1} />}
+          {method === 'periodic' && <NumberField label={s('period')} unit="s" value={period} change={setPeriod} min={.1} max={100} step={.1} />}
+          {method === 'trigger' && <NumberField label={s('delay')} unit="s" value={triggerDelay} change={setTriggerDelay} min={0} max={100} step={.1} />}
           {method !== 'periodic' && <NumberField label={s('stability')} value={method === 'image' ? stability : triggerStability}
             change={method === 'image' ? setStability : setTriggerStability} min={0} max={1} step={.001} />}
           {method === 'image' && <NumberField label={s('similarity')} value={similarity} change={setSimilarity} min={0} max={1} step={.001} />}

@@ -87,4 +87,24 @@ function InputGroupInput({
   )
 }
 
-export { InputGroup, InputGroupAddon, InputGroupInput }
+function UnitNumberInput({
+  unit,
+  'aria-describedby': describedBy,
+  ...props
+}: Omit<InputGroupInputProps, 'type'> & { unit?: string }) {
+  const unitId = React.useId()
+  if (!unit) return <Input {...props} type="number" aria-describedby={describedBy} />
+  return (
+    <InputGroup>
+      <InputGroupInput
+        {...props}
+        type="number"
+        aria-describedby={describedBy ? `${describedBy} ${unitId}` : unitId}
+        className={cn("text-end tabular-nums [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none", props.className)}
+      />
+      <InputGroupAddon align="inline-end" id={unitId}>{unit}</InputGroupAddon>
+    </InputGroup>
+  )
+}
+
+export { InputGroup, InputGroupAddon, InputGroupInput, UnitNumberInput }

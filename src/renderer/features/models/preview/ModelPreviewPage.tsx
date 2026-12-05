@@ -59,12 +59,12 @@ export default function ModelPreviewPage() {
   const [type, setType] = useState<ModelType>('LLM')
   const [saving, setSaving] = useState(false)
   const CategoryIcon = (categories.find(category => category.id === type) ?? categories[0]).Icon
-  return <TabsRoot className="model-workspace" data-slot="model-workspace" data-view={modelManagementView}
+  return <TabsRoot className="model-workspace" data-slot="model-workspace" data-route-tabs="" data-view={modelManagementView}
     value={modelManagementView} onValueChange={view => {
       if (view === 'sources' || view === 'search' || view === 'downloads') navigate(modelManagementPath(view))
     }}>
     <PageHeader title={t('models.title')} subtitle={t('models.pageDescription')} actions={
-      <div className="flex min-w-0 flex-wrap justify-end gap-[var(--label-gap)]" data-onboarding="models-tools">
+      <div className="flex min-w-0 flex-wrap justify-end gap-[var(--label-gap)]">
         <Button variant="secondary" onClick={() => navigate(`${settingsPath('engine')}?component=engine`)}>
           {t('modelsSettingsUi.runtimeSetup')}
         </Button>
@@ -72,21 +72,21 @@ export default function ModelPreviewPage() {
       </div>
     } />
     <div className="model-workspace__controls">
-      <TabsList aria-label={t('models.title')} data-onboarding="models-tabs">
+      <TabsList aria-label={t('models.title')}>
         <TabsTrigger value="sources">{modelWorkspaceText(language, 'sources')}</TabsTrigger>
-        <TabsTrigger value="search" data-onboarding="models-search-tab">{t('models.tabSearch')}</TabsTrigger>
-        <TabsTrigger value="downloads" data-onboarding="models-downloads-tab">{modelWorkspaceText(language, 'downloads')}</TabsTrigger>
+        <TabsTrigger value="search">{t('models.tabSearch')}</TabsTrigger>
+        <TabsTrigger value="downloads">{modelWorkspaceText(language, 'downloads')}</TabsTrigger>
       </TabsList>
       {modelManagementView === 'sources' && <div className="model-workspace__category">
         <Select<ModelType> value={type} disabled={saving} onValueChange={value => { if (value) setType(value) }}>
-          <SelectTrigger aria-label={modelWorkspaceText(language, 'category')} data-onboarding="models-category" data-category={type}>
+          <SelectTrigger aria-label={modelWorkspaceText(language, 'category')} data-category={type}>
             <CategoryIcon aria-hidden="true" />
             <SelectValue>{typeName(type)}</SelectValue>
           </SelectTrigger>
           <SelectContent><SelectGroup>
             {categories.map(({ id, Icon }) => {
               const label = typeName(id)
-              return <SelectItem key={id} value={id} label={label} data-onboarding={`models-category-${id}`}><Icon aria-hidden="true" />{label}</SelectItem>
+              return <SelectItem key={id} value={id} label={label}><Icon aria-hidden="true" />{label}</SelectItem>
             })}
           </SelectGroup></SelectContent>
         </Select>
@@ -251,7 +251,7 @@ function CategoryWorkspace({ type, connections, families, installed, localSource
     <aside className="model-workspace__rail" data-slot="source-list" aria-label={modelWorkspaceText(language, 'sources')}>
       <div className="model-workspace__rail-heading">
         <p className="type-body font-semibold">{modelWorkspaceText(language, 'sources')}</p>
-        <Button size="sm" variant="secondary" data-onboarding="models-add-source" disabled={!settingsReady || saving} onClick={() => setPicker(true)}>
+        <Button size="sm" variant="secondary" disabled={!settingsReady || saving} onClick={() => setPicker(true)}>
           <Plus data-icon="inline-start" />{modelWorkspaceText(language, 'add')}
         </Button>
       </div>

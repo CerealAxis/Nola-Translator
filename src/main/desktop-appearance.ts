@@ -1,4 +1,4 @@
-import { app, BrowserWindow, ipcMain } from 'electron'
+import { app, BrowserWindow, ipcMain, nativeTheme } from 'electron'
 import { execFile } from 'node:child_process'
 import { join } from 'node:path'
 import { promisify } from 'node:util'
@@ -35,8 +35,9 @@ export async function registerDesktopAppearance(getSettings: () => AppSettings, 
   systemTextScale = await readSystemTextScale()
   readAppearanceBoot = () => {
     const { theme, appearance } = getSettings()
+    const mode = theme === 'system' ? (nativeTheme.shouldUseDarkColors ? 'dark' : 'light') : theme
     return {
-      theme, systemTextScale, variables: desktopAppearanceVariables(appearance, systemTextScale), data: desktopAppearanceData(appearance),
+      theme, systemTextScale, variables: desktopAppearanceVariables(appearance, systemTextScale, mode), data: desktopAppearanceData(appearance),
     }
   }
   if (process.platform !== 'win32') return

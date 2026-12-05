@@ -25,6 +25,7 @@ import { Button } from '@/components/ui/button'
 import { useI18n } from '@/i18n'
 import { getBridge, stores, updateSettings, useStore } from '@/store'
 import { SettingGroup, SettingSelect } from '../SettingsPage'
+import { StyleNumberField } from './BrowserTab'
 import type { SettingsPanelProps } from '../SettingsPage'
 import { DEFAULT_SETTINGS, ALIYUN_ASR_MODELS, MINIMAX_RECOGNITION_MODELS, type MinimaxRecognitionModel, type RecognitionSettings } from '../../../../shared/settings'
 import { ApiKeyRow, TextRow } from './TranslationTab'
@@ -36,7 +37,7 @@ import { vbCablePair } from '../../../../shared/virtual-audio'
 const DEFAULT_OUTPUT = 'defaultOutput'
 
 export function AudioTab({ settings }: SettingsPanelProps) {
-  const { t, language } = useI18n()
+  const { t } = useI18n()
   const [installingCable, setInstallingCable] = useState(false)
   const installCable = getBridge()?.app.installVirtualCable
   const readCableDriverVersion = getBridge()?.app.getVirtualCableDriverVersion
@@ -81,7 +82,7 @@ export function AudioTab({ settings }: SettingsPanelProps) {
   const preview = useAudioDevicePreview(selectedSource, selectedOutput, realtimeActive)
 
   return (
-    <div className="settings-panel" data-onboarding="recognition-settings">
+    <div className="settings-panel">
       <SettingGroup legend={t('settings.audioDevicesGroup')}>
         <SettingsRow label={t('session.speechOutputDevice')}>
           <div className="flex w-full min-w-0 flex-wrap items-center gap-[var(--label-gap)]">
@@ -95,7 +96,7 @@ export function AudioTab({ settings }: SettingsPanelProps) {
           </div>
         </SettingsRow>
         <AudioLevelRow label={t('settings.outputLevel')} level={preview.outputLevel} />
-        <SettingsRow onboardingTarget="audio-source" label={t('settings.inputDevice')}
+        <SettingsRow label={t('settings.inputDevice')}
           desc={source.kind === 'processAudio' ? t('session.applicationAudioHint') : undefined} descriptionTooltip>
           <div className="flex w-full min-w-0 flex-wrap items-center gap-[var(--label-gap)]">
             <SettingSelect className="max-w-full grow basis-48" value={selectedSource} options={deviceOptions} isDisabled={!!preview.active}
@@ -146,17 +147,17 @@ export function AudioTab({ settings }: SettingsPanelProps) {
         {([
           ['max_segment_ms', 'settings.maxSegmentMs', 'settings.maxSegmentMsHint', 10000, 3000, 30000, 500],
           ['silence_end_ms', 'settings.silenceEndMs', 'settings.silenceEndMsHint', 800, 300, 2000, 100],
-        ] as const).map(([field, label, hint, fallback, min, max, step]) => (
-          <SettingsRow key={field} label={t(label)} desc={t(hint)} descriptionTooltip>
-            <div className="settings-slider">
-              <SliderRoot className="slider" min={min} max={max} step={step}
-                value={settings.recognition[field] ?? fallback}
-                onValueChange={(value: number | readonly number[]) => {
-                  const next = typeof value === 'number' ? value : (value[0] ?? fallback)
-                  if (Number.isInteger(next) && next >= min && next <= max) {
-                    void updateSettings({ recognition: { [field]: next } }).catch(() => undefined)
-                  }
-                }}>
+        ] as const).map(([field, label, hint, fallback, min, max, step]) => {
+          const value = settings.recognition[field] ?? fallback
+          const updateDuration = (next: number) => {
+            if (Number.isInteger(next) && next >= min && next <= max && next !== value) {
+              void updateSettings({ recognition: { [field]: next } }).catch(() => undefined)
+            }
+          }
+          return <SettingsRow key={field} label={t(label)} desc={t(hint)} descriptionTooltip>
+            <div className="settings-slider" data-readout>
+              <SliderRoot className="slider" min={min} max={max} step={step} value={value}
+                onValueChange={next => updateDuration(typeof next === 'number' ? next : (next[0] ?? fallback))}>
                 <SliderControl>
                   <SliderTrack className="relative h-1 w-full rounded-full bg-surface-tertiary">
                     <SliderIndicator className="rounded-full bg-primary" />
@@ -164,10 +165,11 @@ export function AudioTab({ settings }: SettingsPanelProps) {
                   </SliderTrack>
                 </SliderControl>
               </SliderRoot>
-              <output className="col-span-2 type-muted tabular text-end">{(settings.recognition[field] ?? fallback).toLocaleString(language)}</output>
+              <StyleNumberField label={t(label)} value={value} min={min} max={max} step={step} unit="ms"
+                onCommit={updateDuration} />
             </div>
           </SettingsRow>
-        ))}
+        })}
       </SettingGroup> : null}
 
 
@@ -188,7 +190,7 @@ export function AliyunConnection({ recognition, stored, nativeTranslationSelecte
   const models = ALIYUN_ASR_MODELS.map(value => ({ value, label: value }))
   const options = models.some(option => option.value === model) ? models : [...models, { value: model, label: model, isDisabled: true }]
   return <>
-    {showModel ? <SettingsRow onboardingTarget="recognition-model" label={t('settings.recognitionModel')} desc={t('settings.aliyunHint')} descriptionTooltip>
+    {showModel ? <SettingsRow label={t('settings.recognitionModel')} desc={t('settings.aliyunHint')} descriptionTooltip>
       <SettingSelect value={model} ariaLabel={t('settings.recognitionModel')} options={options} onChange={value => {
         const aliyunModel = ALIYUN_ASR_MODELS.find(model => model === value)
         if (!aliyunModel) return
@@ -217,7 +219,7 @@ export function AliyunConnection({ recognition, stored, nativeTranslationSelecte
 export function MiniMaxConnection({ recognition, stored, onUpdate = updateSettings, credentialField, showNotice = true }: CloudConnectionProps) {
   const { t } = useI18n()
   return <>
-    <SettingsRow onboardingTarget="recognition-model" label={t('settings.recognitionModel')}>
+    <SettingsRow label={t('settings.recognitionModel')}>
       <SettingSelect value={recognition.minimaxModel ?? MINIMAX_RECOGNITION_MODELS[0]} ariaLabel={t('settings.recognitionModel')} options={MINIMAX_RECOGNITION_MODELS.map(value => ({ value, label: value }))} onChange={value => {
         void onUpdate({ recognition: { minimaxModel: value as MinimaxRecognitionModel } }).catch(() => undefined)
       }} />

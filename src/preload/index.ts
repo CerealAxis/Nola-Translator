@@ -171,6 +171,15 @@ ipcRenderer.on('comic:flush', (_event, token: string) => {
 })
 
 const api: NolaTranslatorApi = {
+  isMainlandChina: () => invoke('app:is-mainland-china'),
+  nolaAccount: {
+    command: action => invoke('nola-account:command', action),
+    onChanged: callback => {
+      const listener = (_event: Electron.IpcRendererEvent, snapshot: Parameters<typeof callback>[0]) => callback(snapshot)
+      ipcRenderer.on('nola-account:changed', listener)
+      return () => ipcRenderer.off('nola-account:changed', listener)
+    },
+  },
   getDesktopAppearanceBoot: () => ipcRenderer.sendSync(DESKTOP_APPEARANCE_BOOT),
   onSystemTextScaleChanged: listener => {
     const callback = (_event: Electron.IpcRendererEvent, scale: number): void => listener(scale)
@@ -324,35 +333,6 @@ const api: NolaTranslatorApi = {
       ipcRenderer.on('meeting-mode:changed', listener)
       return () => ipcRenderer.off('meeting-mode:changed', listener)
     },
-  },
-  onboardingCard: {
-    available: () => true,
-    show: () => ipcRenderer.send('onboarding-card:show'),
-    hide: () => ipcRenderer.send('onboarding-card:hide'),
-    sendState: (state: import('../shared/onboarding-card').OnboardingCardState) => ipcRenderer.send('onboarding-card:state', state),
-    onState: (callback: (state: import('../shared/onboarding-card').OnboardingCardState & import('../shared/onboarding-card').OnboardingCardPlacement) => void) => {
-      const listener = (_event: Electron.IpcRendererEvent, value: import('../shared/onboarding-card').OnboardingCardState & import('../shared/onboarding-card').OnboardingCardPlacement) => callback(value)
-      ipcRenderer.on('onboarding-card:state', listener)
-      return () => ipcRenderer.off('onboarding-card:state', listener)
-    },
-    onPlacement: (callback: (placement: import('../shared/onboarding-card').OnboardingCardPlacement) => void) => {
-      const listener = (_event: Electron.IpcRendererEvent, value: import('../shared/onboarding-card').OnboardingCardPlacement) => callback(value)
-      ipcRenderer.on('onboarding-card:placement', listener)
-      return () => ipcRenderer.off('onboarding-card:placement', listener)
-    },
-    sendAction: (action: import('../shared/onboarding-card').OnboardingCardAction) => ipcRenderer.send('onboarding-card:action', action),
-    onAction: (callback: (action: import('../shared/onboarding-card').OnboardingCardAction) => void) => {
-      const listener = (_event: Electron.IpcRendererEvent, value: import('../shared/onboarding-card').OnboardingCardAction) => callback(value)
-      ipcRenderer.on('onboarding-tour:action', listener)
-      return () => ipcRenderer.off('onboarding-tour:action', listener)
-    },
-    sendRect: (rect: { x: number; y: number; width: number; height: number } | null) => ipcRenderer.send('onboarding-card:rect', rect),
-    onRect: (callback: (payload: { rect: { x: number; y: number; width: number; height: number } | null; mainOffset: { x: number; y: number } }) => void) => {
-      const listener = (_event: Electron.IpcRendererEvent, value: { rect: { x: number; y: number; width: number; height: number } | null; mainOffset: { x: number; y: number } }) => callback(value)
-      ipcRenderer.on('onboarding-card:rect-forward', listener)
-      return () => ipcRenderer.off('onboarding-card:rect-forward', listener)
-    },
-    sendHit: (interactive: boolean) => ipcRenderer.send('onboarding-card:hit', interactive),
   },
   cancelLanguageModel: id => invoke('app:language-model:cancel', id),
   releaseDirectModel: () => invoke('app:direct-model:release'),

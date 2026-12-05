@@ -17,7 +17,7 @@ if (-not (Test-Path -LiteralPath $buildPython)) {
 $previousPipConfig = $env:PIP_CONFIG_FILE
 try {
     $env:PIP_CONFIG_FILE = 'nul'
-    & $buildPython -m pip --isolated uninstall -y onnxruntime onnxruntime-directml onnxruntime-genai sherpa-onnx sherpa-onnx-core
+    & $buildPython -m pip --isolated uninstall -y crispasr onnxruntime onnxruntime-directml onnxruntime-gpu onnxruntime-openvino onnxruntime-qnn onnxruntime-webgpu onnxruntime-genai sherpa-onnx sherpa-onnx-core
     if ($LASTEXITCODE -ne 0) { throw 'Could not clear previous inference runtime installations' }
     & $buildPython -m pip --isolated install --index-url 'https://pypi.org/simple' -r (Join-Path $projectRoot 'engine\requirements-base.txt')
     if ($LASTEXITCODE -ne 0) { throw 'Could not install base dependencies' }
@@ -30,20 +30,13 @@ try {
     & $buildPython -m pip --isolated install --no-deps 'https://files.pythonhosted.org/packages/31/01/95f3ae26f5b7eb2105f69ad2c15af5a28b9ebdd1258a0b27541f5ebd6225/qwen_tts-0.1.1-py3-none-any.whl#sha256=11a290d8dabc7ef91a90c54478c8ab19b3edb1d85c0882313721892bdc4af15d'
 } finally { $env:PIP_CONFIG_FILE = $previousPipConfig }
 if ($LASTEXITCODE -ne 0) { throw 'Could not install Qwen3-TTS runtime' }
-# onnxruntime declares sympy as a dependency but never imports it at inference time;
-# removing it and its mpmath dependency keeps ~79 MB out of the packaged runtime.
+# Older build environments can still contain these transitive inference dependencies.
 & $buildPython -m pip --isolated uninstall -y sympy mpmath
-if ($LASTEXITCODE -ne 0) { throw 'Could not remove unused onnxruntime dependencies' }
-& $buildPython (Join-Path $PSScriptRoot 'install-crispasr-vulkan.py')
-if ($LASTEXITCODE -ne 0) { throw 'Could not install CrispASR Vulkan libraries' }
+if ($LASTEXITCODE -ne 0) { throw 'Could not clear unused inference dependencies' }
 & $buildPython (Join-Path $PSScriptRoot 'build-python-runtime.py')
 if ($LASTEXITCODE -ne 0) { throw 'Python runtime build failed' }
 $privatePython = Join-Path $projectRoot 'engine\dist\NolaPythonEngine\python.exe'
-& $privatePython -I -c "import sys,importlib.util; import onnxruntime,cv2,pypdfium2,piper,tokenizers; from importlib.metadata import version; from nola_translator_engine.synthesis.kokoro import KokoroPhonemizer; import nola_translator_engine.runtime; assert version('piper-tts') == '1.8.0' and version('kokoro') == '0.9.4' and version('qwen-tts') == '0.1.1' and version('tokenizers') == '0.23.1'; assert KokoroPhonemizer().phonemize('Hello.', british=False); assert 'DmlExecutionProvider' in onnxruntime.get_available_providers(); assert sys.version_info[:2] == (3,12); assert importlib.util.find_spec('torch') is None; assert importlib.util.find_spec('sympy') is None and importlib.util.find_spec('mpmath') is None"
-if ($LASTEXITCODE -ne 0) { throw 'Base runtime must work without Torch' }
-& $privatePython -I -c "from piper.phonemize_japanese import JapanesePhonemizer; assert JapanesePhonemizer().phonemize('\u3053\u3093\u306b\u3061\u306f\u3002')"
-if ($LASTEXITCODE -ne 0) { throw 'Japanese Piper phonemizer is unavailable' }
-& $privatePython -I -c "from importlib.util import find_spec; from piper.phonemize_chinese import ChinesePhonemizer; from sentence_stream import stream_to_sentences; from transformers import BertTokenizer; assert find_spec('g2pw') is not None"
-if ($LASTEXITCODE -ne 0) { throw 'Chinese Piper phonemizer is unavailable' }
+& $privatePython -I -c "import sys,cv2,pypdfium2,pyopenjtalk; from importlib.util import find_spec; from nola_translator_engine.synthesis.kokoro import KokoroPhonemizer; from sentence_stream import stream_to_sentences; from transformers import BertTokenizer; assert KokoroPhonemizer().phonemize('Hello.', british=False); assert pyopenjtalk.g2p('\u3053\u3093\u306b\u3061\u306f\u3002'); assert find_spec('g2pw') is not None; assert sys.version_info[:2] == (3,12); assert all(find_spec(name) is None for name in ('torch', 'sympy', 'mpmath'))"
+if ($LASTEXITCODE -ne 0) { throw 'Base Python dependencies are incomplete' }
 & $privatePython -I -c "from nola_translator_engine.backend.comics.layout import Fonts; fonts=Fonts(); family=fonts.automatic('Nola', 'en'); assert fonts.load(family,24).getlength('Nola') > 0"
 if ($LASTEXITCODE -ne 0) { throw 'Comic runtime requires Pillow FreeType and system font access' }

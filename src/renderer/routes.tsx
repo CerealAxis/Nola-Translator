@@ -80,6 +80,7 @@ export function recordPath(id: string): string {
 }
 
 export const MEETING_READER_PATH = '#/meeting/live'
+export const ONBOARDING_PATH = '#/onboarding'
 
 export function modelManagementPath(view: ModelManagementView = 'sources'): string {
   return view === 'sources' ? '#/models' : `#/models/${view}`
@@ -87,6 +88,8 @@ export function modelManagementPath(view: ModelManagementView = 'sources'): stri
 
 export function pathOf(route: RouteId, options?: { tab?: SettingsTab | TextProcessingLibrary; id?: string }): string {
   switch (route) {
+    case 'onboarding':
+      return ONBOARDING_PATH
     case 'home':
       return '#/'
     case 'workspace':
@@ -132,6 +135,7 @@ export function pathOf(route: RouteId, options?: { tab?: SettingsTab | TextProce
  * 要么把窗口带出应用。
  */
 const PARENT_ROUTES: Record<RouteId, RouteId | null> = {
+  onboarding: 'home',
   voices: 'home',
   home: null,
   workspace: 'home',
@@ -168,6 +172,8 @@ export function parseRoute(hash: string): Route {
   if (segments.length === 0) return { route: 'home', path: '#/' }
 
   switch (segments[0]) {
+    case 'onboarding':
+      return { route: 'onboarding', path: ONBOARDING_PATH }
     case 'workspace':
       return { route: 'workspace', path: '#/workspace' }
     case 'workbench':
@@ -333,7 +339,8 @@ export function useRoute(): UseRoute {
 // -- 渲染 ---------------------------------------------------------------------
 
 /** 路由 id 到页面标题。文案是页面自己的名字，不是"占位"两个字。 */
-export const ROUTE_TITLES: Record<RouteId, 'workbench.voice' | 'nav.home' | 'nav.workspace' | 'nav.modelGateway' | 'nav.records' | 'nav.models' | 'nav.settings' | 'shellUi.overlay' | 'videoCaptions.title' | 'meeting.title' | 'screen.title' | 'suite.gameTitle' | 'suite.comicTitle' | 'workbench.title'> = {
+export const ROUTE_TITLES = {
+  onboarding: 'onboarding.title',
   voices: 'workbench.voice',
   home: 'nav.home',
   workspace: 'nav.workspace',
@@ -349,7 +356,7 @@ export const ROUTE_TITLES: Record<RouteId, 'workbench.voice' | 'nav.home' | 'nav
   record: 'nav.records',
   models: 'nav.models',
   settings: 'nav.settings',
-}
+} as const satisfies Record<RouteId, import('./i18n').TranslationKey>
 
 export interface RoutesProps {
   /**

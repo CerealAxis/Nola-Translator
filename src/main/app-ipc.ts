@@ -120,7 +120,7 @@ export function registerAppIpc(options: {
   settings: SettingsStore
   initialSettings: AppSettings
   settingsChanged?: (patch?: AppSettingsPatch) => Promise<void>
-  beforeSettingsChange?: (patch: AppSettingsPatch) => void
+  beforeSettingsChange?: (patch: AppSettingsPatch) => void | Promise<void>
   meetings: MeetingStore
   /** Base of the meeting audio protocol, including the trailing `://` (e.g. `nola-audio://`). Concatenate the path directly. */
   audioProtocol: string
@@ -363,7 +363,7 @@ export function registerAppIpc(options: {
     // The cast trusts that the schema accepts every field `AppSettingsPatch` declares; that parity
     // is the one thing that can silently break it.
     const patch = settingsPatchSchema.parse(raw) as AppSettingsPatch
-    options.beforeSettingsChange?.(patch)
+    await options.beforeSettingsChange?.(patch)
     current = await options.settings.update(patch)
     applyOverlay(patch.overlay?.mode !== undefined)
     applyTheme()

@@ -1,6 +1,6 @@
 :root[data-route-motion] { view-transition-name: none; }
 :root[data-route-motion]::view-transition { pointer-events: none; }
-:root[data-route-motion] .nola-main { view-transition-name: nola-route; }
+:root[data-route-motion] :is(.nola-main, .nola-welcome__center, .nola-onboarding__stage) { view-transition-name: nola-route; }
 :root[data-route-motion]::view-transition-group(nola-route) {
   overflow: clip;
   animation: none;
@@ -8,45 +8,26 @@
 :root[data-route-motion]::view-transition-old(nola-route),
 :root[data-route-motion]::view-transition-new(nola-route) {
   mix-blend-mode: normal;
-  animation: var(--route-effect) 300ms var(--ease-nola) both;
 }
-:root[data-route-motion="slide"]::view-transition-old(nola-route) { --route-effect: route-slide-out; }
-:root[data-route-motion="slide"]::view-transition-new(nola-route) { --route-effect: route-slide-in; }
-:root[data-route-motion="fade"]::view-transition-old(nola-route) { --route-effect: route-fade-out; animation-duration: 220ms; }
-:root[data-route-motion="fade"]::view-transition-new(nola-route) { --route-effect: route-fade-in; animation-duration: 220ms; }
-:root[data-route-motion="record"] {
-  --record-fade-duration: 110ms;
+:root[data-route-motion="fade"] {
+  --route-fade-duration: 110ms;
 }
-:root[data-route-motion="record"]::view-transition-old(nola-route) {
-  animation: route-fade-out var(--record-fade-duration) ease-in both;
+:root[data-route-motion="fade"]::view-transition-old(nola-route) {
+  animation: route-fade-out var(--route-fade-duration) ease-in both;
 }
-:root[data-route-motion="record"]::view-transition-new(nola-route) {
-  animation: route-fade-in var(--record-fade-duration) ease-out var(--record-fade-duration) both;
+:root[data-route-motion="fade"]::view-transition-new(nola-route) {
+  animation: route-fade-in var(--route-fade-duration) ease-out var(--route-fade-duration) both;
 }
-:root[data-route-motion="push"]::view-transition-old(nola-route),
-:root[data-route-motion="pop"]::view-transition-new(nola-route) { --route-effect: route-recede; }
-:root[data-route-motion="push"]::view-transition-new(nola-route),
-:root[data-route-motion="pop"]::view-transition-old(nola-route) {
-  --route-effect: route-detail;
-  animation-timing-function: linear(0, .43 18%, .84 40%, 1.012 72%, 1);
+:root[data-route-motion="slide"]::view-transition-old(nola-route) {
+  animation: route-slide-out 300ms var(--ease-nola) both;
 }
-:root[data-route-motion="pop"]::view-transition-new(nola-route),
-:root[data-route-motion="pop"]::view-transition-old(nola-route) { animation-direction: reverse; }
-:root[data-route-motion="pop"]::view-transition-old(nola-route) { z-index: 1; }
-@keyframes route-slide-in { from { transform: translateX(var(--route-forward)); } }
-@keyframes route-slide-out { to { transform: translateX(calc(-1 * var(--route-forward))); } }
+:root[data-route-motion="slide"]::view-transition-new(nola-route) {
+  animation: route-slide-in 300ms var(--ease-nola) both;
+}
 @keyframes route-fade-in { from { opacity: 0; } }
 @keyframes route-fade-out { to { opacity: 0; } }
-@keyframes route-detail { from { transform: translateX(100%); } }
-@keyframes route-recede { to { transform: scale(.97); filter: brightness(.87); } }
-.nola-main[style*="--route-pan"] > .nola-route-content { translate: var(--route-pan) 0; }
-:root[data-route-motion="open-card"]::view-transition-new(nola-route),
-:root[data-route-motion="close-card"]::view-transition-old(nola-route) { --route-effect: route-expand; z-index: 1; }
-:root[data-route-motion="open-card"]::view-transition-old(nola-route),
-:root[data-route-motion="close-card"]::view-transition-new(nola-route) { --route-effect: route-recede; }
-:root[data-route-motion="close-card"]::view-transition-old(nola-route),
-:root[data-route-motion="close-card"]::view-transition-new(nola-route) { animation-direction: reverse; }
-@keyframes route-expand {
-  from { clip-path: var(--route-card); }
-  to { clip-path: inset(0 round 0); }
+@keyframes route-slide-in { from { transform: translateX(var(--route-forward)); } }
+@keyframes route-slide-out { to { transform: translateX(calc(-1 * var(--route-forward))); } }
+:root:not([data-reduce-motion="true"]) .nola-main[style*="--route-pan"] > .nola-route-content {
+  translate: var(--route-pan) 0;
 }

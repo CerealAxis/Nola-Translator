@@ -2,7 +2,7 @@ import { forwardRef } from 'react'
 import type { ReactNode } from 'react'
 import { AnimatePresence, motion, useIsPresent } from 'motion/react'
 import { Separator } from '@/components/ui/separator'
-import { useHomeReducedMotion } from './visuals/useHomeVisualMotion'
+import { usePrefersReducedMotion } from '@/theme/motion-preferences'
 
 const itemTransition = {
   layout: { type: 'spring', stiffness: 330, damping: 30 },
@@ -39,7 +39,7 @@ export function HomeAnimatedList<Item>({ items, label, getKey, renderItem }: {
   getKey: (item: Item) => string
   renderItem: (item: Item) => ReactNode
 }) {
-  const reducedMotion = useHomeReducedMotion()
+  const reducedMotion = usePrefersReducedMotion()
   return (
     <ul className="relative m-0 list-none p-0" aria-label={label} aria-hidden={items.length === 0 ? true : undefined}>
       <AnimatePresence initial={false} mode={reducedMotion ? 'sync' : 'popLayout'}>

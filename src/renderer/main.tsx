@@ -25,7 +25,6 @@ import { SETTINGS_WRITE_FAILURE_KEYS, settingsWriteFailure } from './features/se
 import { flushPendingSettings } from './store/settingsStore'
 import { StartupFailureDialog } from './features/settings/StartupFailureDialog'
 import { AppUpdateNotice } from './features/settings/AppUpdateNotice'
-import { OnboardingTour } from './features/onboarding'
 import { DataMigrationDialog } from './features/settings/DataMigrationDialog'
 import { initTextProcessing } from './features/settings/text-processing/text-processing-preview'
 
@@ -212,12 +211,12 @@ function SettingsErrorNotice() {
 /** 侧边栏导航 + 路由联动 */
 function Shell() {
   useOverlayNavigation()
+  const { route } = useRoute()
 
   return (
     <ApplicationShell>
-      {isEngineConnected() ? null : <EngineDisconnectedNotice />}
+      {!isEngineConnected() && route !== 'onboarding' && <EngineDisconnectedNotice />}
       <SettingsErrorNotice />
-      <OnboardingTour autoStart={false} />
     </ApplicationShell>
   )
 }
@@ -252,6 +251,7 @@ function useSplashUntilEngineSettles(settled: boolean): void {
 
 function Root() {
   const { t } = useI18n()
+  const { route } = useRoute()
   const engineStatus = useStore(stores.session, state => state.engineStatus)
   const [startupTimedOut, setStartupTimedOut] = useState(false)
   const [startupDialogDismissed, setStartupDialogDismissed] = useState(false)
@@ -261,7 +261,7 @@ function Root() {
     const timer = window.setTimeout(() => setStartupTimedOut(true), 45_000)
     return () => window.clearTimeout(timer)
   }, [engineSettled])
-  useSplashUntilEngineSettles(!isIpcBridgeAvailable() || engineSettled || startupTimedOut)
+  useSplashUntilEngineSettles(route === 'onboarding' || !isIpcBridgeAvailable() || engineSettled || startupTimedOut)
   useEffect(() => {
     if (isOverlayDocument || isMigrationDocument || isOverlayToastDocument || !isIpcBridgeAvailable()) return
     return bridge.comic?.onFlushRequested?.(flushPendingSettings)
@@ -293,7 +293,7 @@ function Root() {
       <RuntimeOperationNotice />
       <AppUpdateNotice isAppReady={!isIpcBridgeAvailable() || engineSettled || startupTimedOut} />
       <StartupFailureDialog
-        isOpen={!startupDialogDismissed && (engineStatus === 'failed' || (startupTimedOut && engineStatus !== 'ready'))}
+        isOpen={route !== 'onboarding' && !startupDialogDismissed && (engineStatus === 'failed' || (startupTimedOut && engineStatus !== 'ready'))}
         onOpenChange={open => { if (!open) setStartupDialogDismissed(true) }}
         timedOut={engineStatus !== 'failed'}
       />

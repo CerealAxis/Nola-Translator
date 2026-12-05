@@ -92,11 +92,13 @@ def main() -> None:
                 shutil.copy2(source, staging / source.name)
         shutil.copytree(base / "Lib", staging / "Lib",
                         ignore=shutil.ignore_patterns("site-packages", "__pycache__", "test", "tests"))
-        shutil.copytree(dependencies, staging / "Lib" / "site-packages",
+        site_packages = staging / "Lib" / "site-packages"
+        shutil.copytree(dependencies, site_packages,
                         ignore=shutil.ignore_patterns("__pycache__", "__editable__*", "torch", "torchgen", "functorch",
-                                                     "torch-*.dist-info", "torch_directml*", "xformers*", "torchaudio*", "torchvision*"))
-        flatten_license_paths(staging / "Lib" / "site-packages")
-        engine = staging / "Lib" / "site-packages" / "nola_translator_engine"
+                                                     "torch-*.dist-info", "torch_directml*", "xformers*", "torchaudio*", "torchvision*",
+                                                     "crispasr*", "onnxruntime*"))
+        flatten_license_paths(site_packages)
+        engine = site_packages / "nola_translator_engine"
         if engine.exists():
             shutil.rmtree(engine)  # Inside the new, uniquely named staging tree.
         shutil.copytree(root / "engine" / "nola_translator_engine", engine,
@@ -121,24 +123,21 @@ def main() -> None:
         # Exercise the packaged interpreter, not the build venv: source-only imports
         # cannot catch missing native audio dependencies in the actual desktop environment.
         subprocess.run([str(staging / "python.exe"), "-I", "-c",
-            "import io, ssl, sqlite3, numpy as np, lameenc, soundfile as sf, piper, tokenizers; "
+            "import io, ssl, sqlite3, numpy as np, lameenc, soundfile as sf, tokenizers; "
             "from importlib.metadata import version; "
+            "from importlib.util import find_spec; "
+            "from nola_translator_engine.backend.app import create_app; "
+            "assert find_spec('onnxruntime') is None and find_spec('crispasr') is None; "
+            "assert '/api/v2/health/ready' in create_app().openapi()['paths']; "
             "from xml.etree.ElementTree import fromstring; assert fromstring('<probe/>').tag == 'probe'; "
             "assert version('piper-tts') == '1.8.0' and version('kokoro') == '0.9.4' and version('qwen-tts') == '0.1.1'; "
             "assert version('tokenizers') == '0.23.1'; "
             "assert sqlite3.connect(':memory:').execute('select 1').fetchone() == (1,); "
             "encoder = lameenc.Encoder(); encoder.set_bit_rate(128); encoder.set_in_sample_rate(24000); encoder.set_channels(1); "
             "encoded = encoder.encode(np.zeros(2400, dtype='<i2').tobytes()) + encoder.flush(); "
-            "decoded, rate = sf.read(io.BytesIO(encoded)); assert rate == 24000 and decoded.size > 0; "
-            "from nola_translator_engine.recognition.volume_gate import SileroVadSegmenter; "
-            "from nola_translator_engine.recognition.speaker import SpeakerEmbedder; "
-            "from nola_translator_engine.audio.resample import AudioFrame; "
-            "vad = SileroVadSegmenter(); vad.load(); "
-            "assert vad.accept(AudioFrame(np.zeros(320, dtype=np.float32), 0)) == []; "
-            "assert vad.accept(AudioFrame(np.zeros(320, dtype=np.float32), 20)) == []; "
-            "speaker = SpeakerEmbedder().embed(np.sin(np.arange(24000) / 15).astype(np.float32)); "
-            "assert speaker.shape == (192,) and np.isclose(np.linalg.norm(speaker), 1)"], check=True)
-        versions = sorted(f"{d.metadata['Name']}=={d.version}" for d in importlib.metadata.distributions())
+            "decoded, rate = sf.read(io.BytesIO(encoded)); assert rate == 24000 and decoded.size > 0"], check=True)
+        versions = sorted(f"{d.metadata['Name']}=={d.version}"
+                          for d in importlib.metadata.distributions(path=[str(site_packages)]))
         digest = hashlib.sha256(json.dumps({"python": sys.version, "dependencies": versions}, sort_keys=True).encode())
         for source in sorted(
             path for path in engine.rglob("*")

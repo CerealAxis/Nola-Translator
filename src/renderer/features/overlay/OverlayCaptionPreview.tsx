@@ -33,7 +33,7 @@ export function OverlayCaptionPreview({
   } as CSSProperties
 
   return (
-    <Card className="nola-overlay-preview" data-onboarding="caption-preview" role="region" aria-label={t('shellUi.captionPreview')}>
+    <Card className="nola-overlay-preview" role="region" aria-label={t('shellUi.captionPreview')}>
       <CardContent className="nola-overlay-stage">
         <div
           className="nola-caption-preview"

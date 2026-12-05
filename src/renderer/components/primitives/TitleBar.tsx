@@ -12,6 +12,7 @@ import { settingsStore, updateSettings, useStore } from '@/store'
 import { Button } from '../ui/button'
 import { notifyError } from '@/components/primitives/notify'
 import { ShortcutOverview } from '@/components/primitives/ShortcutOverview'
+import { GlassBackdrop } from './GlassBackdrop'
 import nolaLogoUrl from '../../../../assets/brand/nola-logo.svg'
 
 export type TitleBarVariant = 'brand' | 'session'
@@ -80,9 +81,10 @@ export function TitleBar({ variant = 'brand', brand = true, sessionTitle, status
     })
   }
   return (
-    <header className={`nola-titlebar nola-drag z-sticky${windowsShell ? ' nola-titlebar--windows' : ''} ${className}`} onDoubleClick={event => {
+    <header className={`nola-titlebar nola-glass-surface nola-drag z-sticky${windowsShell ? ' nola-titlebar--windows' : ''} ${className}`} onDoubleClick={event => {
       if (windowsShell && !(event.target instanceof Element && event.target.closest('.nola-no-drag'))) toggleMaximize()
     }}>
+      <GlassBackdrop />
       {brand ? <div className="nola-brand">
         <img className="nola-brand__mark" src={nolaLogoUrl} alt={t('app.name')} />
       </div> : null}

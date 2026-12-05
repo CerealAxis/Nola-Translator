@@ -28,6 +28,7 @@ import {
 import { Empty, EmptyHeader, EmptyTitle } from '@/components/ui/empty'
 import { Field, FieldGroup, FieldLabel } from '@/components/ui/field'
 import { Input } from '@/components/ui/input'
+import { UnitNumberInput } from '@/components/ui/input-group'
 import {
   InputGroup,
   InputGroupAddon,
@@ -830,9 +831,9 @@ export function ComicTranslationPage({
                       <FieldLabel htmlFor="comic-dpi">
                         {t('suite.pdfDpi')}
                       </FieldLabel>
-                      <Input
+                      <UnitNumberInput
                         id="comic-dpi"
-                        type="number"
+                        unit="DPI"
                         required
                         min={72}
                         max={600}

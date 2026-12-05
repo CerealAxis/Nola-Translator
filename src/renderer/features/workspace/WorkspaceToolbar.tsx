@@ -54,16 +54,15 @@ export function useWorkspaceOverlay(checkGateway = false) {
 interface WorkspaceToolbarProps {
   title: string
   settingsPath: string
-  settingsTourTarget?: string
   overlay: ReturnType<typeof useWorkspaceOverlay>
 }
 
-export function WorkspaceToolbar({ title, settingsPath, settingsTourTarget, overlay }: WorkspaceToolbarProps) {
+export function WorkspaceToolbar({ title, settingsPath, overlay }: WorkspaceToolbarProps) {
   const { t } = useI18n()
   const { navigate } = useRoute()
   return (
     <PageHeader title={title} actions={<>
-        <Button variant="secondary" data-onboarding={settingsTourTarget} onClick={() => navigate(settingsPath)}>{t('nav.settings')}</Button>
+        <Button variant="secondary" onClick={() => navigate(settingsPath)}>{t('nav.settings')}</Button>
         <Button variant="secondary" aria-pressed={overlay.visible} aria-busy={overlay.busy} disabled={overlay.busy} onClick={() => void overlay.toggle()}>
           {t('workspaceUi.openOverlay')}
         </Button>

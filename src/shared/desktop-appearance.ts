@@ -1,7 +1,7 @@
 import { z } from 'zod'
 import {
-  PALETTE_COLORS, TYPOGRAPHY_SIZE, TYPOGRAPHY_STYLES,
-  type AppearancePrefs, type PalettePreferences, type TypographyPreferences,
+  desktopThemeBaseId, desktopThemePalette, PALETTE_COLORS, TYPOGRAPHY_SIZE, TYPOGRAPHY_STYLES,
+  type AppearancePrefs, type DesktopColorMode, type PalettePreferences, type TypographyPreferences,
 } from './settings'
 
 export const desktopPaletteSchema = z.partialRecord(z.enum(PALETTE_COLORS), z.string().regex(/^#[0-9a-f]{6}$/i).nullable())
@@ -63,8 +63,9 @@ export function desktopTypographyVariables(typography: TypographyPreferences, sy
   return variables
 }
 
-export function desktopAppearanceVariables(appearance: AppearancePrefs, systemTextScale: number): Record<string, string> {
-  return { ...desktopPalette(appearance.palette), ...desktopTypographyVariables(appearance.typography, systemTextScale) }
+export function desktopAppearanceVariables(appearance: AppearancePrefs, systemTextScale: number, mode: DesktopColorMode): Record<string, string> {
+  const palette = desktopThemePalette(desktopThemeBaseId(appearance), mode, appearance.palette)
+  return { ...desktopPalette(palette), ...desktopTypographyVariables(appearance.typography, systemTextScale) }
 }
 
 export function desktopAppearanceData(appearance: AppearancePrefs) {

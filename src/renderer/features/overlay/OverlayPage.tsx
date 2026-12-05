@@ -127,11 +127,11 @@ export function OverlayPage() {
       <PageHeader title={t('home.quickStart')} subtitle={t('workspace.pageDescription')}
         actions={<>
           <Button variant="secondary" onClick={() => navigate('#/settings/appearance')}>{t('shellUi.appearance')}</Button>
-          <Button data-onboarding="open-workspace" variant="secondary" onClick={() => navigate('#/workspace')}>{t('workspaceUi.openTranscript')}</Button>
-          <Button data-onboarding="open-overlay" onClick={() => void open()} disabled={opening || (!overlayVisible && !!s2sModel && !translationDisabled && !s2sReady)} aria-busy={opening}>{t(overlayVisible ? 'overlay.close' : 'workspaceUi.openOverlay')}</Button>
+          <Button variant="secondary" onClick={() => navigate('#/workspace')}>{t('workspaceUi.openTranscript')}</Button>
+          <Button onClick={() => void open()} disabled={opening || (!overlayVisible && !!s2sModel && !translationDisabled && !s2sReady)} aria-busy={opening}>{t(overlayVisible ? 'overlay.close' : 'workspaceUi.openOverlay')}</Button>
         </>} />
       <OverlayCaptionPreview config={config} translationDisabled={translationDisabled} sessionActive={sessionActive} />
-      <Card className="nola-section-card nola-settings-card" data-onboarding="quick-settings">
+      <Card className="nola-section-card nola-settings-card">
         <CardContent className="nola-settings-content">
           <FieldGroup className="nola-settings-fields">
             <h4 className="nola-settings-heading">{t('session.processingGroup')}</h4>
@@ -139,12 +139,12 @@ export function OverlayPage() {
               s2sReady={s2sReady} disabled={sessionActive} onChange={quickS2sModel => patch({ realtime: { quickS2sModel } })} />
             <TextProcessingSceneField scene="quick-interpret" disabled={sessionActive} />
             {settings.realtime?.quickS2sModel === null ? <>
-            <div className="nola-settings-field" data-onboarding="quick-asr">
+            <div className="nola-settings-field">
               <span><ModelAvailabilityLabel label={t('session.recognitionModel')} hint={t('gateway.modelNoneHint')} /></span>
               <SettingSelect value={asr.binding} ariaLabel={t('session.recognitionModel')} isDisabled={sessionActive}
                 options={asrOptions} onChange={value => asr.select(value)} />
             </div>
-            <div className="nola-settings-field" data-onboarding="quick-mt">
+            <div className="nola-settings-field">
               <span><ModelAvailabilityLabel label={t('session.translationModel')} hint={t('gateway.modelNoneHint')} /></span>
               <SettingSelect value={translationValue} ariaLabel={t('session.translationModel')} isDisabled={sessionActive}
                 options={translationChoices} onChange={value => {
@@ -161,14 +161,14 @@ export function OverlayPage() {
           </FieldGroup>
           <FieldGroup className="nola-settings-fields">
             <h4 className="nola-settings-heading">{t('session.audioLanguageGroup')}</h4>
-            <div className="nola-settings-field" data-onboarding="quick-audio">
+            <div className="nola-settings-field">
               <span>{t('shellUi.audioSource')}</span>
               <SettingSelect value={selectedSource} ariaLabel={t('shellUi.audioSource')} isDisabled={sessionActive}
                 options={[{ value: 'defaultOutput', label: t('shellUi.audioSystem') }, ...audioSourceOptions]}
                 onChange={audioSource => patch({ recognition: { audioSource }, realtime: { virtualInputDeviceId: '' } })} />
               {selectedSource.startsWith('process:') ? <p className="type-muted">{t('session.applicationAudioHint')}</p> : null}
             </div>
-            <div className="nola-settings-field nola-language-pair-field" data-onboarding="quick-language">
+            <div className="nola-settings-field nola-language-pair-field">
               <ModelAvailabilityLabel label={t('shellUi.languageDirection')} hint={t('shellUi.languageDirectionHint')} />
               <LanguageDirectionSelect source={sourceLanguage} target={targetLanguage} sourceCodes={sourceLanguages} targetCodes={targetLanguages} unavailable={s2sModel ? undefined : modelOptions.languageUnavailable} requiredModels={modelOptions.requiredModels} disabled={sessionActive}
                 onSourceChange={sourceLanguage => patch({ recognition: { sourceLanguage } })} onTargetChange={value => patch(targetLanguagePatch(value, targetLanguage))}

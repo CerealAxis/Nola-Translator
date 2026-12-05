@@ -1,5 +1,6 @@
 import type { LucideIcon } from 'lucide-react'
-import { motion, useReducedMotion } from 'motion/react'
+import { motion } from 'motion/react'
+import { usePrefersReducedMotion } from '@/theme/motion-preferences'
 import { SidebarMenuButton } from '@/components/ui/sidebar'
 import { Button } from '../ui/button'
 export interface NavigationItemProps {
@@ -9,11 +10,10 @@ export interface NavigationItemProps {
   active?: boolean
   onPress?: () => void
   hint?: string
-  onboardingTarget?: string
   animateSelection?: boolean
 }
-export function NavigationItem({ id, icon: Icon, label, active = false, onPress, hint, onboardingTarget, animateSelection }: NavigationItemProps) {
-  const reducedMotion = useReducedMotion()
+export function NavigationItem({ id, icon: Icon, label, active = false, onPress, hint, animateSelection }: NavigationItemProps) {
+  const reducedMotion = usePrefersReducedMotion()
   return (
     <SidebarMenuButton
       render={<Button variant="nav" size="icon" />}
@@ -22,7 +22,6 @@ export function NavigationItem({ id, icon: Icon, label, active = false, onPress,
       onClick={onPress}
       aria-label={label}
       aria-current={active ? 'page' : undefined}
-      data-onboarding={onboardingTarget ?? (id ? `nav-${id}` : undefined)}
       data-sliding-selection={animateSelection || undefined}
       className="nola-nav-button"
     >

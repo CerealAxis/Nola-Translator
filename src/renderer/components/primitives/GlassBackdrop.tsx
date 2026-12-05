@@ -1,21 +1,36 @@
 import { attachLiquidLens } from '@liquefy-ui/core'
 import { useEffect, useRef } from 'react'
-import { stores, useStore } from '@/store'
+import { useStore } from '@/store/createStore'
+import { settingsStore } from '@/store/settingsStore'
+
+const solidSurfaceQuery = '(prefers-reduced-transparency: reduce), (forced-colors: active)'
 
 export function GlassBackdrop() {
-  const glass = useStore(stores.settings, state => state.settings?.appearance.glass ?? 'off')
+  const glass = useStore(settingsStore, state => state.settings?.appearance.glass ?? 'off')
   const layer = useRef<HTMLDivElement>(null)
   useEffect(() => {
-    if (!layer.current || glass === 'off') return
-    const lens = attachLiquidLens(layer.current, {
-      blur: glass === 'ultra' ? 5 : 9,
-      dispersion: glass === 'ultra' ? 0.42 : 0,
-      strength: glass === 'ultra' ? 0.92 : 0.58,
-      respectReducedTransparency: true,
-    })
-    return () => lens?.destroy()
+    const element = layer.current
+    if (!element || glass === 'off') return
+
+    const solidSurface = window.matchMedia?.(solidSurfaceQuery)
+    let lens: ReturnType<typeof attachLiquidLens> = null
+    const syncLens = () => {
+      lens?.destroy()
+      lens = solidSurface?.matches ? null : attachLiquidLens(element, {
+        blur: glass === 'ultra' ? 5 : 9,
+        dispersion: glass === 'ultra' ? 0.42 : 0,
+        strength: glass === 'ultra' ? 0.92 : 0.58,
+        respectReducedTransparency: true,
+      })
+    }
+    syncLens()
+    solidSurface?.addEventListener('change', syncLens)
+    return () => {
+      solidSurface?.removeEventListener('change', syncLens)
+      lens?.destroy()
+    }
   }, [glass])
 
   if (glass === 'off') return null
-  return <div ref={layer} className="nola-glass-backdrop" aria-hidden="true" />
+  return <div ref={layer} className="nola-glass-backdrop" data-glass={glass} aria-hidden="true" />
 }

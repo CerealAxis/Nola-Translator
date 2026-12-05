@@ -8,6 +8,7 @@ import type { AppUpdateCheckResult } from '@/bridge'
 import { notifyError, notifyInfo, notifyRetryableFailure, notifySuccess } from '@/components/primitives/notify'
 import { Button } from '@/components/ui/button'
 import { useI18n } from '@/i18n'
+import { ONBOARDING_PATH, useRoute } from '@/routes'
 import { actions } from '@/store'
 import { stores, useStore } from '@/store'
 import { reportSettingsFailure } from '../settingsErrorChannel'
@@ -40,6 +41,7 @@ function isReleaseUrl(value: unknown): value is string {
 
 export function MoreTab() {
   const { t } = useI18n()
+  const { navigate } = useRoute()
   const updateChecking = useStore(stores.settings, state => state.appUpdateChecking)
   const sessionBusy = useStore(stores.session, state => ['starting', 'running', 'paused', 'stopping'].includes(state.status))
   const runtimeBusy = useStore(stores.settings, state => state.runtimeBusy)
@@ -110,15 +112,15 @@ export function MoreTab() {
   return (
     <div className="settings-panel settings-more">
       <SettingGroup legend={t('onboarding.title')}>
-        <SettingsRow label={t('onboarding.title')} desc={t('onboarding.replayHint')}>
-          <Button variant="secondary" size="sm" data-onboarding="replay" disabled={sessionBusy || runtimeBusy}
-            onClick={() => { actions.settings.startOnboarding('welcome') }}>{t('onboarding.replay')}</Button>
+        <SettingsRow label={t('more.initialSetup')} desc={t('onboarding.replayHint')}>
+          <Button variant="secondary" size="sm" disabled={sessionBusy || runtimeBusy}
+            aria-label={t('onboarding.replay')} onClick={() => navigate(ONBOARDING_PATH)}>{t('more.reopen')}</Button>
         </SettingsRow>
       </SettingGroup>
       <SettingGroup legend={t('settings.groupAbout')}>
         <IdentityRow name={packageInfo.author} description={t('more.authorDescription')} image={authorAvatarUrl}
           action={<div className="settings-more__identity-actions">
-            <ExternalAction href={AUTHOR_URL} label={t('more.githubProfile')} icon={<Github aria-hidden="true" />} />
+            <ExternalAction href={AUTHOR_URL} label="GitHub" accessibleLabel={t('more.githubProfile')} icon={<Github aria-hidden="true" />} />
           </div>} />
         <IdentityRow name={packageInfo.productName} description={t('more.appVersion', { version: packageInfo.version })} image={nolaLogoUrl} isLogo
           action={<div className="settings-more__identity-actions">
@@ -133,12 +135,13 @@ export function MoreTab() {
       </SettingGroup>
 
       <SettingGroup legend={t('settings.groupReport')}>
-        <SettingsRow label={t('settings.copyDiagnostics')}><CopyDiagnostics /></SettingsRow>
-        <SettingsRow label={t('settings.openLogs')} desc={t('settings.openLogsHint')} descriptionTooltip>
-          <Button variant="secondary" size="sm" onClick={() => { void openLogsDirectory() }}>{t('settings.openLogs')}</Button>
+        <SettingsRow label={t('more.diagnostics')}><CopyDiagnostics /></SettingsRow>
+        <SettingsRow label={t('more.logs')} desc={t('settings.openLogsHint')} descriptionTooltip>
+          <Button variant="secondary" size="sm" aria-label={t('settings.openLogs')}
+            onClick={() => { void openLogsDirectory() }}>{t('more.open')}</Button>
         </SettingsRow>
         <SettingsRow label={t('settings.githubIssue')} desc={t('settings.githubIssueHint')} descriptionTooltip>
-          <ExternalAction href={`${REPOSITORY_URL}/issues`} label={t('settings.openInBrowser')} />
+          <ExternalAction href={`${REPOSITORY_URL}/issues`} label={t('more.open')} accessibleLabel={t('more.openIssues')} />
         </SettingsRow>
         <SettingsRow label={t('settings.qqGroup')}>
           <span className="settings-more__code type-muted text-foreground">701699932</span>
@@ -147,7 +150,7 @@ export function MoreTab() {
 
       <SettingGroup legend={t('more.specialThanks')}>
         <IdentityRow name="shadcn/ui" description={t('more.uiThanks')} image={shadcnLogoUrl} isLogo
-          action={<ExternalAction href={SHADCN_UI_URL} label={t('more.uiWebsite')} />} />
+          action={<ExternalAction href={SHADCN_UI_URL} label={t('more.website')} accessibleLabel={t('more.uiWebsite')} />} />
       </SettingGroup>
 
       <SettingGroup legend={t('more.sponsors')}>
@@ -200,14 +203,14 @@ function IdentityRow({ name, description, image, fallback, isLogo, action }: Ide
   )
 }
 
-export interface ExternalActionProps { href: string; label: string; icon?: ReactNode }
+export interface ExternalActionProps { href: string; label: string; accessibleLabel?: string; icon?: ReactNode }
 
-function ExternalAction({ href, label, icon }: ExternalActionProps) {
+function ExternalAction({ href, label, accessibleLabel, icon }: ExternalActionProps) {
   // Electron opens HTTPS links in the default browser through setWindowOpenHandler.
   // Keep external actions as anchors while reusing the shared outlined button appearance.
   return (
     <Button nativeButton={false} role="link" variant="secondary" size="sm" className="settings-more__link no-underline"
-      render={<a href={href} target="_blank" rel="noreferrer" />}>
+      aria-label={accessibleLabel} render={<a href={href} target="_blank" rel="noreferrer" />}>
       {icon}{label}<ExternalLink aria-hidden="true" />
     </Button>
   )
@@ -236,9 +239,10 @@ function CopyDiagnostics() {
   }
 
   return (
-    <Button variant="secondary" size="sm" disabled={pending} onClick={() => void copy()}>
+    <Button variant="secondary" size="sm" disabled={pending} aria-label={copied ? t('common.copied') : t('settings.copyDiagnostics')}
+      onClick={() => void copy()}>
       {pending ? <LoaderCircle className="animate-spin" aria-hidden="true" /> : copied ? <Check aria-hidden="true" /> : null}
-      {copied ? t('common.copied') : t('settings.copyDiagnostics')}
+      {copied ? t('common.copied') : t('more.copy')}
     </Button>
   )
 }

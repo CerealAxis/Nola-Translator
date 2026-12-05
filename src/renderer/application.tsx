@@ -31,13 +31,17 @@ const RecordDetailPage = lazy(() => import('./features/records').then(module => 
 const ModelsPage = lazy(() => import('./features/models/preview/ModelPreviewPage'))
 const SettingsPage = lazy(() => import('./features/settings').then(module => ({ default: module.SettingsPage })))
 const VoiceLibraryPage = lazy(() => import('./features/voices/VoiceLibraryPage').then(module => ({ default: module.VoiceLibraryPage })))
+const OnboardingPage = lazy(() => import('./features/onboarding/OnboardingPage'))
 
 /** Keep the Assistant-ui runtime outside the route element that is keyed by path. */
 export function ApplicationShell({ children, pages = APPLICATION_PAGES }: { children?: ReactNode; pages?: RoutesProps['pages'] }) {
   const navigation = useApplicationNavigation()
   const currentRoute = useRoute()
   const { route } = currentRoute
-  useEffect(() => observeRouteSurface(currentRoute, currentRoute.navigate), [currentRoute])
+  const onboarding = route === 'onboarding'
+  useEffect(() => {
+    if (!onboarding) return observeRouteSurface(currentRoute, currentRoute.navigate)
+  }, [currentRoute, onboarding])
   const { t } = useI18n()
   const active = route === 'workbench'
   const [opened, setOpened] = useState(active)
@@ -46,7 +50,7 @@ export function ApplicationShell({ children, pages = APPLICATION_PAGES }: { chil
   const [actions, setActions] = useState<HTMLDivElement | null>(null)
   useEffect(() => { if (active) setOpened(true) }, [active])
   const title = route === 'settings' ? t(ROUTE_TITLES.settings) : navigation.find(item => item.active)?.label ?? t(ROUTE_TITLES[route])
-  return <AppShell navigation={navigation} title={title} className={active ? 'nola-app-shell--workbench' : ''}
+  const shell = <AppShell navigation={navigation} title={title} className={onboarding ? 'hidden' : active ? 'nola-app-shell--workbench' : ''}
     sidebarContent={active ? <div ref={setSidebar} className="nola-workbench-sidebar-slot" /> : undefined}
     heading={active ? <div ref={setHeading} /> : undefined}
     actions={active ? <div ref={setActions} className="nola-no-drag" /> : undefined}>
@@ -54,7 +58,7 @@ export function ApplicationShell({ children, pages = APPLICATION_PAGES }: { chil
     <GameTranslationNotice />
     <GameUnityNotice />
     {children}
-    {!active && <Routes pages={pages} />}
+    {!active && !onboarding && <Routes pages={pages} />}
     {(active || opened) && <div className="nola-workbench-page" hidden={!active} data-page="workbench">
       <ErrorBoundary><Suspense fallback={<div className="flex h-full items-center justify-center" role="status" aria-label={t('common.loading')}><Spinner /></div>}>
         <WorkbenchPage active={active} sidebar={sidebar} heading={heading} actions={actions}
@@ -62,6 +66,12 @@ export function ApplicationShell({ children, pages = APPLICATION_PAGES }: { chil
       </Suspense></ErrorBoundary>
     </div>}
   </AppShell>
+  return <>
+    {shell}
+    {onboarding && <Suspense fallback={<div className="flex h-dvh items-center justify-center" role="status" aria-label={t('common.loading')}><Spinner /></div>}>
+      <OnboardingPage />
+    </Suspense>}
+  </>
 }
 
 /** The documentation demo uses the same page registry as the desktop app. */
@@ -111,6 +121,7 @@ export function useApplicationNavigation(): AppShellNavigationItem[] {
   const returnPath = useRef('#/')
   const workbenchReturnPath = useRef('#/')
   useLayoutEffect(() => {
+    if (route === 'onboarding') return
     if (route !== 'settings') returnPath.current = path
     if (route !== 'settings' && route !== 'workbench') workbenchReturnPath.current = path
   }, [route, path])
@@ -130,7 +141,7 @@ export function useApplicationNavigation(): AppShellNavigationItem[] {
         return {
           id: item, section: 'settings', icon, path, label: t(label), active: item === (tab ?? DEFAULT_SETTINGS_TAB),
           hint: item === 'engine' ? t('compute.nextSession') : undefined,
-          onboardingTarget: `settings-${item}`, onPress: () => navigate(path),
+          onPress: () => navigate(path),
         }
       }),
     ]

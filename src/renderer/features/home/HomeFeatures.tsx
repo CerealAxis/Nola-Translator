@@ -3,18 +3,16 @@ import { ArrowRight, AudioLines, BookOpen, Cpu, Gamepad2, Headphones, Network } 
 import { Button } from '@/components/ui/button'
 import { useI18n } from '@/i18n'
 import { pathOf, useRoute } from '@/routes'
-import { stores } from '@/store'
-import { useStore } from '@/store/createStore'
 import { GameVisual, MangaVisual } from './visuals/GameMangaVisuals'
 import { GatewayVisual, MeetingVisual } from './visuals/GatewayMeetingVisuals'
 import { ProviderIconCloud } from './visuals/ProviderIconCloud'
 import { QuickInterpretationVisual } from './visuals/QuickInterpretationVisual'
-import { useHomeReducedMotion } from './visuals/useHomeVisualMotion'
+import { usePrefersReducedMotion } from '@/theme/motion-preferences'
 
 const features = [
-  { route: 'models', title: 'home.models', Icon: Cpu, Visual: ProviderIconCloud, size: 'small', target: 'home-models' },
+  { route: 'models', title: 'home.models', Icon: Cpu, Visual: ProviderIconCloud, size: 'small' },
   { route: 'model-gateway', title: 'homeRecordsUi.gatewayTitle', Icon: Network, Visual: GatewayVisual, size: 'wide' },
-  { route: 'workspace', title: 'home.quickStart', Icon: AudioLines, Visual: QuickInterpretationVisual, size: 'wide', target: 'home-quick' },
+  { route: 'workspace', title: 'home.quickStart', Icon: AudioLines, Visual: QuickInterpretationVisual, size: 'wide' },
   { route: 'meeting', title: 'meeting.navTitle', Icon: Headphones, Visual: MeetingVisual, size: 'small' },
   { route: 'game-translation', title: 'suite.gameTitle', Icon: Gamepad2, Visual: GameVisual, size: 'small' },
   { route: 'comic-translation', title: 'suite.comicTitle', Icon: BookOpen, Visual: MangaVisual, size: 'wide' },
@@ -25,8 +23,7 @@ export function HomeFeatures() {
   const headingId = useId()
   const { t } = useI18n()
   const { navigate } = useRoute()
-  const onboardingActive = useStore(stores.settings, state => state.onboardingActive)
-  const reduceMotion = useHomeReducedMotion()
+  const reduceMotion = usePrefersReducedMotion()
   const [hoveredRoute, setHoveredRoute] = useState<string>()
 
   return (
@@ -34,14 +31,12 @@ export function HomeFeatures() {
       <h3 className="nola-home-section__heading" id={headingId}>{t('homeFeatures.heading')}</h3>
       <div
         className="nola-home-bento"
-        data-onboarding="home-entries"
         data-reduce-motion={reduceMotion || undefined}
       >
         {features.map(feature => {
           const { route, title, Icon, Visual, size } = feature
           const name = t(title)
           const titleId = 'home-feature-title-' + route
-          const onboardingTarget = 'target' in feature ? feature.target : undefined
           const playing = !reduceMotion && hoveredRoute === route
 
           return (
@@ -50,8 +45,6 @@ export function HomeFeatures() {
               id={'home-feature-' + route}
               key={route}
               aria-labelledby={titleId}
-              data-onboarding={onboardingTarget}
-              data-onboarding-cta={onboardingActive && onboardingTarget === 'home-models' || undefined}
               data-playing={playing || undefined}
               onPointerEnter={event => {
                 if (event.pointerType === 'mouse') setHoveredRoute(route)

@@ -1,7 +1,8 @@
 import { ToggleGroup as ToggleGroupPrimitive } from '@base-ui/react/toggle-group'
 import { Toggle as TogglePrimitive } from '@base-ui/react/toggle'
 import { createContext, useContext, useId, type ComponentProps, type RefAttributes } from 'react'
-import { LayoutGroup, motion, useReducedMotion } from 'motion/react'
+import { LayoutGroup, motion } from 'motion/react'
+import { usePrefersReducedMotion } from '@/theme/motion-preferences'
 import { cn } from '@/lib/utils'
 
 export interface ToggleGroupProps<Value extends string = string> extends ToggleGroupPrimitive.Props<Value>, RefAttributes<HTMLDivElement> {}
@@ -11,11 +12,11 @@ const SingleSelectionMotion = createContext(false)
 
 function ToggleGroup<Value extends string>({ className, multiple, ...props }: ToggleGroupProps<Value>) {
   const groupId = useId()
-  const reduceMotion = useReducedMotion()
+  const reduceMotion = usePrefersReducedMotion()
   const animated = !multiple && !reduceMotion
   const group = <ToggleGroupPrimitive data-slot="toggle-group" className={cn('nola-segmented', className)} multiple={multiple} {...props} />
   return <SingleSelectionMotion.Provider value={animated}>
-    {animated ? <LayoutGroup id={groupId}>{group}</LayoutGroup> : group}
+    {multiple ? group : <LayoutGroup id={groupId}>{group}</LayoutGroup>}
   </SingleSelectionMotion.Provider>
 }
 

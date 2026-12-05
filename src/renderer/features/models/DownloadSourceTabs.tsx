@@ -11,16 +11,15 @@ export interface DownloadSourceTabsProps {
   onValueChange: (source: ModelDownloadSource) => void
   ariaLabel: string
   getLabel: (option: DownloadSourceOption) => ReactNode
-  dataOnboarding?: string
 }
 
-export function DownloadSourceTabs({ options, value, onValueChange, ariaLabel, getLabel, dataOnboarding }: DownloadSourceTabsProps) {
+export function DownloadSourceTabs({ options, value, onValueChange, ariaLabel, getLabel }: DownloadSourceTabsProps) {
   return (
     <TabsRoot value={value} onValueChange={source => {
       if (source) onValueChange(source as ModelDownloadSource)
     }}>
       <TabsList className="models-family-dialog__sources" aria-label={ariaLabel}>
-        {options.map(option => <TabsTrigger key={option.source} value={option.source} data-onboarding={dataOnboarding}>
+        {options.map(option => <TabsTrigger key={option.source} value={option.source}>
           {option.source === 'modelscope' ? <ModelScope aria-hidden="true" /> : <HuggingFace aria-hidden="true" />}
           {getLabel(option)}
         </TabsTrigger>)}

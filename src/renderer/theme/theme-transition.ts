@@ -1,4 +1,5 @@
 import { flushSync } from 'react-dom'
+import { prefersReducedMotion } from './motion-preferences'
 
 let activeTransition: ViewTransition | undefined
 
@@ -7,8 +8,7 @@ export function stopThemeTransition(): void {
 }
 
 export function transitionTheme(update: () => void): void {
-  if (!document.startViewTransition || document.documentElement.dataset.routeMotion ||
-    window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+  if (!document.startViewTransition || document.hidden || document.documentElement.dataset.routeMotion || prefersReducedMotion()) {
     update()
     return
   }

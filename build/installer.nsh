@@ -10,9 +10,11 @@
 LangString nolaUninstallDeleteData 1033 "Also delete the Data folder? It holds your meetings, models and settings.$\r$\n$\r$\nChoose No to keep it."
 LangString nolaUninstallKeepingData 1033 "Keeping the Data folder"
 LangString nolaUninstallRemovingData 1033 "Removing the Data folder"
+LangString nolaRuntimeMigrationFailed 1033 "Could not preserve the installed runtimes. The previous installation is still intact."
 LangString nolaUninstallDeleteData 2052 "是否同时删除 Data 文件夹？其中包含你的会议记录、模型和设置。$\r$\n$\r$\n选择“否”可保留这些数据。"
 LangString nolaUninstallKeepingData 2052 "正在保留 Data 文件夹"
 LangString nolaUninstallRemovingData 2052 "正在删除 Data 文件夹"
+LangString nolaRuntimeMigrationFailed 2052 "无法保留当前运行组件，旧版本仍可使用。"
 
 !ifndef BUILD_UNINSTALLER
 !include "FileFunc.nsh"
@@ -27,6 +29,24 @@ Var NolaExistingInstallDir
   !undef allowToChangeInstallationDirectory
 !endif
 
+Function nolaStageBundledRuntimes
+  ${If} ${FileExists} "$INSTDIR\resources\llama\llama-server.exe"
+  ${OrIf} ${FileExists} "$INSTDIR\resources\engine\Lib\site-packages\crispasr\__init__.py"
+  ${OrIf} ${FileExists} "$INSTDIR\resources\engine\Lib\site-packages\onnxruntime\__init__.py"
+    Push $0
+    InitPluginsDir
+    File /oname=$PLUGINSDIR\stage-bundled-runtimes.ps1 "${BUILD_RESOURCES_DIR}\..\scripts\stage-bundled-runtimes.ps1"
+    nsExec::ExecToLog '"$SYSDIR\WindowsPowerShell\v1.0\powershell.exe" -NoProfile -NonInteractive -ExecutionPolicy Bypass -File "$PLUGINSDIR\stage-bundled-runtimes.ps1" "$INSTDIR"'
+    Pop $0
+    ${If} $0 != 0
+      MessageBox MB_OK|MB_ICONSTOP "$(nolaRuntimeMigrationFailed)" /SD IDOK
+      SetErrorLevel 1
+      Quit
+    ${EndIf}
+    Pop $0
+  ${EndIf}
+FunctionEnd
+
 Function nolaFixInstallDir
   ${If} $NolaExistingInstallDir != ""
     ; Keep the registered executable directory unchanged when this is an upgrade.
@@ -40,6 +60,7 @@ Function nolaFixInstallDir
     ${EndIf}
     Pop $0
   ${EndIf}
+  Call nolaStageBundledRuntimes
 FunctionEnd
 
 !macro customInit
@@ -48,6 +69,13 @@ FunctionEnd
   Goto nolaExistingInstallChecked
   nolaExistingInstallFound:
   StrCpy $NolaExistingInstallDir "$INSTDIR"
+  ; In silent mode the install page callback is skipped, so preserve the payload during init.
+  ${If} ${Silent}
+    ${If} $installMode != "all"
+    ${OrIf} ${UAC_IsAdmin}
+      Call nolaStageBundledRuntimes
+    ${EndIf}
+  ${EndIf}
   nolaExistingInstallChecked:
 !macroend
 

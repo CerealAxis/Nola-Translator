@@ -2,10 +2,10 @@ $ErrorActionPreference = 'Stop'
 $Workspace = Split-Path -Parent $PSScriptRoot
 $ExtensionDirectory = Join-Path $Workspace 'browser\extension\dist'
 $ReleaseDirectory = Join-Path $Workspace 'release'
-$Destination = Join-Path $ReleaseDirectory 'Nola-Browser-Extension.zip'
 $BrowserVersion = (Get-Content -LiteralPath (Join-Path $Workspace 'browser\version.json') -Raw | ConvertFrom-Json).version
 if ($BrowserVersion -notmatch '^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$') { throw "Invalid browser extension version: $BrowserVersion" }
 if (-not (Test-Path -LiteralPath (Join-Path $ExtensionDirectory 'manifest.json'))) { throw 'Build the browser extension first' }
+$Destination = Join-Path $ReleaseDirectory "Nola-Chrome-Extension-v$BrowserVersion.zip"
 New-Item -ItemType Directory -Path $ReleaseDirectory -Force | Out-Null
 
 # Compress-Archive records Windows separators in the entry names, so extracting the archive yields
@@ -28,14 +28,12 @@ try {
   $archive.Dispose()
 }
 
-# Chrome and Edge use the same unpacked MV3 payload; keep browser-specific names
-# on release assets while preserving the generic archive embedded by the desktop app.
-Copy-Item -LiteralPath $Destination -Destination (Join-Path $ReleaseDirectory "Nola-Chrome-Extension-v$BrowserVersion.zip") -Force
+# Chrome and Edge use the same unpacked MV3 payload.
 Copy-Item -LiteralPath $Destination -Destination (Join-Path $ReleaseDirectory "Nola-Edge-Extension-v$BrowserVersion.zip") -Force
 
 $FirefoxDirectory = Join-Path $Workspace 'browser\extension\dist-firefox'
 if (-not (Test-Path -LiteralPath (Join-Path $FirefoxDirectory 'manifest.json'))) { throw 'Build the Firefox extension first' }
-$FirefoxDestination = Join-Path $ReleaseDirectory 'Nola-Firefox-Extension.zip'
+$FirefoxDestination = Join-Path $ReleaseDirectory "Nola-Firefox-Extension-v$BrowserVersion.zip"
 $firefoxRoot = (Resolve-Path -LiteralPath $FirefoxDirectory).Path.TrimEnd('\')
 $firefoxStream = [System.IO.File]::Open($FirefoxDestination, [System.IO.FileMode]::Create)
 $firefoxArchive = [System.IO.Compression.ZipArchive]::new($firefoxStream, [System.IO.Compression.ZipArchiveMode]::Create)
@@ -45,4 +43,3 @@ try {
     [System.IO.Compression.ZipFileExtensions]::CreateEntryFromFile($firefoxArchive, $_.FullName, $entryName, [System.IO.Compression.CompressionLevel]::Optimal) | Out-Null
   }
 } finally { $firefoxArchive.Dispose(); $firefoxStream.Dispose() }
-Copy-Item -LiteralPath $FirefoxDestination -Destination (Join-Path $ReleaseDirectory "Nola-Firefox-Extension-v$BrowserVersion.zip") -Force

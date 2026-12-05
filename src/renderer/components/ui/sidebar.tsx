@@ -5,6 +5,7 @@ import type { PanelImperativeHandle } from 'react-resizable-panels'
 import { mergeProps } from '@base-ui/react/merge-props'
 import { useRender } from '@base-ui/react/use-render'
 import { PanelLeft } from 'lucide-react'
+import { prefersReducedMotion } from '@/theme/motion-preferences'
 import { Button } from './button'
 import { Tooltip, TooltipContent, TooltipTrigger } from './tooltip'
 import { ResizablePanel, ResizablePanelGroup } from './resizable'
@@ -56,7 +57,7 @@ function SidebarProvider({ defaultOpen, storageKey, ...props }: ComponentProps<t
     if (!panel) return
     const expand = panel.isCollapsed()
     const group = groupElement.current
-    if (group && !window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+    if (group && !prefersReducedMotion()) {
       window.clearTimeout(settleTimer.current)
       group.dataset.prismSidebarTransition = expand ? 'expand' : 'collapse'
       settleTimer.current = window.setTimeout(cancelSidebarMotion, SIDEBAR_SETTLE_MS)

@@ -17,6 +17,7 @@ import {
 } from "react";
 import { createPortal } from "react-dom";
 import { cn } from "@/lib/utils";
+import { GlassBackdrop } from "@/components/primitives/GlassBackdrop";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 
@@ -362,8 +363,9 @@ function MermaidZoom({ svg, children, labels }: MermaidZoomProps) {
             <Card
               data-slot="mermaid-zoom-toolbar"
               size="sm"
-              className="aui-mermaid-zoom-toolbar absolute top-4 right-4 flex-row items-center gap-1 p-1"
+              className="aui-mermaid-zoom-toolbar nola-glass-surface absolute top-4 right-4 flex-row items-center gap-1 p-1"
             >
+              <GlassBackdrop />
               <Button
                 size="icon"
                 variant="secondary"

@@ -1,9 +1,9 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useId, useRef, useState } from 'react'
 import { NumberField } from '@base-ui/react/number-field'
 import { Switch, SwitchThumb } from '@/components/ui/switch'
 import { SliderRoot, SliderControl, SliderTrack, SliderIndicator, SliderThumb } from '@/components/ui/slider'
 import { ArrowLeft, ExternalLink, RefreshCw } from 'lucide-react'
-import { Button } from '@/components/ui/button'
+import { Button, buttonVariants } from '@/components/ui/button'
 import { ColorPicker } from '@/components/ui/color-picker'
 import { useI18n } from '@/i18n'
 import { browserConnectionAction } from '@/store/settingsStore'
@@ -20,16 +20,10 @@ const BROWSER_ICONS: Record<BrowserKind, string> = { chrome: chromeIcon, edge: e
 const PRESET_COLORS = ['#F7F7F7', '#D7DEE8', '#87D5FF', '#0D0E10', '#FFFFFF', '#4C9AFF']
 
 export function BrowserTab() {
-  const { t } = useI18n()
+  const { language, t } = useI18n()
   const { browser, browserBusy, browserError } = useStore(stores.settings, state => state)
   const [selectedBrowser, setSelectedBrowser] = useState<BrowserKind | null>(null)
   const reportedBrowserError = useRef<string | null>(null)
-  const downloadTarget = useRef<BrowserKind | null>(null)
-  async function downloadExtension(kind: BrowserKind) {
-    downloadTarget.current = kind
-    await browserConnectionAction('download', undefined, kind)
-    if (!stores.settings.getState().browserError) downloadTarget.current = null
-  }
   useEffect(() => {
     void browserConnectionAction('inspect')
   }, [])
@@ -42,19 +36,6 @@ export function BrowserTab() {
     }
     if (reportedBrowserError.current === browserError) return
     reportedBrowserError.current = browserError
-    const failedDownload = downloadTarget.current
-    if (failedDownload) {
-      downloadTarget.current = null
-      notifyRetryableFailure(t('browser.downloadFailedTitle'), {
-        cause: browserError,
-        description: t('browser.downloadFailedDescription'),
-        action: { label: t('browser.retryDownload'), onPress: () => {
-          reportedBrowserError.current = null
-          void downloadExtension(failedDownload)
-        } },
-      })
-      return
-    }
     notifyRetryableFailure(t('errors.browserReconnectTitle'), {
       cause: browserError,
       description: t('errors.browserReconnectDescription'),
@@ -65,6 +46,20 @@ export function BrowserTab() {
     })
   }, [browserError, t])
   const browserName = (kind: BrowserKind) => t(kind === 'firefox' ? 'browser.firefox' : kind === 'chrome' ? 'browser.chrome' : 'browser.edge')
+  const downloadUrl = `https://nolax.org${language === 'en' ? '' : `/${language}`}/download/#addon`
+  const downloadLink = (kind: BrowserKind) => (
+    <a
+      href={downloadUrl}
+      target="_blank"
+      rel="noreferrer"
+      data-slot="button"
+      data-variant="secondary"
+      className={buttonVariants({ variant: 'secondary', size: 'sm', className: 'button no-underline' })}
+      aria-label={t('browser.downloadBrowserExtension', { browser: browserName(kind) })}
+    >
+      {t('browser.downloadExtension')}<ExternalLink aria-hidden="true" />
+    </a>
+  )
   const getBrowser = (kind: BrowserKind): BrowserIntegrationInfo => browser?.browsers?.find(info => info.browser === kind)
     ?? { browser: kind, available: true, extensionStatus: 'unknown', connected: false, enabled: false }
   const hasExtension = (info: BrowserIntegrationInfo) => info.extensionStatus === 'installed' || info.extensionStatus === 'disabled'
@@ -103,8 +98,7 @@ export function BrowserTab() {
             </header>
             <div className="browser-settings__detail-actions">
               {reconnect}
-              <Button variant="secondary" size="sm" disabled={browserBusy}
-                onClick={() => { void downloadExtension(selected.browser) }}>{t('browser.downloadExtension')}</Button>
+              {downloadLink(selected.browser)}
               <Button variant="secondary" size="sm" disabled={browserBusy || !selected.available}
                 onClick={() => { void browserConnectionAction('manage', undefined, selected.browser) }}>
                 {t('browser.manageExtension')}<ExternalLink aria-hidden="true" />
@@ -150,9 +144,7 @@ export function BrowserTab() {
                     <p className="browser-settings__status" data-status={info.extensionStatus} role="status">{extensionStatus(info)}</p>
                   </div>
                   <div className="browser-settings__row-actions">
-                    <Button variant="secondary" size="sm" disabled={browserBusy}
-                      aria-label={t('browser.downloadBrowserExtension', { browser: browserName(kind) })}
-                      onClick={() => { void downloadExtension(kind) }}>{t('browser.downloadExtension')}</Button>
+                    {downloadLink(kind)}
                     {hasExtension(info) ? <Button variant="secondary" size="sm" disabled={browserBusy || !info.available}
                       aria-label={t('browser.manageBrowserExtension', { browser: browserName(kind) })}
                       onClick={() => setSelectedBrowser(kind)}>{t('browser.manage')}</Button> : null}
@@ -202,15 +194,16 @@ export function StyleNumberField({ label, value, min, max, step, unit, onChange,
   onCommit?: (value: number) => void
 }) {
   const { language } = useI18n()
+  const unitId = useId()
   return <NumberField.Root className="number-field"
     min={min} max={max} step={step} value={value} locale={unit ? language : undefined}
     onValueChange={next => { if (next !== null && Number.isFinite(next)) onChange?.(next) }}
     onValueCommitted={next => { if (next !== null && Number.isFinite(next)) onCommit?.(next) }}>
     <NumberField.Group className="number-field__group" data-unit-in-field={unit ? true : undefined}>
-      <NumberField.Input className="number-field__input tabular" aria-label={label} onKeyDown={onCommit ? event => {
+      <NumberField.Input className="number-field__input tabular" aria-label={label} aria-describedby={unit ? unitId : undefined} onKeyDown={onCommit ? event => {
         if (event.key === 'Enter') event.currentTarget.blur()
       } : undefined} />
-      {unit && <span className="settings-number-unit" aria-hidden="true">{unit}</span>}
+      {unit && <span className="settings-number-unit" id={unitId}>{unit}</span>}
     </NumberField.Group>
   </NumberField.Root>
 }
@@ -226,7 +219,7 @@ export function StyleSliderRow({ label, value, min, max, step, unit, onChange, r
   const formattedValue = unit === '%' ? (value / 100).toLocaleString(language, { style: 'percent' })
     : [value.toLocaleString(language), unit].filter(Boolean).join(' ')
 
-  return <div className="settings-slider" data-readout={readOnlyValue || undefined}>
+  return <div className="settings-slider" data-readout>
     <SliderRoot className="slider" min={min} max={max} step={step} value={value} onValueChange={scalar}>
       <SliderControl className="flex w-full touch-none items-center py-2 select-none">
         <SliderTrack className="slider__track relative h-1 w-full rounded-full bg-surface-tertiary">
@@ -236,10 +229,8 @@ export function StyleSliderRow({ label, value, min, max, step, unit, onChange, r
         </SliderTrack>
       </SliderControl>
     </SliderRoot>
-    {readOnlyValue ? <output className="type-muted tabular text-end">{formattedValue}</output> : <>
-      <StyleNumberField label={label} min={min} max={max} step={step} value={value} onChange={scalar} />
-      <span className="settings-slider__unit">{unit}</span>
-    </>}
+    {readOnlyValue ? <output className="type-muted tabular text-end">{formattedValue}</output> :
+      <StyleNumberField label={label} min={min} max={max} step={step} value={value} unit={unit} onChange={scalar} />}
   </div>
 }
 

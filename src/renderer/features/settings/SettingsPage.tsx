@@ -106,14 +106,13 @@ export interface SettingGroupProps {
   headingAction?: ReactNode
   actions?: ReactNode
   children: ReactNode
-  onboardingTarget?: string
   id?: string
 }
 
-export function SettingGroup({ legend, legendHint, headingAction, actions, children, onboardingTarget, id }: SettingGroupProps) {
+export function SettingGroup({ legend, legendHint, headingAction, actions, children, id }: SettingGroupProps) {
   const headingId = useId()
   return (
-    <section id={id} className="settings-group" data-onboarding={onboardingTarget}>
+    <section id={id} className="settings-group">
       <div className="settings-group__heading">
         <p id={headingId}>{legend}</p>
         {legendHint ? <span className="settings-group__hint">{legendHint}</span> : null}

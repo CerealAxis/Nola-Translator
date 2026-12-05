@@ -1,4 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import type { CSSProperties } from 'react'
 
 import { useNolaTheme } from '@/components/primitives'
 import { notifyError } from '@/components/primitives/notify'
@@ -7,11 +8,12 @@ import { ColorPicker } from '@/components/ui/color-picker'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { useI18n } from '@/i18n'
 import { getBridge, updateSettings } from '@/store'
-import { fontFamilyCss } from '../../../../shared/desktop-appearance'
+import { desktopPalette, fontFamilyCss } from '../../../../shared/desktop-appearance'
 
 import {
-  DEFAULT_APPEARANCE, DEFAULT_SETTINGS, DESKTOP_THEMES, PALETTE_COLORS, TYPOGRAPHY_SIZE, TYPOGRAPHY_STYLES,
-  type PaletteColor, type TypographyStyle, type UiFont,
+  desktopThemeBaseId, desktopThemePalette, DEFAULT_APPEARANCE, DEFAULT_SETTINGS, DESKTOP_THEMES,
+  PALETTE_COLORS, TYPOGRAPHY_SIZE, TYPOGRAPHY_STYLES,
+  type AppearancePrefs, type PaletteColor, type TypographyStyle, type UiFont,
 } from '../../../../shared/settings'
 import { SettingGroup, SettingSelect, SettingTabs } from '../SettingsPage'
 import type { SettingsPanelProps } from '../SettingsPage'
@@ -35,6 +37,23 @@ function fontOption(value: UiFont, group: string) {
   return { value, label: value, group, fontFamily: `${fontFamilyCss(value)}, var(--font-ui)` }
 }
 
+function ThemeOption({ label, mode, palette, typography }: Pick<AppearancePrefs, 'palette' | 'typography'> & {
+  label: string
+  mode: ColorMode
+}) {
+  const font = typography.body?.font
+  const themeFont = 'var(--theme-font-body, var(--font-system))'
+  const previewStyle = {
+    ...desktopPalette(palette),
+    fontFamily: font && font !== 'system' ? `${fontFamilyCss(font)}, ${themeFont}` : themeFont,
+  } as CSSProperties
+
+  return <span className="interface-appearance__theme-option">
+    <span className="interface-appearance__theme-preview" aria-hidden="true" data-theme={mode} style={previewStyle}>Aa</span>
+    <span className="interface-appearance__theme-label">{label}</span>
+  </span>
+}
+
 export function InterfaceTab({ settings }: SettingsPanelProps) {
   const { t, language } = useI18n()
   const { theme, resolved, setTheme } = useNolaTheme()
@@ -44,7 +63,33 @@ export function InterfaceTab({ settings }: SettingsPanelProps) {
   const [defaultColors, setDefaultColors] = useState<Partial<Record<PaletteColor, string>>>({})
   const [themeFontStacks, setThemeFontStacks] = useState<Partial<Record<TypographyStyle, string>>>({})
   const [defaultSizes, setDefaultSizes] = useState<Partial<Record<TypographyStyle, number>>>({})
+  const [canCustomize, setCanCustomize] = useState(false)
   const tokenSource = useRef<HTMLSpanElement>(null)
+
+  useEffect(() => {
+    const account = getBridge()?.nolaAccount
+    if (!account) return
+    let revision = 0
+    const refresh = async () => {
+      const current = ++revision
+      const snapshot = await account.command('appearance-access').catch(() => null)
+      if (current === revision) setCanCustomize(snapshot?.status === 'signed-in' && snapshot.plusAppearance === true)
+    }
+    const unsubscribe = account.onChanged(snapshot => {
+      if (snapshot.status === 'signed-in') void refresh()
+      else {
+        revision++
+        setCanCustomize(false)
+      }
+    })
+    void refresh()
+    window.addEventListener('focus', refresh)
+    return () => {
+      revision++
+      unsubscribe()
+      window.removeEventListener('focus', refresh)
+    }
+  }, [])
 
   useEffect(() => {
     const request = getBridge()?.settings.listInstalledFonts?.()
@@ -107,12 +152,27 @@ export function InterfaceTab({ settings }: SettingsPanelProps) {
     muted: 'Muted',
     code: t('settings.desktopAppearance.code'),
   }
-  const swatches = PALETTE_COLORS.flatMap(color => defaultColors[color] ?? [])
+  const baseThemeId = desktopThemeBaseId(appearance)
+  const baseColors = { ...defaultColors, ...desktopThemePalette(baseThemeId, mode) }
+  const swatches = [...new Set(PALETTE_COLORS.flatMap(color => baseColors[color] ?? []))]
   const colorModeLabel = t('settings.desktopAppearance.colorMode')
   const bottomBarLabel = t('settings.desktopAppearance.bottomBar')
   const transitionLabel = t('settings.desktopAppearance.pageTransition')
   const glassLabel = t('settings.desktopAppearance.glass')
   const advancedLabel = t('settings.desktopAppearance.advanced')
+  const savedCustom = appearance.customTheme
+  const customBaseId = savedCustom ? savedCustom.baseThemeId ?? DESKTOP_THEMES[0].id : baseThemeId
+  const customTheme = {
+    id: 'custom' as const,
+    label: t('settings.desktopAppearance.customTheme'),
+    palette: desktopThemePalette(customBaseId, mode, savedCustom?.palette ?? appearance.palette),
+    typography: savedCustom?.typography ?? appearance.typography,
+  }
+  const presets = DESKTOP_THEMES.map(preset => ({
+    id: preset.id, label: preset.label, palette: preset[mode], typography: DEFAULT_APPEARANCE.typography,
+  }))
+  const themeOptions = [...presets, customTheme]
+  const activeTheme = themeOptions.find(option => option.id === appearance.themeId) ?? customTheme
 
   return (
     <div className="settings-panel">
@@ -133,38 +193,49 @@ export function InterfaceTab({ settings }: SettingsPanelProps) {
             onChange={value => { if (value === 'system' || value === 'light' || value === 'dark') setTheme(value) }} />
         </SettingsRow>
         <SettingsRow label={t('settings.theme')}>
+          {!canCustomize && <Button variant="secondary" size="sm" onClick={() => {
+            void getBridge()?.nolaAccount?.command('open-pricing').catch(cause => notifyError(t('shellAccount.failed'), { cause }))
+          }}>Nola Plus</Button>}
+          <fieldset disabled={!canCustomize} className="contents">
           <div className="select settings-control-field">
-            <Select value={appearance.themeId} onValueChange={id => {
-              const preset = DESKTOP_THEMES.find(theme => theme.id === id)
-              if (preset) void saveAppearance({ themeId: preset.id })
+            <Select value={activeTheme.id} onValueChange={id => {
+              if (id !== null) void saveAppearance({ themeId: id })
             }}>
-              <SelectTrigger className="settings-select-trigger" aria-label={t('settings.theme')}><SelectValue>
-                {current => DESKTOP_THEMES.find(preset => preset.id === current)?.label}
-              </SelectValue></SelectTrigger>
+              <SelectTrigger className="settings-select-trigger" aria-label={t('settings.theme')}>
+                <SelectValue><ThemeOption {...activeTheme} mode={mode} /></SelectValue>
+              </SelectTrigger>
               <SelectContent className="settings-select-content" align="start" alignItemWithTrigger={false}>
-                {DESKTOP_THEMES.map(preset => <SelectItem key={preset.id} className="settings-select-item" value={preset.id}>
-                  {preset.label}
+                {themeOptions.map(option => <SelectItem key={option.id} className="settings-select-item"
+                  value={option.id} label={option.label}>
+                  <ThemeOption {...option} mode={mode} />
                 </SelectItem>)}
               </SelectContent>
             </Select>
           </div>
+          </fieldset>
         </SettingsRow>
       </SettingGroup>
 
       <SettingGroup legend={advancedLabel}>
+        <fieldset disabled={!canCustomize} className="contents">
         {PALETTE_COLORS.map((color, index) => {
           const label = color.startsWith('chart-')
             ? t('settings.desktopAppearance.palette.chartColor', { index: color.slice('chart-'.length) })
             : t('settings.desktopAppearance.palette.themeColor', { index: index + 1 })
           const customColor = appearance.palette[color]
-          const value = customColor ?? defaultColors[color]
+          const baseline = baseColors[color]
+          const value = customColor ?? baseline
           return <SettingsRow key={color} label={label}>
             {value && <ColorPicker showValue label={label} value={value} presets={swatches}
               reset={customColor ? {
                 label: t('settings.desktopAppearance.resetColor', { color: label }),
                 onClick: () => { void saveAppearance({ palette: { [color]: null } }) },
               } : undefined}
-              onChange={next => { void saveAppearance({ palette: { [color]: next === defaultColors[color] ? null : next } }) }} />}
+              onChange={next => {
+                if (next !== value.toUpperCase()) {
+                  void saveAppearance({ palette: { [color]: next === baseline ? null : next } })
+                }
+              }} />}
           </SettingsRow>
         })}
         {TYPOGRAPHY_STYLES.map(role => {
@@ -194,6 +265,7 @@ export function InterfaceTab({ settings }: SettingsPanelProps) {
             </div>
           </SettingsRow>
         })}
+        </fieldset>
       </SettingGroup>
 
       <SettingGroup legend={t('settings.desktopAppearance.layout')}>

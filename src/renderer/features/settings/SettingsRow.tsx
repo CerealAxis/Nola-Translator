@@ -18,7 +18,6 @@ export interface SettingsRowProps {
   children: ReactNode
   className?: string
   descriptionTooltip?: boolean
-  onboardingTarget?: string
 }
 
 const LABEL_CLASS = 'type-body font-medium text-foreground'
@@ -26,12 +25,12 @@ const LABEL_CLASS = 'type-body font-medium text-foreground'
 const HELP_BUTTON_CLASS = 'settings-row__help min-h-6'
 const TOOLTIP_CLASS = 'z-overlay max-w-96 whitespace-normal break-all rounded-nola-ui-xl bg-overlay p-2 type-body text-overlay-foreground shadow-overlay'
 
-export function SettingsRow({ label, desc, children, className = '', descriptionTooltip = false, onboardingTarget }: SettingsRowProps) {
+export function SettingsRow({ label, desc, children, className = '', descriptionTooltip = false }: SettingsRowProps) {
   const labelId = useId()
   const infoId = useId()
   const { t } = useI18n()
   return (
-    <div className={['settings-row', className].filter(Boolean).join(' ')} data-onboarding={onboardingTarget}>
+    <div className={['settings-row', className].filter(Boolean).join(' ')}>
       <div className="settings-row__label">
         <div className="settings-row__title">
           <Label id={labelId} className={LABEL_CLASS}>{label}</Label>

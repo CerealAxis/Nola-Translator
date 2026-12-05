@@ -1,5 +1,5 @@
 import { TextProcessingSceneField } from '../settings/text-processing/TextProcessingSceneField'
-import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { Menu } from '@base-ui/react/menu'
 import { Crop, Gamepad2, Play, Save, Square, MoreHorizontal, Pencil, Trash2 } from 'lucide-react'
 import { useI18n } from '@/i18n'
@@ -16,6 +16,7 @@ import { Card, CardContent } from '@/components/ui/card'
 import { Field, FieldGroup, FieldLabel } from '@/components/ui/field'
 import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Input } from '@/components/ui/input'
+import { UnitNumberInput } from '@/components/ui/input-group'
 import { SliderRoot, SliderControl, SliderTrack, SliderIndicator, SliderThumb } from '@/components/ui/slider'
 import { Switch, SwitchThumb } from '@/components/ui/switch'
 import { Alert, AlertDescription } from '@/components/ui/alert'
@@ -27,7 +28,7 @@ import { defaultModelBinding, isModelEnabled } from '../../../shared/model-polic
 import { SUPPORT_ERROR_CATALOG, type SupportErrorCode } from '../../../shared/error-catalog'
 import { normalizeThrownError, stripIpcErrorMessage } from '../../../shared/ipc-error'
 import { screenConfigSchema, screenProcessingMode, screenTranslationModel, type ScreenCommand, type ScreenConfig, type ScreenSource, type ScreenSnapshot } from '../../../shared/screen-translation'
-import { layoutScreenOverlay } from './overlay-layout'
+import { measureScreenOverlay } from './overlay-layout'
 import { HarborScene } from './HarborScene'
 
 const presetMenuItem = 'nola-menu-item flex cursor-pointer items-center gap-2 rounded-nola-ui-md px-3 py-2 type-body data-disabled:opacity-50'
@@ -66,6 +67,7 @@ export function ScreenTranslationPage() {
   const [ocrSaving, setOcrSaving] = useState(false)
   const [intervalInput, setIntervalInput] = useState<string>()
   const [thresholdInput, setThresholdInput] = useState<string>()
+  const [opacityInput, setOpacityInput] = useState<string>()
   const [opacityPreview, setOpacityPreview] = useState<number>()
   const [sources, setSources] = useState<ScreenSource[]>([])
   useEffect(() => {
@@ -184,17 +186,12 @@ export function ScreenTranslationPage() {
         : await run({ action: 'savePreset', name: presetName, id: copy ? undefined : selectedPreset?.id }, !canStop)
     if (result) setPresetDialog(undefined)
   }
-  const textOverflow = useMemo(() => {
-    const display = snapshot?.config.display
-    if (!display || !snapshot.blocks.length) return false
-    const context = document.createElement('canvas').getContext('2d')
-    if (!context) return false
-    const style = getComputedStyle(document.documentElement)
-    const font = style.getPropertyValue('--font-ui').trim()
-    const padding = Number.parseFloat(style.getPropertyValue('--space-1')) || 8
-    return layoutScreenOverlay(snapshot.blocks, display, config.fontSize, config.showSource,
-      (text, size) => { context.font = `${size}px ${font}`; return context.measureText(text).width }, padding, config.regions).some(block => block.overflow)
-  }, [snapshot?.blocks, snapshot?.config.display, config.fontSize, config.showSource, config.regions])
+  const [textOverflow, setTextOverflow] = useState(false)
+  useEffect(() => {
+    const size = snapshot?.captureSize ?? snapshot?.config.display
+    setTextOverflow(!!size && !!snapshot && measureScreenOverlay(snapshot.blocks, size, config.fontSize,
+      config.showSource, config.targetLanguage, snapshot.captureRegions ?? config.regions).some(block => block.overflow))
+  }, [snapshot, config.fontSize, config.showSource, config.targetLanguage, config.regions])
   const select = (id: string, label: string, value: string, options: Array<{ value: string; label: string }>, onChange: (value: string) => void, action?: ReactNode) => (
     <Field className="nola-settings-field"><FieldLabel htmlFor={id}>{label}</FieldLabel><div className="nola-inline-field-controls"><Select value={value || null} onValueChange={value => { if (value) onChange(value) }} disabled={settingsDisabled || id === 'screen-ocr-model' && ocrSaving || !options.length}>
       <SelectTrigger id={id}><SelectValue placeholder={t('screen.select')}>{options.find(option => option.value === value)?.label}</SelectValue></SelectTrigger>
@@ -285,7 +282,7 @@ export function ScreenTranslationPage() {
           {processingMode === 'cascade' && select('screen-ocr-model', t('screen.ocrTitle'), ocrBinding, ocrModels, value => void selectOcr(value))}
           {config.ocrMode === 'period' && <Field className="nola-settings-field">
             <FieldLabel htmlFor="screen-intervalMs">{t('screen.ocrInterval')}</FieldLabel>
-            <Input id="screen-intervalMs" type="number" min={100} max={100000} step={100}
+            <UnitNumberInput id="screen-intervalMs" unit="ms" min={100} max={100000} step={100}
               value={intervalInput ?? config.intervalMs} disabled={settingsDisabled}
               onBlur={() => setIntervalInput(undefined)} onChange={event => {
                 setIntervalInput(event.currentTarget.value)
@@ -307,7 +304,7 @@ export function ScreenTranslationPage() {
           <h4 id="screen-style-heading" className="nola-settings-heading">{t('screen.translationDisplay')}</h4>
           {select('screen-fontSize', t('screen.fontSize'), String(config.fontSize), [{ value: '0', label: t('screen.fontAuto') }, ...[12, 14, 16, 18, 20, 24, 28, 32, 36].map(value => ({ value: String(value), label: String(value) }))], value => patch('fontSize', Number(value)))}
           <Field className="nola-settings-field">
-            <FieldLabel id="screen-opacity-label">{t('screen.blurOpacity')}</FieldLabel>
+            <FieldLabel id="screen-opacity-label" htmlFor="screen-opacity">{t('screen.blurOpacity')}</FieldLabel>
             <div className="nola-meeting-volume-control">
               <SliderRoot min={0.35} max={1} step={0.01} value={opacityPreview ?? config.opacity}
                 disabled={settingsDisabled}
@@ -318,7 +315,15 @@ export function ScreenTranslationPage() {
                 }}>
                 <SliderControl><SliderTrack><SliderIndicator /><SliderThumb aria-labelledby="screen-opacity-label" /></SliderTrack></SliderControl>
               </SliderRoot>
-              <span className="nola-meeting-volume-value">{new Intl.NumberFormat(language, { style: 'percent' }).format(opacityPreview ?? config.opacity)}</span>
+              <div className="w-20 shrink-0">
+                <UnitNumberInput id="screen-opacity" unit="%" min={35} max={100}
+                  value={opacityInput ?? Math.round((opacityPreview ?? config.opacity) * 100)} disabled={settingsDisabled}
+                  onBlur={() => setOpacityInput(undefined)} onChange={event => {
+                    setOpacityInput(event.currentTarget.value)
+                    const value = event.currentTarget.valueAsNumber
+                    if (event.currentTarget.validity.valid && Number.isInteger(value)) patch('opacity', value / 100)
+                  }} />
+              </div>
             </div>
           </Field>
           <Field className="nola-settings-field">

@@ -88,7 +88,9 @@ export function RuntimeComponents() {
         const scroller = section?.closest<HTMLElement>('.nola-main')
         if (!section || !scroller) return
         const marginTop = Number.parseFloat(getComputedStyle(section).scrollMarginTop) || 0
-        const top = scroller.scrollTop + section.getBoundingClientRect().top - scroller.getBoundingClientRect().top - marginTop
+        const paddingTop = Number.parseFloat(getComputedStyle(scroller).scrollPaddingTop) || 0
+        const visibleTop = scroller.getBoundingClientRect().top + paddingTop
+        const top = scroller.scrollTop + section.getBoundingClientRect().top - visibleTop - marginTop
         scroller.scrollTo({ top: Math.max(0, top), behavior: 'smooth' })
       })
     }
@@ -218,7 +220,7 @@ export function RuntimeComponents() {
       <div className="runtime-picker">
         <TabsRoot value={active} onValueChange={next => { if (isRuntimeKind(next)) setActive(next) }}>
           <TabsList className="nola-segmented runtime-picker__group" aria-label={t('runtime.engines')}>
-            {KINDS.map(kind => <TabsTrigger key={kind} value={kind} data-onboarding={`runtime-${kind}`} className="runtime-picker__option">
+            {KINDS.map(kind => <TabsTrigger key={kind} value={kind} className="runtime-picker__option">
               <span>{BRANDS[kind]}</span>
               <span className="runtime-picker__state">{local?.[kind] ? status(local[kind]) : t('runtime.missing')}</span>
             </TabsTrigger>)}
@@ -254,7 +256,7 @@ export function RuntimeComponents() {
                 ?? releases.find(item => item.backend === value)
               if (release) choose(release.id)
             }} /></SettingsRow>
-          <SettingsRow onboardingTarget={'runtime-version-' + kind} label={t('runtime.select')} desc={<a className="text-primary underline" href="https://nolax.org/zh-CN/getting-started/environment" target="_blank" rel="noreferrer">{t('runtime.versionHelpLink')}</a>} descriptionTooltip><SettingSelect value={selectedId} options={choices} ariaLabel={kind === 'onnx' ? BRANDS.onnx : t(kind === 'engine' ? 'runtime.installTorch' : kind === 'llama' ? 'runtime.installLlama' : 'runtime.installCrisp')} isDisabled={busy || !choices.length}
+          <SettingsRow label={t('runtime.select')} desc={<a className="text-primary underline" href="https://nolax.org/zh-CN/getting-started/environment" target="_blank" rel="noreferrer">{t('runtime.versionHelpLink')}</a>} descriptionTooltip><SettingSelect value={selectedId} options={choices} ariaLabel={kind === 'onnx' ? BRANDS.onnx : t(kind === 'engine' ? 'runtime.installTorch' : kind === 'llama' ? 'runtime.installLlama' : 'runtime.installCrisp')} isDisabled={busy || !choices.length}
             onChange={choose} /></SettingsRow>
           <SettingsRow label={t('runtime.force')}><SettingSwitch isSelected={force[kind]} isDisabled={busy || !owned} ariaLabel={t('runtime.force')}
             onChange={value => setForce(previous => ({ ...previous, [kind]: value }))} /></SettingsRow>

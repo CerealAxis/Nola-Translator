@@ -7,7 +7,8 @@ import { DialogHeader, DialogFooter } from '@/components/ui/dialog'
 import { TabsRoot, TabsList, TabsTrigger } from '@/components/ui'
 
 import { AlertTriangle, GripHorizontal, Search, X } from 'lucide-react'
-import { AnimatePresence, motion, useIsPresent, useReducedMotion } from 'motion/react'
+import { AnimatePresence, motion, useIsPresent } from 'motion/react'
+import { usePrefersReducedMotion } from '@/theme/motion-preferences'
 import { Button } from '@/components/ui/button'
 import { Empty, EmptyTitle } from '@/components/ui/empty'
 
@@ -386,7 +387,7 @@ export function HubSearchTab({ onGoSources }: HubSearchTabProps) {
 
 function HubResultMotion({ children, ref }: { children: ReactNode; ref?: Ref<HTMLDivElement> }) {
   const present = useIsPresent()
-  const reduceMotion = useReducedMotion()
+  const reduceMotion = usePrefersReducedMotion()
   return <motion.div
     ref={ref}
     className="min-w-0"

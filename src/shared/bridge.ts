@@ -85,6 +85,8 @@ export type NolaTranslatorApi = {
   onSystemTextScaleChanged(listener: (scale: number) => void): () => void
   voices?: import('./tts/voice-library-api').VoiceLibraryApi
   desktopData?: import('./desktop-data').DesktopDataApi
+  nolaAccount?: import('./nola-account').NolaAccountApi
+  isMainlandChina?(): Promise<boolean>
   wordRules?: import('./word-rules').WordRulesBridge
   textProcessing?: import('./text-processing').TextProcessingBridge
   glossary?: import('./glossary').GlossaryBridge
@@ -96,7 +98,6 @@ export type NolaTranslatorApi = {
   activity?: import('./feature-activity').FeatureActivityApi
   meetingMode?: import('./meeting-mode').MeetingModeApi
   screenTranslation?: import('./screen-translation').ScreenTranslationBridge
-  onboardingCard?: import('./onboarding-card').OnboardingCardApi
   requestQuit?(): Promise<void>
   confirmQuit?(): Promise<void>
   onQuitRequested?(callback: () => void): () => void

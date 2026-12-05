@@ -123,6 +123,7 @@ export function createIpcBridge(): NolaBridge {
     screenTranslation: adaptFeature(injectedApi()?.screenTranslation),
     voices: adaptFeature(injectedApi()?.voices),
     desktopData: adaptFeature(injectedApi()?.desktopData),
+    nolaAccount: adaptFeature(injectedApi()?.nolaAccount),
     glossary: adaptFeature(injectedApi()?.glossary),
     comic: adaptFeature(injectedApi()?.comic),
     wordRules: adaptFeature(injectedApi()?.wordRules),
@@ -153,19 +154,6 @@ export function createIpcBridge(): NolaBridge {
       setPaused: paused => call('meetingMode', api => api.meetingMode!.setPaused(paused)),
       onChanged: cb => subscribe('meetingMode', api => api.meetingMode?.onChanged ?? (() => () => undefined), cb),
     } : undefined,
-    onboardingCard: {
-      available: () => !!injectedApi()?.onboardingCard,
-      show: () => injectedApi()?.onboardingCard?.show(),
-      hide: () => injectedApi()?.onboardingCard?.hide(),
-      sendState: state => injectedApi()?.onboardingCard?.sendState(state),
-      onState: cb => subscribe('onboardingCard', api => api.onboardingCard?.onState ?? (() => () => undefined), cb),
-      onPlacement: cb => subscribe('onboardingCard', api => api.onboardingCard?.onPlacement ?? (() => () => undefined), cb),
-      sendAction: action => injectedApi()?.onboardingCard?.sendAction(action),
-      onAction: cb => subscribe('onboardingCard', api => api.onboardingCard?.onAction ?? (() => () => undefined), cb),
-      sendRect: rect => injectedApi()?.onboardingCard?.sendRect(rect),
-      onRect: cb => subscribe('onboardingCard', api => api.onboardingCard?.onRect ?? (() => () => undefined), cb),
-      sendHit: interactive => injectedApi()?.onboardingCard?.sendHit(interactive),
-    },
     offline: {
       selectModel: (kind, repo, path) => call('offline', api => api.offline?.selectModel(kind, repo, path) ?? Promise.reject(new MissingIpcApiError('offline.selectModel'))),
       selectDestination: path => call('offline', api => api.offline?.selectDestination(path) ?? Promise.reject(new MissingIpcApiError('offline.selectDestination'))),
@@ -308,6 +296,7 @@ export function createIpcBridge(): NolaBridge {
         return api.onLanguageModelStream(callback)
       },
       openMainPage: path => call('openMainPage', injected => injected.openMainPage(path)),
+      isMainlandChina: () => call('isMainlandChina', injected => injected.isMainlandChina?.() ?? Promise.resolve(false)),
       // No payload and no translation: the main process resolves the user's default browser
       // itself, so nothing about *which* browser crosses this boundary.
       ...(injectedApi()?.installVirtualCable ? { installVirtualCable: () => call('installVirtualCable', api => api.installVirtualCable!()) } : {}),

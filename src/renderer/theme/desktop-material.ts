@@ -1,10 +1,13 @@
+import { stopRouteTransition } from '../route-motion'
+import { prefersReducedMotion, REDUCED_MOTION_QUERY } from './motion-preferences'
+import { stopThemeTransition } from './theme-transition'
 import { settingsStore } from '@/store/settingsStore'
 import { desktopAppearanceData, desktopAppearanceVariables } from '../../shared/desktop-appearance'
 import { DEFAULT_APPEARANCE } from '../../shared/settings'
 
 const root = document.documentElement
 const systemTheme = window.matchMedia('(prefers-color-scheme: dark)')
-const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)')
+const reducedMotion = window.matchMedia(REDUCED_MOTION_QUERY)
 let systemTextScale = Number(root.dataset.systemTextScale) || 100
 let previousVariables = (root.dataset.appearanceVariables ?? '').split(' ').filter(Boolean)
 
@@ -19,7 +22,7 @@ function applyAppearancePreferences(): void {
   root.classList.toggle('dark', dark)
   root.classList.toggle('light', !dark)
   Object.assign(root.dataset, desktopAppearanceData(appearance))
-  const variables = desktopAppearanceVariables(appearance, systemTextScale)
+  const variables = desktopAppearanceVariables(appearance, systemTextScale, dark ? 'dark' : 'light')
   for (const name of previousVariables) {
     if (!(name in variables)) root.style.removeProperty(name)
   }
@@ -30,8 +33,12 @@ function applyAppearancePreferences(): void {
 }
 
 function syncReducedMotion(): void {
-  if (reducedMotion.matches || settingsStore.getState().settings?.appearance.reduceMotion) {
-    root.dataset.reduceMotion = 'true'
+  if (prefersReducedMotion()) {
+    if (root.dataset.reduceMotion !== 'true') {
+      root.dataset.reduceMotion = 'true'
+      stopRouteTransition()
+      stopThemeTransition()
+    }
   } else {
     delete root.dataset.reduceMotion
   }

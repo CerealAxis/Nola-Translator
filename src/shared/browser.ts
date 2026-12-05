@@ -169,4 +169,4 @@ export interface BrowserConnectionStatus {
   browsers?: BrowserIntegrationInfo[]
   error?: string
 }
-export type BrowserConnectionAction = 'status' | 'inspect' | 'repair' | 'enable' | 'extension' | 'download' | 'manage' | 'browserEnable'
+export type BrowserConnectionAction = 'status' | 'inspect' | 'repair' | 'enable' | 'manage' | 'browserEnable'

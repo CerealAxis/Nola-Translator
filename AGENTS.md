@@ -54,7 +54,8 @@ src/renderer/              application.tsx（容器、页面与导航注册）�
                            primitives/、reading/、notes/、home/
   features/                home、workspace、overlay、workbench、model-gateway、meeting、screen、game、
                            comic、settings、voices、models、records、onboarding
-  独立入口                 index.html、screen.html、performance-monitor.html、onboarding-card.html
+  独立入口                 index.html、screen.html、performance-monitor.html
+  引导演示                 features/onboarding/，通过 #/onboarding 或设置中的新手引导入口访问
 engine/nola_translator_engine/backend/   FastAPI 后端：gateway/、comics/、screen_ocr.py、
                            comic_inpaint.py、glossary.py、latency.py、meeting*.py
 engine/contracts/v2/       生成的 v2 协议

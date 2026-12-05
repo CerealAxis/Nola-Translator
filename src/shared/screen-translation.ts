@@ -96,6 +96,7 @@ export interface ScreenSnapshot {
   frames: number; ocrMs: number; translationMs: number;
   presets?: ScreenRegionPreset[]; regionsVisible?: boolean;
   captureRegions?: ScreenRegion[]; overlayVisible?: boolean;
+  captureSize?: { width: number; height: number };
   gameId?: string;
   regionConfirmationId?: string;
   toolbarStopConfirmationId?: string;

@@ -36,14 +36,18 @@ export class ScreenPipeline {
 
   update(region: ScreenRegion, input: OcrBlock[], width: number, height: number, force = false): void {
     if (this.abort.signal.aborted) return
-    const entries = input.filter(item => item.text.trim() && item.quad.length === 4)
-    const boxes = entries.map(bounds)
+    const boxes = input.filter(item => /[\p{L}\p{N}]/u.test(item.text) && item.quad.length === 4).map(bounds)
+      .filter(box => {
+        if (this.config.captureMode !== 'cursor') return true
+        const margin = Math.max(3, Math.min(8, box.min * 0.24))
+        const [left, top, right, bottom] = box.edges
+        return left > margin && top > margin && right < width - margin && bottom < height - margin
+      })
     const vertical = boxes.reduce((ratio, box) => box.min > 0 ? ratio + Math.log(box.width / box.height) : ratio, 0) < 0
     const space = /^(?:zh|ja)(?:-|$)/i.test(this.config.sourceLanguage) ? '' : ' '
-    const merged = mergeScreenLines(entries, vertical, space)
+    const merged = mergeScreenLines(boxes, vertical, space)
     const text = sortLines(merged.map(bounds), vertical, space).map(line => line.text).join('\n')
     const previous = this.regions.get(region.id)
-    const unchanged = previous && !force && text && editDistanceBelow(previous.lastText, text, this.config.textChangeThreshold)
     if (!text && !previous?.blocks.length) return
     const blocks = merged.map((block, index): ScreenTextBlock => {
       const quad = block.quad.map(([x, y]) => [region.x + x / width * region.width, region.y + y / height * region.height])
@@ -59,15 +63,15 @@ export class ScreenPipeline {
         lineHeight: (block.lineHeight ?? sourceLineHeight(block)) / height * region.height,
         ink: block.ink, patches }
     })
-    if (unchanged && previous) {
+    if (previous && !force && blocks.length === previous.blocks.length && text
+      && editDistanceBelow(previous.lastText, text, this.config.textChangeThreshold)
+      && blocks.every((block, index) => sameRecognizedBlock(previous.blocks[index], block, this.config.textChangeThreshold))) {
       previous.lastText = text
-      if (blocks.length === previous.blocks.length && blocks.every((block, i) => block.text === previous.blocks[i].text)) {
-        previous.blocks.forEach((block, i) => {
-          const { x, y, width, height, angle, quad, lineHeight, patches, ink } = blocks[i]
-          Object.assign(block, { x, y, width, height, angle, quad, lineHeight, patches, ink })
-        })
-        this.changed()
-      }
+      previous.blocks.forEach((block, i) => {
+        const { x, y, width, height, angle, quad, lineHeight, patches, ink } = blocks[i]
+        Object.assign(block, { x, y, width, height, angle, quad, lineHeight, patches, ink })
+      })
+      this.changed()
       return
     }
     this.revision++
@@ -156,6 +160,15 @@ export class ScreenPipeline {
   }
 }
 
+function sameRecognizedBlock(previous: ScreenTextBlock, block: ScreenTextBlock, threshold: number): boolean {
+  if (previous.text === block.text) return true
+  const tolerance = Math.min(previous.lineHeight ?? previous.height, block.lineHeight ?? block.height) * 0.5
+  const samePosition = Math.abs(previous.x - block.x) <= tolerance && Math.abs(previous.y - block.y) <= tolerance
+  const numbers = (text: string) => (text.match(/\p{N}+/gu) ?? []).join(' ')
+  const limit = Math.min(threshold, 1 + Math.floor(Math.min(previous.text.length, block.text.length) * 0.12))
+  return samePosition && numbers(previous.text) === numbers(block.text) && editDistanceBelow(previous.text, block.text, limit)
+}
+
 // Luna compares each recognized region against its immediately preceding OCR text.
 export function editDistanceBelow(left: string, right: string, limit: number): boolean {
   if (left === right) return true
@@ -215,12 +228,24 @@ export function mergeScreenLines(input: OcrBlock[], vertical: boolean, space: st
   const groups = input.map(item => [bounds(item)])
   const distance = (a: number[], b: number[]) =>
     Math.hypot(Math.max(a[0] - b[2], b[0] - a[2], 0), Math.max(a[1] - b[3], b[1] - a[3], 0))
+  const across = vertical ? 0 : 1
+  const along = 1 - across
+  const overlap = (a: number[], b: number[], axis: number) =>
+    Math.min(a[axis + 2], b[axis + 2]) - Math.max(a[axis], b[axis])
   const size = (group: ReturnType<typeof bounds>[]) => group.reduce((sum, box) => sum + box.min, 0) / group.length
+  const adjacent = (a: ReturnType<typeof bounds>, b: ReturnType<typeof bounds>, threshold: number) => {
+    const lineHeight = Math.min(a.min, b.min)
+    if (lineHeight <= 0 || Math.max(a.min, b.min) > lineHeight * 1.55 || distance(a.edges, b.edges) > threshold) return false
+    const sameLine = overlap(a.edges, b.edges, across) > lineHeight * 0.45
+    const sharedColumn = overlap(a.edges, b.edges, along) >= Math.min(a.edges[along + 2] - a.edges[along],
+      b.edges[along + 2] - b.edges[along]) * 0.45
+    return sameLine || sharedColumn
+  }
   for (let i = 0; i < groups.length; i++) {
     for (let j = 0; j < groups.length; j++) {
       if (i === j) continue
       const threshold = 0.4 * Math.min(size(groups[i]), size(groups[j]))
-      if (!groups[i].some(a => groups[j].some(b => distance(a.edges, b.edges) <= threshold))) continue
+      if (!groups[i].some(a => groups[j].some(b => adjacent(a, b, threshold)))) continue
       groups[i].push(...groups[j])
       groups.splice(j, 1)
       if (j < i) i--

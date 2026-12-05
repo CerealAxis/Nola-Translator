@@ -2,7 +2,7 @@ import { mkdir, readFile, rename, writeFile } from 'node:fs/promises'
 import { dirname, isAbsolute } from 'node:path'
 import { computeSettingsSchema, DEFAULT_COMPUTE_SETTINGS } from '../shared/compute'
 
-import { DEFAULT_SETTINGS, mergeAppearance, RECOGNITION_MODEL_IDS, SOURCE_LANGUAGE_OPTIONS, TARGET_LANGUAGE_OPTIONS, TRANSLATION_PROVIDERS, type AppSettings, type AppSettingsPatch } from '../shared/settings'
+import { DEFAULT_SETTINGS, mergeAppearance, RECOGNITION_MODEL_IDS, restoreSavedDesktopTheme, SOURCE_LANGUAGE_OPTIONS, TARGET_LANGUAGE_OPTIONS, TRANSLATION_PROVIDERS, type AppSettings, type AppSettingsPatch } from '../shared/settings'
 import { findGithubProxyNode, GITHUB_PROXY_AUTO, GITHUB_PROXY_OFF } from '../shared/github-proxies'
 import { findPypiMirrorNode, findPytorchWheelMirrorNode, PYPI_MIRROR_AUTO, PYPI_MIRROR_OFF, PYTORCH_WHEEL_MIRROR_AUTO, PYTORCH_WHEEL_MIRROR_OFF } from '../shared/pypi-mirrors'
 import { ALIYUN_RECOGNITION_MODELS, MINIMAX_RECOGNITION_MODELS, RECOGNITION_PROVIDERS } from '../shared/settings'
@@ -241,12 +241,9 @@ export class SettingsStore {
         ...structuredClone(DEFAULT_SETTINGS),
         ...raw,
         version: 3,
+        onboardingStatus: settingsPatchSchema.shape.onboardingStatus.safeParse(raw.onboardingStatus).data,
         realtime,
         meetingMode: meetingModeSettingsSchema.safeParse(raw.meetingMode).data,
-        onboardingSeen: raw.onboardingSeen === true,
-        onboardingVersion: settingsPatchSchema.safeParse({ onboardingVersion: raw.onboardingVersion }).data?.onboardingVersion ?? 0,
-        onboardingStep: settingsPatchSchema.safeParse({ onboardingStep: raw.onboardingStep }).data?.onboardingStep ?? 'W0',
-        onboardingCompletedVersion: settingsPatchSchema.safeParse({ onboardingCompletedVersion: raw.onboardingCompletedVersion }).data?.onboardingCompletedVersion ?? 0,
         modelPolicy: raw.modelPolicy === undefined ? undefined : (modelPolicySchema.safeParse(raw.modelPolicy).data ?? { enabled: {}, defaults: {}, selections: {} }),
         modelWorkspace: settingsPatchSchema.safeParse({ modelWorkspace: raw.modelWorkspace }).data?.modelWorkspace,
         closeBehavior: raw.closeBehavior === 'quit' ? 'quit' : 'tray',
@@ -287,7 +284,7 @@ export class SettingsStore {
           logLaunches: storagePolicyShape.logLaunches.safeParse(raw.storagePolicy?.logLaunches).data
             ?? DEFAULT_SETTINGS.storagePolicy.logLaunches,
         },
-        appearance: {
+        appearance: restoreSavedDesktopTheme({
           ...DEFAULT_SETTINGS.appearance,
           ...(typeof raw.appearance?.liquidGlass === 'boolean'
             ? { glass: raw.appearance.liquidGlass ? 'standard' : 'off' }
@@ -296,7 +293,7 @@ export class SettingsStore {
             const result = schema.safeParse(raw.appearance?.[key as keyof AppSettings['appearance']])
             return result.success ? [[key, result.data]] : []
           })),
-        },
+        }),
         comicShortcuts: {
           ...DEFAULT_SETTINGS.comicShortcuts,
           ...(settingsPatchSchema.safeParse({ comicShortcuts: raw.comicShortcuts }).data?.comicShortcuts ?? {}),

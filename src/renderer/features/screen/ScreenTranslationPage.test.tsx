@@ -55,6 +55,26 @@ it('starts a continuous screen session using the already loaded OCR capability',
   expect(command.mock.calls.map(([value]) => value.action)).toEqual(['configure', 'start'])
 })
 
+it('edits OCR interval and mask opacity as numbers with separate units', async () => {
+  render(<ScreenTranslationPage />)
+  const interval = await screen.findByRole('spinbutton', { name: '识别间隔' })
+  const opacity = screen.getByRole('spinbutton', { name: '遮罩不透明度' })
+  await waitFor(() => expect(interval).toBeEnabled())
+  expect(interval).toHaveAccessibleDescription('ms')
+  expect(opacity).toHaveAccessibleDescription('%')
+
+  fireEvent.change(interval, { target: { value: '900' } })
+  await waitFor(() => expect(command).toHaveBeenCalledWith(expect.objectContaining({
+    action: 'configure',
+    config: expect.objectContaining({ intervalMs: 900 }),
+  })))
+  fireEvent.change(opacity, { target: { value: '75' } })
+  await waitFor(() => expect(command).toHaveBeenCalledWith(expect.objectContaining({
+    action: 'configure',
+    config: expect.objectContaining({ opacity: 0.75 }),
+  })))
+})
+
 
 it('opens the named area save dialog from the preset menu', async () => {
   const { default: userEvent } = await import('@testing-library/user-event')

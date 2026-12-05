@@ -1,4 +1,5 @@
 import { LANGUAGE_CODES } from './languages'
+import { COMMUNITY_DESKTOP_THEMES } from './desktop-theme-presets'
 import type { ModelPolicy } from './model-policy'
 import type { ModelWorkspace } from './model-workspace'
 import { DEFAULT_MODEL_GATEWAY, type ModelGatewaySettings } from './model-gateway'
@@ -108,11 +109,7 @@ export type NetworkSettings = {
 
 export type AppSettings = {
   version: 3
-  /** Legacy invitation marker; V2 progress and explicit completion are stored separately. */
-  onboardingSeen: boolean
-  onboardingVersion: number
-  onboardingStep: string
-  onboardingCompletedVersion: number
+  onboardingStatus?: 'pending' | 'completed' | 'dismissed'
   theme: 'system' | 'light' | 'dark'
   uiLanguage: 'auto' | 'zh-CN' | 'zh-TW' | 'zh-HK' | 'ko' | 'ja' | 'en'
   modelStoragePath: string
@@ -170,15 +167,32 @@ export type TypographyStyle = typeof TYPOGRAPHY_STYLES[number]
 export type TypographyPreferences = Partial<Record<TypographyStyle, { font?: UiFont; size?: number | null }>>
 export const TYPOGRAPHY_SIZE = { min: 10, max: 72 } as const
 
-export const DESKTOP_THEMES = [{ id: 'nola', label: 'Nola Translator' }] as const
 export const PALETTE_COLORS = ['white', 'blue', 'gray', 'red', 'chart-2', 'chart-3', 'chart-4', 'chart-5'] as const
 export type PaletteColor = typeof PALETTE_COLORS[number]
 export type PalettePreferences = Partial<Record<PaletteColor, string | null>>
 
-export type AppearancePrefs = {
-  themeId: typeof DESKTOP_THEMES[number]['id']
+const NOLA_THEME = {
+  id: 'nola',
+  label: 'Nola Translator',
+  light: {} as PalettePreferences,
+  dark: {} as PalettePreferences,
+} as const
+
+export const DESKTOP_THEMES = [NOLA_THEME, ...COMMUNITY_DESKTOP_THEMES] as const
+export const DESKTOP_PRESET_IDS = DESKTOP_THEMES.map(theme => theme.id)
+export const DESKTOP_THEME_IDS = [...DESKTOP_PRESET_IDS, 'custom'] as const
+
+type DesktopPresetId = typeof DESKTOP_PRESET_IDS[number]
+export type DesktopColorMode = 'light' | 'dark'
+
+type DesktopThemeStyle = {
   palette: PalettePreferences
   typography: TypographyPreferences
+}
+
+export type AppearancePrefs = DesktopThemeStyle & {
+  themeId: typeof DESKTOP_THEME_IDS[number]
+  customTheme?: DesktopThemeStyle & { baseThemeId?: DesktopPresetId }
   bottomBar: 'fixed' | 'floating'
   pageTransition: 'slide' | 'fade'
   glass: 'off' | 'standard' | 'ultra'
@@ -187,7 +201,7 @@ export type AppearancePrefs = {
 }
 
 export const DEFAULT_APPEARANCE: AppearancePrefs = {
-  themeId: 'nola',
+  themeId: NOLA_THEME.id,
   palette: Object.fromEntries(PALETTE_COLORS.map(color => [color, null])),
   typography: Object.fromEntries(TYPOGRAPHY_STYLES.map(style => [style, { font: 'system', size: null }])),
   bottomBar: 'fixed',
@@ -197,16 +211,53 @@ export const DEFAULT_APPEARANCE: AppearancePrefs = {
   reduceMotion: false,
 }
 
+export function desktopThemeBaseId(appearance: AppearancePrefs): DesktopPresetId {
+  return appearance.themeId === 'custom' ? appearance.customTheme?.baseThemeId ?? NOLA_THEME.id : appearance.themeId
+}
+
+export function desktopThemePalette(themeId: DesktopPresetId, mode: DesktopColorMode, overrides?: PalettePreferences): PalettePreferences {
+  const preset = DESKTOP_THEMES.find(theme => theme.id === themeId) ?? NOLA_THEME
+  const palette: PalettePreferences = { ...preset[mode] }
+  for (const color of PALETTE_COLORS) {
+    const value = overrides?.[color]
+    if (value != null) palette[color] = value
+  }
+  return palette
+}
+
+function saveCustomTheme(appearance: AppearancePrefs, baseThemeId: DesktopPresetId): AppearancePrefs {
+  const { palette, typography } = appearance
+  return { ...appearance, themeId: 'custom', customTheme: { palette, typography, baseThemeId } }
+}
+
+export function restoreSavedDesktopTheme(appearance: AppearancePrefs): AppearancePrefs {
+  if (appearance.themeId === 'custom') return saveCustomTheme(appearance, desktopThemeBaseId(appearance))
+  if (appearance.customTheme || appearance.themeId !== NOLA_THEME.id) return appearance
+
+  const changedPalette = PALETTE_COLORS.some(color => appearance.palette[color] != null)
+  const changedTypography = Object.values(appearance.typography).some(style =>
+    (style.font ?? 'system') !== 'system' || style.size != null,
+  )
+  return changedPalette || changedTypography ? saveCustomTheme(appearance, NOLA_THEME.id) : appearance
+}
+
 export function mergeAppearance(base: AppearancePrefs, patch?: Partial<AppearancePrefs>): AppearancePrefs {
   if (!patch) return base
-  const palette = patch.palette ? { ...base.palette, ...patch.palette } : base.palette
-  if (!patch.typography) return { ...base, ...patch, palette }
-  const typography = { ...base.typography }
+
+  const custom = patch.customTheme ?? base.customTheme
+  const source = patch.themeId === undefined ? base : patch.themeId === 'custom' ? custom ?? base : DEFAULT_APPEARANCE
+  const palette = patch.palette ? { ...source.palette, ...patch.palette } : source.palette
+  const typography = patch.typography ? { ...source.typography } : source.typography
   for (const style of TYPOGRAPHY_STYLES) {
-    const change = patch.typography[style]
+    const change = patch.typography?.[style]
     if (change) typography[style] = { ...typography[style], ...change }
   }
-  return { ...base, ...patch, palette, typography }
+
+  const editsTheme = Object.keys(patch.palette ?? {}).length > 0 || Object.keys(patch.typography ?? {}).length > 0
+  const themeId = patch.themeId ?? (editsTheme ? 'custom' : base.themeId)
+  const appearance = { ...base, ...patch, themeId, palette, typography }
+  const baseThemeId = patch.themeId === 'custom' && custom ? custom.baseThemeId ?? NOLA_THEME.id : desktopThemeBaseId(base)
+  return themeId === 'custom' ? saveCustomTheme(appearance, baseThemeId) : appearance
 }
 
 export const COMIC_SHORTCUT_COMMANDS = ['previous', 'next', 'applyNext', 'delete', 'undo', 'redo', 'selection'] as const
@@ -411,10 +462,6 @@ export const NO_TRANSLATION_LANGUAGE = 'none'
 export const TARGET_LANGUAGE_OPTIONS: readonly string[] = [NO_TRANSLATION_LANGUAGE, ...LANGUAGE_CODES]
 
 export const DEFAULT_SETTINGS: AppSettings = {
-  onboardingSeen: false,
-  onboardingVersion: 0,
-  onboardingStep: 'W0',
-  onboardingCompletedVersion: 0,
   compute: { ...DEFAULT_COMPUTE_SETTINGS },
   browserConnection: { enabled: true },
   synthesis: { modelId: '', voice: '' },

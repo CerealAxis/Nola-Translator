@@ -17,22 +17,72 @@ html[data-bottom-bar="floating"] .nola-workbench-dock {
   box-shadow: var(--shadow-sm);
 }
 
-html[data-glass]:not([data-glass="off"]) .nola-workbench-dock {
-  background: transparent;
+.nola-workbench-dock:has(.nola-glass-backdrop) {
+  background-color: transparent;
+}
+
+.nola-shell-content > .nola-titlebar {
+  position: relative;
+  background-color: var(--background);
+}
+
+.nola-shell-content > .nola-app-body {
+  margin-block-start: calc(-1 * var(--nola-titlebar-h));
+}
+
+.nola-app-body > .nola-main {
+  padding-block-start: var(--nola-titlebar-h);
+  scroll-padding-block-start: var(--nola-titlebar-h);
+}
+
+/* Route snapshots are painted above the live title bar. */
+:root[data-route-motion] .nola-app-body > .nola-main {
+  clip-path: inset(var(--nola-titlebar-h) 0 0);
+}
+
+.screen-editor__toolbar {
+  --nola-glass-color: var(--surface);
+}
+
+.nola-glass-surface:has(> .nola-glass-backdrop) {
+  isolation: isolate;
+  background-color: transparent;
 }
 
 .nola-glass-backdrop {
   position: absolute;
   inset: 0;
+  z-index: -1;
   pointer-events: none;
   border-radius: inherit;
-  background: color-mix(in oklab, var(--background) 67%, transparent);
-  box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--foreground) 10%, transparent);
-  backdrop-filter: blur(var(--space-3)) saturate(1.2);
+  background: color-mix(in oklab, var(--nola-glass-color, var(--card)) 80%, transparent);
+  backdrop-filter: var(--lq-lens, blur(var(--space-3)) saturate(1.2));
 }
 
-.appearance-miniature__caption-tools > :not(.nola-glass-backdrop) {
-  position: relative;
+.nola-glass-backdrop[data-glass="ultra"] {
+  background: color-mix(in oklab, var(--nola-glass-color, var(--card)) 67%, transparent);
+}
+
+.nola-sidebar-brand__logo > svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.nola-sidebar-brand__logo stop:first-child {
+  stop-color: var(--sidebar-selection-background);
+}
+
+.nola-sidebar-brand__logo stop:last-child {
+  stop-color: color-mix(in oklab, var(--sidebar-selection-background) 85%, var(--sidebar-foreground));
+}
+
+.nola-sidebar-brand__logo path[stroke] {
+  stroke: var(--sidebar-primary-foreground);
+}
+
+.nola-sidebar-brand__logo path[stroke]:last-child {
+  stroke: color-mix(in oklab, var(--sidebar-primary-foreground) 78%, var(--sidebar-selection-background));
 }
 
 .nola-sidebar .nola-nav-button[data-sliding-selection] {
@@ -49,12 +99,12 @@ html[data-glass]:not([data-glass="off"]) .nola-workbench-dock {
   inset: 0;
   z-index: -1;
   border-radius: inherit;
-  background: light-dark(var(--primary-hover), var(--sidebar-primary));
+  background: var(--sidebar-selection-background);
   pointer-events: none;
 }
 
 @media (prefers-reduced-motion: no-preference) {
-  .nola-sidebar [data-sliding-selection][data-active="true"] > svg {
+  :root:not([data-reduce-motion="true"]) .nola-sidebar [data-sliding-selection][data-active="true"] > svg {
     animation: nola-nav-icon-select 260ms ease-out;
   }
 }
@@ -66,8 +116,12 @@ html[data-glass]:not([data-glass="off"]) .nola-workbench-dock {
 }
 
 @media (prefers-reduced-transparency: reduce), (forced-colors: active) {
+  .nola-workbench-dock:has(.nola-glass-backdrop) {
+    background-color: var(--background);
+  }
+
   .nola-glass-backdrop {
-    background: var(--background);
+    background: var(--nola-glass-color, var(--card));
     backdrop-filter: none !important;
   }
 }

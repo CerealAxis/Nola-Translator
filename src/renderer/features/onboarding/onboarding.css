@@ -1,0 +1,316 @@
+.nola-onboarding {
+  --onboarding-content-width: 34rem;
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  height: 100dvh;
+  overflow: hidden;
+  background: var(--background);
+  color: var(--foreground);
+}
+
+.nola-onboarding__drag {
+  position: absolute;
+  z-index: 1;
+  inset: 0 0 auto;
+  block-size: var(--nola-page-padding);
+  pointer-events: none;
+}
+
+.nola-onboarding .button[data-variant="default"] {
+  /* Apply the theme's paired foreground and fill colors together. */
+  transition-property: border-color, box-shadow, transform, translate;
+}
+
+.nola-welcome {
+  position: relative;
+  isolation: isolate;
+  flex: 1;
+  min-height: 0;
+  text-align: center;
+}
+
+.nola-welcome__scroll {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  height: 100%;
+  overflow: auto;
+  padding: var(--nola-page-padding);
+}
+
+.nola-welcome__card.card {
+  --card-spacing: calc(var(--panel-padding) + var(--label-gap));
+  flex: none;
+  width: min(100%, 27rem);
+  margin-block: auto;
+  box-shadow: var(--shadow-lg);
+}
+
+.nola-welcome__body {
+  display: grid;
+  gap: var(--panel-gap);
+}
+
+.nola-welcome__actions {
+  display: grid;
+  gap: var(--label-gap);
+}
+
+.nola-welcome__actions .button {
+  --radius-button: var(--space-1);
+  width: 100%;
+  min-width: 0;
+  white-space: normal;
+}
+
+.nola-welcome__legal {
+  color: var(--muted-foreground);
+}
+
+.nola-welcome__legal a {
+  color: var(--foreground);
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
+}
+
+.nola-onboarding__layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  flex: 1;
+  min-height: 0;
+}
+
+.nola-onboarding__flow {
+  container: onboarding-flow / inline-size;
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr);
+  min-width: 0;
+  min-height: 0;
+}
+
+.nola-onboarding__nav {
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  align-items: center;
+  gap: var(--label-gap);
+  padding-inline: var(--nola-page-padding);
+  padding-block-start: var(--space-2);
+}
+
+.nola-onboarding__back { grid-column: 1; grid-row: 1; justify-self: start; }
+.nola-onboarding__exit { grid-column: 3; grid-row: 1; justify-self: end; }
+
+.nola-onboarding__steps {
+  grid-column: 2;
+  grid-row: 1;
+  display: flex;
+  gap: var(--label-gap);
+}
+
+.nola-onboarding__steps li {
+  width: var(--space-4);
+  height: var(--space-1);
+  border-radius: var(--radius-sm);
+  background: var(--border);
+}
+
+.nola-onboarding__steps li[data-reached] { background: var(--primary); }
+
+.nola-onboarding__stage {
+  display: flex;
+  flex-direction: column;
+  align-self: center;
+  width: min(100%, calc(var(--onboarding-content-width) + var(--nola-page-padding) * 2));
+  max-height: 100%;
+  min-height: 0;
+  margin-inline: auto;
+}
+
+.nola-onboarding[data-quick-setup] .nola-onboarding__stage { align-self: start; }
+
+.nola-onboarding__scroll {
+  min-height: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+  padding: var(--panel-gap) var(--nola-page-padding);
+}
+
+.nola-onboarding__content {
+  display: grid;
+  gap: var(--page-heading-gap);
+}
+
+.nola-onboarding__heading {
+  display: grid;
+  gap: var(--description-gap);
+}
+
+.nola-onboarding__heading h1 {
+  overflow-wrap: anywhere;
+}
+
+.nola-onboarding__heading h1:focus { outline: none; }
+
+.nola-onboarding__stack {
+  display: flex;
+  flex-direction: column;
+  gap: var(--field-gap);
+}
+
+.nola-onboarding__options,
+.nola-onboarding__model-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--label-gap);
+}
+
+.nola-onboarding__model-grid { gap: var(--field-gap); }
+
+.nola-onboarding .nola-onboarding__choice.button {
+  justify-content: flex-start;
+  min-width: 0;
+  max-width: 100%;
+}
+
+.nola-onboarding .nola-onboarding__choice.button[aria-pressed="true"] {
+  border-color: var(--ring);
+  background: var(--accent);
+  color: var(--accent-foreground);
+}
+
+.nola-onboarding__check {
+  margin-inline-start: auto;
+  visibility: hidden;
+}
+
+.nola-onboarding__choice[aria-pressed="true"] .nola-onboarding__check {
+  visibility: visible;
+}
+
+.nola-onboarding__footer {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: var(--label-gap);
+  flex-shrink: 0;
+  padding: 0 var(--nola-page-padding) var(--panel-gap);
+}
+
+.nola-onboarding__summary {
+  display: grid;
+  gap: var(--label-gap);
+}
+
+.nola-onboarding__install-items { display: flex; flex-wrap: wrap; gap: var(--space-1) var(--label-gap); }
+.nola-onboarding__progress-caption { display: flex; justify-content: space-between; gap: var(--label-gap); }
+
+.nola-onboarding__progress {
+  width: 100%;
+  height: var(--space-1);
+  overflow: hidden;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: var(--border);
+  accent-color: var(--primary);
+}
+
+.nola-onboarding__progress::-webkit-progress-bar { background: var(--border); }
+.nola-onboarding__progress::-webkit-progress-value { background: var(--primary); }
+
+.nola-onboarding__tasks { display: grid; gap: var(--field-gap); }
+.nola-onboarding__task-row { display: flex; align-items: center; gap: var(--label-gap); color: var(--muted-foreground); }
+.nola-onboarding__tasks > li:is([aria-current], [data-done]) > .nola-onboarding__task-row { color: var(--foreground); }
+.nola-onboarding__task-row > svg { width: var(--nola-rem); height: var(--nola-rem); }
+.nola-onboarding__tasks > li:is([aria-current], [data-done]) > .nola-onboarding__task-row > svg { color: var(--primary); }
+.nola-onboarding__recommendation { overflow: clip; overflow-clip-margin: var(--space-1); }
+.nola-onboarding__recommendation-body {
+  padding: var(--label-gap) var(--space-1) var(--space-1) calc(var(--nola-rem) + var(--label-gap));
+}
+
+.nola-onboarding__visual { display: none; }
+
+.nola-onboarding__backdrop {
+  --onboarding-mesh-soft: color-mix(in oklab, var(--primary) 15%, transparent);
+  --onboarding-mesh-mid: color-mix(in oklab, var(--primary) 25%, transparent);
+  --onboarding-mesh-strong: color-mix(in oklab, var(--primary) 42%, transparent);
+  position: absolute;
+  inset: 0;
+  overflow: clip;
+  pointer-events: none;
+  background:
+    radial-gradient(ellipse at 100% 5%, var(--onboarding-mesh-soft), transparent 70%),
+    radial-gradient(ellipse at 0 100%, var(--onboarding-mesh-soft), transparent 62%),
+    var(--card);
+}
+
+.nola-onboarding__backdrop::before,
+.nola-onboarding__backdrop::after {
+  position: absolute;
+  inset: -16%;
+  content: '';
+}
+
+.nola-onboarding__backdrop::before {
+  background:
+    radial-gradient(ellipse at 76% 23%, var(--onboarding-mesh-strong), transparent 48%),
+    radial-gradient(ellipse at 18% 75%, var(--onboarding-mesh-mid), transparent 45%),
+    radial-gradient(ellipse at 35% 23%, var(--onboarding-mesh-soft), transparent 40%);
+}
+
+.nola-onboarding__backdrop::after {
+  background:
+    radial-gradient(ellipse at 60% 88%, var(--onboarding-mesh-mid), transparent 44%),
+    radial-gradient(ellipse at 93% 56%, var(--onboarding-mesh-soft), transparent 49%),
+    radial-gradient(ellipse at 31% 41%, color-mix(in oklab, var(--card) 70%, transparent), transparent 43%);
+}
+
+@keyframes nola-onboarding-mesh-drift {
+  to { transform: translate3d(-8%, 6%, 0) scale(1.06); }
+}
+
+@keyframes nola-onboarding-mesh-shift {
+  to { transform: translate3d(8%, -7%, 0) scale(1.1); }
+}
+
+@container onboarding-flow (min-width: 27rem) {
+  .nola-onboarding__options,
+  .nola-onboarding__model-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+
+@container onboarding-flow (min-width: 35rem) {
+  .nola-onboarding__languages { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
+
+@media (min-width: 64rem) {
+  .nola-onboarding__layout { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+
+  .nola-onboarding__visual {
+    position: relative;
+    isolation: isolate;
+    display: block;
+    min-width: 0;
+    overflow: hidden;
+    margin: var(--panel-gap) var(--panel-gap) var(--panel-gap) 0;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-lg);
+    background: var(--card);
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  :root:not([data-reduce-motion="true"]) .nola-onboarding__backdrop::before {
+    animation: nola-onboarding-mesh-drift 16s ease-in-out infinite alternate;
+  }
+
+  :root:not([data-reduce-motion="true"]) .nola-onboarding__backdrop::after {
+    animation: nola-onboarding-mesh-shift 21s ease-in-out infinite alternate;
+  }
+}
+
+@media (forced-colors: active) {
+  .nola-onboarding__layout { grid-template-columns: minmax(0, 1fr); }
+  .nola-onboarding__visual,
+  .nola-onboarding__backdrop { display: none; }
+}

@@ -212,9 +212,9 @@ def _add_overlay_patches(image, blocks):
     for block in blocks:
         quad = np.asarray(block["quad"], dtype=np.float32)
         line_height = (np.linalg.norm(quad[3] - quad[0]) + np.linalg.norm(quad[2] - quad[1])) / 2
-        sigma = float(np.clip(line_height * 0.32, 3, 24))
         x, y, w, h = cv2.boundingRect(quad)
-        halo = round(sigma * 3) + 4
+        stroke = int(np.clip(round(line_height * 0.08), 1, 4))
+        halo = 4 * stroke + 4
         left, top = max(0, x - halo), max(0, y - halo)
         right, bottom = min(width, x + w + halo), min(height, y + h + halo)
         if right <= left or bottom <= top:
@@ -225,21 +225,40 @@ def _add_overlay_patches(image, blocks):
         inside = mask > 0
         if not inside.any():
             continue
-        blurred = cv2.GaussianBlur(crop, (0, 0), sigmaX=sigma)
-        feather = cv2.GaussianBlur(cv2.dilate(mask, np.ones((5, 5), np.uint8)), (0, 0), 1)
-        feather[inside] = 255
-
-        # Keep the source foreground when it remains readable over the softened pixels.
-        original, softened = crop[inside].astype(float), blurred[inside].astype(float)
-        difference = np.linalg.norm(original - softened, axis=1)
-        foreground = np.median(original[difference >= np.quantile(difference, 0.9)], axis=0)
-        fg, bg = luminance(foreground), luminance(np.median(softened, axis=0))
+        kernel = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (2 * stroke + 1, 2 * stroke + 1))
+        around = cv2.dilate(mask, kernel, iterations=3)
+        ring = (around > 0) & (cv2.dilate(mask, kernel) == 0)
+        samples = crop[ring]
+        if not samples.size:
+            samples = crop[inside]
+        background = np.median(samples, axis=0)
+        noise = np.quantile(np.abs(samples - background).max(axis=1), 0.8)
+        flat = noise <= 8
+        if flat:
+            difference = np.abs(crop.astype(np.int16) - background).max(axis=2)
+        else:
+            # Local contrast finds strokes even when the background changes across the line.
+            reference = cv2.medianBlur(crop, 4 * stroke + 1)
+            difference = cv2.absdiff(crop, reference).max(axis=2)
+            noise = np.quantile(difference[ring], 0.8) if ring.any() else np.median(difference)
+        glyphs = inside & (difference > max(12, noise * 1.8))
+        count = np.count_nonzero(glyphs)
+        if not count or count > np.count_nonzero(inside) * 0.68:
+            continue
+        strong = difference[glyphs]
+        foreground = np.median(crop[glyphs][strong >= np.quantile(strong, 0.75)], axis=0)
+        fg, bg = luminance(foreground), luminance(background)
         if (max(fg, bg) + 0.05) / (min(fg, bg) + 0.05) < 4.5:
             foreground = [255] * 3 if bg < 0.179 else [0] * 3
 
-        patch = cv2.cvtColor(blurred, cv2.COLOR_BGR2BGRA)
-        patch[:, :, 3] = feather
-        rows, cols = np.nonzero(feather)
+        repair_mask = cv2.dilate(glyphs.astype(np.uint8) * 255, kernel)
+        if flat:
+            repaired = np.broadcast_to(np.rint(background).astype(np.uint8), crop.shape).copy()
+        else:
+            repaired = cv2.inpaint(crop, repair_mask, min(4, stroke + 1), cv2.INPAINT_TELEA)
+        patch = cv2.cvtColor(repaired, cv2.COLOR_BGR2BGRA)
+        patch[:, :, 3] = repair_mask
+        rows, cols = np.nonzero(repair_mask)
         x0, x1, y0, y1 = cols.min(), cols.max() + 1, rows.min(), rows.max() + 1
         ok, encoded = cv2.imencode(".png", patch[y0:y1, x0:x1])
         if not ok or encoded.size > 2 * 1024 * 1024:

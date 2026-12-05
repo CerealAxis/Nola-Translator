@@ -2361,7 +2361,6 @@ html[data-reduce-motion="true"] .nola-caption-track-sentence .nola-caption-entry
     /* Modal / AlertDialog / Drawer */
     --z-popup: 65;
     /* Portalled field popups must remain above their parent dialog. */
-    --z-onboarding: 70;
     /* Interactive lessons must remain above the real modal they explain. */
     --z-toast: 80;
     /* Toast */
@@ -2393,9 +2392,6 @@ html[data-reduce-motion="true"] .nola-caption-track-sentence .nola-caption-entry
     }
     .z-popup {
       z-index: var(--z-popup);
-    }
-    .z-onboarding {
-      z-index: var(--z-onboarding);
     }
     .z-toast {
       z-index: var(--z-toast);
@@ -2653,7 +2649,7 @@ html[data-reduce-motion="true"] .nola-caption-track-sentence .nola-caption-entry
   --sidebar: var(--background);
   --sidebar-foreground: var(--foreground);
   --sidebar-primary: var(--primary);
-  --sidebar-primary-foreground: var(--primary-foreground);
+  --sidebar-primary-foreground: var(--filled-control-foreground);
   --sidebar-accent: var(--accent);
   --sidebar-accent-foreground: var(--accent-foreground);
   --sidebar-border: var(--border);
@@ -2698,6 +2694,8 @@ html[data-reduce-motion="true"] .nola-caption-track-sentence .nola-caption-entry
   --backdrop: color-mix(in srgb, var(--foreground) 40%, transparent);
   --background-inverse: var(--foreground);
   --primary-hover: color-mix(in srgb, var(--primary) 88%, var(--foreground));
+  /* Keep light-mode navigation labels readable even with a bright custom accent. */
+  --sidebar-selection-background: light-dark(oklch(from var(--primary-hover) min(l, 0.53) c h), var(--sidebar-primary));
   --destructive-hover: color-mix(in srgb, var(--destructive) 88%, var(--foreground));
   --primary-active: color-mix(in srgb, var(--primary) 78%, var(--foreground));
   --danger: var(--destructive);

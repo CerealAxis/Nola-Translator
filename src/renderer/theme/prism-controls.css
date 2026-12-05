@@ -157,12 +157,14 @@ html[data-glass]:not([data-glass="off"]) .tabs__list[data-prism-tab-dragging] > 
 .monitor-task-proportion > span:first-child { background: var(--chart-1); }
 .monitor-task-proportion > span:last-child { background: var(--chart-4); }
 
+[data-slot="tabs-content"].tabs__panel[data-ending-style] { display: none; }
+
 @media (prefers-reduced-motion: no-preference) {
-  [data-prism-sidebar-transition] > :is([data-slot="sidebar-panel"], [data-slot="sidebar-inset"]) {
+  :root:not([data-reduce-motion="true"]) [data-prism-sidebar-transition] > :is([data-slot="sidebar-panel"], [data-slot="sidebar-inset"]) {
     transition: flex-grow 300ms var(--prism-enter);
   }
 
-  [data-prism-sidebar-transition="expand"] .nola-sidebar[data-state="expanded"] :is(.nola-nav-label, .nola-sidebar-copy, [data-slot="sidebar-group-label"]) {
+  :root:not([data-reduce-motion="true"]) [data-prism-sidebar-transition="expand"] .nola-sidebar[data-state="expanded"] :is(.nola-nav-label, .nola-sidebar-copy, [data-slot="sidebar-group-label"]) {
     animation: prism-sidebar-label-in 230ms var(--prism-enter) both;
   }
 
@@ -191,11 +193,11 @@ html[data-glass]:not([data-glass="off"]) .tabs__list[data-prism-tab-dragging] > 
     transition-property: scale;
   }
 
-  .tabs__panel:not([hidden], [data-hidden])[data-activation-direction]:not([data-activation-direction="none"]) {
+  :root:not([data-reduce-motion="true"]) .tabs__panel:not([hidden], [data-hidden], [data-ending-style], [data-route-tabs] > *)[data-activation-direction]:not([data-activation-direction="none"]) {
     animation: prism-panel-in 220ms ease-in-out both;
   }
 
-  :root[data-page-transition="slide"] .tabs__panel:not([hidden], [data-hidden])[data-activation-direction]:not([data-activation-direction="none"]) {
+  :root[data-page-transition="slide"]:not([data-reduce-motion="true"]) .tabs__panel:not([hidden], [data-hidden], [data-ending-style], [data-route-tabs] > *)[data-activation-direction]:not([data-activation-direction="none"]) {
     animation: prism-panel-in 300ms var(--prism-enter) both;
   }
 

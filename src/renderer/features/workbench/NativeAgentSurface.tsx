@@ -223,8 +223,7 @@ function NativeConversation(props: NativeAgentSurfaceProps & { memoryOpen: boole
         {empty ? <div className="flex flex-1 flex-col items-center justify-center gap-6 py-8"><h3>{t('workbench.welcomeHeading')}</h3><div className="w-full px-6"><NativeComposer key={threadId} {...props} /></div></div> : <>
           <WorkbenchBranchContext.Provider value={{ browsing, setBrowsing }}><WorkbenchConfigContext.Provider value={props.config}><WorkbenchModelReadyContext.Provider value={props.models.some(model => model.id === props.config.model && model.kind === props.config.kind)}><div className="flex-1 py-8"><ThreadPrimitive.Messages components={{ UserMessage: NativeUserMessage, UserEditComposer: NativeUserEditComposer, AssistantMessage: NativeAssistantMessage }} /></div></WorkbenchModelReadyContext.Provider></WorkbenchConfigContext.Provider></WorkbenchBranchContext.Provider>
           <div className="nola-workbench-dock sticky bottom-0 w-full shrink-0 bg-background pb-5 pt-3">
-            <GlassBackdrop />
-            <div className="relative"><NativeComposer key={threadId} {...props} /></div>
+            <NativeComposer key={threadId} {...props} />
           </div>
         </>}
       </div>}
@@ -648,7 +647,8 @@ function NativeComposer(props: NativeAgentSurfaceProps) {
     {menu === 'language' && languageMenuCodes.length > 0 && <ComposerMenu open anchor="language">{languageMenuCodes.map(code => <ComposerMenuItem key={code} active={code === (props.config.kind === 'mt' ? props.config.target : props.config.source)} onClick={() => props.config.kind === 'mt' ? pick({ target: code }) : chooseSource(code)}>{code === 'auto' ? t('workbench.auto') : languageName(code, language)}</ComposerMenuItem>)}</ComposerMenu>}
     {menu === 'source' && sourceCodes.length > 0 && <ComposerMenu open anchor="source">{sourceCodes.map(code => <ComposerMenuItem key={code} active={code === props.config.source} onClick={() => chooseSource(code)}>{code === 'auto' ? t('workbench.auto') : languageName(code, language)}</ComposerMenuItem>)}</ComposerMenu>}
     {menu === 'context' && <ComposerMenu open align="end"><ContextBreakdown limit={contextWindow} labels={{ context: t('workbench.contextUsage'), headroom: t('workbench.contextHeadroom'), segmentUsage: label => t('workbench.contextSegmentUsage', { label }), tokensOf: (value, limitValue) => t('workbench.contextTokensOf', { value, limit: limitValue }) }} segments={[{ label: t('workbench.inputTokens'), tokens: usage?.inputTokens ?? 0, tint: 'bg-chart-2' }, { label: t('workbench.outputTokens'), tokens: usage?.outputTokens ?? 0, tint: 'bg-chart-1' }]} /></ComposerMenu>}
-    <ComposerBar>
+    <ComposerBar className="nola-glass-surface relative">
+      <GlassBackdrop />
       {attachments.length > 0 && <ComposerAttachments><ComposerPrimitive.Attachments components={{ Attachment: NativeComposerAttachment }} /></ComposerAttachments>}
       {dictation ? <ComposerVoice recording={dictation.status.type === 'running'} seconds={seconds} /> : <ComposerPrimitive.Input data-slot="composer-input" className="aui-composer-input min-h-11 max-h-40 w-full resize-none bg-transparent px-3 py-2 type-body caret-primary outline-none placeholder:text-muted-foreground" rows={1} addAttachmentOnPaste={false} placeholder={props.placeholder} readOnly={!props.config.model} onPaste={event => {
         const kind = props.config.kind

@@ -9,7 +9,8 @@ import {
 } from '@/components/ui/dialog'
 import { dismissNotice, notifyError } from '@/components/primitives/notify'
 import { useI18n } from '@/i18n'
-import { actions, getBridge } from '@/store'
+import { ONBOARDING_PATH, useRoute } from '@/routes'
+import { getBridge } from '@/store'
 import type { ReleaseAnnouncement } from '../../../shared/app-updates'
 import { ReleaseNotesMarkdown } from '../settings/AppUpdateNotice'
 import { HomeListRow } from './HomeListRow'
@@ -22,10 +23,11 @@ type ReleaseFeed =
 
 function HomeReleaseRow({ release }: { release: ReleaseAnnouncement }) {
   const { language, t } = useI18n()
+  const { navigate } = useRoute()
   const open = t('homeRelease.open')
   const announcement = t('homeRelease.announcement')
   const github = t('homeRelease.github')
-  const replay = t('homeRelease.replay')
+  const replay = t('onboarding.replay')
   const [opening, setOpening] = useState(false)
   const date = new Intl.DateTimeFormat(language, { dateStyle: 'medium' }).format(new Date(release.publishedAt))
   const published = <time dateTime={release.publishedAt}>{date}</time>
@@ -70,10 +72,10 @@ function HomeReleaseRow({ release }: { release: ReleaseAnnouncement }) {
             : <p className="type-body">{t('appUpdate.notesUnavailable')}</p>}
         </div>
         <DialogFooter className="app-update-dialog-footer">
-          <DialogClose render={<Button variant="secondary" size="sm" onClick={() => actions.settings.startOnboarding('welcome')}>{replay}</Button>} />
+          <DialogClose render={<Button variant="secondary" size="sm" onClick={() => navigate(ONBOARDING_PATH)}>{replay}</Button>} />
           <DialogClose render={<Button variant="secondary" size="sm">{t('common.close')}</Button>} />
-          <Button size="sm" disabled={opening} onClick={() => void openOnGitHub()}>
-            {github}<ArrowRight data-icon="inline-end" aria-hidden="true" />
+          <Button size="sm" disabled={opening} aria-label={github} onClick={() => void openOnGitHub()}>
+            GitHub<ArrowRight data-icon="inline-end" aria-hidden="true" />
           </Button>
         </DialogFooter>
       </DialogContent>

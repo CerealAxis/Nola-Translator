@@ -1,13 +1,14 @@
 import { useEffect, useRef, useState } from 'react'
 import { configurationOf } from '../../../shared/model-capabilities'
 import { stores, useStore } from '@/store'
+import { useRoute } from '@/routes'
 import { offlineActions, offlineStore } from '@/store/offlineStore'
 import { ModelConfigurationDialog } from './ModelConfigurationDialog'
 
 /** Opens configuration only for newly installed imported models. */
 export function ModelCapabilityNotices() {
   const settings = useStore(stores.settings, state => state.settings)
-  const deferForTour = useStore(stores.settings, state => state.onboardingActive)
+  const { route } = useRoute()
   const resources = useStore(stores.models, state => state.resources)
   const status = useStore(stores.session, state => state.status)
   const [configurationQueue, setConfigurationQueue] = useState<string[]>([])
@@ -23,7 +24,7 @@ export function ModelCapabilityNotices() {
       setConfigurationQueue(queue => [...new Set([...queue, ...justInstalled])])
     }
   }, [resources])
-  if (!settings || deferForTour) return null
+  if (!settings || route === 'onboarding') return null
   const configuring = resources.find(record => record.resourceId === configurationQueue[0])
   const idle = status === 'idle' || status === 'error'
   return configuring && idle

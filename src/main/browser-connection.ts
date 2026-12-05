@@ -2,12 +2,12 @@ import { once } from 'node:events'
 import { loggedHandle } from './logged-ipc'
 import { isModelEnabled, sceneModelBinding } from '../shared/model-policy'
 import type { ModelGatewaySnapshot } from '../shared/model-gateway'
-import { app, BrowserWindow, dialog, ipcMain, nativeTheme, shell } from 'electron'
+import { app, BrowserWindow, ipcMain, nativeTheme } from 'electron'
 import { createServer, type Server, type Socket } from 'node:net'
 import { randomBytes, randomUUID, timingSafeEqual } from 'node:crypto'
 import { logActivity, logDiagnostic } from './session-log'
 import { supportErrorCodeForCause } from '../shared/error-catalog'
-import { mkdir, writeFile, access, rm, copyFile, rename } from 'node:fs/promises'
+import { mkdir, writeFile, access, rm, rename } from 'node:fs/promises'
 import { join, resolve } from 'node:path'
 import { execFile } from 'node:child_process'
 import { promisify } from 'node:util'
@@ -15,7 +15,7 @@ import { FIREFOX_EXTENSION_ID, BROWSER_EXTENSION_ID, BROWSER_EXTENSION_VERSION, 
 import type { FeatureActivity, FeatureLease } from './feature-activity'
 import type { BrowserIntegrations } from './browser-integrations'
 import type { AudioDevice, SessionConfig, EngineEvent, EngineProcessState, PrewarmConfig, PrewarmResult } from '../shared/contracts'
-import { defaultRealtimeS2s, NO_TRANSLATION_LANGUAGE, REALTIME_S2S_MODELS, type AppSettings } from '../shared/settings'
+import { defaultRealtimeS2s, desktopThemeBaseId, desktopThemePalette, NO_TRANSLATION_LANGUAGE, REALTIME_S2S_MODELS, type AppSettings } from '../shared/settings'
 import type { EngineProcess } from './engine-process'
 import type { SessionController } from './session-controller'
 import { resolveDataRoot } from './data-root'
@@ -210,21 +210,14 @@ export class BrowserConnection {
     loggedHandle(CHANNEL, async (_event, action: unknown, enabled?: unknown, browser?: unknown) => {
       if (action === 'status') return this.status()
       if (action === 'inspect') { await options.integrations?.inspect(); return this.status() }
-      if (action === 'download' || action === 'manage' || action === 'browserEnable') {
+      if (action === 'manage' || action === 'browserEnable') {
         if (browser !== 'chrome' && browser !== 'edge' && browser !== 'firefox') throw new Error('invalidConfiguration')
-        if (action === 'download') {
-          const zip = this.extensionZip(browser === 'firefox')
-          await access(zip)
-          const result = await dialog.showSaveDialog({ defaultPath: join(app.getPath('downloads'), `Nola-${browser === 'firefox' ? 'Firefox' : browser === 'chrome' ? 'Chrome' : 'Edge'}-Extension.zip`), filters: [{ name: 'ZIP', extensions: ['zip'] }] })
-          if (!result.canceled && result.filePath && resolve(zip) !== resolve(result.filePath)) await copyFile(zip, result.filePath)
-        } else {
-          if (!options.integrations) throw new Error('invalidConfiguration')
-          if (action === 'manage') await options.integrations.manage(browser)
-          else {
-            if (typeof enabled !== 'boolean') throw new Error('invalidConfiguration')
-            await options.integrations.setEnabled(browser, enabled)
-            if (!enabled) for (const client of this.clients) if (client.browser === browser) client.socket.destroy()
-          }
+        if (!options.integrations) throw new Error('invalidConfiguration')
+        if (action === 'manage') await options.integrations.manage(browser)
+        else {
+          if (typeof enabled !== 'boolean') throw new Error('invalidConfiguration')
+          await options.integrations.setEnabled(browser, enabled)
+          if (!enabled) for (const client of this.clients) if (client.browser === browser) client.socket.destroy()
         }
         return this.status()
       }
@@ -233,12 +226,6 @@ export class BrowserConnection {
         await this.register()
         if (this.enabled && operation === this.operation && !this.disposing) await this.queueListener(true, operation)
         await options.integrations?.inspect()
-        return this.status()
-      }
-      if (action === 'extension') {
-        const zip = this.extensionZip(browser === 'firefox')
-        await access(zip)
-        shell.showItemInFolder(zip)
         return this.status()
       }
       if (action === 'enable' && typeof enabled === 'boolean') {
@@ -253,7 +240,6 @@ export class BrowserConnection {
       throw new Error('invalidConfiguration')
     })
   }
-  private extensionZip(firefox = false): string { const name = firefox ? 'Nola-Firefox-Extension.zip' : 'Nola-Browser-Extension.zip'; return app.isPackaged ? join(process.resourcesPath, 'browser', name) : resolve('release', name) }
   /**
    * Route browser lifecycle and pipeline activity into the shared launch trace. Only
    * high-frequency successful audio observations are sampled; failures remain individual.
@@ -433,10 +419,11 @@ export class BrowserConnection {
   publishAppearance = (): void => {
     if (this.appearanceSubscribers.size === 0 || !this.enabled || this.disposing) return
     const settings = this.options.getSettings()
-    const { palette, typography, density } = settings.appearance
+    const { appearance: preferences } = settings
+    const { palette, typography, density } = preferences
+    const theme = settings.theme === 'system' ? (nativeTheme.shouldUseDarkColors ? 'dark' : 'light') : settings.theme
     const appearance: BrowserAppearance = {
-      theme: settings.theme === 'system' ? nativeTheme.shouldUseDarkColors ? 'dark' : 'light' : settings.theme,
-      palette, typography, density,
+      theme, palette: desktopThemePalette(desktopThemeBaseId(preferences), theme, palette), typography, density,
       systemTextScale: this.options.getSystemTextScale?.() ?? 100,
     }
     const revision = JSON.stringify(appearance)

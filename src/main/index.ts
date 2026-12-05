@@ -34,7 +34,6 @@ import { INDEX_TRANSLATE_MODEL_IDS } from '../shared/index-translate'
 import { registerWorkbench } from './workbench'
 import { windowTitleForUrl } from '../shared/window-titles'
 import { resolveUiLanguage } from '../shared/languages'
-import { registerOnboardingCard } from './onboardingCard'
 import { AgentWorkspace } from './agent-workspace'
 import { customCredentialSlot, customModelsOf } from '../shared/custom-models'
 import { captureMainConsole, initializeSessionLog, logActivityTotals, logDiagnostic, relocateSessionLogs } from './session-log'
@@ -46,7 +45,7 @@ import { existsSync, mkdirSync } from 'node:fs'
 import { app, BrowserWindow, dialog, ipcMain, safeStorage, screen, session, shell, type IpcMainInvokeEvent } from 'electron'
 
 import type { AppSettings, CredentialProvider, OverlaySettings } from '../shared/settings'
-import { defaultRealtimeS2s, MIMO_TTS_BINDING, NO_TRANSLATION_LANGUAGE, REALTIME_S2S_MODELS } from '../shared/settings'
+import { DEFAULT_APPEARANCE, defaultRealtimeS2s, MIMO_TTS_BINDING, NO_TRANSLATION_LANGUAGE, REALTIME_S2S_MODELS } from '../shared/settings'
 import { z } from 'zod'
 import { isModelEnabled, sceneModelBinding } from '../shared/model-policy'
 import { gatewayConcurrency, bindingIsLocal, resolveSessionModelBindings } from '../shared/model-gateway'
@@ -65,6 +64,8 @@ import { gatewayPerformanceSnapshot } from './gateway-performance'
 import { BackendScreenOcr, backendAsrHeaders, backendMtHeaders, backendCloudAsr, backendCloudMt, gatewayMtBackup, inferBackendModel, inferBackendMt, openBackendAsrStream, openBackendLanguageModel, backendGatewayControl, backendGatewayInstances, probeBackendS2s } from './backend-direct-model'
 import { createGatewayLanguageModel } from './gateway-language-model'
 import { ChatGptPlan } from './chatgpt-plan'
+import { NolaAccount } from './nola-account'
+import { nolaAccountAction } from '../shared/nola-account'
 import { CHATGPT_PLAN_SERVICE, chatGptPlanRequest } from '../shared/chatgpt-plan'
 import { cloudModelError, cloudModelProbeError, fetchCloudChatModels, probeCloudLanguageModel } from './cloud-model-tools'
 import { cloudModelListRequestSchema, cloudModelProbeRequestSchema } from '../shared/cloud-model-tools'
@@ -93,7 +94,7 @@ import { SecureCredentialStore } from './secure-store'
 import { createMainWindowOptions, isAllowedRendererPermission, isTrustedRendererUrl, resolvePreloadPath, resolveWindowIconPath, sendToRenderer } from './window-options'
 import { computeOverlayBounds, createOverlayWindowOptions, suppressSystemMenuOnRightClick } from './windows'
 import { prepareOverlayMenu } from './overlay-menu'
-import { resolveModelNetwork } from './network-region'
+import { isMainlandChina, resolveModelNetwork } from './network-region'
 
 const sameDirectory = (left: string, right: string): boolean =>
   left.replace(/[\\/]+$/, '').toLowerCase() === right.replace(/[\\/]+$/, '').toLowerCase()
@@ -122,7 +123,6 @@ let tray: NolaTray | null = null
 let gateway: ModelGateway | null = null
 let ttsRuntime: TtsRuntime | undefined
 let stopWorkbench: (() => Promise<void>) | null = null
-let stopOnboardingCard: (() => void) | null = null
 let stopSessions: (() => Promise<void>) | null = null
 let screenTranslation: ScreenTranslation | null = null
 let comicQuitPending = false
@@ -150,7 +150,7 @@ function showMainWindow(): void {
   mainWindow.focus()
 }
 
-function createMainWindow(theme: AppSettings['theme']): void {
+function createMainWindow({ theme, onboardingStatus }: AppSettings): void {
   const preload = resolvePreloadPath(__dirname)
   const window = new BrowserWindow(createMainWindowOptions(preload, theme, __dirname))
   mainWindow = window
@@ -180,12 +180,14 @@ function createMainWindow(theme: AppSettings['theme']): void {
     return { action: 'deny' }
   })
 
+  const hash = onboardingStatus === 'pending' ? '/onboarding' : undefined
   if (process.env.ELECTRON_RENDERER_URL) {
     const url = new URL(process.env.ELECTRON_RENDERER_URL)
     url.searchParams.set('theme', theme)
+    if (hash) url.hash = hash
     void window.loadURL(url.toString())
   } else {
-    void window.loadFile(join(__dirname, '../renderer/index.html'), { query: { theme } })
+    void window.loadFile(join(__dirname, '../renderer/index.html'), { query: { theme }, hash })
   }
 }
 
@@ -420,6 +422,9 @@ if (!hasSingleInstanceLock) {
     app.once('will-quit', () => clearInterval(healthTimer))
     // Application data and Chromium state use separate roots.
     let dataRoot = resolveDataRoot()
+    const hasExistingData = Boolean(readDataRootPointer() || readPendingDataMigration())
+      || [dataRoot, legacyDefaultDataRoot()].some(root =>
+        root !== null && dataRootEntries(root).some(name => name !== 'logs' && name !== 'cache'))
     for (const root of new Set([dataRoot, legacyDefaultDataRoot(), readPendingDataMigration()?.from])) {
       if (root) await recoverLegacyCacheJournal(root)
     }
@@ -535,7 +540,14 @@ if (!hasSingleInstanceLock) {
     setSessionDataRoot(dataRoot)
     logDiagnostic('app.data-root.ready', { dataRoot })
     const settings = new SettingsStore(join(dataRoot, 'settings.json'))
-    const initialSettings = await settings.load()
+    let initialSettings = await settings.load()
+    if (!hasExistingData && initialSettings.onboardingStatus === undefined) {
+      try {
+        initialSettings = await settings.update({ onboardingStatus: 'pending' })
+      } catch (error) {
+        console.warn('Could not initialize first-run onboarding', error)
+      }
+    }
     await registerDesktopAppearance(() => settings.current(), () => browserConnection?.publishAppearance())
     relocateSessionLogs(join(dataRoot, 'logs'), initialSettings.storagePolicy.logLaunches)
     app.on('browser-window-created', (_event, window) => {
@@ -558,6 +570,13 @@ if (!hasSingleInstanceLock) {
     const meetings = new MeetingStore(join(dataRoot, 'meetings'))
     const credentials = new SecureCredentialStore(join(dataRoot, 'credentials.json'), safeStorage)
     const chatGptPlan = new ChatGptPlan(new SecureCredentialStore(join(dataRoot, 'chatgpt-plan.json'), safeStorage), url => shell.openExternal(url))
+    const nolaAccount = new NolaAccount(
+      new SecureCredentialStore(join(app.getPath('userData'), 'nola-account.json'), safeStorage),
+      url => shell.openExternal(url),
+      snapshot => {
+        if (mainWindow) sendToRenderer(mainWindow, 'nola-account:changed', snapshot)
+      },
+    )
     const chatGptPlanPresence = async (provider: CredentialProvider) => {
       const source = settings.current().modelWorkspace?.connections.find(source =>
         source.service === CHATGPT_PLAN_SERVICE && customCredentialSlot(source.id) === provider)
@@ -575,7 +594,7 @@ if (!hasSingleInstanceLock) {
     const resourceEnvironment = modelStorageEnvironment(dataRoot, initialSettings.modelStoragePath)
     const pythonBaseDirectory = app.isPackaged ? join(process.resourcesPath, 'engine')
       : join(app.getAppPath(), 'engine', 'dist', 'NolaPythonEngine')
-    const bundledLlamaDirectory = app.isPackaged ? join(process.resourcesPath, 'llama')
+    const devLlamaDirectory = app.isPackaged ? undefined
       : join(app.getAppPath(), 'vendor', existsSync(join(app.getAppPath(), 'vendor', 'llama', 'llama-server.exe')) ? 'llama'
         : existsSync(join(app.getAppPath(), 'vendor', 'llama-vulkan', 'llama-server.exe')) ? 'llama-vulkan' : 'llama-cpu')
     const runtimes = new RuntimeManager(join(initialSettings.modelStoragePath || dataRoot, 'runtimes'),
@@ -583,7 +602,9 @@ if (!hasSingleInstanceLock) {
       app.isPackaged ? join(process.resourcesPath, 'runtime', 'extract-runtime.ps1') : join(app.getAppPath(), 'scripts', 'extract-runtime.ps1'),
       { baseDirectory: pythonBaseDirectory, recipesPath: app.isPackaged ? join(process.resourcesPath, 'runtime-recipes.json')
         : join(app.getAppPath(), 'build', 'runtime-recipes.json'),
-      localLlamaDirectory: bundledLlamaDirectory, network: () => settings.current().network })
+      localLlamaDirectory: devLlamaDirectory,
+      bundledMigrationDirectory: app.isPackaged ? join(process.resourcesPath, '..') + '.nola-runtime-migration' : undefined,
+      network: () => settings.current().network })
     let launchCompute = { ...initialSettings.compute }
     let currentDirectories = ''
     // The runtime init body is deferred into a microtask so it never blocks window creation;
@@ -614,7 +635,7 @@ if (!hasSingleInstanceLock) {
             isPackaged: app.isPackaged, appPath: app.getAppPath(), resourcesPath: process.resourcesPath,
             managedEngineDirectory: directories.engine, managedCrispDirectory: directories.crisp, managedOnnxDirectory: directories.onnx,
           })
-          return { ...spec, env: { ...spec.env, NOLA_TRANSLATOR_LLAMA_DIR: directories.llama ?? bundledLlamaDirectory } }
+          return { ...spec, env: { ...spec.env, NOLA_TRANSLATOR_LLAMA_DIR: directories.llama ?? '' } }
         },
         env: { ...resourceEnvironment,
           NOLA_TTS_DATA_ROOT: dataRoot,
@@ -685,7 +706,7 @@ if (!hasSingleInstanceLock) {
       }),
       env: {
         ...resourceEnvironment,
-        NOLA_TRANSLATOR_LLAMA_DIR: bundledLlamaDirectory,
+        NOLA_TRANSLATOR_LLAMA_DIR: '',
         NOLA_TRANSLATOR_RUN_LOG_STDERR: '1',
       },
     })
@@ -1186,7 +1207,7 @@ if (!hasSingleInstanceLock) {
           module: 'nola_translator_engine.offline_models',
         })
         return runOfflineModelWorker({ ...spec, env: { ...resourceEnvironment,
-          NOLA_TRANSLATOR_LLAMA_DIR: directories.llama ?? bundledLlamaDirectory,
+          NOLA_TRANSLATOR_LLAMA_DIR: directories.llama ?? '',
         } }, request, signal, progress)
       },
       reserve: () => {
@@ -1457,6 +1478,14 @@ if (!hasSingleInstanceLock) {
     loggedHandle('cloud-model:chatgpt-plan', (event, raw: unknown) => {
       assertFeatureSender(event, true)
       return chatGptPlan.handle(chatGptPlanRequest.parse(raw))
+    })
+    loggedHandle('nola-account:command', (event, action: unknown) => {
+      assertFeatureSender(event, true)
+      return nolaAccount.command(nolaAccountAction.parse(action))
+    })
+    loggedHandle('app:is-mainland-china', event => {
+      assertFeatureSender(event, true)
+      return isMainlandChina()
     })
     loggedHandle('cloud-model:list', async (event, raw: unknown) => {
       assertFeatureSender(event, true)
@@ -1735,7 +1764,7 @@ if (!hasSingleInstanceLock) {
       assertFeatureSender(event, true)
       return gameUnity!.control(unityControlSchema.parse(command))
     })
-    createMainWindow(initialSettings.theme)
+    createMainWindow(initialSettings)
     desktopData = new DesktopDataManager(dataRoot, safeStorage, app.getVersion(), () => activeModelRoot)
     flushDesktopData = async () => { await Promise.all([settings.flush(), credentials.flush(), glossary.flush(), wordRules.flush(), textProcessing.flush(), meetings.flush()]) }
     disposeDesktopDataIpc = registerDesktopDataIpc(desktopData, {
@@ -1748,11 +1777,24 @@ if (!hasSingleInstanceLock) {
       isDevelopmentBuild: !app.isPackaged,
       settings,
       initialSettings,
-      beforeSettingsChange: patch => gateway?.assertSettingsChange(patch),
+      beforeSettingsChange: async patch => {
+        gateway?.assertSettingsChange(patch)
+        const appearance = patch.appearance
+        if (!appearance) return
+        const wantsCustomization =
+          (appearance.themeId !== undefined && appearance.themeId !== DEFAULT_APPEARANCE.themeId) ||
+          Object.values(appearance.palette ?? {}).some(color => color != null) ||
+          Object.values(appearance.typography ?? {}).some(style =>
+            (style?.font !== undefined && style.font !== 'system') || style?.size != null) ||
+          appearance.customTheme != null
+        if (wantsCustomization && !await nolaAccount.hasAppearanceAccess(true)) {
+          throw new Error('NOLA_PLUS_REQUIRED')
+        }
+      },
       settingsChanged: async patch => {
         browserConnection?.publishAppearance()
         tray?.refresh()
-        if (patch && Object.keys(patch).every(key => key === 'theme' || key === 'appearance')) return
+        if (patch && Object.keys(patch).every(key => key === 'theme' || key === 'appearance' || key === 'onboardingStatus')) return
         if (!gateway) return
         if (gateway.snapshot().state === 'running') await gateway.reconfigure()
         const snapshot = await gateway.snapshotWithCatalog()
@@ -1839,7 +1881,6 @@ if (!hasSingleInstanceLock) {
       releaseDirectModel: async () => {},
     }, activity)
     stopWorkbench = () => workbench.stop()
-    stopOnboardingCard = registerOnboardingCard(() => settings.current().theme, __dirname, () => mainWindow).stop
     requestQuit = () => {
       if (activity.snapshot().owner) { showMainWindow(); mainWindow?.webContents.send('app:quit-requested') }
       else app.quit()
@@ -1870,7 +1911,7 @@ if (!hasSingleInstanceLock) {
     })
 
     app.on('activate', () => {
-      if (!mainWindow || mainWindow.isDestroyed()) createMainWindow(settings.current().theme)
+      if (!mainWindow || mainWindow.isDestroyed()) createMainWindow(settings.current())
       showMainWindow()
     })
   }).catch(error => { console.error('application startup failed', error); app.quit() })
@@ -1900,7 +1941,6 @@ app.on('before-quit', (event) => {
   disposeDesktopDataIpc?.()
   disposeRuntimeIpc?.()
   tray?.dispose()
-  stopOnboardingCard?.()
   void Promise.allSettled([gameTranslation?.dispose(), gameUnity?.stop(), screenTranslation?.dispose(), comicTranslation?.dispose(), stopWorkbench?.(), stopSessions?.(), browserConnection?.dispose(), disposeOfflineIpc?.()])
     .then(results => {
       if (desktopData?.pending && results.some(result => result.status === 'rejected')) throw new Error('DATA_WRITERS_NOT_CLOSED')

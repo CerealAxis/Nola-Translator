@@ -65,7 +65,7 @@ it('supports receive-only application audio without a cable or microphone', asyn
   store.stores.settings.setState({ settings: { ...DEFAULT_SETTINGS, uiLanguage: 'zh-CN', meetingMode: receive } })
   store.stores.models.setState({ devices: [{ deviceId: 'ears', kind: 'systemOutput', name: 'Headphones', isDefault: true }, { deviceId: 'process:call', kind: 'processAudio', name: 'Meeting app', isDefault: false }] })
   await ready()
-  expect(screen.getByRole('button', { name: '开始会议口译' })).toBeEnabled()
+  expect(screen.getByRole('button', { name: '开始口译' })).toBeEnabled()
 })
 
 
@@ -78,6 +78,6 @@ it('selects application or device input in one field and passes the correspondin
   fireEvent.change(input, { target: { value: 'device:down' } })
   expect(input).toHaveValue('device:down')
   fireEvent.change(input, { target: { value: 'application:process:call' } })
-  fireEvent.click(screen.getByRole('button', { name: '开始会议口译' }))
+  fireEvent.click(screen.getByRole('button', { name: '开始口译' }))
   await waitFor(() => expect(start).toHaveBeenCalledWith(expect.objectContaining({ downlinkSource: 'application', applicationId: 'process:call' })))
 })

@@ -38,11 +38,6 @@ export type SettingsCommand =
 export interface SettingsState {
   overlayMenuOpen: boolean
   overlayMenu: OverlayMenuPresentation | null
-  onboardingRequired: boolean
-  onboardingActive: boolean
-  onboardingWelcome: boolean
-  onboardingRun: number
-  onboardingAutoAttempted: boolean
   settings: AppSettings | null
   loaded: boolean
   loading: boolean
@@ -80,11 +75,6 @@ export interface SettingsState {
 const initialState: SettingsState = {
   overlayMenuOpen: false,
   overlayMenu: null,
-  onboardingRequired: false,
-  onboardingActive: false,
-  onboardingWelcome: false,
-  onboardingRun: 0,
-  onboardingAutoAttempted: false,
   settings: null,
   loaded: false,
   loading: false,
@@ -106,37 +96,6 @@ const initialState: SettingsState = {
 }
 
 export const settingsStore = createStore<SettingsState>(initialState)
-
-/** Legacy users keep their dismissed invitation; V2 first runs resume until explicitly completed. */
-export function startOnboarding(mode: 'automatic' | 'welcome' | 'tour' = 'tour'): boolean {
-  const state = settingsStore.getState()
-  if (state.onboardingActive || !state.settings) return false
-  const settings = state.settings
-  if (mode === 'automatic' && (state.onboardingAutoAttempted || settings.onboardingCompletedVersion >= 2 || (settings.onboardingSeen && settings.onboardingVersion !== 2))) return false
-  settingsStore.setState({ onboardingActive: true, onboardingRequired: mode === 'automatic', onboardingWelcome: mode !== 'tour' && (mode !== 'automatic' || settings.onboardingStep === 'W0'), onboardingRun: state.onboardingRun + 1, onboardingAutoAttempted: true })
-  return true
-}
-
-export function stopOnboarding(): void {
-  if (settingsStore.getState().onboardingRequired) return
-  settingsStore.setState({ onboardingActive: false, onboardingWelcome: false })
-}
-
-export function beginOnboarding(): void {
-  if (settingsStore.getState().onboardingActive) settingsStore.setState({ onboardingWelcome: false })
-}
-
-export async function saveOnboardingStep(step: string): Promise<void> {
-  const state = settingsStore.getState()
-  if (state.onboardingRequired && (state.settings?.onboardingVersion !== 2 || state.settings.onboardingStep !== step)) {
-    await updateSettings({ onboardingSeen: true, onboardingVersion: 2, onboardingStep: step })
-  }
-}
-
-export async function completeOnboarding(): Promise<void> {
-  if (settingsStore.getState().onboardingRequired) await updateSettings({ onboardingSeen: true, onboardingVersion: 2, onboardingStep: 'Z0', onboardingCompletedVersion: 2 })
-  settingsStore.setState({ onboardingActive: false, onboardingWelcome: false, onboardingRequired: false })
-}
 
 export async function loadRuntimeComponents(recheck = false, components?: readonly RuntimeKind[]): Promise<RuntimeSnapshot> {
   if (!bridge) throw new Error('IPC bridge unavailable')
@@ -323,10 +282,6 @@ export function mergeSettings(base: AppSettings, patch: AppSettingsPatch): AppSe
     ...base,
     ...(patch.theme !== undefined ? { theme: patch.theme } : {}),
     ...(patch.uiLanguage !== undefined ? { uiLanguage: patch.uiLanguage } : {}),
-    ...(patch.onboardingSeen !== undefined ? { onboardingSeen: patch.onboardingSeen } : {}),
-    ...(patch.onboardingVersion !== undefined ? { onboardingVersion: patch.onboardingVersion } : {}),
-    ...(patch.onboardingStep !== undefined ? { onboardingStep: patch.onboardingStep } : {}),
-    ...(patch.onboardingCompletedVersion !== undefined ? { onboardingCompletedVersion: patch.onboardingCompletedVersion } : {}),
     ...(patch.closeBehavior !== undefined ? { closeBehavior: patch.closeBehavior } : {}),
     ...(patch.modelPolicy ? { modelPolicy: mergeModelPolicy(base, patch.modelPolicy) } : {}),
     ...(patch.modelWorkspace ? { modelWorkspace: patch.modelWorkspace } : {}),
@@ -501,8 +456,8 @@ export async function updateSettings(patch: AppSettingsPatch): Promise<void> {
 
   if (isDebounceable(patch)) return enqueueDebounced(patch)
 
-  // Drain the debounce window first, or a late flush lands behind a later write and undoes it.
-  if (debouncePatch) await flushDebounced().catch(() => undefined)
+  // Queue the pending edit first, then publish this patch without waiting for disk.
+  if (debouncePatch) void flushDebounced().catch(() => undefined)
 
   const record: PendingWrite = { patch, debounced: false }
   inFlight = [...inFlight, record]

@@ -13,7 +13,6 @@ export function windowTitleForUrl(raw: string, language: UiLanguage): string {
     const entry = url.pathname.split('/').at(-1)
     if (entry === 'performance-monitor.html') key = 'windows.performanceMonitor'
     else if (entry === 'screen.html') key = url.searchParams.get('role') === 'game-overlay' ? 'windows.gameCaptions' : 'windows.screenTranslation'
-    else if (entry === 'onboarding-card.html') key = 'windows.onboarding'
     else if (url.searchParams.has('migration')) key = 'windows.dataMigration'
     else if (url.searchParams.has('overlayMenu')) key = 'windows.captionMenu'
     else if (url.searchParams.has('workspace')) key = 'windows.liveInterpretation'

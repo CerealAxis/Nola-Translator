@@ -1,4 +1,3 @@
-import { ONBOARDING_STEP_IDS } from '../shared/onboarding-tour'
 import { z } from 'zod'
 import { modelGatewaySettingsSchema } from '../shared/model-gateway'
 import { modelPolicySchema } from '../shared/model-policy'
@@ -11,7 +10,7 @@ import { HYMT3_MODEL_IDS } from '../shared/hymt3'
 import { HYMT2_ADDITIONAL_MODEL_IDS } from '../shared/hymt2'
 import { QWEN35_MODEL_IDS } from '../shared/qwen35'
 import { computeSettingsPatchSchema } from '../shared/compute'
-import { DESKTOP_THEMES, REALTIME_S2S_MODELS, RECOGNITION_MODEL_IDS } from '../shared/settings'
+import { DESKTOP_PRESET_IDS, DESKTOP_THEME_IDS, REALTIME_S2S_MODELS, RECOGNITION_MODEL_IDS } from '../shared/settings'
 import { meetingModeSettingsSchema } from '../shared/meeting-mode'
 import { ttsVoiceRefSchema } from '../shared/tts/voice-ref'
 import { storagePolicySchema } from '../shared/desktop-data'
@@ -19,9 +18,14 @@ import { storagePolicySchema } from '../shared/desktop-data'
 import { desktopPaletteSchema, desktopTypographySchema } from '../shared/desktop-appearance'
 
 export const desktopAppearanceSchema = z.object({
-  themeId: z.enum(DESKTOP_THEMES.map(theme => theme.id)),
+  themeId: z.enum(DESKTOP_THEME_IDS),
   palette: desktopPaletteSchema,
   typography: desktopTypographySchema,
+  customTheme: z.object({
+    palette: desktopPaletteSchema,
+    typography: desktopTypographySchema,
+    baseThemeId: z.enum(DESKTOP_PRESET_IDS).optional(),
+  }).optional(),
   bottomBar: z.enum(['fixed', 'floating']),
   pageTransition: z.enum(['slide', 'fade']),
   glass: z.enum(['off', 'standard', 'ultra']),
@@ -86,10 +90,7 @@ export const settingsPatchSchema = z.object({
   modelGateway: modelGatewaySettingsSchema.partial().optional(),
   modelPolicy: modelPolicySchema.optional(),
   modelWorkspace: modelWorkspaceSchema.optional(),
-  onboardingSeen: z.boolean().optional(),
-  onboardingVersion: z.number().int().min(0).max(2).optional(),
-  onboardingStep: z.enum(['W0', ...ONBOARDING_STEP_IDS, 'U3', 'U9', 'B3', 'B4', 'U5', 'Z0']).optional(),
-  onboardingCompletedVersion: z.number().int().min(0).max(2).optional(),
+  onboardingStatus: z.enum(['pending', 'completed', 'dismissed']).optional(),
   compute: computeSettingsPatchSchema.optional(),
   theme: z.enum(['system', 'light', 'dark']).optional(),
   uiLanguage: z.enum(['auto', 'zh-CN', 'zh-TW', 'zh-HK', 'ko', 'ja', 'en']).optional(),
