@@ -5,7 +5,6 @@ import { Button } from '@/components/ui/button'
 import { ToastProvider } from '@/components/ui/toast'
 import { X } from 'lucide-react'
 import { ApplicationShell } from '@/application'
-import { OnboardingTour } from '@/features/onboarding'
 import { ModelCapabilityNotices } from '@/features/models/ModelCapabilityNotices'
 import { ModelDownloadNotice } from '@/features/models/ModelDownloadNotice'
 import { I18nProvider, useI18n } from '@/i18n'
@@ -92,9 +91,7 @@ function DemoApp() {
   }, [navigate])
   return <>
     <div className="docs-desktop-surface z-base" inert={overlayOpen}>
-    {page.endsWith('-scene') ? <Scene browser={page === 'browser-scene'} /> : <ApplicationShell>
-      <OnboardingTour autoStart={false} />
-    </ApplicationShell>}
+    {page.endsWith('-scene') ? <Scene browser={page === 'browser-scene'} /> : <ApplicationShell />}
     </div>
     {overlayOpen ? <div className="docs-overlay-backdrop z-overlay">
       <div className="docs-overlay-panel" role="dialog" aria-modal="true" aria-label={t('shellUi.overlay')}>

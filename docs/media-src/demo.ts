@@ -57,7 +57,6 @@ export function prepareDemo(locale: UiLanguage, page: string, snapshot = false, 
   const targetLanguage = videoScene && locale === 'en' ? 'zh' : locale === 'en' ? 'en' : locale === 'ja' ? 'ja' : locale === 'ko' ? 'ko' : locale === 'zh-CN' ? 'zh' : 'zh-Hant'
   const sourceLanguage = videoScene ? 'en' : locale === 'en' ? 'zh' : 'en'
   const settings: AppSettings = structuredClone(DEFAULT_SETTINGS)
-  settings.onboardingSeen = true
   settings.theme = theme ?? (page === 'dark-mode' ? 'dark' : 'light')
   settings.uiLanguage = locale
   settings.modelStoragePath = ''
