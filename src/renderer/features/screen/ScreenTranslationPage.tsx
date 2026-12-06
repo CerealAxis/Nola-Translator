@@ -6,6 +6,7 @@ import { useI18n } from '@/i18n'
 import { getBridge, stores, updateSettings, useStore } from '@/store'
 import { useAvailableModels } from '@/available-models'
 import { PageHeader } from '@/components/primitives'
+import { PageLoading } from '@/components/primitives/PageLoading'
 import { notifyError } from '@/components/primitives/notify'
 import { LanguageDirectionSelect } from '@/components/primitives/LanguageDirectionSelect'
 import { useScreenLanguageModels } from '@/model-options'
@@ -50,6 +51,7 @@ export function ScreenTranslationPage() {
   const configuredOcr = settings.modelGateway.ocrModel || defaultModelBinding(settings, 'ocr')
   const ocrBinding = ocrModels.some(option => option.value === configuredOcr) ? configuredOcr : available.ocr[0]?.binding ?? ''
   const [snapshot, setSnapshot] = useState<ScreenSnapshot>()
+  const [snapshotFailed, setSnapshotFailed] = useState(false)
   const [config, setConfig] = useState<ScreenConfig>(() => screenConfigSchema.parse({}))
   const draft = useRef(config)
   const pendingConfig = useRef<ScreenConfig | undefined>(undefined)
@@ -90,6 +92,7 @@ export function ScreenTranslationPage() {
   }
   useEffect(() => {
     if (!api) return
+    setSnapshotFailed(false)
     let active = true
     let unsubscribe: (() => void) | undefined
     void configurationWrites.then(async () => {
@@ -98,7 +101,11 @@ export function ScreenTranslationPage() {
       unsubscribe = api.onChanged(value => { changed = true; if (active) accept(value) })
       const value = await api.snapshot()
       if (active && !changed) accept(value)
-    }).catch(error => { if (active) notifyError(t('screen.errors.backendUnavailable'), { cause: error }) })
+    }).catch(error => {
+      if (!active) return
+      setSnapshotFailed(true)
+      notifyError(t('screen.errors.backendUnavailable'), { cause: error })
+    })
     return () => { active = false; unsubscribe?.() }
   }, [api])
   useEffect(() => {
@@ -204,6 +211,7 @@ export function ScreenTranslationPage() {
       onClick={() => void run({ action: 'edit' }, !canStop)}><Crop /></Button>} />
     <TooltipContent>{t('screen.edit')}</TooltipContent>
   </Tooltip>
+  if (api && !snapshot && !snapshotFailed) return <PageLoading />
   return <div className="screen-page" data-slot="screen-page">
     <PageHeader title={t('screen.title')} subtitle={t('screen.description')} actions={<>
       {canStop && <Button variant="secondary" disabled={busy || !api} onClick={() => void run({ action: 'showToolbar' })}>{t('suite.showToolbar')}</Button>}

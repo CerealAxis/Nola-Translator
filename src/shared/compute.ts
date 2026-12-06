@@ -121,6 +121,13 @@ export type LocalRuntime = {
   cudaVersion?: string
   executionProviders?: string[]
 }
+export interface RuntimeDownload {
+  id: string
+  startedAt: number
+  state: 'running' | 'completed' | 'failed' | 'cancelled'
+  output: string
+}
+
 export type RuntimeSnapshot = {
   packages: RuntimePackageState[]
   recipes: RuntimeRecipeState[]
@@ -129,6 +136,7 @@ export type RuntimeSnapshot = {
   local: { engine: LocalRuntime; llama: LocalRuntime; crisp?: LocalRuntime; onnx?: LocalRuntime }
   python?: { path: string; version: string; ready: boolean; reason: string }
   operation: { id: string; phase: 'download' | 'verify' | 'extract' | 'prepare' | 'check'; bytes: number; totalBytes: number; startedAt?: number; detail?: string } | null
+  downloads?: RuntimeDownload[]
   lastError: string | null
   directory: string
 }
@@ -151,6 +159,7 @@ export const ONNX_RUNTIME_PROVIDERS: Record<string, string> = {
   OpenVINOExecutionProvider: 'OpenVINO',
   QNNExecutionProvider: 'QNN',
   WebGpuExecutionProvider: 'WebGPU',
+  WebGPUExecutionProvider: 'WebGPU',
 }
 
 export const DEFAULT_ONNX_RUNTIME_ID = 'onnx-directml-1-24-4'

@@ -13,6 +13,7 @@ const series = {
   'comic-font-classifier-onnx': 'Storia Font',
   'comic-yuzu-font-onnx': 'YuzuMarker Font',
   'lama-manga': 'LaMa',
+  'python-opencv': 'OpenCV',
 } as const
 
 type Series = keyof typeof series
@@ -59,6 +60,7 @@ export function visualModelName(record: ResourceRecord): string {
 }
 
 export function visualModelDescription(record: ResourceRecord, language: UiLanguage) {
+  if (record.resourceId === 'python-opencv') return desktopText(language, 'models.opencvDownloadHint')
   const family = visualSeriesOf(record)
   return family ? desktopText(language, `visualModelDescriptions.${family.key}`) : undefined
 }

@@ -16,7 +16,7 @@ import numpy as np
 
 def classifier_source_crop(image, quad, lines=None, cjk=False):
     """Rectify source lettering before applying the upstream classifier input transform."""
-    import cv2
+    cv2 = opencv()
     if not cjk and lines:
         quad=max(lines,key=lambda value:abs(cv2.contourArea(np.asarray(value,np.float32))))
     points=np.asarray(quad,np.float32)
@@ -28,7 +28,7 @@ def classifier_source_crop(image, quad, lines=None, cjk=False):
 
 
 def font_classifier_input(image):
-    import cv2
+    cv2 = opencv()
     pixels = np.asarray(image)
     if pixels.ndim != 3 or pixels.shape[2] != 3 or not pixels.size:
         raise ValueError('invalidImage')
@@ -226,6 +226,7 @@ def read_font_classnames(path):
     return labels
 
 
+from ..optional_components import opencv
 from .screen_ocr import ScreenOcr
 
 

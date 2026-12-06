@@ -3,7 +3,7 @@ import { dismissNotice, notifyError, notifyLoading, notifySuccess, sessionConfli
 import { useI18n } from '@/i18n'
 import { stores } from '@/store'
 import { isRuntimeFailureClaimed, isSessionConflictFailure } from './settingsErrorChannel'
-import { settingsPath, useRoute } from '@/routes'
+import { pathOf, useRoute } from '@/routes'
 
 /** Keep runtime operation feedback visible even when the user navigates away from settings. */
 export function RuntimeOperationNotice() {
@@ -28,13 +28,9 @@ export function RuntimeOperationNotice() {
       const pipDetails = pipTimeout ? current.runtimeError!.slice('PYTORCH_DEPENDENCY_TIMEOUT:'.length).trim() : undefined
       if (!wasBusy && current.runtimeBusy && runtimeAction) {
         progressNotice.current = notifyLoading(t('runtime.operationStarted', { action }), {
-          action: { label: t('runtime.viewProgress'), onPress: () => {
-            const state = stores.settings.getState()
-            if (!state.runtimeBusy || state.runtimeAction !== runtimeAction) return
-            stores.settings.setState({ runtimeProgressRequested: true })
-            const target = settingsPath('engine')
-            if (window.location.hash.split('?')[0] !== target) navigate(target)
-          } },
+          action: runtimeAction.type === 'install'
+            ? { label: t('runtime.viewProgress'), onPress: () => navigate(pathOf('downloads')) }
+            : undefined,
         })
         return
       }

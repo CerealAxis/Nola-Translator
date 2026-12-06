@@ -56,6 +56,8 @@ export function LocalDetails({ family, installed, onAdd, onRemove, busyIds = [] 
   const records = family.records.filter(record => installed.has(record.resourceId) || isLocalDownloadActive(record))
   const editing = records.find(record => record.resourceId === editingId && installed.has(record.resourceId))
   const hasDownloads = records.some(isLocalDownloadActive)
+  const canAdd = family.category === 'inpaint'
+    || family.records.some(record => !installed.has(record.resourceId) && canInstall(record, busyIds))
 
   return <div className="model-settings">
     <header className="model-settings__header">
@@ -64,7 +66,7 @@ export function LocalDetails({ family, installed, onAdd, onRemove, busyIds = [] 
     <section className="cpv-models">
       <div className="model-settings__heading">
         <p className="type-body font-semibold">{hasDownloads ? t('modelsSettingsUi.localModels') : modelWorkspaceText(language, 'installedModels')}</p>
-        {family.records.some(record => !installed.has(record.resourceId) && canInstall(record, busyIds)) && <Button variant="secondary" size="sm" onClick={onAdd}>
+        {canAdd && <Button variant="secondary" size="sm" onClick={onAdd}>
           <Plus data-icon="inline-start" />{copy('addModel')}
         </Button>}
       </div>
@@ -141,6 +143,7 @@ function LocalModelEditor({ record, onClose }: { record: ResourceRecord; onClose
   const label = modelWorkspaceText(language, 'supportedLanguages')
   return <ModelEditorDialog editing onCancel={onClose}>
     <SettingsRow label={t('settings.model')}>{visualModelName(record)}</SettingsRow>
+    {record.resourceId === 'python-opencv' && <SettingsRow label={t('modelConfig.engine')} desc={t('models.opencvDownloadHint')}>OpenCV</SettingsRow>}
     {record.languages.length > 0
       ? <ModelLanguageSelect label={label} value={record.languages} codes={record.languages} onChange={() => undefined} readOnly />
       : record.kind === 'ocrModel' && <SettingsRow label={label}>
@@ -168,23 +171,30 @@ export function LocalDownloadDialog({ family, installed, onClose, onInstall, bus
   const [resourceId, setResourceId] = useState('')
   const [source, setSource] = useState<ModelDownloadSource>(DEFAULT_MODEL_DOWNLOAD_SOURCE)
   const available = family.records.filter(record => !installed.has(record.resourceId) && canInstall(record, busyIds))
-  const record = available.find(option => option.resourceId === resourceId) ?? available[0]
+  const showAllVariants = family.category === 'inpaint'
+  const choices = showAllVariants ? family.records : available
+  const record = choices.find(option => option.resourceId === resourceId) ?? available[0] ?? choices[0]
   if (!record) return null
 
   const engine = previewEngine(record) ?? family.engines[0]
-  const engineRecords = available.filter(option => previewEngine(option) === engine)
+  const engineRecords = choices.filter(option => previewEngine(option) === engine)
   const scale = paramsOf(record) ?? ''
   const scales = [...new Set(engineRecords.map(option => paramsOf(option) ?? ''))]
   const showScales = scales.length > 0 && !scales.includes('')
-  const variants = family.records.filter(option => (installed.has(option.resourceId) || canInstall(option, busyIds)) && previewEngine(option) === engine
+  const variants = family.records.filter(option => (showAllVariants || installed.has(option.resourceId) || canInstall(option, busyIds)) && previewEngine(option) === engine
     && (!showScales || paramsOf(option) === scale))
-  const engines = family.engines.filter(option => available.some(record => previewEngine(record) === option))
+  const engines = family.engines.filter(option => choices.some(record => previewEngine(record) === option))
   const familyId = familyOf(record)
   const descriptionKey = familyId === 'other' ? descriptionKeyOf(record) : `models.familyDescriptions.${familyId}` as const
   const description = visualModelDescription(record, language) ?? (descriptionKey ? t(descriptionKey) : undefined)
   const entry = modelImportEntry(record.resourceId)
   const sources = entry ? downloadSourcesFor(record.resourceId) : []
   const activeSource = downloadSourceFor(record.resourceId, source) ?? DEFAULT_MODEL_DOWNLOAD_SOURCE
+  const alreadyInstalled = installed.has(record.resourceId)
+  const installLabel = alreadyInstalled ? 'models.installed'
+    : record.state === 'paused' ? 'models.paused'
+    : record.state === 'cancelling' ? 'models.cancelling'
+    : isLocalDownloadActive(record) ? 'status.downloading' : 'models.install'
 
   return <Dialog open onOpenChange={open => { if (!open) onClose() }}>
     <DialogContent className="models-family-dialog modal__dialog local-model-download">
@@ -198,7 +208,8 @@ export function LocalDownloadDialog({ family, installed, onClose, onInstall, bus
           <section>
             <p className="models-family-dialog__label type-body">{t('modelConfig.engine')}</p>
             <TabsRoot value={engine} onValueChange={value => {
-              const next = available.find(option => previewEngine(option) === value)
+              const forEngine = (option: ResourceRecord) => previewEngine(option) === value
+              const next = available.find(forEngine) ?? choices.find(forEngine)
               if (next) setResourceId(next.resourceId)
             }}>
               <TabsList className="models-family-dialog__choices" aria-label={t('modelConfig.engine')}>
@@ -225,11 +236,21 @@ export function LocalDownloadDialog({ family, installed, onClose, onInstall, bus
           <DownloadSourceTabs options={sources} value={activeSource} onValueChange={setSource}
             ariaLabel={t('models.downloadSources.title')} getLabel={option => t(option.labelKey)} />
         </section>}
+        {record.resourceId === 'python-opencv' && <section>
+          <p className="models-family-dialog__label type-body">{t('models.downloadSources.title')}</p>
+          <TabsRoot value="pypi">
+            <TabsList className="models-family-dialog__choices" aria-label={t('models.downloadSources.title')}>
+              <TabsTrigger value="pypi">PyPI</TabsTrigger>
+            </TabsList>
+          </TabsRoot>
+        </section>}
       </div>
       <DialogFooter>
         {entry && <Button variant="secondary" onClick={() => { onClose(); offlineActions.openDownloads(record.resourceId, activeSource) }}>{t('offline.manualDownload')}</Button>}
         <Button variant="secondary" onClick={onClose}>{t('common.cancel')}</Button>
-        <Button onClick={() => onInstall(record, sources.length ? activeSource : undefined)}><Download data-icon="inline-start" />{t('models.install')}</Button>
+        <Button disabled={alreadyInstalled || !canInstall(record, busyIds)} onClick={() => onInstall(record, sources.length ? activeSource : undefined)}>
+          <Download data-icon="inline-start" />{t(installLabel)}
+        </Button>
       </DialogFooter>
     </DialogContent>
   </Dialog>

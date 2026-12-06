@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { CircleHelp, Crop, MoreHorizontal, Pause, Play, Square } from 'lucide-react'
 import { PageHeader } from '@/components/primitives'
+import { PageLoading } from '@/components/primitives/PageLoading'
 import { LanguageDirectionSelect } from '@/components/primitives/LanguageDirectionSelect'
 import { notifyError, notifySuccess } from '@/components/primitives/notify'
 import { Button } from '@/components/ui/button'
@@ -138,6 +139,8 @@ export default function GameTranslationDemoPage({ capability = 'ready' }: { capa
   const bridge = getBridge()
   const gameApi = bridge?.gameTranslation
   const desktop = !!bridge
+  const loadsGameSnapshot = desktop && typeof gameApi?.snapshot === 'function' && typeof gameApi.onChanged === 'function'
+  const [gameSnapshotFailed, setGameSnapshotFailed] = useState(false)
   const label = (key: Parameters<typeof pageText>[1]) => pageText(language, key)
   const [settings, setSettings] = useState(loadSettings)
   const { source, from, to, captureMode, method, interval, threshold, hookDelay, hookCodePage, hookMaxLength, hookSources } = settings
@@ -188,7 +191,11 @@ export default function GameTranslationDemoPage({ capability = 'ready' }: { capa
     let live = true
     let changed = false
     const unsubscribe = gameApi.onChanged(value => { changed = true; gameRevision.current++; if (live) setGameSnapshot(value) })
-    void gameApi.snapshot().then(value => { if (live && !changed) setGameSnapshot(value) }).catch(error => { if (live) notifyError(t('suite.actionFailed'), { cause: error }) })
+    void gameApi.snapshot().then(value => { if (live && !changed) setGameSnapshot(value) }).catch(error => {
+      if (!live || changed) return
+      setGameSnapshotFailed(true)
+      notifyError(t('suite.actionFailed'), { cause: error })
+    })
     return () => { live = false; unsubscribe() }
   }, [desktop, gameApi])
   useEffect(() => {
@@ -453,6 +460,7 @@ export default function GameTranslationDemoPage({ capability = 'ready' }: { capa
     gameSnapshot.hookQueued ? label('hookQueued').replace('{count}', String(gameSnapshot.hookQueued)) : '',
     gameSnapshot.hookDropped ? label('hookDropped').replace('{count}', String(gameSnapshot.hookDropped)) : '',
   ].filter(Boolean) : []
+  if (loadsGameSnapshot && !gameSnapshot && !gameSnapshotFailed) return <PageLoading />
   return <div className="screen-page game-translation-page" data-slot="game-page">
     <PageHeader title={t('suite.gameTitle')} subtitle={t('suite.gamePageDescription')} actions={
       <>

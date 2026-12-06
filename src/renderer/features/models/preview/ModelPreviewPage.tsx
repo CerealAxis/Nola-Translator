@@ -7,12 +7,10 @@ import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { TabsContent, TabsList, TabsRoot, TabsTrigger } from '@/components/ui/tabs'
 import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
-import { Spinner } from '@/components/ui/spinner'
 import { useI18n } from '@/i18n'
 import { modelManagementPath, settingsPath, useRoute } from '@/routes'
 import { actions, stores, updateSettings, useStore } from '@/store'
 import type { CredentialProvider } from '../../../../shared/settings'
-import { DownloadsTab } from '../DownloadsTab'
 import { HubSearchTab } from '../HubSearchTab'
 import { notifyModelDownloadFailure } from '../ModelDownloadNotice'
 import { PageHeader } from '@/components/primitives'
@@ -26,6 +24,7 @@ import type { Connection } from './cloud-preview-data'
 import { isLocalDownloadActive, localModelFamilies, type PreviewFamily } from './local-preview-catalog'
 import { localSeriesName, modelWorkspaceText } from './preview-copy'
 import { ChatGptPlanDetails, requestChatGptPlan } from './ChatGptPlanDetails'
+import { ModelWorkspaceSkeleton } from './ModelWorkspaceSkeleton'
 import { CHATGPT_PLAN_SERVICE } from '../../../../shared/chatgpt-plan'
 import { configuredConnections, createWorkspaceConnection, credentialSlot, emptyWorkspace, enqueueModelWorkspaceSave, saveWorkspaceConnection } from './model-workspace-settings'
 import './model-preview.css'
@@ -58,10 +57,39 @@ export default function ModelPreviewPage() {
   const typeName = useModelTypeName()
   const [type, setType] = useState<ModelType>('LLM')
   const [saving, setSaving] = useState(false)
+  const settings = useStore(stores.settings, state => state.settings)
+  const settingsError = useStore(stores.settings, state => state.loadError)
+  const loaded = useStore(stores.models, state => state.loaded)
+  const loading = useStore(stores.models, state => state.loading)
+  const modelError = useStore(stores.models, state => state.error)
+  const reportedLoadError = useRef<string | null>(null)
+  const loadError = settingsError || (!loading && !loaded ? modelError : null)
+  const loadErrorTitle = modelWorkspaceText(language, settingsError ? 'sourceLoadFailed' : 'localModelsLoadFailed')
+  const retryLoad = useCallback(() => {
+    if (!settings) void actions.settings.loadSettings().catch(() => undefined)
+    if (!loaded) void actions.models.loadModels({ includeDevices: false }).catch(() => undefined)
+  }, [loaded, settings])
+
+  useEffect(() => {
+    if (loadError && reportedLoadError.current !== loadError) {
+      notifyError(loadErrorTitle, {
+        cause: loadError,
+        action: { label: t('common.retry'), onPress: retryLoad },
+      })
+    }
+    reportedLoadError.current = loadError
+  }, [loadError, loadErrorTitle, retryLoad, t])
+
+  useEffect(() => {
+    if (!loaded && !stores.models.getState().loading) void actions.models.loadModels({ includeDevices: false }).catch(() => undefined)
+  }, [loaded])
+
+  if (modelManagementView === 'sources' && (!settings || !loaded) && !loadError) return <ModelWorkspaceSkeleton />
+
   const CategoryIcon = (categories.find(category => category.id === type) ?? categories[0]).Icon
   return <TabsRoot className="model-workspace" data-slot="model-workspace" data-route-tabs="" data-view={modelManagementView}
     value={modelManagementView} onValueChange={view => {
-      if (view === 'sources' || view === 'search' || view === 'downloads') navigate(modelManagementPath(view))
+      if (view === 'sources' || view === 'search') navigate(modelManagementPath(view))
     }}>
     <PageHeader title={t('models.title')} subtitle={t('models.pageDescription')} actions={
       <div className="flex min-w-0 flex-wrap justify-end gap-[var(--label-gap)]">
@@ -75,7 +103,6 @@ export default function ModelPreviewPage() {
       <TabsList aria-label={t('models.title')}>
         <TabsTrigger value="sources">{modelWorkspaceText(language, 'sources')}</TabsTrigger>
         <TabsTrigger value="search">{t('models.tabSearch')}</TabsTrigger>
-        <TabsTrigger value="downloads">{modelWorkspaceText(language, 'downloads')}</TabsTrigger>
       </TabsList>
       {modelManagementView === 'sources' && <div className="model-workspace__category">
         <Select<ModelType> value={type} disabled={saving} onValueChange={value => { if (value) setType(value) }}>
@@ -98,9 +125,6 @@ export default function ModelPreviewPage() {
     <TabsContent value="search">
       <HubSearchTab onGoSources={() => navigate(modelManagementPath())} />
     </TabsContent>
-    <TabsContent value="downloads">
-      <DownloadsTab />
-    </TabsContent>
   </TabsRoot>
 }
 
@@ -108,39 +132,15 @@ function ModelSources({ type, saving, setSaving }: { type: ModelType; saving: bo
   const { language, t } = useI18n()
   const settings = useStore(stores.settings, state => state.settings)
   const preferences = settings?.modelWorkspace ?? emptyWorkspace
-  const settingsError = useStore(stores.settings, state => state.loadError)
   const credentials = useStore(stores.models, state => state.credentials)
   const resources = useStore(stores.models, state => state.resources)
   const loaded = useStore(stores.models, state => state.loaded)
-  const loading = useStore(stores.models, state => state.loading)
-  const modelError = useStore(stores.models, state => state.error)
   const busyIds = useStore(stores.models, state => state.busyIds)
   const families = useMemo(() => localModelFamilies(resources), [resources])
   const installed = useMemo(() => new Set(resources.filter(record => record.installed).map(record => record.resourceId)), [resources])
   const connections = useMemo(() => settings ? configuredConnections(settings, credentials) : [], [settings, credentials])
-  const reportedLoadError = useRef<string | null>(null)
-  const loadError = settingsError || (!loading && !loaded ? modelError : null)
-  const loadErrorTitle = modelWorkspaceText(language, settingsError ? 'sourceLoadFailed' : 'localModelsLoadFailed')
-  const retryLoad = useCallback(() => {
-    if (!settings) void actions.settings.loadSettings().catch(() => undefined)
-    if (!loaded) void actions.models.loadModels({ includeDevices: false }).catch(() => undefined)
-  }, [loaded, settings])
 
   useIndexTranslateVisionSupplement(loaded, resources)
-
-  useEffect(() => {
-    if (loadError && reportedLoadError.current !== loadError) {
-      notifyError(loadErrorTitle, {
-        cause: loadError,
-        action: { label: t('common.retry'), onPress: retryLoad },
-      })
-    }
-    reportedLoadError.current = loadError
-  }, [loadError, loadErrorTitle, retryLoad, t])
-
-  useEffect(() => {
-    if (!loaded && !stores.models.getState().loading) void actions.models.loadModels({ includeDevices: false }).catch(() => undefined)
-  }, [loaded])
 
   const setLocalSource = (key: string, added: boolean) => enqueueModelWorkspaceSave(async () => {
     try {
@@ -184,10 +184,7 @@ function ModelSources({ type, saving, setSaving }: { type: ModelType; saving: bo
       notifyModelDownloadFailure(t, () => install(id, source), { cause })
     })
   }
-  return <>
-    {(!settings || !loaded) && !loadError
-      ? <div className="flex items-center gap-2" role="status"><Spinner />{t('common.loading')}</div>
-      : null}
+  return (
     <div key={type} className="model-workspace__panel">
       <CategoryWorkspace type={type} connections={connections} families={families} installed={installed}
         settingsReady={!!settings} saving={saving} credentials={credentials} busyIds={busyIds}
@@ -198,7 +195,7 @@ function ModelSources({ type, saving, setSaving }: { type: ModelType; saving: bo
           catch (cause) { notifyError(t('modelsSettingsUi.removeFailed'), { cause }) }
         }} />
     </div>
-  </>
+  )
 }
 
 interface CategoryProps {

@@ -1,12 +1,12 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
 import { Fieldset } from '@base-ui/react/fieldset'
-import { LoaderCircle } from 'lucide-react'
 
 import type { AppSettings } from '@/bridge'
 import { PageHeader } from '@/components/primitives/PageHeader'
+import { PageLoading } from '@/components/primitives/PageLoading'
 import { Switch, SwitchThumb } from '@/components/ui'
-import { Card, CardContent } from '@/components/ui/card'
+import { Skeleton } from '@/components/ui/skeleton'
 import { FieldGroup } from '@/components/ui/field'
 import { Select, SelectContent, SelectGroup, SelectItem, SelectLabel, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { TabsRoot, TabsList, TabsTrigger } from '@/components/ui/tabs'
@@ -38,11 +38,11 @@ export function SettingsPage() {
   const route = useRoute()
   const { tab, path } = route
   const settings = useStore(stores.settings, (state) => state.settings)
-  const loading = useStore(stores.settings, (state) => state.loading)
   const loadError = useStore(stores.settings, (state) => state.loadError)
   const error = useStore(stores.settings, (state) => state.error)
   const active = tab ?? DEFAULT_SETTINGS_TAB
   const processingSubpage = settings && (route.textProcessingFeature || route.textProcessingLibrary)
+  const showSkeleton = !settings && !loadError && isEngineConnected()
   const page = useRef<HTMLElement>(null)
   const [shortcutHeadingAction, setShortcutHeadingAction] = useState<HTMLDivElement | null>(null)
   let headingAction: ReactNode
@@ -57,7 +57,7 @@ export function SettingsPage() {
     const remember = () => textProcessingScroll.set(path, scroller.scrollTop)
     scroller.addEventListener('scroll', remember, { passive: true })
     return () => scroller.removeEventListener('scroll', remember)
-  }, [path, active, processingSubpage])
+  }, [path, active, processingSubpage, showSkeleton])
 
   useEffect(() => { if (loadError) console.error('[settings.load]', loadError) }, [loadError])
   useEffect(() => { if (error) console.error('[settings]', error) }, [error])
@@ -81,20 +81,22 @@ export function SettingsPage() {
     developer: import.meta.env.DEV ? <DeveloperTab /> : null,
   } : null
 
+  if (showSkeleton) return <PageLoading>
+    <div className="grid gap-[var(--field-gap)]">
+      {['w-32', 'w-36', 'w-40'].map(width => <div key={width} className="flex items-center justify-between gap-[var(--field-gap)]">
+        <Skeleton className={`h-4 ${width} max-w-full motion-reduce:animate-none`} />
+        <Skeleton className="h-4 w-24 max-w-full motion-reduce:animate-none" />
+      </div>)}
+    </div>
+  </PageLoading>
+
   return (
     <section className="settings-page" ref={page} aria-labelledby="settings-heading">
       {!processingSubpage && (
         <PageHeader titleId="settings-heading" title={t(SETTINGS_NAVIGATION[active].label)} actions={headingAction} />
       )}
       <div className="settings-panels">
-        {panels ? panels[active] : loading && isEngineConnected() ? (
-          <Card size="sm">
-            <CardContent className="flex items-center gap-2" role="status">
-              <LoaderCircle className="animate-spin" aria-hidden="true" size={16} />
-              <p>{t('common.loading')}</p>
-            </CardContent>
-          </Card>
-        ) : null}
+        {panels?.[active]}
       </div>
     </section>
   )

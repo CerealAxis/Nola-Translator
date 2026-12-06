@@ -8,12 +8,12 @@ import { createRoot } from 'react-dom/client'
 import { flushSync } from 'react-dom'
 import { showToast, ToastProvider } from './components/ui/toast'
 import type { ToastPayload } from './components/ui/toast'
-import { Spinner } from './components/ui/spinner'
 import { dismissNotice, notifyError } from './components/primitives/notify'
 import { createIpcBridge, isIpcBridgeAvailable } from './bridge/ipc/ipcBridge'
 import { I18nProvider, useI18n } from './i18n'
 import type { TranslationKey } from './i18n'
 import { ErrorBoundary } from './components/primitives'
+import { PageLoading } from './components/primitives/PageLoading'
 import { useRoute } from './routes'
 import { actions, disposeStores, initStores, isEngineConnected, stores, useStore } from './store'
 import type { SettingsCommand } from './store/settingsStore'
@@ -250,7 +250,6 @@ function useSplashUntilEngineSettles(settled: boolean): void {
 }
 
 function Root() {
-  const { t } = useI18n()
   const { route } = useRoute()
   const engineStatus = useStore(stores.session, state => state.engineStatus)
   const [startupTimedOut, setStartupTimedOut] = useState(false)
@@ -285,8 +284,8 @@ function Root() {
   }
 
   return (
-    <ErrorBoundary>
-      <Suspense fallback={<div className="flex h-full items-center justify-center" role="status" aria-label={t('common.loading')}><Spinner /></div>}><Shell /></Suspense>
+    <ErrorBoundary fullWindow>
+      <Suspense fallback={<PageLoading fullWindow />}><Shell /></Suspense>
       <ModelDownloadNotice />
       <OfflineFailureNotice />
       <ModelCapabilityNotices />

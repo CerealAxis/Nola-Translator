@@ -1261,12 +1261,7 @@ class EngineRuntime:
         if adapter == "onnx-causal":
             return OnnxCausalTranslationProvider(
                 self.resources.model_path(model_id),
-                device=(
-                    "cpu" if config.compute.translationDevice == "cpu"
-                    else self._translation_device.backend
-                    if self._translation_device.id != "cpu"
-                    else "auto"
-                ),
+                device="cpu" if config.compute.translationDevice == "cpu" else "auto",
                 context_size=config.compute.contextSize,
                 threads=self._torch_threads,
                 allow_cpu_fallback=config.compute.allowCpuFallback,
@@ -1274,12 +1269,7 @@ class EngineRuntime:
         if adapter == "onnx-seq2seq":
             return OnnxMadladTranslationProvider(
                 self.resources.model_path(model_id),
-                device=(
-                    "cpu" if config.compute.translationDevice == "cpu"
-                    else self._translation_device.backend
-                    if self._translation_device.id != "cpu"
-                    else "auto"
-                ),
+                device="cpu" if config.compute.translationDevice == "cpu" else "auto",
                 context_size=config.compute.contextSize, threads=self._torch_threads,
                 allow_cpu_fallback=config.compute.allowCpuFallback,
             )

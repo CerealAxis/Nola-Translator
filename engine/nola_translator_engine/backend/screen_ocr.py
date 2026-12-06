@@ -21,6 +21,7 @@ from typing import Literal
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel, ConfigDict, Field
 
+from ..optional_components import COMPONENTS, OPENCV, component_ready, install_component, opencv
 from ..models.manager import ModelIntegrityError, ModelManager
 from ..models.ocr_catalog import (COMIC_DETECTOR_IDS, COMIC_DETECTOR_SPECS_BY_ID,
                                   OCR_DETECTOR, OCR_RECOGNIZERS,
@@ -29,6 +30,7 @@ from ..models.ocr_catalog import (COMIC_DETECTOR_IDS, COMIC_DETECTOR_SPECS_BY_ID
                                   PPOCRV6_IDS, LAMA_ONNX_ID, LAMA_MANGA_ONNX_ID, ANGLENET_ID,
                                   COMIC_FONT_CLASSIFIER_ID, COMIC_YUZU_FONT_ID)
 from ..protocol import NetworkSettings, ResourceRecord
+from ..translation.onnx_causal import open_onnx_session
 from ..debug_log import exception_fields, write as write_diagnostic
 from .gateway.resources import ConcurrencyGate
 
@@ -36,7 +38,6 @@ MAX_IMAGE_BYTES = 12 * 1024 * 1024
 MAX_IMAGE_PIXELS = 12_000_000
 MAX_BLOCKS = 256
 STATE_FILE = ".screen-ocr-state.json"
-_DEVICE_PROVIDERS = {"cpu": "CPUExecutionProvider", "cuda": "CUDAExecutionProvider", "dml": "DmlExecutionProvider"}
 _nvml_lock = threading.Lock()
 _nvml_state: dict = {"initialized": False, "library": None, "device": None}
 
@@ -91,33 +92,6 @@ def comic_gpu_memory() -> dict[str, int | None]:
         except Exception:
             pass
     return result
-
-
-def comic_execution_providers() -> list[str]:
-    """Available ONNX devices in preferred UI order; this never loads model weights."""
-    try:
-        import onnxruntime as ort
-        available = set(ort.get_available_providers())
-    except Exception:
-        return []
-    return [name for name in ("cpu", "cuda", "dml") if _DEVICE_PROVIDERS[name] in available]
-
-
-def _require_device_provider(provider: str) -> None:
-    if provider not in comic_execution_providers():
-        raise ValueError("runtimeUnavailable")
-
-
-def _effective_device(resource_id: str, provider: str) -> str:
-    if resource_id == ANGLENET_ID or resource_id == LAMA_ONNX_ID or resource_id.endswith("-pytorch"):
-        return "cpu"
-    if resource_id == "lama-manga" and provider != "cpu":
-        raise ValueError("runtimeUnavailable")
-    if resource_id == LAMA_MANGA_ONNX_ID and provider == "dml":
-        raise ValueError("runtimeUnavailable")
-    if resource_id == "paddleocr-vl-1.6-onnx" and provider == "dml":
-        raise ValueError("runtimeUnavailable")
-    return provider
 
 
 class OcrRequest(BaseModel):
@@ -176,7 +150,7 @@ def read_ocr_state(model_root: Path, resource_id: str = OCR_RESOURCE_ID) -> dict
 
 
 def decode_image(data_url: str):
-    import cv2
+    cv2 = opencv()
     import numpy as np
 
     prefix = "data:image/png;base64,"
@@ -199,7 +173,7 @@ def decode_image(data_url: str):
 
 
 def _add_overlay_patches(image, blocks):
-    import cv2
+    cv2 = opencv()
     import numpy as np
 
     def luminance(bgr):
@@ -299,7 +273,7 @@ def recognition_quality(result: tuple[str, float]) -> float:
 
 
 def detected_quads(probability, width: int, height: int, *, perspective: bool = False):
-    import cv2
+    cv2 = opencv()
     import numpy as np
 
     probability = np.asarray(probability).squeeze()
@@ -354,8 +328,6 @@ class ScreenOcr:
         self.spec = spec or PP_OCRV5_MOBILE
         self.languages = OCR_LANGUAGES.get(self.spec.model_id, ())
         self._variants: dict[str, ScreenOcr] = {}
-        self._device_variants: dict[tuple[str, str], ScreenOcr] = {}
-        self.execution_provider = "cpu"
         self.models = manager or ModelManager(model_root)
         self.root = self.models.model_root
         # Only the OCR owner cleans its staging folders; listing models in the other
@@ -374,7 +346,7 @@ class ScreenOcr:
         self._loaded = False
 
     def status(self) -> dict:
-        installed = self.models.is_installed(self.spec)
+        installed = self.models.is_installed(self.spec) and component_ready(self.root, OPENCV)
         state = dict(self._state)
         if installed and not self._lock.locked():
             try:
@@ -398,7 +370,7 @@ class ScreenOcr:
         snapshot["resource"] = ResourceRecord(
             resourceId=definition.resource_id, kind=definition.kind, provider=definition.provider,
             name=definition.name, description=definition.description, languages=list(definition.languages),
-            installed=installed, installedBytes=installed_bytes, downloadBytes=self.spec.total_bytes,
+            installed=installed, installedBytes=installed_bytes, downloadBytes=snapshot["downloadBytes"],
             state=snapshot["state"], phase=snapshot.get("phase"), progress=snapshot.get("progress"),
             errorCode=snapshot.get("error"), cancellable=snapshot["state"] == "running",
         ).model_dump()
@@ -468,23 +440,33 @@ class ScreenOcr:
         async with self._lock:
             loop = asyncio.get_running_loop()
             phase = "verify"
+            dependency_bytes = 0 if component_ready(self.root, OPENCV) else COMPONENTS[OPENCV].bytes
+            weights_bytes = 0 if self.models.is_installed(self.spec) else self.spec.total_bytes
+            download_bytes = dependency_bytes + weights_bytes
+            last_progress = (0, download_bytes)
 
             def progress(current, total):
+                nonlocal last_progress
                 if self._cancel.is_set():
                     raise InterruptedError("cancelled")
+                last_progress = (current, total)
                 current_phase = phase
                 loop.call_soon_threadsafe(lambda: self._publish(
                     state="cancelling" if self._cancel.is_set() else "running",
-                    phase=current_phase, progress=min(1, current / max(total, 1))))
+                    phase=current_phase, progress=min(1, current / max(total, 1)),
+                    downloadBytes=download_bytes or self.spec.total_bytes))
 
             def on_phase(value):
                 nonlocal phase
                 phase = value
-                progress(0, 1)
+                progress(*last_progress)
 
             def run():
                 self._sessions.clear()
                 self._verified = None
+                if dependency_bytes:
+                    install_component(self.root, OPENCV, lambda current, _total: progress(current, download_bytes),
+                                      on_phase, network)
                 # ensure() checks sizes at startup; remove only digest-invalid files to repair
                 # same-size corruption without downloading the valid sibling weights again.
                 directory = self.models.model_path(self.spec)
@@ -497,10 +479,13 @@ class ScreenOcr:
                     path = directory / entry.path
                     if path.exists():
                         try:
-                            self.models._verify_file(path, entry, lambda: progress(0, 1))
+                            self.models._verify_file(path, entry, lambda: progress(dependency_bytes, download_bytes))
                         except ModelIntegrityError:
                             path.unlink()
-                self.models.ensure(self.spec, progress=progress, on_phase=on_phase, network=network, source=source)
+                self.models.ensure(
+                    self.spec, progress=lambda current, total: progress(dependency_bytes + current, dependency_bytes + total),
+                    on_phase=on_phase, network=network, source=source,
+                )
 
             try:
                 await asyncio.to_thread(run)
@@ -537,29 +522,18 @@ class ScreenOcr:
     def _session(self, path: Path):
         import onnxruntime as ort
 
+        def options_factory():
+            options = ort.SessionOptions()
+            options.intra_op_num_threads = min(2, os.cpu_count() or 1)
+            options.inter_op_num_threads = 1
+            options.log_severity_level = 3
+            return options
+
         key = str(path)
         with self._session_lock:
             if key not in self._sessions:
-                options = ort.SessionOptions()
-                options.intra_op_num_threads = min(2, os.cpu_count() or 1)
-                options.inter_op_num_threads = 1
-                options.log_severity_level = 3
-                provider = self._session_provider(path)
-                _require_device_provider(provider)
-                if provider == "dml":
-                    options.execution_mode = ort.ExecutionMode.ORT_SEQUENTIAL
-                    options.enable_mem_pattern = False
-                session = ort.InferenceSession(key, options, providers=[
-                    _DEVICE_PROVIDERS[provider], "CPUExecutionProvider"] if provider != "cpu"
-                    else ["CPUExecutionProvider"])
-                actual = set(session.get_providers())
-                if provider != "cpu" and _DEVICE_PROVIDERS[provider] not in actual:
-                    raise ValueError("runtimeUnavailable")
-                self._sessions[key] = session
+                self._sessions[key] = open_onnx_session(path, options_factory=options_factory)
         return self._sessions[key]
-
-    def _session_provider(self, path: Path) -> str:
-        return self.execution_provider
 
     @staticmethod
     def _recognize(crop, recognizer) -> tuple[str, float]:
@@ -567,7 +541,7 @@ class ScreenOcr:
 
     @staticmethod
     def _recognize_batch(crops, recognizer):
-        import cv2
+        cv2 = opencv()
         import numpy as np
 
         metadata = recognizer.get_modelmeta().custom_metadata_map
@@ -602,7 +576,7 @@ class ScreenOcr:
         return results
 
     def _detect_quads(self, image, directory, *, perspective=False):
-        import cv2
+        cv2 = opencv()
         import numpy as np
 
         height, width = image.shape[:2]
@@ -616,7 +590,7 @@ class ScreenOcr:
         return detected_quads(prediction, width, height, perspective=perspective)
 
     def _recognize_quads(self, image, quads, directory, language, batch_size, *, rotate_tall=True):
-        import cv2
+        cv2 = opencv()
         import numpy as np
 
         if not len(quads):
@@ -747,7 +721,7 @@ class ScreenOcr:
 
     async def close(self) -> None:
         self._closed = True
-        await asyncio.gather(*(variant.close() for variant in (*self._variants.values(), *self._device_variants.values())))
+        await asyncio.gather(*(variant.close() for variant in self._variants.values()))
         await self.cancel_install()
         await self.release()
 
@@ -767,7 +741,7 @@ class ScreenOcr:
             raise ValueError("resourceBusy")
         async with self._lock:
             def load_weights():
-                import cv2
+                cv2 = opencv()
 
                 cv2.setNumThreads(1)
                 directory = self._verify()
@@ -873,55 +847,6 @@ class ScreenOcr:
             self._variants[resource_id] = ScreenOcr(self.root, spec=OCR_SPECS[resource_id])
         return self._variants[resource_id]
 
-    def device_variant(self, resource_id: str, provider: str = "cpu") -> ScreenOcr:
-        """Get a model instance pinned to one available ONNX execution provider."""
-        if provider not in _DEVICE_PROVIDERS:
-            raise ValueError("runtimeUnavailable")
-        provider = _effective_device(resource_id, provider)
-        _require_device_provider(provider)
-        base = self.variant(resource_id)
-        if provider == "cpu":
-            return base
-        key = (resource_id, provider)
-        cached = self._device_variants.get(key)
-        if cached is not None:
-            return cached
-
-        from .comic_angle import ComicAngleNet
-        from .comic_inpaint import ComicInpainter, OnnxComicInpainter
-        from .comic_font_match import ComicFontMatcher
-        from .comic_ocr_providers import BaberuOcr, PaddleOcrVl, PPOcrV6, PPOcrV6PyTorch, RfDetrSeg
-
-        if isinstance(base, OnnxComicInpainter):
-            instance = OnnxComicInpainter(self.root, manga=base.manga)
-        elif isinstance(base, ComicAngleNet):
-            instance = ComicAngleNet(self.root)
-        elif isinstance(base, ComicInpainter):
-            instance = ComicInpainter(self.root, manager=self.models)
-        elif isinstance(base, MangaOcr):
-            instance = MangaOcr(self.root, spec=base.spec)
-        elif isinstance(base, ComicDetector):
-            instance = ComicDetector(self.root, spec=base.spec)
-        elif isinstance(base, ComicFontMatcher):
-            instance = ComicFontMatcher(self.root)
-        elif isinstance(base, PPOcrV6PyTorch):
-            instance = PPOcrV6PyTorch(self.root, spec=base.spec)
-        elif isinstance(base, PPOcrV6):
-            instance = PPOcrV6(self.root, spec=base.spec)
-        elif isinstance(base, BaberuOcr):
-            instance = BaberuOcr(self.root, spec=base.spec)
-        elif isinstance(base, RfDetrSeg):
-            instance = RfDetrSeg(self.root, spec=base.spec)
-        elif isinstance(base, PaddleOcrVl):
-            instance = PaddleOcrVl(self.root)
-        elif type(base) is ScreenOcr:
-            instance = ScreenOcr(self.root, manager=self.models, spec=base.spec)
-        else:
-            raise ValueError("invalidModel")
-        instance.execution_provider = provider
-        self._device_variants[key] = instance
-        return instance
-
 
 class ComicTextRecognizer(ScreenOcr):
     def _automatic_torch_device(self, directory: Path) -> str:
@@ -958,9 +883,6 @@ class MangaOcr(ComicTextRecognizer):
         self.lease = asyncio.Lock()
         self.languages = ('ja',)
 
-    def _session_provider(self, path: Path) -> str:
-        return "cpu" if "decoder" in path.name else self.execution_provider
-
     async def load(self):
         if (self._closed or self._lock.locked() or self._inference_gate.active(self.spec.model_id)
                 or self._install and not self._install.done()):
@@ -984,7 +906,7 @@ class MangaOcr(ComicTextRecognizer):
         return await asyncio.to_thread(self.status)
 
     def _paragraph(self, image, quads):
-        import cv2
+        cv2 = opencv()
         import numpy as np
         from PIL import Image
 
@@ -1062,7 +984,7 @@ class ComicDetector(ScreenOcr):
         self.lease = asyncio.Lock()
 
     def _detect_quads(self, image, directory):
-        import cv2
+        cv2 = opencv()
         import numpy as np
 
         height, width = image.shape[:2]

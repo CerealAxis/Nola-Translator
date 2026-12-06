@@ -13,6 +13,7 @@ import { DEFAULT_MEETING_MODE, type MeetingModeSettings, type MeetingModeSnapsho
 import { vbCablePair } from '../../../shared/virtual-audio'
 import { DEFAULT_SETTINGS, defaultRealtimeS2s } from '../../../shared/settings'
 import { PageHeader } from '@/components/primitives'
+import { PageLoading } from '@/components/primitives/PageLoading'
 import { notifyError } from '@/components/primitives/notify'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent } from '@/components/ui/card'
@@ -55,6 +56,7 @@ export function MeetingModePage() {
   const [snapshot, setSnapshot] = useState(IDLE)
   const [statusLoading, setStatusLoading] = useState(true)
   const [deviceState, setDeviceState] = useState<'loading' | 'loaded' | 'failed'>('loading')
+  const [initialDevicesReady, setInitialDevicesReady] = useState(false)
   const mode = draft ?? saved ?? DEFAULT_MEETING_MODE
   const pending = statusLoading || snapshot.state === 'starting' || snapshot.state === 'stopping'
   const running = snapshot.state === 'running'
@@ -64,6 +66,7 @@ export function MeetingModePage() {
     setDeviceState('loading')
     try { await actions.models.probeAudioDevices(); setDeviceState('loaded') }
     catch (cause) { setDeviceState('failed'); notifyError(t('meeting.deviceListFailed'), { cause }) }
+    finally { setInitialDevicesReady(true) }
   }, [t])
   useEffect(() => {
     if (!api) {
@@ -200,6 +203,7 @@ export function MeetingModePage() {
       <Field className="nola-settings-field"><FieldLabel htmlFor="meeting-captionScope">{t('meeting.captionScope')}</FieldLabel><SettingSelect id="meeting-captionScope" value={mode.captionScope} ariaLabel={t('meeting.captionScope')} options={[{value:'uplink',label:t('meeting.me')},{value:'downlink',label:t('meeting.remote')},{value:'both',label:t('meeting.both')}]} onChange={value => { if(value === 'uplink' || value === 'downlink' || value === 'both') change('captionScope',value) }} /></Field>
     </FieldGroup>
 
+  if (api && (statusLoading || !initialDevicesReady)) return <PageLoading />
   return <section data-slot="meeting-page" className="flex min-w-0 flex-col gap-6">
     <PageHeader title={t('meeting.title')} subtitle={t('meeting.pageDescription')} actions={<>
       <Button variant="secondary" onClick={() => navigate(MEETING_READER_PATH)}><MessagesSquare data-icon="inline-start" />{t('meeting.conversation')}</Button>

@@ -9,7 +9,7 @@ import re
 import threading
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any
+from typing import Any, Callable
 
 import numpy as np
 
@@ -48,6 +48,7 @@ def execution_provider_candidates(
             if "CUDAExecutionProvider" in present
             else None,
         ),
+        ("cuda", "CUDAExecutionProvider" if "CUDAExecutionProvider" in present else None),
         ("webgpu", webgpu),
         ("dml", "DmlExecutionProvider" if "DmlExecutionProvider" in present else None),
         ("openvino", "OpenVINOExecutionProvider" if "OpenVINOExecutionProvider" in present else None),
@@ -71,9 +72,10 @@ def execution_provider_candidates(
         else:
             order = []
     cpu = "CPUExecutionProvider" if "CPUExecutionProvider" in present else None
+    has_accelerator = any(kind != "cpu" and selection is not None for kind, selection in order)
     candidates: list[tuple[str, ...]] = []
     for kind, selection in order:
-        if selection is None:
+        if selection is None or (kind == "cpu" and has_accelerator and not allow_cpu_fallback):
             continue
         providers = selection if isinstance(selection, tuple) else (selection,)
         chain = (*providers, cpu) if kind != "cpu" and allow_cpu_fallback and cpu else providers
@@ -83,6 +85,39 @@ def execution_provider_candidates(
     if not candidates and allow_cpu_fallback and cpu:
         candidates.append((cpu,))
     return candidates
+
+
+def open_onnx_session(
+    path: Path,
+    *,
+    requested: str = "auto",
+    allow_cpu_fallback: bool = True,
+    options_factory: Callable[[], Any] | None = None,
+):
+    import onnxruntime as ort
+
+    candidates = execution_provider_candidates(
+        ort.get_available_providers(), requested, allow_cpu_fallback=allow_cpu_fallback,
+    )
+    last_error = None
+    for providers in candidates:
+        options = options_factory() if options_factory else ort.SessionOptions()
+        if "DmlExecutionProvider" in providers:
+            options.enable_mem_pattern = False
+            options.execution_mode = ort.ExecutionMode.ORT_SEQUENTIAL
+        try:
+            session = ort.InferenceSession(str(path), sess_options=options, providers=list(providers))
+            actual = session.get_providers()
+            if actual and actual[0] == providers[0]:
+                if not allow_cpu_fallback:
+                    session.disable_fallback()
+                return session
+            last_error = RuntimeError(f"ONNX execution provider did not start: {providers[0]}")
+        except Exception as error:
+            last_error = error
+    if last_error is not None:
+        raise last_error
+    raise RuntimeError(f"No ONNX execution provider is available for {requested}")
 
 
 def render_hymt3_chat(template: str, user_content: str) -> str:
@@ -148,24 +183,16 @@ class OnnxCausalTranslationRuntime:
     def _session(self, model_path: Path):
         import onnxruntime as ort
 
-        candidates = execution_provider_candidates(
-            ort.get_available_providers(), self.device, allow_cpu_fallback=self.allow_cpu_fallback
-        )
-        if not candidates:
-            raise RuntimeError(f"No ONNX execution provider is available for {self.device}")
-        failures: list[str] = []
-        for providers in candidates:
+        def options_factory():
             options = ort.SessionOptions()
             if self.threads > 0:
                 options.intra_op_num_threads = self.threads
-            if "DmlExecutionProvider" in providers:
-                options.enable_mem_pattern = False
-                options.execution_mode = ort.ExecutionMode.ORT_SEQUENTIAL
-            try:
-                return ort.InferenceSession(str(model_path), sess_options=options, providers=list(providers))
-            except Exception as error:
-                failures.append(f"{providers[0]}: {type(error).__name__}: {error}")
-        raise RuntimeError("; ".join(failures))
+            return options
+
+        return open_onnx_session(
+            model_path, requested=self.device, allow_cpu_fallback=self.allow_cpu_fallback,
+            options_factory=options_factory,
+        )
 
     def _load_bundle(self) -> _Bundle:
         from tokenizers import Tokenizer

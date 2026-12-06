@@ -151,7 +151,7 @@ export const zhHK = {
     "closeTray": "最小化到系統匣",
     "closeQuit": "結束程式",
     "workbench": "工作台",
-    "interpretation": "即時傳譯",
+    "interpretation": "即時翻譯",
     "browser-captions": "瀏覽器字幕",
     "model-gateway": "模型閘道",
     "requestFailed": "請求失敗",
@@ -720,7 +720,7 @@ export const zhHK = {
     "scope": "生效範圍",
     "global": "所有支援的場景",
     "translationTools": "翻譯工具",
-    "realtimeScope": "快速同傳與會議傳譯",
+    "realtimeScope": "即時翻譯與會議傳譯",
     "savedSyncFailed": "詞彙庫已儲存。重新啟動傳譯後生效。",
     "glossaryScopeHint": "即時語音使用獨立文字翻譯模型時會套用術語，直接語音對語音模型不支援此設定。",
     "selectPointer": "選取",
@@ -1675,6 +1675,7 @@ export const zhHK = {
     "engineTransportUnavailable": "無法連接字幕引擎，請確認 Nola 的引擎組件完整，必要時重新安裝。"
   },
   "runtime": {
+    "commandOutput": "命令列輸出",
     "components": "執行環境元件",
     "python": "Python",
     "pytorch": "PyTorch",
@@ -1880,7 +1881,7 @@ export const zhHK = {
     "languageDirectionHint": "可用語言方向由目前處理方式及所選模型的能力共同決定；開啟譯音時，亦須符合語音合成模型支援的語言。",
     "showContent": "顯示內容",
     "layout": "字幕排版",
-    "appearance": "字幕外觀設定",
+    "appearance": "字幕外觀",
     "errorOpening": "無法開啟字幕視窗，請檢查瀏覽器的彈出視窗設定後重試。",
     "minimize": "最小化",
     "fullscreen": "全螢幕",
@@ -1937,8 +1938,8 @@ export const zhHK = {
     "durationHours": "{hours} 小時"
   },
   "workspaceUi": {
-    "openTranscript": "即時傳譯",
-    "idleTitle": "開啟一場即時傳譯",
+    "openCaptions": "開啟字幕",
+    "idleTitle": "開始即時翻譯",
     "input": "輸入來源",
     "systemAudio": "系統音訊",
     "languages": "語言方向",
@@ -2064,8 +2065,9 @@ export const zhHK = {
     "copyReleaseLink": "複製連結"
   },
   "nav": {
+    "downloads": "下載中心",
     "home": "首頁",
-    "workspace": "快速傳譯",
+    "workspace": "即時翻譯",
     "modelGateway": "模型閘道",
     "records": "傳譯紀錄",
     "models": "模型管理",
@@ -2099,7 +2101,7 @@ export const zhHK = {
     "en": "English"
   },
   "home": {
-    "quickStart": "快速傳譯",
+    "quickStart": "即時翻譯",
     "overlayCaptions": "瀏覽器字幕",
     "records": "傳譯紀錄",
     "models": "模型管理",
@@ -2193,7 +2195,7 @@ export const zhHK = {
   },
   "workspace": {
     "pageDescription": "即時字幕與語音翻譯",
-    "start": "開始同傳",
+    "start": "開始翻譯",
     "starting": "正在連線…",
     "pause": "暫停",
     "resume": "繼續",
@@ -2356,6 +2358,7 @@ export const zhHK = {
     "tabInstalled": "已安裝",
     "tabSearch": "搜尋",
     "tabDownloads": "下載中",
+    "opencvDownloadHint": "用於螢幕翻譯和漫畫翻譯的圖像處理。",
     "asrModels": "ASR 模型",
     "asrModelsHint": "ASR 模型用於語音辨識，建議安裝。",
     "s2sModels": "S2S 模型",
@@ -2396,6 +2399,7 @@ export const zhHK = {
     "recommended": "推薦",
     "tryable": "可試用",
     "notRecommended": "不推薦",
+    "backendUnavailable": "後端無法使用",
     "engineNotReady": "{engine} 執行引擎尚未就緒，不建議使用。請到設定中檢查或重新安裝。",
     "engineInstalled": "已安裝 {engine} 執行引擎，可直接使用。",
     "engineUnavailable": "尚未安裝 {engine} 執行引擎，不建議使用。請先到設定中安裝。",
@@ -2473,8 +2477,7 @@ export const zhHK = {
     "noMoreResults": "已載入全部結果",
     "viewOnHub": "查看模型卡",
     "installFailed": "模型安裝失敗",
-    "downloadsEmpty": "沒有進行中的下載",
-    "downloadsEmptyHint": "去推薦或搜尋裡挑一個模型開始安裝。",
+    "downloadsEmpty": "暫無下載",
     "progress": "{percent}%",
     "queued": "排隊中",
     "stateLabel": "狀態",
@@ -2554,6 +2557,8 @@ export const zhHK = {
       "customTheme": "自訂",
       "visualStyle": "視覺風格",
       "advanced": "進階",
+      "lockedMessage": "訂閱 Nola Plus 後即可自訂外觀",
+      "subscribe": "訂閱",
       "fontFamily": "{area}字型",
       "systemFonts": "系統字型",
       "preview": "即時預覽",
@@ -2829,7 +2834,7 @@ export const zhHK = {
     "browserReconnectTitle": "擴充功能連線失敗",
     "browserReconnectDescription": "安裝擴充功能後重新啟動瀏覽器。",
     "browserReconnectAction": "修復",
-    "pageCrashed": "介面渲染中斷，傳譯仍在後台執行。",
+    "pageCrashed": "頁面發生錯誤",
     "engineOperationFailed": "引擎操作失敗。若仍失敗，請複製診斷資訊。",
     "sessionNotRunning": "字幕會話已結束，請重新開始。",
     "sessionStreamDesynced": "字幕數據流已失效，請重新開始會話。",
@@ -3003,7 +3008,7 @@ export const zhHK = {
     "comicEditor": "漫畫翻譯編輯器",
     "screenTranslation": "螢幕翻譯",
     "gameCaptions": "遊戲字幕",
-    "liveInterpretation": "即時傳譯",
+    "liveInterpretation": "即時翻譯",
     "floatingCaptions": "懸浮字幕",
     "onboarding": "使用引導",
     "dataMigration": "資料遷移",
@@ -3663,7 +3668,7 @@ export const zhHK = {
       "MT": "文字翻譯",
       "S2S": "語音傳譯",
       "detect": "漫畫偵測",
-      "inpaint": "漫畫修復"
+      "inpaint": "畫面修復"
     },
     "modelLlmPreview": {
       "add": "新增模型",

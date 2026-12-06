@@ -151,7 +151,7 @@ export const en = {
     "closeTray": "Minimize to tray",
     "closeQuit": "Quit app",
     "workbench": "Workbench",
-    "interpretation": "Interpretation",
+    "interpretation": "Live translation",
     "browser-captions": "Browser captions",
     "model-gateway": "Model Gateway",
     "requestFailed": "Request failed",
@@ -720,7 +720,7 @@ export const en = {
     "scope": "Scope",
     "global": "All supported scenarios",
     "translationTools": "Translation tools",
-    "realtimeScope": "Live and meeting interpretation",
+    "realtimeScope": "Live translation and meeting interpretation",
     "savedSyncFailed": "Glossary saved. Restart interpreting to apply it.",
     "glossaryScopeHint": "Live interpretation applies terms during text translation. Direct speech-to-speech models do not support them.",
     "selectPointer": "Select",
@@ -1675,6 +1675,7 @@ export const en = {
     "error": "Could not start captions. Make sure Nola is running and browser captions are enabled."
   },
   "runtime": {
+    "commandOutput": "Command output",
     "components": "Runtime components",
     "python": "Python",
     "pytorch": "PyTorch",
@@ -1937,7 +1938,7 @@ export const en = {
     "durationHours": "{hours} h"
   },
   "workspaceUi": {
-    "openTranscript": "Live transcript",
+    "openCaptions": "Open captions",
     "idleTitle": "Start live translation",
     "input": "Audio source",
     "systemAudio": "System audio",
@@ -2064,8 +2065,9 @@ export const en = {
     "copyReleaseLink": "Copy link"
   },
   "nav": {
+    "downloads": "Download",
     "home": "Home",
-    "workspace": "Session",
+    "workspace": "Live translation",
     "modelGateway": "Model Gateway",
     "records": "Records",
     "models": "Models",
@@ -2099,7 +2101,7 @@ export const en = {
     "en": "English"
   },
   "home": {
-    "quickStart": "Quick session",
+    "quickStart": "Live translation",
     "overlayCaptions": "Browser captions",
     "records": "Records",
     "models": "Models",
@@ -2193,7 +2195,7 @@ export const en = {
   },
   "workspace": {
     "pageDescription": "Live captions and speech translation",
-    "start": "Start",
+    "start": "Start translation",
     "starting": "Connecting…",
     "pause": "Pause",
     "resume": "Resume",
@@ -2356,6 +2358,7 @@ export const en = {
     "tabInstalled": "Installed",
     "tabSearch": "Search",
     "tabDownloads": "Downloads",
+    "opencvDownloadHint": "Image processing for screen and comic translation.",
     "asrModels": "ASR models",
     "asrModelsHint": "ASR models are used for speech recognition. Installation recommended.",
     "s2sModels": "S2S models",
@@ -2396,6 +2399,7 @@ export const en = {
     "recommended": "Recommended",
     "tryable": "May work",
     "notRecommended": "Not recommended",
+    "backendUnavailable": "Backend unavailable",
     "engineNotReady": "The {engine} runtime is not ready. Check or reinstall it in Settings before choosing it.",
     "engineInstalled": "The {engine} runtime is installed and ready to use.",
     "engineUnavailable": "The {engine} runtime is not installed. Install it in Settings before choosing it.",
@@ -2473,8 +2477,7 @@ export const en = {
     "noMoreResults": "All results loaded",
     "viewOnHub": "View model card",
     "installFailed": "Model installation failed",
-    "downloadsEmpty": "No downloads in progress",
-    "downloadsEmptyHint": "Pick a model from Recommended or Search to install it.",
+    "downloadsEmpty": "No downloads",
     "progress": "{percent}%",
     "queued": "Queued",
     "stateLabel": "State",
@@ -2553,6 +2556,8 @@ export const en = {
       "customTheme": "Custom",
       "visualStyle": "Visual style",
       "advanced": "Advanced",
+      "lockedMessage": "Subscribe to Nola Plus to customize the appearance",
+      "subscribe": "Subscribe",
       "fontFamily": "{area} font",
       "systemFonts": "System fonts",
       "preview": "Live preview",
@@ -2829,7 +2834,7 @@ export const en = {
     "browserReconnectTitle": "Extension connection failed",
     "browserReconnectDescription": "Install the extension and restart your browser.",
     "browserReconnectAction": "Repair",
-    "pageCrashed": "The interface stopped rendering, the session is still running.",
+    "pageCrashed": "This page stopped working",
     "engineOperationFailed": "Engine operation failed. Copy diagnostics if it persists.",
     "sessionNotRunning": "The caption session has ended. Start it again.",
     "sessionStreamDesynced": "The caption data stream is out of sync. Start the session again.",
@@ -3003,7 +3008,7 @@ export const en = {
     "comicEditor": "Comic Translation Editor",
     "screenTranslation": "Screen Translation",
     "gameCaptions": "Game Captions",
-    "liveInterpretation": "Live Interpretation",
+    "liveInterpretation": "Live translation",
     "floatingCaptions": "Floating Captions",
     "onboarding": "Getting Started",
     "dataMigration": "Data Migration",
@@ -3663,7 +3668,7 @@ export const en = {
       "MT": "Translation",
       "S2S": "Speech translation",
       "detect": "Comic detection",
-      "inpaint": "Comic inpainting"
+      "inpaint": "Image inpainting"
     },
     "modelLlmPreview": {
       "add": "Add model",

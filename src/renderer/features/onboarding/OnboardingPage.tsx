@@ -46,7 +46,7 @@ export default function OnboardingPage() {
   const preferenceKey = setupPreferenceKey(preferences)
   const modelSelections = modelPreferencesFor === preferenceKey ? preferences.models : {}
   const configuration = plan && resolveSetupConfiguration(plan, modelSelections)
-  const install = inventory && configuration && createInstallPlan(inventory, configuration)
+  const install = inventory && configuration && createInstallPlan(inventory, configuration, preferences.selectedFeatures)
 
   useEffect(() => () => operation.current?.abort(), [])
 

@@ -31,6 +31,7 @@ from .models.speech_vision_expansion_catalog import (
     VIBEVOICE_ASR_PYTORCH,
 )
 from .protocol import NetworkSettings
+from .optional_components import JAPANESE_PIPER_MODEL, PIPER_JAPANESE, install_component
 
 Progress = Callable[[dict], None]
 MAX_REQUEST_BYTES = 1024 * 1024
@@ -345,11 +346,22 @@ def main() -> None:
         request = json.loads(contents)
         root = Path(request["modelRoot"])
         operation = request["operation"]
+
+        def install_japanese_pronunciation(network):
+            install_component(
+                root, PIPER_JAPANESE,
+                lambda current, total: emit({
+                    "type": "progress", "phase": "download", "current": current, "total": total,
+                    "detail": JAPANESE_PIPER_MODEL,
+                }),
+                lambda _phase: None, network,
+            )
+
         # A Nola export follows the same trusted catalog checks as an offline bundle.
         # Loader trials are for loose files whose compatibility is otherwise unknown.
         if (request.get("localImport") and operation in ("inspect", "install")
                 and _model_manifest(Path(request["source"])) is None):
-            from .local_models import inspect_local, import_local, probe_local, LocalModelError
+            from .local_models import _json, inspect_local, import_local, probe_local, LocalModelError
             source = Path(request["source"])
             network = NetworkSettings.model_validate(request["network"]) if request.get("network") else None
             try:
@@ -362,6 +374,10 @@ def main() -> None:
                 local_source = known[0][2] if known else source
                 directory, entry = inspect_local(local_source,
                     request.get("repo"), network, emit)
+                if operation == "install" and entry.adapter_id == "piper-onnx":
+                    voice = next((file.path for file in entry.files if file.path.lower().endswith(".onnx")), None)
+                    if voice and _json(directory / f"{voice}.json").get("phoneme_type") == "japanese":
+                        install_japanese_pronunciation(network)
                 if known and not entry.repo.startswith("local/"):
                     known = [item for item in known if entry.repo in (item[0].repo, item[0].modelscope_repo)]
                 if known:
@@ -389,6 +405,11 @@ def main() -> None:
             result = inspect(Path(request["source"]), root, emit)
         elif operation == "install":
             result = install(Path(request["source"]), root, request.get("modelIds"), emit)
+            if request.get("localImport") and any(
+                item["id"] == JAPANESE_PIPER_MODEL and item["status"] == "installed" for item in result["items"]
+            ):
+                network = NetworkSettings.model_validate(request["network"]) if request.get("network") else None
+                install_japanese_pronunciation(network)
         elif operation == "prepare":
             network = NetworkSettings.model_validate(request["network"]) if request.get("network") else None
             result = prepare(request["modelIds"], root, Path(request["destination"]), network, emit,

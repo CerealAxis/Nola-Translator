@@ -150,14 +150,41 @@ function showMainWindow(): void {
   mainWindow.focus()
 }
 
-function createMainWindow({ theme, onboardingStatus }: AppSettings): void {
+function createMainWindow({ theme, onboardingStatus, uiLanguage }: AppSettings): void {
   const preload = resolvePreloadPath(__dirname)
   const window = new BrowserWindow(createMainWindowOptions(preload, theme, __dirname))
   mainWindow = window
   window.webContents.on('did-start-navigation', (_event, _url, inPlace, mainFrame) => {
     if (mainFrame && !inPlace) comicTranslation?.rendererUnavailable()
   })
-  window.webContents.on('render-process-gone', () => comicTranslation?.rendererUnavailable())
+  let recoveryOpen = false
+  const showRendererRecovery = async () => {
+    if (quitting || recoveryOpen || window.isDestroyed() || !window.isVisible() || !window.webContents.isCrashed()) return
+    recoveryOpen = true
+    try {
+      const language = resolveUiLanguage(uiLanguage, app.getLocale())
+      const { response } = await dialog.showMessageBox(window, {
+        type: 'warning',
+        message: desktopText(language, 'errors.pageCrashed'),
+        buttons: [desktopText(language, 'errors.pageCrashedAction'), desktopText(language, 'common.close')],
+        defaultId: 0,
+        cancelId: 1,
+      })
+      if (window.isDestroyed() || !window.webContents.isCrashed()) return
+      if (response === 0) window.webContents.reload()
+      else window.hide()
+    } finally {
+      recoveryOpen = false
+    }
+  }
+  const offerRendererRecovery = () => {
+    void showRendererRecovery().catch(error => logDiagnostic('app.renderer-recovery.failed', { error }))
+  }
+  window.webContents.on('render-process-gone', () => {
+    comicTranslation?.rendererUnavailable()
+    offerRendererRecovery()
+  })
+  window.on('show', offerRendererRecovery)
   window.webContents.on('destroyed', () => comicTranslation?.rendererUnavailable())
 
   window.once('ready-to-show', () => {
@@ -1266,6 +1293,13 @@ if (!hasSingleInstanceLock) {
       },
       () => gateway?.snapshot().state === 'running',
       async (resourceId, action, source) => {
+        if (resourceId === 'python-opencv' && action === 'remove') {
+          const ocr = gateway?.snapshot().services.ocr?.model
+          if (activity.has('screen-translation') || activity.has('comic-translation')
+            || (ocr?.startsWith('resource:') && gateway?.resourceInUse(ocr.slice(9)))) {
+            throw new Error('resourceInUse')
+          }
+        }
         if (!isManagedComicVisualResource(resourceId)) return undefined
         if (!screenOcr) throw new Error('backendUnavailable')
         const status = action === 'install' || action === 'resume' ? await screenOcr.install(resourceId, source)

@@ -3,12 +3,13 @@ import { Menu } from '@base-ui/react/menu'
 import { EllipsisVertical, Globe, LogIn, LogOut, Settings, UserRound, UserRoundPlus, X } from 'lucide-react'
 import nolaAvatarUrl from '@/assets/nola-avatar.png'
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar'
+import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Separator } from '@/components/ui/separator'
 import { useI18n } from '@/i18n'
 import { useRoute } from '@/routes'
 import { getBridge } from '@/store'
-import type { NolaAccountAction, NolaAccountSnapshot } from '../../../shared/nola-account'
+import type { NolaAccountAction, NolaAccountMembership, NolaAccountProfile, NolaAccountSnapshot } from '../../../shared/nola-account'
 import { notifyError, notifyInfo, notifySuccess } from './notify'
 
 const MENU_ITEM = 'nola-menu-item flex cursor-pointer items-center gap-3 rounded-nola-ui-xl px-3 py-2 type-body'
@@ -18,10 +19,16 @@ export function SidebarAccount() {
   const { navigate } = useRoute()
   const account = getBridge()?.nolaAccount
   const [snapshot, setSnapshot] = useState<NolaAccountSnapshot>()
+  const [membership, setMembership] = useState<{ profile: NolaAccountProfile; plan: NolaAccountMembership }>()
   const profile = snapshot?.status === 'signed-in' ? snapshot.profile : undefined
   const pending = snapshot?.status === 'pending'
   const name = profile?.name || profile?.email || t(profile ? 'shellAccount.account' : 'shellUi.localAccount')
   const email = profile?.name ? profile.email : undefined
+  const plan = profile ? (membership?.profile === profile ? membership.plan : undefined) : 'free'
+  const accountName = <span className="flex min-w-0 items-start gap-1">
+    <span className="truncate">{name}</span>
+    {plan && <Badge variant={plan === 'plus' ? 'accent' : 'secondary'} className="px-1.5">{plan}</Badge>}
+  </span>
   const avatar = <Avatar aria-hidden="true">
     <AvatarImage src={profile?.avatarUrl || nolaAvatarUrl} alt="" referrerPolicy="no-referrer" />
     <AvatarFallback><UserRound /></AvatarFallback>
@@ -49,6 +56,24 @@ export function SidebarAccount() {
     return () => { reading = false; unsubscribe() }
   }, [account])
 
+  useEffect(() => {
+    if (!account || !profile) return
+    let revision = 0
+    const refreshMembership = async () => {
+      const current = ++revision
+      const next = await account.command('membership').catch(() => undefined)
+      if (revision === current && next?.status === 'signed-in' && next.membership) {
+        setMembership({ profile, plan: next.membership })
+      }
+    }
+    void refreshMembership()
+    window.addEventListener('focus', refreshMembership)
+    return () => {
+      revision++
+      window.removeEventListener('focus', refreshMembership)
+    }
+  }, [account, profile])
+
   function run(action: NolaAccountAction) {
     void account?.command(action).catch(() => notifyError(t('shellAccount.failed')))
   }
@@ -57,7 +82,7 @@ export function SidebarAccount() {
     <div className="nola-sidebar-account">
       {avatar}
       <span className="nola-sidebar-copy nola-sidebar-account__copy">
-        <span className="truncate">{name}</span>
+        {accountName}
         {email && <span className="nola-sidebar-account__email">{email}</span>}
       </span>
       <Menu.Trigger render={<Button type="button" variant="bare" size="icon"
@@ -71,7 +96,7 @@ export function SidebarAccount() {
           <div className="flex items-center gap-2 px-3 py-2">
             {avatar}
             <div className="min-w-0">
-              <div className="truncate">{name}</div>
+              {accountName}
               {email && <div className="truncate type-muted text-muted-foreground">{email}</div>}
             </div>
           </div>

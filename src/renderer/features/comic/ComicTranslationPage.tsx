@@ -645,6 +645,7 @@ export function ComicTranslationPage({
   }
   if (projectId)
     return <ComicReader key={projectId} projectId={projectId} pageId={pageId} api={api} />
+  if (!books && !failed) return <ComicBooksLoading />
   return (
     <div className="comic-page">
       <PageHeader
@@ -698,9 +699,7 @@ export function ComicTranslationPage({
           </>
         }
       />
-      {failed && !books ? null : !books ? (
-        <ComicBooksLoading />
-      ) : (
+      {books && (
         <>
           {!!books.length && (
             <InputGroup>

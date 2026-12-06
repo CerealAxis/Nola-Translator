@@ -17,7 +17,7 @@ if (-not (Test-Path -LiteralPath $buildPython)) {
 $previousPipConfig = $env:PIP_CONFIG_FILE
 try {
     $env:PIP_CONFIG_FILE = 'nul'
-    & $buildPython -m pip --isolated uninstall -y crispasr onnxruntime onnxruntime-directml onnxruntime-gpu onnxruntime-openvino onnxruntime-qnn onnxruntime-webgpu onnxruntime-genai sherpa-onnx sherpa-onnx-core
+    & $buildPython -m pip --isolated uninstall -y crispasr onnxruntime onnxruntime-directml onnxruntime-gpu onnxruntime-openvino onnxruntime-qnn onnxruntime-webgpu onnxruntime-genai sherpa-onnx sherpa-onnx-core opencv-python-headless pyopenjtalk-plus sudachidict-core sudachipy
     if ($LASTEXITCODE -ne 0) { throw 'Could not clear previous inference runtime installations' }
     & $buildPython -m pip --isolated install --index-url 'https://pypi.org/simple' -r (Join-Path $projectRoot 'engine\requirements-base.txt')
     if ($LASTEXITCODE -ne 0) { throw 'Could not install base dependencies' }
@@ -36,7 +36,7 @@ if ($LASTEXITCODE -ne 0) { throw 'Could not clear unused inference dependencies'
 & $buildPython (Join-Path $PSScriptRoot 'build-python-runtime.py')
 if ($LASTEXITCODE -ne 0) { throw 'Python runtime build failed' }
 $privatePython = Join-Path $projectRoot 'engine\dist\NolaPythonEngine\python.exe'
-& $privatePython -I -c "import sys,cv2,pypdfium2,pyopenjtalk; from importlib.util import find_spec; from nola_translator_engine.synthesis.kokoro import KokoroPhonemizer; from sentence_stream import stream_to_sentences; from transformers import BertTokenizer; assert KokoroPhonemizer().phonemize('Hello.', british=False); assert pyopenjtalk.g2p('\u3053\u3093\u306b\u3061\u306f\u3002'); assert find_spec('g2pw') is not None; assert sys.version_info[:2] == (3,12); assert all(find_spec(name) is None for name in ('torch', 'sympy', 'mpmath'))"
+& $privatePython -I -c "import sys,pypdfium2; from importlib.util import find_spec; from nola_translator_engine.synthesis.kokoro import KokoroPhonemizer; from sentence_stream import stream_to_sentences; from transformers import BertTokenizer; assert KokoroPhonemizer().phonemize('Hello.', british=False); assert find_spec('g2pw') is not None; assert sys.version_info[:2] == (3,12); assert all(find_spec(name) is None for name in ('torch', 'sympy', 'mpmath', 'cv2', 'pyopenjtalk', 'sudachipy', 'sudachidict_core'))"
 if ($LASTEXITCODE -ne 0) { throw 'Base Python dependencies are incomplete' }
 & $privatePython -I -c "from nola_translator_engine.backend.comics.layout import Fonts; fonts=Fonts(); family=fonts.automatic('Nola', 'en'); assert fonts.load(family,24).getlength('Nola') > 0"
 if ($LASTEXITCODE -ne 0) { throw 'Comic runtime requires Pillow FreeType and system font access' }

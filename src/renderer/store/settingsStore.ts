@@ -63,8 +63,7 @@ export interface SettingsState {
   computeChecking: boolean
   computeError: string | null
   runtimeBusy: boolean
-  runtimeAction: { type: 'install'; kind: RuntimeKind; id: string } | { type: 'uninstall'; kind: RuntimeKind } | null
-  runtimeProgressRequested: boolean
+  runtimeAction: { type: 'install'; kind: RuntimeKind; id: string; startedAt: number } | { type: 'uninstall'; kind: RuntimeKind } | null
   runtimeChecking: boolean
   runtimeError: string | null
   appUpdate: AppUpdateCheckResult | null
@@ -91,7 +90,7 @@ const initialState: SettingsState = {
   captionServiceCode: null,
   captionServiceBusy: false,
   runtimes: null, computeSnapshot: null, computeChecking: false, computeError: null,
-  runtimeBusy: false, runtimeAction: null, runtimeProgressRequested: false, runtimeChecking: false, runtimeError: null,
+  runtimeBusy: false, runtimeAction: null, runtimeChecking: false, runtimeError: null,
   appUpdate: null, appUpdateChecking: false, appUpdateError: false,
 }
 
@@ -137,7 +136,7 @@ export function refreshComputeDevices(): Promise<void> {
 export async function installRuntimeComponent(kind: RuntimeKind, id: string, reinstall = false): Promise<void> {
   if (!bridge) throw new Error('IPC bridge unavailable')
   if (settingsStore.getState().runtimeBusy) return
-  settingsStore.setState({ runtimeBusy: true, runtimeAction: { type: 'install', kind, id }, runtimeError: null })
+  settingsStore.setState({ runtimeBusy: true, runtimeAction: { type: 'install', kind, id, startedAt: Date.now() }, runtimeError: null })
   const poll = setInterval(() => { void loadRuntimeComponents().catch(() => undefined) }, 1000)
   try {
     await bridge.runtimes.install(id, reinstall)
@@ -147,7 +146,7 @@ export async function installRuntimeComponent(kind: RuntimeKind, id: string, rei
     settingsStore.setState({ runtimeError: errorMessage(error) })
   } finally {
     clearInterval(poll)
-    settingsStore.setState({ runtimeBusy: false, runtimeProgressRequested: false })
+    settingsStore.setState({ runtimeBusy: false })
     await loadRuntimeComponents().catch(() => undefined)
   }
 }
@@ -163,7 +162,7 @@ export async function uninstallRuntimeComponent(kind: RuntimeKind): Promise<void
   } catch (error) {
     settingsStore.setState({ runtimeError: errorMessage(error) })
   } finally {
-    settingsStore.setState({ runtimeBusy: false, runtimeProgressRequested: false })
+    settingsStore.setState({ runtimeBusy: false })
     await loadRuntimeComponents().catch(() => undefined)
   }
 }

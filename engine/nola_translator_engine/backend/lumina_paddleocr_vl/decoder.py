@@ -4,18 +4,16 @@ import json
 import re
 import numpy as np
 from .config import (DECODER_FILE, EMBEDDING_FILE, TOKENIZER_FILE, MAX_NEW_TOKENS,
-                     PREFER_EMBEDDING, _PLACEHOLDER_ID, _PREFIX, _SUFFIX)
-from .runtime import create_session, make_session_options, tensor_dtype
+                     _PLACEHOLDER_ID, _PREFIX, _SUFFIX)
+from .runtime import create_session, tensor_dtype
 
 
 class Decoder:
-    def __init__(self, model_dir: Path, *, provider: str = "cpu") -> None:
+    def __init__(self, model_dir: Path) -> None:
         from tokenizers import Tokenizer
 
-        options = make_session_options()
-        self._dec = create_session(model_dir / DECODER_FILE, prefer=provider, sess_options=options)
-        self._emb = create_session(model_dir / EMBEDDING_FILE, prefer=PREFER_EMBEDDING,
-                                   sess_options=options)
+        self._dec = create_session(model_dir / DECODER_FILE)
+        self._emb = create_session(model_dir / EMBEDDING_FILE)
         self._tok = Tokenizer.from_file(str(model_dir / TOKENIZER_FILE))
         self._prefix_ids, self._suffix_ids = [self._tok.encode(text).ids for text in (_PREFIX, _SUFFIX)]
         placeholder = self._tok.token_to_id("<|IMAGE_PLACEHOLDER|>")

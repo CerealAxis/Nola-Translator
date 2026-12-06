@@ -1,6 +1,6 @@
 import { setTimeout as delay } from 'node:timers/promises'
 import { z } from 'zod'
-import type { NolaAccountAction, NolaAccountProfile, NolaAccountSnapshot } from '../shared/nola-account'
+import type { NolaAccountAction, NolaAccountMembership, NolaAccountProfile, NolaAccountSnapshot } from '../shared/nola-account'
 import { StaleCredentialError, type SecureCredentialStore } from './secure-store'
 
 const API_ORIGIN = 'https://api.nolax.org'
@@ -8,6 +8,7 @@ const AUTH_HANDLER = 'https://auth.nolax.org/account/handler/'
 const PROJECT_ID = 'bae2912f-8b3b-4d8f-a7df-caff800a1c96'
 const AUTH_TIMEOUT = 5 * 60_000
 const CREDENTIAL_KEY = 'session'
+const PLUS_PRODUCT = 'nola-plus'
 const PLUS_APPEARANCE_ITEM = 'nola-plus-appearance'
 const ENTITLEMENT_CACHE_MS = 30_000
 
@@ -18,6 +19,10 @@ const pollResult = z.discriminatedUnion('status', [
   z.object({ status: z.literal('success'), refresh_token: code }),
 ])
 const accessTokenResult = z.object({ access_token: code })
+const accountProductsResult = z.object({
+  items: z.array(z.object({ id: z.string().nullable(), subscription: z.object({}).nullish() })),
+  pagination: z.object({ next_cursor: code.nullable() }),
+})
 const userResult = z.object({
   id: code,
   display_name: z.string().nullish(),
@@ -91,6 +96,21 @@ export class NolaAccount {
       { headers },
     )).quantity
     return quantity > 0
+  }
+
+  private async fetchMembership(session: Session): Promise<NolaAccountMembership> {
+    const accessToken = await this.refreshAccessToken(session.refreshToken)
+    const headers = { 'x-hexclave-access-token': accessToken }
+    const user = userResult.parse(await this.request('/users/me', { headers }))
+    const path = '/payments/products/user/' + encodeURIComponent(user.id)
+    let cursor: string | null = null
+    do {
+      const query = cursor ? '?' + new URLSearchParams({ cursor }).toString() : ''
+      const page = accountProductsResult.parse(await this.request(path + query, { headers }))
+      if (page.items.some(item => item.id === PLUS_PRODUCT && item.subscription)) return 'plus'
+      cursor = page.pagination.next_cursor
+    } while (cursor)
+    return 'free'
   }
 
   async hasAppearanceAccess(refresh = false): Promise<boolean> {
@@ -186,6 +206,13 @@ export class NolaAccount {
       const current = await this.getSession()
       return current === session
         ? { status: 'signed-in', profile: session.profile, plusAppearance }
+        : this.snapshot(current)
+    }
+    if (action === 'membership' && session) {
+      const membership = await this.fetchMembership(session)
+      const current = await this.getSession()
+      return current === session
+        ? { status: 'signed-in', profile: session.profile, membership }
         : this.snapshot(current)
     }
     if (action === 'cancel' && !this.pending?.committing) this.pending?.controller.abort()

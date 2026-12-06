@@ -6,6 +6,7 @@ from pathlib import Path
 
 import numpy as np
 
+from ..optional_components import opencv
 from .screen_ocr import ScreenOcr
 
 
@@ -55,7 +56,7 @@ class ComicAngleNet(ScreenOcr):
         return self.status()
 
     def _estimate(self, image, quad):
-        import cv2
+        cv2 = opencv()
         points = np.asarray(quad, np.float64)
         if points.shape != (4, 2) or not np.isfinite(points).all():
             raise ValueError('invalidGeometry')

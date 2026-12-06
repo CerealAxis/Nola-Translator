@@ -1,6 +1,7 @@
 """Measured CJK lettering and installed-font access."""
 from __future__ import annotations
 
+from ...optional_components import opencv
 from functools import lru_cache
 import math
 import os
@@ -8,7 +9,6 @@ import re
 from pathlib import Path
 import unicodedata
 
-import cv2
 import numpy as np
 from PIL import Image, ImageColor, ImageDraw, ImageFont
 
@@ -210,6 +210,7 @@ def offset(align, available, used):
 
 
 def render_page(base, regions, fonts, language):
+  cv2 = opencv()
   image = base.convert('RGBA')
   for region in regions:
     if region.get('ignored') or not region.get('targetText'):

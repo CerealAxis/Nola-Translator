@@ -1,8 +1,8 @@
 import { lazy, Suspense, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { AppShell } from './components/primitives/AppShell'
 import { ErrorBoundary } from './components/primitives/ErrorBoundary'
-import { Spinner } from './components/ui/spinner'
-import { ArrowLeft, AudioLines, LayoutDashboard, Settings, MessagesSquare, Network, Headphones, ScanText, BookOpen, Gamepad2, History } from 'lucide-react'
+import { PageLoading } from './components/primitives/PageLoading'
+import { ArrowLeft, AudioLines, Download, LayoutDashboard, Settings, MessagesSquare, Network, Headphones, ScanText, BookOpen, Gamepad2, History } from 'lucide-react'
 import { useI18n } from './i18n'
 import { DEFAULT_SETTINGS_TAB, MEETING_READER_PATH, SETTINGS_TABS, ROUTE_TITLES, Routes, pathOf, settingsPath, useRoute } from './routes'
 import { observeRouteSurface } from './route-motion'
@@ -29,6 +29,7 @@ const GameTranslationDemoPage = lazy(() => import('./features/game/demo/GameTran
 const RecordsPage = lazy(() => import('./features/records').then(module => ({ default: module.RecordsPage })))
 const RecordDetailPage = lazy(() => import('./features/records').then(module => ({ default: module.RecordDetailPage })))
 const ModelsPage = lazy(() => import('./features/models/preview/ModelPreviewPage'))
+const DownloadsPage = lazy(() => import('./features/models/DownloadsPage'))
 const SettingsPage = lazy(() => import('./features/settings').then(module => ({ default: module.SettingsPage })))
 const VoiceLibraryPage = lazy(() => import('./features/voices/VoiceLibraryPage').then(module => ({ default: module.VoiceLibraryPage })))
 const OnboardingPage = lazy(() => import('./features/onboarding/OnboardingPage'))
@@ -60,7 +61,7 @@ export function ApplicationShell({ children, pages = APPLICATION_PAGES }: { chil
     {children}
     {!active && !onboarding && <Routes pages={pages} />}
     {(active || opened) && <div className="nola-workbench-page" hidden={!active} data-page="workbench">
-      <ErrorBoundary><Suspense fallback={<div className="flex h-full items-center justify-center" role="status" aria-label={t('common.loading')}><Spinner /></div>}>
+      <ErrorBoundary resetKey={active ? 'workbench' : undefined}><Suspense fallback={<PageLoading />}>
         <WorkbenchPage active={active} sidebar={sidebar} heading={heading} actions={actions}
           onBack={() => navigation.find(item => item.id === 'workbench-back')?.onPress?.()} />
       </Suspense></ErrorBoundary>
@@ -68,9 +69,9 @@ export function ApplicationShell({ children, pages = APPLICATION_PAGES }: { chil
   </AppShell>
   return <>
     {shell}
-    {onboarding && <Suspense fallback={<div className="flex h-dvh items-center justify-center" role="status" aria-label={t('common.loading')}><Spinner /></div>}>
+    {onboarding && <ErrorBoundary resetKey={currentRoute.path} fullWindow><Suspense fallback={<PageLoading fullWindow />}>
       <OnboardingPage />
-    </Suspense>}
+    </Suspense></ErrorBoundary>}
   </>
 }
 
@@ -89,6 +90,7 @@ export const APPLICATION_PAGES = {
   records: () => <RecordsPage />,
   record: () => <RecordDetailPage />,
   models: () => <ModelsPage />,
+  downloads: () => <DownloadsPage />,
   settings: () => <SettingsPage />,
   workbench: () => null, // ApplicationShell owns the persistent instance.
 } satisfies RoutesProps['pages']
@@ -151,7 +153,7 @@ export function useApplicationNavigation(): AppShellNavigationItem[] {
     ['overview', 'models', t('nav.models'), Settings, pathOf('models')],
     ['overview', 'model-gateway', t('nav.modelGateway'), Network, '#/model-gateway'],
     ['overview', 'voices', t('tts.title'), AudioLines, '#/voices'],
-    ['features', 'workspace', t('nav.workspace'), AudioLines, '#/workspace'],
+    ['features', 'workspace', t('nav.workspace'), AudioLines, pathOf('overlay')],
     ['features', 'meeting', t('meeting.navTitle'), Headphones, meetingOpen ? MEETING_READER_PATH : pathOf('meeting')],
     ['features', 'records', t('nav.records'), History, '#/records'],
     ['features', 'screen-translation', t('screen.navTitle'), ScanText, '#/screen-translation'],
@@ -171,5 +173,7 @@ export function useApplicationNavigation(): AppShellNavigationItem[] {
       onPress: () => navigate(settingsPath('browser')) },
     { section: 'settings', id: 'settings', label: t('nav.settings'), icon: Settings, path: settingsPath(DEFAULT_SETTINGS_TAB),
       onPress: () => navigate(settingsPath(DEFAULT_SETTINGS_TAB)) },
+    { section: 'settings', id: 'downloads', label: t('nav.downloads'), icon: Download, path: pathOf('downloads'),
+      active: route === 'downloads', onPress: () => navigate(pathOf('downloads')) },
   ]
 }

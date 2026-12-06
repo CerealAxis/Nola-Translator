@@ -18,6 +18,7 @@ import { localCandidates, missingLocalRuntime, probeLocalCrisp, probeLocalEngine
 import { resolveGithubProxyNode } from './github-proxy-probe'
 import { isMainlandChina } from './network-region'
 import { OfflineRuntimes, type OfflineRuntimeProgress } from './offline-runtimes'
+import type { RuntimeDownload } from '../shared/compute'
 import type { OfflineItem } from '../shared/offline'
 
 const run = promisify(execFile)
@@ -58,6 +59,9 @@ export async function withSessionProxy<T>(proxyRules: string, action: () => Prom
 export class RuntimeManager {
   private packages: RuntimePackage[] = []
   private operation: RuntimeSnapshot['operation'] = null
+  private downloads = new Map<string, RuntimeDownload>()
+  private activeDownload: RuntimeDownload | null = null
+  private downloadCancelled = false
   private cancellation: AbortController | null = null
   private lastError: string | null = null
   private python: PythonEnvironments | null = null
@@ -357,14 +361,45 @@ export class RuntimeManager {
     return { packages, recipes: this.python?.states() ?? [], hardware: this.hardware,
       recommendation: { engineId: null, llamaId: null, reasons: [] }, local: this.local, python: this.pythonState,
       directory: this.directory, operation: this.operation ? { ...this.operation } : this.python?.operation ? { ...this.python.operation } : null,
+      downloads: Array.from(this.downloads.values(), task => ({ ...task })).reverse(),
       lastError: this.lastError ?? this.python?.lastError ?? null }
   }
-  cancel(): void { this.cancellation?.abort(); this.python?.cancel() }
+  cancel(): void {
+    this.cancellation?.abort()
+    this.python?.cancel()
+    if (this.activeDownload && (this.operation || this.python?.operation)) this.downloadCancelled = true
+  }
   async install(id: string, repair = false): Promise<void> {
     logDiagnostic('runtime.install.request', { id, repair })
-    if (this.operation || this.python?.operation || this.checking) throw new Error('已有组件检查或安装任务')
+    if (this.activeDownload || this.operation || this.python?.operation || this.checking) throw new Error('已有组件检查或安装任务')
     if (process.platform !== 'win32' || process.arch !== 'x64') throw new Error('这些组合仅支持 Windows x64')
     if (!this.pythonState.ready) throw new Error(this.pythonState.reason || '内置 Python 3.12 无法运行')
+    await this.trackDownload(id, () => this.installPackage(id, repair))
+  }
+
+  private async trackDownload(id: string, install: () => Promise<void>, signal?: AbortSignal): Promise<void> {
+    const task: RuntimeDownload = { id, startedAt: Date.now(), state: 'running', output: '' }
+    this.downloads.delete(id)
+    this.downloads.set(id, task)
+    this.activeDownload = task
+    this.downloadCancelled = false
+    try {
+      await install()
+      task.state = 'completed'
+    } catch (error) {
+      task.state = this.downloadCancelled || signal?.aborted ? 'cancelled' : 'failed'
+      throw error
+    } finally {
+      this.activeDownload = null
+    }
+  }
+
+  private appendInstallOutput(chunk: string): void {
+    const task = this.activeDownload
+    if (task) task.output = (task.output + chunk).slice(-16_384)
+  }
+
+  private async installPackage(id: string, repair: boolean): Promise<void> {
     this.lastError = null
     const crisp = CRISP_RUNTIME_VERSIONS.find(item => item.id === id)
     if (crisp) { await this.installCrisp(repair, undefined, crisp); return }
@@ -377,7 +412,7 @@ export class RuntimeManager {
       && (kind !== 'engine' || this.python!.isInstalled(id))) return
     let actual: LocalRuntime
     if (kind === 'engine') {
-      await this.python!.install(id, repair)
+      await this.python!.install(id, repair, undefined, chunk => this.appendInstallOutput(chunk))
       actual = await probeLocalEngine(this.pythonState.path, this.python!.directoryFor(id))
     } else {
       const item = this.packages.find(p => p.id === id)
@@ -460,7 +495,7 @@ export class RuntimeManager {
         } catch { return null }
       }))
       const executionProviders = runnable.filter(provider => provider !== null)
-      const gpuAvailable = executionProviders.some(provider => ['DmlExecutionProvider', 'CUDAExecutionProvider', 'TensorrtExecutionProvider', 'WebGpuExecutionProvider'].includes(provider))
+      const gpuAvailable = executionProviders.some(provider => provider !== 'CPUExecutionProvider')
       return { path, status: 'ready', backend, version, gpuAvailable, executionProviders, reason: '' }
     } catch (error) {
       return { ...missingLocalRuntime(path), status: 'failed', reason: String(error) }
@@ -491,10 +526,14 @@ export class RuntimeManager {
   private async extractWheel(wheel: string, staging: string, temporary: string, signal: AbortSignal): Promise<void> {
     // Keep pip's moves on the runtime volume and allow deep wheel paths on Windows.
     const temp = toNamespacedPath(temporary)
-    await run(this.pythonState.path, ['-I', '-m', 'pip', '--isolated', 'install', '--no-deps', '--no-index',
+    const installation = run(this.pythonState.path, ['-I', '-u', '-m', 'pip', '--isolated', 'install', '--no-deps', '--no-index',
       '--ignore-installed', '--no-compile', '--target', toNamespacedPath(staging), wheel],
     { windowsHide: true, timeout: 120_000, signal,
       env: { ...process.env, PIP_CONFIG_FILE: 'nul', TEMP: temp, TMP: temp, TMPDIR: temp } })
+    for (const stream of [installation.child.stdout, installation.child.stderr]) {
+      stream?.setEncoding('utf8').on('data', (chunk: string) => this.appendInstallOutput(chunk))
+    }
+    await installation
   }
 
   private async installOnnx(version: OnnxVersion, repair: boolean): Promise<void> {
@@ -664,14 +703,14 @@ export class RuntimeManager {
         if (!release) throw new Error('Unknown CrispASR version')
         return this.installCrisp(true, { files, signal }, release)
       },
-      installPython: async (id, wheelhouse, requirements, signal) => {
+      installPython: (id, wheelhouse, requirements, signal) => this.trackDownload(id, async () => {
         if (!this.python) throw new Error('Runtime manager is not initialized')
-        await this.python.install(id, true, { wheelhouse, requirements, signal })
+        await this.python.install(id, true, { wheelhouse, requirements, signal }, chunk => this.appendInstallOutput(chunk))
         const actual = await probeLocalEngine(this.pythonState.path, this.python.directoryFor(id))
         if (actual.status !== 'ready') throw new Error(actual.reason)
         this.local.engine = { ...actual, id, managed: true }
         await this.saveSelection()
-      },
+      }, signal),
       installLlama: async (id, files, signal) => {
         const item = this.packages.find(pkg => pkg.id === id)
         if (!item) throw new Error('Unknown runtime combination')
@@ -717,7 +756,7 @@ export class RuntimeManager {
     return this.offlineService().prepare(ids, directory, signal, progress)
   }
   async installOffline(ids: string[], directory: string, signal: AbortSignal, progress: OfflineRuntimeProgress): Promise<void> {
-    if (this.operation || this.python?.operation || this.checking) throw new Error('已有组件检查或安装任务')
+    if (this.activeDownload || this.operation || this.python?.operation || this.checking) throw new Error('已有组件检查或安装任务')
     if (process.platform !== 'win32' || process.arch !== 'x64') throw new Error('这些组合仅支持 Windows x64')
     if (!this.pythonState.ready) throw new Error(this.pythonState.reason || '内置 Python 3.12 无法运行')
     const items = await this.inspectOffline(directory, signal)

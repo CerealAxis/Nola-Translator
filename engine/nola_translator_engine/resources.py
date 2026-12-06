@@ -90,6 +90,10 @@ from .models.qwen35_catalog import QWEN35_NAMES, QWEN35_SPECS
 from .models.qwen_gguf_catalog import QWEN3_ASR_GGUF_NAMES, QWEN3_ASR_GGUF_SPECS
 from .models.kokoro_catalog import KOKORO_LANGUAGES, KOKORO_NAMES, KOKORO_PYTORCH_SPEC, KOKORO_SPECS
 from .models.piper_onnx_catalog import PIPER_ONNX_LANGUAGES, PIPER_ONNX_NAMES, PIPER_ONNX_SPECS
+from .optional_components import (
+    COMPONENTS, JAPANESE_PIPER_MODEL, OPENCV, PIPER_JAPANESE,
+    cleanup_removed_opencv, component_ready, install_component, remove_opencv,
+)
 from .models.speech_vision_expansion_catalog import (
     MANGA_OCR_PYTORCH,
     PIPER_MULTILINGUAL_ONNX_LANGUAGES,
@@ -201,7 +205,7 @@ class ResourceOperationCancelled(RuntimeError):
 @dataclass(frozen=True, slots=True)
 class ResourceDefinition:
     resource_id: str
-    kind: Literal["recognitionModel", "translationModel", "ttsModel", "ocrModel", "detectModel", "inpaintModel"]
+    kind: Literal["recognitionModel", "translationModel", "ttsModel", "ocrModel", "detectModel", "inpaintModel", "pythonComponent"]
     # Free-form, because a hub-installed model passes its adapter id straight through: the
     # built-ins below write their family or adapter id, and `llama.cpp` joins them
     # for a GGUF installed from the hub.
@@ -222,6 +226,7 @@ class Operation:
     error_code: str | None = None
     cancel_event: threading.Event | None = None
     resume_event: threading.Event | None = None
+    download_bytes: int | None = None
 
 
 def _definitions() -> tuple[ResourceDefinition, ...]:
@@ -451,7 +456,7 @@ RESOURCE_DEFINITIONS = _definitions() + tuple(
 ) + tuple(
     ResourceDefinition(
         spec.model_id, "ttsModel", "piper-onnx", PIPER_ONNX_NAMES[spec.model_id],
-        "Piper 官方 ONNX 单音色语音合成模型，由 ONNX Runtime 在 CPU 上运行。",
+        "Piper 官方 ONNX 单音色语音合成模型，由 ONNX Runtime 运行。",
         PIPER_ONNX_LANGUAGES[spec.model_id], spec.total_bytes,
     ) for spec in PIPER_ONNX_SPECS
 ) + tuple(
@@ -460,7 +465,7 @@ RESOURCE_DEFINITIONS = _definitions() + tuple(
         "ttsModel",
         "piper-onnx",
         PIPER_MULTILINGUAL_ONNX_NAMES[spec.model_id],
-        "Piper 官方多语言 ONNX 单音色语音合成模型，由 ONNX Runtime 在 CPU 上运行。",
+        "Piper 官方多语言 ONNX 单音色语音合成模型，由 ONNX Runtime 运行。",
         PIPER_MULTILINGUAL_ONNX_LANGUAGES[spec.model_id],
         spec.total_bytes,
     )
@@ -549,6 +554,7 @@ def _directory_size(path: Path) -> int:
 class ResourceManager:
     def __init__(self, model_root: Path, emit) -> None:
         self.model_root = model_root.resolve()
+        cleanup_removed_opencv(self.model_root)
         self.models = ModelManager(self.model_root)
         self.emit = emit
         self.operations: dict[str, Operation] = {}
@@ -731,11 +737,23 @@ class ResourceManager:
     def list(self) -> list[ResourceRecord]:
         return [self.record(item.resource_id) for item in RESOURCE_DEFINITIONS] + [
             self.record(entry.resource_id) for entry in self.registry.all()
-        ]
+        ] + [self.record(OPENCV)]
+
+    @staticmethod
+    def _component(definition: ResourceDefinition) -> str | None:
+        if definition.kind in ("ocrModel", "detectModel", "inpaintModel"):
+            return OPENCV
+        if definition.resource_id == JAPANESE_PIPER_MODEL:
+            return PIPER_JAPANESE
+        return None
 
     def is_installed(self, resource_id: str) -> bool:
-        self._definition(resource_id)
-        return self.models.is_installed(self._spec(resource_id))
+        definition = self._definition(resource_id)
+        if definition.kind == "pythonComponent":
+            return component_ready(self.model_root, resource_id)
+        component = self._component(definition)
+        return (self.models.is_installed(self._spec(resource_id))
+                and (component is None or component_ready(self.model_root, component)))
 
     def is_registered(self, resource_id: str) -> bool:
         """Whether the id names a resource at all, without raising for one that does not.
@@ -747,11 +765,18 @@ class ResourceManager:
 
     def record(self, resource_id: str) -> ResourceRecord:
         definition = self._definition(resource_id)
-        spec = self._spec(resource_id)
-        installed = self.models.is_installed(spec)
-        installed_bytes = _directory_size(self.models.model_path(spec))
+        installed = self.is_installed(resource_id)
+        installed_bytes = (definition.download_bytes if installed else 0) if definition.kind == "pythonComponent" else (
+            _directory_size(self.models.model_path(self._spec(resource_id)))
+        )
 
         operation = self.operations.get(resource_id)
+        download_bytes = definition.download_bytes
+        if resource_id == JAPANESE_PIPER_MODEL and not component_ready(self.model_root, PIPER_JAPANESE):
+            spec = self._spec(resource_id)
+            download_bytes = COMPONENTS[PIPER_JAPANESE].bytes
+            if not self.models.is_installed(spec):
+                download_bytes += spec.total_bytes
         record = ResourceRecord(
             resourceId=resource_id,
             kind=definition.kind,
@@ -764,7 +789,8 @@ class ResourceManager:
             targetLanguage=None,
             installed=installed,
             installedBytes=installed_bytes,
-            downloadBytes=definition.download_bytes,
+            downloadBytes=(operation.download_bytes if operation and operation.download_bytes is not None
+                           else download_bytes),
             state=operation.state if operation else "idle",
             phase=operation.phase if operation else None,
             progress=operation.progress if operation else None,
@@ -780,6 +806,7 @@ class ResourceManager:
                 record = record.model_copy(update={
                     "state": state.get("state", "idle"), "phase": state.get("phase"),
                     "progress": state.get("progress"), "errorCode": state.get("error"),
+                    "downloadBytes": state.get("downloadBytes", record.downloadBytes),
                     "cancellable": state.get("state") == "running",
                 })
         return record
@@ -827,7 +854,7 @@ class ResourceManager:
             raise ResourceActionError("resourceBusy")
         if action == "install" and self.is_installed(resource_id):
             return self.record(resource_id)
-        if action == "remove" and not self.is_installed(resource_id) and self.registry.get(resource_id) is None:
+        if action == "remove" and resource_id != OPENCV and not self.is_installed(resource_id) and self.registry.get(resource_id) is None:
             if not self.models.model_path(self._spec(resource_id)).exists():
                 return self.record(resource_id)
 
@@ -893,7 +920,6 @@ class ResourceManager:
         entry = self.registry.get(resource_id)
         if entry is not None and entry.revision.startswith("local-"):
             raise ResourceActionError("resourceUnavailable", {"reason": "Local model files must be imported again; a local snapshot is not a downloadable Hub revision."})
-        spec = self._spec(resource_id)
         loop = asyncio.get_running_loop()
         last_progress_at = 0.0
         last_progress_bytes = -1
@@ -914,7 +940,23 @@ class ResourceManager:
                 return
             loop.call_soon_threadsafe(self._set_phase, resource_id, phase)
 
-        await asyncio.to_thread(self.models.ensure, spec, progress, on_phase, network, download_source)
+        if resource_id in COMPONENTS:
+            await asyncio.to_thread(install_component, self.model_root, resource_id, progress, on_phase, network)
+            return
+        spec = self._spec(resource_id)
+        component = self._component(self._definition(resource_id))
+        if component and not component_ready(self.model_root, component):
+            component_bytes = COMPONENTS[component].bytes
+            model_bytes = 0 if self.models.is_installed(spec) else spec.total_bytes
+            operation.download_bytes = component_bytes + model_bytes
+            await asyncio.to_thread(
+                install_component, self.model_root, component,
+                lambda current, _total: progress(current, component_bytes + model_bytes), on_phase, network,
+            )
+            model_progress = lambda current, total: progress(component_bytes + current, component_bytes + total)
+        else:
+            model_progress = progress
+        await asyncio.to_thread(self.models.ensure, spec, model_progress, on_phase, network, download_source)
         # clean up legacy resources once the install succeeds; a cleanup failure doesn't change the result.
         await asyncio.to_thread(self._cleanup_after_install, resource_id)
 
@@ -951,6 +993,9 @@ class ResourceManager:
             pass
 
     async def _remove(self, resource_id: str) -> None:
+        if resource_id == OPENCV:
+            await asyncio.to_thread(remove_opencv, self.model_root)
+            return
         spec = self._spec(resource_id)
         try:
             await asyncio.to_thread(shutil.rmtree, self.models.model_path(spec))
@@ -989,6 +1034,10 @@ class ResourceManager:
         )
 
     def _definition(self, resource_id: str) -> ResourceDefinition:
+        if resource_id == OPENCV:
+            component = COMPONENTS[OPENCV]
+            return ResourceDefinition(resource_id, "pythonComponent", resource_id, component.name,
+                                      "Image processing for screen and comic translation.", (), component.bytes)
         definition = RESOURCE_BY_ID.get(resource_id)
         if definition is not None:
             return definition

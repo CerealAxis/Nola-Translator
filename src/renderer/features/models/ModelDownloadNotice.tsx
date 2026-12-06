@@ -3,7 +3,7 @@ import type { ResourceRecord } from '@/bridge'
 import { actions, stores } from '@/store'
 import { useI18n } from '@/i18n'
 import { notifyInfo, notifyRetryableFailure, notifySuccess, notifyWarning, type NotifyOptions } from '@/components/primitives/notify'
-import { modelManagementPath, settingsPath } from '@/routes'
+import { pathOf, settingsPath } from '@/routes'
 import { supportErrorCodeForCause } from '../../../shared/error-catalog'
 
 const suppressedStartNotices = new Set<string>()
@@ -67,7 +67,7 @@ export function ModelDownloadNotice() {
           if (suppressedStartNotices.delete(record.resourceId)) continue
           notifyInfo(t('models.downloadStarted'), {
             description: t('models.downloadStartedDescription', { name: record.name }),
-            action: { label: t('models.viewProgress'), onPress: () => { window.location.hash = modelManagementPath('downloads') } },
+            action: { label: t('models.viewProgress'), onPress: () => { window.location.hash = pathOf('downloads') } },
             duration: 12000,
           })
           continue

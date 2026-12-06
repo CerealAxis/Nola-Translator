@@ -18,7 +18,7 @@ import { Input } from '@/components/ui/input'
 import { UnitNumberInput } from '@/components/ui/input-group'
 import { Switch, SwitchThumb } from '@/components/ui/switch'
 import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
-import { Spinner } from '@/components/ui/spinner'
+import { PageLoading } from '@/components/primitives/PageLoading'
 import { useScreenLanguageModels } from '@/model-options'
 import type { ScreenSource } from '../../../shared/screen-translation'
 import type { GameCommand, GameProfile, GameSnapshot } from '../../../shared/game-translation'
@@ -154,7 +154,7 @@ export function GameTranslationPage({ gameId }: { gameId?: string }) {
   if (!api) return <div className="game-page">
     <PageHeader title={t('suite.gameTitle')} subtitle={t('suite.gameDesktopOnly')} />
   </div>
-  if (!snapshot) return <div className="game-page"><PageHeader title={t('suite.gameTitle')} subtitle={t('suite.gamePageDescription')} /><Card><CardContent>{failed ? null : <Spinner />}</CardContent></Card></div>
+  if (!snapshot) return failed ? <PageHeader title={t('suite.gameTitle')} subtitle={t('suite.gamePageDescription')} /> : <PageLoading />
   if (!gameId) return <div className="game-page"><PageHeader title={t('suite.gameTitle')} subtitle={t('suite.gamePageDescription')} actions={<Button disabled={busy || !api} onClick={() => void run({ action: 'add' })}><Plus data-icon="inline-start" />{t('suite.addGame')}</Button>} />
     {!snapshot.profiles.length && <Empty><EmptyHeader><EmptyTitle>{t('suite.libraryEmpty')}</EmptyTitle></EmptyHeader><Button disabled={busy || !api} onClick={() => void run({ action: 'add' })}>{t('suite.addGame')}</Button></Empty>}
     <div className="game-library">{snapshot.profiles.map(item => <Card key={item.id}><CardHeader><CardTitle>{item.name}</CardTitle></CardHeader><CardContent className="flex flex-col items-start gap-3"><Gamepad2 aria-hidden="true" /><Button nativeButton={false} variant="secondary" render={<a href={`#/game-translation/${encodeURIComponent(item.id)}`} />}>{t('suite.connect')}</Button></CardContent></Card>)}</div>

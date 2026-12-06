@@ -62,7 +62,12 @@ class OnnxMadladTranslationRuntime(TransformersTranslationRuntime):
         if "DmlExecutionProvider" in providers:
             options.enable_mem_pattern = False
             options.execution_mode = ort.ExecutionMode.ORT_SEQUENTIAL
-        return ort.InferenceSession(str(path), sess_options=options, providers=list(providers))
+        session = ort.InferenceSession(str(path), sess_options=options, providers=list(providers))
+        if session.get_providers()[0] != providers[0]:
+            raise RuntimeError(f"ONNX execution provider did not start: {providers[0]}")
+        if not self.allow_cpu_fallback:
+            session.disable_fallback()
+        return session
 
     def _load_bundle(self):
         import onnxruntime as ort

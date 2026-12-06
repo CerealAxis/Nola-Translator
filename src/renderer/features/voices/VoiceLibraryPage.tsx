@@ -12,6 +12,8 @@ import { Avatar, AvatarFallback } from '@/components/ui/avatar'
 import { ttsFailureReason } from '@/components/tts/tts-error-copy'
 import { notifyError, notifyInfo, notifySuccess } from '@/components/primitives/notify'
 import { PageHeader } from '@/components/primitives'
+import { PageLoading } from '@/components/primitives/PageLoading'
+import { Skeleton } from '@/components/ui/skeleton'
 import { Input } from '@/components/ui/input'
 import { Textarea } from '@/components/ui/textarea'
 import { Field, FieldGroup, FieldLabel } from '@/components/ui/field'
@@ -63,6 +65,9 @@ export function VoiceLibraryPage() {
     profiles: [], revision: 0,
   })
   const [inventory, setInventory] = useState<Record<string, TtsModelCapabilities>>({})
+  const [profilesSettled, setProfilesSettled] = useState(false)
+  const [inventoryKey, setInventoryKey] = useState<string>()
+  const [initialReady, setInitialReady] = useState(false)
   const capabilities: Record<string, TtsModelCapabilities> = Object.fromEntries(configured.map(model => [model.binding, model.capabilities]))
   for (const [binding, value] of Object.entries(inventory)) if (!capabilities[binding] || capabilities[binding].modelId === value.modelId) capabilities[binding] = value
   const [model, setModel] = useState('')
@@ -95,13 +100,18 @@ export function VoiceLibraryPage() {
     catch (cause) { notifyError(text('inventoryFailed'), { cause }) }
   }
   const catalogKey = JSON.stringify([available.tts.map(item => item.binding), configured.map(item => [item.binding, item.capabilities])])
-  useEffect(() => { void refresh() }, [api])
+  useEffect(() => {
+    let active = true
+    void refresh().finally(() => { if (active) setProfilesSettled(true) })
+    return () => { active = false }
+  }, [api])
   useEffect(() => {
     let active = true
     setInventory({})
     if (api) void Promise.allSettled(available.tts.map(async item => [item.binding, await api.capabilities(item.binding)] as const)).then(results => {
       if (active) {
         setInventory(Object.fromEntries(results.flatMap(result => result.status === 'fulfilled' ? [result.value] : [])))
+        setInventoryKey(catalogKey)
         const failure = results.find(result => result.status === 'rejected')
         if (failure?.status === 'rejected') notifyError(text('inventoryFailed'), { cause: failure.reason })
       }
@@ -154,6 +164,10 @@ export function VoiceLibraryPage() {
   ]
   const compatibility = useVoiceCompatibility(binding, capability ? [null] : [], candidates.map(tile => tile.ref),
     JSON.stringify([profileListRevision, capability?.revision, catalogKey]))
+  const preparingInitialView = !!api && (!profilesSettled || inventoryKey !== catalogKey || compatibility.pending)
+  useEffect(() => {
+    if (!preparingInitialView) setInitialReady(true)
+  }, [preparingInitialView])
   const tiles = candidates.filter(tile => compatibility.results.get(voiceRefKey(tile.ref))?.compatible === true
     && tile.name.toLocaleLowerCase().includes(search.trim().toLocaleLowerCase()))
   const providerProfiles = capability?.conditioning?.includes('provider-voice') ? candidates.filter(({ profile, ref }) => {
@@ -168,6 +182,7 @@ export function VoiceLibraryPage() {
   const panelOpen = !!draft || !!selected
   const updateDesign = (patch: Partial<NonNullable<typeof design>>) => setDraft(current => current && ({ ...current,
     representations: current.representations.map(item => item.kind === 'design-recipe' ? { ...item, ...patch } : item) }))
+  if (!initialReady && preparingInitialView) return <PageLoading />
   return <section className="flex min-w-0 flex-col gap-[var(--panel-gap)]">
     <PageHeader title={text('title')} subtitle={t('tts.pageDescription')} actions={
       <>
@@ -187,7 +202,10 @@ export function VoiceLibraryPage() {
     </div>
     <div className="min-w-0">
       <div className="min-w-0" aria-busy={compatibility.pending}>
-        {compatibility.pending ? <div className="flex items-center gap-[var(--label-gap)]" role="status"><Spinner />{text('loading')}</div>
+        {compatibility.pending ? <div className="flex items-center gap-[var(--label-gap)]" role="status" aria-label={text('loading')}>
+          <Skeleton className="size-[var(--field-control-height)] shrink-0 motion-reduce:animate-none" />
+          <Skeleton className="h-4 w-32 max-w-full motion-reduce:animate-none" />
+        </div>
         : tiles.length ? <div className="grid gap-[var(--field-gap)] sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4">
           {tiles.map(tile => <Card key={voiceRefKey(tile.ref)} data-testid="voice-tile" className="group flex min-w-0 flex-col gap-[var(--field-gap)] p-[var(--panel-padding)]">
             <div className="flex min-w-0 items-center gap-[var(--field-gap)]">

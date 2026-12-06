@@ -12,10 +12,11 @@ from dataclasses import dataclass
 from typing import Literal
 from uuid import UUID
 
-import cv2
 import numpy as np
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel, Field, model_validator
+
+from ..optional_components import opencv
 
 
 class CaptureRegion(BaseModel):
@@ -54,6 +55,7 @@ def similarity(left, right) -> float:
     left, right = left.astype(np.float32), right.astype(np.float32)
 
     def blur(values):
+        cv2 = opencv()
         return cv2.GaussianBlur(values, (11, 11), 1.5)
 
     mean_left, mean_right = blur(left), blur(right)
@@ -170,6 +172,7 @@ class WindowsCapture:
         return None
 
     def pixels(self, hwnd, x, y, width, height):
+        cv2 = opencv()
         if width <= 0 or height <= 0 or width * height > 34_000_000:
             return None
         source = self.get_dc(hwnd)
@@ -203,6 +206,7 @@ class WindowsCapture:
             self.release_dc(hwnd, source)
 
     def window_pixels(self, hwnd, region):
+        cv2 = opencv()
         client = self.client_bounds(hwnd)
         if (not client or self.iconic(hwnd) or region.x < client[0] or region.y < client[1]
                 or region.x + region.width > client[2] or region.y + region.height > client[3]):
@@ -260,6 +264,7 @@ class ScreenCapture:
                 self.session, self.regions, self.keys, self.trigger_at = None, {}, None, None
 
     def _sample(self, request, now):
+        cv2 = opencv()
         key = (request.session_id, request.epoch, request.mode)
         if key != self.session:
             self.session, self.regions, self.keys, self.trigger_at = key, {}, None, None

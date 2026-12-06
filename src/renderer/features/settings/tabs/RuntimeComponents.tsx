@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useState } from 'react'
 import { AlertDialog } from '@base-ui/react/alert-dialog'
 import { AlertDialogTitle } from '@/components/ui/alert-dialog'
 import { TabsRoot, TabsList, TabsTrigger } from '@/components/ui'
@@ -6,11 +6,12 @@ import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip
 import { Button } from '@/components/ui/button'
 import { AlertDialogContent, DialogHeader, DialogFooter } from '@/components/ui/dialog'
 import { Check, CircleHelp } from 'lucide-react'
-import { notifyError, notifyRetryableFailure, notifySuccess } from '@/components/primitives/notify'
+import { notifyRetryableFailure, notifySuccess } from '@/components/primitives/notify'
 import { useI18n } from '@/i18n'
+import { pathOf } from '@/routes'
 import { actions, stores, useStore } from '@/store'
 import { CRISP_RUNTIME_VERSIONS, DEFAULT_ONNX_RUNTIME_ID, isRuntimeKind, ONNX_RUNTIME_BACKENDS, ONNX_RUNTIME_VERSIONS, RUNTIME_KINDS as KINDS, type LocalRuntime, type OnnxBackend, type RuntimeKind, type RuntimeSnapshot } from '../../../../shared/compute'
-import { claimRuntimeFailure, releaseRuntimeFailure, reportSettingsFailure } from '../settingsErrorChannel'
+import { claimRuntimeFailure, releaseRuntimeFailure } from '../settingsErrorChannel'
 import { SettingsRow } from '../SettingsRow'
 import { SettingGroup, SettingSelect, SettingSwitch } from '../SettingsPage'
 
@@ -24,17 +25,6 @@ function backendLabel(backend: string): string {
   if (/^cu\d+$/.test(backend)) return 'CUDA ' + backend.slice(2, -1) + '.' + backend.slice(-1)
   return BACKEND_LABELS[backend] ?? backend
 }
-const SPEED_UNITS = ['B/s', 'KB/s', 'MB/s', 'GB/s'] as const
-
-/** Average throughput since the operation began, or an empty string while it cannot be measured yet. */
-function downloadSpeed(bytes: number, startedAt: number | undefined): string {
-  const elapsedSeconds = startedAt === undefined ? 0 : (Date.now() - startedAt) / 1000
-  const speed = elapsedSeconds > 0 ? bytes / elapsedSeconds : Number.NaN
-  if (!Number.isFinite(speed) || speed <= 0) return ''
-  const step = Math.max(0, Math.floor(Math.log(speed) / Math.log(1024)))
-  return `${(speed / 1024 ** step).toFixed(1)} ${SPEED_UNITS[Math.min(step, SPEED_UNITS.length - 1)]}`
-}
-
 export interface RuntimeVersionRow {
   kind: RuntimeKind
   version: string
@@ -59,25 +49,12 @@ export function RuntimeComponents() {
   const state = useStore(stores.settings, s => s)
   const sessionBusy = useStore(stores.session, s => ['starting', 'running', 'paused', 'stopping'].includes(s.status))
   const runtimes = state.runtimes
-  const { runtimeAction, runtimeProgressRequested } = state
-  const installation = state.runtimeBusy && runtimeAction?.type === 'install' ? runtimeAction : null
-  const reportedOperation = runtimes?.operation
-  const operation = installation && reportedOperation?.id !== installation.id ? null : reportedOperation
-  const progressId = installation?.id ?? operation?.id
-  const progress = useRef<HTMLDivElement>(null)
-  const [now, setNow] = useState(Date.now)
   const [active, setActive] = useState<RuntimeKind>('engine')
   const [selected, setSelected] = useState<Record<RuntimeKind, string>>({ engine: '', llama: '', crisp: '', onnx: DEFAULT_ONNX_RUNTIME_ID })
   const [force, setForce] = useState({ engine: false, llama: false, crisp: false, onnx: false })
   const [confirmKind, setConfirmKind] = useState<RuntimeKind | null>(null)
   const busy = state.runtimeBusy || !!runtimes?.operation || state.runtimeChecking || sessionBusy
   const local = runtimes?.local
-  useEffect(() => {
-    if (!operation?.startedAt) return
-    setNow(Date.now())
-    const timer = window.setInterval(() => setNow(Date.now()), 1000)
-    return () => window.clearInterval(timer)
-  }, [operation?.id, operation?.startedAt])
   useEffect(() => {
     const focus = () => {
       const component = new URLSearchParams(window.location.hash.split('?')[1]).get('component')
@@ -98,20 +75,6 @@ export function RuntimeComponents() {
     window.addEventListener('hashchange', focus)
     return () => window.removeEventListener('hashchange', focus)
   }, [])
-  useEffect(() => {
-    if (!runtimeProgressRequested || !runtimeAction) return
-    if (active !== runtimeAction.kind) {
-      setActive(runtimeAction.kind)
-      return
-    }
-    const frame = requestAnimationFrame(() => {
-      const target = progress.current ?? document.getElementById('runtime-engines-section')
-      target?.scrollIntoView({ block: progress.current ? 'center' : 'start' })
-      progress.current?.focus({ preventScroll: true })
-      stores.settings.setState({ runtimeProgressRequested: false })
-    })
-    return () => cancelAnimationFrame(frame)
-  }, [active, runtimeAction, runtimeProgressRequested])
   useEffect(() => {
     if (!local) return
     const onnxId = local.onnx?.status === 'ready' && local.onnx.managed ? local.onnx.id : undefined
@@ -164,13 +127,6 @@ export function RuntimeComponents() {
       releaseRuntimeFailure()
     }
   }
-  const cancelInstallation = async () => {
-    try {
-      await actions.settings.cancelRuntimeInstallation()
-    } catch (error) {
-      reportSettingsFailure(t('runtime.cancelFailed'), error)
-    }
-  }
   /**
    * Checks the runtime environment and the devices again.
    *
@@ -185,11 +141,6 @@ export function RuntimeComponents() {
       // The runtime operation and compute notices report these failures.
     }
   }
-  const elapsedSeconds = operation?.startedAt ? Math.max(0, Math.floor((now - operation.startedAt) / 1000)) : null
-  const elapsed = elapsedSeconds === null ? '' : `${Math.floor(elapsedSeconds / 60)}:${String(elapsedSeconds % 60).padStart(2, '0')}`
-  const speed = operation?.phase === 'download' ? downloadSpeed(operation.bytes, operation.startedAt) : ''
-  const percentage = operation?.phase === 'download' && operation.totalBytes > 0
-    ? Math.round(operation.bytes / operation.totalBytes * 100) : null
   const versions = runtimeVersionRows(local)
   const entries = {
     engine: runtimes?.recipes.map(item => ({
@@ -285,16 +236,10 @@ export function RuntimeComponents() {
           </AlertDialogContent>
       </AlertDialog.Portal>
     </AlertDialog.Root>
-    {progressId ? <div ref={progress} role="status" tabIndex={-1} className="runtime-progress">
-      <div className="runtime-progress-copy">
-        <strong>{[...(runtimes?.recipes ?? []), ...(runtimes?.packages ?? []), ...CRISP_RUNTIME_VERSIONS, ...ONNX_RUNTIME_VERSIONS].find(component => component.id === progressId)?.name}</strong>
-        <span>{operation ? t(`compute.${operation.phase}`) : t('runtime.checking')}
-          {percentage !== null ? ` · ${percentage}%` : ''}
-          {speed ? ` · ${t('runtime.speed', { speed })}` : ''}
-          {elapsed ? ` · ${t('runtime.elapsed', { time: elapsed })}` : ''}</span>
-        {operation?.phase === 'prepare' && operation.detail ? <small>{operation.detail}</small> : null}
-      </div>
-      {operation ? <Button variant="secondary" size="sm" onClick={() => { void cancelInstallation() }}>{t('runtime.cancel')}</Button> : null}
-    </div> : null}
+    {runtimes?.operation || (state.runtimeBusy && state.runtimeAction?.type === 'install')
+      ? <Button variant="secondary" size="sm" nativeButton={false} render={<a href={pathOf('downloads')} />}>
+          {t('runtime.viewProgress')}
+        </Button>
+      : null}
   </>
 }

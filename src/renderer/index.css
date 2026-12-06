@@ -328,6 +328,9 @@ html[data-overlay-toast="true"] #splash {
   .nola-route-content > * {
     min-width: 0;
   }
+  .nola-route-content:is([data-page="downloads"], :has(> [data-page-loading], > [data-page-crash])) {
+    min-height: 100%;
+  }
   .nola-route-content:has(> .nola-workspace),
   .nola-route-content[data-page="record"] {
     height: 100%;
@@ -1351,12 +1354,6 @@ html[data-reduce-motion=true] .nola-meeting-wire__pulse {
   71% { --nola-image-wave-x: 79%; --nola-image-wave-y: 63%; }
 }
 
-.comic-bookshelf-loading {
-  display: grid;
-  gap: var(--space-3);
-}
-
-.comic-bookshelf-loading__search { height: var(--field-control-height); }
 .comic-bookshelf-loading__cover { aspect-ratio: 210 / 297; }
 
 .comic-project-loading {
@@ -2185,11 +2182,6 @@ html[data-reduce-motion="true"] .image-generation__grid::after { animation: none
 
 .nola-record-empty [data-slot="empty-title"] {
   color: var(--foreground);
-}
-
-.nola-record-loading {
-  display: grid;
-  gap: 12px;
 }
 
 .nola-record-page__header {
@@ -5004,24 +4996,6 @@ html[data-screen-window="true"]:has([data-slot="screen-region-editor"]) .nola-to
 
 /* StartupFailureDialog */
 
-.startup-failure__body {
-  gap: var(--space-1);
-}
-
-.startup-failure__message,
-.startup-failure__hint {
-  margin: 0;
-  @apply type-body;
-}
-
-.startup-failure__message {
-  color: var(--foreground);
-}
-
-.startup-failure__hint {
-  color: var(--nola-ui-muted-foreground);
-}
-
 /* settings */
 
 .settings-page {
@@ -5834,30 +5808,6 @@ td .text-processing-actions {
 
 .settings-group#runtime-engines-section {
   scroll-margin-top: var(--space-3);
-}
-
-.runtime-progress {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--space-2);
-  padding: var(--space-2) var(--space-3);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-xl);
-  background: var(--surface);
-}
-
-.runtime-progress-copy {
-  display: flex;
-  min-width: 0;
-  flex-direction: column;
-  gap: var(--space-1);
-  overflow-wrap: anywhere;
-}
-
-.runtime-progress-copy small {
-  @apply type-muted;
-  color: var(--nola-ui-muted-foreground);
 }
 
 @container (max-width: 620px) {
@@ -6721,6 +6671,10 @@ html[data-reduce-motion="true"] .dev-motion-dot[data-running="true"] {
 
 .nola-workbench-page[hidden] {
   display: none;
+}
+
+.nola-workbench-page > [data-page-loading] {
+  padding: var(--nola-page-padding);
 }
 
 .nola-workbench-sidebar-slot,

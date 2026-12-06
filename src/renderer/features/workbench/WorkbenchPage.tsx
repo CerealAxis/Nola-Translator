@@ -9,6 +9,7 @@ import type { TranslationKey } from '@/i18n'
 import { actions, stores, useStore } from '@/store'
 import { customModelsOf } from '../../../shared/custom-models'
 import { notifyError, notifyGatewayStartIssue, notifyInfo } from '@/components/primitives/notify'
+import { PageLoading } from '@/components/primitives/PageLoading'
 import { AudioRecordingDictationAdapter } from './audio-dictation'
 import type { PlaygroundConfig } from './demo-runtime'
 import { createPlaygroundFetch } from './language-model-transport'
@@ -148,6 +149,7 @@ function AgentInstructions({ active }: AgentInstructionsProps) {
 export function WorkbenchPage(props: WorkbenchPageProps) {
   const { t } = useI18n()
   const [snapshot, setSnapshot] = useState<AgentWorkspaceSnapshot | null>(null)
+  const [snapshotSettled, setSnapshotSettled] = useState(false)
   useGatewaySnapshot()
   const [pendingActions, setPendingActions] = useState(0)
   const onAction = useCallback(async (action: WorkspaceAction) => {
@@ -158,7 +160,8 @@ export function WorkbenchPage(props: WorkbenchPageProps) {
     catch (error) { notifyError(t('workbench.workspaceActionFailed'), { cause: error }); return false }
     finally { setPendingActions(count => count - 1) }
   }, [t])
-  useEffect(() => { void onAction({ action: 'snapshot' }) }, [onAction])
+  useEffect(() => { void onAction({ action: 'snapshot' }).finally(() => setSnapshotSettled(true)) }, [onAction])
+  if (!snapshotSettled) return <PageLoading />
   return <WorkbenchChat {...props} key={snapshot?.selectedProject ?? 'standalone'} snapshot={snapshot} onAction={onAction} busy={pendingActions > 0} />
 }
 

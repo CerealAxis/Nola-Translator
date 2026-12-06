@@ -1,9 +1,10 @@
 import { useState, type ReactNode } from 'react'
-import { ArrowLeft, ImageOff } from 'lucide-react'
+import { ImageOff } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { ImageGeneration } from '@/components/assistant-ui/native/image-generation'
 import { Skeleton } from '@/components/ui/skeleton'
 import { useI18n } from '@/i18n'
+import { PageLoading } from '@/components/primitives/PageLoading'
 
 export function ComicImage({
   src,
@@ -80,51 +81,24 @@ export function ComicImage({
 }
 
 export function ComicBooksLoading() {
-  const { t } = useI18n()
   return (
-    <div className="comic-bookshelf-loading" role="status" aria-label={t('common.loading')}>
-      <Skeleton className="comic-loading-skeleton comic-bookshelf-loading__search" aria-hidden="true" />
-      <div className="comic-bookshelf" aria-hidden="true">
+    <PageLoading>
+      <div className="comic-bookshelf">
         {[0, 1, 2, 3].map((item) => (
-          <Skeleton key={item} className="comic-loading-skeleton comic-bookshelf-loading__cover" />
+          <Skeleton key={item} className="comic-bookshelf-loading__cover motion-reduce:animate-none" />
         ))}
       </div>
-    </div>
+    </PageLoading>
   )
 }
 
 export function ComicProjectLoading({ comparison = false }: { comparison?: boolean }) {
-  const { t } = useI18n()
   return (
-    <div className="comic-page comic-page--workspace comic-page--reader">
-      <section className="comic-canvas">
-        <div className="comic-canvas__toolbar">
-          <Button
-            variant="bare"
-            size="icon-sm"
-            aria-label={t('suite.bookshelf')}
-            onClick={() => {
-              location.hash = '/comic-translation'
-            }}
-          >
-            <ArrowLeft />
-          </Button>
-        </div>
-        <div
-          className="comic-canvas__scroll comic-project-loading"
-          data-reader
-          role="status"
-          aria-label={t('common.loading')}
-        >
-          <div className="comic-project-loading__page">
-            <Skeleton className="comic-loading-skeleton absolute inset-0" aria-hidden="true" />
-            <span className="comic-image__status" aria-hidden="true">{t('common.loading')}</span>
-          </div>
-          {comparison && (
-            <Skeleton className="comic-loading-skeleton comic-project-loading__page" aria-hidden="true" />
-          )}
-        </div>
-      </section>
-    </div>
+    <PageLoading>
+      <div className="comic-project-loading">
+        <Skeleton className="comic-project-loading__page motion-reduce:animate-none" />
+        {comparison && <Skeleton className="comic-project-loading__page motion-reduce:animate-none" />}
+      </div>
+    </PageLoading>
   )
 }

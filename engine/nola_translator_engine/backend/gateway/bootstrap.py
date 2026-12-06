@@ -89,10 +89,12 @@ def _local_placement(entry: RegistryEntry, devices: list[ComputeDevice], overrid
     estimate = entry.definition.estimated_memory_mb
     kind = configuration.kind
     device_field = "recognitionDevice" if kind in (ModelKind.ASR, ModelKind.TTS) else "translationDevice"
-    if adapter == "kokoro-onnx":
-        # ONNX Runtime can expose DirectML independently of the PyTorch device probe.
+    if adapter in ("kokoro-onnx", "piper-onnx"):
+        # ONNX Runtime can expose accelerators independently of the PyTorch device probe.
         selected = "cpu" if options.recognitionDevice == "cpu" else "auto"
-    elif not devices or adapter == "piper-onnx":
+    elif adapter in ("onnx-causal", "onnx-seq2seq"):
+        selected = "cpu" if options.translationDevice == "cpu" else "auto"
+    elif not devices:
         selected = "cpu"
     elif adapter in ("crisp-asr", "crisp-tts", "crisp-mt"):
         selected = "cpu"
@@ -380,12 +382,15 @@ def register_local_mt(registry: ModelRegistry, root: Path) -> None:
 def register_local_tts(registry: ModelRegistry, root: Path) -> None:
     from ...models.manager import ModelManager
     from ...models.speech_vision_expansion_catalog import PIPER_MULTILINGUAL_ONNX_SPECS
+    from ...optional_components import JAPANESE_PIPER_MODEL, PIPER_JAPANESE, component_ready
     from ...resources import ADDITIONAL_TTS_SPECS, KOKORO_SPECS, PIPER_ONNX_SPECS, QWEN3_TTS_SPECS, RESOURCE_BY_ID
 
     manager = ModelManager(root)
     for spec in (*QWEN3_TTS_SPECS, *ADDITIONAL_TTS_SPECS, *PIPER_ONNX_SPECS, *PIPER_MULTILINGUAL_ONNX_SPECS, *KOKORO_SPECS):
         resource = RESOURCE_BY_ID[spec.model_id]
-        installed = manager.is_installed(spec)
+        installed = manager.is_installed(spec) and (
+            spec.model_id != JAPANESE_PIPER_MODEL or component_ready(root, PIPER_JAPANESE)
+        )
         existing = registry.get(spec.model_id)
         if existing is not None:
             registry.set_enabled(spec.model_id, installed)

@@ -60,7 +60,7 @@ export function HomeFeatures() {
                 <p>{t(`homeFeatures.${route}`)}</p>
               </div>
               <div className="nola-home-bento-cta">
-                <Button variant="link" size="sm" aria-describedby={titleId} onClick={() => navigate(pathOf(route))}>
+                <Button variant="link" size="sm" aria-describedby={titleId} onClick={() => navigate(pathOf(route === 'workspace' ? 'overlay' : route))}>
                   {t('homeFeatures.action')}
                   <ArrowRight data-icon="inline-end" aria-hidden="true" />
                 </Button>

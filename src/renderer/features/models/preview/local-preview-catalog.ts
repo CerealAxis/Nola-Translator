@@ -10,6 +10,7 @@ const categories = {
   ocrModel: 'OCR',
   detectModel: 'detect',
   inpaintModel: 'inpaint',
+  pythonComponent: 'inpaint',
 } as const satisfies Record<ResourceRecord['kind'], string>
 
 export type Category = typeof categories[keyof typeof categories] | 'LLM'
@@ -34,6 +35,7 @@ export function isLocalDownloadActive(record: ResourceRecord) {
 }
 
 export function previewEngine(record: ResourceRecord): Engine | undefined {
+  if (record.kind === 'pythonComponent') return record.resourceId === 'python-opencv' ? 'opencv' : undefined
   return modelEngines(record)[0] ?? (
     record.kind === 'ocrModel' || record.kind === 'detectModel' || record.kind === 'inpaintModel' ? 'onnx' : undefined
   )

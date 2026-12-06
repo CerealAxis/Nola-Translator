@@ -17,7 +17,7 @@ import { CaptionStage } from '@/components/caption'
 import { notifyError, notifyGatewayStartIssue, notifySuccess, notifyWarning, sessionConflictMessage } from '@/components/primitives/notify'
 import { FeatureActivityNotice, requestFeatureStart } from '@/components/primitives/FeatureActivityNotice'
 import { useI18n } from '@/i18n'
-import { pathOf, recordPath, useRoute } from '@/routes'
+import { pathOf, recordPath, useRoute, WORKSPACE_START_PATH } from '@/routes'
 import { NO_TRANSLATION_LANGUAGE } from '@/bridge'
 import type { DiagnosticCopyContext } from '@/bridge'
 import { audioDeviceNameOf } from '@/session-config'
@@ -35,7 +35,7 @@ export { errorCopyOf } from './error-copy'
 
 export function WorkspacePage() {
   const { t, language } = useI18n()
-  const { navigate } = useRoute()
+  const { navigate, path } = useRoute()
 
   const session = useStore(sessionStore, (state) => state)
   const settings = useStore(stores.settings, (state) => state.settings)
@@ -91,6 +91,13 @@ export function WorkspacePage() {
     setDraft({ title: '', keepAudio: settings?.recording.keepAudio ?? true })
     setSetupOpen(true)
   }, [settings, t])
+
+  const handledStart = useRef(false)
+  useEffect(() => {
+    if (path !== WORKSPACE_START_PATH || handledStart.current) return
+    handledStart.current = true
+    if (status === 'idle') void openSetup()
+  }, [openSetup, path, status])
 
   // -- Start / pause / resume / end ----------------------------------------
   const configRef = useRef(pendingConfig)

@@ -9,6 +9,7 @@ from pathlib import Path
 
 import numpy as np
 
+from ..optional_components import opencv
 from .screen_ocr import ComicTextRecognizer, ScreenOcr
 from ..models.ocr_catalog import BABERU_OCR, PPOCRV6, PADDLEOCR_VL, RFDETR_SEG
 
@@ -38,7 +39,7 @@ def _ppocr_characters(directory: Path) -> list[str]:
 
 
 def _crop_quad(image, quad):
-    import cv2
+    cv2 = opencv()
 
     points = np.asarray(quad, dtype=np.float32)
     width = max(1, round(max(np.linalg.norm(points[0] - points[1]), np.linalg.norm(points[2] - points[3]))))
@@ -62,9 +63,6 @@ class BaberuOcr(ComicTextRecognizer):
         if entry is None:
             raise ValueError("modelCorrupt")
         return entry.path
-
-    def _session_provider(self, path: Path) -> str:
-        return "cpu" if path.name.startswith("decoder_") else self.execution_provider
 
     async def load(self):
         if self._closed or self._lock.locked() or self._loaded:
@@ -291,8 +289,8 @@ class PaddleOcrVl(ComicTextRecognizer):
                 from .lumina_paddleocr_vl.vision import VisionEncoder
 
                 directory = self._verify()
-                self._vision = VisionEncoder(directory, provider=self.execution_provider)
-                self._decoder = Decoder(directory, provider=self.execution_provider)
+                self._vision = VisionEncoder(directory)
+                self._decoder = Decoder(directory)
                 config = json.loads((directory / "preprocessor_config.json").read_text(encoding="utf-8"))
                 self._min_pixels = int(config.get("min_pixels", self._min_pixels))
                 self._max_pixels = int(config.get("max_pixels") or 0)
@@ -317,7 +315,7 @@ class PaddleOcrVl(ComicTextRecognizer):
         return status
 
     def _recognize(self, image, quad):
-        import cv2
+        cv2 = opencv()
         from PIL import Image
         from .lumina_paddleocr_vl.preprocess import preprocess_region
 
@@ -366,7 +364,7 @@ class RfDetrSeg(ScreenOcr):
         return self.status()
 
     def _infer(self, image):
-        import cv2
+        cv2 = opencv()
 
         if image.ndim != 3 or image.shape[2] != 3 or not image.size:
             raise ValueError("invalidImage")

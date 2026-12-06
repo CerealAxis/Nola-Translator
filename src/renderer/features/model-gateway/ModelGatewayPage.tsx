@@ -5,6 +5,7 @@ import { useRoute } from '@/routes'
 import { getBridge, stores, updateSettings, useStore } from '@/store'
 import { requestFeatureStart } from '@/components/primitives/FeatureActivityNotice'
 import { PageHeader } from '@/components/primitives'
+import { PageLoading } from '@/components/primitives/PageLoading'
 import { notifyError, notifySuccess, notifyWarning } from '@/components/primitives/notify'
 import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
@@ -195,6 +196,7 @@ export function ModelGatewayPage() {
     returningFromRequests.current = true
     navigate(REQUESTS_PATH)
   }}>{t('gateway.requestLog')}</Button>
+  if (api && !loadFailed && (!snapshot || (!gatewayRequests && !settings && !settingsLoadError))) return <PageLoading />
   if (gatewayRequests) return <div ref={page} className="model-gateway-page">
     <PageHeader title={t('gateway.requestLog')} actions={
       <Button variant="secondary" onClick={() => {
@@ -226,12 +228,10 @@ export function ModelGatewayPage() {
           </div>
         </li>)}
       </ul>
-    ) : <p className="type-muted">{t('gateway.noRequests')}</p>
-      : api && !loadFailed && <p role="status">{t('common.loading')}</p>}
+    ) : <p className="type-muted">{t('gateway.noRequests')}</p> : null}
   </div>
   if (!api || !settings || !snapshot) return <div ref={page} className="model-gateway-page">
     <PageHeader title={t('gateway.title')} actions={<>{requestsLink}{performanceMonitorButton}</>} />
-    {api && !loadFailed && !settingsLoadError && <p role="status">{t('common.loading')}</p>}
   </div>
   const config = settings.modelGateway
   const defaultS2sModel = defaultRealtimeS2s(settings)

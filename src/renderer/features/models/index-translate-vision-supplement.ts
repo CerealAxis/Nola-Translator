@@ -2,7 +2,7 @@ import { useEffect } from 'react'
 import type { ResourceRecord } from '@/bridge'
 import { notifyError, notifyInfo } from '@/components/primitives/notify'
 import { useI18n } from '@/i18n'
-import { modelManagementPath } from '@/routes'
+import { pathOf } from '@/routes'
 import { actions } from '@/store'
 import { suppressNextDownloadStartNotice } from './ModelDownloadNotice'
 
@@ -31,7 +31,7 @@ export function useIndexTranslateVisionSupplement(loaded: boolean, resources: re
       }
       notifyInfo(t('models.visionSupplementStarted'), {
         description: t('models.visionSupplementDescription', { name: record.name }),
-        action: { label: t('models.viewProgress'), onPress: () => { window.location.hash = modelManagementPath('downloads') } },
+        action: { label: t('models.viewProgress'), onPress: () => { window.location.hash = pathOf('downloads') } },
         duration: 12000,
       })
       const restoreStartNotice = suppressNextDownloadStartNotice(resourceId)

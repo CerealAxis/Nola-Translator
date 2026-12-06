@@ -2,13 +2,12 @@
 from pathlib import Path
 import numpy as np
 from .config import VISION_FILE
-from .runtime import create_session, make_session_options, tensor_dtype
+from .runtime import create_session, tensor_dtype
 
 
 class VisionEncoder:
-    def __init__(self, model_dir: Path, *, provider: str = "cpu") -> None:
-        self._session = create_session(model_dir / VISION_FILE, prefer=provider,
-                                       sess_options=make_session_options())
+    def __init__(self, model_dir: Path) -> None:
+        self._session = create_session(model_dir / VISION_FILE)
         self._inputs = {item.name: tensor_dtype(item) for item in self._session.get_inputs()}
         if not {"pixel_values", "image_grid_thw"} <= self._inputs.keys():
             raise ValueError("modelCorrupt")

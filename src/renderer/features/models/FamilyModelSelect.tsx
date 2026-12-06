@@ -17,8 +17,8 @@ import { modelFit, type ModelFit, type ModelFitEngine } from './model-fit'
 import { visualModelName, visualSeriesOf } from './visual-model-display'
 import { hasModelMark, ModelMark } from './modelBrand'
 
-const FIT_COLORS: Record<ModelFit, 'success' | 'warning' | 'danger'> = {
-  recommended: 'success', tryable: 'warning', notRecommended: 'danger',
+const FIT_COLORS: Record<ModelFit, 'success' | 'warning' | 'danger' | 'secondary'> = {
+  recommended: 'success', tryable: 'warning', notRecommended: 'danger', backendUnavailable: 'secondary',
 }
 
 function FitChip({ record, engine, compute, computeSnapshot, runtimes }: { record: ResourceRecord; engine: ModelFitEngine; compute: ComputeSettings; computeSnapshot?: ComputeSnapshot | null; runtimes?: RuntimeSnapshot['local'] | null }) {

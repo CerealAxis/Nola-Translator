@@ -13,7 +13,7 @@ import { notifyError } from '@/components/primitives/notify'
 import { Input } from '@/components/ui/input'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardFooter, CardHeader, CardTitle } from '@/components/ui/card'
-import { Skeleton } from '@/components/ui/skeleton'
+import { PageLoading } from '@/components/primitives/PageLoading'
 import { useI18n } from '@/i18n'
 import { formatChineseCaption } from '@/chinese-script'
 import { pathOf, useRoute } from '@/routes'
@@ -25,7 +25,7 @@ import { formatDateTime, formatClock } from './recordLogic'
 export function RecordDetailPage(): ReactNode {
   const { t } = useI18n()
   const { id, navigate, path } = useRoute()
-  const detail = useStore(stores.meetings, (state) => state.detail)
+  const detail = useStore(stores.meetings, state => state.detail?.meta.meetingId === id ? state.detail : null)
   const detailLoading = useStore(stores.meetings, (state) => state.detailLoading)
 
   const [query, setQuery] = useState('')
@@ -33,10 +33,12 @@ export function RecordDetailPage(): ReactNode {
   const [exportOpen, setExportOpen] = useState(false)
   const [renameOpen, setRenameOpen] = useState(false)
   const [detailFailed, setDetailFailed] = useState(false)
+  const [loadedId, setLoadedId] = useState<string>()
   const reportedFailure = useRef<string | null>(null)
 
   const load = useCallback(function loadDetail() {
     if (!id) return
+    setLoadedId(undefined)
     setDetailFailed(false)
     reportedFailure.current = null
     void actions.meetings.loadMeetingDetail(id).catch((cause: unknown) => {
@@ -48,7 +50,7 @@ export function RecordDetailPage(): ReactNode {
         cause,
         action: { label: t('common.retry'), onPress: loadDetail },
       })
-    })
+    }).finally(() => setLoadedId(id))
   }, [id, t])
 
   useEffect(() => {
@@ -89,6 +91,7 @@ export function RecordDetailPage(): ReactNode {
   // this screen reads them back. Trimmed because setMeetingNotes stores a whitespace-only
   // value as undefined, but older files need not have gone through that path.
   const notes = detail?.meta.notes?.trim() ?? ''
+  if (id && !detail && !detailFailed && (detailLoading || loadedId !== id)) return <PageLoading />
 
   return (
     <ErrorBoundary resetKey={path}>
@@ -138,11 +141,7 @@ export function RecordDetailPage(): ReactNode {
 
         <Card className="nola-record-card nola-record-detail__reading"><CardContent className="card__content">
           {gameRecord && <Input type="search" aria-label={t('suite.searchDialogueLog')} placeholder={t('suite.searchDialogueLog')} value={query} onChange={event => setQuery(event.target.value)} />}
-          {detailLoading && !detail ? (
-            <div className="nola-caption-messages" role="status" aria-label={t('common.loading')}>
-              {Array.from({ length: 4 }, (_, index) => <Skeleton key={index} className="h-12 w-full" />)}
-            </div>
-          ) : detailFailed ? null : segments.length === 0 ? (
+          {detailFailed ? null : segments.length === 0 ? (
             <div className="flex flex-col items-start gap-4 p-6">
               <h4 className="text-foreground">{t('workspace.nothingYet')}</h4>
               <p className="type-muted text-muted">{t('workspace.nothingYetHint')}</p>

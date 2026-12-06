@@ -9,11 +9,11 @@ import re
 import unicodedata
 from uuid import uuid4
 
-import cv2
 import numpy as np
 from PIL import Image, ImageDraw, ImageColor
 
 from ...models.ocr_catalog import COMIC_DETECTOR_SPECS, RFDETR_SEG_SPECS
+from ...optional_components import opencv
 from .schemas import Style
 
 RESOURCE_WAIT_SECONDS = 30
@@ -71,6 +71,7 @@ async def resource(owner, resource_id):
 
 
 def pixels(image):
+  cv2 = opencv()
   return cv2.cvtColor(np.asarray(image.convert('RGB')), cv2.COLOR_RGB2BGR)
 
 
@@ -134,6 +135,7 @@ def largest_rectangle(mask):
 
 
 def balloon_geometry(image, regions):
+  cv2 = opencv()
   scale = min(1, 1800 / max(image.size))
   small = np.asarray(image.resize((max(1, round(image.width * scale)), max(1, round(image.height * scale)))))
   white = ((small.min(axis=2) > 220) & (np.ptp(small.astype(np.int16), axis=2) < 40)).astype(np.uint8)
@@ -203,6 +205,7 @@ def line_geometry(points):
 
 
 def polygon_gap(first, second):
+  cv2 = opencv()
   if cv2.intersectConvexConvex(first,second)[0] > 0:
     return 0.0
   return max(0,min(min(-cv2.pointPolygonTest(first,tuple(map(float,point)),True) for point in second),
@@ -217,6 +220,7 @@ def block_vertical(shapes):
 
 
 def block_text_groups(lines, bubbles):
+  cv2 = opencv()
   by_bubble = {}
   for line in lines:
     center = tuple(line.mean(axis=0))
@@ -262,6 +266,7 @@ def split_vertical_text(lines):
 def line_distance(a, b):
   font = max(a['size'],b['size'])
   def area(points):
+    cv2 = opencv()
     return cv2.contourArea(cv2.convexHull(np.asarray(points)))/font
   if a['vertical']:
     top = area([*a['points'][:2],*b['points'][:2]])
@@ -364,6 +369,7 @@ def paragraph_groups(lines):
 
 
 async def detect(owner, image, config, existing):
+  cv2 = opencv()
   model = comic_detector(owner, config['sourceLanguage'], config['detector'])
   async with resource(owner, model) as detector:
     quads = await detector.detect_comic(pixels(image))
@@ -568,6 +574,7 @@ async def filter_translations(owner, image, config, regions):
 async def recognize_region(recognizer, model, raw, config, region, neighbors=()):
   if region.get('locked') or region.get('ignored'):
     return
+  cv2 = opencv()
   points = np.asarray(quad(region), dtype=np.float32)
   angle = region['style'].get('angle', 0)
   def padded(line):
@@ -617,6 +624,7 @@ async def recognize_region(recognizer, model, raw, config, region, neighbors=())
 
 
 def letter_mask(image, region):
+  cv2 = opencv()
   points = np.asarray(quad(region), dtype=float)
   left, top = points.min(axis=0)
   right, bottom = points.max(axis=0)
@@ -697,6 +705,7 @@ def mask_for(image, regions, strokes):
 
 
 async def repair(owner, source, base, regions, strokes, config):
+  cv2 = opencv()
   mask, restore = await asyncio.to_thread(mask_for, source, regions, strokes)
   raw = await asyncio.to_thread(pixels, base)
   if np.any(mask):

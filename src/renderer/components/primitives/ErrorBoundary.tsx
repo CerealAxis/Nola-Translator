@@ -1,17 +1,9 @@
-/**
- * Page crash fallback, implemented as a React class boundary.
- *
- * `resetKey` is the only thing callers supply; without it a crash pins the window
- * to this fallback. Copy follows the three parts of an error message — what broke,
- * what the user can do, a copyable code — and the copy button falls back to the
- * a static safe report when the diagnostics channel is missing or throws.
- */
-
 import { Component, useEffect, useRef, useState } from 'react'
 import type { ErrorInfo, ReactNode } from 'react'
-import { Check, Copy } from 'lucide-react'
+import { Check, FileWarning, RotateCw } from 'lucide-react'
 
 import { Button } from '../ui/button'
+import { Empty } from '../ui/empty'
 import { useI18n } from '@/i18n'
 import { getBridge } from '@/store'
 
@@ -22,6 +14,7 @@ export interface ErrorBoundaryProps {
   children: ReactNode
   /** Clears the error when it changes. Pass the route path or any page identity. */
   resetKey?: string
+  fullWindow?: boolean
 }
 
 interface ErrorBoundaryState {
@@ -49,33 +42,25 @@ export class ErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundarySt
     const { error } = this.state
     if (error === null) return this.props.children
     // The fallback needs hooks for its copy, so it lives in a function component, not inline.
-    return <CrashFallback />
+    return <CrashFallback fullWindow={this.props.fullWindow} />
   }
 }
 
 /** Separate component: a class cannot call hooks, and the copy must go through `useI18n`. */
-function CrashFallback(): ReactNode {
+function CrashFallback({ fullWindow }: { fullWindow?: boolean }): ReactNode {
   const { t } = useI18n()
 
   return (
-    <div className="flex flex-col items-start gap-4 px-2 py-8 type-body text-muted">
-      <h3 className="text-foreground">{t('status.error')}</h3>
-      <p className="type-body max-w-[var(--nola-content-max)] text-muted">{t('errors.pageCrashed')}</p>
-
-      <div className="flex flex-wrap items-center gap-2">
-        {/* The copy says "reload the window", so the primary action really reloads it. */}
-        <Button
-          variant="default"
-          className="px-5"
-          onClick={() => {
-            if (typeof window !== 'undefined') window.location.reload()
-          }}
-        >
-          {t('errors.pageCrashedAction')}
+    <Empty data-page-crash="" className={fullWindow ? 'min-h-dvh' : 'min-h-[calc(var(--space-8)*3)]'}>
+      <FileWarning className="size-[var(--space-4)] text-muted-foreground" aria-hidden="true" />
+      <h4 role="alert">{t('errors.pageCrashed')}</h4>
+      <div className="flex flex-wrap items-center justify-center gap-[var(--label-gap)]">
+        <Button variant="default" size="sm" onClick={() => window.location.reload()}>
+          <RotateCw aria-hidden="true" />{t('errors.pageCrashedAction')}
         </Button>
         <CopyDiagnosticsButton />
       </div>
-    </div>
+    </Empty>
   )
 }
 
@@ -114,8 +99,8 @@ function CopyDiagnosticsButton(): ReactNode {
   }
 
   return (
-    <Button variant="secondary" size="sm" onClick={onClick} disabled={copied}>
-      {copied ? <Check aria-hidden="true" /> : <Copy aria-hidden="true" />}
+    <Button variant="bare" size="sm" onClick={onClick} disabled={copied}>
+      {copied && <Check aria-hidden="true" />}
       {copied ? t('settings.copied') : t('errors.copyDiagnosticsAction')}
     </Button>
   )

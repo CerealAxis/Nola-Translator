@@ -1,8 +1,9 @@
-"""Bounded CPU ONNX sessions for the optional PaddleOCR-VL model."""
+"""Bounded ONNX sessions for the optional PaddleOCR-VL model."""
 from __future__ import annotations
 
 from pathlib import Path
 
+from ...translation.onnx_causal import open_onnx_session
 
 def make_session_options():
     import onnxruntime as ort
@@ -14,23 +15,15 @@ def make_session_options():
     return options
 
 
-def create_session(path: Path, *, prefer: str = "cpu", sess_options=None):
+def create_session(path: Path):
     import onnxruntime as ort
 
-    providers = {"cpu": "CPUExecutionProvider", "cuda": "CUDAExecutionProvider"}
-    if prefer not in providers or providers[prefer] not in ort.get_available_providers():
-        raise ValueError("runtimeUnavailable")
-    options = sess_options or make_session_options()
-    chain = [providers[prefer], "CPUExecutionProvider"] if prefer != "cpu" else ["CPUExecutionProvider"]
     try:
-        session = ort.InferenceSession(str(path), options, providers=chain)
+        return open_onnx_session(path, options_factory=make_session_options)
     except ort.capi.onnxruntime_pybind11_state.NotImplemented as error:
-        if prefer != "cpu" or path.name != "vision_encoder_q8.onnx" or "ConvInteger" not in str(error):
+        if path.name != "vision_encoder_q8.onnx" or "ConvInteger" not in str(error):
             raise
-        session = ort.InferenceSession(str(cpu_vision_model(path)), options, providers=chain)
-    if prefer != "cpu" and providers[prefer] not in session.get_providers():
-        raise ValueError("runtimeUnavailable")
-    return session
+        return open_onnx_session(cpu_vision_model(path), options_factory=make_session_options)
 
 
 def cpu_vision_model(path: Path) -> Path:

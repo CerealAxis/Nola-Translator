@@ -1,0 +1,193 @@
+"""Pinned Windows Python wheels shared by the features that download them."""
+
+from __future__ import annotations
+
+from contextlib import closing
+from dataclasses import dataclass
+from functools import cache
+from importlib import import_module, invalidate_caches
+from importlib.machinery import PathFinder
+import os
+from pathlib import Path
+import shutil
+import sqlite3
+import subprocess
+import sys
+from tempfile import TemporaryDirectory
+from uuid import uuid4
+
+from .models.manager import FileEntry, ModelManager, ResumableParallelDownloader, http_opener
+
+
+@dataclass(frozen=True)
+class Component:
+    name: str
+    modules: tuple[str, ...]
+    wheels: tuple[tuple[str, int, str], ...]
+    probe: str
+
+    @property
+    def bytes(self) -> int:
+        return sum(size for _, size, _ in self.wheels)
+
+
+OPENCV = "python-opencv"
+PIPER_JAPANESE = "piper-japanese"
+JAPANESE_PIPER_MODEL = "tts-piper-onnx-ja-jp-hi-fi-captain-medium"
+COMPONENTS = {
+    OPENCV: Component("OpenCV", ("cv2",), (
+        ("86/8a/69176a64335aed183529207ba8bc3d329c2999d852b4f3818027203f50e6/"
+         "opencv_python_headless-4.11.0.86-cp37-abi3-win_amd64.whl", 39402386,
+         "6c304df9caa7a6a5710b91709dd4786bf20a74d57672b3c31f7033cc638174ca"),
+    ), "import cv2, numpy; assert cv2.resize(numpy.zeros((3, 3), numpy.uint8), (2, 2)).shape == (2, 2)"),
+    PIPER_JAPANESE: Component("Piper Japanese", ("pyopenjtalk", "sudachipy", "sudachidict_core"), (
+        ("e2/96/3e29ad3a1a90de0822c9abc5f68acc98ccfe2c27b62692a1d2e2a762fabb/"
+         "pyopenjtalk_plus-0.4.1.post10-cp312-cp312-win_amd64.whl", 25587940,
+         "c3c033fae4ef69311885781191bf213662e56f19ec415736e05b26f60a20e5d6"),
+        ("3d/6a/9dddc36e33ff7f86e394315a77b90d0f41bfd161e011d77a8397662d53e0/"
+         "sudachidict_core-20261015-py3-none-any.whl", 76937301,
+         "6d7774b518e64c88a0578975d569590b3dae3b3c834f166486aa611879ee9d98"),
+        ("e9/a1/03e40b0eadbdd48ed47aef7aaf27d4703f5cc225750872af1a26de08ec2b/"
+         "sudachipy-0.7.0-cp310-abi3-win_amd64.whl", 1515929,
+         "8d0429db2d02d408daa7dccd062a6d8c2984a07f8e448b49a3ea694377617658"),
+    ), "import pyopenjtalk; from sudachipy import Dictionary; Dictionary().create(); assert pyopenjtalk.g2p('こんにちは')"),
+}
+
+
+def _directory(root: Path, component_id: str) -> Path:
+    directory = root.resolve() / ".python-components" / component_id
+    if directory.parent.is_symlink() or directory.parent.is_junction() or directory.is_symlink() or directory.is_junction():
+        raise OSError("Invalid Python component directory")
+    return directory
+
+
+def component_ready(root: Path, component_id: str) -> bool:
+    try:
+        target = _directory(root, component_id)
+    except OSError:
+        return False
+    modules = COMPONENTS[component_id].modules
+    return ((target / ".ready").is_file() and all((target / name).is_dir() for name in modules)
+            or all(PathFinder.find_spec(name) is not None for name in modules))
+
+
+def activate_component(component_id: str) -> None:
+    root = os.environ.get("NOLA_TRANSLATOR_MODEL_DIR")
+    if root:
+        target = _directory(Path(root), component_id)
+        path = str(target)
+        if path not in sys.path and (target / ".ready").is_file():
+            sys.path.append(path)
+            invalidate_caches()
+
+
+@cache
+def _import_opencv():
+    activate_component(OPENCV)
+    try:
+        return import_module("cv2")
+    except ModuleNotFoundError as exc:
+        if exc.name != "cv2":
+            raise
+        raise ValueError("opencvMissing") from exc
+
+
+def opencv():
+    module = _import_opencv()
+    if not Path(module.__file__).is_file():
+        raise ValueError("opencvMissing")
+    return module
+
+
+def _lock_path(target: Path) -> Path:
+    lock = target.with_suffix(".sqlite3")
+    if lock.is_symlink() or lock.is_junction():
+        raise OSError("Invalid Python component lock")
+    return lock
+
+
+def cleanup_removed_opencv(root: Path) -> None:
+    try:
+        target = _directory(root, OPENCV)
+    except OSError:
+        return
+    for path in target.parent.glob(f".{OPENCV}-removed-*"):
+        suffix = path.name.removeprefix(f".{OPENCV}-removed-")
+        if len(suffix) == 32 and all(char in "0123456789abcdef" for char in suffix):
+            if path.is_dir() and not path.is_symlink() and not path.is_junction():
+                shutil.rmtree(path, ignore_errors=True)
+
+
+def remove_opencv(root: Path) -> None:
+    target = _directory(root, OPENCV)
+    if not target.exists():
+        if component_ready(root, OPENCV):
+            raise OSError("OpenCV is provided by the base Python environment")
+        return
+    with closing(sqlite3.connect(_lock_path(target), timeout=0.2)) as connection:
+        connection.execute("BEGIN IMMEDIATE")
+        if not target.exists():
+            return
+        retired = target.with_name(f".{OPENCV}-removed-{uuid4().hex}")
+        target.rename(retired)
+        invalidate_caches()
+        # Windows can keep the native library mapped until the backend exits.
+        shutil.rmtree(retired, ignore_errors=True)
+
+
+def install_component(root: Path, component_id: str, progress, on_phase, network=None) -> None:
+    component = COMPONENTS[component_id]
+    target = _directory(root, component_id)
+    if component_ready(root, component_id):
+        return
+    target.parent.mkdir(parents=True, exist_ok=True)
+    # Model downloads and direct OCR run in different processes.
+    with closing(sqlite3.connect(_lock_path(target), timeout=0.2)) as connection:
+        while True:
+            progress(0, component.bytes)
+            try:
+                connection.execute("BEGIN IMMEDIATE")
+                break
+            except sqlite3.OperationalError as exc:
+                if exc.sqlite_errorcode != sqlite3.SQLITE_BUSY:
+                    raise
+        if component_ready(root, component_id):
+            return
+        with TemporaryDirectory(prefix=f".{component_id}-", dir=target.parent) as temporary:
+            staging = Path(temporary)
+            if network is not None:
+                network = network.model_copy(update={"proxyForModelDownload": network.proxyForPip})
+            downloader = ResumableParallelDownloader(root, http_opener(network))
+            paths = []
+            completed = 0
+            for relative, size, digest in component.wheels:
+                entry = FileEntry(relative.rsplit("/", 1)[1], size, digest)
+                path = staging / entry.path
+                on_phase("download")
+                downloader.download("https://files.pythonhosted.org/packages/" + relative, path, entry,
+                                    lambda current, _total: progress(completed + current, component.bytes))
+                on_phase("verify")
+                ModelManager._verify_file(path, entry, lambda: progress(completed + size, component.bytes))
+                completed += size
+                paths.append(str(path))
+            on_phase("install")
+            site = staging / "site"
+            env = {**os.environ, "PIP_CONFIG_FILE": os.devnull, "TEMP": temporary, "TMP": temporary}
+            flags = getattr(subprocess, "CREATE_NO_WINDOW", 0)
+            subprocess.run([sys.executable, "-I", "-m", "pip", "--isolated", "install", "--disable-pip-version-check",
+                            "--no-index", "--no-deps", "--no-compile", "--target", str(site), *paths],
+                           env=env, creationflags=flags, check=True, capture_output=True, timeout=180)
+            subprocess.run([sys.executable, "-I", "-c",
+                            f"import sys; sys.path.insert(0, sys.argv[1]); {component.probe}", str(site)],
+                           env=env, creationflags=flags, check=True, capture_output=True, timeout=60)
+            progress(component.bytes, component.bytes)
+            (site / ".ready").touch()
+            previous = staging / "previous"
+            if target.exists():
+                target.rename(previous)
+            try:
+                site.rename(target)
+            except OSError:
+                if previous.exists():
+                    previous.rename(target)
+                raise

@@ -212,6 +212,36 @@
           display: none;
         }
       }
+      .nola-splash__failure {
+        display: grid;
+        justify-items: center;
+        gap: 12px;
+        padding: 24px;
+        color: var(--foreground, #242629);
+        font: 14px/1.6 system-ui, sans-serif;
+        text-align: center;
+      }
+
+      [data-theme='dark'] .nola-splash__failure {
+        color: var(--foreground, #e4e6ea);
+      }
+
+      .nola-splash__failure h1 {
+        margin: 0;
+        font: 600 20px/1.4 system-ui, sans-serif;
+      }
+
+      .nola-splash__failure button {
+        min-block-size: 36px;
+        padding-inline: 16px;
+        border: 0;
+        border-radius: 18px;
+        background: var(--primary, #1d65c8);
+        color: var(--primary-foreground, #fff);
+        font: inherit;
+        cursor: pointer;
+      }
+
     </style>
   </head>
   <body>

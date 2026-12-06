@@ -1,9 +1,12 @@
-import { useEffect, useLayoutEffect, useRef, useState } from 'react'
-import type { CSSProperties } from 'react'
+import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
+import type { CSSProperties, ReactNode } from 'react'
+import { ChevronRight } from 'lucide-react'
 
 import { useNolaTheme } from '@/components/primitives'
-import { notifyError } from '@/components/primitives/notify'
+import { notifyError, notifyInfo } from '@/components/primitives/notify'
+import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible'
 import { ColorPicker } from '@/components/ui/color-picker'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { useI18n } from '@/i18n'
@@ -54,6 +57,21 @@ function ThemeOption({ label, mode, palette, typography }: Pick<AppearancePrefs,
   </span>
 }
 
+function LockedAppearanceField({ label, description, onClick, children, className = '' }: {
+  label: string
+  description: string
+  onClick: () => void
+  children: ReactNode
+  className?: string
+}) {
+  return (
+    <button type="button" className={`select__trigger interface-appearance__locked-field ${className}`}
+      aria-label={label} aria-description={description} onClick={onClick}>
+      <span className="interface-appearance__locked-value">{children}</span>
+    </button>
+  )
+}
+
 export function InterfaceTab({ settings }: SettingsPanelProps) {
   const { t, language } = useI18n()
   const { theme, resolved, setTheme } = useNolaTheme()
@@ -64,6 +82,8 @@ export function InterfaceTab({ settings }: SettingsPanelProps) {
   const [themeFontStacks, setThemeFontStacks] = useState<Partial<Record<TypographyStyle, string>>>({})
   const [defaultSizes, setDefaultSizes] = useState<Partial<Record<TypographyStyle, number>>>({})
   const [canCustomize, setCanCustomize] = useState(false)
+  const [themeOpen, setThemeOpen] = useState(false)
+  const advancedHeadingId = useId()
   const tokenSource = useRef<HTMLSpanElement>(null)
 
   useEffect(() => {
@@ -137,6 +157,18 @@ export function InterfaceTab({ settings }: SettingsPanelProps) {
     })
   }
 
+  function showAppearanceAccess() {
+    const account = getBridge()?.nolaAccount
+    notifyInfo(lockedMessage, account ? {
+      action: {
+        label: t('settings.desktopAppearance.subscribe'),
+        onPress: () => {
+          void account.command('open-pricing').catch(cause => notifyError(t('shellAccount.failed'), { cause }))
+        },
+      },
+    } : undefined)
+  }
+
   const modeChoices = [
     { value: 'system', label: t('titleBar.themeSystem') },
     { value: 'light', label: t('titleBar.themeLight') },
@@ -160,6 +192,8 @@ export function InterfaceTab({ settings }: SettingsPanelProps) {
   const transitionLabel = t('settings.desktopAppearance.pageTransition')
   const glassLabel = t('settings.desktopAppearance.glass')
   const advancedLabel = t('settings.desktopAppearance.advanced')
+  const themeLabel = t('settings.theme')
+  const lockedMessage = t('settings.desktopAppearance.lockedMessage')
   const savedCustom = appearance.customTheme
   const customBaseId = savedCustom ? savedCustom.baseThemeId ?? DESKTOP_THEMES[0].id : baseThemeId
   const customTheme = {
@@ -173,6 +207,12 @@ export function InterfaceTab({ settings }: SettingsPanelProps) {
   }))
   const themeOptions = [...presets, customTheme]
   const activeTheme = themeOptions.find(option => option.id === appearance.themeId) ?? customTheme
+  const customizationLabel = (label: string) => canCustomize ? label : (
+    <span className="inline-flex flex-wrap items-center gap-x-2 gap-y-1">
+      <span>{label}</span>
+      <Badge variant="secondary">plus</Badge>
+    </span>
+  )
 
   return (
     <div className="settings-panel">
@@ -192,81 +232,104 @@ export function InterfaceTab({ settings }: SettingsPanelProps) {
           <SettingTabs label={colorModeLabel} value={theme} options={modeChoices}
             onChange={value => { if (value === 'system' || value === 'light' || value === 'dark') setTheme(value) }} />
         </SettingsRow>
-        <SettingsRow label={t('settings.theme')}>
-          {!canCustomize && <Button variant="secondary" size="sm" onClick={() => {
-            void getBridge()?.nolaAccount?.command('open-pricing').catch(cause => notifyError(t('shellAccount.failed'), { cause }))
-          }}>Nola Plus</Button>}
-          <fieldset disabled={!canCustomize} className="contents">
+        <SettingsRow label={customizationLabel(themeLabel)}>
           <div className="select settings-control-field">
-            <Select value={activeTheme.id} onValueChange={id => {
-              if (id !== null) void saveAppearance({ themeId: id })
+            <Select value={activeTheme.id} readOnly={!canCustomize} open={themeOpen} onOpenChange={setThemeOpen} onValueChange={id => {
+              if (canCustomize && id !== null) void saveAppearance({ themeId: id })
             }}>
-              <SelectTrigger className="settings-select-trigger" aria-label={t('settings.theme')}>
-                <SelectValue><ThemeOption {...activeTheme} mode={mode} /></SelectValue>
+              <SelectTrigger className="settings-select-trigger" aria-label={themeLabel}
+                aria-description={canCustomize ? undefined : lockedMessage}>
+                <SelectValue className={canCustomize ? undefined : 'interface-appearance__locked-value'}>
+                  <ThemeOption {...activeTheme} mode={mode} />
+                </SelectValue>
               </SelectTrigger>
               <SelectContent className="settings-select-content" align="start" alignItemWithTrigger={false}>
                 {themeOptions.map(option => <SelectItem key={option.id} className="settings-select-item"
-                  value={option.id} label={option.label}>
+                  value={option.id} label={option.label} onClick={canCustomize ? undefined : () => {
+                    setThemeOpen(false)
+                    showAppearanceAccess()
+                  }}>
                   <ThemeOption {...option} mode={mode} />
                 </SelectItem>)}
               </SelectContent>
             </Select>
           </div>
-          </fieldset>
         </SettingsRow>
       </SettingGroup>
 
-      <SettingGroup legend={advancedLabel}>
-        <fieldset disabled={!canCustomize} className="contents">
-        {PALETTE_COLORS.map((color, index) => {
-          const label = color.startsWith('chart-')
-            ? t('settings.desktopAppearance.palette.chartColor', { index: color.slice('chart-'.length) })
-            : t('settings.desktopAppearance.palette.themeColor', { index: index + 1 })
-          const customColor = appearance.palette[color]
-          const baseline = baseColors[color]
-          const value = customColor ?? baseline
-          return <SettingsRow key={color} label={label}>
-            {value && <ColorPicker showValue label={label} value={value} presets={swatches}
-              reset={customColor ? {
-                label: t('settings.desktopAppearance.resetColor', { color: label }),
-                onClick: () => { void saveAppearance({ palette: { [color]: null } }) },
-              } : undefined}
-              onChange={next => {
-                if (next !== value.toUpperCase()) {
-                  void saveAppearance({ palette: { [color]: next === baseline ? null : next } })
-                }
-              }} />}
-          </SettingsRow>
-        })}
-        {TYPOGRAPHY_STYLES.map(role => {
-          const label = typographyLabels[role]
-          const { font = 'system', size } = appearance.typography[role] ?? {}
-          const baseline = defaultSizes[role]
-          const value = size ?? baseline
-          const stack = themeFontStacks[role]
-          const families = stack?.match(/"[^"]*"|'[^']*'|[^,]+/g)?.map(value => value.trim().replace(/^['"]|['"]$/g, '')) ?? []
-          const themeFont = families.find(name => fonts.some(option => option.value.toLowerCase() === name.toLowerCase()) ||
-            (window.nolaTranslator?.isWindows && (name === 'Segoe UI' || name === 'Consolas')))
-            ?? families.find(name => !name.startsWith('-') && name !== 'BlinkMacSystemFont')
-          const options = [
-            { value: 'system', label: themeFont ?? 'system-ui', fontFamily: stack },
-            ...fonts.filter(option => option.value.toLowerCase() !== themeFont?.toLowerCase()),
-          ]
-          return <SettingsRow key={role} label={label}>
-            <div className="interface-appearance__typography">
-              {stack && <SettingSelect ariaLabel={t('settings.desktopAppearance.fontFamily', { area: label })}
-                value={options.some(option => option.value === font) ? font : 'system'}
-                options={options} onChange={font => { void saveAppearance({ typography: { [role]: { font } } }) }} />}
-              {value !== undefined && <StyleNumberField label={t('settings.desktopAppearance.fontSize', { area: label })}
-                unit="px" min={TYPOGRAPHY_SIZE.min} max={TYPOGRAPHY_SIZE.max} step={1} value={value}
-                onCommit={next => {
-                  if (next !== value) void saveAppearance({ typography: { [role]: { size: next === baseline ? null : next } } })
-                }} />}
-            </div>
-          </SettingsRow>
-        })}
-        </fieldset>
-      </SettingGroup>
+      <Collapsible className="settings-group">
+        <h3 id={advancedHeadingId} className="m-0 type-body font-semibold">
+          <CollapsibleTrigger className="interface-appearance__advanced-trigger">
+            {advancedLabel}
+            <ChevronRight className="size-4 shrink-0" aria-hidden="true" />
+          </CollapsibleTrigger>
+        </h3>
+        <CollapsibleContent role="group" aria-labelledby={advancedHeadingId}>
+          {PALETTE_COLORS.map((color, index) => {
+            const label = color.startsWith('chart-')
+              ? t('settings.desktopAppearance.palette.chartColor', { index: color.slice('chart-'.length) })
+              : t('settings.desktopAppearance.palette.themeColor', { index: index + 1 })
+            const customColor = appearance.palette[color]
+            const baseline = baseColors[color]
+            const value = customColor ?? baseline
+            return <SettingsRow key={color} label={customizationLabel(label)}>
+              {value && (canCustomize ? <ColorPicker showValue label={label} value={value} presets={swatches}
+                reset={customColor ? {
+                  label: t('settings.desktopAppearance.resetColor', { color: label }),
+                  onClick: () => { void saveAppearance({ palette: { [color]: null } }) },
+                } : undefined}
+                onChange={next => {
+                  if (next !== value.toUpperCase()) {
+                    void saveAppearance({ palette: { [color]: next === baseline ? null : next } })
+                  }
+                }} /> : <LockedAppearanceField className="interface-appearance__locked-color" label={`${label}: ${value}`}
+                  description={lockedMessage} onClick={showAppearanceAccess}>
+                  <span className="nola-color-picker__swatch" style={{ backgroundColor: value }} aria-hidden="true" />
+                  <span className="tabular truncate">{value}</span>
+                </LockedAppearanceField>)}
+            </SettingsRow>
+          })}
+          {TYPOGRAPHY_STYLES.map(role => {
+            const label = typographyLabels[role]
+            const { font = 'system', size } = appearance.typography[role] ?? {}
+            const baseline = defaultSizes[role]
+            const value = size ?? baseline
+            const stack = themeFontStacks[role]
+            const families = stack?.match(/"[^"]*"|'[^']*'|[^,]+/g)?.map(value => value.trim().replace(/^['"]|['"]$/g, '')) ?? []
+            const themeFont = families.find(name => fonts.some(option => option.value.toLowerCase() === name.toLowerCase()) ||
+              (window.nolaTranslator?.isWindows && (name === 'Segoe UI' || name === 'Consolas')))
+              ?? families.find(name => !name.startsWith('-') && name !== 'BlinkMacSystemFont')
+            const systemFont = { value: 'system', label: themeFont ?? 'system-ui', fontFamily: stack }
+            const options = [
+              systemFont,
+              ...fonts.filter(option => option.value.toLowerCase() !== themeFont?.toLowerCase()),
+            ]
+            const selectedFont = options.find(option => option.value === font) ?? systemFont
+            const fontFamilyLabel = t('settings.desktopAppearance.fontFamily', { area: label })
+            const fontSizeLabel = t('settings.desktopAppearance.fontSize', { area: label })
+            const sizeReadout = value === undefined ? undefined : `${value.toLocaleString(language)} px`
+            return <SettingsRow key={role} label={customizationLabel(label)}>
+              <div className="interface-appearance__typography">
+                {stack && (canCustomize ? <SettingSelect ariaLabel={fontFamilyLabel}
+                  value={selectedFont.value}
+                  options={options} onChange={font => { void saveAppearance({ typography: { [role]: { font } } }) }} />
+                  : <LockedAppearanceField label={`${fontFamilyLabel}: ${selectedFont.label}`}
+                    description={lockedMessage} onClick={showAppearanceAccess}>
+                    <span className="truncate" style={{ fontFamily: selectedFont.fontFamily }}>{selectedFont.label}</span>
+                  </LockedAppearanceField>)}
+                {value !== undefined && (canCustomize ? <StyleNumberField label={fontSizeLabel}
+                  unit="px" min={TYPOGRAPHY_SIZE.min} max={TYPOGRAPHY_SIZE.max} step={1} value={value}
+                  onCommit={next => {
+                    if (next !== value) void saveAppearance({ typography: { [role]: { size: next === baseline ? null : next } } })
+                  }} /> : <LockedAppearanceField label={`${fontSizeLabel}: ${sizeReadout}`}
+                    description={lockedMessage} onClick={showAppearanceAccess}>
+                    <span className="tabular truncate">{sizeReadout}</span>
+                  </LockedAppearanceField>)}
+              </div>
+            </SettingsRow>
+          })}
+        </CollapsibleContent>
+      </Collapsible>
 
       <SettingGroup legend={t('settings.desktopAppearance.layout')}>
         <SettingsRow label={bottomBarLabel}>

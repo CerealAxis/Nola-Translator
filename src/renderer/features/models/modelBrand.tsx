@@ -126,6 +126,7 @@ const visualMarks: Readonly<Record<string, string>> = {
   'lama-manga': mayocream,
   'comic-lama-manga-onnx': mayocream,
   'comic-lama-onnx': opencv,
+  'python-opencv': opencv,
 }
 
 export function hasModelMark(record: NonNullable<ModelMarkProps['record']>): boolean {
@@ -136,7 +137,7 @@ export interface ModelMarkProps {
   /** `null` when the slot holds no local model, which falls back to the generic per-kind icon. */
   record: { resourceId: string; provider: string } | null
   /** Only used when no brand matches: falls back to the generic icon for `kind`. */
-  kind: 'recognitionModel' | 'translationModel' | 'ttsModel' | 'ocrModel' | 'detectModel' | 'inpaintModel'
+  kind: 'recognitionModel' | 'translationModel' | 'ttsModel' | 'ocrModel' | 'detectModel' | 'inpaintModel' | 'pythonComponent'
   size?: number
   brandColors?: boolean
 }

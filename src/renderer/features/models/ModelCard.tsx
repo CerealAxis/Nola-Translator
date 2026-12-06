@@ -42,6 +42,7 @@ export const BUILTIN_DESCRIPTION_KEYS: Readonly<Record<string, TranslationKey>> 
 }
 
 export function descriptionKeyOf(record: ResourceRecord): TranslationKey | undefined {
+  if (record.resourceId === 'python-opencv') return 'models.opencvDownloadHint'
   if (record.kind === 'detectModel') return 'suite.comicDetectorDescription'
   if (record.kind === 'inpaintModel') return 'suite.inpaintDescription'
   if (record.kind === 'ocrModel') return 'screen.ocrDescription'

@@ -134,7 +134,8 @@ export class PythonEnvironments {
     this.installedIds.delete(id)
   }
   cancel(): void { this.controller?.abort() }
-  async install(id: string, repair: boolean, offline?: { wheelhouse: string; requirements: string; signal: AbortSignal }): Promise<void> {
+  async install(id: string, repair: boolean, offline?: { wheelhouse: string; requirements: string; signal: AbortSignal },
+    onOutput?: (chunk: string) => void): Promise<void> {
     if (this.operation) throw new Error('已有组件安装任务')
     const state = this.states().find(r => r.id === id)
     if (!state) throw new Error('安装组合不存在')
@@ -204,11 +205,14 @@ export class PythonEnvironments {
               { windowsHide: true, signal: controller.signal, timeout: 30 * 60_000, maxBuffer: 4 * 1024 * 1024,
                 env: { ...process.env, PYTHONUTF8: '1', PIP_CONFIG_FILE: 'nul' } }, error => error ? reject(error) : resolveInstall())
             childClosed = new Promise<void>(resolveClosed => { child.once('close', () => resolveClosed()) })
+            if (onOutput) {
+              for (const stream of [child.stdout, child.stderr]) stream?.setEncoding('utf8').on('data', onOutput)
+            }
           })
         } finally {
           if (controller.signal.aborted) await childClosed
         }
-      } else await this.installLibraries(state, artifacts, staging, controller.signal, requirementsOnly)
+      } else await this.installLibraries(state, artifacts, staging, controller.signal, requirementsOnly, onOutput)
       this.operation.phase = 'check'
       const actual = await probeLocalEngine(join(this.baseDirectory, 'python.exe'), staging)
       if (actual.status !== 'ready' || actual.backend !== state.backend || actual.version.split('+')[0] !== state.torchVersion ||
@@ -266,7 +270,8 @@ export class PythonEnvironments {
     } catch { return false }
   }
 
-  private async installLibraries(state: RuntimeRecipe, artifacts: string[], staging: string, signal: AbortSignal, requirementsOnly = false): Promise<void> {
+  private async installLibraries(state: RuntimeRecipe, artifacts: string[], staging: string, signal: AbortSignal,
+    requirementsOnly = false, onOutput?: (chunk: string) => void): Promise<void> {
     const temporary = this.inside('pip-temp')
     await mkdir(temporary, { recursive: true })
     const log = createWriteStream(this.inside(`install-${state.id}.log`))
@@ -300,6 +305,7 @@ export class PythonEnvironments {
           stream?.pipe(log, { end: false })
           stream?.setEncoding('utf8')
           stream?.on('data', (chunk: string) => {
+            onOutput?.(chunk)
             logDiagnostic('runtime.pip-output', { id: state.id, output: chunk })
             const line = chunk.split(/[\r\n]+/).map(value => value.trim()).filter(Boolean).at(-1)
             if (line && this.operation) this.operation.detail = line.slice(0, 512)

@@ -18,7 +18,9 @@ import numpy as np
 
 from ..backend.gateway.operations import SynthesisChunk, SynthesisResult
 from ..models.speech_vision_expansion_catalog import PIPER_G2PW_ARCHIVE, PIPER_G2PW_TOKENIZER_FILES
+from ..optional_components import PIPER_JAPANESE, activate_component
 from ..recognition.base import ModelUnavailable
+from ..translation.onnx_causal import open_onnx_session
 
 
 _G2PW_FILES = {"g2pw.onnx": 159_287_362, "POLYPHONIC_CHARS.txt": 102_449, "MONOPHONIC_CHARS.txt": 120_779}
@@ -31,9 +33,10 @@ class PiperOnnxUnavailable(ModelUnavailable):
 
 
 class PiperOnnxRuntime:
-    def __init__(self, model_dir: Path, *, use_cuda: bool = False) -> None:
+    def __init__(self, model_dir: Path, *, use_acceleration: bool = True, allow_cpu_fallback: bool = True) -> None:
         self.model_dir = Path(model_dir)
-        self.use_cuda = use_cuda
+        self._requested_provider = "auto" if use_acceleration else "cpu"
+        self._allow_cpu_fallback = allow_cpu_fallback
         self._voice = None
         self._synthesis_config = None
         self._lock = threading.RLock()
@@ -44,7 +47,7 @@ class PiperOnnxRuntime:
 
     @property
     def execution_backend(self) -> str:
-        return "cuda" if self.use_cuda else "cpu"
+        return self._voice.session.get_providers()[0] if self._voice is not None else "unloaded"
 
     def describe(self) -> str:
         return f"Piper ONNX/{self.execution_backend}" if self.loaded else "unloaded"
@@ -106,13 +109,24 @@ class PiperOnnxRuntime:
             model, config = self._files()
             try:
                 from piper import PiperVoice, SynthesisConfig
+                from piper.config import PiperConfig
             except ImportError as error:
                 raise PiperOnnxUnavailable("未安装 Piper ONNX 运行组件 piper-tts。") from error
             try:
                 metadata = json.loads(config.read_text(encoding="utf-8"))
+                if metadata.get("phoneme_type") == "japanese":
+                    activate_component(PIPER_JAPANESE)
+                    try:
+                        import pyopenjtalk
+                    except ModuleNotFoundError as error:
+                        raise PiperOnnxUnavailable("请在「模型管理」中安装日语 Piper 音色，以补齐发音词典。") from error
                 download_dir = self._pinyin_assets() if metadata.get("phoneme_type") == "pinyin" else self.model_dir
-                self._voice = PiperVoice.load(
-                    model, config_path=config, use_cuda=self.use_cuda, download_dir=download_dir,
+                self._voice = PiperVoice(
+                    config=PiperConfig.from_dict(metadata),
+                    session=open_onnx_session(
+                        model, requested=self._requested_provider, allow_cpu_fallback=self._allow_cpu_fallback,
+                    ),
+                    download_dir=download_dir,
                 )
                 self._synthesis_config = SynthesisConfig
             except Exception as error:

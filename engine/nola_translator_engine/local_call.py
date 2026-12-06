@@ -240,9 +240,13 @@ def synthesize(resources, request, compute, llama_manager=None):
     if adapter == 'piper-onnx':
         from .synthesis.piper_onnx import PiperOnnxRuntime
 
+        cache_key = (*cache_key, compute.allowCpuFallback)
         runtime = _TTS_CACHE.get(cache_key)
         if runtime is None:
-            runtime = PiperOnnxRuntime(root)
+            runtime = PiperOnnxRuntime(
+                root, use_acceleration=compute.recognitionDevice != 'cpu',
+                allow_cpu_fallback=compute.allowCpuFallback,
+            )
             runtime.load()
             _TTS_CACHE[cache_key] = runtime
         try:

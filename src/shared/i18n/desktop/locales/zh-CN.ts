@@ -149,7 +149,7 @@ export const zhCN = {
     "closeTray": "最小化到托盘",
     "closeQuit": "退出程序",
     "workbench": "工作台",
-    "interpretation": "快速同传",
+    "interpretation": "实时翻译",
     "browser-captions": "浏览器字幕",
     "model-gateway": "模型网关",
     "requestFailed": "请求失败",
@@ -718,7 +718,7 @@ export const zhCN = {
     "scope": "生效范围",
     "global": "全部支持的场景",
     "translationTools": "翻译工具",
-    "realtimeScope": "快速同传与会议口译",
+    "realtimeScope": "实时翻译与会议口译",
     "savedSyncFailed": "术语库已保存。重启口译后生效。",
     "glossaryScopeHint": "实时语音在使用独立文本翻译模型时应用术语，直连语音到语音模型不支持此设置。",
     "selectPointer": "选择",
@@ -1673,6 +1673,7 @@ export const zhCN = {
     "error": "字幕启动失败，请确认 Nola 正在运行且已启用浏览器字幕。"
   },
   "runtime": {
+    "commandOutput": "命令行输出",
     "components": "运行组件",
     "python": "Python",
     "pytorch": "PyTorch",
@@ -1877,7 +1878,7 @@ export const zhCN = {
     "languageDirectionHint": "可用语言方向由当前处理方式及所选模型的能力综合决定；开启译音时，还需满足语音合成模型的语言支持。",
     "showContent": "显示内容",
     "layout": "字幕排版",
-    "appearance": "字幕外观设置",
+    "appearance": "字幕外观",
     "errorOpening": "无法打开字幕窗口，请检查浏览器弹窗设置后重试。",
     "minimize": "最小化",
     "fullscreen": "全屏",
@@ -1935,8 +1936,8 @@ export const zhCN = {
     "durationHours": "{hours} 小时"
   },
   "workspaceUi": {
-    "openTranscript": "实时同传",
-    "idleTitle": "开启一场实时同传",
+    "openCaptions": "打开字幕",
+    "idleTitle": "开始实时翻译",
     "input": "输入来源",
     "systemAudio": "系统音频",
     "languages": "语言方向",
@@ -2062,8 +2063,9 @@ export const zhCN = {
     "copyReleaseLink": "复制链接"
   },
   "nav": {
+    "downloads": "下载中心",
     "home": "首页",
-    "workspace": "快速同传",
+    "workspace": "实时翻译",
     "modelGateway": "模型网关",
     "records": "同传记录",
     "models": "模型管理",
@@ -2097,7 +2099,7 @@ export const zhCN = {
     "en": "English"
   },
   "home": {
-    "quickStart": "快速同传",
+    "quickStart": "实时翻译",
     "overlayCaptions": "浏览器字幕",
     "records": "同传记录",
     "models": "模型管理",
@@ -2191,7 +2193,7 @@ export const zhCN = {
   },
   "workspace": {
     "pageDescription": "实时字幕与语音翻译",
-    "start": "开始同传",
+    "start": "开始翻译",
     "starting": "正在连接…",
     "pause": "暂停",
     "resume": "继续",
@@ -2354,6 +2356,7 @@ export const zhCN = {
     "tabInstalled": "已安装",
     "tabSearch": "搜索",
     "tabDownloads": "下载中",
+    "opencvDownloadHint": "用于屏幕翻译和漫画翻译的图像处理。",
     "asrModels": "ASR 模型",
     "asrModelsHint": "ASR 模型用于语音识别，建议安装。",
     "s2sModels": "S2S 模型",
@@ -2394,6 +2397,7 @@ export const zhCN = {
     "recommended": "推荐",
     "tryable": "可试用",
     "notRecommended": "不推荐",
+    "backendUnavailable": "后端不可用",
     "engineNotReady": "{engine} 运行引擎未就绪，不推荐使用。请在设置中检查或重新安装。",
     "engineInstalled": "已安装 {engine} 运行引擎，可直接使用。",
     "engineUnavailable": "未安装 {engine} 运行引擎，不推荐使用。请先在设置中安装。",
@@ -2471,8 +2475,7 @@ export const zhCN = {
     "noMoreResults": "已加载全部结果",
     "viewOnHub": "查看模型卡",
     "installFailed": "模型安装失败",
-    "downloadsEmpty": "没有进行中的下载",
-    "downloadsEmptyHint": "去推荐或搜索里挑一个模型开始安装。",
+    "downloadsEmpty": "暂无下载",
     "progress": "{percent}%",
     "queued": "排队中",
     "stateLabel": "状态",
@@ -2551,6 +2554,8 @@ export const zhCN = {
       "customTheme": "自定义",
       "visualStyle": "视觉风格",
       "advanced": "高级",
+      "lockedMessage": "订阅 Nola Plus 后即可自定义外观",
+      "subscribe": "订阅",
       "fontFamily": "{area}字体",
       "systemFonts": "系统字体",
       "preview": "实时预览",
@@ -2827,7 +2832,7 @@ export const zhCN = {
     "browserReconnectTitle": "扩展连接失败",
     "browserReconnectDescription": "安装扩展后重启浏览器。",
     "browserReconnectAction": "修复",
-    "pageCrashed": "界面渲染中断，同传仍在后台运行。请重新打开当前页面。",
+    "pageCrashed": "页面发生错误",
     "engineOperationFailed": "引擎操作失败。若仍失败，请复制诊断信息。",
     "sessionNotRunning": "字幕会话已结束，请重新开始。",
     "sessionStreamDesynced": "字幕数据流中断，请重新开始同传。",
@@ -3001,7 +3006,7 @@ export const zhCN = {
     "comicEditor": "漫画翻译编辑器",
     "screenTranslation": "屏幕翻译",
     "gameCaptions": "游戏字幕",
-    "liveInterpretation": "实时同传",
+    "liveInterpretation": "实时翻译",
     "floatingCaptions": "悬浮字幕",
     "onboarding": "使用引导",
     "dataMigration": "数据迁移",
@@ -3661,7 +3666,7 @@ export const zhCN = {
       "MT": "文本翻译",
       "S2S": "语音同传",
       "detect": "漫画检测",
-      "inpaint": "漫画修复"
+      "inpaint": "画面修复"
     },
     "modelLlmPreview": {
       "add": "添加模型",

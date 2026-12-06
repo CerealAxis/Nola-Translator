@@ -14,7 +14,7 @@ import { LanguageDirectionSelect } from '@/components/primitives/LanguageDirecti
 import type { AppSettingsPatch } from '@/bridge'
 import { useI18n } from '@/i18n'
 import { aliyunConnectionReady } from '../../../shared/cloud-models'
-import { useRoute } from '@/routes'
+import { settingsPath, useRoute, WORKSPACE_START_PATH } from '@/routes'
 import { actions, getBridge, sessionStore, stores, updateSettings, useStore } from '@/store'
 import { swappedLanguagesOf, targetLanguagePatch, translationModelPatch } from '@/session-config'
 import { PageHeader } from '@/components/primitives'
@@ -126,9 +126,9 @@ export function OverlayPage() {
     <div className="nola-overlay-page">
       <PageHeader title={t('home.quickStart')} subtitle={t('workspace.pageDescription')}
         actions={<>
-          <Button variant="secondary" onClick={() => navigate('#/settings/appearance')}>{t('shellUi.appearance')}</Button>
-          <Button variant="secondary" onClick={() => navigate('#/workspace')}>{t('workspaceUi.openTranscript')}</Button>
-          <Button onClick={() => void open()} disabled={opening || (!overlayVisible && !!s2sModel && !translationDisabled && !s2sReady)} aria-busy={opening}>{t(overlayVisible ? 'overlay.close' : 'workspaceUi.openOverlay')}</Button>
+          <Button variant="secondary" onClick={() => navigate(settingsPath('appearance'))}>{t('shellUi.appearance')}</Button>
+          <Button variant="secondary" onClick={() => void open()} disabled={opening || (!overlayVisible && !!s2sModel && !translationDisabled && !s2sReady)} aria-busy={opening}>{t(overlayVisible ? 'overlay.close' : 'workspaceUi.openCaptions')}</Button>
+          <Button onClick={() => navigate(WORKSPACE_START_PATH)}>{t('workspace.start')}</Button>
         </>} />
       <OverlayCaptionPreview config={config} translationDisabled={translationDisabled} sessionActive={sessionActive} />
       <Card className="nola-section-card nola-settings-card">

@@ -5,12 +5,12 @@ import type { AppearancePrefs } from '../shared/settings'
 import type { Route } from './routes'
 import './route-motion.css'
 
-const navigationOrder = ['home', 'models', 'model-gateway', 'voices', 'workspace', 'meeting', 'screen-translation', 'game-translation', 'comic-translation', 'records', 'workbench', 'settings']
+const navigationOrder = ['home', 'models', 'model-gateway', 'voices', 'workspace', 'meeting', 'screen-translation', 'game-translation', 'comic-translation', 'records', 'workbench', 'settings', 'downloads']
 const scrollPositions = new Map<string, { main: number; table: number }>()
 let stopTransition: (() => void) | undefined
 let generation = 0
 const origins = new Map<string, string>()
-const modelViewOrder = ['sources', 'search', 'downloads']
+const modelViewOrder = ['sources', 'search']
 
 export function stopRouteTransition(): void {
   stopTransition?.()

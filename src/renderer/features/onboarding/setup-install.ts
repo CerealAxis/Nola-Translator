@@ -7,6 +7,7 @@ import { downloadSourceFor } from '../../../shared/model-download-sources'
 import { modelEngines } from '../../../shared/model-engines'
 import type { GatewayCapability } from '../../../shared/model-gateway'
 import { modelPolicyKey, type ModelPolicy } from '../../../shared/model-policy'
+import type { OnboardingFeature } from './onboarding.store'
 import { CLOUD_MODELS, setupModelItems, type SetupConfiguration } from './setup-plan'
 
 interface InstallItem {
@@ -47,10 +48,23 @@ export async function scanSetup(bridge: NolaBridge): Promise<SetupInventory> {
   return { runtimeSnapshot, resources, mainlandChina }
 }
 
-export function createInstallPlan(inventory: SetupInventory, configuration: SetupConfiguration): SetupInstallPlan {
+export function createInstallPlan(
+  inventory: SetupInventory, configuration: SetupConfiguration, features: readonly OnboardingFeature[] = [],
+): SetupInstallPlan {
   const required = new Set<Component>()
   const unavailable: string[] = []
   const models: InstallItem[] = []
+  const addComponent = (id: string) => {
+    const record = inventory.resources.find(resource => resource.resourceId === id && resource.kind === 'pythonComponent')
+    if (record && (!record.installed || record.state !== 'idle')) {
+      models.push({ id, name: record.name, bytes: record.downloadBytes })
+    }
+  }
+  const selected = configuration.models
+  if (features.some(feature => feature === 'screen' || feature === 'game' || feature === 'manga')
+    || selected.ocr.length || selected.textDetection.length || selected.comicDetection.length || selected.fontRecognition.length) {
+    addComponent('python-opencv')
+  }
   for (const item of setupModelItems(configuration)) {
     const record = inventory.resources.find(resource => resource.resourceId === item.id)
     const kind = record && (modelEngines(record)[0] ?? configurationOf(record)?.engine)
@@ -137,8 +151,10 @@ export async function installSetupModels(
     signal.throwIfAborted()
     report({ name: item.name })
     if (record?.state !== 'running') {
+      const source = record?.kind === 'pythonComponent' ? undefined
+        : downloadSourceFor(item.id, mainlandChina ? 'hf-mirror' : 'huggingface')
       record = await bridge.engine.manageResource(item.id, record?.state === 'paused' ? 'resume' : 'install',
-        downloadSourceFor(item.id, mainlandChina ? 'hf-mirror' : 'huggingface'))
+        source)
     }
     while (record?.state === 'running') {
       signal.throwIfAborted()

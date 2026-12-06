@@ -13,6 +13,7 @@ const PADDLE_OCR = 'pp-ocrv5-mobile-onnx'
 const MANGA_OCR = 'manga-ocr-onnx'
 const RT_DETR = 'comic-rtdetr-onnx'
 const KOHARU_LAYOUT = 'comic-rfdetr-seg-onnx'
+const JAPANESE_PIPER = 'tts-piper-onnx-ja-jp-hi-fi-captain-medium'
 const YUZU_FONT = 'comic-yuzu-font-onnx'
 const STORIA_FONT = 'comic-font-classifier-onnx'
 const ocrPacks = ['ch', 'en', 'korean', 'arabic', 'th', 'el', 'eslav', 'cyrillic', 'devanagari', 'ta', 'te', 'latin']
@@ -34,7 +35,7 @@ export interface SetupPlan {
 export const MODEL_OPTIONS: Record<ModelSlot, Record<string, string>> = {
   asr: { [SENSEVOICE]: RECOGNITION_MODEL_LABELS['sensevoice-small'], [QWEN]: RECOGNITION_MODEL_LABELS['qwen3-asr-0.6b-hf'] },
   mt: { 'index-translate': 'Index Translate', google: 'Google Translate', microsoft: 'Microsoft Translator', [HY_MT3]: 'HY-MT3 1.8B' },
-  tts: { 'edge-tts': 'Microsoft Edge TTS', 'tts-kokoro-onnx-fp32': 'Kokoro-82M' },
+  tts: { 'edge-tts': 'Microsoft Edge TTS', 'tts-kokoro-onnx-fp32': 'Kokoro-82M', [JAPANESE_PIPER]: 'Piper Japanese Hi-Fi Captain' },
   s2s: {},
   llm: { 'qwen35-0.8b-q4-k-m': 'Qwen3.5 0.8B', 'qwen35-2b-q4-k-m': 'Qwen3.5 2B' },
   ocr: { ...TEXT_DETECTION_MODELS, [MANGA_OCR]: 'Manga OCR' },

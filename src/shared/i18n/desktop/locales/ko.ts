@@ -151,7 +151,7 @@ export const ko = {
     "closeTray": "트레이로 최소화",
     "closeQuit": "앱 종료",
     "workbench": "워크벤치",
-    "interpretation": "동시 통역",
+    "interpretation": "실시간 번역",
     "browser-captions": "브라우저 자막",
     "model-gateway": "모델 게이트웨이",
     "requestFailed": "요청 실패",
@@ -720,7 +720,7 @@ export const ko = {
     "scope": "적용 범위",
     "global": "지원하는 모든 시나리오",
     "translationTools": "번역 도구",
-    "realtimeScope": "실시간 및 회의 통역",
+    "realtimeScope": "실시간 번역 및 회의 통역",
     "savedSyncFailed": "용어집을 저장했습니다. 통역을 다시 시작하면 적용됩니다.",
     "glossaryScopeHint": "실시간 통역은 텍스트 번역 단계에서 용어를 적용합니다. 음성 간 직접 번역에서는 지원하지 않습니다.",
     "selectPointer": "선택",
@@ -1675,6 +1675,7 @@ export const ko = {
     "error": "자막을 시작하지 못했습니다. Nola 가 실행 중이고 브라우저 자막이 켜져 있는지 확인하세요."
   },
   "runtime": {
+    "commandOutput": "명령 출력",
     "components": "실행 구성 요소",
     "python": "Python",
     "pytorch": "PyTorch",
@@ -1937,8 +1938,8 @@ export const ko = {
     "durationHours": "{hours} 시간"
   },
   "workspaceUi": {
-    "openTranscript": "실시간 통역",
-    "idleTitle": "실시간 통역 시작",
+    "openCaptions": "자막 열기",
+    "idleTitle": "실시간 번역 시작",
     "input": "입력 소스",
     "systemAudio": "시스템 오디오",
     "languages": "언어 방향",
@@ -2064,8 +2065,9 @@ export const ko = {
     "copyReleaseLink": "링크 복사"
   },
   "nav": {
+    "downloads": "다운로드",
     "home": "홈",
-    "workspace": "실시간 통역",
+    "workspace": "실시간 번역",
     "modelGateway": "모델 게이트웨이",
     "records": "통역 기록",
     "models": "모델 관리",
@@ -2099,7 +2101,7 @@ export const ko = {
     "en": "English"
   },
   "home": {
-    "quickStart": "실시간 통역",
+    "quickStart": "실시간 번역",
     "overlayCaptions": "브라우저 자막",
     "records": "통역 기록",
     "models": "모델 관리",
@@ -2193,7 +2195,7 @@ export const ko = {
   },
   "workspace": {
     "pageDescription": "실시간 자막과 음성 번역",
-    "start": "시작",
+    "start": "번역 시작",
     "starting": "연결 중…",
     "pause": "일시 중지",
     "resume": "계속",
@@ -2356,6 +2358,7 @@ export const ko = {
     "tabInstalled": "설치됨",
     "tabSearch": "검색",
     "tabDownloads": "다운로드",
+    "opencvDownloadHint": "화면 번역과 만화 번역의 이미지 처리에 사용합니다.",
     "asrModels": "ASR 모델",
     "asrModelsHint": "ASR 모델은 음성 인식에 사용합니다. 설치를 권장합니다.",
     "s2sModels": "S2S 모델",
@@ -2396,6 +2399,7 @@ export const ko = {
     "recommended": "권장",
     "tryable": "써볼 만함",
     "notRecommended": "비권장",
+    "backendUnavailable": "백엔드 사용 불가",
     "engineNotReady": "{engine} 실행 엔진이 준비되지 않았습니다. 설정에서 확인하거나 다시 설치한 뒤 선택하세요.",
     "engineInstalled": "{engine} 실행 엔진이 설치되어 있어 사용할 수 있습니다.",
     "engineUnavailable": "{engine} 실행 엔진이 설치되지 않았습니다. 선택하기 전에 설정에서 설치하세요.",
@@ -2473,8 +2477,7 @@ export const ko = {
     "noMoreResults": "모든 결과를 불러왔습니다",
     "viewOnHub": "모델 카드 보기",
     "installFailed": "모델 설치 실패",
-    "downloadsEmpty": "진행 중인 다운로드가 없습니다",
-    "downloadsEmptyHint": "추천 또는 검색에서 모델을 골라 설치하세요.",
+    "downloadsEmpty": "다운로드가 없습니다",
     "progress": "{percent}%",
     "queued": "대기 중",
     "stateLabel": "상태",
@@ -2553,6 +2556,8 @@ export const ko = {
       "customTheme": "사용자 지정",
       "visualStyle": "시각 스타일",
       "advanced": "고급",
+      "lockedMessage": "Nola Plus를 구독하면 모양을 사용자 지정할 수 있습니다",
+      "subscribe": "구독",
       "fontFamily": "{area} 글꼴",
       "systemFonts": "시스템 글꼴",
       "preview": "실시간 미리보기",
@@ -2829,7 +2834,7 @@ export const ko = {
     "browserReconnectTitle": "확장 프로그램 연결 실패",
     "browserReconnectDescription": "확장 프로그램을 설치한 뒤 브라우저를 다시 시작하세요.",
     "browserReconnectAction": "복구",
-    "pageCrashed": "화면 표시가 중단되었지만 세션은 백그라운드에서 계속 실행 중입니다.",
+    "pageCrashed": "페이지에 오류가 발생했습니다",
     "engineOperationFailed": "엔진 작업에 실패했습니다. 문제가 계속되면 진단 정보를 복사하세요.",
     "sessionNotRunning": "자막 세션이 종료되었습니다. 다시 시작하세요.",
     "sessionStreamDesynced": "자막 데이터 스트림이 끊어졌습니다. 세션을 다시 시작하세요.",
@@ -3003,7 +3008,7 @@ export const ko = {
     "comicEditor": "만화 번역 편집기",
     "screenTranslation": "화면 번역",
     "gameCaptions": "게임 자막",
-    "liveInterpretation": "실시간 통역",
+    "liveInterpretation": "실시간 번역",
     "floatingCaptions": "플로팅 자막",
     "onboarding": "시작 안내",
     "dataMigration": "데이터 이전",
@@ -3663,7 +3668,7 @@ export const ko = {
       "MT": "텍스트 번역",
       "S2S": "음성 통역",
       "detect": "만화 감지",
-      "inpaint": "만화 복원"
+      "inpaint": "이미지 복원"
     },
     "modelLlmPreview": {
       "add": "모델 추가",

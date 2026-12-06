@@ -1,17 +1,19 @@
 """Image preparation and projected text rows for PP-OCR recognition."""
 from __future__ import annotations
 
-import cv2
 import numpy as np
 
+from ...optional_components import opencv
 from .config import MAX_IMG_W, REC_IMAGE_SHAPE
 
 
 def to_bgr(crop) -> np.ndarray:
+    cv2 = opencv()
     return cv2.cvtColor(np.asarray(crop.convert("RGB")), cv2.COLOR_RGB2BGR)
 
 
 def _ink(image: np.ndarray) -> np.ndarray:
+    cv2 = opencv()
     if image.ndim != 3 or image.shape[2] != 3 or min(image.shape[:2]) == 0:
         raise ValueError("invalidImage")
     gray = cv2.cvtColor(image, cv2.COLOR_BGR2GRAY)
@@ -44,6 +46,7 @@ def _runs(occupied: np.ndarray, gap: int = 0):
 
 
 def _glyph_size(mask: np.ndarray) -> float:
+    cv2 = opencv()
     count, _, stats, _ = cv2.connectedComponentsWithStats(mask, connectivity=8)
     sizes = [max(w, h) for _, _, w, h, area in stats[1:count] if area >= 9]
     return float(np.percentile(sizes, 75)) if sizes else 12.0
@@ -80,6 +83,7 @@ def split_lines(img: np.ndarray) -> tuple[list[np.ndarray], bool]:
 
 
 def preprocess(img: np.ndarray) -> np.ndarray:
+    cv2 = opencv()
     if img.ndim != 3 or img.shape[2] != 3 or min(img.shape[:2]) == 0:
         raise ValueError("invalidImage")
     channels, height, minimum_width = REC_IMAGE_SHAPE

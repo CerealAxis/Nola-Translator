@@ -96,7 +96,8 @@ def main() -> None:
         shutil.copytree(dependencies, site_packages,
                         ignore=shutil.ignore_patterns("__pycache__", "__editable__*", "torch", "torchgen", "functorch",
                                                      "torch-*.dist-info", "torch_directml*", "xformers*", "torchaudio*", "torchvision*",
-                                                     "crispasr*", "onnxruntime*"))
+                                                     "crispasr*", "onnxruntime*", "cv2", "opencv_python*",
+                                                     "pyopenjtalk*", "sudachipy*", "sudachidict_core*"))
         flatten_license_paths(site_packages)
         engine = site_packages / "nola_translator_engine"
         if engine.exists():

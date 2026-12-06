@@ -46,6 +46,7 @@ export interface ModelsState {
    * readonly is right; the upserts below build new arrays.
    */
   resources: readonly ResourceRecordWithRate[]
+  finishedDownloads: readonly { id: string; name: string; state: 'completed' | 'cancelled' }[]
   devices: AudioDevice[]
   loaded: boolean
   loading: boolean
@@ -61,6 +62,7 @@ export interface ModelsState {
 const initialState: ModelsState = {
   storagePath: '',
   resources: [],
+  finishedDownloads: [],
   devices: [],
   loaded: false,
   loading: false,
@@ -125,7 +127,18 @@ function patchResource(resource: ResourceRecord): void {
       return { resources: [...state.resources, measured] }
     }
     const next = [...state.resources]
+    const prior = next[index]
     next[index] = measured
+    if (prior.phase !== 'remove' && (prior.state === 'running' || prior.state === 'cancelling') && resource.state === 'idle' && resource.phase !== 'remove') {
+      const finishedDownloads: ModelsState['finishedDownloads'] = [
+        { id: resource.resourceId, name: resource.name, state: resource.installed ? 'completed' : 'cancelled' },
+        ...state.finishedDownloads.filter(task => task.id !== resource.resourceId),
+      ]
+      return { resources: next, finishedDownloads: finishedDownloads.slice(0, 50) }
+    }
+    if (resource.state === 'running' && resource.phase !== 'remove' && state.finishedDownloads.some(task => task.id === resource.resourceId)) {
+      return { resources: next, finishedDownloads: state.finishedDownloads.filter(task => task.id !== resource.resourceId) }
+    }
     return { resources: next }
   })
 }
@@ -343,9 +356,17 @@ export function attachModelsStore(next: NolaBridge): void {
         })
         break
       case 'resourceChanged':
-      case 'resourceActionResult':
+      case 'resourceActionResult': {
+        const { resource } = event
+        const dependencyId = resource.kind === 'pythonComponent' ? resource.resourceId
+          : resource.kind === 'ocrModel' || resource.kind === 'detectModel' || resource.kind === 'inpaintModel' ? 'python-opencv' : undefined
+        const refresh = resource.state === 'idle' && dependencyId && modelsStore.getState().resources.some(item =>
+          item.resourceId === dependencyId && item.installed !== resource.installed
+          && (resource.kind === 'pythonComponent' || resource.installed))
         patchResource(event.resource)
+        if (refresh) void loadModels({ includeDevices: false }).catch(() => undefined)
         break
+      }
       case 'devices':
         modelsStore.setState({ devices: event.devices })
         break

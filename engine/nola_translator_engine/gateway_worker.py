@@ -114,7 +114,10 @@ class PersistentSynthesizer:
         if adapter == 'piper-onnx':
             from .synthesis.piper_onnx import PiperOnnxRuntime
 
-            self.runtime = PiperOnnxRuntime(root)
+            self.runtime = PiperOnnxRuntime(
+                root, use_acceleration=self.compute.recognitionDevice != 'cpu',
+                allow_cpu_fallback=self.compute.allowCpuFallback,
+            )
             self.runtime.load()
             self.voices = self.runtime.voices()
             self.mode = 'piper'

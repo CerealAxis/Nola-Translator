@@ -6,6 +6,7 @@ from dataclasses import dataclass
 import re
 from typing import Any
 
+from ..optional_components import opencv
 from .screen_ocr import MangaOcr
 from ..compute import release_device_cache, resolve_dtype
 
@@ -95,7 +96,7 @@ class MangaOcrPyTorch(MangaOcr):
         return await asyncio.to_thread(self.status)
 
     def _paragraph(self, image, quads):
-        import cv2
+        cv2 = opencv()
         import numpy as np
         from PIL import Image
         import torch

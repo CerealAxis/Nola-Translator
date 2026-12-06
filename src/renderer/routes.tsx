@@ -19,15 +19,15 @@ import { Suspense, useCallback, useLayoutEffect, useMemo, useRef, useSyncExterna
 import type { ReactNode } from 'react'
 import { changeRoute } from './route-motion'
 import { settingsStore } from './store/settingsStore'
-import { Empty } from '@/components/ui/empty'
-import { Spinner } from '@/components/ui/spinner'
+import { ErrorBoundary } from '@/components/primitives/ErrorBoundary'
+import { PageLoading } from '@/components/primitives/PageLoading'
+import { ModelWorkspaceSkeleton } from './features/models/preview/ModelWorkspaceSkeleton'
 import type { RouteId } from '@/bridge'
-import { useI18n } from '@/i18n'
 
 export type SettingsTab = 'general' | 'interface' | 'translation' | 'text-processing' | 'audio' | 'appearance' | 'browser' | 'shortcuts' | 'engine' | 'storage' | 'help' | 'developer'
 
 export type TextProcessingLibrary = 'glossary' | 'preserve-words' | 'subtitle-words'
-export type ModelManagementView = 'sources' | 'search' | 'downloads'
+export type ModelManagementView = 'sources' | 'search'
 
 const ALL_SETTINGS_TABS: readonly SettingsTab[] = [
   'general', 'interface', 'translation', 'text-processing', 'audio', 'appearance', 'browser', 'shortcuts', 'engine', 'storage', 'help', 'developer',
@@ -80,6 +80,7 @@ export function recordPath(id: string): string {
 }
 
 export const MEETING_READER_PATH = '#/meeting/live'
+export const WORKSPACE_START_PATH = '#/workspace/start'
 export const ONBOARDING_PATH = '#/onboarding'
 
 export function modelManagementPath(view: ModelManagementView = 'sources'): string {
@@ -118,6 +119,8 @@ export function pathOf(route: RouteId, options?: { tab?: SettingsTab | TextProce
       return options?.id ? recordPath(options.id) : '#/records'
     case 'models':
       return modelManagementPath()
+    case 'downloads':
+      return '#/downloads'
     case 'settings':
       return options?.tab ? settingsPath(options.tab) : `#/settings/${DEFAULT_SETTINGS_TAB}`
   }
@@ -150,6 +153,7 @@ const PARENT_ROUTES: Record<RouteId, RouteId | null> = {
   records: 'home',
   record: 'records',
   models: 'home',
+  downloads: 'home',
   settings: 'home',
 }
 
@@ -175,7 +179,7 @@ export function parseRoute(hash: string): Route {
     case 'onboarding':
       return { route: 'onboarding', path: ONBOARDING_PATH }
     case 'workspace':
-      return { route: 'workspace', path: '#/workspace' }
+      return { route: 'workspace', path: segments[1] === 'start' ? WORKSPACE_START_PATH : '#/workspace' }
     case 'workbench':
       return { route: 'workbench', path: '#/workbench' }
     case 'overlay':
@@ -217,10 +221,13 @@ export function parseRoute(hash: string): Route {
     }
     case 'model-management':
     case 'models':
-      if (segments[1] === 'search' || segments[1] === 'downloads') {
+      if (segments[1] === 'downloads') return { route: 'downloads', path: pathOf('downloads') }
+      if (segments[1] === 'search') {
         return { route: 'models', modelManagementView: segments[1], path: modelManagementPath(segments[1]) }
       }
       return { route: 'models', path: modelManagementPath() }
+    case 'downloads':
+      return { route: 'downloads', path: pathOf('downloads') }
     case 'settings': {
       const section = segments[1] === 'text-processing' ? segments[2] : segments[1]
       if (section === 'glossary' || section === 'preserve-words' || section === 'subtitle-words') {
@@ -345,7 +352,7 @@ export const ROUTE_TITLES = {
   home: 'nav.home',
   workspace: 'nav.workspace',
   workbench: 'workbench.title',
-  overlay: 'shellUi.overlay',
+  overlay: 'nav.workspace',
   meeting: 'meeting.title',
   'screen-translation': 'screen.title',
   'game-translation': 'suite.gameTitle',
@@ -355,22 +362,23 @@ export const ROUTE_TITLES = {
   records: 'nav.records',
   record: 'nav.records',
   models: 'nav.models',
+  downloads: 'nav.downloads',
   settings: 'nav.settings',
 } as const satisfies Record<RouteId, import('./i18n').TranslationKey>
 
 export interface RoutesProps {
   /**
    * 页面映射。**允许缺 key**：feature 组件还没写完时缺一个页面不该让整窗崩掉，
-   * 缺的那个位置渲染占位（页面名 + Spinner），feature 组件接上就自动消失。
+   * 缺的那个位置渲染加载占位，feature 组件接上就自动消失。
    * 因此这里是 `Partial` 而不是完整 `Record`。
    */
   pages: Partial<Record<RouteId, () => ReactNode>>
 }
 
 export function Routes({ pages }: RoutesProps): ReactNode {
-  const { route, path } = useRoute()
-  const { t } = useI18n()
+  const { route, path, modelManagementView } = useRoute()
   const render = pages[route]
+  const loading = route === 'models' && modelManagementView !== 'search' ? <ModelWorkspaceSkeleton /> : <PageLoading />
   const content = useRef<HTMLDivElement>(null)
 
   useLayoutEffect(() => {
@@ -386,21 +394,11 @@ export function Routes({ pages }: RoutesProps): ReactNode {
       data-page={route}
       className="nola-route-content"
     >
-      <Suspense fallback={<div className="flex h-full items-center justify-center" role="status" aria-label={t('common.loading')}><Spinner /></div>}>
-        {render ? render() : <MissingPage title={t(ROUTE_TITLES[route])} label={t('common.loading')} />}
-      </Suspense>
+      <ErrorBoundary resetKey={path}>
+        <Suspense fallback={loading}>
+          {render ? render() : loading}
+        </Suspense>
+      </ErrorBoundary>
     </div>
-  )
-}
-
-function MissingPage({ title, label }: { title: string; label: string }): ReactNode {
-  return (
-    <Empty className="flex flex-col items-start gap-4 py-8">
-      <h3 className="text-foreground">{title}</h3>
-      <p className="type-muted flex items-center gap-2">
-        <Spinner size="sm" />
-        {label}
-      </p>
-    </Empty>
   )
 }

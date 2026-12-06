@@ -151,7 +151,7 @@ export const ja = {
     "closeTray": "トレイに最小化",
     "closeQuit": "アプリを終了",
     "workbench": "ワークベンチ",
-    "interpretation": "同時通訳",
+    "interpretation": "リアルタイム翻訳",
     "browser-captions": "ブラウザー字幕",
     "model-gateway": "モデルゲートウェイ",
     "requestFailed": "リクエスト失敗",
@@ -720,7 +720,7 @@ export const ja = {
     "scope": "適用範囲",
     "global": "対応するすべての場面",
     "translationTools": "翻訳ツール",
-    "realtimeScope": "リアルタイム通訳・会議通訳",
+    "realtimeScope": "リアルタイム翻訳・会議通訳",
     "savedSyncFailed": "用語集を保存しました。通訳を再開すると適用されます。",
     "glossaryScopeHint": "リアルタイム通訳はテキスト翻訳時に用語を適用します。音声から音声への直接翻訳では使用できません。",
     "selectPointer": "選択",
@@ -1675,6 +1675,7 @@ export const ja = {
     "error": "字幕を開始できませんでした。Nola が起動しており、ブラウザー字幕が有効か確認してください。"
   },
   "runtime": {
+    "commandOutput": "コマンド出力",
     "components": "実行コンポーネント",
     "python": "Python",
     "pytorch": "PyTorch",
@@ -1937,8 +1938,8 @@ export const ja = {
     "durationHours": "{hours} 時間"
   },
   "workspaceUi": {
-    "openTranscript": "リアルタイム通訳",
-    "idleTitle": "リアルタイム通訳を開始",
+    "openCaptions": "字幕を開く",
+    "idleTitle": "リアルタイム翻訳を開始",
     "input": "入力ソース",
     "systemAudio": "システム音声",
     "languages": "言語の組み合わせ",
@@ -2064,8 +2065,9 @@ export const ja = {
     "copyReleaseLink": "リンクをコピー"
   },
   "nav": {
+    "downloads": "ダウンロード",
     "home": "ホーム",
-    "workspace": "リアルタイム通訳",
+    "workspace": "リアルタイム翻訳",
     "modelGateway": "ゲートウェイ",
     "records": "通訳記録",
     "models": "モデル管理",
@@ -2099,7 +2101,7 @@ export const ja = {
     "en": "English"
   },
   "home": {
-    "quickStart": "リアルタイム通訳",
+    "quickStart": "リアルタイム翻訳",
     "overlayCaptions": "ブラウザー字幕",
     "records": "通訳記録",
     "models": "モデル管理",
@@ -2193,7 +2195,7 @@ export const ja = {
   },
   "workspace": {
     "pageDescription": "リアルタイム字幕と音声翻訳",
-    "start": "開始",
+    "start": "翻訳を開始",
     "starting": "接続中…",
     "pause": "一時停止",
     "resume": "再開",
@@ -2356,6 +2358,7 @@ export const ja = {
     "tabInstalled": "インストール済み",
     "tabSearch": "検索",
     "tabDownloads": "ダウンロード中",
+    "opencvDownloadHint": "画面翻訳と漫画翻訳の画像処理に使用します。",
     "asrModels": "ASR モデル",
     "asrModelsHint": "ASR モデルは音声認識に使用します。インストールをおすすめします。",
     "s2sModels": "S2S モデル",
@@ -2396,6 +2399,7 @@ export const ja = {
     "recommended": "おすすめ",
     "tryable": "試せる",
     "notRecommended": "非推奨",
+    "backendUnavailable": "実行バックエンドなし",
     "engineNotReady": "{engine} ランタイムを使用できません。設定で確認または再インストールしてから選択してください。",
     "engineInstalled": "{engine} ランタイムはインストール済みで、使用できます。",
     "engineUnavailable": "{engine} ランタイムは未インストールです。選択する前に設定からインストールしてください。",
@@ -2473,8 +2477,7 @@ export const ja = {
     "noMoreResults": "すべての結果を読み込みました",
     "viewOnHub": "モデルカードを表示",
     "installFailed": "モデルのインストールに失敗しました",
-    "downloadsEmpty": "ダウンロード中のモデルはありません",
-    "downloadsEmptyHint": "おすすめまたは検索からモデルを選んでインストールしてください。",
+    "downloadsEmpty": "ダウンロードはありません",
     "progress": "{percent}%",
     "queued": "待機中",
     "stateLabel": "状態",
@@ -2553,6 +2556,8 @@ export const ja = {
       "customTheme": "カスタム",
       "visualStyle": "ビジュアルスタイル",
       "advanced": "詳細設定",
+      "lockedMessage": "Nola Plus に登録すると外観をカスタマイズできます",
+      "subscribe": "登録",
       "fontFamily": "{area}のフォント",
       "systemFonts": "システムフォント",
       "preview": "ライブプレビュー",
@@ -2829,7 +2834,7 @@ export const ja = {
     "browserReconnectTitle": "拡張機能に接続できません",
     "browserReconnectDescription": "拡張機能をインストールし、ブラウザーを再起動してください。",
     "browserReconnectAction": "修復",
-    "pageCrashed": "画面の表示が停止しましたが、セッションはバックグラウンドで実行中です。",
+    "pageCrashed": "ページでエラーが発生しました",
     "engineOperationFailed": "エンジンの処理に失敗しました。繰り返す場合は診断情報をコピーしてください。",
     "sessionNotRunning": "字幕セッションは終了しました。やり直してください。",
     "sessionStreamDesynced": "字幕のデータストリームが無効になりました。セッションをやり直してください。",
@@ -3003,7 +3008,7 @@ export const ja = {
     "comicEditor": "漫画翻訳エディター",
     "screenTranslation": "画面翻訳",
     "gameCaptions": "ゲーム字幕",
-    "liveInterpretation": "リアルタイム通訳",
+    "liveInterpretation": "リアルタイム翻訳",
     "floatingCaptions": "フローティング字幕",
     "onboarding": "スタートガイド",
     "dataMigration": "データ移行",
@@ -3663,7 +3668,7 @@ export const ja = {
       "MT": "テキスト翻訳",
       "S2S": "音声翻訳",
       "detect": "漫画検出",
-      "inpaint": "漫画修復"
+      "inpaint": "画像修復"
     },
     "modelLlmPreview": {
       "add": "モデルを追加",

@@ -19,6 +19,7 @@ import numpy as np
 
 from ..backend.gateway.operations import SynthesisChunk, SynthesisResult
 from ..recognition.base import ModelUnavailable
+from ..translation.onnx_causal import open_onnx_session
 
 
 SAMPLE_RATE = 24_000
@@ -241,26 +242,17 @@ class KokoroOnnxRuntime(_KokoroRuntime):
             self._phonemizer = KokoroPhonemizer()
 
     def _open_graph(self, ort, graph: Path):
-        options = ort.SessionOptions()
-        # Higher optimization levels can crash or emit NaNs on these mixed-precision exports.
-        if graph.name in {"model_q4f16.onnx", "model_q8f16.onnx"}:
-            options.graph_optimization_level = ort.GraphOptimizationLevel.ORT_ENABLE_BASIC
-        cpu = "CPUExecutionProvider"
-        dml = "DmlExecutionProvider"
-        if self._use_acceleration and dml in ort.get_available_providers():
-            options.enable_mem_pattern = False
-            options.execution_mode = ort.ExecutionMode.ORT_SEQUENTIAL
-            try:
-                session = ort.InferenceSession(str(graph), sess_options=options, providers=[dml, cpu])
-                if not self._allow_cpu_fallback:
-                    if dml not in session.get_providers():
-                        raise KokoroUnavailable("Kokoro DirectML could not start")
-                    session.disable_fallback()
-                return session
-            except Exception:
-                if not self._allow_cpu_fallback:
-                    raise
-        return ort.InferenceSession(str(graph), sess_options=options, providers=[cpu])
+        def options_factory():
+            options = ort.SessionOptions()
+            # Higher optimization levels can crash or emit NaNs on these mixed-precision exports.
+            if graph.name in {"model_q4f16.onnx", "model_q8f16.onnx"}:
+                options.graph_optimization_level = ort.GraphOptimizationLevel.ORT_ENABLE_BASIC
+            return options
+
+        return open_onnx_session(
+            graph, requested="auto" if self._use_acceleration else "cpu",
+            allow_cpu_fallback=self._allow_cpu_fallback, options_factory=options_factory,
+        )
 
     def voices(self) -> list[str]:
         with self._lock:
@@ -283,7 +275,7 @@ class KokoroOnnxRuntime(_KokoroRuntime):
         try:
             return self._session.run(None, inputs)[0]
         except Exception:
-            if not self._allow_cpu_fallback or "DmlExecutionProvider" not in self._session.get_providers():
+            if not self._allow_cpu_fallback or self._session.get_providers() == ["CPUExecutionProvider"]:
                 raise
             self._session.set_providers(["CPUExecutionProvider"])
             return self._session.run(None, inputs)[0]

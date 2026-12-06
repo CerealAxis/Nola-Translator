@@ -6,14 +6,14 @@ import { Empty, EmptyHeader, EmptyTitle, EmptyDescription, EmptyContent } from '
 import { InputGroup, InputGroupAddon, InputGroupInput } from '@/components/ui/input-group'
 import { Select, SelectTrigger, SelectValue, SelectContent, SelectGroup, SelectItem } from '@/components/ui/select'
 import { Pagination, PaginationContent, PaginationItem, PaginationLink } from '@/components/ui/pagination'
-import { Skeleton } from '@/components/ui/skeleton'
+import { PageLoading } from '@/components/primitives/PageLoading'
 import type { RecordSelection } from './RecordsTable'
 import { Search } from 'lucide-react'
 import { ErrorBoundary } from '@/components/primitives'
 import { notifyError, notifySuccess, notifyWarning } from '@/components/primitives/notify'
 import { useI18n } from '@/i18n'
 import { pathOf, recordPath, useRoute } from '@/routes'
-import { actions, stores, useStore } from '@/store'
+import { actions, isEngineConnected, stores, useStore } from '@/store'
 import { LANGUAGE_LABELS, languageName } from '@/bridge'
 import type { MeetingMeta } from '@/bridge'
 import { RenameDialog } from './RenameDialog'
@@ -155,6 +155,7 @@ export function RecordsPage(): ReactNode {
     })
   }, [pendingDelete, selectedIds, t])
   const isSearching = filterText.trim().length > 0
+  if (!loaded && !loadFailed && isEngineConnected()) return <PageLoading />
 
   return (
     <ErrorBoundary resetKey={path}>
@@ -174,7 +175,7 @@ export function RecordsPage(): ReactNode {
         </header>
         <Card className="nola-record-card">
           <CardContent className="flex flex-1 flex-col">
-            {loading && !loaded ? <div className="nola-record-loading">{Array.from({ length: 5 }, (_, index) => <Skeleton key={index} data-testid="skeleton-row" className="h-12 w-full rounded-lg" />)}</div> : loadFailed ? null : filtered.length === 0 ? <Empty className="nola-record-empty"><EmptyHeader><EmptyTitle>{isSearching ? t('records.noResults') : t('records.noRecords')}</EmptyTitle><EmptyDescription>{isSearching ? t('records.noResultsHint') : t('records.noRecordsHint')}</EmptyDescription></EmptyHeader><EmptyContent><Button variant="default" onClick={isSearching ? () => setFilterText('') : startSession}>{isSearching ? t('records.clearSearch') : t('records.startFirst')}</Button></EmptyContent></Empty> : <>
+            {loadFailed ? null : filtered.length === 0 ? <Empty className="nola-record-empty"><EmptyHeader><EmptyTitle>{isSearching ? t('records.noResults') : t('records.noRecords')}</EmptyTitle><EmptyDescription>{isSearching ? t('records.noResultsHint') : t('records.noRecordsHint')}</EmptyDescription></EmptyHeader><EmptyContent><Button variant="default" onClick={isSearching ? () => setFilterText('') : startSession}>{isSearching ? t('records.clearSearch') : t('records.startFirst')}</Button></EmptyContent></Empty> : <>
               <RecordsTable meetings={visible} pendingIds={pendingIds} sortAscending={sortAscending} onSortChange={setSortAscending} selectedKeys={selection} onSelectionChange={setSelection} onOpen={(id) => navigate(recordPath(id))} onRename={setRenaming} onExport={setExporting} onDelete={(meeting) => setPendingDelete({ kind: 'single', meeting })} />
             </>}
           </CardContent>

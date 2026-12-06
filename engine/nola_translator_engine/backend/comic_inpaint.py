@@ -6,12 +6,13 @@ import logging
 from pathlib import Path
 
 from ..models.inpaint_catalog import LAMA_MANGA
+from ..optional_components import opencv
 from .screen_ocr import ScreenOcr
 
 
 def inpaint_with_model(model, device, image, mask):
     """Saber-compatible RGB normalization, 8-pixel padding and masked compositing."""
-    import cv2
+    cv2 = opencv()
     import numpy as np
     import torch
 
@@ -65,7 +66,7 @@ def _worker():
     import base64
     import json
     import sys
-    import cv2
+    cv2 = opencv()
     import numpy as np
     import os
     import torch
@@ -136,7 +137,7 @@ class ComicInpainter(ScreenOcr):
     async def _infer_worker(self, image, mask):
         import base64
         import json
-        import cv2
+        cv2 = opencv()
         import numpy as np
 
         process = self._process
@@ -212,7 +213,7 @@ class ComicInpainter(ScreenOcr):
 
 def inpaint_onnx(session, image, mask, *, manga: bool):
     """Lumina's 512px BGR letterbox contract; preserve every unmasked source pixel."""
-    import cv2
+    cv2 = opencv()
     import numpy as np
     if (image.dtype != np.uint8 or image.ndim != 3 or image.shape[2] != 3
             or mask.dtype != np.uint8 or mask.shape != image.shape[:2]

@@ -1,6 +1,5 @@
 # The engine can manage models and settings without importing inference libraries.
 onnx==1.23.2
-opencv-python-headless==4.11.0.86
 Pillow==12.3.0
 fonttools==4.68.0
 pypdfium2==5.14.0
@@ -16,9 +15,6 @@ sentence-stream==1.4.0
 unicode-rbnf==2.5.2
 pydantic==2.13.4
 PyAudioWPatch==0.2.12.8
-pyopenjtalk-plus==0.4.1.post10
-SudachiDict-core==20261015
-SudachiPy==0.7.0
 scipy==1.15.3
 kaldi-native-fbank==1.22.3
 fastapi==0.162.0
