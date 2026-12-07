@@ -3133,7 +3133,7 @@ export const ko = {
       "heading": "릴리스 소식",
       "open": "보기",
       "announcement": "릴리스 노트",
-      "github": "GitHub에서 보기",
+      "download": "다운로드",
       "empty": "릴리스 공지가 없습니다."
     },
     "homeRecent": {

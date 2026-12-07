@@ -4,7 +4,7 @@ import { ArrowRight, ChevronRight, Newspaper } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent } from '@/components/ui/card'
 import {
-  Dialog, DialogClose, DialogContent, DialogDescription, DialogFooter, DialogHeader,
+  Dialog, DialogClose, DialogCloseButton, DialogContent, DialogDescription, DialogFooter, DialogHeader,
   DialogTitle, DialogTrigger,
 } from '@/components/ui/dialog'
 import { dismissNotice, notifyError } from '@/components/primitives/notify'
@@ -26,25 +26,11 @@ function HomeReleaseRow({ release }: { release: ReleaseAnnouncement }) {
   const { navigate } = useRoute()
   const open = t('homeRelease.open')
   const announcement = t('homeRelease.announcement')
-  const github = t('homeRelease.github')
   const replay = t('onboarding.replay')
-  const [opening, setOpening] = useState(false)
+  const downloadUrl = `https://www.nolax.org/${language === 'en' ? '' : language + '/'}download/`
   const date = new Intl.DateTimeFormat(language, { dateStyle: 'medium' }).format(new Date(release.publishedAt))
   const published = <time dateTime={release.publishedAt}>{date}</time>
   const title = language === 'en' ? announcement + ' ' + release.tag : release.tag + ' ' + announcement
-
-  async function openOnGitHub() {
-    setOpening(true)
-    try {
-      const bridge = getBridge()
-      if (!bridge) throw new Error('Release browser bridge unavailable')
-      await bridge.app.openReleasePage(release.url)
-    } catch (error) {
-      notifyError(t('appUpdate.openFailed'), { cause: error })
-    } finally {
-      setOpening(false)
-    }
-  }
 
   return (
     <Dialog>
@@ -65,6 +51,7 @@ function HomeReleaseRow({ release }: { release: ReleaseAnnouncement }) {
         <DialogHeader className="app-update-dialog-header">
           <DialogTitle>{title}</DialogTitle>
           <DialogDescription>{published}</DialogDescription>
+          <DialogCloseButton />
         </DialogHeader>
         <div className="app-update-dialog-body nola-home-release-scroll nola-scrollbar flex-1" role="region" aria-label={t('appUpdate.notes')} tabIndex={0}>
           {release.notes.trim()
@@ -73,9 +60,8 @@ function HomeReleaseRow({ release }: { release: ReleaseAnnouncement }) {
         </div>
         <DialogFooter className="app-update-dialog-footer">
           <DialogClose render={<Button variant="secondary" size="sm" onClick={() => navigate(ONBOARDING_PATH)}>{replay}</Button>} />
-          <DialogClose render={<Button variant="secondary" size="sm">{t('common.close')}</Button>} />
-          <Button size="sm" disabled={opening} aria-label={github} onClick={() => void openOnGitHub()}>
-            GitHub<ArrowRight data-icon="inline-end" aria-hidden="true" />
+          <Button size="sm" nativeButton={false} role="link" render={<a href={downloadUrl} target="_blank" rel="noreferrer" />}>
+            {t('homeRelease.download')}<ArrowRight data-icon="inline-end" aria-hidden="true" />
           </Button>
         </DialogFooter>
       </DialogContent>

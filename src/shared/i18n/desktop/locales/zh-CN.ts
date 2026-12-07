@@ -3131,7 +3131,7 @@ export const zhCN = {
       "heading": "版本动态",
       "open": "查看",
       "announcement": "更新公告",
-      "github": "在 GitHub 查看",
+      "download": "下载",
       "empty": "暂无版本公告。"
     },
     "homeRecent": {

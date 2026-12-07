@@ -3133,7 +3133,7 @@ export const zhHK = {
       "heading": "版本動態",
       "open": "查看",
       "announcement": "更新公告",
-      "github": "在 GitHub 查看",
+      "download": "下載",
       "empty": "暫無版本公告。"
     },
     "homeRecent": {

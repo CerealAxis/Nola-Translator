@@ -10,6 +10,7 @@ const RELEASE_HEADERS = {
   'X-GitHub-Api-Version': '2022-11-28',
 }
 const RELEASE_PAGE_PREFIX = 'https://github.com/CerealAxis/Nola-Translator/releases/tag/'
+const COMMUNITY_CHANGELOG = 'https://community.nolax.org/changelog/'
 const CACHE_TTL_MS = 24 * 60 * 60 * 1000
 const RELEASE_CACHE_FORMAT = 2
 const RECENT_RELEASE_LIMIT = 3
@@ -102,8 +103,10 @@ function decodeEntities(value: string): string {
   return value
     .replace(/&lt;/g, '<').replace(/&gt;/g, '>')
     .replace(/&quot;/g, '"').replace(/&apos;/g, "'")
-    .replace(/&#(\d+);/g, (_entity, decimal: string) => String.fromCodePoint(Number(decimal)))
-    .replace(/&#x([\da-f]+);/gi, (_entity, hex: string) => String.fromCodePoint(Number.parseInt(hex, 16)))
+    .replace(/&#(x[\da-f]+|\d+);/gi, (entity, value: string) => {
+      const codePoint = Number(value.replace(/^x/i, '0x'))
+      return codePoint <= 0x10ffff ? String.fromCodePoint(codePoint) : entity
+    })
     .replace(/&nbsp;/g, ' ').replace(/&amp;/g, '&')
 }
 
@@ -215,14 +218,74 @@ async function readLatestRelease(
     }
   }
   const updateAvailable = compareVersions(release.tag, currentVersion) > 0
+  const community = (await communityAnnouncements(fetcher)).find(entry => compareVersions(entry.tag, release.tag) === 0)
   return {
     currentVersion: withoutVersionPrefix(currentVersion),
     latestVersion: withoutVersionPrefix(release.tag),
     updateAvailable,
     releaseName: parseVersion(release.name) ? withoutVersionPrefix(release.name) : release.name,
-    releaseNotes: release.notes,
+    releaseNotes: (community && await communityNotes(community, fetcher)) || release.notes,
     releaseUrl: release.url,
   }
+}
+
+interface CommunityAnnouncement extends Omit<ReleaseAnnouncement, 'notes'> {
+  communityUrl: string
+}
+
+function rssField(item: string, tag: 'title' | 'pubDate' | 'link'): string {
+  const value = new RegExp(`<${tag}>([\\s\\S]*?)</${tag}>`).exec(item)?.[1] ?? ''
+  const cdata = /^<!\[CDATA\[([\s\S]*)\]\]>$/.exec(value.trim())
+  return cdata ? cdata[1]! : decodeEntities(value).trim()
+}
+
+async function communityAnnouncements(fetcher: typeof fetch): Promise<CommunityAnnouncement[]> {
+  try {
+    const response = await fetcher(COMMUNITY_CHANGELOG + 'feed', { signal: AbortSignal.timeout(4_000) })
+    if (!response.ok) return []
+    const xml = await response.text()
+    const entries = []
+    for (const [, item = ''] of xml.matchAll(/<item>([\s\S]*?)<\/item>/g)) {
+      const tag = rssField(item, 'title').replace(/^Nola Translator /i, '')
+      const communityUrl = rssField(item, 'link')
+      if (!parseVersion(tag) || !communityUrl.startsWith(COMMUNITY_CHANGELOG)
+        || !/^changelog_[a-z0-9]+$/.test(communityUrl.slice(COMMUNITY_CHANGELOG.length))) continue
+      const date = new Date(rssField(item, 'pubDate'))
+      if (!Number.isFinite(date.getTime())) continue
+      const version = `v${withoutVersionPrefix(tag)}`
+      entries.push({
+        tag: version,
+        publishedAt: date.toISOString(),
+        url: RELEASE_PAGE_PREFIX + encodeURIComponent(version),
+        communityUrl,
+      })
+    }
+    return entries.sort((left, right) => compareVersions(right.tag, left.tag))
+  } catch {
+    return []
+  }
+}
+
+function communityBody(html: string): string | undefined {
+  const body = /<article\b[\s\S]*?<div\s+class="prose prose-neutral[^"]*">/.exec(html)
+  if (!body) return undefined
+  const content = html.slice(body.index + body[0].length)
+  let depth = 1
+  for (const tag of content.matchAll(/<\/?div\b[^>]*>/gi)) {
+    depth += tag[0].startsWith('</') ? -1 : 1
+    if (depth === 0) return content.slice(0, tag.index).trim().slice(0, 20_000)
+  }
+  return undefined
+}
+
+async function communityNotes(entry: CommunityAnnouncement, fetcher: typeof fetch): Promise<string | undefined> {
+  try {
+    const response = await fetcher(entry.communityUrl, { signal: AbortSignal.timeout(4_000) })
+    if (response.ok) return communityBody(await response.text())
+  } catch {
+    // Callers can use GitHub's Markdown when the community page cannot be loaded.
+  }
+  return undefined
 }
 
 function releaseAnnouncement(value: unknown): ReleaseAnnouncement | null {
@@ -236,8 +299,26 @@ function releaseAnnouncement(value: unknown): ReleaseAnnouncement | null {
   return { tag: metadata.tag, publishedAt: release.published_at, notes: metadata.notes, url: metadata.url }
 }
 
-/** 直接读取项目已发布的版本，保留完整 Markdown。 */
 export async function fetchRecentReleases(fetcher: typeof fetch = fetch): Promise<ReleaseAnnouncement[]> {
+  const community = await communityAnnouncements(fetcher)
+  if (community.length) {
+    const recent = await Promise.all(community.slice(0, RECENT_RELEASE_LIMIT).map(async entry => {
+      const { tag, publishedAt, url } = entry
+      return { tag, publishedAt, url, notes: await communityNotes(entry, fetcher) ?? '' }
+    }))
+    if (recent.every(entry => entry.notes)) return recent
+
+    // RSS only carries a flattened excerpt. Recover the same release's Markdown instead.
+    const github = await githubReleaseAnnouncements(fetcher).catch(() => [])
+    return recent.map(entry => ({
+      ...entry,
+      notes: entry.notes || github.find(release => compareVersions(release.tag, entry.tag) === 0)?.notes || '',
+    }))
+  }
+  return (await githubReleaseAnnouncements(fetcher)).slice(0, RECENT_RELEASE_LIMIT)
+}
+
+async function githubReleaseAnnouncements(fetcher: typeof fetch): Promise<ReleaseAnnouncement[]> {
   const response = await fetcher(RELEASES_ENDPOINT + '?per_page=100', {
     headers: RELEASE_HEADERS,
     signal: AbortSignal.timeout(8_000),
@@ -248,13 +329,12 @@ export async function fetchRecentReleases(fetcher: typeof fetch = fetch): Promis
   return body.map(releaseAnnouncement)
     .filter((release): release is ReleaseAnnouncement => release !== null)
     .sort((left, right) => compareVersions(right.tag, left.tag) || Date.parse(right.publishedAt) - Date.parse(left.publishedAt))
-    .slice(0, RECENT_RELEASE_LIMIT)
 }
 
 let recentReleasesRequest: Promise<ReleaseAnnouncement[]> | undefined
 let recentReleasesCache: { checkedAt: number; releases: ReleaseAnnouncement[] } | undefined
 
-/** 切换桌面页面时复用近期的 GitHub 请求结果。 */
+/** 切换桌面页面时复用近期公告。 */
 export function listRecentReleases(): Promise<ReleaseAnnouncement[]> {
   if (recentReleasesCache && Date.now() - recentReleasesCache.checkedAt < RECENT_RELEASE_TTL_MS) {
     return Promise.resolve(recentReleasesCache.releases)

@@ -33,7 +33,7 @@ defineProps<{
   <div class="linkcard">
     <a :href="url">
       <div v-if="logo" class="logo"><img :src="logo" alt="" loading="lazy" /></div>
-      <span v-else-if="icon" class="linkcard-icon" :style="{ maskImage: `url(${icons[icon]})` }" aria-hidden="true" />
+      <span v-else-if="icon" class="linkcard-icon" :style="{ maskImage: `url(${JSON.stringify(icons[icon])})` }" aria-hidden="true" />
       <span class="description">
         <span class="linkcard-title">{{ title }}</span>
         <span v-if="description" class="linkcard-summary">{{ description }}</span>

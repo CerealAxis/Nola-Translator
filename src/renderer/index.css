@@ -1668,8 +1668,8 @@ html[data-reduce-motion="true"] .image-generation__grid::after { animation: none
   inline-size: var(--field-control-height);
   block-size: var(--field-control-height);
   border-radius: var(--radius-lg);
-  background: var(--nola-ui-accent);
-  color: var(--nola-ui-accent-foreground);
+  background: var(--nola-ui-muted);
+  color: var(--nola-ui-muted-foreground);
 }
 
 .nola-home-list-row__text {

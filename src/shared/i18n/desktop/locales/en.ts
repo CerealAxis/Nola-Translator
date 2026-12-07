@@ -3133,7 +3133,7 @@ export const en = {
       "heading": "Release notes",
       "open": "View",
       "announcement": "Release notes",
-      "github": "Open on GitHub",
+      "download": "Download",
       "empty": "No release announcements yet."
     },
     "homeRecent": {

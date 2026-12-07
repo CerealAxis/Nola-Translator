@@ -3133,7 +3133,7 @@ export const ja = {
       "heading": "リリース情報",
       "open": "表示",
       "announcement": "リリースノート",
-      "github": "GitHub で表示",
+      "download": "ダウンロード",
       "empty": "リリースのお知らせはありません。"
     },
     "homeRecent": {
