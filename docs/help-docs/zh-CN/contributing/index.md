@@ -1,9 +1,11 @@
 ---
-description: "查找 Nola Translator 的贡献流程和文档编写规范，准备代码或文档改动。"
+description: "了解如何修改 Nola 的代码和文档、提交 Pull Request 或赞助项目。"
 ---
 
 # 参与贡献
 
-- [如何贡献](./how-to-contribute)
-- [编写规范](./writing-guidelines)
-- [赞助](./sponsor)
+<div class="doc-card-grid">
+<Linkcard url="./how-to-contribute" icon="book" title="如何贡献" description="了解提交问题和代码的方式。" />
+<Linkcard url="./writing-guidelines" icon="book" title="编写规范" description="查看目录、步骤和配图的写法。" />
+<Linkcard url="./sponsor" icon="book" title="赞助" description="查看支持项目的方式。" />
+</div>

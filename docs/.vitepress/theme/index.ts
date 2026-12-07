@@ -24,6 +24,15 @@ export default {
     if (typeof window === 'undefined') return
     NProgress.configure({ showSpinner: false })
     router.onAfterRouteChanged = () => { NProgress.done() }
-    router.onBeforeRouteChange = () => { NProgress.start() }
+    router.onBeforeRouteChange = async href => {
+      const url = new URL(href, window.location.href)
+      const oldPage = url.pathname.match(/^(.*\/(?:zh-CN|zh-HK|zh-TW|en|ja|ko)\/getting-started\/)(local-models|cloud-models|custom-models)(?:\.html|\/)?$/)
+      if (oldPage) {
+        const section = { 'local-models': 'local', 'cloud-models': 'cloud', 'custom-models': 'custom' }[oldPage[2]]
+        await router.go(`${oldPage[1]}model-management#${section}`)
+        return false
+      }
+      NProgress.start()
+    }
   },
 } satisfies Theme

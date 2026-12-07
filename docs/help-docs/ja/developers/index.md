@@ -1,9 +1,11 @@
 ---
-description: "Nola Translator の開発環境、GPG 署名の設定、API リファレンスをまとめた開発者向け索引です。"
+description: "開発環境、GPG コミット署名、API リファレンスへの案内。"
 ---
 
 # 開発者ガイド
 
-- [開発環境構築](./development-setup)
-- [GPG 署名設定](./gpg-signing)
-- [API リファレンス](./api)
+<div class="doc-card-grid">
+<Linkcard url="./development-setup" icon="settings" title="開発環境" description="開発環境を準備します。" />
+<Linkcard url="./gpg-signing" icon="code" title="GPG 署名" description="Git のコミットに署名して GitHub で確認します。" />
+<Linkcard url="./api" icon="code" title="API リファレンス" description="プロジェクトの API 資料を確認します。" />
+</div>

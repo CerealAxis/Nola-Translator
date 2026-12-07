@@ -1,5 +1,5 @@
 ---
-description: "为 Nola Translator 仓库配置 GPG 提交签名，查看密钥生成、公钥登记以及创建和验证签名提交的步骤。"
+description: "在 Windows 上生成或复用 GPG 密钥，配置 Git 提交签名，并在本地和 GitHub 验证。"
 ---
 
 # GPG 签名配置

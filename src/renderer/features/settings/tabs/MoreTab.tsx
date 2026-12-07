@@ -143,8 +143,8 @@ export function MoreTab() {
         <SettingsRow label={t('settings.githubIssue')} desc={t('settings.githubIssueHint')} descriptionTooltip>
           <ExternalAction href={`${REPOSITORY_URL}/issues`} label={t('more.open')} accessibleLabel={t('more.openIssues')} />
         </SettingsRow>
-        <SettingsRow label={t('settings.qqGroup')}>
-          <span className="settings-more__code type-muted text-foreground">701699932</span>
+        <SettingsRow label={t('settings.communityForum')}>
+          <ExternalAction href="https://community.nolax.org/" label={t('more.open')} accessibleLabel={t('settings.communityForum')} />
         </SettingsRow>
       </SettingGroup>
 

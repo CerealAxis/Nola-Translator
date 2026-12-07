@@ -1,6 +1,6 @@
 import { useEffect, useEffectEvent, useState } from 'react'
 import { Menu } from '@base-ui/react/menu'
-import { EllipsisVertical, Globe, LogIn, LogOut, Settings, UserRound, UserRoundPlus, X } from 'lucide-react'
+import { EllipsisVertical, Globe, LogIn, LogOut, MessagesSquare, Settings, UserRound, UserRoundPlus, X } from 'lucide-react'
 import nolaAvatarUrl from '@/assets/nola-avatar.png'
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar'
 import { Badge } from '@/components/ui/badge'
@@ -107,6 +107,9 @@ export function SidebarAccount() {
             </Menu.Item>
             <Menu.Item className={MENU_ITEM} render={<a href="https://nolax.org" target="_blank" rel="noreferrer" />}>
               <Globe aria-hidden="true" />{t('shellAccount.website')}
+            </Menu.Item>
+            <Menu.Item className={MENU_ITEM} render={<a href="https://community.nolax.org/" target="_blank" rel="noreferrer" />}>
+              <MessagesSquare aria-hidden="true" />{t('settings.communityForum')}
             </Menu.Item>
             {pending ? <Menu.Item className={MENU_ITEM} onClick={() => run('cancel')}>
               <X aria-hidden="true" />{t('common.cancel')}

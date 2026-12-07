@@ -1,7 +1,7 @@
 ---
 layout: home
 title: "帮助文档"
-description: "按任务查找 Nola Translator 帮助文档，查看安装与模型配置、字幕功能、问题排查、参与贡献和软件协议。"
+description: "安装 Nola Translator，配置本地或云端模型，查看翻译功能、常见问题和开发指南。"
 hero:
   name: Nola Translator
   text: "帮助文档"

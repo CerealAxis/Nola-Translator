@@ -58,12 +58,14 @@ const sidebarForLocale = (locale: Locale) => {
     collapseDepth: 1,
     manualSortFileNameByPriority: [
       'getting-started', 'features', 'troubleshooting', 'contributing', 'developers', 'legal',
-      'introduction.md', 'download-and-install.md', 'environment.md', 'local-models.md', 'cloud-models.md',
-      'live-translation.md', 'floating-captions.md', 'browser-captions.md', 'settings.md',
-      'feedback.md', 'faq.md',
+      'introduction.md', 'download-and-install.md',
+      'quick-start.md', 'environment.md', 'model-management.md', 'model-languages.md',
+      'live-translation.md', 'floating-captions.md', 'meeting.md', 'browser-captions.md',
+      'screen-translation.md', 'game-translation.md', 'comic-translation.md', 'workbench.md',
+      'voice-library.md', 'model-gateway.md', 'settings.md', 'feedback.md', 'faq.md',
       'how-to-contribute.md', 'writing-guidelines.md',
       'development-setup.md', 'gpg-signing.md', 'api.md',
-      'user-agreement.md', 'privacy-policy.md',
+      'user-agreement.md', 'privacy-policy.md', 'billing.md', 'acceptable-use.md', 'contact.md',
     ],
   })
   const prefixLinks = (items: DefaultTheme.SidebarItem[]): DefaultTheme.SidebarItem[] => items.map(item => ({

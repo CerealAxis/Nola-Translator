@@ -1,7 +1,7 @@
 ---
 layout: home
 title: "Help Documentation"
-description: "Browse Nola Translator help by task, from setup and caption tools to troubleshooting, contributions, developer resources, and legal information."
+description: "Install Nola Translator, set up local or cloud models, and find help for translation, troubleshooting, and development."
 hero:
   name: Nola Translator
   text: "Help Documentation"

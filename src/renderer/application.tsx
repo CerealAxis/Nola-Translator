@@ -13,6 +13,7 @@ import { ScreenTranslationNotice } from './features/screen/ScreenTranslationNoti
 import { GameTranslationNotice } from './features/game/GameTranslationNotice'
 import { GameUnityNotice } from './features/game/GameUnityNotice'
 import { stores, useStore } from './store'
+import { clearDesktopAppearancePreview } from './theme/desktop-material'
 import type { RoutesProps } from './routes'
 import type { AppShellNavigationItem } from './components/primitives/AppShell'
 
@@ -40,6 +41,9 @@ export function ApplicationShell({ children, pages = APPLICATION_PAGES }: { chil
   const currentRoute = useRoute()
   const { route } = currentRoute
   const onboarding = route === 'onboarding'
+  useLayoutEffect(() => {
+    if (route === 'settings') return clearDesktopAppearancePreview
+  }, [route])
   useEffect(() => {
     if (!onboarding) return observeRouteSurface(currentRoute, currentRoute.navigate)
   }, [currentRoute, onboarding])

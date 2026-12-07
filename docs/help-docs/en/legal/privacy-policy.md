@@ -1,13 +1,19 @@
-# Nola Translator Privacy Policy
+---
+description: "Learn how Nola handles account, billing, and feedback data, where translation data goes, and how to submit a privacy request."
+---
 
-Last updated: 5 December 2026
-Effective date: 5 December 2026
+# Privacy Policy
+
+Last updated: 6 December 2026
+Effective date: 6 December 2026
 
 ## 1. Introduction
 
 Before accessing or using Nola Translator, please read this Nola Translator Privacy Policy (“Privacy Policy”) carefully. It explains how Nolax.org (“we”, “us” or “our”) collects, uses, stores, discloses and protects your personal data, and the rights and choices you have under applicable law.
 
 This Privacy Policy applies to the Nola Translator clients, browser extensions, official website (https://nolax.org) and related subdomains, account systems, memberships, official communities, technical support and other related products and services we operate (collectively, the “services”). Features depend on the products and services actually provided. If a product or feature has a separate privacy notice, that notice takes precedence for the matters it covers.
+
+If a translation differs from the officially published Simplified Chinese version, including because of a delay in translation, the corresponding effective Simplified Chinese version prevails. Until it is officially published, the effective version made available to and accepted by the user applies. Mandatory legal requirements on language, disclosure, and consumer protection take precedence.
 
 ### 1.1 Operating name and scope
 
@@ -49,6 +55,8 @@ If you choose to sign in through a third-party account, we may obtain your email
 When you purchase paid benefits, payment, subscription and order fulfilment providers may give us order confirmations, payment results, subscription status and information needed for refunds.
 
 Make sure the information you give us is truthful and accurate. Update it as necessary. If you submit another person’s personal data, make sure you have the required authorisation or another lawful basis.
+
+When you check out through Creem, Creem handles the payment and billing information submitted at checkout under its [Privacy Policy](https://www.creem.io/privacy). Nola uses order numbers, purchased items, payment results, subscription status, and records required for refunds to activate benefits and provide support. Do not send full card numbers, payment passwords, or verification codes to support.
 
 ### 2.4 Local features and user content
 
@@ -222,7 +230,7 @@ We will not expand the scope of authorisation retroactively merely by updating t
 If you have questions, comments or complaints about this Privacy Policy or our personal data processing, or wish to exercise your data rights, use the following official channels.
 
 - Operating name: Nolax.org
-- Official email: cerealaxis@xaviermc.top
+- Privacy contact: [cerealaxis@xaviermc.top](mailto:cerealaxis@xaviermc.top)
 - Official website: https://nolax.org
 
 If applicable law requires a data protection officer, local representative or other contact, we will appoint one and publish the relevant details. Use the email above for access, correction, deletion, withdrawal of consent, appeals or other privacy requests. Include the account, your request and the applicable region, if any.

@@ -1,8 +1,12 @@
-# Nola Translator User Agreement
+---
+description: "Terms for Nola’s apps, websites, and account services, including account security, third-party services, AI output, and open-source licensing."
+---
 
-Last updated: 5 December 2026
+# User Agreement
 
-Effective date: 5 December 2026
+Last updated: 6 December 2026
+
+Effective date: 6 December 2026
 
 Welcome to Nola Translator!
 
@@ -378,7 +382,7 @@ You must not engage in, commission, permit or assist anyone in using official se
 
 1. Process personal information for deceptive impersonation, discriminatory evaluation or decisions affecting significant personal interests.
 2. Create, request or distribute defamatory content, unlawful threats or harassment, or deceptive misinformation.
-3. Provide or distribute obscene or pornographic material, sexually exploitative material or other material harmful to minors.
+3. Generate, translate, dub, provide, or distribute pornography, sexually explicit material, suggestive material intended for sexual arousal, sexually exploitative material, or other material harmful to minors. See the [Acceptable Use Policy](./acceptable-use).
 4. Promote discrimination based on race, sex, religion, nationality, disability, age, sexual orientation or similar characteristics, or incite hatred or hostility between racial or religious groups.
 5. Promote or instruct others in conduct that endangers personal safety, including suicide, self-harm, serious violence, abuse, torture or terrorism.
 6. Distribute material intended to undermine lawful public health measures, create public health risks or otherwise violate public order, safety or applicable law.
@@ -424,94 +428,11 @@ We may use technical detection, automated filtering or manual review to investig
 
 If you believe that we restricted, suspended, removed or terminated something in error, you may appeal and submit supporting evidence to the official email address in Section 19. Subject to required disclosures, we may withhold our risk control rules, internal detection methods and security details. Our moderation authority does not allow us to arbitrarily access or remotely delete independent local content on your device.
 
+<span id="billing"></span>
+
 ## 8. Memberships and paid services
 
-### 8.1 Free and paid services
-
-Nola Translator may provide both free and paid services.
-
-You may choose whether to purchase a membership, subscription or other value-added service.
-
-Paid services may include the following.
-
-1. Removal of advertisements from official versions.
-2. Customisation of the software’s appearance and other personalisation features.
-3. Specific premium features and online service benefits.
-4. Other paid benefits we separately announce.
-
-The service description and order information shown at purchase determine the benefits, price, validity period and conditions of use.
-
-### 8.2 Buying services
-
-You may buy services through payment channels we provide or designate.
-
-Before buying, confirm your service type, price, billing cycle, payment currency and any other relevant details.
-
-Third-party payment providers may process payments and transactions under their service agreements and payment rules.
-
-### 8.2.1 Pricing, regional differences and settlement
-
-Official paid services are priced in US dollars (USD) unless the purchase page expressly states otherwise. Prices and currencies may vary by region, sales channel, account eligibility or promotional terms. The final total, taxes and charges, currency and billing cycle shown on the order confirmation page apply to the transaction. We may change accepted payment methods and prices for new orders and will handle existing orders and subscriptions in accordance with law.
-
-### 8.2.2 Payment authorisation and failed transactions
-
-By providing a payment method and submitting an order, you warrant that you are entitled to use that payment method and that the order details are accurate. You authorise us and the payment processors involved in the transaction to process the necessary order, payment and identity information and collect the amounts due within the agreed scope. Follow the terms of the payment provider or seller actually involved.
-
-If a payment fails, is not received, is reversed or charged back, or presents a fraud risk, we may refuse to activate, suspend or withdraw the relevant paid benefits and ask you to verify the transaction or pay any amount lawfully owed. This clause does not restrict lawful payment disputes, refund requests or other consumer remedies.
-
-### 8.3 Membership benefits
-
-Unless expressly indicated otherwise, membership benefits are tied to the Nola Translator account identified at purchase.
-
-Membership benefits may require you to sign in and pass an online verification check.
-
-**Membership includes only the services expressly listed on the purchase page. It does not include third-party AI models, API quotas or third-party subscriptions. We do not operate a cloud model inference service.**
-
-### 8.4 Automatic renewal
-
-Where we offer automatic renewal, you may choose whether to enable it.
-
-Before you enable automatic renewal, we will clearly disclose the price, billing cycle, payment and cancellation methods and other important information. We will send renewal reminders when and as required by applicable law.
-
-You may cancel automatic renewal using a method provided by us or the relevant payment provider.
-
-Unless otherwise agreed, cancelling automatic renewal allows you to keep the benefits for the rest of the period you have paid for.
-
-### 8.4.1 Subscription billing cycles
-
-For plans expressly marked as automatically renewing, we generally charge subscription fees before each billing period starts. Your order sets the initial subscription date and term. Renewals follow the selected cycle until the subscription is lawfully cancelled or terminated. You authorise us or the relevant payment institution to charge the confirmed price and applicable taxes according to that billing cycle.
-
-To avoid another charge, we recommend cancelling at least 24 hours in advance. The cancellation deadline, where to cancel and renewal rules are subject to the terms displayed at purchase and applicable law. Refund rules govern charges already made. The benefits for the remaining paid period continue after cancellation as agreed, unless lawfully terminated or similar circumstances arise. The recurring payment authorisation in this clause does not apply to one-time purchases or non-renewing products.
-
-### 8.5 Changes to prices and benefits
-
-We may adjust the price, content or benefits of paid services based on product development, service costs or operating conditions.
-
-We will give advance notice of material changes to services you have already purchased as required by law, and protect your lawful rights under the original terms and applicable law.
-
-### 8.6 Refunds
-
-Fees already paid are generally non-refundable, including for benefits you have not used or fully used, unless a refund is required by applicable law, the order terms or the actual seller’s refund policy, or we separately promise one. Cancelling a subscription does not automatically entitle you to a refund of a billing period already underway. The rules that applied at purchase determine where to apply, what evidence you need and how refund requests are handled.
-
-This Agreement does not exclude or restrict your statutory rights to a refund, to reverse a transaction, to terminate a contract or to exercise other consumer rights.
-
-### 8.7 Service expiry
-
-At the end of a paid service term, you may lose access to the corresponding paid benefits.
-
-Expiry does not affect your lawful rights in User Content, your right to use open-source software or your eligibility for other free features.
-
-### 8.8 Points, discounts and redemption vouchers, if applicable
-
-If a future service expressly includes points, credits, complimentary benefits or redemption vouchers, the plan description then in effect governs their issuance, validity, permitted uses and carryover. Unless otherwise stated, points and complimentary benefits may be used only for specified services, have no monetary value, and cannot be cashed out, transferred or traded. An unused balance does not carry over after expiry. For monthly allocations, see the benefits page for the reset date.
-
-Codes distributed through official or authorised channels apply only to designated products, regions and accounts. You must not resell, share or redeem a code more than once without authorisation or use it fraudulently. We may revoke or terminate benefits obtained in breach of these rules. Used or expired vouchers are non-refundable unless the law requires a refund or we expressly promise one. Current memberships still do not include AI usage quotas.
-
-### 8.9 Taxes and tax information
-
-Except for income, property or other business taxes we are legally required to bear, you are responsible for any sales tax, value-added tax, consumption tax and other applicable taxes and charges legally payable by you on a purchase. Applicable taxes and charges must be displayed or included in the final price before order confirmation as required by law. If the law requires collection and remittance, we or the actual seller may collect the corresponding amount from you.
-
-Supply true and valid tax information for lawful invoicing, filing or exemptions. Provide valid supporting evidence promptly if you claim an exemption. You must pay or reimburse the taxes, interest, penalties and reasonable losses for which you are legally responsible as a result of intentionally or negligently providing inaccurate tax information.
+For prices, payments, renewals, cancellations, refunds, and expiry, see [Subscriptions and refunds](./billing). Those terms form part of this agreement.
 
 ## 9. Intellectual property and open-source licensing
 
@@ -1006,8 +927,6 @@ If another language version differs from, is inconsistent with or conflicts with
 If you have questions, comments or complaints about this Agreement, products or services, intellectual property, account management or related matters, contact us through the following channels.
 
 - Official website: https://nolax.org
-- Official email: cerealaxis@xaviermc.top
+- Support email: [cerealaxis@xaviermc.top](mailto:cerealaxis@xaviermc.top)
 - GitHub: https://github.com/CerealAxis/Nola-Translator
 - Feedback: https://community.nolax.org
-
-For personal information, account security, payment information or other sensitive matters, use a private official contact channel. Do not disclose sensitive information in a public community.

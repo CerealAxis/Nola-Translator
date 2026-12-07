@@ -1,5 +1,7 @@
 ---
-description: "Documentation pending"
+description: "API reference for Nola Translator, currently in progress."
 ---
 
-# API Reference
+# API reference
+
+This page is still being written.

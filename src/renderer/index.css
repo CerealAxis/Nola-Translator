@@ -6254,12 +6254,6 @@ html[data-reduce-motion="true"] .dev-motion-dot[data-running="true"] {
   margin-left: auto;
 }
 
-.settings-more__code {
-  border: 1px solid var(--border);
-  border-radius: var(--radius-md);
-  padding: calc(var(--space-1) / 2) var(--space-1);
-}
-
 @container (max-width: 620px) {
   .settings-more__identity {
     grid-template-columns: auto minmax(0, 1fr);

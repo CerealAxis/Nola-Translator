@@ -1,5 +1,5 @@
 ---
-description: "查看 Nola Translator 為中國內地及其他地區提供的贊助渠道，了解贊助者可獲得的支援。"
+description: "查看贊助權益，並透過愛發電或 GitHub Sponsors 支持項目。"
 ---
 
 # 贊助

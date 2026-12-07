@@ -77,6 +77,8 @@ export function WelcomePage({ onContinue }: { onContinue: () => void }) {
   const links = {
     '{terms}': <a key="terms" href={`${legalRoot}/user-agreement`} target="_blank" rel="noreferrer">{t('onboarding.terms')}</a>,
     '{privacy}': <a key="privacy" href={`${legalRoot}/privacy-policy`} target="_blank" rel="noreferrer">{t('onboarding.privacy')}</a>,
+    '{billing}': <a key="billing" href={`${legalRoot}/billing`} target="_blank" rel="noreferrer">{t('onboarding.billing')}</a>,
+    '{acceptableUse}': <a key="acceptableUse" href={`${legalRoot}/acceptable-use`} target="_blank" rel="noreferrer">{t('onboarding.acceptableUse')}</a>,
   }
 
   return <main className="nola-welcome" aria-labelledby="nola-welcome-heading">
@@ -100,7 +102,7 @@ export function WelcomePage({ onContinue }: { onContinue: () => void }) {
             </Button>
           </div>
           <p className="nola-welcome__legal type-muted">
-            {t('onboarding.legal').split(/(\{terms\}|\{privacy\})/).map(part => links[part as keyof typeof links] ?? part)}
+            {t('onboarding.legal').split(/(\{terms\}|\{privacy\}|\{billing\}|\{acceptableUse\})/).map(part => links[part as keyof typeof links] ?? part)}
           </p>
         </CardContent>
       </Card>

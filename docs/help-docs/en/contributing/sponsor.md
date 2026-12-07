@@ -1,5 +1,5 @@
 ---
-description: "Find the official Nola Translator sponsorship options for mainland China and other regions, with details on sponsor benefits."
+description: "See sponsor benefits and support the project through Afdian or GitHub Sponsors."
 ---
 
 # Sponsorship

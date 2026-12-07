@@ -1,7 +1,7 @@
 ---
 layout: home
 title: "說明文件"
-description: "查閱 Nola Translator 幫助文件，按需要找到安裝與模型設定、字幕功能、疑難排解、參與貢獻及軟件協議。"
+description: "安裝 Nola Translator、設定本地或雲端模型，並查找翻譯、疑難排解及開發指南。"
 hero:
   name: Nola Translator
   text: "說明文件"

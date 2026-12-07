@@ -27,11 +27,31 @@
   transition: color 0.5s;
 }
 
-.vp-doc .linkcard .description span {
+.vp-doc .linkcard-summary {
   font-size: 14px;
 }
 
 .vp-doc .linkcard .logo img {
   width: 80px;
   object-fit: contain;
+}
+.vp-doc .linkcard-title, .vp-doc .linkcard-summary {
+  display: block;
+}
+
+.vp-doc .linkcard-icon {
+  flex: none;
+  inline-size: 1.5rem;
+  block-size: 1.5rem;
+  background: var(--vp-c-brand-1);
+  mask-repeat: no-repeat;
+  mask-position: center;
+  mask-size: contain;
+}
+
+@media (forced-colors: active) {
+  .vp-doc .linkcard-icon {
+    background: LinkText;
+    forced-color-adjust: none;
+  }
 }

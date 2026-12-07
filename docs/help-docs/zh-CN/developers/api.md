@@ -1,5 +1,5 @@
 ---
-description: "待补充"
+description: "Nola Translator 的 API 参考页，内容待补充。"
 ---
 
 # API 文档

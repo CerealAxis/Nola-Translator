@@ -1,7 +1,7 @@
 ---
 layout: home
 title: "도움말 문서"
-description: "Nola Translator 도움말에서 설치와 자막 기능, 문제 해결, 기여 방법, 개발자 문서와 이용 약관을 찾아보세요."
+description: "Nola Translator의 설치, 모델 설정, 번역 기능, 문제 해결 및 개발 가이드."
 hero:
   name: Nola Translator
   text: "도움말 문서"

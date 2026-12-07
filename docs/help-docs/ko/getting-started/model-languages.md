@@ -1,48 +1,124 @@
 ---
-description: "내장 모델과 클라우드 서비스의 지원 언어를 음성 인식, 번역, 음성 합성 기능별로 비교하세요."
+description: "로컬 및 클라우드 ASR, MT, TTS, OCR, S2S 모델의 지원 언어 코드를 찾아보세요."
 ---
 
-# 모델이 지원하는 언어
+# 모델 지원 언어
 
-음성 인식, 번역 및 음성 합성에 사용할 수 있는 언어는 선택한 모델에 따라 다릅니다. 아래 표는 소프트웨어에 내장된 모델과 서비스에 현재 표시된 언어 지원 범위를 정리한 것입니다. 실제 사용 결과는 모델 및 서비스 제공업체의 설명을 참고하세요.
+인식, 번역, 음성 합성에 사용할 수 있는 언어는 선택한 모델에 따라 달라집니다.
 
-## 로컬 음성 인식 모델
+## ASR
 
-| 모델 | 지원 언어 수 | 상세 |
-|---|---:|---|
-| Qwen3-ASR | 30개 언어 | 중국어, 영어, 광둥어, 아랍어, 독일어, 프랑스어, 스페인어, 포르투갈어, 인도네시아어, 이탈리아어, 한국어, 러시아어, 태국어, 베트남어, 일본어, 터키어, 힌디어, 말레이어, 네덜란드어, 스웨덴어, 덴마크어, 핀란드어, 폴란드어, 체코어, 필리핀어, 페르시아어, 그리스어, 헝가리어, 마케도니아어, 루마니아어 |
-| SenseVoiceSmall | 5개 언어 | 중국어, 영어, 광둥어, 일본어, 한국어 |
-| Fun-ASR Nano | 4개 언어 | 중국어, 영어, 일본어, 광둥어 |
-| VibeVoice-ASR | 48개 언어 | 영어, 중국어, 스페인어, 포르투갈어, 독일어, 일본어, 한국어, 프랑스어, 러시아어, 인도네시아어, 스웨덴어, 이탈리아어, 히브리어, 네덜란드어, 폴란드어, 노르웨이어, 터키어, 태국어, 아랍어, 헝가리어, 카탈로니아어, 체코어, 덴마크어, 페르시아어, 아프리칸스어, 힌디어, 핀란드어, 에스토니아어, 그리스어, 루마니아어, 베트남어, 불가리아어, 아이슬란드어, 슬로베니아어, 슬로바키아어, 리투아니아어, 스와힐리어, 우크라이나어, 라트비아어, 크로아티아어, 네팔어, 세르비아어, 필리핀어, 말레이어, 우르두어, 몽골어, 아르메니아어, 자바어 |
-| MiMo-V2.5-ASR | 3개 언어 | 중국어, 영어, 광둥어 |
+### 로컬 {#local-asr}
 
-## 로컬 번역 모델
+| 모델 | 지원 언어 |
+| --- | --- |
+| Qwen3-ASR | auto, zh, en, yue, ar, de, fr, es, pt, id, it, ko, ru, th, vi, ja, tr, hi, ms, nl, sv, da, fi, pl, cs, tl, fa, el, hu, mk, ro |
+| SenseVoiceSmall | auto, zh, en, yue, ja, ko |
+| Fun-ASR Nano | auto, zh, en, ja, yue |
+| Fun-ASR MLT Nano | auto, zh, en, yue, ja, ko, vi, id, th, ms, tl, ar, hi, bg, hr, cs, da, nl, et, fi, el, hu, ga, lv, lt, mt, pl, pt, ro, sk, sl, sv |
+| VibeVoice-ASR | auto, en, zh, es, pt, de, ja, ko, fr, ru, id, sv, it, he, nl, pl, no, tr, th, ar, hu, ca, cs, da, fa, af, hi, fi, et, el, ro, vi, bg, is, sl, sk, lt, sw, uk, lv, hr, ne, sr, tl, ms, ur, mn, hy, jv |
+| MiMo-V2.5-ASR | auto, zh, en, yue |
 
-| 모델 | 지원 언어 수 | 상세 |
-|---|---:|---|
-| HY-MT2 | 38개 언어 | 중국어(간체), 중국어(번체), 영어, 프랑스어, 포르투갈어, 스페인어, 일본어, 터키어, 러시아어, 아랍어, 한국어, 태국어, 이탈리아어, 독일어, 베트남어, 말레이어, 인도네시아어, 필리핀어, 힌디어, 폴란드어, 체코어, 네덜란드어, 크메르어, 버마어, 페르시아어, 구자라트어, 우르두어, 텔루구어, 마라티어, 히브리어, 벵골어, 타밀어, 우크라이나어, 티베트어, 카자흐어, 몽골어, 위구르어, 광둥어 |
-| Index-Translate | 150개 언어 | 영어, 중국어, 독일어, 프랑스어, 스페인어, 일본어, 한국어, 포르투갈어, 러시아어, 아랍어, 이탈리아어, 네덜란드어, 폴란드어, 루마니아어, 스웨덴어, 터키어, 힌디어, 베트남어, 태국어, 인도네시아어, 말레이어, 필리핀어, 우크라이나어, 페르시아어, 체코어, 그리스어, 덴마크어, 헝가리어, 핀란드어, 노르웨이어(보크말), 슬로바키아어, 불가리아어, 보스니아어, 카탈로니아어, 벵골어, 히브리어, 리투아니아어, 슬로베니아어, 에스토니아어, 알바니아어, 라트비아어, 아제르바이잔어, 크로아티아어, 타밀어, 네팔어, 우르두어, 마케도니아어, 세르비아어(키릴 문자), 마라티어, 조지아어, 말라얄람어, 카자흐어, 아이슬란드어, 갈리시아어, 칸나다어, 모로코 아랍어, 구자라트어, 벨라루스어, 아프리칸스어, 아르메니아어, 몽골어, 크메르어, 바스크어, 버마어, 라틴어, 우즈벡어(키릴 문자), 텔루구어, 오리야어, 노르웨이어(니노르스크), 우즈베크어, 스와힐리어, 싱할라어, 키르기스어, 소말리아어, 펀잡어, 이집트 아랍어, 웨일스어, 노르만어, 파슈토어, 아일랜드어, 세르비아어(라틴어), 하우사어, 소라니 쿠르드어, 몰타어, 광둥어, 타지크어, 북쿠르드어, 베타위, 암하라어, 라오어, 룩셈부르크어, 프리지아어, 디베히어, 에스페란토어, 르완다어, 나지드 아랍어, 페로어, 마다가스카르어, 아삼어, 신디어, 코사어, 투르크멘어, 아이티어, 스코틀랜드 게일어, 세부아노어, 이디시어, 자바어, 바슈키르어, 파피아먼토어, 마오리어, 위구르어, 타타르어, 티베트어, 흰몽어, 서부 아르메니아어, 요루바어, 줄루어, 남부 쿠르드어, 사모아어, 코르시카어, 피지 힌디어, 순다어, 냔자어, 이그보어, 하와이어, 세소토어, 루샤이어, 쇼나어, 추바시어, 남아제르바이잔어, 로만시어, 키룬디, 힌디어(라틴어), 야쿠트어, 티그리냐어, 아스투리아어, 오크어, 친어(하카), 북부 사미어, 저지 독일어, 오세트어, 우르두어(라틴어), 독일어(스위스), 앙가어, 레반트 아랍어, 오로모어, 나폴리어, 고지 소르비아어, 헤리가뇬어, 그린란드어 |
+### 클라우드 {#cloud-asr}
 
-## 로컬 음성 합성
+| 모델 | 지원 언어 |
+| --- | --- |
+| whisper-1 | en, zh, de, es, ru, ko, fr, ja, pt, tr, pl, ca, nl, ar, sv, it, id, hi, fi, vi, he, uk, el, ms, cs, ro, da, hu, ta, no, th, ur, hr, bg, lt, la, mi, ml, cy, sk, te, fa, lv, bn, sr, az, sl, kn, et, mk, br, eu, is, hy, ne, mn, bs, kk, sq, sw, gl, mr, pa, si, km, sn, yo, so, af, oc, ka, be, tg, sd, gu, am, yi, lo, uz, fo, ht, ps, tk, nn, mt, sa, lb, my, bo, tl, mg, as, tt, haw, ln, ha, ba, jw, su |
+| mimo-v2.5-asr | zh, en, yue, wuu, nan, zh-sichuan |
+| qwen3-asr-flash-realtime | auto, zh, yue, en, ja, de, ko, ru, fr, pt, ar, it, es, hi, id, th, tr, uk, vi, cs, da, tl, fi, is, ms, no, pl, sv |
+| fun-asr-realtime | auto, zh, en, ja, ko, vi, th, id, ms, tl, hi, ar, fr, de, es, pt, ru, it, nl, sv, da, fi, no, el, pl, cs, hu, ro, bg, hr, sk |
+| qwen-audio-3.1-asr-flash-streaming | auto, zh, en, ja, ko, vi, th, id, ms, tl, hi, ar, fr, de, es, pt, ru, it, nl, sv, da, fi, no, el, pl, cs, hu, ro, bg, hr, sk |
+| asr-1.0 | auto, zh, yue, en, fr, de, es, it, pt, pl, ru, uk, ja, ko, th, vi, id, ms, tl, ar, tr |
 
-| 모델 | 지원 언어 수 | 상세 |
-|---|---:|---|
-| Qwen3-TTS | 10개 언어 | 중국어, 영어, 일본어, 한국어, 독일어, 프랑스어, 러시아어, 포르투갈어, 스페인어, 이탈리아어 |
+## MT
 
-## 클라우드 음성 인식 모델
+### 로컬 {#local-mt}
 
-| 제공업체 | 모델 | 지원 언어 수 | 상세 |
-|---|---|---|---|
-| Alibaba Cloud | Qwen3.5／Qwen3.8 LiveTranslate | 60개 언어 | 중국어, 영어, 아랍어, 독일어, 프랑스어, 스페인어, 포르투갈어, 인도네시아어, 이탈리아어, 한국어, 러시아어, 태국어, 베트남어, 일본어, 터키어, 힌디어, 말레이어, 네덜란드어, 우르두어, 노르웨이 문자, 스웨덴어, 덴마크어, 히브리어, 핀란드어, 폴란드어, 아이슬란드어, 체코어, 필리핀어, 페르시아어, 광둥어, 그리스어, 아프리칸스어, 아스투리아어, 벨라루스어, 불가리아어, 벵골어, 보스니아어, 카탈로니아어, 세부아노어, 에스토니아어, 갈리시아어, 구자라트어, 크로아티아어, 헝가리어, 자바어, 카자흐어, 칸나다어, 키르기스어, 라트비아어, 마케도니아어, 말라얄람어, 마라티어, 펀잡어, 루마니아어, 슬로바키아어, 슬로베니아어, 스와힐리어, 타지크어, 아제르바이잔어, 우크라이나어 |
-| MiniMax | Speech-to-Text `asr-1.0` | 20개 언어 | 아랍어, 광둥어, 중국어, 영어, 필리핀어, 프랑스어, 독일어, 인도네시아어, 이탈리아어, 일본어, 한국어, 말레이어, 폴란드어, 포르투갈어, 러시아어, 스페인어, 태국어, 터키어, 우크라이나어, 베트남어 |
+| 모델 | 지원 언어 |
+| --- | --- |
+| HY-MT3 | auto, zh, en, fr, pt, es, ja, tr, ru, ar, ko, th, it, de, vi, ms, id, tl, hi, zh-Hant, pl, cs, nl, km, my, fa, gu, ur, te, mr, he, bn, ta, uk, bo, kk, mn, ug, yue, el, cy, si, ro, ca, pa, hu, gl, sd, bg, eu, as, sr, af, or, hr, lb, kn, sk, mt, ml, sl, eo, sa, sq, yi, lo, mk, hy, jv, be, ka, su, lt, az, ceb, lv, uz, war, et, ky, sw, fi, tk, am, sv, tg, so, da, tt, mg, no, ba, ht, nn, ku, kk-cyrl, is, ckb, mn-cyrl, ga, ps, gd, ne |
+| HY-MT2 | auto, zh, en, fr, pt, es, ja, tr, ru, ar, ko, th, it, de, vi, ms, id, tl, hi, zh-Hant, pl, cs, nl, km, my, fa, gu, ur, te, mr, he, bn, ta, uk, bo, kk, mn, ug, yue |
+| Index-Translate | auto, en, zh, de, fr, es, ja, ko, pt, ru, ar, it, nl, pl, ro, sv, tr, hi, vi, th, id, ms, tl, uk, fa, cs, el, da, hu, fi, no, sk, bg, bos-latn, cat-latn, ben-beng, heb-hebr, lit-latn, slv-latn, ekk-latn, als-latn, lvs-latn, azj-latn, hrv-latn, tam-taml, npi-deva, urd-arab, mkd-cyrl, srp-cyrl, mar-deva, kat-geor, mal-mlym, kaz-cyrl, isl-latn, glg-latn, kan-knda, ary-arab, guj-gujr, bel-cyrl, afr-latn, hye-armn, khk-cyrl, khm-khmr, eus-latn, mya-mymr, lat-latn, uzn-cyrl, tel-telu, ory-orya, nno-latn, uzn-latn, swh-latn, sin-sinh, kir-cyrl, som-latn, pan-guru, arz-arab, cym-latn, nrm-latn, pbt-arab, gle-latn, srp-latn, hau-latn, ckb-arab, mlt-latn, yue-hani, tgk-cyrl, kmr-latn, bew-latn, amh-ethi, lao-laoo, ltz-latn, fry-latn, div-thaa, epo-latn, kin-latn, ars-arab, fao-latn, plt-latn, asm-beng, snd-arab, xho-latn, tuk-latn, hat-latn, gla-latn, ceb-latn, ydd-hebr, jav-latn, bak-cyrl, pap-latn, mri-latn, uig-arab, tat-cyrl, bod-tibt, mww-latn, hyw-armn, yor-latn, zul-latn, sdh-arab, smo-latn, cos-latn, hif-latn, sun-latn, nya-latn, ibo-latn, haw-latn, sot-latn, lus-latn, sna-latn, chv-cyrl, azb-arab, roh-latn, run-latn, hin-latn, sah-cyrl, tir-ethi, ast-latn, oci-latn, cnh-latn, sme-latn, nds-latn, oss-cyrl, urd-latn, gsw-latn, anp-deva, apc-arab, gaz-latn, nap-latn, hsb-latn, hil-latn, kal-latn |
+| Qwen3.5 | auto, ky, tg, zh, en, yue, ar, de, fr, es, pt, id, it, ko, ru, th, vi, ja, tr, hi, ms, nl, sv, da, fi, pl, cs, tl, fa, el, hu, mk, ro, zh-Hant, km, my, gu, ur, te, mr, he, bn, ta, uk, bo, kk, mn, ug, af, am, ast, az, ba, be, bg, br, bs, ca, ceb, cy, et, ff, fy, ga, gd, gl, ha, hr, ht, hy, ig, ilo, is, jv, ka, kn, lb, lg, ln, lo, lt, lv, mg, ml, ne, no, ns, oc, or, pa, ps, sd, si, sk, sl, so, sq, sr, ss, su, sw, tn, uz, wo, xh, yi, yo, zu, as, eu, mt, eo, sa, war, tk, tt, nn, ku, ckb, kk-cyrl, mn-cyrl |
 
-## 클라우드 번역 모델
+### 클라우드 {#cloud-mt}
 
-| 모델 | 지원 언어 수 | 상세 |
-|---|---:|---|
-| Alibaba Cloud LiveTranslate | 60개 언어 | 자동 감지 |
-| Index-Translate-35B-A3B | 150개 언어 | 영어, 중국어, 독일어, 프랑스어, 스페인어, 일본어, 한국어, 포르투갈어, 러시아어, 아랍어, 이탈리아어, 네덜란드어, 폴란드어, 루마니아어, 스웨덴어, 터키어, 힌디어, 베트남어, 태국어, 인도네시아어, 말레이어, 필리핀어, 우크라이나어, 페르시아어, 체코어, 그리스어, 덴마크어, 헝가리어, 핀란드어, 노르웨이어(보크말), 슬로바키아어, 불가리아어, 보스니아어, 카탈로니아어, 벵골어, 히브리어, 리투아니아어, 슬로베니아어, 에스토니아어, 알바니아어, 라트비아어, 아제르바이잔어, 크로아티아어, 타밀어, 네팔어, 우르두어, 마케도니아어, 세르비아어(키릴 문자), 마라티어, 조지아어, 말라얄람어, 카자흐어, 아이슬란드어, 갈리시아어, 칸나다어, 모로코 아랍어, 구자라트어, 벨라루스어, 아프리칸스어, 아르메니아어, 몽골어, 크메르어, 바스크어, 버마어, 라틴어, 우즈벡어(키릴 문자), 텔루구어, 오리야어, 노르웨이어(니노르스크), 우즈베크어, 스와힐리어, 싱할라어, 키르기스어, 소말리아어, 펀잡어, 이집트 아랍어, 웨일스어, 노르만어, 파슈토어, 아일랜드어, 세르비아어(라틴어), 하우사어, 소라니 쿠르드어, 몰타어, 광둥어, 타지크어, 북쿠르드어, 베타위, 암하라어, 라오어, 룩셈부르크어, 프리지아어, 디베히어, 에스페란토어, 르완다어, 나지드 아랍어, 페로어, 마다가스카르어, 아삼어, 신디어, 코사어, 투르크멘어, 아이티어, 스코틀랜드 게일어, 세부아노어, 이디시어, 자바어, 바슈키르어, 파피아먼토어, 마오리어, 위구르어, 타타르어, 티베트어, 흰몽어, 서부 아르메니아어, 요루바어, 줄루어, 남부 쿠르드어, 사모아어, 코르시카어, 피지 힌디어, 순다어, 냔자어, 이그보어, 하와이어, 세소토어, 루샤이어, 쇼나어, 추바시어, 남아제르바이잔어, 로만시어, 키룬디, 힌디어(라틴어), 야쿠트어, 티그리냐어, 아스투리아어, 오크어, 친어(하카), 북부 사미어, 저지 독일어, 오세트어, 우르두어(라틴어), 독일어(스위스), 앙가어, 레반트 아랍어, 오로모어, 나폴리어, 고지 소르비아어, 헤리가뇬어, 그린란드어 |
-| Microsoft Translator | 100+개 언어 | 공식 지원 언어 목록 참고 |
-| Google 번역 | 100+개 언어 | 공식 지원 언어 목록 참고 |
-| MyMemory 무료 번역 | 100+개 언어 | 공식 지원 언어 목록 참고 |
-| LLM API（OpenAI 호환／Anthropic／Ollama） | 선택한 모델에 따라 결정 | — |
+| 모델 | 지원 언어 |
+| --- | --- |
+| Index-Translate | auto, [로컬 모델과 동일](#local-mt) |
+| MyMemory | 언어 및 번역 방향은 서비스 제공자의 목록 참고 |
+| Microsoft Translator | 언어 및 번역 방향은 서비스 제공자의 목록 참고 |
+| Google Translate | 언어 및 번역 방향은 서비스 제공자의 목록 참고 |
+| LLM API(호환 API 포함) | 번역 언어는 선택한 대화 모델에 따라 달라집니다. |
+
+## TTS
+
+### 로컬 {#local-tts}
+
+| 모델 | 지원 언어 |
+| --- | --- |
+| Qwen3-TTS | zh, en, ja, ko, de, fr, ru, pt, es, it |
+| Kokoro-82M (CrispASR) | en, es, fr, hi, it, ja, pt, zh |
+| Kokoro-82M (llama.cpp, PyTorch, ONNX) | en |
+| Piper (CrispASR) | en, de (음색마다 언어 하나 지원) |
+| Piper (ONNX) | en, de, zh, ja, ko, es, fr, it, pt, ru (음색마다 언어 하나 지원) |
+| CosyVoice3 0.5B | zh, en, ja, ko, de, fr, es, it, ru (zh는 방언 포함) |
+
+### 클라우드 {#cloud-tts}
+
+| 모델 | 지원 언어 |
+| --- | --- |
+| tts-1, tts-1-hd, gpt-4o-mini-tts, gpt-4o-mini-tts-2025-03-20, gpt-4o-mini-tts-2025-12-15 | af, ar, hy, az, be, bs, bg, ca, zh, hr, cs, da, nl, en, et, fi, fr, gl, de, el, he, hi, hu, is, id, it, ja, kn, kk, ko, lv, lt, mk, ms, mr, mi, ne, no, fa, pl, pt, ro, ru, sr, sk, sl, es, sw, sv, tl, ta, th, tr, uk, ur, vi, cy |
+| mimo-v2.5-tts, mimo-v2.5-tts-voicedesign, mimo-v2.5-tts-voiceclone | zh, en |
+| Edge TTS | af-ZA, sq-AL, am-ET, ar-DZ, ar-BH, ar-EG, ar-IQ, ar-JO, ar-KW, ar-LB, ar-LY, ar-MA, ar-OM, ar-QA, ar-SA, ar-SY, ar-TN, ar-AE, ar-YE, az-AZ, bn-BD, bn-IN, bs-BA, bg-BG, my-MM, ca-ES, yue-HK, zh-CN, zh-CN-liaoning, zh-TW, zh-CN-shaanxi, hr-HR, cs-CZ, da-DK, nl-BE, nl-NL, en-AU, en-CA, en-HK, en-IN, en-IE, en-KE, en-NZ, en-NG, en-PH, en-SG, en-ZA, en-TZ, en-GB, en-US, et-EE, fil-PH, fi-FI, fr-BE, fr-CA, fr-FR, fr-CH, gl-ES, ka-GE, de-AT, de-DE, de-CH, el-GR, gu-IN, he-IL, hi-IN, hu-HU, is-IS, id-ID, iu-Latn-CA, iu-Cans-CA, ga-IE, it-IT, ja-JP, jv-ID, kn-IN, kk-KZ, km-KH, ko-KR, lo-LA, lv-LV, lt-LT, mk-MK, ms-MY, ml-IN, mt-MT, mr-IN, mn-MN, ne-NP, nb-NO, ps-AF, fa-IR, pl-PL, pt-BR, pt-PT, ro-RO, ru-RU, sr-RS, si-LK, sk-SK, sl-SI, so-SO, es-AR, es-BO, es-CL, es-ES, es-CO, es-CR, es-CU, es-DO, es-EC, es-SV, es-GQ, es-GT, es-HN, es-MX, es-NI, es-PA, es-PY, es-PE, es-PR, es-US, es-UY, es-VE, su-ID, sw-KE, sw-TZ, sv-SE, ta-IN, ta-MY, ta-SG, ta-LK, te-IN, th-TH, tr-TR, uk-UA, ur-IN, ur-PK, uz-UZ, vi-VN, cy-GB, zu-ZA (음색에 따라 다름) |
+| s2.1-pro, s2.1-pro-free, s2-pro, s1 | ja, en, zh, ko, es, pt, ar, ru, fr, de, sv, it, tr, nl, hi, th, vi |
+| qwen3-tts-flash | zh, en, ja, ko, de, fr, ru, pt, es, it, yue |
+| qwen3-tts-flash-2025-11-27, qwen3-tts-vc-2026-01-22, qwen3-tts-vd-2026-01-26 | zh, en, ja, ko, de, fr, ru, pt, es, it |
+| qwen-tts, qwen-tts-latest | zh, en |
+| qwen-audio-3.1-tts-plus, qwen-audio-3.0-tts-plus, qwen-audio-3.0-tts-flash | zh, en, ja, ko, de, fr, ru, pt, es, it, th, id, vi, ms, tl, ar, yue |
+| qwen-audio-3.1-tts-flash | zh, en, ja, ko, de, fr, ru, pt, es, it, th, id, vi, ms, tl, ar, yue, bg, nl, hu, ro, da, hr, el, cs, nn, sv, hi, sk, fi, ur, sr, es-mx, lt, lv, tr, fa, he, mn, sl, az, pl, ca, km, pt-br, lo, ka, af, ne, be, ml, lb, sq, ta, si, te, et, ceb, bs, my, hy, la, is, mt, sw, kk, crs, uk |
+| cosyvoice-v3.5-plus, cosyvoice-v3.5-flash, cosyvoice-v3-plus, cosyvoice-v3-flash, cosyvoice-v2 | zh, en, ja, ko, de, fr, ru, es, it, yue |
+| cosyvoice-v1 | zh, en, ja, ko, yue |
+| Azure TTS | af-ZA, am-ET, ar-AE, ar-BH, ar-DZ, ar-EG, ar-IQ, ar-JO, ar-KW, ar-LB, ar-LY, ar-MA, ar-OM, ar-QA, ar-SA, ar-SY, ar-TN, ar-YE, as-IN, az-AZ, bg-BG, bn-BD, bn-IN, bs-BA, ca-ES, cs-CZ, cy-GB, da-DK, de-AT, de-CH, de-DE, el-GR, en-AU, en-CA, en-GB, en-HK, en-IE, en-IN, en-KE, en-NG, en-NZ, en-PH, en-SG, en-TZ, en-US, en-ZA, es-AR, es-BO, es-CL, es-CO, es-CR, es-CU, es-DO, es-EC, es-ES, es-GQ, es-GT, es-HN, es-MX, es-NI, es-PA, es-PE, es-PR, es-PY, es-SV, es-US, es-UY, es-VE, et-EE, eu-ES, fa-IR, fi-FI, fil-PH, fr-BE, fr-CA, fr-CH, fr-FR, ga-IE, gl-ES, gu-IN, he-IL, hi-IN, hr-HR, hu-HU, hy-AM, id-ID, is-IS, it-IT, ja-JP, jv-ID, ka-GE, kk-KZ, km-KH, kn-IN, ko-KR, lo-LA, lt-LT, lv-LV, mk-MK, ml-IN, mn-MN, mr-IN, ms-MY, mt-MT, my-MM, nb-NO, ne-NP, nl-BE, nl-NL, or-IN, pa-IN, pl-PL, ps-AF, pt-BR, pt-PT, ro-RO, ru-RU, si-LK, sk-SK, sl-SI, so-SO, sq-AL, sr-RS, su-ID, sv-SE, sw-KE, sw-TZ, ta-IN, ta-LK, ta-MY, ta-SG, te-IN, th-TH, tr-TR, uk-UA, ur-IN, ur-PK, uz-UZ, vi-VN, wuu-CN, yue-CN, zh-CN, yue-HK, zh-TW, zu-ZA (음색에 따라 다름) |
+| speech-2.8-hd, speech-2.8-turbo, speech-2.6-hd, speech-2.6-turbo | zh, yue, en, ar, ru, es, fr, pt, de, tr, nl, uk, vi, id, ja, it, ko, th, pl, ro, el, cs, fi, hi, bg, da, he, ms, sk, sv, hr, hu, no, sl, ca, nn, af, fa, fil, ta |
+| speech-02-hd, speech-02-turbo, speech-01-hd, speech-01-turbo | zh, yue, en, ar, ru, es, fr, pt, de, tr, nl, uk, vi, id, ja, it, ko, th, pl, ro, el, cs, fi, hi, bg, da, he, ms, sk, sv, hr, hu, no, sl, ca, nn, af |
+| Volcengine TTS | zh, en, ja, pt, es, id, th, vi, yue (음색에 따라 다름) |
+| gemini-3.1-flash-tts-preview, gemini-2.5-flash-preview-tts, gemini-2.5-pro-preview-tts | ar, bn, nl, en, fr, de, hi, id, it, ja, ko, mr, pl, pt, ro, ru, es, ta, te, th, tr, uk, vi, zh |
+| eleven_v3 | af, ar, hy, as, ast, az, be, bn, bs, bg, my, yue, ca, ceb, ny, hr, cs, da, nl, en, et, fil, fi, fr, gl, ka, de, el, gu, ha, he, hi, hu, is, id, ga, it, ja, jv, kn, kk, ky, ko, lv, ln, lt, lb, mk, ms, ml, mt, zh, mi, mr, mn, ne, no, oc, or, ps, fa, pl, pt, pa, ro, ru, sr, sd, sk, sl, so, es, sw, sv, tg, ta, te, th, tr, uk, ur, uz, vi, cy, yo |
+| eleven_multilingual_v2 | en, zh, es, hi, pt, fr, de, ja, ar, ru, ko, id, it, nl, tr, pl, sv, fil, ms, ro, uk, el, cs, da, fi, bg, hr, sk, ta |
+| eleven_flash_v2_5, eleven_turbo_v2_5 | en, zh, es, hi, pt, fr, de, ja, ar, ru, ko, id, it, nl, tr, pl, sv, fil, ms, ro, uk, el, cs, da, fi, bg, hr, sk, ta, hu, no, vi |
+| eleven_flash_v2, eleven_turbo_v2 | en |
+
+## OCR
+
+### 로컬 {#local-ocr}
+
+| 모델 | 지원 언어 |
+| --- | --- |
+| PP-OCRv5 Mobile (이전 버전) | zh, zh-Hant, en, ja, ko |
+| PP-OCRv5 Mobile (중국어·영어·일본어) | zh, zh-Hant, en, ja |
+| PP-OCRv5 Mobile (한국어) | ko, en |
+| PP-OCRv5 Mobile (라틴 문자) | af, az, bs, ca, cs, cy, da, de, es, et, eu, fi, fr, ga, gl, hr, hu, id, is, it, ku, la, lb, lt, lv, mi, ms, mt, nl, no, oc, pi, pl, pt, qu, rm, ro, sr-Latn, sk, sl, sq, sv, sw, tl, tr, uz, vi |
+| PP-OCRv5 Mobile (동슬라브어) | be, ru, uk, en |
+| PP-OCRv5 Mobile (영어) | en |
+| PP-OCRv5 Mobile (태국어) | th, en |
+| PP-OCRv5 Mobile (그리스어) | el, en |
+| PP-OCRv5 Mobile (아랍 문자) | ar, bal, fa, ku, ps, sd, ug, ur, en |
+| PP-OCRv5 Mobile (키릴 문자) | abq, ady, ava, ba, be, bg, bua, che, cv, dar, inh, kaa, kbd, kk, kv, ky, lbe, lez, mhr, mk, mn, mo, os, sr, ru, sah, tab, tg, tt, tyv, udm, uk, xal, en |
+| PP-OCRv5 Mobile (데바나가리 문자) | ang, bgc, bh, bho, gom, hi, mah, mai, mr, ne, new, sa, sck, en |
+| PP-OCRv5 Mobile (타밀어) | ta, en |
+| PP-OCRv5 Mobile (텔루구어) | te, en |
+| PP-OCRv6 Tiny | zh, zh-Hant, en, af, az, bs, ca, cs, cy, da, de, es, et, eu, fi, fr, ga, gl, hr, hu, id, is, it, ku, la, lb, lt, lv, mi, ms, mt, nl, no, oc, pi, pl, pt, qu, rm, ro, sr-Latn, sk, sl, sq, sv, sw, tl, tr, uz, vi |
+| PP-OCRv6 Small, Medium | zh, zh-Hant, en, af, az, bs, ca, cs, cy, da, de, es, et, eu, fi, fr, ga, gl, hr, hu, id, is, it, ku, la, lb, lt, lv, mi, ms, mt, nl, no, oc, pi, pl, pt, qu, rm, ro, sr-Latn, sk, sl, sq, sv, sw, tl, tr, uz, vi, ja |
+| Manga OCR | ja |
+| Baberu OCR | ja, zh, zh-Hant, ko, en |
+| PaddleOCR-VL 1.6 | zh, zh-Hant, ja, ko, en |
+
+## S2S
+
+### 클라우드 {#cloud-s2s}
+
+| 모델 | 지원 언어 |
+| --- | --- |
+| qwen3.8-livetranslate-flash-realtime | auto<br>텍스트：zh, en, ar, de, fr, es, pt, id, it, ko, ru, th, vi, ja, tr, hi, ms, nl, ur, no, sv, da, he, fi, pl, is, cs, tl, fa, yue, el, af, ast, be, bg, bn, bs, ca, ceb, et, gl, gu, hr, hu, jv, kk, kn, ky, lv, mk, ml, mr, pa, ro, sk, sl, sw, tg, az, uk<br>음성：zh, en, ar, de, fr, es, pt, id, it, ko, ru, th, vi, ja, tr, hi, ms, nl, ur, no, sv, da, he, fi, pl, is, cs, tl, fa |
+| qwen3.5-livetranslate-flash-realtime | auto<br>텍스트：zh, en, ar, de, fr, es, pt, id, it, ko, ru, th, vi, ja, tr, hi, ms, nl, ur, no, sv, da, he, fi, pl, is, cs, tl, fa, yue, el, af, ast, be, bg, bn, bs, ca, ceb, et, gl, gu, hr, hu, jv, kk, kn, ky, lv, mk, ml, mr, pa, ro, sk, sl, sw, tg, az, uk<br>음성：zh, en, ar, de, fr, es, pt, id, it, ko, ru, th, vi, ja, tr, hi, ms, nl, ur, no, sv, da, he, fi, pl, is, cs, tl, fa |

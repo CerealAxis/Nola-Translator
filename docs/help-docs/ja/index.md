@@ -1,7 +1,7 @@
 ---
 layout: home
 title: "ヘルプドキュメント"
-description: "Nola Translator のヘルプ文書。導入、字幕機能、問題の解決、開発への参加、利用規約から目的の項目を探せます。"
+description: "Nola Translator のインストール、モデル設定、翻訳機能、トラブル対応、開発ガイド。"
 hero:
   name: Nola Translator
   text: "ヘルプドキュメント"

@@ -1,5 +1,5 @@
 ---
-description: "待补充"
+description: "Nola Translator 的本地开发环境指南，内容待补充。"
 ---
 
 # 开发环境配置

@@ -1,9 +1,11 @@
 ---
-description: "查閱 Nola Translator 的開發環境、GPG 簽署設定與 API 文件入口。"
+description: "查找開發環境、GPG 提交簽署及 API 文件。"
 ---
 
 # 開發者指南
 
-- [開發環境設定](./development-setup)
-- [GPG 簽署設定](./gpg-signing)
-- [API 文件](./api)
+<div class="doc-card-grid">
+<Linkcard url="./development-setup" icon="settings" title="開發環境配置" description="查看項目開發環境的配置入口。" />
+<Linkcard url="./gpg-signing" icon="code" title="GPG 簽名配置" description="配置提交使用的 GPG 簽名。" />
+<Linkcard url="./api" icon="code" title="API 文件" description="查找項目接口資料。" />
+</div>

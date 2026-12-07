@@ -18,8 +18,8 @@ const breadcrumbLabels: Record<Locale, string> = {
   en: 'Breadcrumb', ja: 'パンくずリスト', ko: '탐색 경로',
 }
 watchEffect(() => {
-  // The design system has one language, so its switcher should link to localized homepages.
-  theme.value.i18nRouting = !page.value.relativePath.startsWith('vis/')
+  const path = page.value.relativePath
+  theme.value.i18nRouting = !path.startsWith('vis/')
 }, { flush: 'sync' })
 const pageViewsLabel = computed(() => ({
   'zh-CN': '本页浏览量', 'zh-TW': '本頁瀏覽量', 'zh-HK': '本頁瀏覽量',

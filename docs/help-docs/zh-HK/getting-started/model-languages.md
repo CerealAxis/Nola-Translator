@@ -1,48 +1,124 @@
 ---
-description: "按語音辨識、翻譯和語音合成功能，比較內置本機模型及雲端服務支援的語言。"
+description: "按本地與雲端分類查詢 ASR、MT、TTS、OCR 和 S2S 的支援語言代碼。"
 ---
 
-# 模型支援的語言
+# 模型支持的語言
 
-軟件支援的辨識、翻譯和語音合成語言由所選模型決定。下表整理了軟件內建模型及服務目前列出的語言能力；實際使用效果請以模型和服務供應商的說明為準。
+軟件支持的識別、翻譯和語音合成語言由所選模型決定。下表整理了軟件內置模型及服務當前列出的語言能力；具體使用效果以模型和供應商説明為準。
 
-## 本機語音辨識模型
+## ASR
 
-| 模型 | 支援種類 | 詳情 |
-|---|---:|---|
-| Qwen3-ASR | 30 種 | 中文、英文、廣東話、阿拉伯文、德文、法文、西班牙文、葡萄牙文、印尼文、意大利文、韓文、俄文、泰文、越南文、日文、土耳其文、印地文、馬來文、荷蘭文、瑞典文、丹麥文、芬蘭文、波蘭文、捷克文、菲律賓文、波斯文、希臘文、匈牙利文、馬其頓文、羅馬尼亞文 |
-| SenseVoiceSmall | 5 種 | 中文、英文、廣東話、日文、韓文 |
-| Fun-ASR Nano | 4 種 | 中文、英文、日文、廣東話 |
-| VibeVoice-ASR | 48 種 | 英文、中文、西班牙文、葡萄牙文、德文、日文、韓文、法文、俄文、印尼文、瑞典文、意大利文、希伯來文、荷蘭文、波蘭文、挪威文、土耳其文、泰文、阿拉伯文、匈牙利文、加泰隆尼亞文、捷克文、丹麥文、波斯文、南非荷蘭文、印地文、芬蘭文、愛沙尼亞文、希臘文、羅馬尼亞文、越南文、保加利亞文、冰島文、斯洛文尼亞文、斯洛伐克文、立陶宛文、史瓦希里文、烏克蘭文、拉脫維亞文、克羅地亞文、尼泊爾文、塞爾維亞文、菲律賓文、馬來文、烏爾都文、蒙古文、亞美尼亞文、爪哇文 |
-| MiMo-V2.5-ASR | 3 種 | 中文、英文、廣東話 |
+### 本地 {#本地語音識別模型}
 
-## 本機翻譯模型
+| 模型 | 支持語言 |
+| --- | --- |
+| Qwen3-ASR | auto, zh, en, yue, ar, de, fr, es, pt, id, it, ko, ru, th, vi, ja, tr, hi, ms, nl, sv, da, fi, pl, cs, tl, fa, el, hu, mk, ro |
+| SenseVoiceSmall | auto, zh, en, yue, ja, ko |
+| Fun-ASR Nano | auto, zh, en, ja, yue |
+| Fun-ASR MLT Nano | auto, zh, en, yue, ja, ko, vi, id, th, ms, tl, ar, hi, bg, hr, cs, da, nl, et, fi, el, hu, ga, lv, lt, mt, pl, pt, ro, sk, sl, sv |
+| VibeVoice-ASR | auto, en, zh, es, pt, de, ja, ko, fr, ru, id, sv, it, he, nl, pl, no, tr, th, ar, hu, ca, cs, da, fa, af, hi, fi, et, el, ro, vi, bg, is, sl, sk, lt, sw, uk, lv, hr, ne, sr, tl, ms, ur, mn, hy, jv |
+| MiMo-V2.5-ASR | auto, zh, en, yue |
 
-| 模型 | 支援種類 | 詳情 |
-|---|---:|---|
-| HY-MT2 | 38 種 | 中文（簡體）、中文（繁體）、英文、法文、葡萄牙文、西班牙文、日文、土耳其文、俄文、阿拉伯文、韓文、泰文、意大利文、德文、越南文、馬來文、印尼文、菲律賓文、印地文、波蘭文、捷克文、荷蘭文、高棉文、緬甸文、波斯文、古吉拉特文、烏爾都文、泰盧固文、馬拉地文、希伯來文、孟加拉文、泰米爾文、烏克蘭文、藏文、哈薩克文、蒙古文、維吾爾文、廣東話 |
-| Index-Translate | 150 種 | 英文、中文、德文、法文、西班牙文、日文、韓文、葡萄牙文、俄文、阿拉伯文、意大利文、荷蘭文、波蘭文、羅馬尼亞文、瑞典文、土耳其文、印地文、越南文、泰文、印尼語、馬來文、菲律賓文、烏克蘭文、波斯文、捷克文、希臘文、丹麥文、匈牙利文、芬蘭文、巴克摩挪威文、斯洛伐克文、保加利亞文、波斯尼亞文、加泰隆尼亞文、孟加拉文、希伯來文、立陶宛文、斯洛文尼亞文、愛沙尼亞文、阿爾巴尼亞文、拉脫維亞文、阿塞拜疆文、克羅地亞文、泰米爾文、尼泊爾文、烏爾都文、馬其頓文、塞爾維亞語（西里爾）、馬拉地文、格魯吉亞文、馬拉雅拉姆文、哈薩克文、冰島文、加里西亞文、坎納達文、摩洛哥阿拉伯語、古吉拉特文、白俄羅斯文、南非荷蘭文、亞美尼亞文、蒙古文、高棉文、巴斯克文、緬甸文、拉丁文、烏茲別克語（西里爾）、泰盧固文、奧里雅文、新挪威語、烏茲別克文、史瓦希里文、僧伽羅文、吉爾吉斯語、索馬里文、旁遮普文、埃及阿拉伯語、威爾斯文、諾曼語、普什圖文、愛爾蘭文、塞爾維亞語（拉丁）、豪薩文、中庫德文、馬耳他文、廣東話、塔吉克文、北庫德語、貝塔維語、岩哈拉語、老撾文、盧森堡文、芙烈西語、迪維西文、世界語、盧旺達文、內志阿拉伯語、法羅文、馬達加斯加語、阿薩姆文、信德文、科薩文、土庫曼文、海地文、蘇格蘭蓋爾文、宿霧文、意第緒文、爪哇文、巴什基爾文、帕皮阿門托文、毛利文、維吾爾文、韃靼文、藏文、白苗語、西亞語、約魯巴文、祖魯文、南庫德文、薩摩亞文、科西嘉文、斐濟印地語、巽他文、尼揚賈文、伊博文、夏威夷文、塞索托語、米佐文、修納文、楚瓦什文、南阿塞拜疆文、羅曼斯文、基隆迪語、印地語（拉丁）、雅庫特語、提格利尼亞文、阿斯圖里亞文、奧克西坦文、欽語（哈卡）、北薩米語、低地德文、奧塞提文、烏爾都語（拉丁文）、瑞士德文、昂加文、黎凡特阿拉伯語、奧羅莫文、拿波里文、上索布文、希利蓋農文、格陵蘭文 |
+### 雲端 {#雲端語音識別模型}
 
-## 本機語音合成
+| 模型 | 支持語言 |
+| --- | --- |
+| whisper-1 | en, zh, de, es, ru, ko, fr, ja, pt, tr, pl, ca, nl, ar, sv, it, id, hi, fi, vi, he, uk, el, ms, cs, ro, da, hu, ta, no, th, ur, hr, bg, lt, la, mi, ml, cy, sk, te, fa, lv, bn, sr, az, sl, kn, et, mk, br, eu, is, hy, ne, mn, bs, kk, sq, sw, gl, mr, pa, si, km, sn, yo, so, af, oc, ka, be, tg, sd, gu, am, yi, lo, uz, fo, ht, ps, tk, nn, mt, sa, lb, my, bo, tl, mg, as, tt, haw, ln, ha, ba, jw, su |
+| mimo-v2.5-asr | zh, en, yue, wuu, nan, zh-sichuan |
+| qwen3-asr-flash-realtime | auto, zh, yue, en, ja, de, ko, ru, fr, pt, ar, it, es, hi, id, th, tr, uk, vi, cs, da, tl, fi, is, ms, no, pl, sv |
+| fun-asr-realtime | auto, zh, en, ja, ko, vi, th, id, ms, tl, hi, ar, fr, de, es, pt, ru, it, nl, sv, da, fi, no, el, pl, cs, hu, ro, bg, hr, sk |
+| qwen-audio-3.1-asr-flash-streaming | auto, zh, en, ja, ko, vi, th, id, ms, tl, hi, ar, fr, de, es, pt, ru, it, nl, sv, da, fi, no, el, pl, cs, hu, ro, bg, hr, sk |
+| asr-1.0 | auto, zh, yue, en, fr, de, es, it, pt, pl, ru, uk, ja, ko, th, vi, id, ms, tl, ar, tr |
 
-| 模型 | 支援種類 | 詳情 |
-|---|---:|---|
-| Qwen3-TTS | 10 種 | 中文、英文、日文、韓文、德文、法文、俄文、葡萄牙文、西班牙文、意大利文 |
+## MT
 
-## 雲端語音辨識模型
+### 本地 {#local-mt}
 
-| 供應商 | 模型 | 支援種類 | 詳情 |
-|---|---|---|---|
-| 阿里雲 | Qwen3.5／Qwen3.8 LiveTranslate | 60 種 | 中文、英文、阿拉伯文、德文、法文、西班牙文、葡萄牙文、印尼文、意大利文、韓文、俄文、泰文、越南文、日文、土耳其文、印地文、馬來文、荷蘭文、烏爾都文、挪威書面語、瑞典文、丹麥文、希伯來文、芬蘭文、波蘭文、冰島文、捷克文、菲律賓文、波斯文、廣東話、希臘文、南非荷蘭文、阿斯圖里亞文、白俄羅斯文、保加利亞文、孟加拉文、波斯尼亞文、加泰隆尼亞文、宿霧文、愛沙尼亞文、加里西亞文、古吉拉特文、克羅地亞文、匈牙利文、爪哇文、哈薩克文、坎納達文、吉爾吉斯語、拉脫維亞文、馬其頓文、馬拉雅拉姆文、馬拉地文、旁遮普文、羅馬尼亞文、斯洛伐克文、斯洛文尼亞文、史瓦希里文、塔吉克文、阿塞拜疆文、烏克蘭文 |
-| MiniMax | Speech-to-Text `asr-1.0` | 20 種 | 阿拉伯文、廣東話、中文、英文、菲律賓文、法文、德文、印尼文、意大利文、日文、韓文、馬來文、波蘭文、葡萄牙文、俄文、西班牙文、泰文、土耳其文、烏克蘭文、越南文 |
+| 模型 | 支持語言 |
+| --- | --- |
+| HY-MT3 | auto, zh, en, fr, pt, es, ja, tr, ru, ar, ko, th, it, de, vi, ms, id, tl, hi, zh-Hant, pl, cs, nl, km, my, fa, gu, ur, te, mr, he, bn, ta, uk, bo, kk, mn, ug, yue, el, cy, si, ro, ca, pa, hu, gl, sd, bg, eu, as, sr, af, or, hr, lb, kn, sk, mt, ml, sl, eo, sa, sq, yi, lo, mk, hy, jv, be, ka, su, lt, az, ceb, lv, uz, war, et, ky, sw, fi, tk, am, sv, tg, so, da, tt, mg, no, ba, ht, nn, ku, kk-cyrl, is, ckb, mn-cyrl, ga, ps, gd, ne |
+| HY-MT2 | auto, zh, en, fr, pt, es, ja, tr, ru, ar, ko, th, it, de, vi, ms, id, tl, hi, zh-Hant, pl, cs, nl, km, my, fa, gu, ur, te, mr, he, bn, ta, uk, bo, kk, mn, ug, yue |
+| Index-Translate | auto, en, zh, de, fr, es, ja, ko, pt, ru, ar, it, nl, pl, ro, sv, tr, hi, vi, th, id, ms, tl, uk, fa, cs, el, da, hu, fi, no, sk, bg, bos-latn, cat-latn, ben-beng, heb-hebr, lit-latn, slv-latn, ekk-latn, als-latn, lvs-latn, azj-latn, hrv-latn, tam-taml, npi-deva, urd-arab, mkd-cyrl, srp-cyrl, mar-deva, kat-geor, mal-mlym, kaz-cyrl, isl-latn, glg-latn, kan-knda, ary-arab, guj-gujr, bel-cyrl, afr-latn, hye-armn, khk-cyrl, khm-khmr, eus-latn, mya-mymr, lat-latn, uzn-cyrl, tel-telu, ory-orya, nno-latn, uzn-latn, swh-latn, sin-sinh, kir-cyrl, som-latn, pan-guru, arz-arab, cym-latn, nrm-latn, pbt-arab, gle-latn, srp-latn, hau-latn, ckb-arab, mlt-latn, yue-hani, tgk-cyrl, kmr-latn, bew-latn, amh-ethi, lao-laoo, ltz-latn, fry-latn, div-thaa, epo-latn, kin-latn, ars-arab, fao-latn, plt-latn, asm-beng, snd-arab, xho-latn, tuk-latn, hat-latn, gla-latn, ceb-latn, ydd-hebr, jav-latn, bak-cyrl, pap-latn, mri-latn, uig-arab, tat-cyrl, bod-tibt, mww-latn, hyw-armn, yor-latn, zul-latn, sdh-arab, smo-latn, cos-latn, hif-latn, sun-latn, nya-latn, ibo-latn, haw-latn, sot-latn, lus-latn, sna-latn, chv-cyrl, azb-arab, roh-latn, run-latn, hin-latn, sah-cyrl, tir-ethi, ast-latn, oci-latn, cnh-latn, sme-latn, nds-latn, oss-cyrl, urd-latn, gsw-latn, anp-deva, apc-arab, gaz-latn, nap-latn, hsb-latn, hil-latn, kal-latn |
+| Qwen3.5 | auto, ky, tg, zh, en, yue, ar, de, fr, es, pt, id, it, ko, ru, th, vi, ja, tr, hi, ms, nl, sv, da, fi, pl, cs, tl, fa, el, hu, mk, ro, zh-Hant, km, my, gu, ur, te, mr, he, bn, ta, uk, bo, kk, mn, ug, af, am, ast, az, ba, be, bg, br, bs, ca, ceb, cy, et, ff, fy, ga, gd, gl, ha, hr, ht, hy, ig, ilo, is, jv, ka, kn, lb, lg, ln, lo, lt, lv, mg, ml, ne, no, ns, oc, or, pa, ps, sd, si, sk, sl, so, sq, sr, ss, su, sw, tn, uz, wo, xh, yi, yo, zu, as, eu, mt, eo, sa, war, tk, tt, nn, ku, ckb, kk-cyrl, mn-cyrl |
 
-## 雲端翻譯模型
+### 雲端 {#雲端翻譯模型}
 
-| 模型 | 支援種類 | 詳情 |
-|---|---:|---|
-| 阿里雲 LiveTranslate | 60 種 | 自動偵測 |
-| Index-Translate-35B-A3B | 150 種 | 英文、中文、德文、法文、西班牙文、日文、韓文、葡萄牙文、俄文、阿拉伯文、意大利文、荷蘭文、波蘭文、羅馬尼亞文、瑞典文、土耳其文、印地文、越南文、泰文、印尼語、馬來文、菲律賓文、烏克蘭文、波斯文、捷克文、希臘文、丹麥文、匈牙利文、芬蘭文、巴克摩挪威文、斯洛伐克文、保加利亞文、波斯尼亞文、加泰隆尼亞文、孟加拉文、希伯來文、立陶宛文、斯洛文尼亞文、愛沙尼亞文、阿爾巴尼亞文、拉脫維亞文、阿塞拜疆文、克羅地亞文、泰米爾文、尼泊爾文、烏爾都文、馬其頓文、塞爾維亞語（西里爾）、馬拉地文、格魯吉亞文、馬拉雅拉姆文、哈薩克文、冰島文、加里西亞文、坎納達文、摩洛哥阿拉伯語、古吉拉特文、白俄羅斯文、南非荷蘭文、亞美尼亞文、蒙古文、高棉文、巴斯克文、緬甸文、拉丁文、烏茲別克語（西里爾）、泰盧固文、奧里雅文、新挪威語、烏茲別克文、史瓦希里文、僧伽羅文、吉爾吉斯語、索馬里文、旁遮普文、埃及阿拉伯語、威爾斯文、諾曼語、普什圖文、愛爾蘭文、塞爾維亞語（拉丁）、豪薩文、中庫德文、馬耳他文、廣東話、塔吉克文、北庫德語、貝塔維語、岩哈拉語、老撾文、盧森堡文、芙烈西語、迪維西文、世界語、盧旺達文、內志阿拉伯語、法羅文、馬達加斯加語、阿薩姆文、信德文、科薩文、土庫曼文、海地文、蘇格蘭蓋爾文、宿霧文、意第緒文、爪哇文、巴什基爾文、帕皮阿門托文、毛利文、維吾爾文、韃靼文、藏文、白苗語、西亞語、約魯巴文、祖魯文、南庫德文、薩摩亞文、科西嘉文、斐濟印地語、巽他文、尼揚賈文、伊博文、夏威夷文、塞索托語、米佐文、修納文、楚瓦什文、南阿塞拜疆文、羅曼斯文、基隆迪語、印地語（拉丁）、雅庫特語、提格利尼亞文、阿斯圖里亞文、奧克西坦文、欽語（哈卡）、北薩米語、低地德文、奧塞提文、烏爾都語（拉丁文）、瑞士德文、昂加文、黎凡特阿拉伯語、奧羅莫文、拿波里文、上索布文、希利蓋農文、格陵蘭文 |
-| Microsoft Translator | 100+ 種 | 以官方語言清單為準 |
-| Google 翻譯 | 100+ 種 | 以官方語言清單為準 |
-| MyMemory 免費翻譯 | 100+ 種 | 以官方語言清單為準 |
-| LLM API（OpenAI 相容／Anthropic／Ollama） | 由所選模型決定 | — |
+| 模型 | 支持語言 |
+| --- | --- |
+| Index-Translate | auto, [語言列表同本地版](#local-mt) |
+| MyMemory | 語言和翻譯方向見供應商的語言表 |
+| Microsoft Translator | 語言和翻譯方向見供應商的語言表 |
+| Google Translate | 語言和翻譯方向見供應商的語言表 |
+| LLM API（含兼容接口） | 使用對話模型翻譯時，語言取決於所選模型。 |
+
+## TTS
+
+### 本地 {#本地語音合成}
+
+| 模型 | 支持語言 |
+| --- | --- |
+| Qwen3-TTS | zh, en, ja, ko, de, fr, ru, pt, es, it |
+| Kokoro-82M（CrispASR） | en, es, fr, hi, it, ja, pt, zh |
+| Kokoro-82M（llama.cpp、PyTorch、ONNX） | en |
+| Piper（CrispASR） | en, de（每個音色對應一種語言） |
+| Piper（ONNX） | en, de, zh, ja, ko, es, fr, it, pt, ru（每個音色對應一種語言） |
+| CosyVoice3 0.5B | zh, en, ja, ko, de, fr, es, it, ru（zh 含方言） |
+
+### 雲端 {#雲端語音合成}
+
+| 模型 | 支持語言 |
+| --- | --- |
+| tts-1、tts-1-hd、gpt-4o-mini-tts、gpt-4o-mini-tts-2025-03-20、gpt-4o-mini-tts-2025-12-15 | af, ar, hy, az, be, bs, bg, ca, zh, hr, cs, da, nl, en, et, fi, fr, gl, de, el, he, hi, hu, is, id, it, ja, kn, kk, ko, lv, lt, mk, ms, mr, mi, ne, no, fa, pl, pt, ro, ru, sr, sk, sl, es, sw, sv, tl, ta, th, tr, uk, ur, vi, cy |
+| mimo-v2.5-tts、mimo-v2.5-tts-voicedesign、mimo-v2.5-tts-voiceclone | zh, en |
+| Edge TTS | af-ZA, sq-AL, am-ET, ar-DZ, ar-BH, ar-EG, ar-IQ, ar-JO, ar-KW, ar-LB, ar-LY, ar-MA, ar-OM, ar-QA, ar-SA, ar-SY, ar-TN, ar-AE, ar-YE, az-AZ, bn-BD, bn-IN, bs-BA, bg-BG, my-MM, ca-ES, yue-HK, zh-CN, zh-CN-liaoning, zh-TW, zh-CN-shaanxi, hr-HR, cs-CZ, da-DK, nl-BE, nl-NL, en-AU, en-CA, en-HK, en-IN, en-IE, en-KE, en-NZ, en-NG, en-PH, en-SG, en-ZA, en-TZ, en-GB, en-US, et-EE, fil-PH, fi-FI, fr-BE, fr-CA, fr-FR, fr-CH, gl-ES, ka-GE, de-AT, de-DE, de-CH, el-GR, gu-IN, he-IL, hi-IN, hu-HU, is-IS, id-ID, iu-Latn-CA, iu-Cans-CA, ga-IE, it-IT, ja-JP, jv-ID, kn-IN, kk-KZ, km-KH, ko-KR, lo-LA, lv-LV, lt-LT, mk-MK, ms-MY, ml-IN, mt-MT, mr-IN, mn-MN, ne-NP, nb-NO, ps-AF, fa-IR, pl-PL, pt-BR, pt-PT, ro-RO, ru-RU, sr-RS, si-LK, sk-SK, sl-SI, so-SO, es-AR, es-BO, es-CL, es-ES, es-CO, es-CR, es-CU, es-DO, es-EC, es-SV, es-GQ, es-GT, es-HN, es-MX, es-NI, es-PA, es-PY, es-PE, es-PR, es-US, es-UY, es-VE, su-ID, sw-KE, sw-TZ, sv-SE, ta-IN, ta-MY, ta-SG, ta-LK, te-IN, th-TH, tr-TR, uk-UA, ur-IN, ur-PK, uz-UZ, vi-VN, cy-GB, zu-ZA（隨音色） |
+| s2.1-pro、s2.1-pro-free、s2-pro、s1 | ja, en, zh, ko, es, pt, ar, ru, fr, de, sv, it, tr, nl, hi, th, vi |
+| qwen3-tts-flash | zh, en, ja, ko, de, fr, ru, pt, es, it, yue |
+| qwen3-tts-flash-2025-11-27、qwen3-tts-vc-2026-01-22、qwen3-tts-vd-2026-01-26 | zh, en, ja, ko, de, fr, ru, pt, es, it |
+| qwen-tts、qwen-tts-latest | zh, en |
+| qwen-audio-3.1-tts-plus、qwen-audio-3.0-tts-plus、qwen-audio-3.0-tts-flash | zh, en, ja, ko, de, fr, ru, pt, es, it, th, id, vi, ms, tl, ar, yue |
+| qwen-audio-3.1-tts-flash | zh, en, ja, ko, de, fr, ru, pt, es, it, th, id, vi, ms, tl, ar, yue, bg, nl, hu, ro, da, hr, el, cs, nn, sv, hi, sk, fi, ur, sr, es-mx, lt, lv, tr, fa, he, mn, sl, az, pl, ca, km, pt-br, lo, ka, af, ne, be, ml, lb, sq, ta, si, te, et, ceb, bs, my, hy, la, is, mt, sw, kk, crs, uk |
+| cosyvoice-v3.5-plus、cosyvoice-v3.5-flash、cosyvoice-v3-plus、cosyvoice-v3-flash、cosyvoice-v2 | zh, en, ja, ko, de, fr, ru, es, it, yue |
+| cosyvoice-v1 | zh, en, ja, ko, yue |
+| Azure TTS | af-ZA, am-ET, ar-AE, ar-BH, ar-DZ, ar-EG, ar-IQ, ar-JO, ar-KW, ar-LB, ar-LY, ar-MA, ar-OM, ar-QA, ar-SA, ar-SY, ar-TN, ar-YE, as-IN, az-AZ, bg-BG, bn-BD, bn-IN, bs-BA, ca-ES, cs-CZ, cy-GB, da-DK, de-AT, de-CH, de-DE, el-GR, en-AU, en-CA, en-GB, en-HK, en-IE, en-IN, en-KE, en-NG, en-NZ, en-PH, en-SG, en-TZ, en-US, en-ZA, es-AR, es-BO, es-CL, es-CO, es-CR, es-CU, es-DO, es-EC, es-ES, es-GQ, es-GT, es-HN, es-MX, es-NI, es-PA, es-PE, es-PR, es-PY, es-SV, es-US, es-UY, es-VE, et-EE, eu-ES, fa-IR, fi-FI, fil-PH, fr-BE, fr-CA, fr-CH, fr-FR, ga-IE, gl-ES, gu-IN, he-IL, hi-IN, hr-HR, hu-HU, hy-AM, id-ID, is-IS, it-IT, ja-JP, jv-ID, ka-GE, kk-KZ, km-KH, kn-IN, ko-KR, lo-LA, lt-LT, lv-LV, mk-MK, ml-IN, mn-MN, mr-IN, ms-MY, mt-MT, my-MM, nb-NO, ne-NP, nl-BE, nl-NL, or-IN, pa-IN, pl-PL, ps-AF, pt-BR, pt-PT, ro-RO, ru-RU, si-LK, sk-SK, sl-SI, so-SO, sq-AL, sr-RS, su-ID, sv-SE, sw-KE, sw-TZ, ta-IN, ta-LK, ta-MY, ta-SG, te-IN, th-TH, tr-TR, uk-UA, ur-IN, ur-PK, uz-UZ, vi-VN, wuu-CN, yue-CN, zh-CN, yue-HK, zh-TW, zu-ZA（隨音色） |
+| speech-2.8-hd、speech-2.8-turbo、speech-2.6-hd、speech-2.6-turbo | zh, yue, en, ar, ru, es, fr, pt, de, tr, nl, uk, vi, id, ja, it, ko, th, pl, ro, el, cs, fi, hi, bg, da, he, ms, sk, sv, hr, hu, no, sl, ca, nn, af, fa, fil, ta |
+| speech-02-hd、speech-02-turbo、speech-01-hd、speech-01-turbo | zh, yue, en, ar, ru, es, fr, pt, de, tr, nl, uk, vi, id, ja, it, ko, th, pl, ro, el, cs, fi, hi, bg, da, he, ms, sk, sv, hr, hu, no, sl, ca, nn, af |
+| 火山引擎 TTS | zh, en, ja, pt, es, id, th, vi, yue（隨音色） |
+| gemini-3.1-flash-tts-preview、gemini-2.5-flash-preview-tts、gemini-2.5-pro-preview-tts | ar, bn, nl, en, fr, de, hi, id, it, ja, ko, mr, pl, pt, ro, ru, es, ta, te, th, tr, uk, vi, zh |
+| eleven_v3 | af, ar, hy, as, ast, az, be, bn, bs, bg, my, yue, ca, ceb, ny, hr, cs, da, nl, en, et, fil, fi, fr, gl, ka, de, el, gu, ha, he, hi, hu, is, id, ga, it, ja, jv, kn, kk, ky, ko, lv, ln, lt, lb, mk, ms, ml, mt, zh, mi, mr, mn, ne, no, oc, or, ps, fa, pl, pt, pa, ro, ru, sr, sd, sk, sl, so, es, sw, sv, tg, ta, te, th, tr, uk, ur, uz, vi, cy, yo |
+| eleven_multilingual_v2 | en, zh, es, hi, pt, fr, de, ja, ar, ru, ko, id, it, nl, tr, pl, sv, fil, ms, ro, uk, el, cs, da, fi, bg, hr, sk, ta |
+| eleven_flash_v2_5、eleven_turbo_v2_5 | en, zh, es, hi, pt, fr, de, ja, ar, ru, ko, id, it, nl, tr, pl, sv, fil, ms, ro, uk, el, cs, da, fi, bg, hr, sk, ta, hu, no, vi |
+| eleven_flash_v2、eleven_turbo_v2 | en |
+
+## OCR
+
+### 本地 {#本地文字識別}
+
+| 模型 | 支持語言 |
+| --- | --- |
+| PP-OCRv5 Mobile（舊版） | zh, zh-Hant, en, ja, ko |
+| PP-OCRv5 Mobile（中英日） | zh, zh-Hant, en, ja |
+| PP-OCRv5 Mobile（韓文） | ko, en |
+| PP-OCRv5 Mobile（拉丁字母） | af, az, bs, ca, cs, cy, da, de, es, et, eu, fi, fr, ga, gl, hr, hu, id, is, it, ku, la, lb, lt, lv, mi, ms, mt, nl, no, oc, pi, pl, pt, qu, rm, ro, sr-Latn, sk, sl, sq, sv, sw, tl, tr, uz, vi |
+| PP-OCRv5 Mobile（東斯拉夫） | be, ru, uk, en |
+| PP-OCRv5 Mobile（英文） | en |
+| PP-OCRv5 Mobile（泰文） | th, en |
+| PP-OCRv5 Mobile（希臘文） | el, en |
+| PP-OCRv5 Mobile（阿拉伯字母） | ar, bal, fa, ku, ps, sd, ug, ur, en |
+| PP-OCRv5 Mobile（西裏爾字母） | abq, ady, ava, ba, be, bg, bua, che, cv, dar, inh, kaa, kbd, kk, kv, ky, lbe, lez, mhr, mk, mn, mo, os, sr, ru, sah, tab, tg, tt, tyv, udm, uk, xal, en |
+| PP-OCRv5 Mobile（天城文） | ang, bgc, bh, bho, gom, hi, mah, mai, mr, ne, new, sa, sck, en |
+| PP-OCRv5 Mobile（泰米爾文） | ta, en |
+| PP-OCRv5 Mobile（泰盧固文） | te, en |
+| PP-OCRv6 Tiny | zh, zh-Hant, en, af, az, bs, ca, cs, cy, da, de, es, et, eu, fi, fr, ga, gl, hr, hu, id, is, it, ku, la, lb, lt, lv, mi, ms, mt, nl, no, oc, pi, pl, pt, qu, rm, ro, sr-Latn, sk, sl, sq, sv, sw, tl, tr, uz, vi |
+| PP-OCRv6 Small、Medium | zh, zh-Hant, en, af, az, bs, ca, cs, cy, da, de, es, et, eu, fi, fr, ga, gl, hr, hu, id, is, it, ku, la, lb, lt, lv, mi, ms, mt, nl, no, oc, pi, pl, pt, qu, rm, ro, sr-Latn, sk, sl, sq, sv, sw, tl, tr, uz, vi, ja |
+| Manga OCR | ja |
+| Baberu OCR | ja, zh, zh-Hant, ko, en |
+| PaddleOCR-VL 1.6 | zh, zh-Hant, ja, ko, en |
+
+## S2S
+
+### 雲端 {#雲端語音同傳}
+
+| 模型 | 支持語言 |
+| --- | --- |
+| qwen3.8-livetranslate-flash-realtime | auto<br>文字：zh, en, ar, de, fr, es, pt, id, it, ko, ru, th, vi, ja, tr, hi, ms, nl, ur, no, sv, da, he, fi, pl, is, cs, tl, fa, yue, el, af, ast, be, bg, bn, bs, ca, ceb, et, gl, gu, hr, hu, jv, kk, kn, ky, lv, mk, ml, mr, pa, ro, sk, sl, sw, tg, az, uk<br>譯音：zh, en, ar, de, fr, es, pt, id, it, ko, ru, th, vi, ja, tr, hi, ms, nl, ur, no, sv, da, he, fi, pl, is, cs, tl, fa |
+| qwen3.5-livetranslate-flash-realtime | auto<br>文字：zh, en, ar, de, fr, es, pt, id, it, ko, ru, th, vi, ja, tr, hi, ms, nl, ur, no, sv, da, he, fi, pl, is, cs, tl, fa, yue, el, af, ast, be, bg, bn, bs, ca, ceb, et, gl, gu, hr, hu, jv, kk, kn, ky, lv, mk, ml, mr, pa, ro, sk, sl, sw, tg, az, uk<br>譯音：zh, en, ar, de, fr, es, pt, id, it, ko, ru, th, vi, ja, tr, hi, ms, nl, ur, no, sv, da, he, fi, pl, is, cs, tl, fa |

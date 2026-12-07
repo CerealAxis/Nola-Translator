@@ -1,5 +1,5 @@
 ---
-description: "查看 Nola Translator 在中国大陆及其他地区的官方赞助渠道，并了解页面列出的赞助权益。"
+description: "了解赞助权益，并按所在地区通过爱发电或 GitHub Sponsors 支持项目。"
 ---
 
 # 赞助

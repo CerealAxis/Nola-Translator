@@ -1,46 +1,68 @@
 ---
-description: "查閱 Nola Translator 幫助文件，按需要找到安裝與模型設定、字幕功能、疑難排解、參與貢獻及軟件協議。"
+description: "按章節查找 Nola Translator 的安裝指南、操作教學、疑難排解、貢獻指南及軟件協議。"
 ---
 
-# 說明文件
+# 幫助文件
 
-這裏存放 Nola Translator 的說明文件。
+## 開始入門
 
-## 快速入門
+<div class="doc-card-grid">
+<Linkcard url="./getting-started/introduction" icon="book" title="產品介紹" description="Nola 能翻譯什麼。" />
+<Linkcard url="./getting-started/download-and-install" icon="download" title="下載與安裝" description="查看下載渠道，安裝、更新或卸載 Nola。" />
+<Linkcard url="./getting-started/quick-start" icon="play" title="快速入門" description="給一段外語影片加雙語字幕。" />
+<Linkcard url="./getting-started/environment" icon="settings" title="推理引擎" description="按模型和硬件選擇載入器。" />
+<Linkcard url="./getting-started/model-management" icon="cpu" title="模型管理" description="下載本地模型或配置雲端服務。" />
+</div>
 
-- [產品介紹](getting-started/introduction)
-- [下載與安裝](getting-started/download-and-install)
-- [環境設定](getting-started/environment)
-- [本機模型設定](getting-started/local-models)
-- [雲端模型設定](getting-started/cloud-models)
+## 功能介紹
 
-## 功能簡介
+<div class="doc-card-grid">
+<Linkcard url="./features/live-translation" icon="microphone" title="即時翻譯" description="把咪高峰或電腦聲音變成字幕。" />
+<Linkcard url="./features/floating-captions" icon="screen" title="懸浮字幕" description="在其他應用上方顯示字幕。" />
+<Linkcard url="./features/meeting" icon="microphone" title="會議傳譯" description="在電話或影片會議裏收聽和發送譯音。" />
+<Linkcard url="./features/browser-captions" icon="browser" title="瀏覽器擴充功能" description="在瀏覽器裏翻譯網頁和影片。" />
+<Linkcard url="./features/screen-translation" icon="screen" title="屏幕翻譯" description="框住屏幕上的文字，顯示譯文。" />
+<Linkcard url="./features/game-translation" icon="game" title="遊戲翻譯" description="翻譯遊戲視窗裏的對白。" />
+<Linkcard url="./features/comic-translation" icon="books" title="漫畫翻譯" description="翻譯漫畫對白並導出圖片。" />
+<Linkcard url="./features/workbench" icon="message" title="工作枱" description="對話、翻譯、轉寫和朗讀。" />
+<Linkcard url="./features/voice-library" icon="volume" title="音色庫" description="試聽並選擇音色。" />
+<Linkcard url="./features/model-gateway" icon="server" title="模型閘道" description="啟動模型或供其他應用調用。" />
+<Linkcard url="./features/settings" icon="settings" title="系統設定" description="改字幕樣式、音頻或資料目錄。" />
+</div>
 
-- [即時傳譯](features/live-translation)
-- [懸浮字幕](features/floating-captions)
-- [瀏覽器字幕](features/browser-captions)
-- [系統設定](features/settings)
+## 疑難解答
 
-## 疑難排解
-
-- [提交意見](troubleshooting/feedback)
-- [常見問題](troubleshooting/faq)
+<div class="doc-card-grid">
+<Linkcard url="./troubleshooting/feedback" icon="message" title="如何反饋" description="提交操作步驟、報錯和日誌。" />
+<Linkcard url="./troubleshooting/faq" icon="help" title="常見問題" description="處理沒聲音、沒字幕或找不到記錄。" />
+</div>
 
 ## 參與貢獻
 
-- [如何貢獻](contributing/how-to-contribute)
-- [編寫規範](contributing/writing-guidelines)
+<div class="doc-card-grid">
+<Linkcard url="./contributing/how-to-contribute" icon="book" title="如何貢獻" description="提交文件或代碼。" />
+<Linkcard url="./contributing/writing-guidelines" icon="book" title="編寫規範" description="查看文件寫法。" />
+</div>
 
 ## 開發者指南
 
-- [開發環境設定](developers/development-setup)
-- [GPG 簽署設定](developers/gpg-signing)
-- [API 文件](developers/api)
+<div class="doc-card-grid">
+<Linkcard url="./developers/development-setup" icon="settings" title="開發環境配置" description="配置開發環境。" />
+<Linkcard url="./developers/gpg-signing" icon="code" title="GPG 簽名配置" description="配置提交使用的 GPG 簽名。" />
+<Linkcard url="./developers/api" icon="code" title="API 文件" description="查看項目接口。" />
+</div>
 
-## 授權條款
+## 軟件協議
 
-- [使用者條款](legal/user-agreement)
-- [私隱政策](legal/privacy-policy)
+<div class="doc-card-grid">
+<Linkcard url="./legal/user-agreement" icon="license" title="用户協議" description="閲讀軟件使用條款。" />
+<Linkcard url="./legal/privacy-policy" icon="license" title="隱私協議" description="瞭解信息處理方式。" />
+<Linkcard url="./legal/billing" icon="license" title="訂閱與退款" description="查看會員結算、續訂、取消、退款、權益到期和兌換憑證的規則。" />
+<Linkcard url="./legal/acceptable-use" icon="license" title="內容使用規則" description="了解禁用內容、音色授權、模型過濾範圍及舉報電郵。" />
+<Linkcard url="./legal/contact" icon="message" title="聯絡我們" description="Nola Translator 的聯絡電郵。" />
+</div>
+
+如有軟件、帳戶、訂閱或退款問題，請電郵至 [cerealaxis@xaviermc.top](mailto:cerealaxis@xaviermc.top)。
 
 ## 內容授權
 

@@ -1,5 +1,5 @@
 ---
-description: "Nola Translator を支援する方法と支援者向けの特典を紹介します。中国本土とその他の地域の支援先を確認できます。"
+description: "支援特典と、愛発電・GitHub Sponsors からの支援方法。"
 ---
 
 # スポンサー

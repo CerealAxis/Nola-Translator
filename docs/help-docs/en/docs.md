@@ -1,46 +1,68 @@
 ---
-description: "Browse Nola Translator help by task, from setup and caption tools to troubleshooting, contributions, developer resources, and legal information."
+description: "Browse installation guides, feature tutorials, troubleshooting, contribution guides, and terms for Nola Translator."
 ---
 
-# Help Documentation
+# Help
 
-This is the help documentation for Nola Translator.
+## Getting started
 
-## Getting Started
-
-- [Product Overview](getting-started/introduction)
-- [Download and Install](getting-started/download-and-install)
-- [Environment Setup](getting-started/environment)
-- [Local Models](getting-started/local-models)
-- [Cloud Models](getting-started/cloud-models)
+<div class="doc-card-grid">
+<Linkcard url="./getting-started/introduction" icon="book" title="Overview" description="Translate audio, screen text, games, and comics with Nola Translator." />
+<Linkcard url="./getting-started/download-and-install" icon="download" title="Download and Install" description="Install, update, and remove Nola Translator." />
+<Linkcard url="./getting-started/quick-start" icon="play" title="Quick Start" description="Add bilingual captions to a Japanese video." />
+<Linkcard url="./getting-started/environment" icon="settings" title="Inference Engines" description="Select an engine build for your local model and hardware." />
+<Linkcard url="./getting-started/model-management" icon="cpu" title="Model Management" description="Find models by feature, install them locally, or connect a cloud service." />
+</div>
 
 ## Features
 
-- [Live Translation](features/live-translation)
-- [Floating Captions](features/floating-captions)
-- [Browser Captions](features/browser-captions)
-- [Settings](features/settings)
+<div class="doc-card-grid">
+<Linkcard url="./features/live-translation" icon="microphone" title="Live translation" description="Turn microphone or computer audio into captions." />
+<Linkcard url="./features/floating-captions" icon="screen" title="Floating captions" description="Show captions over a video or another app." />
+<Linkcard url="./features/meeting" icon="microphone" title="Meeting interpretation" description="Listen to participants’ translated speech and send your own." />
+<Linkcard url="./features/browser-captions" icon="browser" title="Browser extension" description="Translate web pages and videos in your browser." />
+<Linkcard url="./features/screen-translation" icon="screen" title="Screen translation" description="Translate text on your screen that you can’t copy." />
+<Linkcard url="./features/game-translation" icon="game" title="Game translation" description="Translate game text with OCR, HOOK, or Unity mode." />
+<Linkcard url="./features/comic-translation" icon="books" title="Comic translation" description="Import comics, translate dialogue, and lay out the translated pages." />
+<Linkcard url="./features/workbench" icon="message" title="Workbench" description="Chat, translate, transcribe, and read text aloud." />
+<Linkcard url="./features/voice-library" icon="volume" title="Voice library" description="Preview and choose the voice Nola uses for spoken translations." />
+<Linkcard url="./features/model-gateway" icon="server" title="Model Gateway" description="Start local models and connect them to other apps." />
+<Linkcard url="./features/settings" icon="settings" title="Settings" description="Change the interface, captions, audio, and data location." />
+</div>
 
 ## Troubleshooting
 
-- [Reporting Issues](troubleshooting/feedback)
-- [FAQ](troubleshooting/faq)
+<div class="doc-card-grid">
+<Linkcard url="./troubleshooting/feedback" icon="message" title="Feedback" description="Tell us where you got stuck." />
+<Linkcard url="./troubleshooting/faq" icon="help" title="FAQ" description="Fix missing captions, translations, recordings, and browser subtitles." />
+</div>
 
 ## Contributing
 
-- [How to Contribute](contributing/how-to-contribute)
-- [Writing Guidelines](contributing/writing-guidelines)
+<div class="doc-card-grid">
+<Linkcard url="./contributing/how-to-contribute" icon="book" title="Contributing" description="Choose a task, make and verify a change, and open a pull request." />
+<Linkcard url="./contributing/writing-guidelines" icon="book" title="Writing guide" description="Write task-based help with clear steps, terminology, and screenshots." />
+</div>
 
-## Developer Guide
+## Developer guide
 
-- [Development Setup](developers/development-setup)
-- [GPG Signing](developers/gpg-signing)
-- [API Reference](developers/api)
+<div class="doc-card-grid">
+<Linkcard url="./developers/development-setup" icon="settings" title="Development setup" description="Set up your development environment." />
+<Linkcard url="./developers/gpg-signing" icon="code" title="GPG signing" description="Sign Git commits and verify them on GitHub." />
+<Linkcard url="./developers/api" icon="code" title="API reference" description="Find project API documentation." />
+</div>
 
 ## Legal
 
-- [Terms of Service](legal/user-agreement)
-- [Privacy Policy](legal/privacy-policy)
+<div class="doc-card-grid">
+<Linkcard url="./legal/user-agreement" icon="license" title="User agreement" description="Read the terms of use." />
+<Linkcard url="./legal/privacy-policy" icon="license" title="Privacy policy" description="See how information is handled." />
+<Linkcard url="./legal/billing" icon="license" title="Subscriptions and refunds" description="Find membership payment, renewal, cancellation, and refund terms, plus rules for expiry and redemption." />
+<Linkcard url="./legal/acceptable-use" icon="license" title="Acceptable use" description="See prohibited content, voice permissions, model filtering, and where to report a violation." />
+<Linkcard url="./legal/contact" icon="message" title="Contact" description="Contact email for Nola Translator." />
+</div>
+
+For product, account, subscription, or refund questions, email [cerealaxis@xaviermc.top](mailto:cerealaxis@xaviermc.top).
 
 ## Content License
 
