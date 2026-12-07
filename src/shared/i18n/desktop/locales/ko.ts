@@ -3115,7 +3115,7 @@ export const ko = {
       "website": "공식 웹사이트"
     },
     "homePoster": {
-      "description": "무료 오픈 소스 실시간 번역 소프트웨어",
+      "description": "오픈 소스 실시간 번역 소프트웨어",
       "action": "스타 누르기",
       "website": "공식 사이트"
     },

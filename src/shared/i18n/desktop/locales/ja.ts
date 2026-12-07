@@ -3115,7 +3115,7 @@ export const ja = {
       "website": "公式サイト"
     },
     "homePoster": {
-      "description": "無料で使えるオープンソースのリアルタイム翻訳ソフト",
+      "description": "オープンソースのリアルタイム翻訳ソフト",
       "action": "スターを付ける",
       "website": "公式サイト"
     },

@@ -3115,7 +3115,7 @@ export const en = {
       "website": "Website"
     },
     "homePoster": {
-      "description": "Free, open-source real-time translation software",
+      "description": "Open-source real-time translation software",
       "action": "Star on GitHub",
       "website": "Official website"
     },

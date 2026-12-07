@@ -3115,7 +3115,7 @@ export const zhTW = {
       "website": "官方網站"
     },
     "homePoster": {
-      "description": "免費開源的即時翻譯軟體",
+      "description": "開源的即時翻譯軟體",
       "action": "點個 Star",
       "website": "官網"
     },

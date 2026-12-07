@@ -3113,7 +3113,7 @@ export const zhCN = {
       "website": "官网"
     },
     "homePoster": {
-      "description": "免费开源的实时翻译软件",
+      "description": "开源的实时翻译软件",
       "action": "点个 Star",
       "website": "官网"
     },
