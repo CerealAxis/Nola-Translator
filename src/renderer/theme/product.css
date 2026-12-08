@@ -2743,6 +2743,7 @@ html[data-reduce-motion="true"] .nola-caption-track-sentence .nola-caption-entry
   --nola-ui-radius-md: var(--radius-md);
   --nola-ui-radius-lg: var(--radius-lg);
   --field-control-height: calc(var(--nola-rem) * 2.25);
+  --editor-stage-min-height: 16rem;
   --panel-padding: calc(var(--nola-rem) * 1.25);
   --panel-gap: var(--nola-rem);
   --field-gap: var(--nola-rem);
@@ -2857,6 +2858,10 @@ body {
 svg[class~="text-danger-soft-foreground"],
 [data-aui="fact-delta"][data-aui-tone="bad"] svg {
   color: var(--destructive);
+}
+
+:is(.processing-python-stage, .nola-code-field) {
+  --editor-stage-height: clamp(calc(var(--field-control-height) * 6), 56vh, calc(var(--field-control-height) * 14));
 }
 
 :where(button, a[href], input, textarea, select, summary, [tabindex], [role="slider"]):focus-visible,

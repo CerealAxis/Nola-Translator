@@ -1,7 +1,10 @@
 /* Shared renderer entry: Tailwind, product theme and shadcn/Base UI controls. */
 @import 'tailwindcss' source(none);
 @source './';
+@source '../../node_modules/@editorcn/editor/dist';
+@source '../../node_modules/@editorcn/block-editor/dist';
 @import './theme/product.css';
+@import './theme/settings-layout.css';
 @import './theme/desktop-appearance.css';
 @import './theme/prism-controls.css';
 @import "tw-shimmer";
@@ -81,8 +84,6 @@ html[data-overlay-toast="true"] #splash {
   :root {
     --nola-titlebar-h: 64px;
     --nola-sidebar-w: calc(var(--space-5) + var(--space-2));
-    --nola-content-max: 1600px;
-    --nola-page-padding: 24px;
   }
 }
 
@@ -315,19 +316,6 @@ html[data-overlay-toast="true"] #splash {
   .nola-main::-webkit-scrollbar {
     display: none;
   }
-  .nola-route-content {
-    display: flex;
-    flex-direction: column;
-    width: 100%;
-    min-width: 0;
-    max-width: var(--nola-content-max);
-    margin: 0 auto;
-    padding: var(--nola-page-padding);
-    gap: var(--panel-gap);
-  }
-  .nola-route-content > * {
-    min-width: 0;
-  }
   .nola-route-content:is([data-page="downloads"], :has(> [data-page-loading], > [data-page-crash])) {
     min-height: 100%;
   }
@@ -387,14 +375,6 @@ html[data-overlay-toast="true"] #splash {
     max-height: min(calc(var(--space-8) * 4), 45dvh);
     overflow-y: auto;
   }
-}
-
-:is(.nola-route-content, .nola-route-content > *):has(> [data-slot="page-header"]:first-child) {
-  row-gap: var(--panel-gap);
-}
-
-:is(.nola-route-content, .nola-route-content > *) > [data-slot="page-header"]:first-child:not(:last-child) {
-  margin-block-end: calc(var(--page-heading-gap) - var(--panel-gap));
 }
 
 .nola-settings-card.card {
@@ -506,21 +486,6 @@ html[data-overlay-toast="true"] #splash {
 }
 
 @layer utilities {
-  .nola-nav-button.button {
-    position: relative;
-    display: flex;
-    width: 100%;
-    height: var(--space-4);
-    min-width: 0;
-    justify-content: flex-start;
-    gap: var(--space-1);
-    padding-inline: var(--space-1);
-    overflow: hidden;
-  }
-  .nola-nav-button.button svg {
-    width: var(--space-2);
-    height: var(--space-2);
-  }
   .nola-sidebar-brand.button {
     display: flex;
     width: 100%;
@@ -591,12 +556,6 @@ html[data-overlay-toast="true"] #splash {
   .nola-window-control--close.button:hover {
     color: var(--danger);
     background: transparent;
-  }
-}
-
-@media (max-width: 1024px), (max-height: 700px) {
-  :root {
-    --nola-page-padding: 16px;
   }
 }
 
@@ -4999,8 +4958,6 @@ html[data-screen-window="true"]:has([data-slot="screen-region-editor"]) .nola-to
 /* settings */
 
 .settings-page {
-  --settings-control-max-width: calc(var(--space-8) * 4);
-  --settings-control-radius: var(--field-radius);
   display: flex;
   flex-direction: column;
   gap: var(--space-3);
@@ -5045,13 +5002,6 @@ html[data-screen-window="true"]:has([data-slot="screen-region-editor"]) .nola-to
   min-width: 0;
 }
 
-.settings-panel {
-  display: flex;
-  flex-direction: column;
-  gap: var(--panel-gap);
-  min-width: 0;
-}
-
 .settings-panel > .nola-overlay-stage {
   grid-template-columns: minmax(0, 1fr);
   min-height: calc(var(--space-8) * 2 + var(--space-6));
@@ -5061,33 +5011,6 @@ html[data-screen-window="true"]:has([data-slot="screen-region-editor"]) .nola-to
 
 .settings-panel > .nola-overlay-stage > .nola-caption-preview {
   width: min(100%, calc(var(--space-8) * 9));
-}
-
-.settings-group {
-  min-width: 0;
-  container: settings-group / inline-size;
-}
-
-.settings-group__heading {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--space-1);
-  margin-block-end: var(--section-heading-gap);
-}
-
-.settings-group__heading > p {
-  margin: 0;
-  color: var(--foreground);
-  overflow-wrap: anywhere;
-  @apply type-body font-semibold;
-}
-
-.settings-group__fields {
-  min-width: 0;
-  margin: 0;
-  padding: 0;
-  border: 0;
 }
 
 .settings-group__actions {
@@ -5280,12 +5203,12 @@ td .text-processing-actions {
 }
 
 .processing-python-stage {
-  block-size: clamp(calc(var(--field-control-height) * 6), 56vh, calc(var(--field-control-height) * 14));
+  block-size: var(--editor-stage-height);
 }
 
 .processing-python-stage--fill {
   flex: 1 1 auto;
-  min-height: 16rem;
+  min-height: var(--editor-stage-min-height);
   block-size: auto;
 }
 
@@ -5342,37 +5265,6 @@ td .text-processing-actions {
     grid-template-columns: minmax(0, 1fr);
   }
 
-}
-
-.settings-row {
-  display: grid;
-  grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr);
-  align-items: center;
-  gap: var(--field-gap);
-  min-height: var(--space-6);
-  padding-block: calc(var(--field-gap) / 2);
-  border-block-end: 1px solid var(--separator);
-  min-width: 0;
-}
-
-.settings-row:last-child {
-  border-bottom: 0;
-}
-
-.settings-row__label {
-  min-width: 0;
-  display: flex;
-  flex-direction: column;
-  gap: var(--description-gap);
-}
-
-.settings-row__control {
-  display: flex;
-  justify-content: flex-end;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 8px;
-  min-width: 0;
 }
 
 .shortcuts-page__header-actions {
@@ -5652,20 +5544,6 @@ td .text-processing-actions {
   }
   .settings-page .shortcuts-page__table :is(th, td) {
     padding: var(--space-1);
-  }
-}
-
-@container settings-group (max-width: 35rem) {
-  .settings-group .settings-row {
-    grid-template-columns: minmax(0, 1fr);
-    gap: var(--space-1);
-    padding-block: var(--space-1);
-  }
-  .settings-group .settings-row__control {
-    justify-content: flex-start;
-  }
-  .settings-group .settings-row:has(> .settings-row__control > .switch:only-child) {
-    grid-template-columns: minmax(0, 1fr) auto;
   }
 }
 

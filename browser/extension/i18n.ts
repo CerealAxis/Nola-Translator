@@ -58,7 +58,7 @@ export function browserText(language: BrowserUiLanguage = 'en') {
   return (key: BrowserTextKey, values: Readonly<Record<string, string | number>> = {}): string => {
     if (isDictionaryKey(key) && Object.hasOwn(dictionary, key)) {
       const message = dictionary[key]
-      return key.startsWith('suite.')
+      return Object.keys(values).length
         ? message.replace(/\{(\w+)\}/g, (match, name: string) => values[name] === undefined ? match : String(values[name]))
         : message
     }

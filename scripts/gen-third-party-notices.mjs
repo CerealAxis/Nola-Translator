@@ -1182,6 +1182,10 @@ function addNodePackage(name, version, directory) {
     (file) => /^COPYING/i.test(file),
   ])
   let licenseText = found ? readText(found.path) : null
+  if (licenseText === null && (name === '@editorcn/editor' || name === '@editorcn/block-editor')) {
+    // The editorcn npm bundles omit the license included by the upstream repository.
+    licenseText = readText(join(ROOT, 'src', 'renderer', 'features', 'feedback', 'editorcn', 'LICENSE'))
+  }
   if (licenseText === null) {
     const pkg = JSON.parse(readFileSync(join(directory, 'package.json'), 'utf8'))
     licenseText = pkg.license ?? null

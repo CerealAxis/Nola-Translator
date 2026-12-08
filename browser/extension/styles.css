@@ -1,7 +1,9 @@
 @import 'tailwindcss' source(none);
 @source './';
 @source '../../src/renderer/components/ui';
+@source '../../src/renderer/components/primitives/PageHeader.tsx';
 @import '../../src/renderer/theme/product.css';
+@import '../../src/renderer/theme/settings-layout.css';
 
 @layer components {
   .nola-doc-workbench {
@@ -16,12 +18,13 @@
     display: flex;
     flex-wrap: wrap;
     align-items: center;
-    gap: calc(var(--spacing) * 3);
-    padding: calc(var(--spacing) * 3) calc(var(--spacing) * 5);
+    gap: var(--space-1);
+    padding: var(--space-1) var(--space-2);
     border-block-end: 1px solid var(--border);
     background: var(--card);
   }
   .nola-doc-filename { flex: 1 1 10rem; min-width: 0; @apply type-muted; }
+  .nola-doc-header > h3 { @apply type-h4; }
   .nola-doc-header-actions, .nola-doc-views { display: flex; flex-wrap: wrap; gap: calc(var(--spacing) * 2); }
   .nola-doc-toolbar { align-items: center; }
   .nola-doc-toolbar > [data-slot="field"] { position: relative; display: flex; flex-direction: row; align-items: center; width: auto; flex: 0 1 auto; min-width: 0; gap: calc(var(--spacing) * 2); }
@@ -31,7 +34,6 @@
   .nola-doc-toolbar > [data-slot="field"] [data-slot="select-trigger"],
   .nola-doc-toolbar > [data-slot="field"] [data-slot="combobox-trigger"] { width: 10rem; }
   .nola-doc-views { margin-inline-start: auto; align-self: center; }
-  .nola-doc-views [aria-pressed="true"] { background: var(--accent); color: var(--accent-foreground); }
   .nola-doc-status { min-height: calc(var(--spacing) * 9); padding-block: var(--spacing); @apply type-muted; }
   .nola-doc-status progress { width: 7rem; height: calc(var(--spacing) * 2); appearance: none; overflow: hidden; border-radius: var(--radius-sm); background: var(--muted); }
   .nola-doc-status progress::-webkit-progress-bar { background: var(--muted); }
@@ -49,7 +51,9 @@
     background: var(--card);
     border: 1px dashed var(--border);
     border-radius: var(--radius-lg);
+    padding: var(--panel-padding);
   }
+  .nola-doc-import [data-slot="empty-title"] { @apply type-h4; }
   .nola-doc-formats { @apply type-muted; }
   .nola-doc-import > [data-dragging="true"] { border-color: var(--primary); background: var(--accent); }
   .nola-doc-compare {
@@ -202,9 +206,9 @@
   }
   .nola-panel {
     width: min(var(--browser-panel-width), calc(100vw - var(--space-3)));
-    padding: var(--space-2);
+    padding: var(--panel-padding);
     display: grid;
-    gap: var(--space-2);
+    gap: var(--panel-gap);
     max-height: calc(100vh - var(--space-4));
     overflow: auto;
   }
@@ -452,14 +456,13 @@
   animation-name: nola-caption-block-fade-out;
 }
 
-/* Browser-specific geometry stays independent of the desktop layout. */
+/* Extension layout and component mappings use the desktop product tokens. */
 
 :root, :host {
-  --nola-font-family: system-ui, sans-serif;
-  --font-system: system-ui, sans-serif;
   --extension-popup-width: 376px;
-  --extension-settings-width: 1040px;
   --extension-sidebar-width: 248px;
+  --extension-action-surface: var(--surface);
+  --extension-action-hover: var(--surface-secondary);
   --floating-button-width: 44px;
   --floating-button-height: 40px;
 }
@@ -468,6 +471,28 @@
   /* Match the document's default scale on pages that redefine rem. */
   --nola-rem: 16px;
   --spacing: calc(var(--nola-rem) / 4);
+}
+
+:is(.card, .nola-card, [data-slot="popover-content"], .nola-doc-header, .nola-doc-toolbar, .nola-doc-viewer-toolbar) {
+  --extension-action-surface: var(--surface-secondary);
+  --extension-action-hover: var(--surface-tertiary);
+}
+
+.button[data-variant="secondary"]:not([data-size^="icon"]),
+[data-slot="button"][data-variant="secondary"]:not([data-size^="icon"]) {
+  background-color: var(--extension-action-surface);
+  border-color: var(--border);
+  color: var(--foreground);
+}
+
+.button[data-variant="secondary"]:not([data-size^="icon"])[aria-expanded="true"],
+.button[data-variant="secondary"]:not([data-size^="icon"]):hover:not(:disabled, [aria-disabled="true"]) {
+  background-color: var(--extension-action-hover);
+}
+
+.button[data-variant="secondary"]:is([aria-current="true"], [aria-pressed="true"]) {
+  background-color: var(--accent);
+  color: var(--accent-foreground);
 }
 
 @layer base {
@@ -487,7 +512,7 @@
   .nola-settings-shell {
     display: grid;
     grid-template-columns: var(--extension-sidebar-width) minmax(0,1fr);
-    min-height: 100vh;
+    min-height: 100dvh;
     @apply type-body;
   }
   .nola-settings-sidebar {
@@ -498,47 +523,28 @@
     gap: var(--space-3);
     position: sticky;
     top: 0;
-    height: 100vh;
+    height: 100dvh;
     overflow: auto;
   }
   .nola-settings-sidebar nav, .nola-nav-group {
     display: flex;
     flex-direction: column;
-    gap: calc(var(--space-1) / 2);
   }
   .nola-settings-sidebar nav {
-    gap: var(--space-2);
+    gap: var(--space-3);
+  }
+  .nola-nav-group {
+    gap: var(--space-1);
   }
   .nola-nav-group > p {
     @apply type-muted;
     margin: 0 var(--space-1) var(--space-1);
   }
-  .nola-settings-main {
-    width: 100%;
-    max-width: var(--extension-settings-width);
-    margin-inline: auto;
-    padding: var(--space-6) var(--space-7) var(--space-8);
-    display: flex;
-    flex-direction: column;
-    gap: var(--space-5);
-  }
-  .nola-settings-title h3 {
-    margin: 0 0 var(--space-2);
-  }
-  .nola-settings-title p {
-    margin: 0;
-    @apply type-muted;
-  }
-  .nola-settings-section > h4 {
-    margin: 0;
-    padding-bottom: var(--space-2);
-    border-bottom: 1px solid var(--border);
-  }
   .nola-setting-copy {
     min-width: 0;
     display: flex;
     flex-direction: column;
-    gap: calc(var(--space-1) / 2);
+    gap: var(--description-gap);
   }
   .nola-setting-copy p {
     margin: 0;
@@ -889,8 +895,8 @@
   .nola-popup-body {
     display: flex;
     flex-direction: column;
-    gap: var(--space-2);
-    padding: var(--space-3);
+    gap: var(--panel-gap);
+    padding: var(--panel-padding);
   }
   .nola-popup-header, .nola-popup-header-tools, .nola-popup-provider-row {
     display: flex;
@@ -1069,11 +1075,6 @@
     height: var(--space-4);
     padding-inline: var(--space-1);
   }
-  @media(max-width:1100px) {
-    .nola-settings-main {
-      padding-inline: var(--space-4);
-    }
-  }
   @media(max-width:760px) {
     .nola-settings-shell {
       grid-template-columns: minmax(0,1fr);
@@ -1098,10 +1099,8 @@
       display: none;
     }
     .nola-nav-group > .button {
+      width: auto;
       flex-shrink: 0;
-    }
-    .nola-settings-main {
-      padding: var(--space-3) var(--space-2);
     }
     .nola-two-columns {
       grid-template-columns: minmax(0,1fr);
@@ -1380,16 +1379,24 @@
     white-space: nowrap;
   }
   .nola-choice-search-list {
+    display: flex;
+    flex-direction: column;
+    gap: var(--label-gap);
     width: max(var(--anchor-width), calc(var(--space-8) * 3));
     max-width: var(--available-width);
     padding: var(--space-1);
   }
-  .nola-choice-search-list [data-slot="input-group"] {
-    margin-bottom: var(--space-1);
+  .nola-choice-search-list > :is([data-slot="input-group"], [data-slot="input"]) {
+    flex: none;
   }
   .nola-choice-search-list [role="listbox"] {
+    min-height: 0;
     max-height: calc(var(--space-8) * 3);
     overflow: auto;
+  }
+  .nola-choice-search-list [data-slot="combobox-empty"]:not(:empty) {
+    padding-inline: var(--label-gap);
+    @apply type-muted;
   }
 }
 
@@ -1526,9 +1533,6 @@
   .nola-transcript > .button > span:last-child {
     overflow-wrap: anywhere;
   }
-  .nola-transcript > .button[aria-current="true"] {
-    background-color: var(--accent);
-  }
   .nola-trigger-state {
     position: absolute;
     inset-inline-end: 0;
@@ -1563,42 +1567,37 @@
   .nola-provider-layout {
     display: grid;
     grid-template-columns: minmax(0, 1fr) minmax(0, 3fr);
-    gap: var(--space-2);
+    gap: var(--panel-gap);
     align-items: start;
   }
   .nola-provider-rail {
     display: flex;
     flex-direction: column;
-    gap: var(--space-2);
-    min-width: 0;
-  }
-  .nola-provider-rail .nola-provider-add {
-    border-style: dashed;
-  }
-  .nola-provider-rail .nola-provider-list-item {
-    height: auto;
-    min-height: var(--space-6);
-    justify-content: flex-start;
     gap: var(--space-1);
-    padding: var(--space-2);
-    white-space: normal;
-    text-align: start;
+    min-width: 0;
   }
   .nola-provider-list-item > span:nth-child(2) {
     flex: 1;
     min-width: 0;
-    overflow-wrap: anywhere;
-  }
-  .nola-provider-editor {
-    min-width: 0;
-    gap: var(--space-2);
-    padding: var(--space-2);
+    overflow: hidden;
+    text-align: start;
+    text-overflow: ellipsis;
   }
   .nola-provider-editor .card__title, .nola-hub-result .card__title {
     display: flex;
     align-items: center;
     gap: var(--space-1);
     min-width: 0;
+  }
+  .nola-provider-editor .card__title > span:last-child {
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+  .nola-provider-header-actions {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: var(--label-gap);
   }
   .nola-provider-picker {
     width: min(calc(var(--space-8) * 4), calc(100vw - var(--space-3)));
@@ -1619,20 +1618,20 @@
     text-align: start;
   }
   .nola-settings-shell .nola-settings-disclosure > summary {
-    @apply type-h4;
+    @apply type-body font-semibold;
     color: var(--foreground);
     border-bottom: 1px solid var(--border);
   }
   .nola-translation-center {
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: var(--space-3);
+    gap: var(--field-gap);
     align-items: start;
   }
   .nola-hub-source, .nola-hub-results {
     display: flex;
     flex-direction: column;
-    gap: var(--space-2);
+    gap: var(--panel-gap);
     min-width: 0;
   }
   .nola-hub-languages {
@@ -1644,19 +1643,6 @@
   .nola-hub-languages .nola-popup-language-card {
     min-width: 0;
     width: 100%;
-  }
-  .nola-hub-input {
-    padding: var(--space-2);
-    display: flex;
-    flex-direction: column;
-    gap: var(--space-1);
-  }
-  .nola-hub-input textarea {
-    min-height: calc(var(--space-8) * 4);
-    border: 0;
-    box-shadow: none;
-    resize: vertical;
-    background: transparent;
   }
   .nola-hub-attachment {
     position: relative;
@@ -1676,7 +1662,6 @@
     position: absolute;
     top: 0;
     right: 0;
-    background: var(--card);
   }
   .nola-hub-input-actions {
     display: flex;
@@ -1690,39 +1675,25 @@
     justify-content: flex-end;
     gap: calc(var(--space-1) / 2);
     min-height: var(--space-6);
+    flex-wrap: wrap;
+  }
+  .nola-hub-toolbar .nola-hub-provider-trigger {
+    width: auto;
+    max-width: 100%;
+    gap: var(--label-gap);
   }
   .nola-hub-provider-picker {
-    max-height: calc(var(--space-8) * 4);
-    overflow: auto;
+    width: max-content;
   }
-  .nola-hub-result {
-    gap: 0;
-    padding: 0;
-    overflow: hidden;
-  }
-  .nola-hub-result .card__header {
-    display: flex;
-    flex-direction: row;
-    justify-content: space-between;
-    align-items: center;
-    gap: var(--space-1);
-    padding: var(--space-2);
+  .nola-hub-provider-option.select__item[data-disabled] {
+    opacity: 1;
+    color: var(--muted-foreground);
   }
   .nola-hub-card-actions {
     display: flex;
     align-items: center;
     gap: calc(var(--space-1) / 4);
-    flex-shrink: 0;
-  }
-  .nola-hub-card-actions .button {
-    width: var(--space-3);
-    min-width: var(--space-3);
-    height: var(--space-3);
-    padding: 0;
-  }
-  .nola-hub-result .card__content {
-    border-top: 1px solid var(--border);
-    padding: var(--space-2);
+    flex-wrap: wrap;
   }
   .nola-hub-result p {
     margin: 0;
@@ -1736,9 +1707,6 @@
     .nola-translation-center {
       grid-template-columns: minmax(0, 1fr);
     }
-    .nola-hub-input textarea {
-      min-height: calc(var(--space-8) * 2);
-    }
   }
   @media(max-width:700px) {
     .nola-provider-layout {
@@ -1749,6 +1717,55 @@
       grid-template-columns: repeat(2, minmax(0, 1fr));
       gap: var(--space-1);
     }
+  }
+}
+
+@keyframes nola-extension-fade-in { from { opacity: 0; } }
+@keyframes nola-extension-fade-out { to { opacity: 0; } }
+
+@layer utilities {
+  .nola-hub-input[data-slot="input-group"] {
+    --hub-input-bottom-space: var(--nola-page-padding);
+    flex-direction: column;
+    align-items: stretch;
+    height: auto;
+  }
+  .nola-hub-source[data-speech="true"] .nola-hub-input {
+    --hub-input-bottom-space: calc(var(--nola-page-padding) + var(--panel-gap) + var(--space-4));
+  }
+  .nola-hub-input > textarea {
+    height: calc(var(--hub-input-available-height, var(--editor-stage-min-height)) - var(--hub-input-bottom-space));
+    min-height: min(var(--editor-stage-min-height), 100dvh);
+    overflow-y: auto;
+    field-sizing: fixed;
+    resize: none;
+  }
+  :root:has(.nola-settings-main) { view-transition-name: none; }
+  .nola-settings-main { view-transition-name: nola-extension-settings; }
+  ::view-transition-group(nola-extension-settings) { animation: none; }
+  ::view-transition-old(nola-extension-settings) {
+    animation: nola-extension-fade-out var(--dur-page) var(--ease-nola) both;
+  }
+  ::view-transition-new(nola-extension-settings) {
+    animation: nola-extension-fade-in var(--dur-page) var(--ease-nola) both;
+  }
+  ::view-transition { pointer-events: none; }
+  @supports not (view-transition-name: nola-extension-settings) {
+    .nola-settings-main { animation: nola-extension-fade-in var(--dur-page) var(--ease-nola) both; }
+  }
+  .nola-doc-import, .nola-doc-compare, html.nola-popup-document .nola-popup {
+    animation: nola-extension-fade-in var(--dur-page) var(--ease-nola) both;
+  }
+  :is([data-slot="select-content"], [data-slot="combobox-content"], [data-slot="popover-content"], [data-slot="dropdown-menu-content"]) {
+    opacity: 1;
+    animation: none;
+    transition: opacity var(--dur-enter) var(--ease-nola);
+  }
+  :is([data-slot="select-content"], [data-slot="combobox-content"], [data-slot="popover-content"], [data-slot="dropdown-menu-content"]):is([data-starting-style], [data-ending-style]) {
+    opacity: 0;
+  }
+  :is([data-slot="select-content"], [data-slot="combobox-content"], [data-slot="popover-content"], [data-slot="dropdown-menu-content"])[data-ending-style] {
+    transition-duration: var(--dur-exit);
   }
 }
 
@@ -1773,47 +1790,47 @@
     cursor: pointer;
     padding-block: var(--space-1);
   }
-  .nola-language-selection {
-    min-width: 0;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-  }
 }
 
 @layer utilities {
-  .nola-provider-rail .nola-provider-list-item {
-    height: auto;
-    min-height: var(--space-6);
-    padding: var(--space-1);
-    white-space: normal;
-    text-align: start;
+  .nola-settings-main [data-slot="page-header-copy"] > p,
+  [data-slot="field-description"].text-muted {
+    @apply type-muted;
   }
-  .nola-provider-list-item > span:nth-child(2) {
-    overflow-wrap: anywhere;
-  }
-  .nola-settings-section > [data-slot="field-group"] {
-    gap: 0;
-  }
-  .nola-settings-section [data-slot="field"] {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) minmax(180px, 300px);
-    align-items: center;
-    gap: var(--space-2);
-    padding-block: var(--space-1);
-  }
-  .nola-settings-section .nola-setting-toggle {
-    display: flex;
-    flex-direction: row;
-    justify-content: space-between;
-    min-height: calc(var(--field-control-height) + var(--space-2));
-  }
-  .nola-color-field .nola-color-picker__trigger {
+  .nola-extension-settings-fields > [data-slot="field"]:not(.nola-field-stack) > :nth-child(2) {
     justify-self: end;
-    width: auto;
-    background: transparent !important;
-    border-color: transparent !important;
-    box-shadow: none !important;
+    max-width: var(--settings-control-max-width);
+  }
+  .nola-extension-settings-fields > [data-slot="field"] > :is(.nola-setting-range, .nola-shortcut-actions) {
+    width: 100%;
+  }
+  @container settings-group (max-width: 35rem) {
+    .nola-extension-settings-fields > [data-slot="field"]:not(.nola-field-stack) > :nth-child(2) {
+      justify-self: start;
+    }
+  }
+  .nola-color-control {
+    width: max-content;
+    max-width: 100%;
+  }
+  .nola-color-control .nola-color-picker__trigger {
+    inline-size: max-content;
+  }
+  :is(.nola-list-field, .nola-prompt-field, .nola-code-field) {
+    field-sizing: fixed;
+    overflow-y: auto;
+  }
+  .nola-list-field {
+    resize: none;
+  }
+  .nola-prompt-field {
+    max-height: min(calc(var(--spacing) * 40), 100dvh);
+    resize: vertical;
+  }
+  .nola-code-field {
+    @apply type-code font-normal;
+    max-height: var(--editor-stage-height);
+    resize: vertical;
   }
   .nola-shortcut-actions {
     display: flex;
@@ -1838,20 +1855,13 @@
     align-items: stretch;
     gap: var(--space-1);
   }
-  .nola-provider-editor [data-slot="field-group"] {
-    gap: var(--space-1);
+  .nola-settings-section .nola-field-stack {
+    padding-block: calc(var(--field-gap) / 2);
   }
   .nola-settings-section .nola-provider-editor .nola-setting-toggle {
     flex-direction: row;
     align-items: center;
   }
-  @media (max-width: 760px) {
-    .nola-settings-section [data-slot="field"] {
-      grid-template-columns: minmax(0, 1fr);
-      gap: var(--space-1);
-    }
-  }
-
   .nola-subtitle-page [data-slot="field"] {
     display: grid;
     grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr);
@@ -1864,20 +1874,5 @@
   }
   .nola-subtitle-page .nola-subtitle-style-row {
     grid-template-columns: minmax(0, 1fr) auto;
-  }
-}
-
-@layer utilities {
-  .nola-hub-input textarea {
-    min-height: calc(var(--space-8) * 4);
-    padding: 0;
-    border: 0;
-    box-shadow: none;
-    background: transparent;
-  }
-  @media(max-width:700px) {
-    .nola-hub-input textarea {
-      min-height: calc(var(--space-8) * 2);
-    }
   }
 }

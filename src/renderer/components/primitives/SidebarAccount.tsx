@@ -1,4 +1,4 @@
-import { useEffect, useEffectEvent, useState } from 'react'
+import { lazy, Suspense, useEffect, useEffectEvent, useState } from 'react'
 import { Menu } from '@base-ui/react/menu'
 import { EllipsisVertical, Globe, LogIn, LogOut, MessagesSquare, Settings, UserRound, UserRoundPlus, X } from 'lucide-react'
 import nolaAvatarUrl from '@/assets/nola-avatar.png'
@@ -13,12 +13,14 @@ import type { NolaAccountAction, NolaAccountMembership, NolaAccountProfile, Nola
 import { notifyError, notifyInfo, notifySuccess } from './notify'
 
 const MENU_ITEM = 'nola-menu-item flex cursor-pointer items-center gap-3 rounded-nola-ui-xl px-3 py-2 type-body'
+const FeedbackDialog = lazy(() => import('@/features/feedback/FeedbackDialog'))
 
 export function SidebarAccount() {
   const { t } = useI18n()
   const { navigate } = useRoute()
   const account = getBridge()?.nolaAccount
   const [snapshot, setSnapshot] = useState<NolaAccountSnapshot>()
+  const [feedback, setFeedback] = useState<'unopened' | 'open' | 'closed'>('unopened')
   const [membership, setMembership] = useState<{ profile: NolaAccountProfile; plan: NolaAccountMembership }>()
   const profile = snapshot?.status === 'signed-in' ? snapshot.profile : undefined
   const pending = snapshot?.status === 'pending'
@@ -36,6 +38,7 @@ export function SidebarAccount() {
 
   const receive = useEffectEvent((next: NolaAccountSnapshot) => {
     setSnapshot(next)
+    if (next.status !== 'signed-in') setFeedback('unopened')
     if (next.status === 'pending') notifyInfo(t('shellAccount.continueInBrowser'))
     if (next.status === 'signed-in') notifySuccess(t('shellAccount.signedIn'))
     if (next.status === 'expired') notifyError(t('shellAccount.expired'))
@@ -78,7 +81,17 @@ export function SidebarAccount() {
     void account?.command(action).catch(() => notifyError(t('shellAccount.failed')))
   }
 
-  return <Menu.Root>
+  function openFeedback() {
+    if (account && profile) {
+      setFeedback('open')
+      return
+    }
+    notifyInfo(t('feedback.signInRequired'), account && !pending ? {
+      action: { label: t('shellAccount.signIn'), onPress: () => run('sign-in') },
+    } : {})
+  }
+
+  return <><Menu.Root>
     <div className="nola-sidebar-account">
       {avatar}
       <span className="nola-sidebar-copy nola-sidebar-account__copy">
@@ -108,8 +121,8 @@ export function SidebarAccount() {
             <Menu.Item className={MENU_ITEM} render={<a href="https://nolax.org" target="_blank" rel="noreferrer" />}>
               <Globe aria-hidden="true" />{t('shellAccount.website')}
             </Menu.Item>
-            <Menu.Item className={MENU_ITEM} render={<a href="https://community.nolax.org/" target="_blank" rel="noreferrer" />}>
-              <MessagesSquare aria-hidden="true" />{t('settings.communityForum')}
+            <Menu.Item className={MENU_ITEM} onClick={openFeedback}>
+              <MessagesSquare aria-hidden="true" />{t('feedback.title')}
             </Menu.Item>
             {pending ? <Menu.Item className={MENU_ITEM} onClick={() => run('cancel')}>
               <X aria-hidden="true" />{t('common.cancel')}
@@ -128,4 +141,11 @@ export function SidebarAccount() {
       </Menu.Positioner>
     </Menu.Portal>
   </Menu.Root>
+  {account && profile && feedback !== 'unopened' && <Suspense>
+    <FeedbackDialog open={feedback === 'open'} onOpenChange={open => setFeedback(open ? 'open' : 'closed')}
+      onPublished={() => setFeedback('unopened')}
+      account={account} author={name} authorEmail={profile.email}
+      onSignIn={() => run('sign-in')} />
+  </Suspense>}
+  </>
 }

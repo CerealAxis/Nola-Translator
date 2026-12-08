@@ -83,9 +83,9 @@ export function SettingsPage() {
 
   if (showSkeleton) return <PageLoading>
     <div className="grid gap-[var(--field-gap)]">
-      {['w-32', 'w-36', 'w-40'].map(width => <div key={width} className="flex items-center justify-between gap-[var(--field-gap)]">
+      {['w-1/4', 'w-1/3', 'w-2/5'].map(width => <div key={width} className="flex min-h-[var(--field-control-height)] items-center justify-between gap-[var(--field-gap)]">
         <Skeleton className={`h-4 ${width} max-w-full motion-reduce:animate-none`} />
-        <Skeleton className="h-4 w-24 max-w-full motion-reduce:animate-none" />
+        <Skeleton className="h-4 w-1/5 max-w-[calc(var(--space-8)*4)] motion-reduce:animate-none" />
       </div>)}
     </div>
   </PageLoading>

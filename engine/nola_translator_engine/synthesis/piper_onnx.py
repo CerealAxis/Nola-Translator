@@ -18,7 +18,7 @@ import numpy as np
 
 from ..backend.gateway.operations import SynthesisChunk, SynthesisResult
 from ..models.speech_vision_expansion_catalog import PIPER_G2PW_ARCHIVE, PIPER_G2PW_TOKENIZER_FILES
-from ..optional_components import PIPER_JAPANESE, activate_component
+from ..optional_components import PIPER, PIPER_JAPANESE, activate_component
 from ..recognition.base import ModelUnavailable
 from ..translation.onnx_causal import open_onnx_session
 
@@ -108,6 +108,7 @@ class PiperOnnxRuntime:
                 return
             model, config = self._files()
             try:
+                activate_component(PIPER)
                 from piper import PiperVoice, SynthesisConfig
                 from piper.config import PiperConfig
             except ImportError as error:

@@ -106,6 +106,7 @@ export function DocumentWorkbench() {
   const [currentPage, setCurrentPage] = useState(0)
   const [zoom, setZoom] = useState(100)
   const request = useRef<AbortController>(null)
+  const cancelLanguageChange = useRef<HTMLButtonElement>(null)
   const picker = useRef<HTMLInputElement>(null)
   const compare = useRef<HTMLDivElement>(null)
   const live = useRef(true)
@@ -300,7 +301,7 @@ export function DocumentWorkbench() {
 
   return <main className="nola-doc-workbench">
     <header className="nola-doc-header">
-      <TooltipHint content={t('settings')}><a href="options.html" data-slot="button" data-variant="secondary" aria-label={t('settings')} className={buttonVariants({ variant: 'secondary', size: 'icon-sm', className: 'button' })}><ArrowLeft aria-hidden="true" /></a></TooltipHint>
+      <TooltipHint content={t('settings')}><a href="options.html" data-slot="button" data-variant="bare" aria-label={t('settings')} className={buttonVariants({ variant: 'bare', size: 'icon-sm', className: 'button' })}><ArrowLeft aria-hidden="true" /></a></TooltipHint>
       <h3>{t('documentTranslation')}</h3>
       {opened && <Tooltip><TooltipTrigger render={<span className="nola-doc-filename truncate" />}>{opened.file.name}</TooltipTrigger><TooltipContent>{opened.file.name}</TooltipContent></Tooltip>}
       {opened && <div className="nola-doc-header-actions">
@@ -314,7 +315,7 @@ export function DocumentWorkbench() {
       if (file) void open(file)
     }} />
     {!opened ? <div className="nola-doc-import">
-      <Empty className="p-10" data-dragging={dragging} aria-busy={busy === 'opening'} onDragOver={event => { event.preventDefault(); setDragging(true) }}
+      <Empty data-dragging={dragging} aria-busy={busy === 'opening'} onDragOver={event => { event.preventDefault(); setDragging(true) }}
         onDragLeave={event => { if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setDragging(false) }}
         onDrop={event => { event.preventDefault(); setDragging(false); const file = event.dataTransfer.files[0]; if (file) void open(file) }}>
         <EmptyHeader>
@@ -343,12 +344,12 @@ export function DocumentWorkbench() {
       </div>}
       <div ref={compare} className="nola-doc-compare" data-both={both} data-resizing={resizing} style={{ '--doc-split': split / 100, '--doc-zoom': zoom / 100 } as CSSProperties}>
       <div className="nola-doc-viewer-toolbar">
-        <Button variant="secondary" size="icon-sm" aria-label={previousLabel} tooltip={previousLabel} disabled={currentPage === 0} onClick={() => goToPage(currentPage - 1)}><ChevronLeft /></Button>
+        <Button variant="bare" size="icon-sm" aria-label={previousLabel} tooltip={previousLabel} disabled={currentPage === 0} onClick={() => goToPage(currentPage - 1)}><ChevronLeft /></Button>
         <span aria-label={pageLabel} aria-live="polite">{currentPage + 1} / {opened.doc.sections.length}</span>
-        <Button variant="secondary" size="icon-sm" aria-label={nextLabel} tooltip={nextLabel} disabled={currentPage >= opened.doc.sections.length - 1} onClick={() => goToPage(currentPage + 1)}><ChevronRight /></Button>
-        <Button variant="secondary" size="icon-sm" aria-label={zoomOutLabel} tooltip={zoomOutLabel} disabled={zoom <= 50} onClick={() => setZoom(value => Math.max(50, value - 10))}><ZoomOut /></Button>
+        <Button variant="bare" size="icon-sm" aria-label={nextLabel} tooltip={nextLabel} disabled={currentPage >= opened.doc.sections.length - 1} onClick={() => goToPage(currentPage + 1)}><ChevronRight /></Button>
+        <Button variant="bare" size="icon-sm" aria-label={zoomOutLabel} tooltip={zoomOutLabel} disabled={zoom <= 50} onClick={() => setZoom(value => Math.max(50, value - 10))}><ZoomOut /></Button>
         <span>{zoom}%</span>
-        <Button variant="secondary" size="icon-sm" aria-label={zoomInLabel} tooltip={zoomInLabel} disabled={zoom >= 200} onClick={() => setZoom(value => Math.min(200, value + 10))}><ZoomIn /></Button>
+        <Button variant="bare" size="icon-sm" aria-label={zoomInLabel} tooltip={zoomInLabel} disabled={zoom >= 200} onClick={() => setZoom(value => Math.min(200, value + 10))}><ZoomIn /></Button>
       </div>
         {original && preview('source')}
         {both && <div className="nola-doc-divider" role="separator" aria-label={t('documentDivider')} aria-orientation="vertical" aria-valuemin={20} aria-valuemax={80} aria-valuenow={split} tabIndex={0}
@@ -368,13 +369,13 @@ export function DocumentWorkbench() {
       </div>
     </>}
     <Dialog open={Boolean(pendingLanguage)} onOpenChange={open => { if (!open) setPendingLanguage(undefined) }}>
-      <DialogContent>
+      <DialogContent initialFocus={cancelLanguageChange}>
         <DialogHeader>
           <DialogTitle>{t('documentChangeLanguage')}</DialogTitle>
           <DialogDescription>{t('documentChangeLanguageNotice')}</DialogDescription>
         </DialogHeader>
         <DialogFooter>
-          <DialogClose render={<Button variant="secondary" />}>{t('cancel')}</DialogClose>
+          <DialogClose ref={cancelLanguageChange} render={<Button variant="secondary" />}>{t('cancel')}</DialogClose>
           <Button onClick={() => { if (pendingLanguage) applyLanguage(pendingLanguage.kind, pendingLanguage.value) }}>{t('documentChangeLanguage')}</Button>
         </DialogFooter>
       </DialogContent>

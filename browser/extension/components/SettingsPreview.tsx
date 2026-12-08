@@ -30,7 +30,7 @@ export function SettingsPreview({ kind, settings, t }: { kind: PreviewKind; sett
               <div className="nola-illustration-heading" aria-hidden="true" />
               {kind === 'inputTranslation' ? <div className="nola-illustration-input" data-translated={translated}>
                 <div className="nola-illustration-lines" aria-hidden="true"><i /><i /></div>
-                {settings.inputTranslation && <Button size="icon-sm" variant="secondary" aria-label={translationLabel} tooltip={translationLabel} onClick={() => setTranslated(!translated)}><Languages /></Button>}
+                {settings.inputTranslation && <Button size="icon-sm" variant="bare" aria-label={translationLabel} tooltip={translationLabel} onClick={() => setTranslated(!translated)}><Languages /></Button>}
               </div> : <>
                 {(kind !== 'web' || settings.pageDisplay === 'bilingual') && <div className="nola-illustration-lines" role="img" aria-label={t('sourceCaption')} data-selected={kind === 'selection' && settings.selectionTranslation}><i /><i /><i /></div>}
                 {(kind === 'web' || translated) && <div className="nola-illustration-lines nola-illustration-translation" role="img" aria-label={t('translatedCaption')} data-style={settings.pageStyle}><i /><i /></div>}

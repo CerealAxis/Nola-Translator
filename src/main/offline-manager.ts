@@ -333,7 +333,8 @@ export class OfflineManager {
           const checked = await this.checkBundle(selected.source, signal)
           if (checked.problems.length) throw new OfflineError(checked.problems[0])
           if (checked.manifest.modelIds.length) await this.options.models({ operation: 'install', source: selected.source,
-            modelRoot: this.options.modelRoot, modelIds: checked.manifest.modelIds }, signal, this.progress)
+            modelRoot: this.options.modelRoot, modelIds: checked.manifest.modelIds,
+            network: await resolveModelNetwork(this.options.network()) }, signal, this.progress)
           signal.throwIfAborted()
           if (checked.manifest.runtimeIds.length) await this.options.runtimes.installOffline(checked.manifest.runtimeIds, selected.source, signal, this.progress)
         }

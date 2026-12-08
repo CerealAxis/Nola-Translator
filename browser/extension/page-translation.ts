@@ -7,31 +7,31 @@ import { alignManpageTranslation, isManpageProse, manpageParagraph, prepareManpa
 const paragraph = 'body, main, article, section, header, footer, aside, div, p, h1, h2, h3, h4, h5, h6, li, blockquote, figcaption, dd, dt, td, th, nav, [role=navigation], nav a, [role=navigation] a'
 const protectedContent = [
   'script', 'style', 'noscript', 'svg', 'math', 'canvas', 'time', 'relative-time',
-  'textarea', 'select', 'a[rel~=tag]', '.notranslate', '[data-notranslate=true]', '[translate=no]:not(body,html,[data-nola-single-slot])',
+  'textarea', 'select', '.notranslate', '[data-notranslate=true]', '[translate=no]:not(body,html,[data-nola-single-slot])',
   '[contenteditable]:not([contenteditable=false])', '[hidden]', '[aria-hidden=true]', '[role=timer]',
   '[data-nola-extension]', '[data-nola-translation]', '[data-nola-loading]',
 ].join(',')
-const excluded = 'form,input,' + protectedContent
+const excluded = 'input,' + protectedContent
 const nativeControl = 'button,.btn,.button,[role=button],[role=menuitem],[role=menuitemcheckbox],[role=menuitemradio],[role=tab],[role=switch],[role=option],[role=treeitem],[role=radio],[role=checkbox]'
 const structural = 'nav,header,footer,aside:not(article aside, [role=article] aside, main :is(aside[role=note], aside.note, aside.callout, aside.admonition, aside.tip, aside.warning, aside.caution, aside.important, aside.notice)),[role=banner],[role=navigation],[role=menu],[role=menubar],[role=tablist],[role=tree],[role=toolbar],[role=listbox]'
 const interactive = 'a,label,summary,legend,[role=link],[tabindex]:not([tabindex^="-"])'
 const heading = 'h1,h2,h3,h4,h5,h6,[role=heading]'
 const prose = 'article,[role=article],p,blockquote,address,figcaption,li,dt,dd,td,th'
-const SCROLL_IDLE_MS = 220
 const PREFETCH_MARGIN = 600
+const SCROLL_SETTLE_MS = 160
 interface Translation {
   node: Text
   source: string
-  result: string
   annotation?: HTMLElement
-  group?: HTMLElement
   slot?: HTMLElement
-  marker?: HTMLTemplateElement
 }
 
 interface ControlValue {
+  attribute: 'value' | 'placeholder'
   source: string
   result: string
+  applied: string
+  annotation?: HTMLElement
 }
 
 interface SharedRequest {
@@ -46,34 +46,82 @@ function isValueButton(input: HTMLInputElement) {
   return type === 'button' || type === 'reset' || type === 'submit' && !input.name
 }
 
-function buttonLabel(input: HTMLElement): string | undefined {
-  if (!(input instanceof HTMLInputElement) || !isValueButton(input)) return
-  const label = input.getAttribute('value')
-  if (label?.trim() && !input.closest('pre,' + protectedContent) && input.getClientRects().length &&
-    getComputedStyle(input).visibility === 'visible') return label
+function controlLabel(input: HTMLElement): Pick<ControlValue, 'attribute' | 'source'> | undefined {
+  if (!(input instanceof HTMLInputElement)) return
+  const attribute = !input.form && !input.closest('form') && isValueButton(input) ? 'value'
+    : /^(text|search|url|tel|email)$/u.test(input.type) ? 'placeholder' : undefined
+  if (!attribute) return
+  const source = input.getAttribute(attribute)
+  if (source?.trim() && !input.closest('pre,' + protectedContent) && input.getClientRects().length &&
+    getComputedStyle(input).visibility === 'visible') return { attribute, source }
 }
 
-function restoreControlValue(input: HTMLElement, { source, result }: ControlValue) {
-  if (source !== result && input.getAttribute('value') === result) input.setAttribute('value', source)
+function restoreControlValue(input: HTMLElement, { attribute, source, applied, annotation }: ControlValue) {
+  if (annotation) removeAnnotation(annotation)
+  else if (source !== applied && input.getAttribute(attribute) === applied) input.setAttribute(attribute, source)
   delete input.dataset.nolaControlSource
   delete input.dataset.nolaControlResult
+  delete input.dataset.nolaControlAttribute
 }
 
-function candidateOwner(parent: HTMLElement, scope: Preferences['pageScope']) {
-  const control = parent.closest<HTMLElement>(nativeControl)
+function presentControlValue(input: HTMLElement, { attribute, source }: Pick<ControlValue, 'attribute' | 'source'>, result: string, settings: Preferences): ControlValue {
+  const value: ControlValue = { attribute, source, result, applied: source }
+  if (source.trim() === result.trim()) return value
+  const bilingual = settings.pageDisplay === 'bilingual'
+  if (bilingual && attribute === 'value') {
+    value.annotation = showAdjacentTranslation(input, result, settings, true)
+    return value
+  }
+  value.applied = bilingual ? source.trimEnd() + ' ' + result.trim() : result
+  input.dataset.nolaControlAttribute = attribute
+  input.dataset.nolaControlSource = source
+  input.dataset.nolaControlResult = value.applied
+  input.setAttribute(attribute, value.applied)
+  return value
+}
+
+async function detectBlockLanguage(text: string): Promise<string> {
+  // Short and mixed text can be mistranslated if its inherited page language is forced.
+  if (text.length < 50 || typeof chrome === 'undefined' || !chrome.i18n?.detectLanguage) return 'auto'
+  try {
+    const { isReliable, languages } = await chrome.i18n.detectLanguage(text)
+    if (isReliable && languages.length === 1 && languages[0].percentage === 100) {
+      const code = languages[0].language
+      if (code !== 'und' && code !== 'zh') return normalizeLanguage(code).split(/-(?!Hant$)/)[0]
+    }
+  } catch { /* Fall back to provider detection when the browser detector is unavailable. */ }
+  return 'auto'
+}
+
+function layoutBlock(parent: HTMLElement, styleOf: (element: HTMLElement) => CSSStyleDeclaration) {
+  for (let element: HTMLElement | null = parent; element; element = element.parentElement) {
+    const { display } = styleOf(element)
+    if (display === 'contents') continue
+    if (element.matches(paragraph)) return element
+    if (!display || display.startsWith('inline')) continue
+    const outer = element.parentElement && styleOf(element.parentElement)
+    if (display === 'block' && inlineTags.has(element.localName) && outer &&
+      outer.display.includes('flex') && !outer.flexDirection.startsWith('column')) continue
+    return element
+  }
+  return null
+}
+
+function candidateOwner(parent: HTMLElement, scope: Preferences['pageScope'], styleOf: (element: HTMLElement) => CSSStyleDeclaration = getComputedStyle) {
+  const control = parent.closest<HTMLElement>(nativeControl + ',label,legend')
   if (control) return { block: control, control: true }
-  const nearest = parent.closest<HTMLElement>(paragraph)
+  const nearest = layoutBlock(parent, styleOf)
   const section = parent.closest(structural)
   const owner = parent.closest<HTMLElement>(interactive)
   const body = parent.closest<HTMLElement>(prose + ',' + heading)
+  if (body?.matches(heading)) return { block: body, control: false }
+  if (!section && owner === nearest && owner?.matches('a,[role=link]')) return { block: owner, control: false }
   const label = owner?.textContent?.trim().replace(/\s+/g, ' ') ?? ''
-  const linkedListLabel = body?.matches('li') && body.textContent.trim() === owner?.textContent.trim()
-  if (owner && (!body || linkedListLabel || section && section.contains(body) && !body.matches(heading)) &&
+  if (owner && (!nearest || nearest.contains(owner)) && (!body || section && section.contains(body)) &&
     (scope === 'all' || label.length <= 64 && !/[.!?。！？；;]$/u.test(label))) {
     return { block: owner, control: true }
   }
-  if (body?.matches(heading)) return { block: body, control: false }
-  if (section || scope === 'all' && !body) {
+  if (section && !body) {
     return { block: parent, control: true }
   }
   return { block: nearest, control: false }
@@ -83,6 +131,12 @@ function collectBlocks(root: HTMLElement, scope: Preferences['pageScope']) {
   const blocks = new Map<HTMLElement, Text[]>()
   const controls = new Set<HTMLElement>()
   const owners = new Map<HTMLElement, HTMLElement | null>()
+  const styles = new Map<HTMLElement, CSSStyleDeclaration>()
+  const styleOf = (element: HTMLElement) => {
+    let style = styles.get(element)
+    if (!style) { style = getComputedStyle(element); styles.set(element, style) }
+    return style
+  }
   const manualSections = new Map<HTMLElement, boolean>()
   const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT)
   for (let next = walker.nextNode(); next; next = walker.nextNode()) {
@@ -91,7 +145,7 @@ function collectBlocks(root: HTMLElement, scope: Preferences['pageScope']) {
     if (!parent) continue
     if (!owners.has(parent)) {
       const sourceParent = parent.hasAttribute('data-nola-single-slot') ? parent.parentElement : parent
-      if (!sourceParent || sourceParent.closest(excluded) || !sourceParent.getClientRects().length) {
+      if (!sourceParent || sourceParent.closest(excluded)) {
         owners.set(parent, null)
         continue
       }
@@ -100,9 +154,10 @@ function collectBlocks(root: HTMLElement, scope: Preferences['pageScope']) {
       if (manual && !manualSections.has(manual)) manualSections.set(manual, isManpageProse(manual))
       const { block, control } = pre
         ? { block: manual && manualSections.get(manual) ? manual : null, control: false }
-        : candidateOwner(sourceParent, scope)
-      const style = getComputedStyle(sourceParent)
-      const visible = block && root.contains(block) && style.visibility === 'visible'
+        : candidateOwner(sourceParent, scope, styleOf)
+      const style = styleOf(sourceParent)
+      const visible = block && root.contains(block) && style.visibility === 'visible' &&
+        (sourceParent.getClientRects().length || style.display === 'contents' && block.getClientRects().length)
       if (visible && control) controls.add(block)
       owners.set(parent, visible ? block : null)
     }
@@ -112,15 +167,15 @@ function collectBlocks(root: HTMLElement, scope: Preferences['pageScope']) {
     if (nodes) nodes.push(node)
     else blocks.set(block, [node])
   }
-  for (const input of root.querySelectorAll<HTMLInputElement>('input[type]')) {
-    if (buttonLabel(input) !== undefined) blocks.set(input, [])
+  for (const input of root.querySelectorAll<HTMLInputElement>('input[type],input[placeholder]')) {
+    if (controlLabel(input)) blocks.set(input, [])
   }
   return { blocks, controls }
 }
 
 const literalTags = new Set(['code', 'kbd', 'samp', 'var'])
 const inlineTags = new Set(['a', 'b', 'strong', 'em', 'i', 'u', 's', 'del', 'mark', 'small', 'sub', 'sup', 'span', ...literalTags])
-const textStyles = ['color', 'font-family', 'font-size', 'font-weight', 'font-style', 'font-variant', 'letter-spacing', 'text-decoration', 'vertical-align'] as const
+const textStyles = ['color', 'font-family', 'font-size', 'font-weight', 'font-style', 'font-variant', 'line-height', 'letter-spacing', 'text-decoration', 'vertical-align'] as const
 
 interface SourceRun {
   nodes: Text[]
@@ -129,13 +184,17 @@ interface SourceRun {
   literal: boolean
 }
 
-function inlineCopy(source: HTMLElement): HTMLElement {
-  const copy = document.createElement(source.localName)
+function copyTextStyles(source: HTMLElement, copy: HTMLElement) {
   const style = getComputedStyle(source)
   for (const property of textStyles) {
     const value = style.getPropertyValue(property)
     if (value) copy.style.setProperty(property, value)
   }
+}
+
+function inlineCopy(source: HTMLElement): HTMLElement {
+  const copy = document.createElement(source.localName)
+  copyTextStyles(source, copy)
   if (source instanceof HTMLAnchorElement && copy instanceof HTMLAnchorElement && source.hasAttribute('href')) {
     try {
       const url = new URL(source.href, document.baseURI)
@@ -148,7 +207,7 @@ function inlineCopy(source: HTMLElement): HTMLElement {
   return copy
 }
 
-function sourceRuns(block: HTMLElement, nodes: Text[], individual: boolean): SourceRun[] {
+function sourceRuns(block: HTMLElement, nodes: Text[]): SourceRun[] {
   const runs: SourceRun[] = []
   const breaks = [...block.querySelectorAll('br')].filter(node => node.closest(paragraph) === block && !node.closest(excluded))
   let nextBreak = 0
@@ -165,7 +224,7 @@ function sourceRuns(block: HTMLElement, nodes: Text[], individual: boolean): Sou
       }
     }
     const previous = runs.at(-1)
-    if (!individual && !breakBefore && previous && previous.wrappers.length === wrappers.length &&
+    if (!breakBefore && previous && previous.wrappers.length === wrappers.length &&
       previous.wrappers.every((wrapper, index) => wrapper === wrappers[index])) {
       previous.nodes.push(node)
     } else {
@@ -195,18 +254,15 @@ function renderRuns(runs: SourceRun[], translated: string[]): DocumentFragment {
   return fragment
 }
 
-function translationFlow(block: HTMLElement): 'block' | 'shared-line' | 'skip' {
-  const style = getComputedStyle(block)
-  if (style.display.includes('grid') || style.display.includes('flex')) {
-    const hasElements = [...block.children].some(child => !child.hasAttribute('data-nola-translation'))
-    return hasElements ? 'skip' : 'shared-line'
-  }
-  return 'block'
+function isLayoutContainer(block: HTMLElement) {
+  const { display } = getComputedStyle(block)
+  return display.includes('grid') || display.includes('flex')
 }
 
-function applyTranslationStyle(annotation: HTMLElement, settings: Preferences, containWidth: boolean) {
+function applyTranslationStyle(annotation: HTMLElement, settings: Preferences, containWidth: boolean, typographySource?: HTMLElement) {
   annotation.style.cssText = 'display:block;min-inline-size:0;max-inline-size:100%;box-sizing:border-box;' +
     'font:inherit;color:inherit;text-align:inherit;white-space:normal;text-wrap:wrap;overflow-wrap:break-word;margin:8px 0'
+  if (typographySource) copyTextStyles(typographySource, annotation)
   if (settings.pageStyle === 'block') annotation.style.backgroundColor = 'color-mix(in srgb, currentColor 8%, transparent)'
   if (settings.pageStyle === 'underline') annotation.style.textDecoration = 'underline'
   if (settings.pageCustomCss) annotation.style.cssText += ';' + settings.pageCustomCss
@@ -303,7 +359,7 @@ function restoreLayoutValues(element: HTMLElement, values: LayoutValue[]) {
   delete element.dataset.nolaLayout
 }
 
-function showBilingual(block: HTMLElement, runs: SourceRun[], translated: string[], settings: Preferences, flow: 'block' | 'shared-line') {
+function showBilingual(block: HTMLElement, runs: SourceRun[], translated: string[], settings: Preferences) {
   const annotation = document.createElement('span')
   annotation.dataset.nolaTranslation = 'true'
   annotation.setAttribute('translate', 'no')
@@ -312,19 +368,40 @@ function showBilingual(block: HTMLElement, runs: SourceRun[], translated: string
   applyTranslationStyle(annotation, settings, needsInlineSizeContainment(block))
   annotation.append(renderRuns(runs, translated))
 
-  let group: HTMLElement | undefined
-  if (flow === 'shared-line') {
-    group = document.createElement('span')
-    group.dataset.nolaSourceLine = 'true'
-    group.style.minInlineSize = '0'
-    group.append(...block.childNodes)
-    block.append(group)
-  }
-  const container = group ?? block
-  container.append(annotation)
+  block.append(annotation)
   alignManpageTranslation(block, annotation)
   expandClippedContent(block, annotation)
-  return { annotation, group }
+  return annotation
+}
+
+function showAdjacentTranslation(block: HTMLElement, content: string | DocumentFragment, settings: Preferences, control: boolean) {
+  const annotation = document.createElement('span')
+  annotation.dataset.nolaTranslation = 'true'
+  annotation.setAttribute('translate', 'no')
+  annotation.lang = settings.pageLanguage
+  annotation.dir = 'auto'
+  annotation.append(content)
+  applyTranslationStyle(annotation, settings, false, block)
+  const parent = block.parentElement
+  const canInsertAfter = parent && (!isLayoutContainer(parent) || getComputedStyle(parent).flexDirection === 'column') &&
+    !parent.matches('ul,ol,menu,dl,table,thead,tbody,tfoot,tr,select,picture') &&
+    !parent.closest(nativeControl + ',' + interactive)
+  if (control) {
+    annotation.style.display = 'inline'
+    annotation.style.margin = '0'
+    annotation.style.marginInlineStart = '.3em'
+    block.after(annotation)
+  } else if (canInsertAfter) {
+    block.after(annotation)
+    expandClippedContent(parent, annotation)
+  } else {
+    const style = getComputedStyle(block)
+    if (style.display.includes('grid')) annotation.style.gridColumn = '1 / -1'
+    else if (style.display.includes('flex') && !style.flexDirection.startsWith('column')) return
+    block.append(annotation)
+    expandClippedContent(block, annotation)
+  }
+  return annotation
 }
 
 function showSingleSlot(node: Text, value: string, language: string): HTMLElement {
@@ -357,16 +434,50 @@ interface PageRender {
   control: boolean
 }
 
+function showInlineTranslation(block: HTMLElement, runs: SourceRun[], text: string, settings: Preferences) {
+  const nodes = runs.flatMap(run => run.nodes.filter(node => node.data.trim()))
+  let label = nodes[0]?.parentElement
+  while (label && label !== block && nodes.some(node => !label!.contains(node))) label = label.parentElement
+  if (!label || label instanceof HTMLInputElement || !block.contains(label)) return
+
+  const annotation = document.createElement('span')
+  annotation.dataset.nolaTranslation = 'true'
+  annotation.setAttribute('translate', 'no')
+  annotation.lang = settings.pageLanguage
+  annotation.dir = 'auto'
+  if (label.closest(nativeControl + ',' + interactive)) annotation.setAttribute('aria-hidden', 'true')
+  annotation.style.cssText = 'display:inline;margin-inline-start:.3em;font:inherit;color:inherit;white-space:inherit'
+  if (settings.pageStyle === 'block') annotation.style.backgroundColor = 'color-mix(in srgb, currentColor 8%, transparent)'
+  if (settings.pageStyle === 'underline') annotation.style.textDecoration = 'underline'
+  if (settings.pageCustomCss) annotation.style.cssText += ';' + settings.pageCustomCss
+  annotation.textContent = text
+  label.append(annotation)
+  return annotation
+}
+
 function present(block: HTMLElement, render: PageRender, settings: Preferences): Translation[] {
   const { runs, sourceTexts, results, control } = render
   const entries: Translation[] = []
-  const flow = translationFlow(block)
-  if (settings.pageDisplay === 'bilingual' && !control && flow !== 'skip') {
-    const displayed = results.some((value, index) => value !== sourceTexts[index])
-      ? showBilingual(block, runs, results, settings, flow)
-      : undefined
+  if (settings.pageDisplay === 'bilingual') {
+    const comparable = (text: string) => text.normalize('NFKC').trim().replace(/\s+/gu, ' ').replace(/[。.!?！？]+$/u, '')
+    const changed = results.flatMap((value, index) => comparable(value) !== comparable(sourceTexts[index]) ? [index] : [])
+    let annotation: HTMLElement | undefined
+    if (changed.length) {
+      const source = sourceTexts.join('').trim()
+      const translated = results.join('').trim()
+      const compact = !isLayoutContainer(block) && runs.length === 1 && source.length <= 36 && translated.length <= 48 &&
+        !/[.!?。！？]$/u.test(source)
+      if (control || block.matches(interactive) || compact) {
+        const label = control ? changed.map(index => results[index]).join(' ').trim() : translated
+        annotation = showInlineTranslation(block, control ? changed.map(index => runs[index]) : runs, label, settings)
+      }
+      annotation ??= control || block.matches(interactive) || isLayoutContainer(block)
+        ? showAdjacentTranslation(block, control ? translated : renderRuns(runs, results), settings, control) ??
+          showInlineTranslation(block, runs, translated, settings)
+        : showBilingual(block, runs, results, settings)
+    }
     for (const run of runs) {
-      for (const node of run.nodes) entries.push({ node, source: node.data, result: node.data, ...displayed })
+      for (const node of run.nodes) entries.push({ node, source: node.data, annotation })
     }
     return entries
   }
@@ -374,19 +485,8 @@ function present(block: HTMLElement, render: PageRender, settings: Preferences):
     const changed = results[index] !== sourceTexts[index]
     run.nodes.forEach((node, nodeIndex) => {
       const original = node.data
-      if (!changed) { entries.push({ node, source: original, result: original }); return }
-      const result = nodeIndex === 0 ? results[index] : ''
-      if (!control && flow !== 'skip') {
-        const slot = showSingleSlot(node, result, settings.pageLanguage)
-        entries.push({ node, source: original, result: original, slot })
-        return
-      }
-      const marker = document.createElement('template')
-      marker.dataset.nolaOriginal = original
-      marker.dataset.nolaResult = result
-      node.before(marker)
-      node.data = result
-      entries.push({ node, source: original, result, marker })
+      const slot = changed ? showSingleSlot(node, nodeIndex === 0 ? results[index] : '', settings.pageLanguage) : undefined
+      entries.push({ node, source: original, slot })
     })
   })
   return entries
@@ -410,10 +510,9 @@ export function createPageTranslation(translator: TextTranslation) {
   let frame = 0
   let discoveryDirty = true
   let orderDirty = true
-  let viewportDirty = false
-  let prioritizeViewport = false
-  let scrollTimer = 0
   let scrollPort: HTMLElement | null = null
+  let scrollTimer = 0
+  let prioritizeSettledViewport = false
   let blocks = new Map<HTMLElement, Text[]>()
   let controls = new Set<HTMLElement>()
   let queue: HTMLElement[] = []
@@ -430,7 +529,7 @@ export function createPageTranslation(translator: TextTranslation) {
     if (event.altKey !== modifiers.includes('alt') || event.ctrlKey !== modifiers.includes('ctrl') || event.metaKey !== modifiers.includes('meta') || event.shiftKey !== modifiers.includes('shift')) return
     const target = event.target
     const block = target instanceof HTMLElement
-      ? buttonLabel(target) !== undefined ? target : manpageParagraph(target) ?? candidateOwner(target, settings.pageScope).block
+      ? controlLabel(target) ? target : manpageParagraph(target) ?? candidateOwner(target, settings.pageScope).block
       : null
     if (block) { hovered = block; if (!controller) start(block); else { orderDirty = true; schedule() } }
   }
@@ -445,9 +544,11 @@ export function createPageTranslation(translator: TextTranslation) {
     if (records.every(record => {
       if (record.type === 'childList') return [...record.addedNodes, ...record.removedNodes].every(ownsArtifact)
       const input = record.target
-      if (!(input instanceof HTMLInputElement) || !['name', 'type', 'value'].includes(record.attributeName ?? '')) return false
+      if (ownsArtifact(input)) return true
+      if (!(input instanceof HTMLInputElement) || !['name', 'type', 'value', 'placeholder'].includes(record.attributeName ?? '')) return false
       const current = controlValues.get(input)
-      if (record.attributeName === 'value' && current?.result === input.getAttribute('value')) return true
+      if (current && record.attributeName === current.attribute && current.applied === input.getAttribute(current.attribute)) return true
+      if (record.attributeName === 'placeholder') return false
       return !current && !pending.has(input) && !isValueButton(input)
     })) return
     discoveryDirty = true
@@ -460,31 +561,32 @@ export function createPageTranslation(translator: TextTranslation) {
         if (annotation) alignManpageTranslation(block, annotation)
       }
     }
-    const position = window.scrollY
-    if (position !== lastScroll) scrollingDown = position > lastScroll
-    lastScroll = position
-    if (!hoverOnly) {
-      viewportDirty = prioritizeViewport = true
-      if (event.type === 'scroll') {
-        scrollPort = event.target instanceof HTMLElement ? event.target : null
-        clearTimeout(scrollTimer)
-        scrollTimer = window.setTimeout(() => {
-          scrollTimer = 0
-          orderDirty = true
-          schedule()
-        }, SCROLL_IDLE_MS)
-      }
-    }
     orderDirty = true
+    if (!hoverOnly && event.type === 'scroll') {
+      const port = event.target instanceof HTMLElement && event.target !== document.scrollingElement ? event.target : null
+      const position = port?.scrollTop ?? window.scrollY
+      if (port === scrollPort && position !== lastScroll) scrollingDown = position > lastScroll
+      else if (port !== scrollPort) scrollingDown = true
+      lastScroll = position
+      scrollPort = port
+      window.clearTimeout(scrollTimer)
+      scrollTimer = window.setTimeout(() => {
+        scrollTimer = 0
+        prioritizeSettledViewport = orderDirty = true
+        schedule()
+      }, SCROLL_SETTLE_MS)
+      return
+    }
     schedule()
   }
 
   const restore = (entries: Translation[]): void => {
-    for (const { node, source, result, annotation, group, slot, marker } of entries) {
-      marker?.remove()
-      if (annotation) removeAnnotation(annotation, group)
-      else if (slot) unwrapSlot(slot)
-      else if (node.data === result) node.data = source
+    const annotations = new Set<HTMLElement>()
+    for (const { annotation, slot } of entries) {
+      if (annotation) {
+        if (!annotations.has(annotation)) removeAnnotation(annotation)
+        annotations.add(annotation)
+      } else if (slot) unwrapSlot(slot)
     }
   }
   const stop = () => {
@@ -493,7 +595,8 @@ export function createPageTranslation(translator: TextTranslation) {
     window.removeEventListener('scroll', refreshOrder, true)
     window.removeEventListener('resize', refreshOrder)
     cancelAnimationFrame(frame); frame = 0
-    clearTimeout(scrollTimer); scrollTimer = 0
+    window.clearTimeout(scrollTimer); scrollTimer = 0
+    prioritizeSettledViewport = false
     for (const timer of reconnectTimers) clearTimeout(timer)
     reconnectTimers.clear()
     reconnectAttempts = new WeakMap()
@@ -501,7 +604,7 @@ export function createPageTranslation(translator: TextTranslation) {
     consecutiveFailures = 0
     failureSince = undefined
     scrollPort = null
-    viewportDirty = prioritizeViewport = false
+    lastScroll = window.scrollY
     for (const entries of translations.values()) restore(entries)
     translations.clear()
     restoreManpage(document)
@@ -522,7 +625,7 @@ export function createPageTranslation(translator: TextTranslation) {
     discoveryDirty = orderDirty = true
   }
   function schedule() {
-    if (!controller || frame || pending.size >= concurrency && !viewportDirty) return
+    if (!controller || frame || scrollTimer || pending.size >= concurrency && !prioritizeSettledViewport) return
     frame = requestAnimationFrame(() => { frame = 0; drain() })
   }
 
@@ -557,13 +660,12 @@ export function createPageTranslation(translator: TextTranslation) {
     }).finally(() => {
       if (pending.get(key) !== job) return
       pending.delete(key)
-      if (prioritizeViewport) orderDirty = true
       schedule()
     })
   }
 
   const sourceOf = (nodes: Text[]) => nodes.map(node => node.data).join('')
-  const sourceOfBlock = (block: HTMLElement, nodes: Text[]) => nodes.length ? sourceOf(nodes) : block.getAttribute('value') ?? ''
+  const sourceOfBlock = (block: HTMLElement, nodes: Text[]) => nodes.length ? sourceOf(nodes) : controlLabel(block)?.source ?? ''
   const requestText = async (text: string, source: string, target: string, signal: AbortSignal) => {
     signal.throwIfAborted()
     const key = JSON.stringify([text, source, target])
@@ -607,14 +709,15 @@ export function createPageTranslation(translator: TextTranslation) {
     blocks = currentPage.blocks
     controls = currentPage.controls
     for (const [input, value] of controlValues) {
-      if (blocks.has(input) && input.getAttribute('value') === value.result) continue
+      if (blocks.has(input) && input.getAttribute(value.attribute) === value.applied &&
+        (!value.annotation || value.annotation.isConnected)) continue
       restoreControlValue(input, value)
       controlValues.delete(input)
     }
     for (const [block, entries] of translations) {
       const current = blocks.get(block) ?? []
       if (current.length !== entries.length || entries.some((entry, index) =>
-        current[index] !== entry.node || entry.node.data !== (entry.annotation ? entry.source : entry.result) ||
+        current[index] !== entry.node || entry.node.data !== entry.source ||
         (entry.annotation && !entry.annotation.isConnected || entry.slot && !entry.slot.isConnected))) {
         restore(entries)
         translations.delete(block)
@@ -631,62 +734,60 @@ export function createPageTranslation(translator: TextTranslation) {
     const main = document.querySelector('main, article, [role=main]')
     const candidates: { block: HTMLElement; band: number; distance: number; deferred: boolean }[] = []
     const portRect = scrollPort?.isConnected ? scrollPort.getBoundingClientRect() : undefined
-    const visible = (block: HTMLElement, { top, bottom }: DOMRect) => {
+    const positionOf = (block: HTMLElement) => {
+      const { top, bottom } = block.getBoundingClientRect()
       const clip = portRect && scrollPort!.contains(block) ? portRect : undefined
       const start = Math.max(0, clip?.top ?? 0)
       const end = Math.min(height, clip?.bottom ?? height)
-      return end > start && bottom > start && top < end
+      const distance = Math.max(top - end, start - bottom, 0)
+      const ahead = scrollingDown ? top >= end : bottom <= start
+      const visible = end > start && bottom > start && top < end
+      return { band: visible ? 0 : distance <= PREFETCH_MARGIN ? (ahead ? 1 : 2) : 3,
+        distance: visible ? Math.max(0, top - start) : distance }
     }
     for (const [block, nodes] of blocks) {
-      if (translations.has(block) || controlValues.has(block) || pending.has(block) || !block.isConnected ||
+      if (translations.has(block) || controlValues.has(block) || !block.isConnected ||
         hoverOnly && block !== hovered || preferences.pageScope === 'main' && main && !main.contains(block) ||
         matches(block, rule?.excludeSelectors) || rule?.includeSelectors && !matches(block, rule.includeSelectors)) continue
       const source = sourceOfBlock(block, nodes)
       if (!source.trim() || failures.get(block) === source) continue
-      const rect = block.getBoundingClientRect()
-      const { top, bottom } = rect
-      const distance = Math.max(top - height, -bottom, 0)
-      const ahead = scrollingDown ? top >= height : bottom <= 0
+      if (pending.has(block) && !prioritizeSettledViewport) continue
       const previous = reconnectAttempts.get(block)
-      candidates.push({ block, band: visible(block, rect) ? 0 : distance <= PREFETCH_MARGIN ? (ahead ? 1 : 2) : 3, distance, deferred: previous?.source === source && previous.count >= 3 })
+      candidates.push({ block, ...positionOf(block), deferred: previous?.source === source && previous.count >= 3 })
     }
-    if (prioritizeViewport) {
-      const offscreen: (HTMLElement | Document)[] = []
-      let freshVisible = false
-      for (const key of pending.keys()) {
-        if (key === document || key instanceof HTMLElement && !visible(key, key.getBoundingClientRect())) offscreen.push(key)
-        else if (key instanceof HTMLElement) {
-          const attempt = reconnectAttempts.get(key)
-          const nodes = blocks.get(key)
-          if (!attempt || !nodes || attempt.source !== sourceOfBlock(key, nodes) || attempt.count < 3) freshVisible = true
-        }
+    if (prioritizeSettledViewport) {
+      let needed = Math.min(concurrency, candidates.filter(item => item.band === 0 && !pending.has(item.block)).length) -
+        (concurrency - pending.size)
+      const distant = candidates.filter(item => item.band > 0 && pending.has(item.block))
+        .sort((a, b) => b.band - a.band || b.distance - a.distance)
+      for (const { block } of distant) {
+        if (needed <= 0) break
+        const job = pending.get(block)!
+        pending.delete(block)
+        job.abort()
+        needed--
       }
-      const hasVisibleWork = freshVisible || candidates.some(item => item.band === 0 && !item.deferred)
-      if (!scrollTimer && !hasVisibleWork && candidates.some(item => !item.deferred)) {
-        prioritizeViewport = false
-      } else if (hasVisibleWork || pending.size > offscreen.length && scrollTimer) {
-        for (const key of offscreen) {
-          const job = pending.get(key)!
-          pending.delete(key)
-          job.abort()
-        }
-      } else if (!scrollTimer) prioritizeViewport = false
+      prioritizeSettledViewport = false
     }
-    queue = candidates.filter(item => !prioritizeViewport || item.band === 0)
-      .sort((a, b) => Number(a.deferred) - Number(b.deferred) || a.band - b.band || a.distance - b.distance).map(item => item.block).reverse()
-    viewportDirty = false
+    queue = candidates.sort((a, b) => Number(a.deferred) - Number(b.deferred) || a.band - b.band || a.distance - b.distance)
+      .filter(item => !pending.has(item.block)).map(item => item.block).reverse()
     orderDirty = false
   }
 
   function drain() {
-    if (!controller || !settings || !document.body) return
+    if (!controller || !settings || !document.body || scrollTimer) return
     const preferences = settings
     if (discoveryDirty) discover()
     if (orderDirty) prioritize(preferences)
-    const titleRetry = reconnectAttempts.get(document)
-    const deferTitle = titleRetry?.source === document.title && titleRetry.count >= 3 && queue.length > 0
-    if (!hoverOnly && !prioritizeViewport && pending.size < concurrency && preferences.translateTitle && !pending.has(document) &&
-      !deferTitle && document.title.trim() && document.title !== title?.result && document.title !== failedTitle) {
+    while (queue.length && pending.size < concurrency) {
+      const block = queue.pop()!
+      if (!block.isConnected || translations.has(block) || controlValues.has(block) || pending.has(block)) continue
+      const nodes = blocks.get(block)!
+      const source = sourceOfBlock(block, nodes)
+      dispatch(block, source, signal => translateBlock(block, nodes, preferences, signal), () => failures.set(block, source))
+    }
+    if (!hoverOnly && pending.size < concurrency && preferences.translateTitle && !pending.has(document) &&
+      document.title.trim() && document.title !== title?.result && document.title !== failedTitle) {
       const source = document.title
       dispatch(document, source, async signal => {
         const result = await requestText(source, preferences.sourceLanguage, preferences.pageLanguage, signal)
@@ -698,44 +799,33 @@ export function createPageTranslation(translator: TextTranslation) {
         }
       }, () => { failedTitle = source })
     }
-    while (queue.length && pending.size < concurrency) {
-      const block = queue.pop()!
-      if (!block.isConnected || translations.has(block) || controlValues.has(block) || pending.has(block)) continue
-      const nodes = blocks.get(block)!
-      const source = sourceOfBlock(block, nodes)
-      dispatch(block, source, signal => translateBlock(block, nodes, preferences, signal), () => failures.set(block, source))
-    }
   }
   async function translateBlock(block: HTMLElement, nodes: Text[], preferences: Preferences, signal: AbortSignal) {
     const { pageLanguage: target } = preferences
-    const sourceCode = block.closest('[lang]')?.getAttribute('lang')
-    const source = preferences.sourceLanguage !== 'auto' ? preferences.sourceLanguage : sourceCode ? normalizeLanguage(sourceCode).split(/-(?!Hant$)/)[0] : 'auto'
+    const originals = nodes.map(node => node.data)
+    const label = nodes.length ? undefined : controlLabel(block)
+    const text = (label?.source ?? originals.join('')).trim()
+    const source = preferences.sourceLanguage
+    const detected = source === 'auto' ? await detectBlockLanguage(text) : source
+    signal.throwIfAborted()
     const translatable = (text: string) => /\p{L}/u.test(text) && text.length >= (preferences.minTextLength ?? 1) &&
-      source !== target && !preferences.skipLanguages?.includes(source)
+      detected !== target && !preferences.skipLanguages?.includes(detected)
     if (!nodes.length) {
-      const label = buttonLabel(block)
       if (!label) return
-      const result = translatable(label.trim()) ? await requestText(label.trim(), source, target, signal) || label : label
+      const result = translatable(text) ? await requestText(text, source, target, signal) || label.source : label.source
       if (signal.aborted || !block.isConnected) return
-      if (buttonLabel(block) !== label) { discoveryDirty = true; return }
-      controlValues.set(block, { source: label, result })
-      if (result !== label) {
-        block.dataset.nolaControlSource = label
-        block.dataset.nolaControlResult = result
-        block.setAttribute('value', result)
-      }
+      const current = controlLabel(block)
+      if (current?.attribute !== label.attribute || current.source !== label.source) { discoveryDirty = true; return }
+      controlValues.set(block, presentControlValue(block, label, result, settings ?? preferences))
       return
     }
-    const originals = nodes.map(node => node.data)
-    const text = originals.join('').trim()
-    const flow = translationFlow(block)
-    const control = controls.has(block) || flow === 'skip'
+    const control = controls.has(block)
     if (!translatable(text)) {
-      translations.set(block, nodes.map(node => ({ node, source: node.data, result: node.data })))
+      translations.set(block, nodes.map(node => ({ node, source: node.data })))
       return
     }
 
-    const runs = sourceRuns(block, nodes, control)
+    const runs = sourceRuns(block, nodes)
     const manual = manpageParagraph(block) === block
     const sourceTexts = runs.map(run => sourceOf(run.nodes))
     const functionNames = manual ? runs.map(({ wrappers }, index) =>
@@ -749,7 +839,7 @@ export function createPageTranslation(translator: TextTranslation) {
       signal.removeEventListener('abort', clearLoading)
     }
     const scheduleLoading = () => {
-      if (loadingTimer !== undefined || control) return
+      if (loadingTimer !== undefined || control || isLayoutContainer(block) || block.matches(interactive)) return
       loadingTimer = window.setTimeout(() => {
         if (signal.aborted || !block.isConnected) return
         loading = document.createElement('span')
@@ -803,12 +893,12 @@ export function createPageTranslation(translator: TextTranslation) {
     const current = blocks.get(block)
     if (signal.aborted || !block.isConnected) return
     if (!current || current.length !== nodes.length || nodes.some((node, index) =>
-      node !== current[index] || node.data !== originals[index] || !block.contains(node))) {
+      node !== current[index] || node.data !== originals[index] || !block.contains(node) || node.parentElement?.closest(excluded))) {
       orderDirty = true
       return
     }
 
-    const currentRuns = sourceRuns(block, nodes, control)
+    const currentRuns = sourceRuns(block, nodes)
     if (currentRuns.length !== sourceTexts.length || currentRuns.some((run, index) => sourceOf(run.nodes) !== sourceTexts[index])) {
       orderDirty = true
       return
@@ -832,8 +922,7 @@ export function createPageTranslation(translator: TextTranslation) {
     }
     stop()
     controller = new AbortController()
-    prioritizeViewport = !only
-    observer.observe(document.documentElement, { childList: true, subtree: true, characterData: true, attributes: true, attributeFilter: ['hidden', 'aria-hidden', 'class', 'style', 'name', 'type', 'value', 'translate'] })
+    observer.observe(document.documentElement, { childList: true, subtree: true, characterData: true, attributes: true, attributeFilter: ['hidden', 'aria-hidden', 'class', 'style', 'name', 'type', 'value', 'placeholder', 'translate', 'contenteditable', 'form'] })
     window.addEventListener('pointerover', hover)
     window.addEventListener('scroll', refreshOrder, true)
     window.addEventListener('resize', refreshOrder)
@@ -848,23 +937,20 @@ export function createPageTranslation(translator: TextTranslation) {
       const previous = settings
       settings = next
       if (next.pageProvider === DISABLED_PROVIDER || !siteEnabled(next, location.href)) { stop(); return }
-      if (previous && (previous.pageStyle !== next.pageStyle || previous.pageCustomCss !== next.pageCustomCss)) {
-        for (const [block, entries] of translations) {
-          const annotation = entries[0]?.annotation
-          if (annotation) {
-            applyTranslationStyle(annotation, next, needsInlineSizeContainment(block))
-            alignManpageTranslation(block, annotation)
-          }
-        }
-      }
       if (controller && previous && (previous.sourceLanguage !== next.sourceLanguage || previous.pageProvider !== next.pageProvider || previous.pagePrompt !== next.pagePrompt || previous.pageLanguage !== next.pageLanguage || previous.pageScope !== next.pageScope || previous.hoverTranslation !== next.hoverTranslation || previous.translateTitle !== next.translateTitle || previous.minTextLength !== next.minTextLength || JSON.stringify(previous.siteRules) !== JSON.stringify(next.siteRules) || JSON.stringify(previous.skipLanguages) !== JSON.stringify(next.skipLanguages))) { stop(); start(); return }
-      if (controller && previous && previous.pageDisplay !== next.pageDisplay) {
+      const displayChanged = previous?.pageDisplay !== next.pageDisplay
+      const styleChanged = next.pageDisplay === 'bilingual' && (previous?.pageStyle !== next.pageStyle || previous?.pageCustomCss !== next.pageCustomCss)
+      if (controller && previous && (displayChanged || styleChanged)) {
         discover()
         for (const [block, rendered] of renderResults) {
           const entries = translations.get(block)
-          if (!entries || rendered.control) continue
+          if (!entries) continue
           restore(entries)
           translations.set(block, present(block, rendered, next))
+        }
+        for (const [input, value] of controlValues) {
+          restoreControlValue(input, value)
+          controlValues.set(input, presentControlValue(input, value, value.result, next))
         }
         schedule()
       }
@@ -872,7 +958,20 @@ export function createPageTranslation(translator: TextTranslation) {
   }
 }
 
-function removeAnnotation(annotation: HTMLElement, group?: HTMLElement): void {
+function removeAnnotation(annotation: HTMLElement): void {
+  if (annotation.getAttribute('role') === 'tooltip' && /^nola-translation-[\da-f-]+$/i.test(annotation.id)) {
+    const anchor = annotation.ownerDocument.querySelector<HTMLElement>(
+      `[aria-describedby~="${annotation.id}"],[data-nola-translation-tab-stop="${annotation.id}"]`)
+    if (anchor) {
+      const remaining = anchor.getAttribute('aria-describedby')?.split(/\s+/).filter(id => id && id !== annotation.id)
+      if (remaining?.length) anchor.setAttribute('aria-describedby', remaining.join(' '))
+      else anchor.removeAttribute('aria-describedby')
+      if (anchor.dataset.nolaTranslationTabStop === annotation.id) {
+        if (anchor.tabIndex === 0) anchor.removeAttribute('tabindex')
+        delete anchor.dataset.nolaTranslationTabStop
+      }
+    }
+  }
   for (const element of annotationOverrides.get(annotation) ?? []) {
     const override = layoutOverrides.get(element)
     if (!override) continue
@@ -900,15 +999,18 @@ function removeAnnotation(annotation: HTMLElement, group?: HTMLElement): void {
     else block.style.removeProperty('height')
   }
   annotation.remove()
-  if (group?.parentNode) group.replaceWith(...group.childNodes)
 }
 
 export function restorePageTranslationArtifacts(doc: Document): void {
   for (const input of doc.querySelectorAll<HTMLInputElement>('input[data-nola-control-source][data-nola-control-result]')) {
-    if (isValueButton(input)) restoreControlValue(input, { source: input.dataset.nolaControlSource!, result: input.dataset.nolaControlResult! })
-    else {
+    const attribute = input.dataset.nolaControlAttribute === 'placeholder' ? 'placeholder' : 'value'
+    const applied = input.dataset.nolaControlResult!
+    if (attribute === 'placeholder' || isValueButton(input)) {
+      restoreControlValue(input, { attribute, source: input.dataset.nolaControlSource!, applied, result: applied })
+    } else {
       delete input.dataset.nolaControlSource
       delete input.dataset.nolaControlResult
+      delete input.dataset.nolaControlAttribute
     }
   }
   for (const marker of doc.querySelectorAll<HTMLTemplateElement>('template[data-nola-original]')) {

@@ -1,3 +1,4 @@
+import { useRef } from 'react'
 import './csp'
 import { useEffect, useState, useSyncExternalStore } from 'react'
 import { createRoot } from 'react-dom/client'
@@ -34,6 +35,7 @@ const providerSlots = [
 ] as const satisfies readonly (readonly [string, BrowserKey, Capability])[]
 export interface PopupProps { store: ReturnType<typeof createPopupStore> }
 export function Popup({ store }: PopupProps) {
+  const closeProviders = useRef<HTMLButtonElement>(null)
   const state = useSyncExternalStore(store.subscribe, store.getSnapshot)
   const [settings, locale, t] = usePreferences()
   const [providers, setProviders] = useState<ProviderConnection[]>(DEFAULT_PROVIDERS)
@@ -117,7 +119,7 @@ export function Popup({ store }: PopupProps) {
             <span><ProviderAvatar provider={provider} showTooltip={false} /></span>
           </TooltipHint>
         })}<Badge variant="secondary" className="nola-provider-count">+{providerSlots.length - 5}</Badge></span>
-      </DialogTrigger></div><DialogContent className="nola-popup-drawer"><header><DialogTitle>{t('provider')}</DialogTitle><DialogClose render={<Button variant="bare" size="icon-sm" aria-label={t('close')} />}><X /></DialogClose></header>
+      </DialogTrigger></div><DialogContent className="nola-popup-drawer" initialFocus={closeProviders}><header><DialogTitle>{t('provider')}</DialogTitle><DialogClose ref={closeProviders} render={<Button variant="bare" size="icon-sm" aria-label={t('close')} />}><X /></DialogClose></header>
         <div className="nola-popup-provider-fields">{providerSlots.slice(0, 5).map(([key, label, capability]) => <ChoiceField key={key} label={t(label)} value={settings[key]} options={providerOptions(settings[key], capability)} onChange={value => saveProvider(key, value)} />)}<LiveServiceField settings={settings} providers={providers} t={t} /><details><summary>{t('advancedSettings')}</summary><ChoiceField label={t('llm')} value={settings.llmProvider} options={providerOptions(settings.llmProvider, 'llm')} onChange={value => saveProvider('llmProvider', value)} /></details></div>
         <Button variant="secondary" onClick={() => openSettings('apiProviders')}><Settings2 data-icon="inline-start" />{t('apiProviders')}</Button>
       </DialogContent></Dialog>

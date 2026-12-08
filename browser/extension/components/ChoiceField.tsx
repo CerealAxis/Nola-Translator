@@ -21,7 +21,7 @@ export function ChoiceField({ label, value, options, disabled, onChange, t = bro
     <Combobox disabled={disabled} items={options} value={options.find(option => option.value === value) ?? null} onValueChange={option => { if (option) onChange(option.value) }} itemToStringLabel={option => option.label} isItemEqualToValue={(a, b) => a.value === b.value}>
       <ComboboxTrigger id={id} className="nola-choice-search-trigger"><span className="select__value">{options.find(option => option.value === value)?.label ?? label}</span></ComboboxTrigger>
       <div ref={containerRef} className="nola-portal-container" />
-      {container && <ComboboxContent container={container} className="nola-choice-search-list">
+      {container && <ComboboxContent container={container} className="nola-choice-search-list" initialFocus={false}>
         <ComboboxInput aria-label={t('searchOptions')} placeholder={t('searchOptions')} />
         <ComboboxEmpty>{t('noResults')}</ComboboxEmpty>
         <ComboboxList>{(option: ChoiceOption) => <ComboboxItem key={option.value} value={option} disabled={option.disabled}>{optionContent(option)}</ComboboxItem>}</ComboboxList>

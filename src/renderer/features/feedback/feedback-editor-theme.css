@@ -1,0 +1,38 @@
+.nola-feedback-editor {
+  --rte-hairline: var(--nola-ui-border);
+  --feedback-body-size: clamp(8rem, 28dvh, 14rem);
+  font-family: var(--font-ui);
+}
+
+.nola-feedback-editor .nola-feedback-toolbar {
+  background: var(--nola-ui-card);
+  border-color: var(--rte-hairline);
+  box-shadow: var(--shadow-xs);
+  scrollbar-width: thin;
+  scrollbar-color: var(--rte-hairline) transparent;
+}
+
+.nola-feedback-editor__body {
+  block-size: var(--feedback-body-size);
+  border: 1px solid var(--rte-hairline);
+  border-radius: var(--field-radius);
+}
+
+.nola-feedback-editor .rte-content .ProseMirror {
+  min-block-size: calc(var(--feedback-body-size) - 2px);
+  padding: var(--space-1) var(--space-2);
+}
+
+.nola-feedback-editor .rte-content .ProseMirror:focus-visible {
+  outline: none;
+}
+
+.nola-feedback-dialog.nola-dialog-content.card[data-slot="dialog-content"] > .nola-dialog-footer {
+  background: var(--nola-ui-card);
+}
+
+.nola-feedback-editor :where(.editorcn-content h1) { font-family: var(--font-h1); }
+.nola-feedback-editor :where(.editorcn-content h2) { font-family: var(--font-h2); }
+.nola-feedback-editor :where(.editorcn-content h3) { font-family: var(--font-h3); }
+.nola-feedback-editor :where(.editorcn-content h4, .editorcn-content h5, .editorcn-content h6) { font-family: var(--font-h4); }
+.nola-feedback-editor :where(.editorcn-content code, .editorcn-content pre) { font-family: var(--font-code); }

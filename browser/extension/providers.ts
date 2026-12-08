@@ -1,6 +1,5 @@
 import { requestId } from './id'
 import { z } from 'zod'
-import { MAX_WEB_TRANSLATION_CONCURRENCY } from './preferences'
 
 export const CAPABILITIES = ['asr', 'mt', 'tts', 's2s', 'llm'] as const
 export type Capability = typeof CAPABILITIES[number]
@@ -57,7 +56,7 @@ export const providerSchema = z.object({
   }),
   apiKey: z.string().max(16000), model: z.string().trim().max(256),
   capabilities: z.array(z.enum(CAPABILITIES)).min(1).max(5),
-  translationConcurrency: z.number().int().min(1).max(MAX_WEB_TRANSLATION_CONCURRENCY).optional(),
+  translationConcurrency: z.number().int().positive().optional(),
   headers: z.record(z.string().regex(/^[A-Za-z0-9-]+$/), z.string().max(16000)).default({}),
   options: z.record(z.string().max(80), scalar).default({}),
 }).superRefine((value, ctx) => {

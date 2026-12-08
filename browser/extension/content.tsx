@@ -27,7 +27,7 @@ import { recordDiagnostic } from './diagnostics'
 import { createPageTranslation } from './page-translation'
 import { createSubtitleTranslation } from './subtitle-translation'
 import { ImageTranslation, cropScreenshot, type ImageRect } from './image-translation'
-import { DEFAULT_PREFERENCES, DISABLED_PROVIDER, MAX_WEB_TRANSLATION_CONCURRENCY, matchesSitePatterns, siteEnabled, observePreferences, savePreferences } from './preferences'
+import { DEFAULT_PREFERENCES, DISABLED_PROVIDER, matchesSitePatterns, siteEnabled, observePreferences, savePreferences } from './preferences'
 import { applyBrowserAppearance, observeDesktopAppearance } from './appearance'
 import type { BrowserAppearance } from '../../src/shared/browser'
 import css from './styles.css?inline'
@@ -59,13 +59,16 @@ function install(): void {
     showToast({ type: 'error', description: browserErrorDescription(browserText(preferences.uiLanguage), code) })
   }
   const save = (patch: Parameters<typeof savePreferences>[0]) => { void savePreferences(patch).catch(() => notifyError('internalError')) }
-  let webConcurrency = 1
+  let webConcurrency = 0
+  let webBatchSize = 1
   let subtitleConcurrency = 1
   let limitsRequest: AbortController | undefined
   function configureTranslationLimits() {
     const sameProvider = preferences.pageProvider === preferences.subtitleProvider
-    translator.configure(webConcurrency, subtitleConcurrency, sameProvider)
-    page.setConcurrency(webConcurrency)
+    // Each request slot can consume an entire batch of page jobs.
+    const webJobs = Math.min(Number.MAX_SAFE_INTEGER, webConcurrency * webBatchSize)
+    translator.configure(webJobs, subtitleConcurrency, sameProvider)
+    page.setConcurrency(webJobs)
     subtitles.setConcurrency(subtitleConcurrency)
   }
   function refreshTranslationLimits(reset = false) {
@@ -73,26 +76,40 @@ function install(): void {
     limitsRequest?.abort()
     const request = new AbortController()
     limitsRequest = request
-    const valid = (limit?: number): limit is number => typeof limit === 'number' && Number.isInteger(limit) && limit >= 1 && limit <= MAX_WEB_TRANSLATION_CONCURRENCY
+    const valid = (limit?: number): limit is number => typeof limit === 'number' && Number.isSafeInteger(limit) && limit >= 1
     const desktopWeb = preferences.pageProvider === 'desktop'
     const desktopSubtitles = preferences.subtitleProvider === 'desktop'
     const lookups: Promise<void>[] = []
     if (desktopWeb || desktopSubtitles) lookups.push(providerRequest({ type: 'translationLimits', desktop: true }, request.signal).then(result => {
       if (destroyed || request.signal.aborted || !valid(result.desktopConcurrency)) return
-      if (desktopWeb) webConcurrency = result.desktopConcurrency
+      if (desktopWeb) { webConcurrency = result.desktopConcurrency; webBatchSize = 1 }
       if (desktopSubtitles) subtitleConcurrency = result.desktopConcurrency
       configureTranslationLimits()
     }))
     if (!desktopWeb || !desktopSubtitles) lookups.push(providerRequest({ type: 'translationLimits' }, request.signal).then(result => {
       if (destroyed || request.signal.aborted) return
-      if (!desktopWeb && valid(result.webConcurrency)) webConcurrency = result.webConcurrency
+      if (!desktopWeb && valid(result.webConcurrency)) {
+        webConcurrency = result.webConcurrency
+        webBatchSize = valid(result.webBatchSize) ? result.webBatchSize : 1
+      }
       if (!desktopSubtitles && valid(result.subtitleConcurrency)) subtitleConcurrency = result.subtitleConcurrency
       configureTranslationLimits()
     }))
-    void Promise.allSettled(lookups).then(() => { if (limitsRequest === request) limitsRequest = undefined })
+    void Promise.allSettled(lookups).then(() => {
+      if (limitsRequest !== request || destroyed) return
+      limitsRequest = undefined
+      if (!webConcurrency) {
+        webConcurrency = desktopWeb ? 1 : preferences.webConcurrency
+        configureTranslationLimits()
+      }
+    })
   }
   function startPage() {
     if (preferences.pageProvider === DISABLED_PROVIDER) return
+    if (!page.state().pageActive) {
+      webConcurrency = 0
+      configureTranslationLimits()
+    }
     refreshTranslationLimits()
     page.start()
   }
@@ -633,11 +650,12 @@ function install(): void {
   for (const name of playerEvents) window.addEventListener(name, refresh, true)
   const unobservePreferences = observePreferences(next => {
     const changedProviders = next.pageProvider !== preferences.pageProvider || next.subtitleProvider !== preferences.subtitleProvider
-    if (next.pageProvider !== preferences.pageProvider) webConcurrency = 1
+    const changedLimits = changedProviders || next.webConcurrency !== preferences.webConcurrency || next.batchSize !== preferences.batchSize
+    if (next.pageProvider !== preferences.pageProvider) { webConcurrency = 0; webBatchSize = 1 }
     if (next.subtitleProvider !== preferences.subtitleProvider) subtitleConcurrency = 1
     preferences = next
     configureTranslationLimits()
-    if (siteEnabled(next, location.href)) refreshTranslationLimits(changedProviders)
+    if (siteEnabled(next, location.href)) refreshTranslationLimits(changedLimits)
     updateContext()
     const enabled = siteEnabled(next, location.href)
     store.setPreferences(next); page.configure(next); if (enabled) subtitles.configure(next)

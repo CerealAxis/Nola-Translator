@@ -17,13 +17,13 @@ export function ModelWorkspaceSkeleton() {
             <div className="flex items-center gap-[var(--label-gap)]">
               <Skeleton className="size-[var(--field-control-height)] shrink-0 motion-reduce:animate-none" />
               <div className="flex min-w-0 flex-1 flex-col gap-[var(--label-gap)]">
-                <Skeleton className="h-5 w-36 max-w-full motion-reduce:animate-none" />
-                <Skeleton className="h-3 w-56 max-w-full motion-reduce:animate-none" />
+                <Skeleton className="h-5 w-1/3 motion-reduce:animate-none" />
+                <Skeleton className="h-3 w-3/5 motion-reduce:animate-none" />
               </div>
             </div>
             <div className="flex min-w-0 flex-col gap-[var(--label-gap)]">
-              <Skeleton className="h-4 w-72 max-w-full motion-reduce:animate-none" />
-              <Skeleton className="h-4 w-48 max-w-full motion-reduce:animate-none" />
+              <Skeleton className="h-4 w-4/5 motion-reduce:animate-none" />
+              <Skeleton className="h-4 w-3/5 motion-reduce:animate-none" />
             </div>
           </div>
         </div>

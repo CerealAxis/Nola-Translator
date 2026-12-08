@@ -3,7 +3,7 @@ import { requestProviderAccess, type Capability, type ProviderConnection } from 
 
 export type TranslationPurpose = 'web' | 'subtitle' | 'selection' | 'input' | 'document'
 export interface SpeechAudio { audioBase64: string; contentType: string }
-export interface ProviderResult { text?: string; audioBase64?: string; contentType?: string; message?: string; webConcurrency?: number; subtitleConcurrency?: number; desktopConcurrency?: number }
+export interface ProviderResult { text?: string; audioBase64?: string; contentType?: string; message?: string; webConcurrency?: number; webBatchSize?: number; subtitleConcurrency?: number; desktopConcurrency?: number }
 export class ProviderRequestError extends Error {
   constructor(code: string, public retryAfterMs?: number) { super(code) }
 }

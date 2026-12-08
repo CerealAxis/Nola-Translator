@@ -91,8 +91,7 @@ from .models.qwen_gguf_catalog import QWEN3_ASR_GGUF_NAMES, QWEN3_ASR_GGUF_SPECS
 from .models.kokoro_catalog import KOKORO_LANGUAGES, KOKORO_NAMES, KOKORO_PYTORCH_SPEC, KOKORO_SPECS
 from .models.piper_onnx_catalog import PIPER_ONNX_LANGUAGES, PIPER_ONNX_NAMES, PIPER_ONNX_SPECS
 from .optional_components import (
-    COMPONENTS, JAPANESE_PIPER_MODEL, OPENCV, PIPER_JAPANESE,
-    cleanup_removed_opencv, component_ready, install_component, remove_opencv,
+    COMPONENTS, OPENCV, cleanup_removed_opencv, component_ready, install_component, piper_components, remove_opencv,
 )
 from .models.speech_vision_expansion_catalog import (
     MANGA_OCR_PYTORCH,
@@ -740,20 +739,19 @@ class ResourceManager:
         ] + [self.record(OPENCV)]
 
     @staticmethod
-    def _component(definition: ResourceDefinition) -> str | None:
+    def _components(definition: ResourceDefinition) -> tuple[str, ...]:
         if definition.kind in ("ocrModel", "detectModel", "inpaintModel"):
-            return OPENCV
-        if definition.resource_id == JAPANESE_PIPER_MODEL:
-            return PIPER_JAPANESE
-        return None
+            return (OPENCV,)
+        if definition.provider == "piper-onnx":
+            return piper_components(definition.resource_id)
+        return ()
 
     def is_installed(self, resource_id: str) -> bool:
         definition = self._definition(resource_id)
         if definition.kind == "pythonComponent":
             return component_ready(self.model_root, resource_id)
-        component = self._component(definition)
         return (self.models.is_installed(self._spec(resource_id))
-                and (component is None or component_ready(self.model_root, component)))
+                and all(component_ready(self.model_root, component) for component in self._components(definition)))
 
     def is_registered(self, resource_id: str) -> bool:
         """Whether the id names a resource at all, without raising for one that does not.
@@ -772,11 +770,14 @@ class ResourceManager:
 
         operation = self.operations.get(resource_id)
         download_bytes = definition.download_bytes
-        if resource_id == JAPANESE_PIPER_MODEL and not component_ready(self.model_root, PIPER_JAPANESE):
+        if definition.provider == "piper-onnx":
             spec = self._spec(resource_id)
-            download_bytes = COMPONENTS[PIPER_JAPANESE].bytes
+            missing_bytes = sum(COMPONENTS[component].bytes for component in self._components(definition)
+                                if not component_ready(self.model_root, component))
             if not self.models.is_installed(spec):
-                download_bytes += spec.total_bytes
+                download_bytes = spec.total_bytes + missing_bytes
+            elif missing_bytes:
+                download_bytes = missing_bytes
         record = ResourceRecord(
             resourceId=resource_id,
             kind=definition.kind,
@@ -918,7 +919,9 @@ class ResourceManager:
         download_source: str | None,
     ) -> None:
         entry = self.registry.get(resource_id)
-        if entry is not None and entry.revision.startswith("local-"):
+        spec = None if resource_id in COMPONENTS else self._spec(resource_id)
+        model_installed = spec is not None and self.models.is_installed(spec)
+        if entry is not None and entry.revision.startswith("local-") and not model_installed:
             raise ResourceActionError("resourceUnavailable", {"reason": "Local model files must be imported again; a local snapshot is not a downloadable Hub revision."})
         loop = asyncio.get_running_loop()
         last_progress_at = 0.0
@@ -943,20 +946,26 @@ class ResourceManager:
         if resource_id in COMPONENTS:
             await asyncio.to_thread(install_component, self.model_root, resource_id, progress, on_phase, network)
             return
-        spec = self._spec(resource_id)
-        component = self._component(self._definition(resource_id))
-        if component and not component_ready(self.model_root, component):
-            component_bytes = COMPONENTS[component].bytes
-            model_bytes = 0 if self.models.is_installed(spec) else spec.total_bytes
-            operation.download_bytes = component_bytes + model_bytes
+        components = [component for component in self._components(self._definition(resource_id))
+                      if not component_ready(self.model_root, component)]
+        component_bytes = sum(COMPONENTS[component].bytes for component in components)
+        if components:
+            total_bytes = component_bytes + (0 if model_installed else spec.total_bytes)
+            operation.download_bytes = total_bytes
+            completed = 0
+            for component in components:
+                await asyncio.to_thread(
+                    install_component, self.model_root, component,
+                    lambda current, _total: progress(completed + current, total_bytes), on_phase, network,
+                )
+                completed += COMPONENTS[component].bytes
+                progress(completed, total_bytes)
+        if not model_installed:
             await asyncio.to_thread(
-                install_component, self.model_root, component,
-                lambda current, _total: progress(current, component_bytes + model_bytes), on_phase, network,
+                self.models.ensure, spec,
+                lambda current, total: progress(component_bytes + current, component_bytes + total),
+                on_phase, network, download_source,
             )
-            model_progress = lambda current, total: progress(component_bytes + current, component_bytes + total)
-        else:
-            model_progress = progress
-        await asyncio.to_thread(self.models.ensure, spec, model_progress, on_phase, network, download_source)
         # clean up legacy resources once the install succeeds; a cleanup failure doesn't change the result.
         await asyncio.to_thread(self._cleanup_after_install, resource_id)
 

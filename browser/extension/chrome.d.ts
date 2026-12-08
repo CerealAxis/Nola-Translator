@@ -10,6 +10,7 @@ interface ChromePort {
 interface ChromeSender { id?: string; tab?: { id?: number; url?: string }; frameId?: number; url?: string }
 interface ChromeScript { id: string; matches: string[]; js: string[]; runAt: 'document_start' | 'document_idle'; world?: 'MAIN' | 'ISOLATED'; persistAcrossSessions?: boolean }
 declare const chrome: {
+  i18n?: { detectLanguage(text: string): Promise<{ isReliable: boolean; languages: { language: string; percentage: number }[] }> }
   offscreen?: { createDocument(options: { url: string; reasons: string[]; justification: string }): Promise<void>; closeDocument(): Promise<void> }
   contextMenus: { removeAll(): Promise<void>; create(options: { id: string; title: string; contexts: string[] }): void; onClicked: ChromeEvent<(info: { menuItemId: string | number; selectionText?: string }, tab?: { id?: number; url?: string }) => void> }
   commands: { onCommand: ChromeEvent<(command: string) => void> }

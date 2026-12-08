@@ -1,11 +1,13 @@
 import { setTimeout as delay } from 'node:timers/promises'
 import { z } from 'zod'
 import type { NolaAccountAction, NolaAccountMembership, NolaAccountProfile, NolaAccountSnapshot } from '../shared/nola-account'
+import { feedbackMediaLimit, feedbackMediaType, feedbackPost, feedbackPostResult, feedbackUpload, feedbackUploadResult } from '../shared/nola-account'
 import { StaleCredentialError, type SecureCredentialStore } from './secure-store'
 
 const API_ORIGIN = 'https://api.nolax.org'
 const AUTH_HANDLER = 'https://auth.nolax.org/account/handler/'
 const PROJECT_ID = 'bae2912f-8b3b-4d8f-a7df-caff800a1c96'
+const FEEDBACK_ENDPOINT = 'https://community.nolax.org/api/portal/nola-feedback'
 const AUTH_TIMEOUT = 5 * 60_000
 const CREDENTIAL_KEY = 'session'
 const PLUS_PRODUCT = 'nola-plus'
@@ -37,6 +39,10 @@ type Session = z.infer<typeof storedSession>
 
 class AccountRequestError extends Error {
   constructor(readonly status: number) { super('NOLA_ACCOUNT_REQUEST_FAILED') }
+}
+
+class FeedbackRequestError extends Error {
+  constructor(readonly code: string, readonly status?: number) { super(code) }
 }
 
 export class NolaAccount {
@@ -85,6 +91,64 @@ export class NolaAccount {
       method: 'POST', signal, headers: { 'x-hexclave-refresh-token': refreshToken },
     }))
     return refreshed.access_token
+  }
+
+  private async requestFeedback(url: URL, body: BodyInit | undefined, contentType: string, timeout: number): Promise<unknown> {
+    const session = await this.getSession()
+    if (!session) throw new FeedbackRequestError('FEEDBACK_SIGN_IN_REQUIRED')
+    let accessToken: string
+    try {
+      accessToken = await this.refreshAccessToken(session.refreshToken)
+    } catch (error) {
+      if (error instanceof AccountRequestError && error.status === 401) {
+        if (await this.getSession() === session) await this.command('sign-out')
+        throw new FeedbackRequestError('FEEDBACK_SIGN_IN_REQUIRED')
+      }
+      throw error
+    }
+    if (await this.getSession() !== session) throw new FeedbackRequestError('FEEDBACK_SIGN_IN_REQUIRED')
+    const response = await this.requestFetch(url, {
+      method: body === undefined ? 'GET' : 'POST', body, redirect: 'error', signal: AbortSignal.timeout(timeout),
+      headers: { authorization: `Bearer ${accessToken}`, 'content-type': contentType },
+    })
+    const result: unknown = await response.json().catch(() => null)
+    if (!response.ok) {
+      const code = z.object({ code: z.enum([
+        'SIGN_IN_REQUIRED', 'VERIFY_EMAIL', 'ACCOUNT_CONFLICT', 'RATE_LIMITED', 'POST_TOO_LARGE',
+        'MEDIA_TOO_LARGE', 'INVALID_MEDIA', 'BOARD_UNAVAILABLE', 'PORTAL_ACCESS_REQUIRED',
+      ]) }).safeParse(result)
+      throw new FeedbackRequestError(code.success ? `FEEDBACK_${code.data.code}` : 'FEEDBACK_REQUEST_FAILED', response.status)
+    }
+    return result
+  }
+
+  async uploadFeedbackMedia(input: unknown) {
+    const { name, bytes } = feedbackUpload.parse(input)
+    const mimeType = feedbackMediaType(name)
+    if (!mimeType || bytes.byteLength === 0) throw new FeedbackRequestError('FEEDBACK_INVALID_MEDIA')
+    if (bytes.byteLength > feedbackMediaLimit(mimeType)) throw new FeedbackRequestError('FEEDBACK_MEDIA_TOO_LARGE')
+    const url = new URL(FEEDBACK_ENDPOINT)
+    url.searchParams.set('filename', name)
+    const result = feedbackUploadResult.parse(await this.requestFeedback(url, bytes, mimeType, 180_000))
+    const mediaUrl = new URL(result.publicUrl, url.origin)
+    if (mediaUrl.protocol !== 'https:') throw new FeedbackRequestError('FEEDBACK_INVALID_MEDIA')
+    return { publicUrl: mediaUrl.href }
+  }
+
+  async submitFeedback(input: unknown) {
+    const payload = JSON.stringify(feedbackPost.parse(input))
+    if (Buffer.byteLength(payload) > 256 * 1024) throw new FeedbackRequestError('FEEDBACK_POST_TOO_LARGE')
+    return feedbackPostResult.parse(await this.requestFeedback(new URL(FEEDBACK_ENDPOINT), payload, 'application/json', 45_000))
+  }
+
+  async searchFeedbackMentions(input: unknown) {
+    const query = z.string().trim().max(80).parse(input)
+    const url = new URL(FEEDBACK_ENDPOINT)
+    url.searchParams.set('q', query)
+    const result = z.array(z.object({ principalId: z.string(), displayName: z.string().nullable() })).parse(
+      await this.requestFeedback(url, undefined, 'application/json', 10_000),
+    )
+    return result.flatMap(entry => entry.displayName ? [{ id: entry.principalId, label: entry.displayName }] : [])
   }
 
   private async fetchAppearanceAccess(session: Session): Promise<boolean> {

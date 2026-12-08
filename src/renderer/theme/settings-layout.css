@@ -1,0 +1,143 @@
+@layer base {
+  :root {
+    --nola-content-max: 1600px;
+    --nola-page-padding: 24px;
+  }
+}
+
+@layer components {
+  .nola-route-content {
+    display: flex;
+    flex-direction: column;
+    width: 100%;
+    min-width: 0;
+    max-width: var(--nola-content-max);
+    margin: 0 auto;
+    padding: var(--nola-page-padding);
+    gap: var(--panel-gap);
+  }
+  .nola-route-content > * {
+    min-width: 0;
+  }
+}
+
+@layer utilities {
+  .nola-nav-button.button {
+    position: relative;
+    display: flex;
+    width: 100%;
+    height: var(--space-4);
+    min-width: 0;
+    justify-content: flex-start;
+    gap: var(--space-1);
+    padding-inline: var(--space-1);
+    overflow: hidden;
+  }
+  .nola-nav-button.button svg {
+    width: var(--space-2);
+    height: var(--space-2);
+  }
+}
+
+@media (max-width: 1024px), (max-height: 700px) {
+  :root {
+    --nola-page-padding: 16px;
+  }
+}
+
+:is(.nola-route-content, .nola-route-content > *):has(> [data-slot="page-header"]:first-child) {
+  row-gap: var(--panel-gap);
+}
+
+:is(.nola-route-content, .nola-route-content > *) > [data-slot="page-header"]:first-child:not(:last-child) {
+  margin-block-end: calc(var(--page-heading-gap) - var(--panel-gap));
+}
+
+.settings-page,
+.nola-settings-main {
+  --settings-control-max-width: calc(var(--space-8) * 4);
+  --settings-control-radius: var(--field-radius);
+}
+
+.settings-panel {
+  display: flex;
+  flex-direction: column;
+  gap: var(--panel-gap);
+  min-width: 0;
+}
+
+.settings-group {
+  min-width: 0;
+  container: settings-group / inline-size;
+}
+
+.settings-group__heading {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1);
+  margin-block-end: var(--section-heading-gap);
+}
+
+.settings-group__heading > :is(p, h4) {
+  margin: 0;
+  color: var(--foreground);
+  overflow-wrap: anywhere;
+  @apply type-body font-semibold;
+}
+
+.settings-group__fields {
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.settings-row,
+:where(.nola-extension-settings-fields) > [data-slot="field"]:where(:not(.nola-field-stack)) {
+  display: grid;
+  grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr);
+  align-items: center;
+  gap: var(--field-gap);
+  min-height: var(--space-6);
+  padding-block: calc(var(--field-gap) / 2);
+  border-block-end: 1px solid var(--separator);
+  min-width: 0;
+}
+
+.settings-row:last-child,
+:where(.nola-extension-settings-fields) > [data-slot="field"]:where(:not(.nola-field-stack)):last-child {
+  border-bottom: 0;
+}
+
+.settings-row__label {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--description-gap);
+}
+
+.settings-row__control {
+  display: flex;
+  justify-content: flex-end;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  min-width: 0;
+}
+
+@container settings-group (max-width: 35rem) {
+  .settings-group .settings-row,
+  :where(.nola-extension-settings-fields) > [data-slot="field"]:where(:not(.nola-field-stack)) {
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--space-1);
+    padding-block: var(--space-1);
+  }
+  .settings-group .settings-row__control {
+    justify-content: flex-start;
+  }
+  .settings-group .settings-row:has(> .settings-row__control > .switch:only-child),
+  :where(.nola-extension-settings-fields) > [data-slot="field"]:where(:not(.nola-field-stack)):has(> [data-slot="switch"]) {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+}

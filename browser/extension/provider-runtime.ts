@@ -1,10 +1,10 @@
 import { z } from 'zod'
 import { CAPABILITIES, createProvider, getProvider, isBundledProviderCopy, loadProviders, providerSchema, type Capability, type ProviderConnection } from './providers'
-import { DISABLED_PROVIDER, loadPreferences, MAX_WEB_TRANSLATION_CONCURRENCY, siteEnabled, type Preferences } from './preferences'
+import { DISABLED_PROVIDER, loadPreferences, siteEnabled, type Preferences } from './preferences'
 import { generateWith, ProviderError, safeProviderError, synthesizeWith, translateImageWith, translateWith } from './provider-execution'
 import { nativeRequest, nativeTranslationSummary } from './native-provider'
 import { createTranslationCache, translationCacheKey } from './translation-cache'
-import { batchTranslation } from './provider-batch'
+import { batchTranslation, translationBatchSize } from './provider-batch'
 import { extensionGlossary, recoverExtensionConfiguration } from './glossary-store'
 import { glossaryPrompt, resolveGlossaryTerms } from '../../src/shared/glossary-match'
 import type { GlossaryTerm } from '../../src/shared/glossary'
@@ -44,14 +44,16 @@ function expireEntry(map: Map<string, number>, id: string, until: number): void 
 
 async function desktopTranslationLimit(): Promise<number> {
   const { textTranslationConcurrency: limit } = await nativeTranslationSummary()
-  return typeof limit === 'number' && Number.isInteger(limit) && limit >= 1 && limit <= MAX_WEB_TRANSLATION_CONCURRENCY ? limit : 1
+  return typeof limit === 'number' && Number.isSafeInteger(limit) && limit >= 1 ? limit : 1
 }
 
-export function runLimitedTranslation(id: string, limit: number, signal: AbortSignal, run: () => Promise<string>, priority = false): Promise<string> {
+type TranslationScheduling = 'web' | 'interactive'
+
+export function runLimitedTranslation(id: string, limit: number, signal: AbortSignal, run: () => Promise<string>, purpose?: TranslationScheduling): Promise<string> {
   signal.throwIfAborted()
   const queue = translationQueues.get(id) ?? { active: 0, limit, pending: [], interactive: [] }
-  const waiting = priority ? queue.interactive : queue.pending
-  if (waiting.length >= (priority ? 16 : 128)) throw new ProviderError('providerRateLimit')
+  const waiting = purpose === 'interactive' ? queue.interactive : queue.pending
+  if (purpose !== 'web' && waiting.length >= (purpose === 'interactive' ? 16 : 128)) throw new ProviderError('providerRateLimit')
   queue.limit = limit
   translationQueues.set(id, queue)
   const drain = () => {
@@ -106,21 +108,21 @@ async function throttle(id: string, rate: number, signal: AbortSignal): Promise<
     else waiting.delete(id)
   }
 }
-export async function scheduleProviderTranslation(provider: ProviderConnection, preferences: Preferences, signal: AbortSignal, run: () => Promise<string>, interactive = false): Promise<string> {
+export async function scheduleProviderTranslation(provider: ProviderConnection, preferences: Preferences, signal: AbortSignal, run: () => Promise<string>, purpose?: TranslationScheduling): Promise<string> {
   const native = provider.preset === 'nola'
   const configured = provider.translationConcurrency ?? preferences.webConcurrency
   const concurrency = native ? await desktopTranslationLimit() : configured
   const channel = isBundledProviderCopy(provider) ? `bundled:${provider.preset}` : `connection:${provider.id}`
   const request = async () => {
     try {
-      return await runLimitedTranslation(channel, concurrency, signal, async () => {
+      return await runLimitedTranslation(provider.id, concurrency, signal, async () => {
         for (let until = cooldownUntil.get(channel) ?? 0; until > Date.now(); until = cooldownUntil.get(channel) ?? 0) {
           await waitForDelay(until - Date.now(), signal)
         }
-        if (!native) await throttle(channel, preferences.requestRate, signal)
+        if (!native && purpose !== 'web') await throttle(channel, preferences.requestRate, signal)
         signal.throwIfAborted()
         return run()
-      }, interactive)
+      }, purpose)
     } catch (error) {
       if (error instanceof ProviderError && error.retryAfterMs !== undefined &&
         (error.code === 'providerRateLimit' || error.code === 'providerRequestFailed')) {
@@ -178,13 +180,18 @@ export function setupProviderRuntime(): void {
         if (request.type === 'translationLimits' && request.desktop) return { desktopConcurrency: await desktopTranslationLimit() }
         const contextEnabled = preferences.contextAware && preferences.llmProvider !== DISABLED_PROVIDER
         if (request.type === 'translateImage') {
-          const provider = createProvider('index-translate')
+          const provider = { ...createProvider('index-translate'), id: 'index-translate' }
           return { text: await scheduleProviderTranslation(provider, preferences, signal, () => translateImageWith(provider, request.image, request.targetLanguage, signal, request.text)) }
         }
         if (request.type === 'translationLimits') {
           const providers = await loadProviders()
           const limit = (id: string) => id === 'desktop' ? undefined : providers.find(provider => provider.id === id)?.translationConcurrency ?? preferences.webConcurrency
-          return { webConcurrency: limit(preferences.pageProvider), subtitleConcurrency: limit(preferences.subtitleProvider) }
+          const pageProvider = providers.find(provider => provider.id === preferences.pageProvider)
+          return {
+            webConcurrency: limit(preferences.pageProvider),
+            webBatchSize: translationBatchSize(pageProvider, preferences.batchSize),
+            subtitleConcurrency: limit(preferences.subtitleProvider),
+          }
         }
         if (request.type === 'test') {
           const provider = request.connection
@@ -250,16 +257,18 @@ export function setupProviderRuntime(): void {
         let result = ''
         // Native framing and free translation services impose smaller per-request limits.
         const chunks = glossaryChunks(request.text, matched.hits, index ? 2000 : 3500)
-        const interactive = request.purpose === 'input' || request.purpose === 'selection'
-        const runTranslation = (signal: AbortSignal, run: () => Promise<string>) => scheduleProviderTranslation(provider, preferences, signal, run, interactive)
+        const purpose = request.purpose === 'web' ? 'web' : request.purpose === 'input' || request.purpose === 'selection' ? 'interactive' : undefined
+        const runTranslation = (signal: AbortSignal, run: () => Promise<string>) => scheduleProviderTranslation(provider, preferences, signal, run, purpose)
         let offset = 0
         for (const chunk of chunks) {
           const chunkMatch = glossaryChunkMatch(matched, offset, offset + chunk.length)
           offset += chunk.length
           if (!chunk.trim()) { result += chunk; continue }
           const chunkPrompt = buildTranslationPrompt(chunk, request.sourceLanguage, request.targetLanguage, template, chunkMatch.terms, index) + contextPrompt
-          const translated = await batchTranslation(JSON.stringify([provider.id, request.sourceLanguage, request.targetLanguage, template, host, context, chunkMatch.signature]), provider, chunk, chunkPrompt, interactive ? 1 : preferences.batchSize, signal, item =>
-            runTranslation(item.signal, () => translateWith(provider, item.text, request.sourceLanguage, request.targetLanguage, item.prompt, item.signal, chunkMatch)), runTranslation)
+          const translateChunk = (text: string, prompt: string, signal: AbortSignal) =>
+            runTranslation(signal, () => translateWith(provider, text, request.sourceLanguage, request.targetLanguage, prompt, signal, chunkMatch))
+          const translated = await batchTranslation(JSON.stringify([provider.id, request.sourceLanguage, request.targetLanguage, template, host, context, chunkMatch.signature, purpose === 'web']), provider, chunk, chunkPrompt, purpose === 'interactive' ? 1 : preferences.batchSize, signal,
+            item => translateChunk(item.text, item.prompt, item.signal), runTranslation)
           result += (chunk.match(/^\s*/u)?.[0] ?? '') + translated.trim() + (chunk.match(/\s*$/u)?.[0] ?? '')
         }
         await stillCurrent()

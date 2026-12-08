@@ -174,6 +174,9 @@ const api: NolaTranslatorApi = {
   isMainlandChina: () => invoke('app:is-mainland-china'),
   nolaAccount: {
     command: action => invoke('nola-account:command', action),
+    uploadFeedbackMedia: input => invoke('nola-account:feedback-upload', input),
+    submitFeedback: input => invoke('nola-account:feedback-submit', input),
+    searchFeedbackMentions: query => invoke('nola-account:feedback-mentions', query),
     onChanged: callback => {
       const listener = (_event: Electron.IpcRendererEvent, snapshot: Parameters<typeof callback>[0]) => callback(snapshot)
       ipcRenderer.on('nola-account:changed', listener)

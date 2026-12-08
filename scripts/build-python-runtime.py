@@ -97,6 +97,7 @@ def main() -> None:
                         ignore=shutil.ignore_patterns("__pycache__", "__editable__*", "torch", "torchgen", "functorch",
                                                      "torch-*.dist-info", "torch_directml*", "xformers*", "torchaudio*", "torchvision*",
                                                      "crispasr*", "onnxruntime*", "cv2", "opencv_python*",
+                                                     "piper", "piper_tts*.dist-info", "g2pw*",
                                                      "pyopenjtalk*", "sudachipy*", "sudachidict_core*"))
         flatten_license_paths(site_packages)
         engine = site_packages / "nola_translator_engine"
@@ -131,7 +132,7 @@ def main() -> None:
             "assert find_spec('onnxruntime') is None and find_spec('crispasr') is None; "
             "assert '/api/v2/health/ready' in create_app().openapi()['paths']; "
             "from xml.etree.ElementTree import fromstring; assert fromstring('<probe/>').tag == 'probe'; "
-            "assert version('piper-tts') == '1.8.0' and version('kokoro') == '0.9.4' and version('qwen-tts') == '0.1.1'; "
+            "assert version('kokoro') == '0.9.4' and version('qwen-tts') == '0.1.1'; "
             "assert version('tokenizers') == '0.23.1'; "
             "assert sqlite3.connect(':memory:').execute('select 1').fetchone() == (1,); "
             "encoder = lameenc.Encoder(); encoder.set_bit_rate(128); encoder.set_in_sample_rate(24000); encoder.set_channels(1); "

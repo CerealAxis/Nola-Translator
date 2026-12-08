@@ -382,14 +382,15 @@ def register_local_mt(registry: ModelRegistry, root: Path) -> None:
 def register_local_tts(registry: ModelRegistry, root: Path) -> None:
     from ...models.manager import ModelManager
     from ...models.speech_vision_expansion_catalog import PIPER_MULTILINGUAL_ONNX_SPECS
-    from ...optional_components import JAPANESE_PIPER_MODEL, PIPER_JAPANESE, component_ready
+    from ...optional_components import component_ready, piper_components
     from ...resources import ADDITIONAL_TTS_SPECS, KOKORO_SPECS, PIPER_ONNX_SPECS, QWEN3_TTS_SPECS, RESOURCE_BY_ID
 
     manager = ModelManager(root)
     for spec in (*QWEN3_TTS_SPECS, *ADDITIONAL_TTS_SPECS, *PIPER_ONNX_SPECS, *PIPER_MULTILINGUAL_ONNX_SPECS, *KOKORO_SPECS):
         resource = RESOURCE_BY_ID[spec.model_id]
         installed = manager.is_installed(spec) and (
-            spec.model_id != JAPANESE_PIPER_MODEL or component_ready(root, PIPER_JAPANESE)
+            resource.provider != "piper-onnx"
+            or all(component_ready(root, component) for component in piper_components(spec.model_id))
         )
         existing = registry.get(spec.model_id)
         if existing is not None:
@@ -438,6 +439,7 @@ def register_local_llm(registry: ModelRegistry, root: Path) -> None:
 def register_custom_models(registry: ModelRegistry, root: Path) -> None:
     from ...models.manager import ModelManager
     from ...models.registry import CustomModelRegistry, RegistryError
+    from ...optional_components import PIPER, component_ready
 
     manager = ModelManager(root)
     installed = set()
@@ -449,6 +451,8 @@ def register_custom_models(registry: ModelRegistry, root: Path) -> None:
         spec = entry.spec()
         config = entry.configuration
         if not manager.is_installed(spec) or config is None and entry.slot != "synthesis":
+            continue
+        if entry.adapter_id == "piper-onnx" and not component_ready(root, PIPER):
             continue
         binding = {"recognition": ModelKind.ASR, "translation": ModelKind.MT, "synthesis": ModelKind.TTS}[entry.slot]
         options: dict[str, object] = {"model_adapter": entry.adapter_id, "revision": entry.revision}

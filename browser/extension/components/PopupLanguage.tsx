@@ -12,7 +12,7 @@ export function PopupLanguage({ label, value, options, onChange, t, disabled, si
       <span><strong>{selected?.label}</strong><small>{label}</small></span>
     </ComboboxTrigger></TooltipHint>
     <div ref={containerRef} className="nola-portal-container" />
-    {container && <ComboboxContent container={container} className="nola-popup-language-list">
+    {container && <ComboboxContent container={container} className="nola-popup-language-list" initialFocus={false}>
       <ComboboxInput aria-label={t('searchLanguages')} placeholder={t('searchLanguages')} />
       <ComboboxEmpty>{t('noLanguages')}</ComboboxEmpty>
       <ComboboxList>{(option: ChoiceOption) => <ComboboxItem key={option.value} value={option} disabled={option.disabled}>{option.label}</ComboboxItem>}</ComboboxList>

@@ -27,7 +27,7 @@ export function RangeField({ label, value, onChange, min = 0, max = 100, step = 
 
 export function ColorField({ label, value, onChange }: { label: string; value: string; onChange(value: string): void }) {
   const [container, containerRef] = usePortalContainer()
-  return <Field className="nola-color-field"><FieldLabel>{label}</FieldLabel><ColorPicker label={label} value={value} presets={[]} onChange={onChange} container={container} /><div ref={containerRef} className="nola-portal-container" /></Field>
+  return <Field className="nola-color-field"><FieldLabel>{label}</FieldLabel><div className="nola-color-control"><ColorPicker label={label} value={value} presets={[]} onChange={onChange} container={container} /><div ref={containerRef} className="nola-portal-container" /></div></Field>
 }
 
 export const subtitleFontOptions = (value: string, t: ReturnType<typeof browserText>) => [...new Set(['system-ui', 'sans-serif', 'serif', 'monospace', value])].map(font => ({ value: font, label: font === 'system-ui' ? t('systemFont') : font, previewFont: ['system-ui', 'sans-serif', 'serif', 'monospace'].includes(font) ? font : JSON.stringify(font) }))
@@ -84,7 +84,7 @@ export function ConnectionStatus({ t, compact = false, onReconnect }: { t: Retur
   const variant = status === 'connected' && !checking ? 'success' : 'secondary'
   if (compact) return <div className="nola-provider-status" aria-busy={checking}>
     <Badge role="status" variant={variant}>{label}</Badge>
-    {status === 'disconnected' && <Button variant="secondary" size="icon-xs" disabled={checking} aria-label={t('reconnect')} tooltip={t('reconnect')} onClick={() => void check(true)}><RefreshCw aria-hidden="true" /></Button>}
+    {status === 'disconnected' && <Button variant="bare" size="icon-xs" disabled={checking} aria-label={t('reconnect')} tooltip={t('reconnect')} onClick={() => void check(true)}><RefreshCw aria-hidden="true" /></Button>}
   </div>
   return <span className="flex" role="status" aria-busy={checking}>
     <TooltipHint content={t('testConnection')} disabledTrigger={checking}>

@@ -1517,6 +1517,18 @@ if (!hasSingleInstanceLock) {
       assertFeatureSender(event, true)
       return nolaAccount.command(nolaAccountAction.parse(action))
     })
+    loggedHandle('nola-account:feedback-upload', (event, input: unknown) => {
+      assertFeatureSender(event, true)
+      return nolaAccount.uploadFeedbackMedia(input)
+    })
+    loggedHandle('nola-account:feedback-submit', (event, input: unknown) => {
+      assertFeatureSender(event, true)
+      return nolaAccount.submitFeedback(input)
+    })
+    loggedHandle('nola-account:feedback-mentions', (event, input: unknown) => {
+      assertFeatureSender(event, true)
+      return nolaAccount.searchFeedbackMentions(input)
+    })
     loggedHandle('app:is-mainland-china', event => {
       assertFeatureSender(event, true)
       return isMainlandChina()

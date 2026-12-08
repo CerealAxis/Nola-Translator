@@ -31,11 +31,15 @@ from .models.speech_vision_expansion_catalog import (
     VIBEVOICE_ASR_PYTORCH,
 )
 from .protocol import NetworkSettings
-from .optional_components import JAPANESE_PIPER_MODEL, PIPER_JAPANESE, install_component
+from .optional_components import (
+    PIPER_JAPANESE, component_ready, install_component, piper_components, stage_component_wheels,
+)
 
 Progress = Callable[[dict], None]
 MAX_REQUEST_BYTES = 1024 * 1024
 MAX_PACKAGE_MODELS = 16
+PIPER_MODELS = {spec.model_id for spec in (*PIPER_ONNX_SPECS, *PIPER_MULTILINGUAL_ONNX_SPECS)}
+COMPONENT_DIRECTORY = ".nola-components"
 
 
 class OfflineError(RuntimeError):
@@ -220,9 +224,11 @@ def inspect(source: Path, model_root: Path, progress: Progress = lambda _: None)
     for spec, variant, directory in selections:
         issue, files = _check(spec, variant, directory, progress)
         installed_issue, _ = _check(spec, "modelscope" if variant == "modelscope" else "huggingface", model_root / spec.directory)
+        installed = not installed_issue and (spec.model_id not in PIPER_MODELS
+                    or all(component_ready(model_root, component) for component in piper_components(spec.model_id)))
         item = {"id": spec.model_id, "name": spec.model_id, "kind": "model",
                 "bytes": sum(entry.size for entry in spec.files_for(variant)),
-                "status": "invalid" if issue else "installed" if not installed_issue else "ready"}
+                "status": "invalid" if issue else "installed" if installed else "ready"}
         if issue:
             item.update(issue=issue, files=files)
         items.append(item)
@@ -234,13 +240,16 @@ def inspect(source: Path, model_root: Path, progress: Progress = lambda _: None)
 
 
 def install(source: Path, model_root: Path, model_ids: list[str] | None = None,
-            progress: Progress = lambda _: None) -> dict:
+            progress: Progress = lambda _: None, *,
+            install_dependencies: Callable[[str, Path], None] | None = None) -> dict:
     preview = inspect(source, model_root, progress)
     if preview["issues"]:
         raise OfflineError(preview["issues"][0])
     for spec, variant, directory in _selections(source):
         if model_ids is not None and spec.model_id not in model_ids:
             continue
+        if install_dependencies and spec.model_id in PIPER_MODELS:
+            install_dependencies(spec.model_id, directory)
         if not _check(spec, variant, model_root / spec.directory)[0]:
             continue
         entries = {spec.url_for(entry, source=variant): entry for entry in spec.files_for(variant)}
@@ -266,6 +275,12 @@ def _copy(source: Path, target: Path, callback, total: int) -> None:
             writer.write(chunk)
             copied += len(chunk)
             callback(copied, total)
+
+
+def _component_progress(progress: Progress, component: str):
+    return lambda current, total: progress({
+        "type": "progress", "phase": "download", "current": current, "total": total, "detail": component,
+    })
 
 
 def prepare(model_ids: list[str], model_root: Path, destination: Path,
@@ -305,6 +320,16 @@ def prepare(model_ids: list[str], model_root: Path, destination: Path,
             if issue:
                 raise OfflineError(issue)
         records.append(_record(spec, catalog_source))
+    components = dict.fromkeys(component for model_id in model_ids if model_id in PIPER_MODELS
+                               for component in piper_components(model_id))
+    wheel_root = (package_root / records[0]["directory"] if export_single else destination) / COMPONENT_DIRECTORY
+    for component in components:
+        directory = wheel_root / component
+        if not _local(directory, destination):
+            raise OfflineError("invalidPackage")
+        directory.mkdir(parents=True, exist_ok=True)
+        stage_component_wheels(model_root, component, directory,
+                               _component_progress(progress, component), lambda _phase: None, network)
     inventory = destination / "models.json"
     if not _local(inventory, destination):
         raise OfflineError("invalidPackage")
@@ -347,23 +372,29 @@ def main() -> None:
         root = Path(request["modelRoot"])
         operation = request["operation"]
 
-        def install_japanese_pronunciation(network):
-            install_component(
-                root, PIPER_JAPANESE,
-                lambda current, total: emit({
-                    "type": "progress", "phase": "download", "current": current, "total": total,
-                    "detail": JAPANESE_PIPER_MODEL,
-                }),
-                lambda _phase: None, network,
-            )
+        network = NetworkSettings.model_validate(request["network"]) if request.get("network") else None
+        source = Path(request["source"]) if "source" in request else None
+
+        def install_piper_dependencies(model_id: str, voice_directory: Path, *, japanese: bool = False):
+            components = piper_components(model_id)
+            if japanese and PIPER_JAPANESE not in components:
+                components += (PIPER_JAPANESE,)
+            for component in components:
+                wheel_dir = voice_directory / COMPONENT_DIRECTORY / component
+                wheel_root = voice_directory
+                if not wheel_dir.exists():
+                    wheel_root = source.parent if source.is_file() else source
+                    wheel_dir = wheel_root / COMPONENT_DIRECTORY / component
+                if not _local(wheel_dir, wheel_root):
+                    raise OfflineError("invalidPackage")
+                install_component(root, component, _component_progress(emit, component), lambda _phase: None,
+                                  network, wheel_dir if wheel_dir.is_dir() else None)
 
         # A Nola export follows the same trusted catalog checks as an offline bundle.
         # Loader trials are for loose files whose compatibility is otherwise unknown.
         if (request.get("localImport") and operation in ("inspect", "install")
-                and _model_manifest(Path(request["source"])) is None):
+                and _model_manifest(source) is None):
             from .local_models import _json, inspect_local, import_local, probe_local, LocalModelError
-            source = Path(request["source"])
-            network = NetworkSettings.model_validate(request["network"]) if request.get("network") else None
             try:
                 # Byte matching establishes identity only; every selected model also clears loader compatibility.
                 try:
@@ -376,8 +407,8 @@ def main() -> None:
                     request.get("repo"), network, emit)
                 if operation == "install" and entry.adapter_id == "piper-onnx":
                     voice = next((file.path for file in entry.files if file.path.lower().endswith(".onnx")), None)
-                    if voice and _json(directory / f"{voice}.json").get("phoneme_type") == "japanese":
-                        install_japanese_pronunciation(network)
+                    japanese = bool(voice and _json(directory / f"{voice}.json").get("phoneme_type") == "japanese")
+                    install_piper_dependencies(entry.resource_id, directory, japanese=japanese)
                 if known and not entry.repo.startswith("local/"):
                     known = [item for item in known if entry.repo in (item[0].repo, item[0].modelscope_repo)]
                 if known:
@@ -402,16 +433,10 @@ def main() -> None:
                 if operation == "install":
                     raise OfflineError(error.issue, error.reason) from error
         elif operation == "inspect":
-            result = inspect(Path(request["source"]), root, emit)
+            result = inspect(source, root, emit)
         elif operation == "install":
-            result = install(Path(request["source"]), root, request.get("modelIds"), emit)
-            if request.get("localImport") and any(
-                item["id"] == JAPANESE_PIPER_MODEL and item["status"] == "installed" for item in result["items"]
-            ):
-                network = NetworkSettings.model_validate(request["network"]) if request.get("network") else None
-                install_japanese_pronunciation(network)
+            result = install(source, root, request.get("modelIds"), emit, install_dependencies=install_piper_dependencies)
         elif operation == "prepare":
-            network = NetworkSettings.model_validate(request["network"]) if request.get("network") else None
             result = prepare(request["modelIds"], root, Path(request["destination"]), network, emit,
                              request.get("modelSource"), request.get("exportModel", False))
         else:

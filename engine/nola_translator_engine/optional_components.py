@@ -32,6 +32,7 @@ class Component:
 
 
 OPENCV = "python-opencv"
+PIPER = "piper-onnx"
 PIPER_JAPANESE = "piper-japanese"
 JAPANESE_PIPER_MODEL = "tts-piper-onnx-ja-jp-hi-fi-captain-medium"
 COMPONENTS = {
@@ -40,6 +41,14 @@ COMPONENTS = {
          "opencv_python_headless-4.11.0.86-cp37-abi3-win_amd64.whl", 39402386,
          "6c304df9caa7a6a5710b91709dd4786bf20a74d57672b3c31f7033cc638174ca"),
     ), "import cv2, numpy; assert cv2.resize(numpy.zeros((3, 3), numpy.uint8), (2, 2)).shape == (2, 2)"),
+    PIPER: Component("Piper ONNX", ("piper", "g2pw"), (
+        ("12/9c/c736d1961cf9ce0655278731b9430df41892ca2ded7b09dabcb340612158/"
+         "piper_tts-1.8.0-cp39-abi3-win_amd64.whl", 34119688,
+         "5da9bfdb05dfe15da3536859d422e605483ffa6d2b3ec2c5b9593bae6b5aa6a4"),
+        ("6c/9b/36aa8e799bc0834acc18f73f11c1740ec17b75b532743a3d83f06f4e6885/"
+         "g2pw-0.1.2-py3-none-any.whl", 283632,
+         "88e1252efbdc56fe7efef6368266129628926afac2797f87cb5a059ce4b3ff65"),
+    ), "from importlib.util import find_spec; assert find_spec('piper') and find_spec('g2pw')"),
     PIPER_JAPANESE: Component("Piper Japanese", ("pyopenjtalk", "sudachipy", "sudachidict_core"), (
         ("e2/96/3e29ad3a1a90de0822c9abc5f68acc98ccfe2c27b62692a1d2e2a762fabb/"
          "pyopenjtalk_plus-0.4.1.post10-cp312-cp312-win_amd64.whl", 25587940,
@@ -52,6 +61,10 @@ COMPONENTS = {
          "8d0429db2d02d408daa7dccd062a6d8c2984a07f8e448b49a3ea694377617658"),
     ), "import pyopenjtalk; from sudachipy import Dictionary; Dictionary().create(); assert pyopenjtalk.g2p('こんにちは')"),
 }
+
+
+def piper_components(resource_id: str) -> tuple[str, ...]:
+    return (PIPER, PIPER_JAPANESE) if resource_id == JAPANESE_PIPER_MODEL else (PIPER,)
 
 
 def _directory(root: Path, component_id: str) -> Path:
@@ -135,7 +148,35 @@ def remove_opencv(root: Path) -> None:
         shutil.rmtree(retired, ignore_errors=True)
 
 
-def install_component(root: Path, component_id: str, progress, on_phase, network=None) -> None:
+def stage_component_wheels(root: Path, component_id: str, destination: Path, progress, on_phase,
+                           network=None, source: Path | None = None) -> list[Path]:
+    component = COMPONENTS[component_id]
+    if network is not None:
+        network = network.model_copy(update={"proxyForModelDownload": network.proxyForPip})
+    downloader = ResumableParallelDownloader(root, http_opener(network))
+    completed = 0
+    paths = []
+    for relative, size, digest in component.wheels:
+        entry = FileEntry(relative.rsplit("/", 1)[1], size, digest)
+        path = destination / entry.path
+        on_phase("download")
+        if source is None:
+            downloader.download("https://files.pythonhosted.org/packages/" + relative, path, entry,
+                                lambda current, _total: progress(completed + current, component.bytes))
+        else:
+            original = source / entry.path
+            if original.is_symlink() or original.is_junction() or original.stat().st_size != size:
+                raise OSError(f"Invalid Python component wheel: {entry.path}")
+            shutil.copyfile(original, path)
+        on_phase("verify")
+        ModelManager._verify_file(path, entry, lambda: progress(completed + size, component.bytes))
+        completed += size
+        paths.append(path)
+    return paths
+
+
+def install_component(root: Path, component_id: str, progress, on_phase, network=None,
+                      source: Path | None = None) -> None:
     component = COMPONENTS[component_id]
     target = _directory(root, component_id)
     if component_ready(root, component_id):
@@ -155,27 +196,13 @@ def install_component(root: Path, component_id: str, progress, on_phase, network
             return
         with TemporaryDirectory(prefix=f".{component_id}-", dir=target.parent) as temporary:
             staging = Path(temporary)
-            if network is not None:
-                network = network.model_copy(update={"proxyForModelDownload": network.proxyForPip})
-            downloader = ResumableParallelDownloader(root, http_opener(network))
-            paths = []
-            completed = 0
-            for relative, size, digest in component.wheels:
-                entry = FileEntry(relative.rsplit("/", 1)[1], size, digest)
-                path = staging / entry.path
-                on_phase("download")
-                downloader.download("https://files.pythonhosted.org/packages/" + relative, path, entry,
-                                    lambda current, _total: progress(completed + current, component.bytes))
-                on_phase("verify")
-                ModelManager._verify_file(path, entry, lambda: progress(completed + size, component.bytes))
-                completed += size
-                paths.append(str(path))
+            paths = stage_component_wheels(root, component_id, staging, progress, on_phase, network, source)
             on_phase("install")
             site = staging / "site"
             env = {**os.environ, "PIP_CONFIG_FILE": os.devnull, "TEMP": temporary, "TMP": temporary}
             flags = getattr(subprocess, "CREATE_NO_WINDOW", 0)
             subprocess.run([sys.executable, "-I", "-m", "pip", "--isolated", "install", "--disable-pip-version-check",
-                            "--no-index", "--no-deps", "--no-compile", "--target", str(site), *paths],
+                            "--no-index", "--no-deps", "--no-compile", "--target", str(site), *map(str, paths)],
                            env=env, creationflags=flags, check=True, capture_output=True, timeout=180)
             subprocess.run([sys.executable, "-I", "-c",
                             f"import sys; sys.path.insert(0, sys.argv[1]); {component.probe}", str(site)],

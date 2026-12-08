@@ -1,0 +1,41 @@
+/* Image placeholder + resizable image extension styles using shadcn CSS variables */
+
+/* ── Resizable image node ── */
+.ext-image-view {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  width: fit-content;
+  margin-block: 1rem;
+  border-radius: calc(var(--radius) - 2px);
+}
+
+.ext-image-view--left {
+  margin-right: auto;
+}
+
+.ext-image-view--center {
+  margin-inline: auto;
+}
+
+.ext-image-view--right {
+  margin-left: auto;
+}
+
+.ext-image-view--selected {
+  box-shadow: 0 0 0 2px var(--ring);
+}
+
+.ext-image-view-img {
+  display: block;
+  width: 100%;
+  height: auto;
+  border-radius: calc(var(--radius) - 2px);
+}
+
+.ext-image-view-caption {
+  padding-top: 0.375rem;
+  text-align: center;
+  font-size: 0.875rem;
+  color: var(--muted-foreground);
+}
