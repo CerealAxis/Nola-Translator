@@ -9,6 +9,7 @@ import { observeRouteSurface } from './route-motion'
 import { HomePage } from './features/home'
 import { ComicBooksLoading, ComicProjectLoading } from './features/comic/ComicLoading'
 import { SETTINGS_NAVIGATION } from './features/settings/settingsNavigation'
+import { FeedbackProvider } from './features/feedback/FeedbackProvider'
 import { ScreenTranslationNotice } from './features/screen/ScreenTranslationNotice'
 import { GameTranslationNotice } from './features/game/GameTranslationNotice'
 import { GameUnityNotice } from './features/game/GameUnityNotice'
@@ -72,7 +73,7 @@ export function ApplicationShell({ children, pages = APPLICATION_PAGES }: { chil
     </div>}
   </AppShell>
   return <>
-    {shell}
+    <FeedbackProvider>{shell}</FeedbackProvider>
     {onboarding && <ErrorBoundary resetKey={currentRoute.path} fullWindow><Suspense fallback={<PageLoading fullWindow />}>
       <OnboardingPage />
     </Suspense></ErrorBoundary>}

@@ -2,6 +2,7 @@ import { setTimeout as delay } from 'node:timers/promises'
 import { z } from 'zod'
 import type { NolaAccountAction, NolaAccountMembership, NolaAccountProfile, NolaAccountSnapshot } from '../shared/nola-account'
 import { feedbackMediaLimit, feedbackMediaType, feedbackPost, feedbackPostResult, feedbackUpload, feedbackUploadResult } from '../shared/nola-account'
+import { subscriberAvatarPage, subscriberAvatarPageRequest } from '../shared/nola-account'
 import { StaleCredentialError, type SecureCredentialStore } from './secure-store'
 
 const API_ORIGIN = 'https://api.nolax.org'
@@ -10,7 +11,6 @@ const PROJECT_ID = 'bae2912f-8b3b-4d8f-a7df-caff800a1c96'
 const FEEDBACK_ENDPOINT = 'https://community.nolax.org/api/portal/nola-feedback'
 const AUTH_TIMEOUT = 5 * 60_000
 const CREDENTIAL_KEY = 'session'
-const PLUS_PRODUCT = 'nola-plus'
 const PLUS_APPEARANCE_ITEM = 'nola-plus-appearance'
 const ENTITLEMENT_CACHE_MS = 30_000
 
@@ -21,10 +21,7 @@ const pollResult = z.discriminatedUnion('status', [
   z.object({ status: z.literal('success'), refresh_token: code }),
 ])
 const accessTokenResult = z.object({ access_token: code })
-const accountProductsResult = z.object({
-  items: z.array(z.object({ id: z.string().nullable(), subscription: z.object({}).nullish() })),
-  pagination: z.object({ next_cursor: code.nullable() }),
-})
+const accountSummaryResult = z.object({ plus: z.boolean() })
 const userResult = z.object({
   id: code,
   display_name: z.string().nullish(),
@@ -151,6 +148,15 @@ export class NolaAccount {
     return result.flatMap(entry => entry.displayName ? [{ id: entry.principalId, label: entry.displayName }] : [])
   }
 
+  async listSubscriberAvatars(input: unknown) {
+    const { cursor, limit } = subscriberAvatarPageRequest.parse(input)
+    const query = new URLSearchParams({ limit: String(limit) })
+    if (cursor) query.set('cursor', cursor)
+    return subscriberAvatarPage.parse(await this.request(`/payments/subscriber-avatars?${query}`, {
+      cache: 'no-store',
+    }))
+  }
+
   private async fetchAppearanceAccess(session: Session): Promise<boolean> {
     const accessToken = await this.refreshAccessToken(session.refreshToken)
     const headers = { 'x-hexclave-access-token': accessToken }
@@ -164,17 +170,10 @@ export class NolaAccount {
 
   private async fetchMembership(session: Session): Promise<NolaAccountMembership> {
     const accessToken = await this.refreshAccessToken(session.refreshToken)
-    const headers = { 'x-hexclave-access-token': accessToken }
-    const user = userResult.parse(await this.request('/users/me', { headers }))
-    const path = '/payments/products/user/' + encodeURIComponent(user.id)
-    let cursor: string | null = null
-    do {
-      const query = cursor ? '?' + new URLSearchParams({ cursor }).toString() : ''
-      const page = accountProductsResult.parse(await this.request(path + query, { headers }))
-      if (page.items.some(item => item.id === PLUS_PRODUCT && item.subscription)) return 'plus'
-      cursor = page.pagination.next_cursor
-    } while (cursor)
-    return 'free'
+    const { plus } = accountSummaryResult.parse(await this.request('/payments/account-summary', {
+      headers: { 'x-hexclave-access-token': accessToken },
+    }))
+    return plus ? 'plus' : 'free'
   }
 
   async hasAppearanceAccess(refresh = false): Promise<boolean> {

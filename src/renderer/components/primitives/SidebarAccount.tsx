@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, useEffectEvent, useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Menu } from '@base-ui/react/menu'
 import { EllipsisVertical, Globe, LogIn, LogOut, MessagesSquare, Settings, UserRound, UserRoundPlus, X } from 'lucide-react'
 import nolaAvatarUrl from '@/assets/nola-avatar.png'
@@ -6,21 +6,17 @@ import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Separator } from '@/components/ui/separator'
+import { useAccountFeedback } from '@/features/feedback/FeedbackProvider'
 import { useI18n } from '@/i18n'
 import { useRoute } from '@/routes'
-import { getBridge } from '@/store'
-import type { NolaAccountAction, NolaAccountMembership, NolaAccountProfile, NolaAccountSnapshot } from '../../../shared/nola-account'
-import { notifyError, notifyInfo, notifySuccess } from './notify'
+import type { NolaAccountMembership, NolaAccountProfile } from '../../../shared/nola-account'
 
 const MENU_ITEM = 'nola-menu-item flex cursor-pointer items-center gap-3 rounded-nola-ui-xl px-3 py-2 type-body'
-const FeedbackDialog = lazy(() => import('@/features/feedback/FeedbackDialog'))
 
 export function SidebarAccount() {
   const { t } = useI18n()
   const { navigate } = useRoute()
-  const account = getBridge()?.nolaAccount
-  const [snapshot, setSnapshot] = useState<NolaAccountSnapshot>()
-  const [feedback, setFeedback] = useState<'unopened' | 'open' | 'closed'>('unopened')
+  const { account, snapshot, run, openFeedback } = useAccountFeedback()
   const [membership, setMembership] = useState<{ profile: NolaAccountProfile; plan: NolaAccountMembership }>()
   const profile = snapshot?.status === 'signed-in' ? snapshot.profile : undefined
   const pending = snapshot?.status === 'pending'
@@ -35,29 +31,6 @@ export function SidebarAccount() {
     <AvatarImage src={profile?.avatarUrl || nolaAvatarUrl} alt="" referrerPolicy="no-referrer" />
     <AvatarFallback><UserRound /></AvatarFallback>
   </Avatar>
-
-  const receive = useEffectEvent((next: NolaAccountSnapshot) => {
-    setSnapshot(next)
-    if (next.status !== 'signed-in') setFeedback('unopened')
-    if (next.status === 'pending') notifyInfo(t('shellAccount.continueInBrowser'))
-    if (next.status === 'signed-in') notifySuccess(t('shellAccount.signedIn'))
-    if (next.status === 'expired') notifyError(t('shellAccount.expired'))
-    if (next.status === 'failed') notifyError(t('shellAccount.failed'))
-  })
-  useEffect(() => {
-    if (!account) return
-    let reading = true
-    const unsubscribe = account.onChanged(next => {
-      reading = false
-      receive(next)
-    })
-    void account.command('status').then(next => {
-      if (reading) setSnapshot(next)
-    }, () => {
-      if (reading) receive({ status: 'failed' })
-    })
-    return () => { reading = false; unsubscribe() }
-  }, [account])
 
   useEffect(() => {
     if (!account || !profile) return
@@ -77,21 +50,7 @@ export function SidebarAccount() {
     }
   }, [account, profile])
 
-  function run(action: NolaAccountAction) {
-    void account?.command(action).catch(() => notifyError(t('shellAccount.failed')))
-  }
-
-  function openFeedback() {
-    if (account && profile) {
-      setFeedback('open')
-      return
-    }
-    notifyInfo(t('feedback.signInRequired'), account && !pending ? {
-      action: { label: t('shellAccount.signIn'), onPress: () => run('sign-in') },
-    } : {})
-  }
-
-  return <><Menu.Root>
+  return <Menu.Root>
     <div className="nola-sidebar-account">
       {avatar}
       <span className="nola-sidebar-copy nola-sidebar-account__copy">
@@ -141,11 +100,4 @@ export function SidebarAccount() {
       </Menu.Positioner>
     </Menu.Portal>
   </Menu.Root>
-  {account && profile && feedback !== 'unopened' && <Suspense>
-    <FeedbackDialog open={feedback === 'open'} onOpenChange={open => setFeedback(open ? 'open' : 'closed')}
-      onPublished={() => setFeedback('unopened')}
-      account={account} author={name} authorEmail={profile.email}
-      onSignIn={() => run('sign-in')} />
-  </Suspense>}
-  </>
 }

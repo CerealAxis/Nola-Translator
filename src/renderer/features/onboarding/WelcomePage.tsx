@@ -6,6 +6,7 @@ import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardHeader } from '@/components/ui/card'
 import { Spinner } from '@/components/ui/spinner'
 import { useI18n } from '@/i18n'
+import { getLegalDocuments } from '@/lib/legal-documents'
 import { getBridge } from '@/store'
 import { OnboardingBackdrop } from './OnboardingBackdrop'
 
@@ -73,13 +74,10 @@ export function WelcomePage({ onContinue }: { onContinue: () => void }) {
     }
   }
 
-  const legalRoot = `https://docs.nolax.org/${language}/legal`
-  const links = {
-    '{terms}': <a key="terms" href={`${legalRoot}/user-agreement`} target="_blank" rel="noreferrer">{t('onboarding.terms')}</a>,
-    '{privacy}': <a key="privacy" href={`${legalRoot}/privacy-policy`} target="_blank" rel="noreferrer">{t('onboarding.privacy')}</a>,
-    '{billing}': <a key="billing" href={`${legalRoot}/billing`} target="_blank" rel="noreferrer">{t('onboarding.billing')}</a>,
-    '{acceptableUse}': <a key="acceptableUse" href={`${legalRoot}/acceptable-use`} target="_blank" rel="noreferrer">{t('onboarding.acceptableUse')}</a>,
-  }
+  const links = new Map(getLegalDocuments(language).map(({ key, href }) => [
+    `{${key}}`,
+    <a key={key} href={href} target="_blank" rel="noreferrer">{t(`onboarding.${key}`)}</a>,
+  ]))
 
   return <main className="nola-welcome" aria-labelledby="nola-welcome-heading">
     <OnboardingBackdrop />
@@ -102,7 +100,7 @@ export function WelcomePage({ onContinue }: { onContinue: () => void }) {
             </Button>
           </div>
           <p className="nola-welcome__legal type-muted">
-            {t('onboarding.legal').split(/(\{terms\}|\{privacy\}|\{billing\}|\{acceptableUse\})/).map(part => links[part as keyof typeof links] ?? part)}
+            {t('onboarding.legal').split(/(\{terms\}|\{privacy\}|\{billing\}|\{acceptableUse\})/).map(part => links.get(part) ?? part)}
           </p>
         </CardContent>
       </Card>

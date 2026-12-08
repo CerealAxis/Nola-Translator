@@ -1643,6 +1643,8 @@ export const ja = {
     "uiThanks": "Nola の美しく使いやすい UI を支える、shadcn/ui のオープンソースコンポーネントライブラリに感謝します。",
     "uiWebsite": "shadcn/ui 公式サイト",
     "sponsors": "スポンサー",
+    "noSubscribers": "現在表示できる登録者はいません",
+    "subscriberAvatarsFailed": "登録者のアバターを読み込めませんでした",
     "sponsorVacancies": "スポンサー募集中",
     "sponsorInfo": "Nola のスポンサーにご興味がありますか？開発者までご連絡ください。Nola 内での公開紹介やスポンサー限定機能など、特典をご用意します。"
   },
@@ -2801,6 +2803,7 @@ export const ja = {
     "restartNow": "今すぐ再起動",
     "groupEngine": "診断",
     "groupReport": "問題を報告",
+    "groupLegal": "法的情報",
     "groupAbout": "このアプリについて",
     "engineStatus": "エンジンの状態",
     "engineVersion": "エンジンのバージョン",

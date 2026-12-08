@@ -44,7 +44,25 @@ export const feedbackPostResult = z.object({
   pendingReview: z.boolean(),
 })
 
+const subscriberAvatarCursor = z.string().regex(/^[0-9a-f]{32}$/)
+export const subscriberAvatarPageRequest = z.object({
+  cursor: subscriberAvatarCursor.optional(),
+  limit: z.number().int().min(1).max(100),
+})
+export const subscriberAvatarPage = z.object({
+  items: z.array(z.object({
+    id: subscriberAvatarCursor,
+    avatar_url: z.url({ protocol: /^https$/ }).nullable(),
+  })),
+  next_cursor: subscriberAvatarCursor.nullable(),
+}).transform(({ items, next_cursor }) => ({
+  items: items.map(({ id, avatar_url }) => ({ id, avatarUrl: avatar_url })),
+  nextCursor: next_cursor,
+}))
+export type SubscriberAvatarPage = z.infer<typeof subscriberAvatarPage>
+
 export interface NolaAccountApi {
+  listSubscriberAvatars(input: z.infer<typeof subscriberAvatarPageRequest>): Promise<SubscriberAvatarPage>
   command(action: NolaAccountAction): Promise<NolaAccountSnapshot>
   onChanged(callback: (snapshot: NolaAccountSnapshot) => void): () => void
   uploadFeedbackMedia(input: z.infer<typeof feedbackUpload>): Promise<z.infer<typeof feedbackUploadResult>>

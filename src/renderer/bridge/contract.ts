@@ -240,6 +240,7 @@ export interface NolaBridge {
 export const BRIDGE_TIERS: Record<string, 'ipc' | 'ipc-new'> = {
   'nolaAccount.command': 'ipc',
   'nolaAccount.onChanged': 'ipc',
+  'nolaAccount.listSubscriberAvatars': 'ipc',
   'app.cancelLanguageModel': 'ipc',
   'app.releaseDirectModel': 'ipc',
     'app.agentWorkspace': 'ipc',

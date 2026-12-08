@@ -1643,6 +1643,8 @@ export const ko = {
     "uiThanks": "Nola 의 인터페이스를 아름답고 편리하게 만들어 주는 shadcn/ui 오픈 소스 컴포넌트 라이브러리에 감사드립니다.",
     "uiWebsite": "shadcn/ui 공식 사이트",
     "sponsors": "후원자",
+    "noSubscribers": "표시할 구독자가 없습니다",
+    "subscriberAvatarsFailed": "구독자 프로필 이미지를 불러오지 못했습니다",
     "sponsorVacancies": "후원자를 기다립니다",
     "sponsorInfo": "Nola 후원에 관심이 있으신가요? 개발자에게 문의해 주세요. Nola 내 공개 소개와 후원자 전용 기능 등 특별 혜택을 제공합니다."
   },
@@ -2801,6 +2803,7 @@ export const ko = {
     "restartNow": "지금 다시 시작",
     "groupEngine": "진단",
     "groupReport": "문제 신고",
+    "groupLegal": "법적 고지",
     "groupAbout": "정보",
     "engineStatus": "엔진 상태",
     "engineVersion": "엔진 버전",

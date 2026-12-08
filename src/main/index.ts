@@ -1517,6 +1517,10 @@ if (!hasSingleInstanceLock) {
       assertFeatureSender(event, true)
       return nolaAccount.command(nolaAccountAction.parse(action))
     })
+    loggedHandle('nola-account:subscriber-avatars', (event, input: unknown) => {
+      assertFeatureSender(event, true)
+      return nolaAccount.listSubscriberAvatars(input)
+    })
     loggedHandle('nola-account:feedback-upload', (event, input: unknown) => {
       assertFeatureSender(event, true)
       return nolaAccount.uploadFeedbackMedia(input)

@@ -1,19 +1,21 @@
 import { useEffect, useState } from 'react'
 import type { ReactNode } from 'react'
-import { Avatar, AvatarImage, AvatarFallback, AvatarGroup } from '@/components/ui/avatar'
-import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
-import { Check, ExternalLink, Github, Heart, LoaderCircle, RefreshCw, UserRound } from 'lucide-react'
+import { Avatar, AvatarImage, AvatarFallback } from '@/components/ui/avatar'
+import { Check, ExternalLink, Github, LoaderCircle, RefreshCw } from 'lucide-react'
 
 import type { AppUpdateCheckResult } from '@/bridge'
 import { notifyError, notifyInfo, notifyRetryableFailure, notifySuccess } from '@/components/primitives/notify'
 import { Button } from '@/components/ui/button'
+import { useAccountFeedback } from '@/features/feedback/FeedbackProvider'
 import { useI18n } from '@/i18n'
+import { getLegalDocuments } from '@/lib/legal-documents'
 import { ONBOARDING_PATH, useRoute } from '@/routes'
 import { actions } from '@/store'
 import { stores, useStore } from '@/store'
 import { reportSettingsFailure } from '../settingsErrorChannel'
 import { SettingGroup } from '../SettingsPage'
 import { SettingsRow } from '../SettingsRow'
+import { SubscriberAvatars } from '../SubscriberAvatars'
 import { ThirdPartyNotices } from '../ThirdPartyNotices'
 import { AppUpdateDialog } from '../AppUpdateNotice'
 import packageInfo from '../../../../../package.json'
@@ -22,11 +24,10 @@ import authorAvatarUrl from '../../../../../assets/brand/cerealaxis.png'
 import shadcnLogoUrl from '../../../../../assets/brand/shadcn-ui.png'
 
 const AUTHOR_URL = 'https://github.com/CerealAxis'
-const SPONSOR_URL = 'https://nolax.org/zh-CN/contributing/sponsor'
+const PRICING_URL = 'https://www.nolax.org/pricing/'
 const REPOSITORY_URL = 'https://github.com/CerealAxis/Nola-Translator'
 const SHADCN_UI_URL = 'https://ui.shadcn.com/'
 const COPIED_HOLD_MS = 1500
-const TOOLTIP_CLASS = 'z-popup max-w-96 whitespace-normal break-all rounded-nola-ui-xl bg-overlay p-2 type-body text-overlay-foreground shadow-overlay'
 
 function isReleaseUrl(value: unknown): value is string {
   if (typeof value !== 'string') return false
@@ -40,8 +41,9 @@ function isReleaseUrl(value: unknown): value is string {
 }
 
 export function MoreTab() {
-  const { t } = useI18n()
+  const { language, t } = useI18n()
   const { navigate } = useRoute()
+  const { openFeedback } = useAccountFeedback()
   const updateChecking = useStore(stores.settings, state => state.appUpdateChecking)
   const sessionBusy = useStore(stores.session, state => ['starting', 'running', 'paused', 'stopping'].includes(state.status))
   const runtimeBusy = useStore(stores.settings, state => state.runtimeBusy)
@@ -140,12 +142,22 @@ export function MoreTab() {
           <Button variant="secondary" size="sm" aria-label={t('settings.openLogs')}
             onClick={() => { void openLogsDirectory() }}>{t('more.open')}</Button>
         </SettingsRow>
-        <SettingsRow label={t('settings.githubIssue')} desc={t('settings.githubIssueHint')} descriptionTooltip>
-          <ExternalAction href={`${REPOSITORY_URL}/issues`} label={t('more.open')} accessibleLabel={t('more.openIssues')} />
+        <SettingsRow label={t('feedback.title')}>
+          <Button variant="secondary" size="sm" aria-label={t('feedback.title')} onClick={openFeedback}>
+            {t('more.open')}
+          </Button>
         </SettingsRow>
-        <SettingsRow label={t('settings.communityForum')}>
-          <ExternalAction href="https://community.nolax.org/" label={t('more.open')} accessibleLabel={t('settings.communityForum')} />
-        </SettingsRow>
+      </SettingGroup>
+
+      <SettingGroup legend={t('settings.groupLegal')}>
+        {getLegalDocuments(language).map(({ key, href }) => {
+          const name = t(`onboarding.${key}`)
+          return (
+            <SettingsRow key={key} label={name}>
+              <ExternalAction href={href} label={t('more.open')} accessibleLabel={name} />
+            </SettingsRow>
+          )
+        })}
       </SettingGroup>
 
       <SettingGroup legend={t('more.specialThanks')}>
@@ -153,22 +165,11 @@ export function MoreTab() {
           action={<ExternalAction href={SHADCN_UI_URL} label={t('more.website')} accessibleLabel={t('more.uiWebsite')} />} />
       </SettingGroup>
 
-      <SettingGroup legend={t('more.sponsors')}>
-        <div className="settings-more__sponsors">
-          <Tooltip>
-            <TooltipTrigger delay={300} className="settings-more__sponsor-trigger" aria-label={t('more.sponsorVacancies')}>
-              <AvatarGroup className="gap-2 [&>[data-slot=avatar]]:m-0" role="group" aria-label={t('more.sponsorVacancies')}>
-                {[0, 1, 2, 3, 4].map(slot => (
-                  <Avatar key={slot} size="lg" className="settings-more__vacancy size-12" aria-hidden="true">
-                    <AvatarFallback><UserRound aria-hidden="true" /></AvatarFallback>
-                  </Avatar>
-                ))}
-              </AvatarGroup>
-            </TooltipTrigger>
-            <TooltipContent sideOffset={3} className={TOOLTIP_CLASS}>{t('more.sponsorInfo')}</TooltipContent>
-          </Tooltip>
-          <ExternalAction href={SPONSOR_URL} label={t('more.sponsor')} icon={<Heart aria-hidden="true" />} />
-        </div>
+      <SettingGroup
+        legend={t('more.sponsors')}
+        headingAction={<ExternalAction href={PRICING_URL} label={t('settings.desktopAppearance.subscribe')} />}
+      >
+        <SubscriberAvatars />
       </SettingGroup>
 
 

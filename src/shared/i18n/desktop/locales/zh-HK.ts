@@ -1643,6 +1643,8 @@ export const zhHK = {
     "uiThanks": "感謝 shadcn/ui 的開源元件庫，讓 Nola 的介面更美觀、易用。",
     "uiWebsite": "shadcn/ui 官網",
     "sponsors": "贊助者",
+    "noSubscribers": "暫無",
+    "subscriberAvatarsFailed": "無法載入訂閱者頭像",
     "sponsorVacancies": "虛位以待",
     "sponsorInfo": "有意贊助？歡迎聯絡開發者。贊助者可獲得專屬權益，包括在 Nola 中公開展示、專屬功能等。"
   },
@@ -2801,6 +2803,7 @@ export const zhHK = {
     "restartNow": "立即重新啟動",
     "groupEngine": "診斷",
     "groupReport": "問題反饋",
+    "groupLegal": "法律條款",
     "groupAbout": "關於",
     "engineStatus": "引擎狀態",
     "engineVersion": "引擎版本",

@@ -1641,6 +1641,8 @@ export const zhCN = {
     "uiThanks": "感谢 shadcn/ui 开源的组件库，让 Nola 的界面更美观、易用。",
     "uiWebsite": "shadcn/ui 官网",
     "sponsors": "赞助者",
+    "noSubscribers": "暂无",
+    "subscriberAvatarsFailed": "无法加载订阅者头像",
     "sponsorVacancies": "虚位以待",
     "sponsorInfo": "有意赞助？欢迎联系开发者。赞助者可获得专属权益，包括在 Nola 中公开展示、专属功能等。"
   },
@@ -2799,6 +2801,7 @@ export const zhCN = {
     "restartNow": "立即重启",
     "groupEngine": "诊断",
     "groupReport": "问题反馈",
+    "groupLegal": "法律条款",
     "groupAbout": "关于",
     "engineStatus": "引擎状态",
     "engineVersion": "引擎版本",

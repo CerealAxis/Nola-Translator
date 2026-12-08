@@ -173,6 +173,7 @@ ipcRenderer.on('comic:flush', (_event, token: string) => {
 const api: NolaTranslatorApi = {
   isMainlandChina: () => invoke('app:is-mainland-china'),
   nolaAccount: {
+    listSubscriberAvatars: input => invoke('nola-account:subscriber-avatars', input),
     command: action => invoke('nola-account:command', action),
     uploadFeedbackMedia: input => invoke('nola-account:feedback-upload', input),
     submitFeedback: input => invoke('nola-account:feedback-submit', input),

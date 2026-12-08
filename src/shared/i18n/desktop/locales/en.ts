@@ -1643,6 +1643,8 @@ export const en = {
     "uiThanks": "Thanks to shadcn/ui for its open source component library, making Nola more beautiful and easier to use.",
     "uiWebsite": "shadcn/ui website",
     "sponsors": "Sponsors",
+    "noSubscribers": "No subscribers to show yet",
+    "subscriberAvatarsFailed": "Could not load subscriber avatars",
     "sponsorVacancies": "Awaiting sponsors",
     "sponsorInfo": "Interested in sponsoring Nola? Contact the developer to discuss exclusive benefits, such as public recognition in Nola and sponsor-only features."
   },
@@ -2801,6 +2803,7 @@ export const en = {
     "restartNow": "Restart now",
     "groupEngine": "Diagnostics",
     "groupReport": "Report a problem",
+    "groupLegal": "Legal",
     "groupAbout": "About",
     "engineStatus": "Engine status",
     "engineVersion": "Engine version",
