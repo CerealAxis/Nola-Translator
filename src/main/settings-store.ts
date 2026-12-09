@@ -124,6 +124,18 @@ function migrateRetiredLocalModels(settings: AppSettings): void {
   }
 }
 
+function migrateDefaultOpenAITranslationModel(settings: AppSettings): void {
+  const { translation } = settings
+  const primary = translation.cloudName || translation.customModelId ? undefined : translation
+  for (const config of [primary, translation.fallback]) {
+    if (config?.cloudModel === 'gpt-4.1-mini' &&
+      config.cloudEndpoint === DEFAULT_SETTINGS.translation.cloudEndpoint &&
+      (config.cloudApiFormat === 'chat-completions' || config.cloudApiFormat === 'chat-responses')) {
+      config.cloudModel = DEFAULT_SETTINGS.translation.cloudModel
+    }
+  }
+}
+
 /**
  * A closed two-value union, so an unknown value cannot survive: the extension branches on it to
  * decide between a tab capture and a desktop capture. Falls back the same way on both the load and
@@ -341,6 +353,7 @@ export class SettingsStore {
       )
       sanitizeCloudSettings(this.settings)
       migrateTtsSettings(this.settings)
+      migrateDefaultOpenAITranslationModel(this.settings)
       migrateRetiredTranslationModel(this.settings)
       migrateRetiredLocalModels(this.settings)
     } catch (error) {

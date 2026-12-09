@@ -2,6 +2,7 @@ import { inferAstrBotSpeech } from './astrbot-speech'
 import { normalizeThrownError } from '../shared/ipc-error'
 import { measureCloudCall } from './gateway-performance'
 import { workspaceChatConnection, workspaceSpeechConnection, workspaceSpeechModel } from '../shared/model-workspace'
+import { CHATGPT_PLAN_SERVICE } from '../shared/chatgpt-plan'
 import { astrBotSpeechPreset, astrBotSpeechPresetForBinding } from '../shared/astrbot-speech-presets'
 import { createHash, randomBytes, randomUUID, timingSafeEqual } from 'node:crypto'
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http'
@@ -512,11 +513,13 @@ export class ModelGateway {
   private readonly onDemandLocalLanguageControllers = new Set<AbortController>()
   private readonly onDemandLocalLanguageLeases = new Set<(error?: unknown) => void>()
 
-  async acquireLanguageModel(binding?: string, probe = false) {
+  async acquireLanguageModel(binding?: string, probe = false, purpose?: 'translation') {
     const settings = this.options.getSettings()
     const wanted = normalizeModelBinding('llm', binding) || defaultModelBinding(settings, 'llm')
     const local = bindingIsLocal(wanted)
-    if (!wanted || (local ? !isModelEnabled(settings, 'llm', wanted) : !probe && isCloudModelDisabled(settings, 'llm', wanted))) {
+    const capability = purpose === 'translation' ? 'mt' : 'llm'
+    const policyBinding = normalizeModelBinding(capability, wanted)
+    if (!wanted || (local ? !isModelEnabled(settings, capability, policyBinding) : !probe && isCloudModelDisabled(settings, capability, policyBinding))) {
       throw new GatewayError(503, 'The language model is not enabled in Model Management', 'model_disabled')
     }
     if (local && this.state === 'running' && this.services.llm.model === wanted && ['pending', 'loading'].includes(this.services.llm.state)) {
@@ -689,15 +692,19 @@ export class ModelGateway {
         if (!key) throw new GatewayError(503, 'The configured cloud recognition service has no API key.', 'model_unavailable')
         workerConfig.recognitionOptions = { ...workerConfig.recognitionOptions as object, apiKey: key }
       } else if (kind === 'mt') {
-        const options = backup ? translationOptionsOf(backupSettings)
-          : translationOptionsFor(settings.translation, translationProvider, binding.startsWith('mt-custom:') ? binding.slice(10) : undefined, settings.modelWorkspace)
-        const credential: CredentialProvider | undefined = translationProvider === 'cloud'
-          ? backup ? 'fallback-cloud' : customCredentialSlot(binding.slice(10), settings.modelWorkspace)
-          : undefined
-        // A missing key stays a request-time failure rather than a load failure, the way a cloud
-        // translation binding behaved before the gateway owned several instances per capability.
-        const key = credential ? await this.options.getCredential?.(credential) : undefined
-        workerConfig.translationOptions = { ...options as object, ...(key ? { apiKey: key } : {}) }
+        const profileId = binding.startsWith('mt-custom:') ? binding.slice(10) : undefined
+        const plan = profileId && workspaceChatConnection(settings.modelWorkspace, profileId)?.service === CHATGPT_PLAN_SERVICE
+        if (plan && !this.options.inferBackend) throw new GatewayError(503, 'ChatGPT translation needs the desktop backend.', 'model_unavailable')
+        if (!plan) {
+          const options = backup ? translationOptionsOf(backupSettings)
+            : translationOptionsFor(settings.translation, translationProvider, profileId, settings.modelWorkspace)
+          const credential: CredentialProvider | undefined = translationProvider === 'cloud'
+            ? backup ? 'fallback-cloud' : customCredentialSlot(binding.slice(10), settings.modelWorkspace)
+            : undefined
+          // A missing key stays a request-time failure rather than a load failure.
+          const key = credential ? await this.options.getCredential?.(credential) : undefined
+          workerConfig.translationOptions = { ...options as object, ...(key ? { apiKey: key } : {}) }
+        }
       }
     }
     let fallbackConfig: GatewayWorkerResult | undefined

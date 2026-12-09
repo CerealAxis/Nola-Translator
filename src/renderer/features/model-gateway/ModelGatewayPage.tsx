@@ -248,9 +248,7 @@ export function ModelGatewayPage() {
     const engine = modelEngines(resource)[0]
     if (!supportsSelectedEngine(resource, settings.compute, resource.resourceId)
       || engine && runtimes?.local && !isEngineAvailable(engine, runtimes.local)) return []
-    return model.kind === 'llm' && resource.kind === 'translationModel'
-      ? [model, { ...model, kind: 'mt' as const }]
-      : [model]
+    return [model]
   })
   const cloudChoices: Array<{ id: string; name: string; kind: GatewayCapability }> = []
   if (credentials['mimo-tts']) cloudChoices.push({ id: MIMO_TTS_BINDING, name: MIMO_TTS_NAME, kind: 'tts' })

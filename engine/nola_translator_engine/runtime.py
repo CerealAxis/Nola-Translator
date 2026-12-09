@@ -1216,6 +1216,7 @@ class EngineRuntime:
                 model=model if options is not None else None, api_key=api_key,
                 context_window=context_window, max_output_tokens=max_output_tokens,
                 api_version=options.apiVersion if options else "", api_service=options.apiService if options else "",
+                reasoning_effort=options.reasoningEffort if options else None,
             )
         else:
             raise ValueError(

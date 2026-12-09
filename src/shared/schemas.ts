@@ -8,6 +8,7 @@ import { HYMT2_ADDITIONAL_MODEL_IDS } from './hymt2'
 import { QWEN35_MODEL_IDS } from './qwen35'
 import { computeSettingsSchema, computeSnapshotSchema } from './compute'
 import { SUPPORT_ERROR_CODES } from './error-catalog'
+import { reasoningLevelPattern } from './model-workspace'
 import { REALTIME_S2S_MODELS, RECOGNITION_MODEL_IDS } from './settings'
 
 import type { EngineCommand, EngineEvent } from './contracts'
@@ -80,6 +81,7 @@ const translationOptionsSchema = z.object({
   apiFormat: z.enum(['chat-completions', 'chat-responses', 'anthropic', 'ollama', 'google-native', 'azure-openai']).optional(),
   apiVersion: z.string().max(32).optional(),
   apiService: z.string().max(64).optional(),
+  reasoningEffort: z.string().trim().regex(reasoningLevelPattern).optional(),
   contextWindow: z.number().int().min(256).max(10_000_000).optional(),
   maxOutputTokens: z.number().int().min(1).max(10_000_000).optional(),
 }).strip().optional()

@@ -508,12 +508,14 @@ class CustomMtAdapter(_NetworkMtAdapter):
             endpoint=options.get("endpoint", ""), model=options.get("model", ""), apiKey=options.get("api_key", ""),
             apiFormat=options.get("api_format", "chat-completions"),
             apiVersion=options.get("api_version", ""), apiService=options.get("api_service", ""),
+            reasoningEffort=options.get("reasoning_effort"),
             contextWindow=options.get("context_window", 128000), maxOutputTokens=options.get("max_output_tokens", 4096),
         )
         return custom_translation_provider(
             config.apiFormat, endpoint=config.endpoint, model=config.model, api_key=config.apiKey,
             context_window=config.contextWindow, max_output_tokens=config.maxOutputTokens,
             api_version=config.apiVersion, api_service=config.apiService,
+            reasoning_effort=config.reasoningEffort,
         )
 
 

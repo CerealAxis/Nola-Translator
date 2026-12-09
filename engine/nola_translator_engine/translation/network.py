@@ -26,6 +26,7 @@ DEFAULT_MICROSOFT_ENDPOINT = "https://edge.microsoft.com/translate"
 #: Versioned base: the user types the address *including* the version, and the fixed suffix
 #: (`/chat/completions`, `/responses`, `/api/chat`) is appended to it.
 DEFAULT_OPENAI_ENDPOINT = "https://api.openai.com/v1"
+DEFAULT_OPENAI_MODEL = "gpt-6-luna"
 DEFAULT_OLLAMA_ENDPOINT = "http://127.0.0.1:11434"
 #: Bare origin, NOT versioned — see `AnthropicMessagesProvider` for why this one differs.
 DEFAULT_ANTHROPIC_ENDPOINT = "https://api.anthropic.com"
@@ -39,10 +40,10 @@ DEFAULT_MAX_OUTPUT_TOKENS = 4_096
 
 
 def custom_translation_provider(api_format, *, endpoint, model, api_key, context_window, max_output_tokens,
-                                api_version="", api_service=""):
+                                api_version="", api_service="", reasoning_effort: str | None = None):
     providers = {
-        "chat-completions": (OpenAICompatibleProvider, DEFAULT_OPENAI_ENDPOINT, "gpt-4.1-mini"),
-        "chat-responses": (OpenAIResponsesProvider, DEFAULT_OPENAI_ENDPOINT, "gpt-4.1-mini"),
+        "chat-completions": (OpenAICompatibleProvider, DEFAULT_OPENAI_ENDPOINT, DEFAULT_OPENAI_MODEL),
+        "chat-responses": (OpenAIResponsesProvider, DEFAULT_OPENAI_ENDPOINT, DEFAULT_OPENAI_MODEL),
         "anthropic": (AnthropicMessagesProvider, DEFAULT_ANTHROPIC_ENDPOINT, "claude-haiku-4-5"),
         "ollama": (OllamaTranslationProvider, DEFAULT_OLLAMA_ENDPOINT, "qwen3:4b"),
         "google-native": (GeminiTranslationProvider, "https://generativelanguage.googleapis.com", "gemini-2.5-flash"),
@@ -58,6 +59,7 @@ def custom_translation_provider(api_format, *, endpoint, model, api_key, context
         **({"api_version": api_version} if api_format == "azure-openai" else {}),
     )
     instance.api_service = api_service
+    instance.reasoning_effort = reasoning_effort
     return instance
 
 #: Characters per token, used ONLY to keep a request inside the user's contextWindow. This
@@ -210,7 +212,8 @@ class _NetworkTransport:
             # A session-scoped pool avoids a new TCP/TLS handshake for every caption.
             # Keep urllib's Windows proxy bypass rules and system certificate trust when switching transport.
             endpoint = urlsplit(self.endpoint)
-            proxy = None if proxy_bypass(endpoint.netloc) else getproxies().get(endpoint.scheme)
+            loopback = endpoint.hostname in ("127.0.0.1", "::1", "localhost")
+            proxy = None if loopback or proxy_bypass(endpoint.netloc) else getproxies().get(endpoint.scheme)
             self._http = httpx.AsyncClient(timeout=self._http_timeout, follow_redirects=True,
                                           proxy=proxy, trust_env=False, verify=ssl.create_default_context(),
                                           limits=httpx.Limits(max_connections=3, max_keepalive_connections=3))
@@ -301,6 +304,24 @@ class _BudgetedChatProvider(_NetworkTransport):
     label = ""
     supports_streaming = False
     api_service = ""
+    reasoning_effort: str | None = None
+
+    def _uses_openrouter(self) -> bool:
+        return self.api_service == "openrouter" or urlsplit(self.endpoint).hostname == "openrouter.ai"
+
+    def _uses_deepseek(self) -> bool:
+        return self.api_service in ("deepseek", "deepseek-responses", "deepseek-anthropic") or (
+            urlsplit(self.endpoint).hostname == "api.deepseek.com"
+        )
+
+    def _openai_reasoning(self) -> dict[str, str | bool]:
+        effort = self.reasoning_effort
+        if effort == "enabled":
+            # OpenRouter accepts an enable flag. OpenAI requires a named effort.
+            return {"enabled": True} if self._uses_openrouter() else {}
+        if effort:
+            return {"effort": "none" if effort == "disabled" else effort}
+        return {}
 
     def __init__(
         self,
@@ -551,9 +572,21 @@ class OpenAICompatibleProvider(_BudgetedChatProvider):
         # https://platform.minimax.io/docs/api-reference/text-openai-api
         if urlsplit(self.endpoint).hostname in ('api.minimax.io', 'api.minimax.cn', 'api.minimax.chat'):
             payload.update(temperature=1, reasoning_split=True)
-        if re.match(r"^(?:o[134](?:-|$)|gpt-5(?:[.-]|$))", self.model, re.IGNORECASE):
+        reasoning = self._openai_reasoning()
+        if re.match(r"^(?:o[134](?:-|$)|gpt-[56](?:[.-]|$))", self.model, re.IGNORECASE) or (
+            self.name == "azure-openai" and "effort" in reasoning
+        ):
             payload["max_completion_tokens"] = payload.pop("max_tokens")
             payload.pop("temperature")
+        effort = self.reasoning_effort
+        if effort in ("enabled", "disabled", "none") and self._uses_deepseek():
+            payload["thinking"] = {"type": "enabled" if effort == "enabled" else "disabled"}
+        elif reasoning:
+            payload.pop("temperature", None)
+            if self._uses_openrouter():
+                payload["reasoning"] = reasoning
+            else:
+                payload["reasoning_effort"] = reasoning["effort"]
         return payload
 
     def _stream_delta(self, event: dict[str, Any]) -> tuple[str, bool]:
@@ -624,10 +657,20 @@ class GeminiTranslationProvider(_BudgetedChatProvider):
         return {"x-goog-api-key": self.api_key}
 
     def _payload(self, text: str, system: str) -> dict[str, Any]:
+        generation: dict[str, Any] = {
+            "temperature": 0,
+            "maxOutputTokens": self._output_token_limit(text, system),
+        }
+        model = self.model.removeprefix("models/").lower()
+        effort = self.reasoning_effort
+        if model.startswith("gemini-2.5-flash-lite") and effort in ("enabled", "disabled", "none"):
+            generation["thinkingConfig"] = {"thinkingBudget": -1 if effort == "enabled" else 0}
+        elif re.match(r"^gemini-[34][.-]", model) and effort in ("minimal", "low", "medium", "high", "xhigh"):
+            generation["thinkingConfig"] = {"thinkingLevel": effort.upper()}
         return {
             "systemInstruction": {"parts": [{"text": system}]},
             "contents": [{"role": "user", "parts": [{"text": text}]}],
-            "generationConfig": {"temperature": 0, "maxOutputTokens": self._output_token_limit(text, system)},
+            "generationConfig": generation,
         }
 
     def _extract(self, result: object) -> str:
@@ -726,13 +769,17 @@ class OpenAIResponsesProvider(_BudgetedChatProvider):
         return {"Authorization": f"Bearer {self.api_key}"} if self.api_key else {}
 
     def _payload(self, text: str, system: str) -> dict[str, Any]:
-        return {
+        payload: dict[str, Any] = {
             "model": self.model,
             "input": text,
             "instructions": system,
-            "temperature": 0,
             "max_output_tokens": self._output_token_limit(text, system),
         }
+        if reasoning := self._openai_reasoning():
+            payload["reasoning"] = reasoning
+        elif not re.match(r"^gpt-6(?:[.-]|$)", self.model, re.IGNORECASE):
+            payload["temperature"] = 0
+        return payload
 
     def _extract(self, result: object) -> str:
         try:
@@ -810,13 +857,31 @@ class AnthropicMessagesProvider(_BudgetedChatProvider):
         return {"x-api-key": self.api_key, "anthropic-version": ANTHROPIC_VERSION}
 
     def _payload(self, text: str, system: str) -> dict[str, Any]:
-        return {
+        payload: dict[str, Any] = {
             "model": self.model,
             # Required by the Messages API, and the closest thing to max_output_tokens.
             "max_tokens": self._output_token_limit(text, system),
             "system": system,
             "messages": [{"role": "user", "content": text}],
         }
+        effort = self.reasoning_effort
+        if effort in ("disabled", "none"):
+            payload["thinking"] = {"type": "disabled"}
+        elif effort == "enabled" and self._uses_deepseek():
+            payload["thinking"] = {"type": "enabled"}
+        elif effort:
+            model = self.model.lower()
+            adaptive = re.match(
+                r"^(?:claude-(?:(?:opus|sonnet)-4-[6-9]|[^-]+-5)(?:-|$)|minimax-m3(?:[.-]|$))",
+                model,
+            )
+            if effort in ("low", "medium", "high", "xhigh", "max"):
+                payload["output_config"] = {"effort": effort}
+                if adaptive:
+                    payload["thinking"] = {"type": "adaptive"}
+            elif effort == "enabled" and adaptive:
+                payload["thinking"] = {"type": "adaptive"}
+        return payload
 
     def _extract(self, result: object) -> str:
         try:
@@ -884,7 +949,7 @@ class OllamaTranslationProvider(_BudgetedChatProvider):
         return {"Authorization": f"Bearer {self.api_key}"} if self.api_key else {}
 
     def _payload(self, text: str, system: str) -> dict[str, Any]:
-        return {
+        payload: dict[str, Any] = {
             "model": self.model,
             "messages": [
                 {"role": "system", "content": system},
@@ -894,6 +959,14 @@ class OllamaTranslationProvider(_BudgetedChatProvider):
             "stream": False,
             "options": {"temperature": 0, "num_predict": self._output_token_limit(text, system)},
         }
+        effort = self.reasoning_effort
+        if effort in ("disabled", "none"):
+            payload["think"] = False
+        elif effort == "enabled":
+            payload["think"] = True
+        elif effort:
+            payload["think"] = effort
+        return payload
 
     def _extract(self, result: object) -> str:
         try:

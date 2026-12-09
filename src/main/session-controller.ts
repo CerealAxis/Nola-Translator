@@ -246,6 +246,7 @@ export class SessionController {
         if (apiKey) parsed.fallbackTranslationOptions = { ...parsed.fallbackTranslationOptions, apiKey }
       }
       const backend = await this.options.prepareBackend?.(parsed, startSettings)
+      if (operation !== this.operation) backend?.client.close()
       checkCancelled()
       if (!backend && this.options.prepareBackend) throw new Error('realtimeBackendUnavailable')
       if (!backend && parsed.outputMode === 'speech') throw new Error('realtimeSpeechUnavailable')

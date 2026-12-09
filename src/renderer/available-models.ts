@@ -136,7 +136,7 @@ export function buildAvailableModels({ settings, resources, credentials, snapsho
   const nativeTranslation = !effectiveAsr.unavailable && (effectiveAsr.binding === 'cloud:aliyun'
     ? supportsRecognitionNativeTranslation({ ...settings.recognition, provider: 'aliyun' })
     : effectiveAsr.binding.startsWith('resource:') && readyService(snapshot, 'asr')?.nativeTranslation === true)
-  const cloudMt = clouds.filter(model => model.kind === 'translationModel' && !model.chatOnly && (model.id !== 'recognition' || nativeTranslation)).map(model => {
+  const cloudMt = clouds.filter(model => model.kind === 'translationModel' && (model.id !== 'recognition' || nativeTranslation)).map(model => {
     const profile = model.profile
     const binding = profile ? `mt-custom:${profile.id}` : `cloud:${model.id}`
     const languages = model.id === 'recognition' ? ALIYUN_LANGUAGES : model.id === 'index-translate' ? INDEX_TRANSLATE_LANGUAGES : LANGUAGE_CODES

@@ -13,6 +13,7 @@ from pydantic import BaseModel, ConfigDict, Field, TypeAdapter, model_validator
 
 PROTOCOL_VERSION = 1
 MAX_PROTOCOL_LINE_BYTES = 4 * 1024 * 1024
+REASONING_EFFORT_PATTERN = r"^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$"
 
 
 class ProtocolModel(BaseModel):
@@ -60,6 +61,7 @@ class TranslationOptions(ProtocolModel):
     apiFormat: Literal["chat-completions", "chat-responses", "anthropic", "ollama", "google-native", "azure-openai"] = "chat-completions"
     apiVersion: str = Field(default="", max_length=32)
     apiService: str = Field(default="", max_length=64)
+    reasoningEffort: str | None = Field(default=None, pattern=REASONING_EFFORT_PATTERN)
     #: Ceiling the engine fits a request into, reserving room for the reply and splitting the
     #: source text when it does not fit. Nothing downstream clips this to what a vendor
     #: documents, so 10M is a fat-finger guard rather than a real model's window, and it

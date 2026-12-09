@@ -3,7 +3,7 @@ import { randomUUID } from 'node:crypto'
 import { WebSocket } from 'ws'
 import type { DirectModelRequest, DirectModelResult } from '../shared/agent-workspace'
 import { gatewayConcurrency, normalizeModelBinding } from '../shared/model-gateway'
-import { MIMO_TTS_BINDING, MIMO_TTS_MODEL, type AppSettings, type CredentialProvider, type RecognitionSettings } from '../shared/settings'
+import { MIMO_TTS_BINDING, MIMO_TTS_MODEL, type AppSettings, type CredentialProvider, type CustomTranslationModel, type RecognitionSettings } from '../shared/settings'
 import type { ModelDownloadSource, ResourceRecord, SessionConfig } from '../shared/contracts'
 import type { BackendSupervisor } from './backend-supervisor'
 import { GatewayWorkerError } from './model-gateway-worker'
@@ -14,6 +14,8 @@ import { resourceSchema } from '../shared/schemas'
 import { defaultModelBinding, isModelEnabled } from '../shared/model-policy'
 import { customCredentialSlot, customModelSchema, customModelsOf } from '../shared/custom-models'
 import { translationOptionsFor } from '../shared/cloud-config'
+import { CHATGPT_PLAN_SERVICE } from '../shared/chatgpt-plan'
+import { workspaceChatConnection } from '../shared/model-workspace'
 import { validEndpoint } from '../shared/cloud-models'
 import { screenBlurPatchSchema, screenCaptureResultSchema, type ScreenCaptureRequest,
   type ScreenCaptureResult, type ScreenOcrRequest, type ScreenOcrResult, type ScreenOcrStatus } from '../shared/screen-translation'
@@ -90,25 +92,45 @@ export function backendCloudMt(binding: string) {
     : CLOUD_MT_MODELS.find(model => binding === `cloud:${model}`)
 }
 
-export async function gatewayMtBackup(settings: AppSettings, primary: string, getCredential: (slot: CredentialProvider) => Promise<string>) {
+type MtConnection = { options: NonNullable<SessionConfig['translationOptions']>; release?: () => void }
+export type OpenPlanTranslation = (profile: CustomTranslationModel) => Promise<MtConnection>
+
+export async function prepareCloudMtConnection(settings: AppSettings, binding: string,
+  getCredential: (slot: CredentialProvider) => Promise<string>, openPlanTranslation?: OpenPlanTranslation): Promise<MtConnection | undefined> {
+  const provider = backendCloudMt(binding)
+  if (!provider) return
+  if (provider !== 'custom-mt') {
+    const options = translationOptionsFor(settings.translation, provider)
+    return options && { options }
+  }
+  const id = binding.slice('mt-custom:'.length)
+  const profile = customModelsOf(settings.translation).find(item => item.id === id)
+  if (!profile || !customModelSchema.safeParse(profile).success) return
+  if (workspaceChatConnection(settings.modelWorkspace, id)?.service === CHATGPT_PLAN_SERVICE) {
+    return openPlanTranslation?.(profile)
+  }
+  const options = translationOptionsFor(settings.translation, 'cloud', id, settings.modelWorkspace)
+  if (options) return { options: { ...options, apiKey: await getCredential(customCredentialSlot(id, settings.modelWorkspace)) } }
+}
+
+export async function gatewayMtBackup(settings: AppSettings, primary: string, getCredential: (slot: CredentialProvider) => Promise<string>, openPlanTranslation?: OpenPlanTranslation) {
   const gateway = settings.modelGateway
   const main = normalizeModelBinding('mt', gateway.mtModel) || defaultModelBinding(settings, 'mt')
   const binding = normalizeModelBinding('mt', gateway.mtFallbackModel)
   if (!gateway.mt || main !== primary || primary === binding || !isModelEnabled(settings, 'mt', binding)) return
-  if (binding.startsWith('resource:')) return { binding, provider: 'local' as const, options: undefined }
+  if (binding.startsWith('resource:')) return { binding, provider: 'local' as const, options: undefined, release: undefined }
   const model = backendCloudMt(binding)
   if (model === 'custom-mt') {
-    const id = binding.slice('mt-custom:'.length)
-    const profile = customModelsOf(settings.translation).find(item => item.id === id)
-    if (!customModelSchema.safeParse(profile).success) return
-    const options = translationOptionsFor(settings.translation, 'cloud', id, settings.modelWorkspace)
-    const apiKey = await getCredential(customCredentialSlot(id, settings.modelWorkspace))
-    if (options && (apiKey || !['anthropic', 'google-native', 'azure-openai'].includes(options.apiFormat ?? ''))) return { binding, provider: 'cloud' as const, options: { ...options, apiKey } }
+    const connection = await prepareCloudMtConnection(settings, binding, getCredential, openPlanTranslation)
+    if (connection && (connection.options.apiKey || !['anthropic', 'google-native', 'azure-openai'].includes(connection.options.apiFormat ?? ''))) {
+      return { binding, provider: 'cloud' as const, ...connection }
+    }
+    connection?.release?.()
     return
   }
   if (model) {
     const options = translationOptionsFor(settings.translation, model)
-    if (model !== 'mymemory' || validEndpoint(options?.endpoint)) return { binding, provider: model, options }
+    if (model !== 'mymemory' || validEndpoint(options?.endpoint)) return { binding, provider: model, options, release: undefined }
   }
 }
 
@@ -129,7 +151,7 @@ export function backendAsrHeaders(options: SessionConfig['recognitionOptions']):
 
 export function backendMtHeaders(translation: SessionConfig['translationOptions'], prefix = 'x-nola-provider-'): Record<string, string> {
   if (!translation) return {}
-  const { apiKey, endpoint, region, email, model, apiFormat, apiVersion, apiService, contextWindow, maxOutputTokens } = translation
+  const { apiKey, endpoint, region, email, model, apiFormat, apiVersion, apiService, reasoningEffort, contextWindow, maxOutputTokens } = translation
   return {
     ...(apiKey ? { [prefix + 'key']: apiKey } : {}),
     ...(endpoint ? { [prefix + 'endpoint']: endpoint } : {}),
@@ -139,6 +161,7 @@ export function backendMtHeaders(translation: SessionConfig['translationOptions'
     ...(apiFormat ? { [prefix + 'api-format']: apiFormat } : {}),
     ...(apiVersion ? { [prefix + 'api-version']: apiVersion } : {}),
     ...(apiService ? { [prefix + 'api-service']: apiService } : {}),
+    ...(reasoningEffort ? { [prefix + 'reasoning-effort']: reasoningEffort } : {}),
     ...(contextWindow ? { [prefix + 'context-window']: String(contextWindow) } : {}),
     ...(maxOutputTokens ? { [prefix + 'max-output-tokens']: String(maxOutputTokens) } : {}),
   }
@@ -281,31 +304,33 @@ export async function inferBackendModel(
 
 export async function inferBackendMt(
   backend: BackendConnection, request: DirectModelRequest, signal: AbortSignal, options: BackendInferenceOptions | undefined,
-  settings: AppSettings, getCredential: (slot: CredentialProvider) => Promise<string>,
+  settings: AppSettings, getCredential: (slot: CredentialProvider) => Promise<string>, openPlanTranslation?: OpenPlanTranslation,
 ): Promise<DirectModelResult | undefined> {
   const provider = backendCloudMt(request.model)
-  const customId = provider === 'custom-mt' ? request.model.slice('mt-custom:'.length) : undefined
-  if (customId && !customModelsOf(settings.translation).some(profile => profile.id === customId)) return
-  const translation = provider ? translationOptionsFor(settings.translation, provider === 'custom-mt' ? 'cloud' : provider, customId, settings.modelWorkspace) : undefined
-  if (customId && !translation) return
-  if (customId && translation) translation.apiKey = await getCredential(customCredentialSlot(customId, settings.modelWorkspace))
-  if (options?.strictProvider) return inferBackendModel(backend, request, signal, options, undefined, translation)
+  const translation = await prepareCloudMtConnection(settings, request.model, getCredential, openPlanTranslation)
+  if (provider === 'custom-mt' && !translation) return
   let primary: DirectModelResult | undefined
   let failure: unknown
   try {
-    primary = await inferBackendModel(backend, request, signal, options, undefined, translation)
-    if (!primary || primary.text.trim()) return primary
+    primary = await inferBackendModel(backend, request, signal, options, undefined, translation?.options)
+    if (options?.strictProvider || !primary || primary.text.trim()) return primary
   } catch (error) {
-    if (!(error instanceof GatewayWorkerError && error.code !== 'invalid_request'
+    if (options?.strictProvider || !(error instanceof GatewayWorkerError && error.code !== 'invalid_request'
       || error instanceof BackendModelError && [429, 500, 502, 503, 504].includes(error.status))) throw error
     failure = error
+  } finally {
+    translation?.release?.()
   }
   signal.throwIfAborted()
-  const backup = await gatewayMtBackup(settings, request.model, getCredential)
-  if (backup && (!request.image || backup.provider === 'index-translate')) {
-    logDiagnostic('backend.mt.fallback', { primary: request.model, backup: backup.binding })
-    const result = await inferBackendModel(backend, { ...request, model: backup.binding }, signal, options, undefined, backup.options)
-    if (result?.text.trim()) return result
+  const backup = await gatewayMtBackup(settings, request.model, getCredential, openPlanTranslation)
+  try {
+    if (backup && (!request.image || backup.provider === 'index-translate')) {
+      logDiagnostic('backend.mt.fallback', { primary: request.model, backup: backup.binding })
+      const result = await inferBackendModel(backend, { ...request, model: backup.binding }, signal, options, undefined, backup.options)
+      if (result?.text.trim()) return result
+    }
+  } finally {
+    backup?.release?.()
   }
   if (failure) throw failure
   return primary

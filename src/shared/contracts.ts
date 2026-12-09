@@ -67,6 +67,7 @@ export type SessionConfig = {
     apiFormat?: CloudApiFormat | 'google-native' | 'azure-openai'
     apiVersion?: string
     apiService?: string
+    reasoningEffort?: string
     contextWindow?: number
     maxOutputTokens?: number
     apiKey?: string

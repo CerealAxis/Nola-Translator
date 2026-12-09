@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import re
 from contextlib import AsyncExitStack, suppress
 from typing import Annotated, Literal
 from time import monotonic
@@ -22,6 +23,7 @@ from fastapi import APIRouter, Request, WebSocket, WebSocketDisconnect
 from fastapi.responses import JSONResponse, StreamingResponse
 from pydantic import BaseModel, Field, TypeAdapter, ValidationError
 from ..compute import ComputeOptions
+from ..protocol import REASONING_EFFORT_PATTERN
 from . import text_processing
 
 from .contracts import (
@@ -113,10 +115,12 @@ def cloud_mt_options(headers, prefix="x-nola-provider-"):
     options = {}
     for name, limit in (("api-key", 4096), ("region", 32), ("endpoint", 2048), ("email", 256),
                         ("model", 256), ("api-format", 32), ("api-version", 32), ("api-service", 64),
-                        ("context-window", 8), ("max-output-tokens", 8)):
+                        ("reasoning-effort", 64), ("context-window", 8), ("max-output-tokens", 8)):
         header = prefix + ("key" if name == "api-key" else name)
         value = headers.get(header, "")
         if 0 < len(value) <= limit:
+            if name == "reasoning-effort" and not re.fullmatch(REASONING_EFFORT_PATTERN, value):
+                continue
             options[name.replace("-", "_")] = value
     return options
 

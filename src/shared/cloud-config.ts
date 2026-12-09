@@ -4,7 +4,7 @@ import { GOOGLE_TRANSLATE_ENDPOINT } from './google-translate'
 import { ALIYUN_ASR_MODELS, DEFAULT_SETTINGS, MINIMAX_RECOGNITION_MODELS, type RecognitionProvider, type RecognitionSettings, type TranslationProvider, type TranslationSettings } from './settings'
 import { customModelsOf } from './custom-models'
 import { CHATGPT_PLAN_SERVICE } from './chatgpt-plan'
-import { workspaceChatConnection, type ModelWorkspace } from './model-workspace'
+import { workspaceChatConnection, workspaceTranslationReasoningLevel, type ModelWorkspace } from './model-workspace'
 
 /** Connection options are public configuration; credentials are injected only by the main process. */
 export function recognitionFieldsOf(settings: RecognitionSettings): Pick<SessionConfig, 'recognitionProvider' | 'recognitionOptions' | 'max_segment_ms' | 'silence_end_ms'> {
@@ -54,8 +54,11 @@ export function translationOptionsFor(settings: TranslationSettings, provider: T
       const source = workspaceChatConnection(workspace, profile.id)
       if (source?.service === CHATGPT_PLAN_SERVICE) return undefined
       const protocol = source?.protocol
+      const apiFormat = protocol === 'google-native' || protocol === 'azure-openai' ? protocol : profile.apiFormat
+      const reasoningEffort = workspaceTranslationReasoningLevel(source, profile.id)
       return { endpoint: profile.endpoint, model: profile.model,
-        apiFormat: protocol === 'google-native' || protocol === 'azure-openai' ? protocol : profile.apiFormat,
+        apiFormat,
+        ...(reasoningEffort ? { reasoningEffort } : {}),
         ...(protocol === 'azure-openai' && source?.workspace ? { apiVersion: source.workspace } : {}),
         ...(source ? { apiService: source.service } : {}),
         contextWindow: profile.contextWindow, maxOutputTokens: profile.maxOutputTokens }

@@ -1,5 +1,4 @@
 import { z } from 'zod'
-import { generateText, streamText } from 'ai'
 import { astrBotChatPresets } from '../shared/astrbot-chat-presets'
 import { CHATGPT_PLAN_SERVICE } from '../shared/chatgpt-plan'
 import { customCredentialSlot, customModelsOf } from '../shared/custom-models'
@@ -7,6 +6,7 @@ import { workspaceChatConnection } from '../shared/model-workspace'
 import { supportErrorCodeForCause } from '../shared/error-catalog'
 import type { CloudModelListRequest, RemoteChatModel } from '../shared/cloud-model-tools'
 import type { AppSettings, CredentialProvider } from '../shared/settings'
+import { generateGatewayText } from './gateway-language-model'
 import type { ModelGateway } from './model-gateway'
 
 const remoteModel = z.object({
@@ -71,14 +71,10 @@ export async function probeCloudLanguageModel(
   const lease = await acquire(binding, true)
   let failure: unknown
   try {
-    const options = { model: lease.model('disabled'), prompt: 'Reply with OK.', maxOutputTokens: Math.min(32, lease.profile.maxOutputTokens),
-      maxRetries: 0, abortSignal: AbortSignal.any([signal, lease.signal]) }
-    if (isPlan) {
-      let streamError: unknown
-      const result = streamText({ ...options, onError: ({ error }) => { streamError = error } })
-      try { await result.text } catch (error) { throw streamError ?? error }
-      if (streamError) throw streamError
-    } else await generateText(options)
+    await generateGatewayText(lease, { model: lease.model('disabled'), prompt: 'Reply with OK.',
+      ...(lease.streamOnly ? {} : { maxOutputTokens: Math.min(32, lease.profile.maxOutputTokens) }),
+      maxRetries: 0, abortSignal: AbortSignal.any([signal, lease.signal]),
+    })
   } catch (error) {
     const status = error instanceof Error && 'statusCode' in error ? error.statusCode : undefined
     failure = signal.aborted ? cloudModelError('REQUEST_TIMEOUT') : typeof status === 'number' ? cloudModelHttpError(status, hasKey)

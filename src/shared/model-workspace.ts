@@ -75,6 +75,19 @@ export function workspaceChatConnection(workspace: ModelWorkspace | undefined, p
     && connection.models.some(model => model.profileId === profileId))
 }
 
+export const reasoningLevelPattern = /^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$/
+
+export function lowestTranslationReasoningLevel(levels: readonly string[] | undefined): string | undefined {
+  const level = levels?.map(value => value.trim()).find(level => reasoningLevelPattern.test(level)
+    && !/^(?:none|disabled|off|auto|default|provider-default)$/i.test(level))
+  return level && /^(?:enabled|on)$/i.test(level) ? 'enabled' : level
+}
+
+export function workspaceTranslationReasoningLevel(connection: WorkspaceConnection | undefined, profileId: string): string | undefined {
+  const model = connection?.models.find(entry => entry.profileId === profileId)?.llm
+  return model?.reasoningLevelsDefault ? undefined : lowestTranslationReasoningLevel(model?.reasoningLevels)
+}
+
 export function isNativeChatProfile(workspace: ModelWorkspace | undefined, profileId: string) {
   const source = workspaceChatConnection(workspace, profileId)
   return source?.protocol === 'google-native' || source?.protocol === 'azure-openai' || source?.service === CHATGPT_PLAN_SERVICE

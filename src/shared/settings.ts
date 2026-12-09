@@ -495,6 +495,8 @@ export const SOURCE_LANGUAGE_OPTIONS: readonly string[] = ['auto', ...LANGUAGE_C
 export const NO_TRANSLATION_LANGUAGE = 'none'
 export const TARGET_LANGUAGE_OPTIONS: readonly string[] = [NO_TRANSLATION_LANGUAGE, ...LANGUAGE_CODES]
 
+const DEFAULT_OPENAI_TRANSLATION_MODEL = 'gpt-6-luna'
+
 export const DEFAULT_SETTINGS: AppSettings = {
   compute: { ...DEFAULT_COMPUTE_SETTINGS },
   browserConnection: { enabled: true },
@@ -589,7 +591,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
     provider: 'local',
     localModelId: 'hy-mt2-1.8b-q3-k-m',
     cloudEndpoint: 'https://api.openai.com/v1',
-    cloudModel: 'gpt-4.1-mini',
+    cloudModel: DEFAULT_OPENAI_TRANSLATION_MODEL,
     cloudApiFormat: 'chat-completions',
     cloudName: '',
     cloudContextWindow: 128000,
@@ -604,7 +606,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
     fallback: {
       provider: 'disabled',
       cloudEndpoint: 'https://api.openai.com/v1',
-      cloudModel: 'gpt-4.1-mini',
+      cloudModel: DEFAULT_OPENAI_TRANSLATION_MODEL,
       cloudApiFormat: 'chat-completions',
       cloudContextWindow: 128000,
       cloudMaxOutputTokens: 4096,
@@ -623,8 +625,8 @@ export const DEFAULT_SETTINGS: AppSettings = {
  * `DEFAULT_SETTINGS.translation` is the `chat-completions` row, the starting value for a new install.
  */
 export const CLOUD_FORMAT_DEFAULTS: Record<CloudApiFormat, CloudFormatDefaults> = {
-  'chat-completions': { cloudEndpoint: 'https://api.openai.com/v1', cloudModel: 'gpt-4.1-mini' },
-  'chat-responses': { cloudEndpoint: 'https://api.openai.com/v1', cloudModel: 'gpt-4.1-mini' },
+  'chat-completions': { cloudEndpoint: 'https://api.openai.com/v1', cloudModel: DEFAULT_OPENAI_TRANSLATION_MODEL },
+  'chat-responses': { cloudEndpoint: 'https://api.openai.com/v1', cloudModel: DEFAULT_OPENAI_TRANSLATION_MODEL },
   // Anthropic takes a bare origin: the engine appends `/v1/messages`, so there is no `/v1` here.
   anthropic: { cloudEndpoint: 'https://api.anthropic.com', cloudModel: 'claude-haiku-4-5' },
   // `/api/chat` carries its own version segment, so this base stops at the host; the default is the local server.

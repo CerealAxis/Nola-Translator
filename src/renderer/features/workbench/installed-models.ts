@@ -9,7 +9,10 @@ import { configurationOf, recognitionLanguages } from '../../../shared/model-cap
 import { LANGUAGE_CODES } from '../../../shared/languages'
 import { remoteSourceLanguages } from '../../../shared/cloud-config'
 import { localChatSettingsOf, type LocalChatSettings } from '../../../shared/language-model'
+import { QWEN35_MODEL_IDS } from '../../../shared/qwen35'
 import type { AvailableModels } from '@/available-models'
+
+const imageTranslationIds = new Set<string>([...INDEX_TRANSLATE_MODEL_IDS, ...INDEX_TRANSLATE_TRANSFORMERS_MODEL_IDS])
 
 export interface PlaygroundModel {
   id: string
@@ -57,14 +60,20 @@ export function installedPlaygroundModels(
   }
   const models: PlaygroundModel[] = resources.filter(resource => resource.installed ||
     INDEX_TRANSLATE_MODEL_IDS.includes(resource.resourceId as typeof INDEX_TRANSLATE_MODEL_IDS[number]) &&
-    resource.installedBytes >= (legacyIndexWeights[resource.resourceId] ?? Number.MAX_SAFE_INTEGER)).map(resource => ({
-    id: `resource:${resource.resourceId}`, name: resource.name,
-    kind: resource.kind === 'recognitionModel' ? 'asr' : resource.kind === 'ttsModel' ? 'tts' : resource.resourceId.startsWith('qwen35-') ? 'llm' : 'mt',
-    ...(resource.resourceId.startsWith('qwen35-') ? localChatSettingsOf(settings?.modelWorkspace, resource.resourceId) : {}),
-    images: new Set<string>([...INDEX_TRANSLATE_MODEL_IDS, ...INDEX_TRANSLATE_TRANSFORMERS_MODEL_IDS]).has(resource.resourceId),
-    sourceLanguages: resource.kind === 'recognitionModel' ? recognitionLanguages(resource) : configurationOf(resource)?.sourceLanguages,
-    targetLanguages: configurationOf(resource)?.targetLanguages,
-  }))
+    resource.installedBytes >= (legacyIndexWeights[resource.resourceId] ?? Number.MAX_SAFE_INTEGER)).flatMap(resource => {
+    const configuration = configurationOf(resource)
+    const model: PlaygroundModel = {
+      id: `resource:${resource.resourceId}`, name: resource.name,
+      kind: resource.kind === 'recognitionModel' ? 'asr' : resource.kind === 'ttsModel' ? 'tts' : 'mt',
+      images: imageTranslationIds.has(resource.resourceId),
+      sourceLanguages: resource.kind === 'recognitionModel' ? recognitionLanguages(resource) : configuration?.sourceLanguages,
+      targetLanguages: configuration?.targetLanguages,
+    }
+    if (resource.kind === 'translationModel' && QWEN35_MODEL_IDS.some(id => id === resource.resourceId)) {
+      return [model, { ...model, kind: 'llm' as const, ...localChatSettingsOf(settings?.modelWorkspace, resource.resourceId) }]
+    }
+    return [model]
+  })
   const names = {
     cloud: t('modelsSettingsUi.cloudService'), microsoft: t('settings.providerMicrosoft'),
     mymemory: t('settings.providerMyMemory'), google: t('settings.providerGoogle'),
@@ -74,7 +83,7 @@ export function installedPlaygroundModels(
   for (const model of cloudModelsOf(settings, credentials).filter(model => model.id !== 'recognition' && (model.ready || model.profile))) {
     if (model.profile) {
       models.push({ id: model.id, name: model.profile.name, kind: 'llm' })
-      if (!model.chatOnly) models.push({ id: `mt-custom:${model.profile.id}`, name: model.profile.name, kind: 'mt',
+      models.push({ id: `mt-custom:${model.profile.id}`, name: model.profile.name, kind: 'mt',
         sourceLanguages: ['auto', ...LANGUAGE_CODES], targetLanguages: LANGUAGE_CODES })
     } else if (model.id in names) {
       models.push({ id: `cloud:${model.id}`, name: names[model.id as keyof typeof names],

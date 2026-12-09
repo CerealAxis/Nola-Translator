@@ -61,11 +61,12 @@ export function LlmPreviewEditor({ provider, model, existingIds = [], local = fa
   const uid = useId()
   const input = useRef<HTMLInputElement>(null)
   const manual = useRef(new Set<keyof Fields>())
+  const lookupSavedId = !local && model && (model.reasoningLevelsDefault || !model.reasoningLevels?.some(level => level.trim())) ? model.id : ''
   const [draft, setDraft] = useState(() => fields(model))
   const [idInput, setIdInput] = useState(model?.id ?? '')
   const [smart, setSmart] = useState(true)
-  const [lookupId, setLookupId] = useState('')
-  const [lookup, setLookup] = useState<{ id: string; status: 'pending' | 'missing' | 'error' | 'matched' }>()
+  const [lookupId, setLookupId] = useState(lookupSavedId)
+  const [lookupFailure, setLookupFailure] = useState<{ id: string; status: 'missing' | 'error' }>()
   const id = idInput.trim()
   const duplicate = id !== model?.id && existingIds.includes(id)
   const context = Number(draft.contextWindow)
@@ -75,36 +76,40 @@ export function LlmPreviewEditor({ provider, model, existingIds = [], local = fa
   const validLimits = Number.isSafeInteger(context) && context >= minContext && context <= maxContext
     && Number.isSafeInteger(output) && output >= 1 && output <= context
   const showLimitError = !!draft.contextWindow && !!draft.maxOutputTokens && !validLimits
-  const valid = !saving && !!id && !duplicate && validLimits && (!local || draft.reasoningLevels.length > 0)
-  const status = smart && lookup?.id === id ? lookup.status : undefined
-  const lookupStatus = status === 'pending' || (!validLimits && (status === 'missing' || status === 'error')) ? status : undefined
+  const fetching = smart && !!lookupId && lookupId === id && !duplicate
+  const valid = !saving && !fetching && !!id && !duplicate && validLimits && (!local || draft.reasoningLevels.length > 0)
+  const lookupStatus = fetching ? 'pending' : smart && !validLimits && lookupFailure?.id === id ? lookupFailure.status : undefined
   const reasoningLevels = local || draft.reasoningLevels.length ? draft.reasoningLevels : defaultReasoningLevels
   const missingLocalLevel = LOCAL_REASONING_LEVELS.find(level => !reasoningLevels.includes(level))
 
   useEffect(() => {
-    if (!lookupId || lookupId !== id || duplicate) return
+    if (!fetching) return
+    const editingSavedModel = id === model?.id
     let active = true
     const timer = window.setTimeout(() => {
-      setLookup({ id, status: 'pending' })
       void lookupModelDefaults(provider, id).then(defaults => {
         if (!active) return
         setLookupId('')
-        setLookup({ id, status: defaults ? 'matched' : 'missing' })
-        if (!defaults) return
+        if (!defaults) {
+          setLookupFailure({ id, status: 'missing' })
+          return
+        }
+        if (editingSavedModel && !defaults.reasoningLevels.length) return
+        const values = editingSavedModel ? { reasoningLevels: defaults.reasoningLevels } : defaults
         const protectedFields = new Set(manual.current)
-        setDraft(current => withDefaults(current, defaults, protectedFields))
+        setDraft(current => withDefaults(current, values, protectedFields))
         notifySuccess(copy.matched)
       }).catch(() => {
         if (!active) return
         setLookupId('')
-        setLookup({ id, status: 'error' })
+        setLookupFailure({ id, status: 'error' })
       })
     }, 350)
     return () => {
       active = false
       window.clearTimeout(timer)
     }
-  }, [lookupId, id, duplicate, provider, copy.matched])
+  }, [fetching, id, model?.id, provider, copy.matched])
 
   function update<K extends keyof Fields>(key: K, value: Fields[K]) {
     manual.current.add(key)
@@ -117,10 +122,10 @@ export function LlmPreviewEditor({ provider, model, existingIds = [], local = fa
     if (nextId === id) return
     const restoringSavedId = nextId === model?.id
     manual.current.clear()
-    setLookupId(smart && !restoringSavedId ? nextId : '')
-    setLookup(undefined)
+    setLookupId(smart ? (restoringSavedId ? lookupSavedId : nextId) : '')
+    setLookupFailure(undefined)
     if (restoringSavedId) setDraft(fields(model))
-    else setDraft(current => ({ ...current, name: '' }))
+    else setDraft(current => ({ ...current, name: '', reasoningLevels: [] }))
   }
 
   function reset() {
@@ -128,8 +133,8 @@ export function LlmPreviewEditor({ provider, model, existingIds = [], local = fa
     setSmart(true)
     setIdInput(model?.id ?? '')
     setDraft(fields(model))
-    setLookup(undefined)
-    setLookupId('')
+    setLookupFailure(undefined)
+    setLookupId(lookupSavedId)
   }
 
   const inputTypes = { images: copy.image, video: copy.video, pdf: 'PDF' } as const
@@ -157,8 +162,8 @@ export function LlmPreviewEditor({ provider, model, existingIds = [], local = fa
       <FieldLabel htmlFor={uid + '-smart'}>{copy.smart}</FieldLabel>
       <Switch id={uid + '-smart'} checked={smart} onCheckedChange={checked => {
         setSmart(checked)
-        setLookup(undefined)
-        setLookupId('')
+        setLookupFailure(undefined)
+        setLookupId(checked ? (id === model?.id ? lookupSavedId : id) : '')
       }}><SwitchThumb /></Switch>
     </Field>}
     <Field>

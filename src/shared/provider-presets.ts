@@ -1,4 +1,4 @@
-import type { TranslationSettings } from './settings'
+import { CLOUD_FORMAT_DEFAULTS, type TranslationSettings } from './settings'
 
 export interface TranslationPreset {
   id: string
@@ -11,7 +11,9 @@ export interface TranslationPreset {
 
 // Context budgets below are conservative application defaults, not claims about vendor limits.
 export const TRANSLATION_PRESETS: readonly TranslationPreset[] = [
-  { id: 'openai', name: 'OpenAI Compatible', endpoint: 'https://api.openai.com/v1', model: 'gpt-4.1-mini', apiFormat: 'chat-completions', documentation: 'https://developers.openai.com/api/docs/models/gpt-4.1-mini' },
+  { id: 'openai', name: 'OpenAI Compatible', endpoint: CLOUD_FORMAT_DEFAULTS['chat-completions'].cloudEndpoint,
+    model: CLOUD_FORMAT_DEFAULTS['chat-completions'].cloudModel, apiFormat: 'chat-completions',
+    documentation: 'https://developers.openai.com/api/docs/models/gpt-6-luna' },
   { id: 'anthropic', name: 'Anthropic Compatible', endpoint: 'https://api.anthropic.com', model: 'claude-haiku-4-5', apiFormat: 'anthropic', documentation: 'https://platform.claude.com/docs/en/api/messages' },
   { id: 'deepseek', name: 'DeepSeek', endpoint: 'https://api.deepseek.com', model: 'deepseek-flash', apiFormat: 'chat-completions', documentation: 'https://api-docs.deepseek.com/api/create-chat-completion/' },
   { id: 'siliconflow', name: 'SiliconFlow', endpoint: 'https://api.siliconflow.cn/v1', model: 'deepseek-ai/DeepSeek-V4-Flash', apiFormat: 'chat-completions', documentation: 'https://docs.siliconflow.cn/docs/api/chat-completions-post' },
