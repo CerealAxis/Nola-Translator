@@ -17,11 +17,8 @@ html[data-bottom-bar="floating"] .nola-workbench-dock {
   box-shadow: var(--shadow-sm);
 }
 
-.nola-workbench-dock:has(.nola-glass-backdrop) {
-  background-color: transparent;
-}
-
 .nola-shell-content > .nola-titlebar {
+  --nola-glass-color: var(--background);
   position: relative;
   background-color: var(--background);
 }
@@ -40,27 +37,108 @@ html[data-bottom-bar="floating"] .nola-workbench-dock {
   clip-path: inset(var(--nola-titlebar-h) 0 0);
 }
 
-.screen-editor__toolbar {
+.nola-glass-surface:has(> .nola-glass-backdrop) {
+  isolation: isolate;
+}
+
+.nola-glass-surface:is([data-slot="dropdown-menu-content"], .screen-toolbar, .comic-workflow__editor-bar, .comic-workflow__tool-rail) {
+  position: relative;
+}
+
+.nola-glass-surface[data-slot="dropdown-menu-content"] {
+  --nola-glass-color: var(--overlay);
+  --nola-glass-standard-opacity: 94%;
+  --nola-glass-ultra-opacity: 86%;
+}
+
+:is(.screen-editor__toolbar, .screen-toolbar) {
   --nola-glass-color: var(--surface);
 }
 
-.nola-glass-surface:has(> .nola-glass-backdrop) {
-  isolation: isolate;
-  background-color: transparent;
+.screen-toolbar {
+  --nola-glass-standard-opacity: 96%;
+  --nola-glass-ultra-opacity: 90%;
 }
 
 .nola-glass-backdrop {
   position: absolute;
   inset: 0;
   z-index: -1;
-  pointer-events: none;
   border-radius: inherit;
-  background: color-mix(in oklab, var(--nola-glass-color, var(--card)) 80%, transparent);
-  backdrop-filter: var(--lq-lens, blur(var(--space-3)) saturate(1.2));
+  pointer-events: none;
+  display: none;
 }
 
-.nola-glass-backdrop[data-glass="ultra"] {
-  background: color-mix(in oklab, var(--nola-glass-color, var(--card)) 67%, transparent);
+@supports (backdrop-filter: blur(1px)) {
+  @media (prefers-reduced-transparency: no-preference) and (forced-colors: none) {
+    .nola-glass-surface:has(> .nola-glass-backdrop),
+    .nola-workbench-dock:has([data-slot="composer-bar"] > .nola-glass-backdrop) {
+      background-color: transparent;
+    }
+
+    .nola-glass-backdrop {
+      display: block;
+      background-color: color-mix(in oklab, var(--nola-glass-color, var(--card)) var(--nola-glass-standard-opacity, 84%), transparent);
+      backdrop-filter: blur(var(--space-3)) saturate(1.15);
+    }
+
+    .nola-glass-backdrop[data-glass="ultra"] {
+      background-color: color-mix(in oklab, var(--nola-glass-color, var(--card)) var(--nola-glass-ultra-opacity, 72%), transparent);
+      backdrop-filter: var(--lq-lens, blur(var(--space-2)) saturate(1.25));
+    }
+  }
+}
+
+@media (prefers-reduced-transparency: no-preference) and (forced-colors: none) {
+  html[data-glass="standard"] {
+    --nola-control-glass-light: color-mix(in oklab, white 22%, transparent);
+    --nola-control-glass-shade: color-mix(in oklab, black 8%, transparent);
+    --nola-control-glass-edge: 1px;
+    --nola-control-glass-blur: blur(var(--space-1)) saturate(1.15);
+    --nola-control-glass-popup-opacity: 96%;
+    --nola-control-glass-selection-opacity: 90%;
+  }
+
+  html[data-glass="ultra"] {
+    --nola-control-glass-light: color-mix(in oklab, white 42%, transparent);
+    --nola-control-glass-shade: color-mix(in oklab, black 18%, transparent);
+    --nola-control-glass-edge: 2px;
+    --nola-control-glass-blur: blur(var(--space-1)) saturate(1.35);
+    --nola-control-glass-popup-opacity: 86%;
+    --nola-control-glass-selection-opacity: 78%;
+  }
+
+  html[data-theme="dark"][data-glass="standard"] {
+    --nola-control-glass-light: color-mix(in oklab, white 12%, transparent);
+  }
+
+  html[data-theme="dark"][data-glass="ultra"] {
+    --nola-control-glass-light: color-mix(in oklab, white 23%, transparent);
+  }
+
+  html:is([data-glass="standard"], [data-glass="ultra"]) :is(
+    .tabs__list > [data-slot="prism-tab-indicator"],
+    .tabs__list:not(:has(> [data-slot="prism-tab-indicator"]:not([hidden]))) > .tabs__tab[aria-selected="true"],
+    .prism-toggle-indicator,
+    .nola-segmented > .toggle-button:not([data-prism-segment])[aria-pressed="true"],
+    .slider__thumb, .switch__thumb
+  ) {
+    background-image: linear-gradient(to bottom, var(--nola-control-glass-light), transparent var(--nola-control-glass-edge),
+      transparent calc(100% - var(--nola-control-glass-edge)), var(--nola-control-glass-shade));
+  }
+
+  @supports (backdrop-filter: blur(1px)) {
+    html:is([data-glass="standard"], [data-glass="ultra"]) .select__popover[data-slot="select-content"] {
+      background-color: color-mix(in oklab, var(--overlay) var(--nola-control-glass-popup-opacity), transparent);
+      box-shadow: inset 0 1px 0 var(--nola-control-glass-light), var(--overlay-shadow);
+      backdrop-filter: var(--lq-lens, var(--nola-control-glass-blur));
+    }
+
+    html:is([data-glass="standard"], [data-glass="ultra"]) :is(.tabs__list > [data-slot="prism-tab-indicator"], .prism-toggle-indicator) {
+      background-color: color-mix(in oklab, var(--segment) var(--nola-control-glass-selection-opacity), transparent);
+      backdrop-filter: var(--lq-lens, var(--nola-control-glass-blur));
+    }
+  }
 }
 
 .nola-sidebar-brand__logo > svg {
@@ -113,15 +191,4 @@ html[data-bottom-bar="floating"] .nola-workbench-dock {
   0% { transform: scale(0.88); }
   55% { transform: scale(1.12); }
   100% { transform: scale(1); }
-}
-
-@media (prefers-reduced-transparency: reduce), (forced-colors: active) {
-  .nola-workbench-dock:has(.nola-glass-backdrop) {
-    background-color: var(--background);
-  }
-
-  .nola-glass-backdrop {
-    background: var(--nola-glass-color, var(--card));
-    backdrop-filter: none !important;
-  }
 }

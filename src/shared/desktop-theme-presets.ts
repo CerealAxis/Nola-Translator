@@ -1,6 +1,6 @@
-import type { PaletteColor } from './settings'
+import type { PalettePreferences } from './settings'
 
-// Community color palettes adapted to the eight Nola theme slots.
+// Community color palettes adapted to Nola theme slots.
 export const COMMUNITY_DESKTOP_THEMES = [
   {
     id: 'zen-inspired',
@@ -77,6 +77,6 @@ export const COMMUNITY_DESKTOP_THEMES = [
 ] as const satisfies readonly {
   id: string
   label: string
-  light: Record<PaletteColor, string>
-  dark: Record<PaletteColor, string>
+  light: PalettePreferences
+  dark: PalettePreferences
 }[]

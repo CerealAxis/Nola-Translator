@@ -15,7 +15,7 @@ import { FIREFOX_EXTENSION_ID, BROWSER_EXTENSION_ID, BROWSER_EXTENSION_VERSION, 
 import type { FeatureActivity, FeatureLease } from './feature-activity'
 import type { BrowserIntegrations } from './browser-integrations'
 import type { AudioDevice, SessionConfig, EngineEvent, EngineProcessState, PrewarmConfig, PrewarmResult } from '../shared/contracts'
-import { defaultRealtimeS2s, desktopThemeBaseId, desktopThemePalette, NO_TRANSLATION_LANGUAGE, REALTIME_S2S_MODELS, type AppSettings } from '../shared/settings'
+import { defaultRealtimeS2s, desktopThemeBaseId, desktopThemePalette, NO_TRANSLATION_LANGUAGE, PALETTE_COLORS, REALTIME_S2S_MODELS, type AppSettings } from '../shared/settings'
 import type { EngineProcess } from './engine-process'
 import type { SessionController } from './session-controller'
 import { resolveDataRoot } from './data-root'
@@ -422,8 +422,10 @@ export class BrowserConnection {
     const { appearance: preferences } = settings
     const { palette, typography, density } = preferences
     const theme = settings.theme === 'system' ? (nativeTheme.shouldUseDarkColors ? 'dark' : 'light') : settings.theme
+    const resolvedPalette = desktopThemePalette(desktopThemeBaseId(preferences), theme, palette, preferences.importedThemes)
     const appearance: BrowserAppearance = {
-      theme, palette: desktopThemePalette(desktopThemeBaseId(preferences), theme, palette), typography, density,
+      theme, palette: Object.fromEntries(PALETTE_COLORS.map(color => [color, resolvedPalette[color]])),
+      typography, density,
       systemTextScale: this.options.getSystemTextScale?.() ?? 100,
     }
     const revision = JSON.stringify(appearance)

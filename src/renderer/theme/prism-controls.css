@@ -53,11 +53,6 @@
   scale: 1.04 1.15;
 }
 
-html[data-glass]:not([data-glass="off"]) .tabs__list[data-prism-tab-dragging] > [data-slot="prism-tab-indicator"] {
-  background: color-mix(in oklab, var(--segment) 70%, transparent);
-  backdrop-filter: var(--nola-glass-filter, blur(var(--space-1)));
-}
-
 .nola-segmented .toggle-button[data-prism-segment] {
   position: relative;
   isolation: isolate;

@@ -33,7 +33,7 @@ export interface TitleBarProps {
 }
 
 /** The floating surfaces; their colours come from the product theme rather than literal values. */
-const MENU_POPUP_CLASS = 'z-dropdown min-w-40 rounded-nola-ui-xl bg-overlay p-1 text-overlay-foreground shadow-overlay'
+const MENU_POPUP_CLASS = 'nola-glass-surface z-dropdown min-w-40 rounded-nola-ui-xl bg-overlay p-1 text-overlay-foreground shadow-overlay'
 const MENU_ITEM_CLASS = 'nola-menu-item flex cursor-pointer items-center justify-between gap-3 rounded-nola-ui-md px-3 py-2 type-body'
 const TOOLTIP_CLASS = 'z-popup max-w-96 whitespace-normal break-all rounded-nola-ui-xl bg-overlay p-2 type-body text-overlay-foreground shadow-overlay'
 
@@ -98,6 +98,7 @@ export function TitleBar({ variant = 'brand', brand = true, sessionTitle, status
           <Menu.Portal>
             <Menu.Positioner className="z-dropdown" sideOffset={4}>
               <Menu.Popup data-slot="dropdown-menu-content" className={MENU_POPUP_CLASS}>
+                <GlassBackdrop refract={false} />
                 <Menu.List>
                   <Menu.RadioGroup value={uiLanguage} onValueChange={selectLanguage}>
                     {options.map(option => (
@@ -126,6 +127,7 @@ export function TitleBar({ variant = 'brand', brand = true, sessionTitle, status
           <Menu.Portal>
             <Menu.Positioner className="z-dropdown" sideOffset={4}>
               <Menu.Popup data-slot="dropdown-menu-content" className={MENU_POPUP_CLASS}>
+                <GlassBackdrop refract={false} />
                 <Menu.List>
                   {help.map(item => <Menu.Item key={item.key} className={MENU_ITEM_CLASS} onClick={item.onSelect}>{item.label}</Menu.Item>)}
                 </Menu.List>

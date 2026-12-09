@@ -1,5 +1,4 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
-import type { CSSProperties } from 'react'
 import { ChevronRight } from 'lucide-react'
 
 import { useNolaTheme } from '@/components/primitives'
@@ -8,54 +7,30 @@ import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible'
 import { ColorPicker } from '@/components/ui/color-picker'
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { useI18n } from '@/i18n'
 import { getBridge, updateSettings, useStore } from '@/store'
 import { appearancePreviewStore, clearDesktopAppearancePreview } from '@/theme/desktop-material'
-import { desktopPalette, fontFamilyCss } from '../../../../shared/desktop-appearance'
+import { fontFamilyCss } from '../../../../shared/desktop-appearance'
 
 import {
-  desktopThemeBaseId, desktopThemePalette, DEFAULT_APPEARANCE, DEFAULT_SETTINGS, DESKTOP_THEMES,
+  desktopThemeBaseId, desktopThemePalette, DEFAULT_APPEARANCE, DEFAULT_SETTINGS,
   mergeAppearance, PALETTE_COLORS, TYPOGRAPHY_SIZE, TYPOGRAPHY_STYLES,
-  type AppearancePrefs, type PaletteColor, type TypographyStyle, type UiFont,
+  type AppearancePrefs, type ImportedDesktopTheme, type PaletteColor, type TypographyStyle, type UiFont,
 } from '../../../../shared/settings'
 import { SettingGroup, SettingSelect, SettingTabs } from '../SettingsPage'
 import type { SettingsPanelProps } from '../SettingsPage'
 import { SettingsRow } from '../SettingsRow'
 import { AppearanceMiniature } from './AppearanceMiniature'
 import { StyleNumberField } from './BrowserTab'
+import { ThemePicker } from './ThemePicker'
+import { colorToHex } from './theme-transfer'
 
 import './interface-appearance.css'
 
 type ColorMode = 'light' | 'dark'
 
-function cssHex(canvas: CanvasRenderingContext2D, color: string) {
-  canvas.clearRect(0, 0, 1, 1)
-  canvas.fillStyle = color
-  canvas.fillRect(0, 0, 1, 1)
-  const rgb = canvas.getImageData(0, 0, 1, 1).data.slice(0, 3)
-  return '#' + Array.from(rgb, channel => channel.toString(16).padStart(2, '0')).join('').toUpperCase()
-}
-
 function fontOption(value: UiFont, group: string) {
   return { value, label: value, group, fontFamily: `${fontFamilyCss(value)}, var(--font-ui)` }
-}
-
-function ThemeOption({ label, mode, palette, typography }: Pick<AppearancePrefs, 'palette' | 'typography'> & {
-  label: string
-  mode: ColorMode
-}) {
-  const font = typography.body?.font
-  const themeFont = 'var(--theme-font-body, var(--font-system))'
-  const previewStyle = {
-    ...desktopPalette(palette),
-    fontFamily: font && font !== 'system' ? `${fontFamilyCss(font)}, ${themeFont}` : themeFont,
-  } as CSSProperties
-
-  return <span className="interface-appearance__theme-option">
-    <span className="interface-appearance__theme-preview" aria-hidden="true" data-theme={mode} style={previewStyle}>Aa</span>
-    <span className="interface-appearance__theme-label">{label}</span>
-  </span>
 }
 
 export function InterfaceTab({ settings }: SettingsPanelProps) {
@@ -128,15 +103,17 @@ export function InterfaceTab({ settings }: SettingsPanelProps) {
     ])))
     const canvas = document.createElement('canvas').getContext('2d', { willReadFrequently: true })
     if (canvas) setDefaultColors(Object.fromEntries(PALETTE_COLORS.map(color => [
-      color, cssHex(canvas, style.getPropertyValue('--palette-' + color).trim()),
+      color, colorToHex(canvas, style.getPropertyValue('--palette-' + color).trim()),
     ])))
   }, [mode, appearance.themeId])
 
-  async function saveAppearance(patch: Partial<typeof settings.appearance>) {
+  async function saveAppearance(patch: Partial<AppearancePrefs>) {
     try {
       await updateSettings({ appearance: patch })
+      return true
     } catch (cause) {
       notifyError(t('settings.appearanceSaveFailed'), { cause })
+      return false
     }
   }
 
@@ -147,18 +124,18 @@ export function InterfaceTab({ settings }: SettingsPanelProps) {
     })
   }
 
-  function customizeAppearance(patch: Pick<Partial<AppearancePrefs>, 'themeId' | 'palette' | 'typography'>) {
-    if (canCustomize) {
-      void saveAppearance(patch)
-      return
-    }
+  function customizeAppearance(
+    patch: Pick<Partial<AppearancePrefs>, 'themeId' | 'palette' | 'typography' | 'importedThemes'>,
+  ) {
+    if (canCustomize) return saveAppearance(patch)
+
     const current = appearancePreviewStore.getState().appearance
-    const { themeId, palette, typography, customTheme } = mergeAppearance({ ...appearance, ...current }, patch)
-    appearancePreviewStore.setState({ appearance: { themeId, palette, typography, customTheme } })
-    if (current) return
+    const { themeId, palette, typography, customTheme, importedThemes } = mergeAppearance({ ...appearance, ...current }, patch)
+    appearancePreviewStore.setState({ appearance: { themeId, palette, typography, customTheme, importedThemes } })
+    if (current) return Promise.resolve(true)
 
     const account = getBridge()?.nolaAccount
-    notifyInfo(previewNotice, account ? {
+    notifyInfo(t('settings.desktopAppearance.previewNotice'), account ? {
       action: {
         label: t('settings.desktopAppearance.subscribe'),
         onPress: () => {
@@ -166,6 +143,12 @@ export function InterfaceTab({ settings }: SettingsPanelProps) {
         },
       },
     } : undefined)
+    return Promise.resolve(true)
+  }
+
+  function addTheme(theme: ImportedDesktopTheme) {
+    const library = appearancePreviewStore.getState().appearance?.importedThemes ?? appearance.importedThemes ?? []
+    return customizeAppearance({ themeId: theme.id, importedThemes: [...library, theme] })
   }
 
   const modeChoices = [
@@ -184,7 +167,7 @@ export function InterfaceTab({ settings }: SettingsPanelProps) {
     code: t('settings.desktopAppearance.code'),
   }
   const baseThemeId = desktopThemeBaseId(appearance)
-  const baseColors = { ...defaultColors, ...desktopThemePalette(baseThemeId, mode) }
+  const baseColors = { ...defaultColors, ...desktopThemePalette(baseThemeId, mode, undefined, appearance.importedThemes) }
   const swatches = [...new Set(PALETTE_COLORS.flatMap(color => baseColors[color] ?? []))]
   const colorModeLabel = t('settings.desktopAppearance.colorMode')
   const bottomBarLabel = t('settings.desktopAppearance.bottomBar')
@@ -192,20 +175,6 @@ export function InterfaceTab({ settings }: SettingsPanelProps) {
   const glassLabel = t('settings.desktopAppearance.glass')
   const advancedLabel = t('settings.desktopAppearance.advanced')
   const themeLabel = t('settings.theme')
-  const previewNotice = t('settings.desktopAppearance.previewNotice')
-  const savedCustom = appearance.customTheme
-  const customBaseId = savedCustom ? savedCustom.baseThemeId ?? DESKTOP_THEMES[0].id : baseThemeId
-  const customTheme = {
-    id: 'custom' as const,
-    label: t('settings.desktopAppearance.customTheme'),
-    palette: desktopThemePalette(customBaseId, mode, savedCustom?.palette ?? appearance.palette),
-    typography: savedCustom?.typography ?? appearance.typography,
-  }
-  const presets = DESKTOP_THEMES.map(preset => ({
-    id: preset.id, label: preset.label, palette: preset[mode], typography: DEFAULT_APPEARANCE.typography,
-  }))
-  const themeOptions = [...presets, customTheme]
-  const activeTheme = themeOptions.find(option => option.id === appearance.themeId) ?? customTheme
   const customizationLabel = (label: string) => canCustomize ? label : (
     <span className="inline-flex flex-wrap items-center gap-x-2 gap-y-1">
       <span>{label}</span>
@@ -232,24 +201,8 @@ export function InterfaceTab({ settings }: SettingsPanelProps) {
             onChange={value => { if (value === 'system' || value === 'light' || value === 'dark') setTheme(value) }} />
         </SettingsRow>
         <SettingsRow label={customizationLabel(themeLabel)}>
-          <div className="select settings-control-field">
-            <Select value={activeTheme.id} onValueChange={id => {
-              if (id !== null && id !== activeTheme.id) customizeAppearance({ themeId: id })
-            }}>
-              <SelectTrigger className="settings-select-trigger" aria-label={themeLabel}
-                aria-description={canCustomize ? undefined : previewNotice}>
-                <SelectValue>
-                  <ThemeOption {...activeTheme} mode={mode} />
-                </SelectValue>
-              </SelectTrigger>
-              <SelectContent className="settings-select-content" align="start" alignItemWithTrigger={false}>
-                {themeOptions.map(option => <SelectItem key={option.id} className="settings-select-item"
-                  value={option.id} label={option.label}>
-                  <ThemeOption {...option} mode={mode} />
-                </SelectItem>)}
-              </SelectContent>
-            </Select>
-          </div>
+          <ThemePicker appearance={appearance} mode={mode} canCustomize={canCustomize}
+            onSelect={id => { void customizeAppearance({ themeId: id }) }} onImport={addTheme} />
         </SettingsRow>
       </SettingGroup>
 

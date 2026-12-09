@@ -1,5 +1,6 @@
 import { LANGUAGE_CODES } from './languages'
 import { COMMUNITY_DESKTOP_THEMES } from './desktop-theme-presets'
+import { TWEAKCN_DESKTOP_THEMES } from './tweakcn-desktop-themes'
 import type { ModelPolicy } from './model-policy'
 import type { ModelWorkspace } from './model-workspace'
 import { DEFAULT_MODEL_GATEWAY, type ModelGatewaySettings } from './model-gateway'
@@ -167,9 +168,11 @@ export type TypographyStyle = typeof TYPOGRAPHY_STYLES[number]
 export type TypographyPreferences = Partial<Record<TypographyStyle, { font?: UiFont; size?: number | null }>>
 export const TYPOGRAPHY_SIZE = { min: 10, max: 72 } as const
 
-export const PALETTE_COLORS = ['white', 'blue', 'gray', 'red', 'chart-2', 'chart-3', 'chart-4', 'chart-5'] as const
+export const PALETTE_COLORS = ['white', 'blue', 'gray', 'red', 'chart-1', 'chart-2', 'chart-3', 'chart-4', 'chart-5'] as const
 export type PaletteColor = typeof PALETTE_COLORS[number]
-export type PalettePreferences = Partial<Record<PaletteColor, string | null>>
+export const THEME_SURFACE_COLORS = ['surface', 'ink', 'card'] as const
+const DESKTOP_PALETTE_KEYS = [...PALETTE_COLORS, ...THEME_SURFACE_COLORS]
+export type PalettePreferences = Partial<Record<typeof DESKTOP_PALETTE_KEYS[number], string | null>>
 
 const NOLA_THEME = {
   id: 'nola',
@@ -178,12 +181,22 @@ const NOLA_THEME = {
   dark: {} as PalettePreferences,
 } as const
 
-export const DESKTOP_THEMES = [NOLA_THEME, ...COMMUNITY_DESKTOP_THEMES] as const
+export const DESKTOP_THEMES = [NOLA_THEME, ...COMMUNITY_DESKTOP_THEMES, ...TWEAKCN_DESKTOP_THEMES] as const
 export const DESKTOP_PRESET_IDS = DESKTOP_THEMES.map(theme => theme.id)
 export const DESKTOP_THEME_IDS = [...DESKTOP_PRESET_IDS, 'custom'] as const
 
-type DesktopPresetId = typeof DESKTOP_PRESET_IDS[number]
+export type ImportedDesktopThemeId = `imported-${string}`
+type DesktopPresetId = typeof DESKTOP_PRESET_IDS[number] | ImportedDesktopThemeId
 export type DesktopColorMode = 'light' | 'dark'
+
+export type DesktopThemeDocument = {
+  label: string
+  light: PalettePreferences
+  dark: PalettePreferences
+  typography: TypographyPreferences
+}
+
+export type ImportedDesktopTheme = DesktopThemeDocument & { id: ImportedDesktopThemeId }
 
 type DesktopThemeStyle = {
   palette: PalettePreferences
@@ -191,8 +204,9 @@ type DesktopThemeStyle = {
 }
 
 export type AppearancePrefs = DesktopThemeStyle & {
-  themeId: typeof DESKTOP_THEME_IDS[number]
+  themeId: DesktopPresetId | 'custom'
   customTheme?: DesktopThemeStyle & { baseThemeId?: DesktopPresetId }
+  importedThemes?: ImportedDesktopTheme[]
   bottomBar: 'fixed' | 'floating'
   pageTransition: 'slide' | 'fade'
   glass: 'off' | 'standard' | 'ultra'
@@ -215,12 +229,22 @@ export function desktopThemeBaseId(appearance: AppearancePrefs): DesktopPresetId
   return appearance.themeId === 'custom' ? appearance.customTheme?.baseThemeId ?? NOLA_THEME.id : appearance.themeId
 }
 
-export function desktopThemePalette(themeId: DesktopPresetId, mode: DesktopColorMode, overrides?: PalettePreferences): PalettePreferences {
-  const preset = DESKTOP_THEMES.find(theme => theme.id === themeId) ?? NOLA_THEME
+export function desktopThemePalette(
+  themeId: DesktopPresetId, mode: DesktopColorMode, overrides?: PalettePreferences,
+  importedThemes?: readonly ImportedDesktopTheme[],
+): PalettePreferences {
+  const importedPreset = importedThemes?.find(theme => theme.id === themeId)
+  const preset = importedPreset ?? DESKTOP_THEMES.find(theme => theme.id === themeId) ?? NOLA_THEME
   const palette: PalettePreferences = { ...preset[mode] }
-  for (const color of PALETTE_COLORS) {
+  // Preserve the first series color of older built-in presets before applying user overrides.
+  if (!importedPreset && palette['chart-1'] == null && palette.blue != null) palette['chart-1'] = palette.blue
+  for (const color of DESKTOP_PALETTE_KEYS) {
     const value = overrides?.[color]
     if (value != null) palette[color] = value
+  }
+  if (overrides?.white != null) {
+    const role = mode === 'dark' ? 'ink' : 'card'
+    if (overrides[role] == null) delete palette[role]
   }
   return palette
 }
@@ -231,6 +255,11 @@ function saveCustomTheme(appearance: AppearancePrefs, baseThemeId: DesktopPreset
 }
 
 export function restoreSavedDesktopTheme(appearance: AppearancePrefs): AppearancePrefs {
+  if (appearance.themeId.startsWith('imported-') &&
+      !appearance.importedThemes?.some(theme => theme.id === appearance.themeId)) {
+    return { ...appearance, themeId: NOLA_THEME.id, palette: DEFAULT_APPEARANCE.palette,
+      typography: DEFAULT_APPEARANCE.typography }
+  }
   if (appearance.themeId === 'custom') return saveCustomTheme(appearance, desktopThemeBaseId(appearance))
   if (appearance.customTheme || appearance.themeId !== NOLA_THEME.id) return appearance
 
@@ -245,7 +274,12 @@ export function mergeAppearance(base: AppearancePrefs, patch?: Partial<Appearanc
   if (!patch) return base
 
   const custom = patch.customTheme ?? base.customTheme
-  const source = patch.themeId === undefined ? base : patch.themeId === 'custom' ? custom ?? base : DEFAULT_APPEARANCE
+  const importedThemes = patch.importedThemes ?? base.importedThemes
+  const imported = importedThemes?.find(theme => theme.id === patch.themeId)
+  const source = patch.themeId === undefined ? base : patch.themeId === 'custom' ? custom ?? base : {
+    palette: DEFAULT_APPEARANCE.palette,
+    typography: imported?.typography ?? DEFAULT_APPEARANCE.typography,
+  }
   const palette = patch.palette ? { ...source.palette, ...patch.palette } : source.palette
   const typography = patch.typography ? { ...source.typography } : source.typography
   for (const style of TYPOGRAPHY_STYLES) {

@@ -1575,6 +1575,12 @@ if (notoCjkLicense === null) {
 } else {
   addEntry('Noto Sans CJK', NOTO_CJK_REVISION, notoCjkLicense, 'browser-extension')
 }
+const tweakcnLicense = readText(join(ROOT, 'assets', 'licenses', 'tweakcn-Apache-2.0.txt'))
+if (tweakcnLicense === null) {
+  report('unresolved', 'tweakcn theme presets', 'assets/licenses/tweakcn-Apache-2.0.txt is missing')
+} else {
+  addEntry('tweakcn theme presets', '26028ebcc1229f1b8e6f3f41220538a9faedc541', tweakcnLicense.trimEnd(), 'platform')
+}
 collectPlatformRuntime()
 if (!CHECK_RENDERER) collectGameHook()
 if (!CHECK_RENDERER) collectLlamaRuntime()

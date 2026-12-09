@@ -1836,6 +1836,7 @@ if (!hasSingleInstanceLock) {
           Object.values(appearance.palette ?? {}).some(color => color != null) ||
           Object.values(appearance.typography ?? {}).some(style =>
             (style?.font !== undefined && style.font !== 'system') || style?.size != null) ||
+          (appearance.importedThemes?.length ?? 0) > 0 ||
           appearance.customTheme != null
         if (wantsCustomization && !await nolaAccount.hasAppearanceAccess(true)) {
           throw new Error('NOLA_PLUS_REQUIRED')

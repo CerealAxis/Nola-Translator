@@ -165,12 +165,9 @@ export function MoreTab() {
           action={<ExternalAction href={SHADCN_UI_URL} label={t('more.website')} accessibleLabel={t('more.uiWebsite')} />} />
       </SettingGroup>
 
-      <SettingGroup
-        legend={t('more.sponsors')}
-        headingAction={<ExternalAction href={PRICING_URL} label={t('settings.desktopAppearance.subscribe')} />}
-      >
-        <SubscriberAvatars />
-      </SettingGroup>
+      <SubscriberAvatars
+        subscribeAction={<ExternalAction href={PRICING_URL} label={t('settings.desktopAppearance.subscribe')} />}
+      />
 
 
       {announcement ? <AppUpdateDialog result={announcement} isOpen={announcementOpen} isCurrentVersion

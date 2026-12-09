@@ -11,6 +11,66 @@
   min-width: 0;
 }
 
+.interface-appearance__theme-control {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+}
+
+.interface-appearance__theme-control > .button {
+  flex: none;
+}
+
+.interface-appearance__theme-trigger {
+  cursor: pointer;
+}
+
+.interface-appearance__theme-menu.select__popover {
+  width: min(var(--anchor-width), var(--available-width));
+  max-height: min(var(--available-height), calc(var(--space-5) * 8));
+}
+
+.interface-appearance__theme-submenu.select__popover {
+  width: min(calc(var(--space-8) * 2.65), var(--available-width));
+  min-width: 0;
+}
+
+.interface-appearance__theme-item {
+  min-height: max(var(--field-control-height), calc(var(--space-3) + var(--space-1) * 2));
+  text-align: start;
+  cursor: pointer;
+}
+
+.interface-appearance__theme-trailing {
+  position: absolute;
+  inset-inline-end: var(--space-2);
+  display: grid;
+  place-items: center;
+  width: var(--space-2);
+  height: var(--space-2);
+  pointer-events: none;
+}
+
+.interface-appearance__theme-trailing > svg {
+  width: 100%;
+  height: 100%;
+}
+
+.interface-appearance__theme-trigger:focus-visible,
+.interface-appearance__theme-item:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: -2px;
+}
+
+.interface-appearance__theme-dialog {
+  width: min(var(--dialog-wide-width, 36rem), calc(100vw - var(--space-4) * 2));
+}
+
+.interface-appearance__theme-code {
+  max-height: 35vh;
+  resize: vertical;
+}
+
 .interface-appearance__theme-preview[data-theme] {
   display: grid;
   flex: none;
@@ -518,10 +578,6 @@
   inset-block-end: 1cqi;
   border-radius: var(--radius-full);
   box-shadow: var(--shadow-xs);
-}
-
-.appearance-miniature[data-glass="ultra"] .appearance-miniature__caption-tools {
-  border-color: color-mix(in srgb, var(--primary) 23%, var(--border));
 }
 
 .appearance-miniature__fields {

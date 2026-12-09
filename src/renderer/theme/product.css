@@ -626,13 +626,13 @@
     white-space: normal;
     overflow-wrap: anywhere;
   }
-  .select__item[data-selected] {
-    background: var(--accent-soft);
-    color: var(--foreground);
-  }
-  .select__item[data-highlighted] {
+  .select__item:is([data-selected], [data-checked]) {
     background: var(--selection-neutral);
-    color: var(--foreground);
+    color: var(--overlay-foreground);
+  }
+  .select__item:is([data-highlighted], [data-popup-open]) {
+    background: var(--surface-tertiary);
+    color: var(--overlay-foreground);
   }
   .select__item[data-disabled] {
     opacity: 0.5;
@@ -2581,7 +2581,7 @@ html[data-reduce-motion="true"] .nola-caption-track-sentence .nola-caption-entry
 .dark {
   color-scheme: light;
 
-  /* Eight source colors. Separate OKLCH channels support the extension's Chrome 116 minimum. */
+  /* Separate OKLCH channels support the extension's Chrome 116 minimum. */
   --palette-white-l: 1;
   --palette-white-c: 0;
   --palette-white-h: 0;
@@ -2600,6 +2600,10 @@ html[data-reduce-motion="true"] .nola-caption-track-sentence .nola-caption-entry
   --palette-red-c: 0.2203;
   --palette-red-h: 24.8903;
   --palette-red: oklch(var(--palette-red-l) var(--palette-red-c) var(--palette-red-h));
+  --palette-chart-1-l: 0.5700;
+  --palette-chart-1-c: 0.1903;
+  --palette-chart-1-h: 257.9419;
+  --palette-chart-1: oklch(var(--palette-chart-1-l) var(--palette-chart-1-c) var(--palette-chart-1-h));
   --palette-chart-2-l: 0.6369;
   --palette-chart-2-c: 0.1247;
   --palette-chart-2-h: 171.0112;
@@ -2641,7 +2645,7 @@ html[data-reduce-motion="true"] .nola-caption-track-sentence .nola-caption-entry
   --border: oklch(calc(0.8994 + var(--gray-lightness-offset)) calc(var(--palette-gray-c) * 0.63) var(--palette-gray-h));
   --input: oklch(calc(0.6200 + var(--gray-lightness-offset)) calc(var(--palette-gray-c) * 0.51) var(--palette-gray-h));
   --ring: var(--primary);
-  --chart-1: var(--primary);
+  --chart-1: var(--palette-chart-1);
   --chart-2: var(--palette-chart-2);
   --chart-3: var(--palette-chart-3);
   --chart-4: var(--palette-chart-4);
@@ -2702,7 +2706,7 @@ html[data-reduce-motion="true"] .nola-caption-track-sentence .nola-caption-entry
   --danger-foreground: var(--destructive-foreground);
   --info: var(--primary);
   --info-foreground: var(--primary-foreground);
-  --color-blue: var(--chart-1);
+  --color-blue: var(--primary);
   --color-emerald: var(--chart-2);
   --color-purple: var(--chart-3);
   --color-orange: var(--chart-4);
@@ -2773,6 +2777,7 @@ html[data-reduce-motion="true"] .nola-caption-track-sentence .nola-caption-entry
   --accent: oklch(0.2804 calc(var(--palette-blue-c) * 0.314) var(--palette-blue-h));
   --accent-foreground: oklch(0.8435 calc(var(--palette-blue-c) * 0.42) var(--palette-blue-h));
   --destructive: oklch(calc(var(--palette-red-l) + 0.1089) calc(var(--palette-red-c) * 0.95) var(--palette-red-h));
+  --chart-1: oklch(calc(var(--palette-chart-1-l) + 0.0796) var(--palette-chart-1-c) var(--palette-chart-1-h));
   --chart-2: oklch(calc(var(--palette-chart-2-l) + 0.0574) calc(var(--palette-chart-2-c) * 1.08) var(--palette-chart-2-h));
   --chart-3: oklch(calc(var(--palette-chart-3-l) + 0.0708) var(--palette-chart-3-ch));
   --chart-4: oklch(calc(var(--palette-chart-4-l) + 0.0365) var(--palette-chart-4-ch));
@@ -3130,11 +3135,6 @@ svg[class~="text-danger-soft-foreground"],
 
 .nola-language-empty:not(:empty) {
   padding: var(--space-2);
-}
-
-.nola-language-popup .select__item[data-highlighted], .nola-language-popup .select__item[data-selected] {
-  background: var(--selection-neutral);
-  color: var(--foreground);
 }
 
 /* ===== Agent 生成式组件 ===== */

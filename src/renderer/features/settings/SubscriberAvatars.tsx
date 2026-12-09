@@ -1,4 +1,5 @@
 import { useEffect, useEffectEvent, useRef, useState } from 'react'
+import type { ReactNode } from 'react'
 import { UserRound } from 'lucide-react'
 import { notifyError } from '@/components/primitives/notify'
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar'
@@ -6,8 +7,9 @@ import { Button } from '@/components/ui/button'
 import { useI18n } from '@/i18n'
 import { getBridge } from '@/store'
 import type { SubscriberAvatarPage } from '../../../shared/nola-account'
+import { SettingGroup } from './SettingsPage'
 
-export function SubscriberAvatars() {
+export function SubscriberAvatars({ subscribeAction }: { subscribeAction: ReactNode }) {
   const { t } = useI18n()
   const grid = useRef<HTMLDivElement>(null)
   const bottom = useRef<HTMLDivElement>(null)
@@ -65,8 +67,20 @@ export function SubscriberAvatars() {
     }
   }, [cursor, failed, finished])
 
+  const status = failed
+    ? t('more.subscriberAvatarsStatusFailed')
+    : !page ? t('common.loading') : finished && page.items.length === 0 ? t('more.noSubscribers') : null
+
   return (
-    <>
+    <SettingGroup
+      legend={t('more.sponsors')}
+      headingAction={(
+        <div className="flex flex-wrap justify-end gap-[var(--space-2)]">
+          {subscribeAction}
+          {failed && <Button variant="secondary" size="sm" onClick={() => setFailed(false)}>{t('common.retry')}</Button>}
+        </div>
+      )}
+    >
       <div ref={grid} className="settings-more__sponsors">
         {page?.items.map(({ id, avatarUrl }) => (
           <Avatar key={id} aria-hidden="true">
@@ -75,10 +89,12 @@ export function SubscriberAvatars() {
           </Avatar>
         ))}
       </div>
-      {!page && !failed && <p role="status" className="type-muted">{t('common.loading')}</p>}
-      {finished && page?.items.length === 0 && <p className="type-muted">{t('more.noSubscribers')}</p>}
-      {failed && <Button variant="secondary" size="sm" onClick={() => setFailed(false)}>{t('common.retry')}</Button>}
+      {status && (
+        <p role="status" className="grid min-h-[var(--field-control-height)] place-items-center text-center type-muted">
+          {status}
+        </p>
+      )}
       <div ref={bottom} className="h-px" aria-hidden="true" />
-    </>
+    </SettingGroup>
   )
 }

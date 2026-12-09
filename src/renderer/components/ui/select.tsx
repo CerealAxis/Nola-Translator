@@ -2,6 +2,7 @@ import * as React from "react"
 import { Select as SelectPrimitive } from "@base-ui/react/select"
 import { cn } from "@/lib/utils"
 import { ChevronDownIcon, CheckIcon } from "lucide-react"
+import { useLiquidGlass } from "@/components/primitives/GlassBackdrop"
 
 const Select = SelectPrimitive.Root
 
@@ -69,6 +70,7 @@ function SelectContent({
     SelectPrimitive.Positioner.Props,
     "align" | "alignOffset" | "side" | "sideOffset" | "alignItemWithTrigger"
   >) {
+  const { ref: glassPopup } = useLiquidGlass<HTMLDivElement>()
   return (
     <SelectPrimitive.Portal container={container}>
       <SelectPrimitive.Positioner
@@ -84,6 +86,7 @@ function SelectContent({
           data-align-trigger={alignItemWithTrigger}
           className={cn("select__popover", className)}
           {...props}
+          ref={glassPopup}
         >
           <SelectPrimitive.List>{children}</SelectPrimitive.List>
         </SelectPrimitive.Popup>

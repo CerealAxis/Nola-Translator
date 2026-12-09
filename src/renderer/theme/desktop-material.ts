@@ -6,7 +6,7 @@ import { createStore } from '@/store/createStore'
 import { desktopAppearanceData, desktopAppearanceVariables } from '../../shared/desktop-appearance'
 import { DEFAULT_APPEARANCE, type AppearancePrefs } from '../../shared/settings'
 
-type AppearancePreview = Pick<AppearancePrefs, 'themeId' | 'palette' | 'typography' | 'customTheme'>
+type AppearancePreview = Pick<AppearancePrefs, 'themeId' | 'palette' | 'typography' | 'customTheme' | 'importedThemes'>
 
 export const appearancePreviewStore = createStore<{ appearance?: AppearancePreview }>({})
 

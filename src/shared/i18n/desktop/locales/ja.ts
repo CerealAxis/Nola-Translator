@@ -1645,6 +1645,7 @@ export const ja = {
     "sponsors": "スポンサー",
     "noSubscribers": "現在表示できる登録者はいません",
     "subscriberAvatarsFailed": "登録者のアバターを読み込めませんでした",
+    "subscriberAvatarsStatusFailed": "読み込みに失敗しました",
     "sponsorVacancies": "スポンサー募集中",
     "sponsorInfo": "Nola のスポンサーにご興味がありますか？開発者までご連絡ください。Nola 内での公開紹介やスポンサー限定機能など、特典をご用意します。"
   },
@@ -2662,6 +2663,27 @@ export const ja = {
     "reduceMotion": "視差効果を減らす",
     "interfaceFont": "フォント",
     "desktopAppearance": {
+      "themeTransfer": {
+        "import": "テーマをインポート",
+        "export": "テーマコードをコピー",
+        "description": "Nola のテーマコード、shadcn レジストリの JSON、またはテーマ CSS を貼り付けてください。",
+        "name": "テーマ名（任意）",
+        "text": "テーマコードまたは CSS",
+        "unnamed": "インポートしたテーマ",
+        "invalid": "テーマをインポートできません。形式と色の値を確認してください。",
+        "imported": "テーマをインポートしました",
+        "copied": "テーマコードをコピーしました",
+        "copyFailed": "テーマコードをコピーできませんでした",
+        "categories": {
+          "minimal": "シンプル",
+          "nature": "ナチュラル",
+          "expressive": "カラフル",
+          "retro": "レトロ",
+          "product": "ブランド風",
+          "community": "定番",
+          "imported": "インポート済み"
+        }
+      },
       "customTheme": "カスタム",
       "visualStyle": "ビジュアルスタイル",
       "advanced": "詳細設定",

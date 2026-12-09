@@ -1645,6 +1645,7 @@ export const ko = {
     "sponsors": "후원자",
     "noSubscribers": "표시할 구독자가 없습니다",
     "subscriberAvatarsFailed": "구독자 프로필 이미지를 불러오지 못했습니다",
+    "subscriberAvatarsStatusFailed": "불러오기 실패",
     "sponsorVacancies": "후원자를 기다립니다",
     "sponsorInfo": "Nola 후원에 관심이 있으신가요? 개발자에게 문의해 주세요. Nola 내 공개 소개와 후원자 전용 기능 등 특별 혜택을 제공합니다."
   },
@@ -2662,6 +2663,27 @@ export const ko = {
     "reduceMotion": "동작 줄이기",
     "interfaceFont": "글꼴",
     "desktopAppearance": {
+      "themeTransfer": {
+        "import": "테마 가져오기",
+        "export": "테마 코드 복사",
+        "description": "Nola 테마 코드, shadcn 레지스트리 JSON 또는 shadcn 테마 CSS를 붙여넣으세요.",
+        "name": "테마 이름 (선택 사항)",
+        "text": "테마 코드 또는 CSS",
+        "unnamed": "가져온 테마",
+        "invalid": "테마를 가져오지 못했습니다. 형식과 색상 값을 확인하세요.",
+        "imported": "테마를 가져왔습니다",
+        "copied": "테마 코드를 복사했습니다",
+        "copyFailed": "테마 코드를 복사하지 못했습니다",
+        "categories": {
+          "minimal": "심플",
+          "nature": "자연",
+          "expressive": "다채로운 색",
+          "retro": "레트로",
+          "product": "브랜드 스타일",
+          "community": "클래식",
+          "imported": "가져온 테마"
+        }
+      },
       "customTheme": "사용자 지정",
       "visualStyle": "시각 스타일",
       "advanced": "고급",

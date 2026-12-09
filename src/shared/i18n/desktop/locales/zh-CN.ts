@@ -1643,6 +1643,7 @@ export const zhCN = {
     "sponsors": "赞助者",
     "noSubscribers": "暂无",
     "subscriberAvatarsFailed": "无法加载订阅者头像",
+    "subscriberAvatarsStatusFailed": "获取失败",
     "sponsorVacancies": "虚位以待",
     "sponsorInfo": "有意赞助？欢迎联系开发者。赞助者可获得专属权益，包括在 Nola 中公开展示、专属功能等。"
   },
@@ -2660,6 +2661,27 @@ export const zhCN = {
     "reduceMotion": "减少动画",
     "interfaceFont": "字体",
     "desktopAppearance": {
+      "themeTransfer": {
+        "import": "导入主题",
+        "export": "复制主题代码",
+        "description": "粘贴 Nola 主题代码、shadcn 注册表 JSON，或 shadcn 主题 CSS。",
+        "name": "主题名称（选填）",
+        "text": "主题代码或 CSS",
+        "unnamed": "导入的主题",
+        "invalid": "无法导入主题，请检查格式和颜色值。",
+        "imported": "主题已导入",
+        "copied": "主题代码已复制",
+        "copyFailed": "无法复制主题代码",
+        "categories": {
+          "minimal": "简约",
+          "nature": "自然",
+          "expressive": "多彩",
+          "retro": "复古",
+          "product": "品牌风格",
+          "community": "经典主题",
+          "imported": "已导入"
+        }
+      },
       "customTheme": "自定义",
       "visualStyle": "视觉风格",
       "advanced": "高级",

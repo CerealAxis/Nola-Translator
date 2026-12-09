@@ -52,6 +52,7 @@ import {
   installedPlaygroundModels,
 } from '../workbench/installed-models'
 import { Button } from '@/components/ui/button'
+import { GlassBackdrop } from '@/components/primitives/GlassBackdrop'
 import { Badge } from '@/components/ui/badge'
 import {
   Card,
@@ -1181,10 +1182,11 @@ export function ComicTranslationWorkspace({
 
       {editing && (
         <div
-          className="comic-workflow__editor-bar"
+          className="comic-workflow__editor-bar nola-glass-surface"
           role="toolbar"
           aria-label={p('edit')}
         >
+          <GlassBackdrop />
           <div className="comic-workflow__control-group">
             {iconTooltip(
               t('suite.previous'),
@@ -1346,9 +1348,10 @@ export function ComicTranslationWorkspace({
       <div className="comic-workflow__body">
         {editing && (
           <aside
-            className="comic-workflow__tool-rail"
+            className="comic-workflow__tool-rail nola-glass-surface"
             aria-label={p('selection')}
           >
+            <GlassBackdrop refract={false} />
             <ToggleGroup
               className="comic-workflow__tool-selection"
               orientation="vertical"

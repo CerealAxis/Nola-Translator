@@ -15,16 +15,19 @@ import { meetingModeSettingsSchema } from '../shared/meeting-mode'
 import { ttsVoiceRefSchema } from '../shared/tts/voice-ref'
 import { storagePolicySchema } from '../shared/desktop-data'
 
-import { desktopPaletteSchema, desktopTypographySchema } from '../shared/desktop-appearance'
+import {
+  desktopPaletteSchema, desktopTypographySchema, importedDesktopThemeIdSchema, importedDesktopThemeSchema,
+} from '../shared/desktop-appearance'
 
 export const desktopAppearanceSchema = z.object({
-  themeId: z.enum(DESKTOP_THEME_IDS),
+  themeId: z.union([z.enum(DESKTOP_THEME_IDS), importedDesktopThemeIdSchema]),
   palette: desktopPaletteSchema,
   typography: desktopTypographySchema,
+  importedThemes: z.array(importedDesktopThemeSchema).optional(),
   customTheme: z.object({
     palette: desktopPaletteSchema,
     typography: desktopTypographySchema,
-    baseThemeId: z.enum(DESKTOP_PRESET_IDS).optional(),
+    baseThemeId: z.union([z.enum(DESKTOP_PRESET_IDS), importedDesktopThemeIdSchema]).optional(),
   }).optional(),
   bottomBar: z.enum(['fixed', 'floating']),
   pageTransition: z.enum(['slide', 'fade']),

@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { Menu } from '@base-ui/react/menu'
-import { EllipsisVertical, Globe, LogIn, LogOut, MessagesSquare, Settings, UserRound, UserRoundPlus, X } from 'lucide-react'
+import { CreditCard, EllipsisVertical, Globe, LogIn, LogOut, MessagesSquare, Settings, UserRound, X } from 'lucide-react'
 import nolaAvatarUrl from '@/assets/nola-avatar.png'
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar'
 import { Badge } from '@/components/ui/badge'
@@ -10,6 +10,7 @@ import { useAccountFeedback } from '@/features/feedback/FeedbackProvider'
 import { useI18n } from '@/i18n'
 import { useRoute } from '@/routes'
 import type { NolaAccountMembership, NolaAccountProfile } from '../../../shared/nola-account'
+import { GlassBackdrop } from './GlassBackdrop'
 
 const MENU_ITEM = 'nola-menu-item flex cursor-pointer items-center gap-3 rounded-nola-ui-xl px-3 py-2 type-body'
 
@@ -64,7 +65,8 @@ export function SidebarAccount() {
     </div>
     <Menu.Portal>
       <Menu.Positioner className="z-dropdown" side="top" align="start" sideOffset={4}>
-        <Menu.Popup data-slot="dropdown-menu-content" className="z-dropdown min-w-56 max-w-xs rounded-nola-ui-xl bg-overlay p-1 text-overlay-foreground shadow-overlay">
+        <Menu.Popup data-slot="dropdown-menu-content" className="nola-glass-surface z-dropdown min-w-56 max-w-xs rounded-nola-ui-xl bg-overlay p-1 text-overlay-foreground shadow-overlay">
+          <GlassBackdrop refract={false} />
           <div className="flex items-center gap-2 px-3 py-2">
             {avatar}
             <div className="min-w-0">
@@ -80,6 +82,11 @@ export function SidebarAccount() {
             <Menu.Item className={MENU_ITEM} render={<a href="https://nolax.org" target="_blank" rel="noreferrer" />}>
               <Globe aria-hidden="true" />{t('shellAccount.website')}
             </Menu.Item>
+            {account && (
+              <Menu.Item className={MENU_ITEM} onClick={() => run('open-pricing')}>
+                <CreditCard aria-hidden="true" />{t('settings.desktopAppearance.subscribe')}
+              </Menu.Item>
+            )}
             <Menu.Item className={MENU_ITEM} onClick={openFeedback}>
               <MessagesSquare aria-hidden="true" />{t('feedback.title')}
             </Menu.Item>
@@ -87,14 +94,11 @@ export function SidebarAccount() {
               <X aria-hidden="true" />{t('common.cancel')}
             </Menu.Item> : profile ? <Menu.Item className={MENU_ITEM} onClick={() => run('sign-out')}>
               <LogOut aria-hidden="true" />{t('shellAccount.signOut')}
-            </Menu.Item> : account && <>
+            </Menu.Item> : account && (
               <Menu.Item className={MENU_ITEM} disabled={!snapshot} onClick={() => run('sign-in')}>
                 <LogIn aria-hidden="true" />{t('shellAccount.signIn')}
               </Menu.Item>
-              <Menu.Item className={MENU_ITEM} disabled={!snapshot} onClick={() => run('sign-up')}>
-                <UserRoundPlus aria-hidden="true" />{t('shellAccount.signUp')}
-              </Menu.Item>
-            </>}
+            )}
           </Menu.List>
         </Menu.Popup>
       </Menu.Positioner>

@@ -19,7 +19,7 @@ export function AppearanceMiniature({ mode, appearance }: {
   const [page, setPage] = useState<PreviewPage>('home')
   const [direction, setDirection] = useState<'next' | 'previous'>()
   const lastTransition = useRef(appearance.pageTransition)
-  const palette = desktopThemePalette(desktopThemeBaseId(appearance), mode, appearance.palette)
+  const palette = desktopThemePalette(desktopThemeBaseId(appearance), mode, appearance.palette, appearance.importedThemes)
 
   useEffect(() => {
     if (lastTransition.current === appearance.pageTransition) return
@@ -68,7 +68,7 @@ export function AppearanceMiniature({ mode, appearance }: {
             </div>
             <div className="appearance-miniature__panels" data-page={page} key={page}>
               {page === 'home' && <HomeSketch onRecords={() => show('records')} recordsLabel={t('nav.records')} />}
-              {page === 'workspace' && <WorkspaceSketch />}
+              {page === 'workspace' && <WorkspaceSketch glass={appearance.glass} />}
               {page === 'records' && <RecordsSketch />}
               {page === 'settings' && <SettingsSketch />}
             </div>
@@ -138,13 +138,13 @@ function FeatureLines() {
   </div>
 }
 
-function WorkspaceSketch() {
+function WorkspaceSketch({ glass }: { glass: AppearancePrefs['glass'] }) {
   return <div className="appearance-miniature__stack" aria-hidden="true">
     <SketchHeading action />
     <div className="appearance-miniature__card">
       <div className="appearance-miniature__caption">
         <div className="appearance-miniature__caption-text"><i className="appearance-miniature__line" /><i className="appearance-miniature__line" /></div>
-        <div className="appearance-miniature__caption-tools nola-glass-surface"><GlassBackdrop /><span className="appearance-miniature__dot" /><i /><i /></div>
+        <div className="appearance-miniature__caption-tools nola-glass-surface"><GlassBackdrop mode={glass} /><span className="appearance-miniature__dot" /><i /><i /></div>
       </div>
     </div>
     <div className="appearance-miniature__card appearance-miniature__fields">

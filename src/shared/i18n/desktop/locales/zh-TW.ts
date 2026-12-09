@@ -1645,6 +1645,7 @@ export const zhTW = {
     "sponsors": "贊助者",
     "noSubscribers": "暫無",
     "subscriberAvatarsFailed": "無法載入訂閱者頭像",
+    "subscriberAvatarsStatusFailed": "取得失敗",
     "sponsorVacancies": "虛位以待",
     "sponsorInfo": "有意贊助？歡迎聯絡開發者。贊助者可獲得專屬權益，包括在 Nola 中公開展示、專屬功能等。"
   },
@@ -2663,6 +2664,27 @@ export const zhTW = {
     "resetAppearanceFailed": "還原預設外觀失敗，請重試。",
     "interfaceFont": "字型",
     "desktopAppearance": {
+      "themeTransfer": {
+        "import": "匯入主題",
+        "export": "複製主題代碼",
+        "description": "貼上 Nola 主題代碼、shadcn 登錄檔 JSON，或 shadcn 主題 CSS。",
+        "name": "主題名稱（選填）",
+        "text": "主題代碼或 CSS",
+        "unnamed": "匯入的主題",
+        "invalid": "無法匯入主題，請檢查格式與色彩值。",
+        "imported": "已匯入主題",
+        "copied": "已複製主題代碼",
+        "copyFailed": "無法複製主題代碼",
+        "categories": {
+          "minimal": "簡約",
+          "nature": "自然",
+          "expressive": "多彩",
+          "retro": "復古",
+          "product": "品牌風格",
+          "community": "經典主題",
+          "imported": "已匯入"
+        }
+      },
       "customTheme": "自訂",
       "visualStyle": "視覺風格",
       "advanced": "進階",

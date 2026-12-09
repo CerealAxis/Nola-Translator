@@ -1645,6 +1645,7 @@ export const en = {
     "sponsors": "Sponsors",
     "noSubscribers": "No subscribers to show yet",
     "subscriberAvatarsFailed": "Could not load subscriber avatars",
+    "subscriberAvatarsStatusFailed": "Unable to load",
     "sponsorVacancies": "Awaiting sponsors",
     "sponsorInfo": "Interested in sponsoring Nola? Contact the developer to discuss exclusive benefits, such as public recognition in Nola and sponsor-only features."
   },
@@ -2662,6 +2663,27 @@ export const en = {
     "reduceMotion": "Reduce motion",
     "interfaceFont": "Font",
     "desktopAppearance": {
+      "themeTransfer": {
+        "import": "Import theme",
+        "export": "Copy theme code",
+        "description": "Paste a Nola theme code, shadcn registry JSON, or shadcn theme CSS.",
+        "name": "Theme name (optional)",
+        "text": "Theme code or CSS",
+        "unnamed": "Imported theme",
+        "invalid": "Couldn’t import this theme. Check the format and color values.",
+        "imported": "Theme imported",
+        "copied": "Theme code copied",
+        "copyFailed": "Couldn’t copy the theme code",
+        "categories": {
+          "minimal": "Minimal",
+          "nature": "Nature",
+          "expressive": "Colorful",
+          "retro": "Retro",
+          "product": "Brand Themes",
+          "community": "Classics",
+          "imported": "Imported"
+        }
+      },
       "customTheme": "Custom",
       "visualStyle": "Visual style",
       "advanced": "Advanced",

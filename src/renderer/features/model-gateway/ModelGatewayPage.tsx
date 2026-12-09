@@ -777,7 +777,7 @@ socket.on('open', async () => {
           </FieldGroup>
 
           <section className="model-gateway-example" aria-labelledby="gateway-example-title">
-            <h5 id="gateway-example-title" className="type-small">
+            <h5 id="gateway-example-title" className="type-body text-foreground">
               <ModelAvailabilityLabel label={t('gateway.examples')} hint={t('gateway.examplesHint')} />
             </h5>
             <Tabs defaultValue="mt" className="model-gateway-example">

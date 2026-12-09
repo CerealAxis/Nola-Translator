@@ -1,25 +1,25 @@
 import { attachLiquidLens } from '@liquefy-ui/core'
-import { useEffect, useRef } from 'react'
+import { useCallback } from 'react'
 import { useStore } from '@/store/createStore'
 import { settingsStore } from '@/store/settingsStore'
+import type { AppearancePrefs } from '../../../shared/settings'
 
 const solidSurfaceQuery = '(prefers-reduced-transparency: reduce), (forced-colors: active)'
 
-export function GlassBackdrop() {
-  const glass = useStore(settingsStore, state => state.settings?.appearance.glass ?? 'off')
-  const layer = useRef<HTMLDivElement>(null)
-  useEffect(() => {
-    const element = layer.current
-    if (!element || glass === 'off') return
+export function useLiquidGlass<T extends HTMLElement>(mode?: AppearancePrefs['glass'], refract = true, dispersion = 0) {
+  const preference = useStore(settingsStore, state => state.settings?.appearance?.glass ?? 'off')
+  const glass = mode ?? preference
+  const ref = useCallback((element: T | null) => {
+    if (!element || glass !== 'ultra' || !refract) return
 
     const solidSurface = window.matchMedia?.(solidSurfaceQuery)
     let lens: ReturnType<typeof attachLiquidLens> = null
     const syncLens = () => {
       lens?.destroy()
       lens = solidSurface?.matches ? null : attachLiquidLens(element, {
-        blur: glass === 'ultra' ? 5 : 9,
-        dispersion: glass === 'ultra' ? 0.42 : 0,
-        strength: glass === 'ultra' ? 0.92 : 0.58,
+        blur: 4,
+        dispersion,
+        strength: 0.92,
         respectReducedTransparency: true,
       })
     }
@@ -29,8 +29,12 @@ export function GlassBackdrop() {
       solidSurface?.removeEventListener('change', syncLens)
       lens?.destroy()
     }
-  }, [glass])
+  }, [glass, refract, dispersion])
+  return { glass, ref }
+}
 
+export function GlassBackdrop({ mode, refract = true }: { mode?: AppearancePrefs['glass']; refract?: boolean }) {
+  const { glass, ref } = useLiquidGlass<HTMLSpanElement>(mode, refract, 0.2)
   if (glass === 'off') return null
-  return <div ref={layer} className="nola-glass-backdrop" data-glass={glass} aria-hidden="true" />
+  return <span ref={ref} className="nola-glass-backdrop" data-glass={glass} aria-hidden="true" />
 }

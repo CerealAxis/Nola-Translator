@@ -1,15 +1,31 @@
 import { z } from 'zod'
 import {
-  desktopThemeBaseId, desktopThemePalette, PALETTE_COLORS, TYPOGRAPHY_SIZE, TYPOGRAPHY_STYLES,
-  type AppearancePrefs, type DesktopColorMode, type PalettePreferences, type TypographyPreferences,
+  desktopThemeBaseId, desktopThemePalette, PALETTE_COLORS, THEME_SURFACE_COLORS, TYPOGRAPHY_SIZE, TYPOGRAPHY_STYLES,
+  type AppearancePrefs, type DesktopColorMode, type ImportedDesktopThemeId, type PalettePreferences,
+  type TypographyPreferences,
 } from './settings'
 
-export const desktopPaletteSchema = z.partialRecord(z.enum(PALETTE_COLORS), z.string().regex(/^#[0-9a-f]{6}$/i).nullable())
+const hexColorSchema = z.string().regex(/^#[0-9a-f]{6}$/i)
+export const desktopPaletteSchema = z.partialRecord(
+  z.enum([...PALETTE_COLORS, ...THEME_SURFACE_COLORS]), hexColorSchema.nullable(),
+)
 
 export const desktopTypographySchema = z.partialRecord(z.enum(TYPOGRAPHY_STYLES), z.object({
   font: z.string().trim().min(1).max(200).regex(/^[^\u0000-\u001f\u007f]+$/),
   size: z.number().int().min(TYPOGRAPHY_SIZE.min).max(TYPOGRAPHY_SIZE.max).nullable(),
 }).partial())
+
+export const desktopThemeDocumentSchema = z.object({
+  label: z.string().trim().min(1).max(120).regex(/^[^\u0000-\u001f\u007f]+$/),
+  light: desktopPaletteSchema,
+  dark: desktopPaletteSchema,
+  typography: desktopTypographySchema,
+})
+
+export const importedDesktopThemeIdSchema = z.custom<ImportedDesktopThemeId>(value =>
+  typeof value === 'string' && /^imported-[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/.test(value),
+)
+export const importedDesktopThemeSchema = desktopThemeDocumentSchema.extend({ id: importedDesktopThemeIdSchema })
 
 export function fontFamilyCss(font: string): string {
   return '"' + font.replace(/["\\]/g, '\\$&') + '"'
@@ -17,6 +33,21 @@ export function fontFamilyCss(font: string): string {
 
 export function desktopPalette(palette: PalettePreferences): Record<string, string> {
   const variables: Record<string, string> = {}
+  if (palette.surface) variables['--background'] = palette.surface
+  if (palette.card) variables['--card'] = palette.card
+  if (palette.ink) {
+    variables['--text-base-color'] = palette.ink
+    variables['--text-primary-opacity'] = '100%'
+  }
+  if (palette.surface || palette.card || palette.ink || palette.white) {
+    const base = palette.surface ? 'var(--background)'
+      : palette.card ? 'var(--card)'
+      : palette.white ? 'light-dark(var(--card), var(--background))' : 'var(--background)'
+    const contrast = palette.gray ?? 'var(--foreground)'
+    variables['--muted'] = `color-mix(in oklab, ${base} 89%, ${contrast})`
+    variables['--border'] = `color-mix(in oklab, ${base} 78%, ${contrast})`
+    if (!palette.gray) variables['--input'] = `color-mix(in oklab, ${base} 46%, ${contrast})`
+  }
   for (const color of PALETTE_COLORS) {
     const hex = palette[color]
     if (!hex) continue
@@ -64,7 +95,7 @@ export function desktopTypographyVariables(typography: TypographyPreferences, sy
 }
 
 export function desktopAppearanceVariables(appearance: AppearancePrefs, systemTextScale: number, mode: DesktopColorMode): Record<string, string> {
-  const palette = desktopThemePalette(desktopThemeBaseId(appearance), mode, appearance.palette)
+  const palette = desktopThemePalette(desktopThemeBaseId(appearance), mode, appearance.palette, appearance.importedThemes)
   return { ...desktopPalette(palette), ...desktopTypographyVariables(appearance.typography, systemTextScale) }
 }
 

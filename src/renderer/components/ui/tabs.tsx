@@ -1,6 +1,7 @@
 import { Tabs as TabsPrimitive } from '@base-ui/react/tabs'
 import { cn } from '@/lib/utils'
 import { useRef, type ComponentProps } from 'react'
+import { useLiquidGlass } from '@/components/primitives/GlassBackdrop'
 
 export interface TabsRootProps extends ComponentProps<typeof TabsPrimitive.Root> {}
 export interface TabsListProps extends ComponentProps<typeof TabsPrimitive.List> {
@@ -38,6 +39,7 @@ function TabsList({
 }: TabsListProps) {
   const drag = useRef<{ id: number; x: number; moving: boolean } | null>(null)
   const suppressClick = useRef(false)
+  const { ref: glassIndicator } = useLiquidGlass<HTMLSpanElement>()
   const draggable = dragSelection && variant === 'default'
 
   function clearDrag(list: HTMLElement) {
@@ -129,7 +131,7 @@ function TabsList({
     }}
   >
     {children}
-    {variant === 'default' && <TabsPrimitive.Indicator data-slot="prism-tab-indicator" aria-hidden="true" />}
+    {variant === 'default' && <TabsPrimitive.Indicator ref={glassIndicator} data-slot="prism-tab-indicator" aria-hidden="true" />}
   </TabsPrimitive.List>
 }
 function TabsTrigger({ className, ...props }: TabsPrimitive.Tab.Props) {

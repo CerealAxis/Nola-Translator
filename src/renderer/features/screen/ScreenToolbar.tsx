@@ -6,6 +6,7 @@ import { Field, FieldLabel } from '@/components/ui/field'
 import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Switch, SwitchThumb } from '@/components/ui/switch'
 import { notifyOverlayError, notifyOverlaySuccess } from '@/components/primitives/notify'
+import { GlassBackdrop } from '@/components/primitives/GlassBackdrop'
 import type { ScreenCommand, ScreenConfig, ScreenSnapshot, ScreenSource, ScreenTranslationBridge } from '../../../shared/screen-translation'
 import { TooltipHint } from '@/components/ui/tooltip'
 import { pageText } from '../game/demo/page-copy'
@@ -67,7 +68,8 @@ export function ScreenToolbar({ api, snapshot }: { api: ScreenTranslationBridge;
       if (next) setSources((await api.sources()).filter(source => source.kind === 'window'))
     } catch (error) { notifyOverlayError(t('suite.actionFailed'), { cause: error }) }
   }
-  return <section ref={surface} className="screen-toolbar" aria-label={t('suite.toolbar')}>
+  return <section ref={surface} className="screen-toolbar nola-glass-surface" aria-label={t('suite.toolbar')}>
+    <GlassBackdrop refract={false} />
     <div className="screen-toolbar__main">
       <TooltipHint content={t(`screen.states.${status}`)}><span className="screen-toolbar__drag" aria-label={t(`screen.states.${status}`)}><GripVertical /></span></TooltipHint>
       <Button variant="secondary" size="sm" disabled={busy} onClick={() => void toggleSettings()}>{t(`suite.${config.captureMode}`)}</Button>
