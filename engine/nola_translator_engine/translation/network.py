@@ -314,14 +314,10 @@ class _BudgetedChatProvider(_NetworkTransport):
             urlsplit(self.endpoint).hostname == "api.deepseek.com"
         )
 
-    def _openai_reasoning(self) -> dict[str, str | bool]:
+    def _uses_openai_reasoning_format(self) -> bool:
+        # Saved levels help choose compatible token and sampling fields for model aliases.
         effort = self.reasoning_effort
-        if effort == "enabled":
-            # OpenRouter accepts an enable flag. OpenAI requires a named effort.
-            return {"enabled": True} if self._uses_openrouter() else {}
-        if effort:
-            return {"effort": "none" if effort == "disabled" else effort}
-        return {}
+        return bool(effort and (effort != "enabled" or self._uses_openrouter()))
 
     def __init__(
         self,
@@ -572,21 +568,16 @@ class OpenAICompatibleProvider(_BudgetedChatProvider):
         # https://platform.minimax.io/docs/api-reference/text-openai-api
         if urlsplit(self.endpoint).hostname in ('api.minimax.io', 'api.minimax.cn', 'api.minimax.chat'):
             payload.update(temperature=1, reasoning_split=True)
-        reasoning = self._openai_reasoning()
+        effort = self.reasoning_effort
         if re.match(r"^(?:o[134](?:-|$)|gpt-[56](?:[.-]|$))", self.model, re.IGNORECASE) or (
-            self.name == "azure-openai" and "effort" in reasoning
+            self.name == "azure-openai" and effort and effort != "enabled"
         ):
             payload["max_completion_tokens"] = payload.pop("max_tokens")
             payload.pop("temperature")
-        effort = self.reasoning_effort
-        if effort in ("enabled", "disabled", "none") and self._uses_deepseek():
-            payload["thinking"] = {"type": "enabled" if effort == "enabled" else "disabled"}
-        elif reasoning:
+        if self._uses_openai_reasoning_format() and not (
+            effort in ("enabled", "disabled", "none") and self._uses_deepseek()
+        ):
             payload.pop("temperature", None)
-            if self._uses_openrouter():
-                payload["reasoning"] = reasoning
-            else:
-                payload["reasoning_effort"] = reasoning["effort"]
         return payload
 
     def _stream_delta(self, event: dict[str, Any]) -> tuple[str, bool]:
@@ -657,20 +648,13 @@ class GeminiTranslationProvider(_BudgetedChatProvider):
         return {"x-goog-api-key": self.api_key}
 
     def _payload(self, text: str, system: str) -> dict[str, Any]:
-        generation: dict[str, Any] = {
-            "temperature": 0,
-            "maxOutputTokens": self._output_token_limit(text, system),
-        }
-        model = self.model.removeprefix("models/").lower()
-        effort = self.reasoning_effort
-        if model.startswith("gemini-2.5-flash-lite") and effort in ("enabled", "disabled", "none"):
-            generation["thinkingConfig"] = {"thinkingBudget": -1 if effort == "enabled" else 0}
-        elif re.match(r"^gemini-[34][.-]", model) and effort in ("minimal", "low", "medium", "high", "xhigh"):
-            generation["thinkingConfig"] = {"thinkingLevel": effort.upper()}
         return {
             "systemInstruction": {"parts": [{"text": system}]},
             "contents": [{"role": "user", "parts": [{"text": text}]}],
-            "generationConfig": generation,
+            "generationConfig": {
+                "temperature": 0,
+                "maxOutputTokens": self._output_token_limit(text, system),
+            },
         }
 
     def _extract(self, result: object) -> str:
@@ -775,9 +759,7 @@ class OpenAIResponsesProvider(_BudgetedChatProvider):
             "instructions": system,
             "max_output_tokens": self._output_token_limit(text, system),
         }
-        if reasoning := self._openai_reasoning():
-            payload["reasoning"] = reasoning
-        elif not re.match(r"^gpt-6(?:[.-]|$)", self.model, re.IGNORECASE):
+        if not self._uses_openai_reasoning_format() and not re.match(r"^gpt-6(?:[.-]|$)", self.model, re.IGNORECASE):
             payload["temperature"] = 0
         return payload
 
@@ -857,31 +839,13 @@ class AnthropicMessagesProvider(_BudgetedChatProvider):
         return {"x-api-key": self.api_key, "anthropic-version": ANTHROPIC_VERSION}
 
     def _payload(self, text: str, system: str) -> dict[str, Any]:
-        payload: dict[str, Any] = {
+        return {
             "model": self.model,
             # Required by the Messages API, and the closest thing to max_output_tokens.
             "max_tokens": self._output_token_limit(text, system),
             "system": system,
             "messages": [{"role": "user", "content": text}],
         }
-        effort = self.reasoning_effort
-        if effort in ("disabled", "none"):
-            payload["thinking"] = {"type": "disabled"}
-        elif effort == "enabled" and self._uses_deepseek():
-            payload["thinking"] = {"type": "enabled"}
-        elif effort:
-            model = self.model.lower()
-            adaptive = re.match(
-                r"^(?:claude-(?:(?:opus|sonnet)-4-[6-9]|[^-]+-5)(?:-|$)|minimax-m3(?:[.-]|$))",
-                model,
-            )
-            if effort in ("low", "medium", "high", "xhigh", "max"):
-                payload["output_config"] = {"effort": effort}
-                if adaptive:
-                    payload["thinking"] = {"type": "adaptive"}
-            elif effort == "enabled" and adaptive:
-                payload["thinking"] = {"type": "adaptive"}
-        return payload
 
     def _extract(self, result: object) -> str:
         try:
@@ -949,7 +913,7 @@ class OllamaTranslationProvider(_BudgetedChatProvider):
         return {"Authorization": f"Bearer {self.api_key}"} if self.api_key else {}
 
     def _payload(self, text: str, system: str) -> dict[str, Any]:
-        payload: dict[str, Any] = {
+        return {
             "model": self.model,
             "messages": [
                 {"role": "system", "content": system},
@@ -959,14 +923,6 @@ class OllamaTranslationProvider(_BudgetedChatProvider):
             "stream": False,
             "options": {"temperature": 0, "num_predict": self._output_token_limit(text, system)},
         }
-        effort = self.reasoning_effort
-        if effort in ("disabled", "none"):
-            payload["think"] = False
-        elif effort == "enabled":
-            payload["think"] = True
-        elif effort:
-            payload["think"] = effort
-        return payload
 
     def _extract(self, result: object) -> str:
         try:

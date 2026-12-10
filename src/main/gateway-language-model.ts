@@ -2,7 +2,7 @@ import { createAnthropic } from '@ai-sdk/anthropic'
 import { createGoogle } from '@ai-sdk/google'
 import { createOpenAI } from '@ai-sdk/openai'
 import { createOpenAICompatible } from '@ai-sdk/openai-compatible'
-import { defaultSettingsMiddleware, generateText, streamText, wrapLanguageModel, type LanguageModel, type LanguageModelMiddleware } from 'ai'
+import { defaultSettingsMiddleware, generateText, streamText, wrapLanguageModel, type LanguageModel } from 'ai'
 import { customCredentialSlot, customModelsOf } from '../shared/custom-models'
 import { astrBotChatPresets } from '../shared/astrbot-chat-presets'
 import { lowestTranslationReasoningLevel, workspaceChatConnection, workspaceTranslationReasoningLevel } from '../shared/model-workspace'
@@ -22,8 +22,6 @@ export interface GatewayLanguageModel {
   onFailed?(listener: () => void): () => void
   close(): Promise<void>
 }
-
-const sdkReasoningLevels = ['minimal', 'low', 'medium', 'high', 'xhigh', 'max'] as const
 
 // ChatGPT plan requests use the stateless Responses preview, with a narrower payload than API keys.
 const chatGptPlanUnsupportedFields = [
@@ -148,21 +146,15 @@ export async function createGatewayLanguageModel(services: DirectModelServices, 
     })
     const standardFetch = preset ? providerFetch : measureCloudFetch(profile.model, fetch)
     const baseURL = profile.endpoint.replace(/\/+$/, '')
-    const host = URL.canParse(baseURL) ? new URL(baseURL).hostname : undefined
-    const openRouter = workspace?.service === 'openrouter' || host === 'openrouter.ai'
-    const deepseek = ['deepseek', 'deepseek-responses', 'deepseek-anthropic'].some(service => service === workspace?.service)
-      || host === 'api.deepseek.com'
-    const minimax = workspace?.service.startsWith('minimax-') || host === 'api.minimax.cn'
-      || host === 'api.minimax.io' || host === 'api.minimax.chat'
+    const azure = workspace?.protocol === 'azure-openai'
     const configuredReasoning = localSettings
       ? lowestTranslationReasoningLevel(settings.modelWorkspace?.localChat?.[binding.slice(9)]?.reasoningLevels)
-      : workspaceTranslationReasoningLevel(workspace, profile.id)
+      : azure ? workspaceTranslationReasoningLevel(workspace, profile.id) : undefined
     return { profile, local, name: saved?.name ?? profile.model, redact: message => (apiKey ? message.replaceAll(apiKey, '[redacted]') : message).slice(0, 1000),
       onFailed: listener => { failures.add(listener); if (failed) queueMicrotask(listener); return () => { failures.delete(listener) } },
       model: (effort, purpose) => {
         if (closed || failed) throw new Error('LLM service is stopped')
         const translationReasoning = purpose === 'translation' ? configuredReasoning : undefined
-        const enableThinking = translationReasoning?.toLowerCase() === 'enabled'
         if (localSettings) return createOpenAICompatible({ name: 'llama.cpp', baseURL, includeUsage: true,
           fetch: async (input, init) => {
             const headers = new Headers(init?.headers)
@@ -178,10 +170,6 @@ export async function createGatewayLanguageModel(services: DirectModelServices, 
             chat_template_kwargs: { enable_thinking: localSettings.reasoningLevels.includes('enabled')
               && (!localSettings.reasoningLevels.includes('disabled') || ['enabled', 'medium', 'high'].includes(translationReasoning ?? effort)) } }) }).chatModel(profile.model)
 
-        const sdkReasoning = sdkReasoningLevels.find(level => level === translationReasoning)
-        const reasoningMiddleware: LanguageModelMiddleware[] = sdkReasoning ? [{ specificationVersion: 'v4',
-          transformParams: async ({ params }) => ({ ...params, reasoning: sdkReasoning }),
-        }] : []
         if (workspace?.protocol === 'google-native') {
           const url = /\/v1(?:beta|alpha)?$/.test(baseURL) ? baseURL : `${baseURL}/v1beta`
           const safetySettings = ['HARASSMENT', 'HATE_SPEECH', 'SEXUALLY_EXPLICIT', 'DANGEROUS_CONTENT']
@@ -191,65 +179,33 @@ export async function createGatewayLanguageModel(services: DirectModelServices, 
           return wrapLanguageModel({ model: createGoogle({ apiKey, baseURL: url, fetch: providerFetch })(profile.model),
             middleware: [defaultSettingsMiddleware({ settings: { providerOptions: { google: {
               safetySettings, ...(thinkingConfig ? { thinkingConfig } : {}),
-            } } } }), ...reasoningMiddleware],
+            } } } })],
           })
         }
-        const azure = workspace?.protocol === 'azure-openai'
-        if (!azure && profile.apiFormat === 'anthropic') {
-          const model = createAnthropic({ apiKey: apiKey || 'no-key',
-            baseURL: baseURL.endsWith('/v1') ? baseURL : `${baseURL}/v1`, headers, fetch: standardFetch })(profile.model)
-          const effort = sdkReasoning === 'minimal' ? undefined : sdkReasoning
-          if ((deepseek || minimax) && (enableThinking || effort)) {
-            return wrapLanguageModel({ model, middleware: defaultSettingsMiddleware({
-              settings: { providerOptions: { anthropic: {
-                thinking: { type: minimax ? 'adaptive' : 'enabled' }, ...(effort ? { effort } : {}),
-              } } },
-            }) })
-          }
-          return sdkReasoning ? wrapLanguageModel({ model, middleware: reasoningMiddleware }) : model
-        }
+        if (!azure && profile.apiFormat === 'anthropic') return createAnthropic({ apiKey: apiKey || 'no-key',
+          baseURL: baseURL.endsWith('/v1') ? baseURL : `${baseURL}/v1`, headers, fetch: standardFetch })(profile.model)
         if (!azure && profile.apiFormat === 'ollama') return createOpenAICompatible({ name: 'ollama', baseURL: `${baseURL}/v1`,
           apiKey: apiKey || 'no-key', fetch: standardFetch,
-          ...(translationReasoning && !enableThinking
-            ? { transformRequestBody: body => ({ ...body, reasoning_effort: translationReasoning }) } : {}),
         }).chatModel(profile.model)
 
-        const responses = !azure && profile.apiFormat === 'chat-responses'
-        const openAIFetch = azure ? providerFetch : standardFetch
-        // The SDK can discard declared levels for unrecognized model IDs or deployment aliases.
-        const fetchWithReasoning: typeof fetch = translationReasoning ? (input, init) => {
-          if (typeof init?.body !== 'string') return openAIFetch(input, init)
-          const body = JSON.parse(init.body)
-          if (enableThinking) {
-            if (openRouter) body.reasoning = { ...body.reasoning, enabled: true }
-            else if (deepseek && !responses) body.thinking = { ...body.thinking, type: 'enabled' }
-            else return openAIFetch(input, init)
-          } else if (responses || openRouter) {
-            if (body.reasoning?.effort === translationReasoning) return openAIFetch(input, init)
-            body.reasoning = { ...body.reasoning, effort: translationReasoning }
-          } else {
-            if (azure && body.max_tokens !== undefined) {
-              body.max_completion_tokens ??= body.max_tokens
-              delete body.max_tokens
-            } else if (body.reasoning_effort === translationReasoning) return openAIFetch(input, init)
-            body.reasoning_effort = translationReasoning
-          }
-          return openAIFetch(input, { ...init, body: JSON.stringify(body) })
-        } : openAIFetch
         if (azure) {
           const url = new URL(`${baseURL.replace(/\/openai$/, '')}/openai/deployments/${encodeURIComponent(profile.model)}/chat/completions`)
           url.searchParams.set('api-version', workspace.workspace || '2024-05-01-preview')
-          const model = createOpenAI({ apiKey, baseURL, fetch: (_input, init) => {
+          return createOpenAI({ apiKey, baseURL, fetch: (_input, init) => {
             const azureHeaders = new Headers(init?.headers)
             azureHeaders.delete('authorization')
             azureHeaders.set('api-key', apiKey)
-            return fetchWithReasoning(url, { ...init, headers: azureHeaders })
+            let body = init?.body
+            // Deployment aliases do not tell the SDK which token-limit field the model uses.
+            if (translationReasoning && translationReasoning !== 'enabled' && typeof body === 'string') {
+              const { max_tokens, ...params } = JSON.parse(body)
+              if (max_tokens !== undefined) body = JSON.stringify({ ...params, max_completion_tokens: params.max_completion_tokens ?? max_tokens })
+            }
+            return providerFetch(url, { ...init, headers: azureHeaders, body })
           } }).chat(profile.model)
-          return sdkReasoning ? wrapLanguageModel({ model, middleware: reasoningMiddleware }) : model
         }
-        const provider = createOpenAI({ apiKey: apiKey || 'no-key', baseURL, headers, fetch: fetchWithReasoning })
-        const model = responses ? provider.responses(profile.model) : provider.chat(profile.model)
-        return sdkReasoning && !openRouter ? wrapLanguageModel({ model, middleware: reasoningMiddleware }) : model
+        const provider = createOpenAI({ apiKey: apiKey || 'no-key', baseURL, headers, fetch: standardFetch })
+        return profile.apiFormat === 'chat-responses' ? provider.responses(profile.model) : provider.chat(profile.model)
       }, close: async () => {
         closed = true
         failures.clear()
