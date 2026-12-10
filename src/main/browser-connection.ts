@@ -11,7 +11,7 @@ import { mkdir, writeFile, access, rm, rename } from 'node:fs/promises'
 import { join, resolve } from 'node:path'
 import { execFile } from 'node:child_process'
 import { promisify } from 'node:util'
-import { FIREFOX_EXTENSION_ID, BROWSER_EXTENSION_ID, BROWSER_EXTENSION_VERSION, BROWSER_HOST_NAME, BROWSER_PROTOCOL_VERSION, browserRequestSchema, type BrowserAppearance, type BrowserCapabilityRequest, type BrowserCapabilityResult, type BrowserCaptionConfig, type BrowserConnectionStatus, type BrowserRequest, type BrowserResponse, type BrowserKind, type BrowserWireErrorCode } from '../shared/browser'
+import { FIREFOX_EXTENSION_ID, BROWSER_EXTENSION_ID, EDGE_STORE_EXTENSION_ID, BROWSER_EXTENSION_VERSION, BROWSER_HOST_NAME, BROWSER_PROTOCOL_VERSION, browserRequestSchema, type BrowserAppearance, type BrowserCapabilityRequest, type BrowserCapabilityResult, type BrowserCaptionConfig, type BrowserConnectionStatus, type BrowserRequest, type BrowserResponse, type BrowserKind, type BrowserWireErrorCode } from '../shared/browser'
 import type { FeatureActivity, FeatureLease } from './feature-activity'
 import type { BrowserIntegrations } from './browser-integrations'
 import type { AudioDevice, SessionConfig, EngineEvent, EngineProcessState, PrewarmConfig, PrewarmResult } from '../shared/contracts'
@@ -94,7 +94,7 @@ function publicErrorCode(error: unknown): BrowserWireErrorCode {
   if (PUBLIC_ERRORS.has(message as BrowserWireErrorCode)) return message as BrowserWireErrorCode
   return 'internalError'
 }
-interface Client { socket: Socket; browser: BrowserKind; extensionVersion?: string; protocolVersion?: number; helloReceived: boolean; authenticated: boolean; sessionId: string | null; starting: boolean; closed: boolean; pending: number; pendingAudioMs: number; epoch: number; paused: boolean; audioGeneration: number; audioRequestPrefix: string; audioWindow: AudioWindow; translations: Map<string, AbortController> }
+interface Client { socket: Socket; browser: BrowserKind; extensionId?: string; extensionVersion?: string; protocolVersion?: number; helloReceived: boolean; sessionId: string | null; starting: boolean; closed: boolean; pending: number; pendingAudioMs: number; epoch: number; paused: boolean; audioGeneration: number; audioRequestPrefix: string; audioWindow: AudioWindow; translations: Map<string, AbortController> }
 interface AudioWindow { count: number; lastBytes: number; lastAudioMs: number; loggedAtMs: number }
 export interface BrowserConnectionOptions {
   inferCapability?(request: BrowserCapabilityRequest, signal: AbortSignal): Promise<BrowserCapabilityResult>
@@ -319,10 +319,10 @@ export class BrowserConnection {
     try { await closing } finally { if (this.captionServiceClosing === closing) this.captionServiceClosing = null }
   }
   status(): BrowserConnectionStatus {
-    const connected = [...this.clients].filter(c => c.authenticated && this.options.integrations?.allows(c.browser) !== false)
+    const connected = [...this.clients].filter(c => c.extensionId && this.options.integrations?.allows(c.browser) !== false)
     // One session at a time by construction, so the first owner is the session; deriving both
     // fields from it keeps `sessionActive` and `sessionId` from ever disagreeing.
-    const sessionId = [...this.clients].find(c => c.authenticated && c.sessionId)?.sessionId ?? undefined
+    const sessionId = [...this.clients].find(c => c.extensionId && c.sessionId)?.sessionId ?? undefined
     const browsers = this.options.integrations?.snapshot.map(row => {
       const live = connected.filter(client => client.browser === row.browser && client.helloReceived)
       // A live old tab can outlast reloading an unpacked extension; its handshake outranks the disk manifest.
@@ -359,7 +359,10 @@ export class BrowserConnection {
     if (!sid) throw new Error('Unable to identify Windows user')
     await run('icacls.exe', [this.directory, '/inheritance:r', '/grant:r', `*${sid}:(OI)(CI)F`, '*S-1-5-18:(OI)(CI)F'], { windowsHide: true })
     const manifest = join(this.directory, 'native-host.json')
-    await publishNativeFile(manifest, { name: BROWSER_HOST_NAME, description: 'Nola browser captions connection', path: executable, type: 'stdio', allowed_origins: [`chrome-extension://${BROWSER_EXTENSION_ID}/`] })
+    await publishNativeFile(manifest, {
+      name: BROWSER_HOST_NAME, description: 'Nola browser captions connection', path: executable, type: 'stdio',
+      allowed_origins: [BROWSER_EXTENSION_ID, EDGE_STORE_EXTENSION_ID].map(id => `chrome-extension://${id}/`),
+    })
     for (const browser of ['Google\\Chrome', 'Microsoft\\Edge', 'Quark']) {
       await run('reg.exe', ['add', `HKCU\\Software\\${browser}\\NativeMessagingHosts\\${BROWSER_HOST_NAME}`, '/ve', '/t', 'REG_SZ', '/d', manifest, '/f'], { windowsHide: true })
     }
@@ -436,7 +439,7 @@ export class BrowserConnection {
     }
   }
   private accept(socket: Socket): void {
-    const client: Client = { socket, browser: 'chrome', helloReceived: false, authenticated: false, sessionId: null, starting: false, closed: false, pending: 0, pendingAudioMs: 0, epoch: 0, paused: false, audioGeneration: 0, audioRequestPrefix: `${this.audioRequestPrefix}${randomUUID()}-`, audioWindow: { count: 0, lastBytes: 0, lastAudioMs: 0, loggedAtMs: 0 }, translations: new Map() }
+    const client: Client = { socket, browser: 'chrome', helloReceived: false, sessionId: null, starting: false, closed: false, pending: 0, pendingAudioMs: 0, epoch: 0, paused: false, audioGeneration: 0, audioRequestPrefix: `${this.audioRequestPrefix}${randomUUID()}-`, audioWindow: { count: 0, lastBytes: 0, lastAudioMs: 0, loggedAtMs: 0 }, translations: new Map() }
     this.clients.add(client)
     let buffer = Buffer.alloc(0)
     const authenticationDeadline = setTimeout(() => socket.destroy(), 5000)
@@ -464,13 +467,16 @@ export class BrowserConnection {
         if (line.length > MAX_MESSAGE) { socket.destroy(); return }
         let value: unknown
         try { value = JSON.parse(line.toString('utf8')) } catch { socket.destroy(); return }
-        if (!client.authenticated) {
+        if (!client.extensionId) {
           if (typeof value !== 'object' || value === null || Array.isArray(value)) { socket.destroy(); return }
           const auth = value as Record<string, unknown>
           const token = typeof auth.token === 'string' ? Buffer.from(auth.token) : Buffer.alloc(0)
           const expected = Buffer.from(this.token)
-          if (!this.enabled || auth.extensionId !== BROWSER_EXTENSION_ID || auth.protocolVersion !== 1 || token.length !== expected.length || !timingSafeEqual(token, expected)) { socket.destroy(); return }
-          client.authenticated = true
+          const extensionId = auth.extensionId
+          const knownExtension = extensionId === BROWSER_EXTENSION_ID || extensionId === EDGE_STORE_EXTENSION_ID
+          if (!this.enabled || !knownExtension || auth.protocolVersion !== 1 || token.length !== expected.length || !timingSafeEqual(token, expected)) { socket.destroy(); return }
+          client.extensionId = extensionId
+          if (extensionId === EDGE_STORE_EXTENSION_ID) client.browser = 'edge'
           clearTimeout(authenticationDeadline)
           continue
         }
@@ -534,7 +540,7 @@ export class BrowserConnection {
     try {
       if (!this.enabled || this.disposing) throw new Error('browserConnectionDisabled')
       if (request.type === 'hello') {
-        client.browser = request.browser ?? 'chrome'
+        client.browser = client.extensionId === EDGE_STORE_EXTENSION_ID ? 'edge' : request.browser ?? 'chrome'
         client.extensionVersion = request.extensionVersion
         client.protocolVersion = request.protocolVersion ?? 2
         client.helloReceived = true

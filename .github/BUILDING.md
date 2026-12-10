@@ -41,3 +41,9 @@ The reference project's tag-triggered Release workflow informed the trigger/publ
 https://github.com/Xavier-MC/XavierChatSync/blob/master/.github/workflows/release.yml
 
 Firefox builds use an independent `dist-firefox` manifest and `Nola-Firefox-Extension-v<browser-version>.zip` release asset. This ZIP is unsigned. Permanent Firefox installations require Mozilla signing. See `browser/extension/README.md` for temporary installation and the system-audio limitation.
+
+## Microsoft Edge Add-ons updates
+
+In the repository's Actions settings, set the `EDGE_ADDON_PRODUCT_ID` variable to the extension's Product ID GUID from Partner Center. Add `EDGE_ADDON_CLIENT_ID` and `EDGE_ADDON_API_KEY` as Actions secrets.
+
+Stable releases submit a copy of the Edge ZIP for Microsoft certification. The copy omits the manifest `key` used for sideloading. Increase `browser/version.json` for a store update. The job skips versions already live or recorded as submitted. A successful job saves the submitted ZIP as an Actions artifact.

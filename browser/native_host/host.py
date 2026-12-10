@@ -10,6 +10,7 @@ from pathlib import Path
 from typing import BinaryIO
 
 EXTENSION_ID = "cgbjfdpkcoapeiefeflikdolennbdcbe"
+EDGE_STORE_EXTENSION_ID = "lacemoffnafcfdjgjgphilmpfdljldgb"
 FIREFOX_EXTENSION_ID = "captions@nola-translator.app"
 MAX_MESSAGE_BYTES = 160 * 1024
 
@@ -96,13 +97,20 @@ def write_message(stream: BinaryIO, payload: bytes) -> None:
     stream.flush()
 
 
-def authorized_caller(arguments: list[str]) -> bool:
+def caller_extension_id(arguments: list[str]) -> str | None:
     # Mozilla passes the manifest path followed by the add-on ID; Chromium passes its origin.
-    return (len(arguments) >= 1 and arguments[0] == f"chrome-extension://{EXTENSION_ID}/") or (len(arguments) == 2 and arguments[1] == FIREFOX_EXTENSION_ID)
+    if len(arguments) == 2 and arguments[1] == FIREFOX_EXTENSION_ID:
+        return EXTENSION_ID
+    if arguments:
+        for extension_id in (EXTENSION_ID, EDGE_STORE_EXTENSION_ID):
+            if arguments[0] == f"chrome-extension://{extension_id}/":
+                return extension_id
+    return None
 
 
 def main() -> int:
-    if not authorized_caller(sys.argv[1:]):
+    extension_id = caller_extension_id(sys.argv[1:])
+    if extension_id is None:
         return 1
     if os.name != "nt":
         return 1
@@ -129,7 +137,11 @@ def main() -> int:
         # Synchronous Windows pipe handles serialize I/O even when duplicated. CPython's
         # multiprocessing connection uses the same overlapped API for independent directions.
         with WindowsPipe(pipe_name) as pipe:
-            authentication = json.dumps({key: connection[key] for key in ("extensionId", "protocolVersion", "token")}).encode("utf-8")
+            authentication = json.dumps({
+                "extensionId": extension_id,
+                "protocolVersion": connection["protocolVersion"],
+                "token": connection["token"],
+            }).encode("utf-8")
             pipe.write(authentication + b"\n")
 
             def receive() -> None:

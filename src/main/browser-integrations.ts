@@ -1,7 +1,7 @@
 import { access, readFile, readdir, writeFile, mkdir } from 'node:fs/promises'
 import { isAbsolute, join } from 'node:path'
 import { spawn } from 'node:child_process'
-import { BROWSER_EXTENSION_ID, type BrowserIntegrationInfo, type BrowserKind } from '../shared/browser'
+import { BROWSER_EXTENSION_ID, EDGE_STORE_EXTENSION_ID, type BrowserIntegrationInfo, type BrowserKind } from '../shared/browser'
 
 export interface BrowserIntegrationsOptions {
   localAppData: string
@@ -26,6 +26,7 @@ async function launch(executable: string, url: string): Promise<void> {
 export class BrowserIntegrations {
   private enabled: Record<BrowserKind, boolean> = { chrome: true, edge: true, firefox: true }
   private executables: Partial<Record<BrowserKind, string>> = {}
+  private edgeExtensionId = BROWSER_EXTENSION_ID
   private writes: Promise<void> = Promise.resolve()
   private rows: BrowserIntegrationInfo[] = []
   private initialized = false
@@ -58,7 +59,14 @@ export class BrowserIntegrations {
       // Firefox profile caches vary across channels; live handshakes provide authoritative state.
       if (browser === 'firefox') return { browser, available: !!executable, extensionStatus: 'unknown' as const, connected: false, enabled: this.enabled[browser] }
       const root = join(this.options.localAppData, browser === 'chrome' ? 'Google/Chrome/User Data' : 'Microsoft/Edge/User Data')
-      return { browser, available: !!executable, ...await this.extensionState(root, BROWSER_EXTENSION_ID), connected: false, enabled: this.enabled[browser] }
+      const [sideload, store] = await Promise.all([
+        this.extensionState(root, BROWSER_EXTENSION_ID),
+        browser === 'edge' ? this.extensionState(root, EDGE_STORE_EXTENSION_ID) : undefined,
+      ])
+      const useStore = store?.extensionStatus === 'installed'
+        || (store?.extensionStatus === 'disabled' && sideload.extensionStatus !== 'installed')
+      if (browser === 'edge') this.edgeExtensionId = useStore ? EDGE_STORE_EXTENSION_ID : BROWSER_EXTENSION_ID
+      return { browser, available: !!executable, ...(useStore ? store : sideload), connected: false, enabled: this.enabled[browser] }
     }))
   }
   private async extensionState(root: string, id: string): Promise<Pick<BrowserIntegrationInfo, 'extensionStatus' | 'extensionVersion' | 'extensionCompatible'>> {
@@ -111,7 +119,8 @@ export class BrowserIntegrations {
     await this.inspect()
     const executable = this.executables[browser]
     if (!executable) throw new Error('browserNotFound')
-    const url = browser === 'firefox' ? 'about:addons' : `${browser === 'chrome' ? 'chrome' : 'edge'}://extensions/?id=${BROWSER_EXTENSION_ID}`
+    const id = browser === 'edge' ? this.edgeExtensionId : BROWSER_EXTENSION_ID
+    const url = browser === 'firefox' ? 'about:addons' : `${browser}://extensions/?id=${id}`
     await (this.options.launch ?? launch)(executable, url)
   }
 }

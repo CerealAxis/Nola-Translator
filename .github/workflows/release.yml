@@ -13,6 +13,8 @@ jobs:
   windows:
     runs-on: windows-2022
     timeout-minutes: 90
+    outputs:
+      stable: ${{ steps.release.outputs.stable }}
     env:
       RELEASE_TAG: ${{ github.event.release.tag_name || github.ref_name }}
     steps:
@@ -37,18 +39,65 @@ jobs:
           firefox-extension: ${{ steps.package.outputs.firefox-extension }}
           retention-days: 30
       - name: Publish release assets
+        id: release
         shell: pwsh
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
         run: |
-          gh release view $env:RELEASE_TAG *> $null
+          $tagPrerelease = $env:RELEASE_TAG.Split('+')[0].Contains('-')
+          $releasePrerelease = (gh release view $env:RELEASE_TAG --json isPrerelease --jq .isPrerelease 2>$null) -eq 'true'
           if ($LASTEXITCODE -ne 0) {
             $options = @('--generate-notes', '--verify-tag')
-            if ($env:RELEASE_TAG.Substring(1).Split('+')[0].Contains('-')) { $options += '--prerelease' }
+            if ($tagPrerelease) { $options += '--prerelease' }
             gh release create $env:RELEASE_TAG @options
             if ($LASTEXITCODE -ne 0) { throw 'Creating release failed' }
           }
           $assets = @(Get-ChildItem -LiteralPath release -File | Where-Object { $_.Name -like '*-Setup.exe' -or $_.Name -like '*-Source.zip' -or $_.Name -like 'Nola-Chrome-Extension-v*.zip' -or $_.Name -like 'Nola-Edge-Extension-v*.zip' -or $_.Name -like 'Nola-Firefox-Extension-v*.zip' } | ForEach-Object FullName)
           gh release upload $env:RELEASE_TAG @assets --clobber
           if ($LASTEXITCODE -ne 0) { throw 'Uploading release assets failed' }
+          $stable = -not ($tagPrerelease -or $releasePrerelease)
+          "stable=$($stable.ToString().ToLowerInvariant())" >> $env:GITHUB_OUTPUT
+
+  edge-store:
+    name: Submit to Microsoft Edge Add-ons
+    needs: windows
+    if: needs.windows.outputs.stable == 'true' && !github.event.release.prerelease && vars.EDGE_ADDON_PRODUCT_ID != ''
+    runs-on: windows-2022
+    timeout-minutes: 25
+    permissions:
+      actions: read
+      contents: read
+    concurrency:
+      group: edge-addons-publish
+      queue: max
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          ref: ${{ github.event.release.tag_name || github.ref_name }}
+          persist-credentials: false
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: Nola-Edge-Extension-v*.zip
+          path: release
+          merge-multiple: true
+      - name: Submit the Edge extension for certification
+        id: submit
+        shell: pwsh
+        env:
+          EDGE_ADDON_PRODUCT_ID: ${{ vars.EDGE_ADDON_PRODUCT_ID }}
+          EDGE_ADDON_CLIENT_ID: ${{ secrets.EDGE_ADDON_CLIENT_ID }}
+          EDGE_ADDON_API_KEY: ${{ secrets.EDGE_ADDON_API_KEY }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $zip = @(Get-ChildItem -LiteralPath release -Filter 'Nola-Edge-Extension-v*.zip' -File)
+          if ($zip.Count -ne 1) { throw 'Expected one Edge extension ZIP' }
+          ./scripts/publish-edge-extension.ps1 -PackagePath $zip[0].FullName
+      - name: Record the submitted Edge package
+        if: steps.submit.outputs.package != ''
+        uses: actions/upload-artifact@v7
+        with:
+          path: ${{ steps.submit.outputs.package }}
+          archive: false
+          if-no-files-found: error
+          retention-days: 90
