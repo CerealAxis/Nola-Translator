@@ -2,6 +2,11 @@
 
 The extension has its own release version in `browser/version.json`. The extension build and desktop compatibility check both read that file. Every extension release must update the version and this log together. Desktop app versions remain independent.
 
+## 2.0.4 — 2026-12-10
+
+- Keep the subtitle panel within the video player and support closing it with Escape.
+- Preserve scanned pages when translating and exporting mixed PDFs.
+
 ## 1.1.6 — 2026-10-30
 
 - Smooth interim translations and stabilize bilingual browser caption tracks.

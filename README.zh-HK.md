@@ -1,5 +1,5 @@
 <div align="center">
-  <img src="assets/readme-demos/nola-readme-zh-CN.png" alt="Nola Translator: 聽懂外語對話，看懂螢幕上的文字" width="1000">
+  <img src="assets/readme-demos/nola-readme-zh-HK.png" alt="Nola Translator: 聽懂外語對話，看懂屏幕上的文字" width="1000">
   <p><a href="README.md">English</a> · <a href="README.zh-CN.md">简体中文</a> · <a href="README.zh-TW.md">繁體中文（台灣）</a> · 繁體中文（香港） · <a href="README.ja.md">日本語</a> · <a href="README.ko.md">한국어</a></p>
 </div>
 
