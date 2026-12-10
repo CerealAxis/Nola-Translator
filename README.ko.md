@@ -1,34 +1,69 @@
 <div align="center">
-  <img src="assets/brand/nola-logo.svg" alt="Nola Translator Logo" width="112" height="112">
-  <h1>Nola Translator</h1>
-  <p>브라우저 확장 프로그램을 제공하는 오픈소스 실시간 번역 소프트웨어</p>
-  <p><a href="README.md">English</a> · <a href="README.zh-CN.md">简体中文</a> · <a href="README.zh-TW.md">繁體中文（台灣）</a> · <a href="README.zh-HK.md">繁體中文（香港）</a> · <a href="README.ja.md">日本語</a> · <a href="README.ko.md">한국어</a></p>
+  <img src="assets/readme-demos/nola-readme-zh-CN.png" alt="Nola Translator: 외국어 대화를 이해하고 화면 속 글을 읽으세요" width="1000">
+  <p><a href="README.md">English</a> · <a href="README.zh-CN.md">简体中文</a> · <a href="README.zh-TW.md">繁體中文（台灣）</a> · <a href="README.zh-HK.md">繁體中文（香港）</a> · <a href="README.ja.md">日本語</a> · 한국어</p>
 </div>
 
 <p align="center">
   <a href="./LICENSE"><img src="https://img.shields.io/badge/License-GPL%20v3-blue.svg?style=flat-square" alt="GPL v3 라이선스"></a>
-  <a href="https://github.com/CerealAxis/Nola-Translator/actions/workflows/build.yml"><img src="https://github.com/CerealAxis/Nola-Translator/actions/workflows/build.yml/badge.svg" alt="빌드 상태"></a>
-  <a href="https://github.com/CerealAxis/Nola-Translator/actions/workflows/build.yml"><img src="https://img.shields.io/badge/Actions-Download%20Artifacts-2088FF?style=flat-square&logo=githubactions&logoColor=white" alt="GitHub Actions 결과물"></a>
   <a href="https://github.com/CerealAxis/Nola-Translator/releases"><img src="https://img.shields.io/github/v/release/CerealAxis/Nola-Translator?style=flat-square&label=Release" alt="최신 릴리스"></a>
   <a href="https://github.com/CerealAxis/Nola-Translator/releases/latest"><img src="https://img.shields.io/badge/Releases-Download%20Latest-2DA44E?style=flat-square&logo=github&logoColor=white" alt="최신 버전 다운로드"></a>
-  <img src="https://img.shields.io/badge/QQ%E7%BE%A4-701699932-12B7F5?style=flat-square&logo=tencentqq&logoColor=white" alt="QQ 그룹: 701699932">
-  <img src="https://img.shields.io/badge/Electron-43-47848F?style=flat-square&logo=electron&logoColor=white" alt="Electron">
-  <img src="https://img.shields.io/badge/React-19-149ECA?style=flat-square&logo=react&logoColor=white" alt="React 19">
-  <img src="https://img.shields.io/badge/Vite-7-7A5CFA?style=flat-square&logo=vite&logoColor=white" alt="Vite 7">
+  <a href="https://nolax.org/ko/download/"><img src="https://img.shields.io/github/downloads/CerealAxis/Nola-Translator/total?style=flat-square&amp;logo=github" alt="GitHub 다운로드 수"></a>
 </p>
 
-Nola Translator는 Windows 데스크톱과 브라우저를 지원하는 오픈소스 실시간 번역 애플리케이션입니다. 로컬 추론과 함께 Qwen, MiniMax, OpenAI 호환 API, Google Translate, Microsoft Translator, Index Translate 등의 클라우드 서비스를 이용할 수 있습니다. 실시간 자막, 회의 통역, 만화 번역 등의 기능을 제공합니다.
+Nola Translator는 Windows 데스크톱과 브라우저에서 사용할 수 있는 실시간 번역 앱입니다. 로컬 추론과 여러 클라우드 서비스를 지원하며, 실시간 자막, 회의 통역, 만화 번역 등의 기능을 제공합니다.
 
-## 데모
+## 다운로드
+
+| 플랫폼 | 다운로드 |
+| :--- | :--- |
+| Windows x64 | [공식 사이트](https://nolax.org/ko/download/) · [Releases](https://github.com/CerealAxis/Nola-Translator/releases/latest) |
+| Chrome | [공식 사이트](https://nolax.org/ko/download/#addon) |
+| Edge | [Edge 추가 기능](https://microsoftedge.microsoft.com/addons/detail/lacemoffnafcfdjgjgphilmpfdljldgb) · [공식 사이트](https://nolax.org/ko/download/#addon) |
+| Firefox | [공식 사이트](https://nolax.org/ko/download/#addon) |
+
+**클라우드 저장소**: [바이두 넷디스크](https://pan.baidu.com/s/1vq6wMwdJo_0FGo_lu6FfuA?pwd=kna2) · [Quark 넷디스크](https://pan.quark.cn/s/ef1e11262087)
+
+**테스트 빌드**: [GitHub Actions](https://github.com/CerealAxis/Nola-Translator/actions)
+
+<details>
+<summary>개발자 모드에서 확장 프로그램 설치</summary>
+
+1. Nola의 브라우저 설정이나 프로젝트 게시 페이지에서 확장 프로그램을 다운로드하세요.
+2. 확장 파일의 압축을 풉니다.
+3. 브라우저에서 확장 프로그램 관리 페이지를 열고 개발자 모드를 활성화하세요.
+4. "압축 해제된 확장 프로그램 로드"를 선택하고 압축 해제된 폴더를 선택합니다.
+
+</details>
+
+## 커뮤니티
+
+<table width="100%">
+  <tr>
+    <td width="190"><img src="https://img.shields.io/badge/CHAT-DISCORD-5865F2?style=for-the-badge&amp;logo=discord&amp;logoColor=white&amp;labelColor=000000" alt="Discord"></td>
+    <td>Discord에서 질문하고 개발자 및 다른 사용자와 소통하세요.</td>
+  </tr>
+  <tr>
+    <td width="190"><a href="https://qm.qq.com/q/XfZ71UEhsk"><img src="https://img.shields.io/badge/CHAT-QQ-0099FF?style=for-the-badge&amp;logo=tencentqq&amp;logoColor=white&amp;labelColor=000000" alt="QQ"></a></td>
+    <td>중국 본토 사용자 전용입니다.</td>
+  </tr>
+  <tr>
+    <td width="190"><a href="https://community.nolax.org"><img src="https://img.shields.io/badge/NOLA-COMMUNITY-1D72E4?style=for-the-badge&amp;labelColor=000000" alt="Nola 공식 커뮤니티"></a></td>
+    <td>공식 커뮤니티에서 기능을 제안하거나 문제를 제보하고, 원하는 기능에 투표하세요.</td>
+  </tr>
+  <tr>
+    <td width="190"><a href="https://nolax.org/ko/docs"><img src="https://img.shields.io/badge/NOLA-DOCS-1D72E4?style=for-the-badge&amp;labelColor=000000" alt="Nola 문서"></a></td>
+    <td>설치 가이드, 기능별 사용법, 자주 묻는 질문을 확인하세요.</td>
+  </tr>
+</table>
+
+> [!IMPORTANT]
+> ⭐️ GitHub에서 Star를 눌러 프로젝트를 응원하고 최신 소식도 확인하세요!
 
 <p align="center">
-  <a href="https://nolax.org/">
-    <img src="docs/public/screenshots/ko/home.png" alt="Nola Translator 온라인 데모 체험" width="1000">
+  <a href="https://github.com/CerealAxis/Nola-Translator">
+    <img src="assets/readme-demos/nola-github-star-zh-CN.png" alt="GitHub에서 Nola Translator에 Star 누르기" width="1000">
   </a>
 </p>
-
-> [!TIP]
-> 온라인 데모를 경험하려면 클릭하세요
 
 ## 작동 방식
 
@@ -44,66 +79,15 @@ graph LR
     F --> G["플로팅 창 · 브라우저<br/>회의 · 게임 · 만화"]
 ```
 
-| | |
+| **서비스 제공업체** | Alibaba Cloud, MiniMax, OpenAI, Gemini, Anthropic, DeepSeek, Google Translate, Microsoft Translator, OpenAI 호환 인터페이스, Ollama 등 |
 |---|---|
-| **서비스 제공업체** | Alibaba Cloud, MiniMax, OpenAI, Gemini, Anthropic, DeepSeek, Google Translate, Microsoft Translator, OpenAI 호환 인터페이스, Anthropic, Ollama 등|
 | **로컬 모델** | ASR 모델 26개, 번역 모델 17개, TTS 모델 16개, LLM 모델 3개, OCR 모델 17개, 만화 탐지 및 분류 모델 5개, 이미지 복원 모델 3개 |
 | **언어** | 60+ (음성 인식) · 150+ (번역) · 29+ (음성 합성) |
 | **플랫폼** | Windows x64 · Chrome · Edge · Firefox |
 | **개인정보 보호** | 로컬 추론 = 기기에서 100% 실행, 클라우드 서비스 사용 시 관련 콘텐츠가 선택한 서비스 제공자에게 전송됩니다. |
 
 > [!TIP]
-> 소프트웨어가 지원하는 언어는 선택한 모델에 따라 결정됩니다. 모델에 따라 지원되는 언어 기능이 다를 수 있습니다. 자세한 내용은 소프트웨어의 구성을 참조하십시오.
-
-## 설치
-
-Nola는 **데스크톱 앱**과 **브라우저 확장 프로그램**을 제공합니다. 데스크톱 앱은 실시간 자막, 회의, 화면, 게임 및 만화를 지원합니다. 브라우저 확장 프로그램은 웹페이지와 동영상 자막을 번역하고 데스크톱 모델에 연결할 수 있습니다.
-
-> [!TIP]
-> 데스크톱에서의 회의 통역, 화면 번역, 게임 번역, 만화 번역 기능은 실험 중이며 개발 중입니다.
-
-| | 데스크톱 앱 | 브라우저 확장 프로그램 |
-|---|---|---|
-| **기능** | 모델 게이트웨이, 실시간 자막, 회의 통역, 화면 번역, 게임 번역, 만화 번역, 워크벤치, 용어집 | 웹페이지 번역, 동영상 자막, 문서 번역, 서비스 구성, 용어집 |
-| **사용 환경** | 컴퓨터 오디오, 회의 소프트웨어, 화면 콘텐츠, 게임 및 만화 | 웹페이지 및 동영상 |
-| **설치 방법** | 설치 패키지 다운로드 | 확장 프로그램 다운로드 및 설치 |
-| **플랫폼** | Windows x64 | Chrome · Edge · Firefox |
-
-### 데스크톱 앱
-
-- [GitHub Releases](https://github.com/CerealAxis/Nola-Translator/releases)
-- [百度网盘](https://pan.baidu.com/s/1vq6wMwdJo_0FGo_lu6FfuA?pwd=kna2)
-- [夸克网盘](https://pan.quark.cn/s/ef1e11262087)
-
-### 브라우저 확장 프로그램
-
-Nola 데스크톱 앱의 브라우저 설정에서 확장 프로그램을 다운로드하고 관리할 수 있습니다. 확장 프로그램에 번역 서비스를 별도로 설정할 수 있으며, 데스크톱 모델을 사용하려면 앱에서 브라우저 연결을 활성화하세요.
-
-- [GitHub Releases](https://github.com/CerealAxis/Nola-Translator/releases)
-- [百度网盘](https://pan.baidu.com/s/1vq6wMwdJo_0FGo_lu6FfuA?pwd=kna2)
-- [夸克网盘](https://pan.quark.cn/s/ef1e11262087)
-
-<details>
-<summary>개발자 모드에서 확장 프로그램 설치</summary>
-
-1. Nola의 브라우저 설정이나 프로젝트 게시 페이지에서 확장 프로그램을 다운로드하세요.
-2. 확장 파일의 압축을 풉니다.
-3. 브라우저에서 확장 프로그램 관리 페이지를 열고 개발자 모드를 활성화하세요.
-4. "압축 해제된 확장 프로그램 로드"를 선택하고 압축 해제된 폴더를 선택합니다.
-
-</details>
-
-### 소스에서 빌드
-
-개발 환경은 Node.js 24, npm 11 및 Python 3.12를 사용합니다.
-
-```powershell
-git clone https://github.com/CerealAxis/Nola-Translator.git
-cd Nola-Translator
-npm ci
-npm run dev       # 개발
-npm run build     # 데스크톱 앱 빌드
-```
+> 지원 언어는 선택한 모델에 따라 다릅니다. 위 목록은 참고용입니다.
 
 ## 기능
 
@@ -142,22 +126,55 @@ npm run build     # 데스크톱 앱 빌드
 - **만화 번역**: 만화를 가져와서 프로젝트에서 인식, 번역, 복원, 조판, 편집을 수행합니다.
 - **용어집**: 용어를 관리하고 지원되는 번역 시나리오에 사용할 용어를 선택합니다.
 
+### 기능 비교
+
+| | 데스크톱 앱 | 브라우저 확장 프로그램 |
+|---|---|---|
+| **기능** | 모델 게이트웨이, 실시간 자막, 회의 통역, 화면 번역, 게임 번역, 만화 번역, 워크벤치, 용어집 | 웹페이지 번역, 동영상 자막, 문서 번역, 서비스 구성, 용어집 |
+| **사용 환경** | 컴퓨터 오디오, 회의 소프트웨어, 화면 콘텐츠, 게임 및 만화 | 웹페이지 및 동영상 |
+
+## 데모
+
+### 데스크톱 앱
+
+<table width="100%">
+  <tr>
+    <td width="50%" align="center" valign="top"><strong>실시간 자막</strong><br><img src="assets/readme-demos/desktop-realtime.gif" alt="실시간 자막 데모"></td>
+    <td width="50%" align="center" valign="top"><strong>양방향 통역</strong><br><img src="assets/readme-demos/desktop-meeting.gif" alt="양방향 통역 데모"></td>
+  </tr>
+  <tr>
+    <td width="50%" align="center" valign="top"><strong>게임 번역</strong><br><img src="assets/readme-demos/desktop-game.gif" alt="게임 번역 데모"></td>
+    <td width="50%" align="center" valign="top"><strong>만화 번역</strong><br><img src="assets/readme-demos/desktop-comic.gif" alt="만화 번역 데모"></td>
+  </tr>
+</table>
+
+### 브라우저 확장 프로그램
+
+<table width="100%">
+  <tr>
+    <td colspan="2" align="center" valign="top"><strong>웹페이지 번역</strong><br><img src="assets/readme-demos/browser-webpage.gif" alt="웹페이지 번역 데모" width="680"></td>
+  </tr>
+  <tr>
+    <td width="50%" align="center" valign="top"><strong>동영상 자막</strong><br><img src="assets/readme-demos/browser-video.gif" alt="동영상 자막 데모"></td>
+    <td width="50%" align="center" valign="top"><strong>문서 번역</strong><br><img src="assets/readme-demos/browser-document.gif" alt="문서 번역 데모"></td>
+  </tr>
+</table>
+
+### 소스에서 빌드
+
+개발 환경은 Node.js 24, npm 11 및 Python 3.12를 사용합니다.
+
+```powershell
+git clone https://github.com/CerealAxis/Nola-Translator.git
+cd Nola-Translator
+npm ci
+npm run dev       # 개발
+npm run build     # 데스크톱 앱 빌드
+```
+
 ## 기여하기
 
 Issue와 Pull Request를 환영합니다. 시작하기 전에 [프로젝트 개발 규약](AGENTS.md)과 [디자인 규범](docs/design-system/DESIGN.md)을 참고하세요.
-
-## 후원
-
-Nola Translator의 후속 개발을 지원하려면 다음 방법으로 후원할 수 있습니다.
-
-- [爱发电](https://afdian.com/a/CerealAxis)
-- [GitHub Sponsors](https://github.com/sponsors/CerealAxis/)
-
-## 도움말
-
-- [Issues](https://github.com/CerealAxis/Nola-Translator/issues) — 문제 신고
-- [Discussions](https://github.com/CerealAxis/Nola-Translator/discussions) — 질문하고 소통하세요.
-- [도움말 문서](https://nolax.org/ko/docs) — 도움말 문서
 
 ## 참고 프로젝트
 
@@ -168,6 +185,8 @@ Nola Translator의 후속 개발을 지원하려면 다음 방법으로 후원�
 | [Sokuji](https://github.com/kizuna-ai-lab/sokuji) | [AGPL-3.0](https://github.com/kizuna-ai-lab/sokuji/blob/main/LICENSE) |
 | [Lumina](https://github.com/lumina-tl/lumina) | [MIT](https://github.com/lumina-tl/lumina/blob/main/LICENSE) |
 | [PhotoCraft](https://github.com/storytold/photocraft) | [MIT](https://github.com/storytold/photocraft/blob/main/LICENSE-MIT) 또는 [Apache-2.0](https://github.com/storytold/photocraft/blob/main/LICENSE-APACHE) |
+| [LunaTranslator](https://github.com/HIllya51/LunaTranslator) | [GPL-3.0](https://github.com/HIllya51/LunaTranslator/blob/main/LICENSE) |
+| [Saber-Translator](https://github.com/MashiroSaber03/Saber-Translator) | [GPL-3.0](https://github.com/MashiroSaber03/Saber-Translator/blob/main/LICENSE) |
 
 ## 라이선스
 
@@ -176,7 +195,3 @@ Nola Translator의 독창적인 소프트웨어 코드는 [GPL-3.0-only](LICENSE
 프로젝트에서 사용하는 제3자 구성 요소, 모델, 글꼴, 아이콘 및 기타 리소스에는 각각의 라이선스가 적용됩니다. 저작권 및 라이선스 정보는 [제3자 고지](THIRD_PARTY_NOTICES.md)와 각 파일의 설명을 참고하세요.
 
 Nola Translator의 이름, 워드마크 및 로고는 위 오픈소스 라이선스의 브랜드 사용 허가에 포함되지 않습니다. 사용 조건은 [브랜드 사용 고지](LICENSE-BRAND)를 참고하세요.
-
-## Star History
-
-[![Star History Chart](https://api.star-history.com/svg?repos=CerealAxis/Nola-Translator&type=Date)](https://star-history.com/#CerealAxis/Nola-Translator)

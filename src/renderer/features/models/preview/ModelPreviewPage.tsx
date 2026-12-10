@@ -47,7 +47,7 @@ function useModelTypeName() {
   return (type: ModelType) => {
     if (type === 'ASR') return t('modelConfig.recognition')
     if (type === 'TTS') return t('modelConfig.synthesis')
-    return type === 'OCR' ? type : modelWorkspaceText(language, type)
+    return modelWorkspaceText(language, type)
   }
 }
 

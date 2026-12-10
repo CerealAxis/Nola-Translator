@@ -130,7 +130,8 @@ const visualMarks: Readonly<Record<string, string>> = {
 }
 
 export function hasModelMark(record: NonNullable<ModelMarkProps['record']>): boolean {
-  return !visualSeriesOf(record) || Boolean(visualMarks[record.resourceId]) || brandOf(record) !== 'unknown'
+  const series = visualSeriesOf(record)
+  return !series || series.key === 'baberu-ocr-onnx' || Boolean(visualMarks[record.resourceId]) || brandOf(record) !== 'unknown'
 }
 
 export interface ModelMarkProps {

@@ -1533,6 +1533,7 @@ export const ko = {
     "estimatedHelp": "모델과 고정된 구성 요소 파일을 포함합니다. 추가 종속성의 크기는 준비 중에 결정됩니다."
   },
   "onboarding": {
+    "brandTagline": "세계의 말을 내 언어로",
     "title": "시작 안내",
     "replay": "가이드 열기",
     "replayHint": "사용할 기능, 언어, 모델 구성을 다시 선택합니다.",
@@ -1582,6 +1583,7 @@ export const ko = {
     "startUsing": "사용 시작",
     "saveFailed": "시작 안내 설정을 저장하지 못했습니다.",
     "feature": {
+      "assistant": "AI 어시스턴트",
       "realtime-video": "실시간 영상 번역",
       "bidirectional": "양방향 번역",
       "game": "게임 번역",
@@ -1589,12 +1591,22 @@ export const ko = {
       "manga": "만화 번역"
     },
     "featureHint": {
+      "assistant": "로컬 언어 모델과 대화합니다.",
       "realtime-video": "재생 중인 영상에 실시간 번역 자막을 표시합니다.",
       "bidirectional": "두 언어 사이의 대화를 양방향으로 번역합니다.",
       "game": "플레이 중 게임 대사와 화면의 글을 번역합니다.",
       "screen": "선택한 화면 영역의 글을 인식하여 번역합니다.",
       "manga": "만화 대사를 인식하고 번역문을 이미지에 배치합니다."
     },
+    "gameHookOnly": "게임 텍스트 후크만 사용",
+    "matchComicFonts": "만화 글꼴 맞추기",
+    "defaultModel": "기본 모델",
+    "moreModelOptions": "모델 더 보기",
+    "hideModelOptions": "추가 옵션 숨기기",
+    "setupUnavailable": "{models} 항목에서 자동으로 추천할 모델을 찾지 못했습니다.",
+    "setupDownload": "다운로드할 항목",
+    "setupInstalled": "설치됨",
+    "setupOnline": "온라인 서비스",
     "selectedModels": "모델 {count}개 선택됨",
     "modelSlot": {
       "asr": "음성 인식",
@@ -3799,6 +3811,7 @@ export const ko = {
       "LLM": "대화",
       "MT": "텍스트 번역",
       "S2S": "음성 통역",
+      "OCR": "문자 인식",
       "detect": "만화 감지",
       "inpaint": "이미지 복원"
     },

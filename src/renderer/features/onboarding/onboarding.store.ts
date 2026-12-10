@@ -2,7 +2,7 @@ import { z } from 'zod'
 import { LANGUAGE_CODES } from '../../../shared/languages'
 import type { SetupConfiguration } from './setup-plan'
 
-export const ONBOARDING_FEATURES = ['realtime-video', 'bidirectional', 'game', 'screen', 'manga'] as const
+export const ONBOARDING_FEATURES = ['realtime-video', 'bidirectional', 'game', 'screen', 'manga', 'assistant'] as const
 export type OnboardingFeature = typeof ONBOARDING_FEATURES[number]
 export type OnboardingStep = 'welcome' | 'features' | 'languages' | 'environment'
 export const MODEL_SLOTS = [
@@ -17,6 +17,9 @@ const recordSchema = z.object({
   preferences: z.object({
     selectedFeatures: z.array(z.enum(ONBOARDING_FEATURES)),
     selectedLanguages: z.array(z.string().refine(code => LANGUAGE_CODES.includes(code))),
+    targetLanguage: z.string().refine(code => LANGUAGE_CODES.includes(code)).optional(),
+    gameHookOnly: z.boolean().optional(),
+    matchComicFonts: z.boolean().optional(),
     models: z.partialRecord(z.enum(MODEL_SLOTS), z.array(z.string())).default({}),
     setupMode: z.enum(['automatic', 'manual']).nullable(),
   }),
@@ -27,8 +30,8 @@ export type OnboardingRecord = z.infer<typeof recordSchema> & { configuration?: 
 export type OnboardingPreferences = OnboardingRecord['preferences']
 const RECORD_KEY = 'nola-onboarding-record'
 
-export function setupPreferenceKey({ selectedFeatures, selectedLanguages }: OnboardingPreferences): string {
-  return JSON.stringify([[...selectedFeatures].sort(), [...selectedLanguages].sort()])
+export function setupPreferenceKey({ selectedFeatures, selectedLanguages, targetLanguage, gameHookOnly, matchComicFonts }: OnboardingPreferences): string {
+  return JSON.stringify([[...selectedFeatures].sort(), [...selectedLanguages].sort(), targetLanguage, !!gameHookOnly, !!matchComicFonts])
 }
 
 export function readOnboardingPreferences(): OnboardingPreferences {

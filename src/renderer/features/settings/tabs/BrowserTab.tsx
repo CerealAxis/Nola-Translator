@@ -9,7 +9,7 @@ import { useI18n } from '@/i18n'
 import { browserConnectionAction } from '@/store/settingsStore'
 import { stores, useStore } from '@/store'
 import { notifyRetryableFailure } from '@/components/primitives/notify'
-import { BROWSER_EXTENSION_VERSION, type BrowserKind, type BrowserIntegrationInfo } from '../../../../shared/browser'
+import { BROWSER_EXTENSION_VERSION, EDGE_STORE_EXTENSION_ID, type BrowserKind, type BrowserIntegrationInfo } from '../../../../shared/browser'
 import chromeIcon from '@/assets/browsers/chrome.png'
 import edgeIcon from '@/assets/browsers/edge.png'
 import firefoxIcon from '@/assets/browsers/firefox.svg'
@@ -49,7 +49,7 @@ export function BrowserTab() {
   const downloadUrl = `https://nolax.org${language === 'en' ? '' : `/${language}`}/download/#addon`
   const downloadLink = (kind: BrowserKind) => (
     <a
-      href={downloadUrl}
+      href={kind === 'edge' ? `https://microsoftedge.microsoft.com/addons/detail/${EDGE_STORE_EXTENSION_ID}` : downloadUrl}
       target="_blank"
       rel="noreferrer"
       data-slot="button"

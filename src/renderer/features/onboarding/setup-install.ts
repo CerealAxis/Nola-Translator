@@ -1,14 +1,19 @@
 import { updateSettings } from '@/store/settingsStore'
 import type { NolaBridge } from '@/bridge/contract'
 import type { ResourceRecord } from '../../../shared/contracts'
-import { CRISP_RUNTIME_VERSIONS, DEFAULT_ONNX_RUNTIME_ID, ONNX_RUNTIME_VERSIONS, type RuntimeSnapshot } from '../../../shared/compute'
+import { CRISP_RUNTIME_VERSIONS, DEFAULT_ONNX_RUNTIME_ID, ONNX_RUNTIME_VERSIONS, type ComputeSnapshot, type RuntimeSnapshot } from '../../../shared/compute'
 import { configurationOf } from '../../../shared/model-capabilities'
 import { downloadSourceFor } from '../../../shared/model-download-sources'
 import { modelEngines } from '../../../shared/model-engines'
-import type { GatewayCapability } from '../../../shared/model-gateway'
-import { modelPolicyKey, type ModelPolicy } from '../../../shared/model-policy'
+import { modelPolicyKey, modelPolicyOf } from '../../../shared/model-policy'
+import type { AppSettingsPatch } from '../../../shared/settings'
+import { astrBotSpeechBinding, astrBotSpeechPreset } from '../../../shared/astrbot-speech-presets'
+import { ttsCatalogCapabilities } from '../../../shared/tts/catalog'
+import { ttsLanguageCompatibility } from '../../../shared/tts/compatibility'
+import type { TtsVoiceRef } from '../../../shared/tts/voice-ref'
+import { emptyWorkspace, enqueueModelWorkspaceSave } from '../models/preview/model-workspace-settings'
 import type { OnboardingFeature } from './onboarding.store'
-import { CLOUD_MODELS, setupModelItems, type SetupConfiguration } from './setup-plan'
+import { CLOUD_MODELS, EDGE_TTS, MODEL_OPTIONS, QWEN_TTS, QWEN_TTS_VOICES, setupModelItems, speechLanguage, type SetupConfiguration } from './setup-plan'
 
 interface InstallItem {
   id: string
@@ -23,11 +28,14 @@ export interface SetupInventory {
   runtimeSnapshot: RuntimeSnapshot
   resources: readonly ResourceRecord[]
   mainlandChina: boolean
+  computeSnapshot?: ComputeSnapshot
 }
 
 export interface SetupInstallPlan {
   runtimes: RuntimeItem[]
   models: InstallItem[]
+  installed: InstallItem[]
+  online: InstallItem[]
   unavailable: string[]
 }
 
@@ -41,11 +49,12 @@ function runtimeReady(snapshot: RuntimeSnapshot, kind: Component): boolean {
 }
 
 export async function scanSetup(bridge: NolaBridge): Promise<SetupInventory> {
-  const [runtimeSnapshot, { resources }, mainlandChina] = await Promise.all([
+  const [runtimeSnapshot, { resources }, mainlandChina, computeSnapshot] = await Promise.all([
     bridge.runtimes.list(), bridge.engine.listResources(),
     bridge.app.isMainlandChina?.().catch(() => false) ?? false,
+    bridge.engine.listComputeDevices().catch(() => undefined),
   ])
-  return { runtimeSnapshot, resources, mainlandChina }
+  return { runtimeSnapshot, resources, mainlandChina, computeSnapshot }
 }
 
 export function createInstallPlan(
@@ -54,6 +63,8 @@ export function createInstallPlan(
   const required = new Set<Component>()
   const unavailable: string[] = []
   const models: InstallItem[] = []
+  const installed: InstallItem[] = []
+  const online: InstallItem[] = []
   const addComponent = (id: string) => {
     const record = inventory.resources.find(resource => resource.resourceId === id && resource.kind === 'pythonComponent')
     if (record && (!record.installed || record.state !== 'idle')) {
@@ -61,7 +72,10 @@ export function createInstallPlan(
     }
   }
   const selected = configuration.models
-  if (features.some(feature => feature === 'screen' || feature === 'game' || feature === 'manga')
+  for (const slot of ['mt', 'tts'] as const) for (const id of selected[slot]) {
+    if (CLOUD_MODELS.has(id)) online.push({ id, name: MODEL_OPTIONS[slot][id] })
+  }
+  if (features.includes('manga')
     || selected.ocr.length || selected.textDetection.length || selected.comicDetection.length || selected.fontRecognition.length) {
     addComponent('python-opencv')
   }
@@ -74,6 +88,7 @@ export function createInstallPlan(
     }
     required.add(kind)
     if (!record.installed || record.state !== 'idle') models.push({ ...item, bytes: record.downloadBytes })
+    else installed.push(item)
   }
   // The local audio pipeline uses Silero VAD even when ASR uses a different runtime.
   if (configuration.models.asr.length) required.add('onnx')
@@ -86,7 +101,7 @@ export function createInstallPlan(
     if (runtime) runtimes.push(runtime)
     else unavailable.push(RUNTIME_NAMES[kind])
   }
-  return { runtimes, models, unavailable }
+  return { runtimes, models, installed, online, unavailable }
 }
 
 const RUNTIME_NAMES = { llama: 'llama.cpp', crisp: 'CrispASR', onnx: 'ONNX Runtime' }
@@ -167,16 +182,79 @@ export async function installSetupModels(
   }
 }
 
-export async function applySetupModels(configuration: SetupConfiguration) {
-  const policy: ModelPolicy = { enabled: {}, defaults: {}, selections: {} }
-  const modelGateway: Partial<Record<GatewayCapability, true>> = {}
-  for (const slot of ['asr', 'mt', 'tts', 'llm', 'ocr'] as const) {
-    const bindings = configuration.models[slot].map(id => (CLOUD_MODELS.has(id) ? 'cloud:' : 'resource:') + id)
-    if (bindings.length) {
-      policy.defaults[slot] = bindings[0]
-      modelGateway[slot] = true
+function setupBinding(id: string) {
+  return `${CLOUD_MODELS.has(id) ? 'cloud:' : 'resource:'}${id}`
+}
+
+export async function applySetupModels(bridge: NolaBridge, configuration: SetupConfiguration, signal: AbortSignal) {
+  const qwenBinding = setupBinding(QWEN_TTS)
+  const caps = configuration.models.tts.includes(QWEN_TTS)
+    ? await bridge.voices?.capabilities(qwenBinding, true, undefined, true)
+    : undefined
+  if (configuration.models.tts.includes(QWEN_TTS) && !caps?.presetVoices.length) throw new Error(MODEL_OPTIONS.tts[QWEN_TTS])
+  const preferredVoices = QWEN_TTS_VOICES[speechLanguage(configuration.targetLanguage)] ?? []
+  const qwenVoice = preferredVoices.map(id => caps?.presetVoices.find(voice => voice.id.toLowerCase() === id)).find(Boolean)
+    ?? caps?.presetVoices.find(voice => ttsLanguageCompatibility(caps, configuration.targetLanguage, voice) === 'compatible')
+  const qwenVoiceRef: TtsVoiceRef | undefined = qwenVoice ? { kind: 'preset', modelBinding: qwenBinding, voiceId: qwenVoice.id } : undefined
+  await enqueueModelWorkspaceSave(async () => {
+    signal.throwIfAborted()
+    const settings = await bridge.settings.get()
+    signal.throwIfAborted()
+    const policy = modelPolicyOf(settings)
+    const modelGateway: NonNullable<AppSettingsPatch['modelGateway']> = {}
+    const workspace = { ...(settings.modelWorkspace ?? emptyWorkspace) }
+    const patch: AppSettingsPatch = { modelPolicy: policy, modelGateway, modelWorkspace: workspace }
+    if (configuration.defaults.mt) {
+      patch.translation = { targetLanguage: configuration.targetLanguage }
+      modelGateway.targetLanguage = configuration.targetLanguage
     }
-    for (const binding of bindings) policy.enabled[modelPolicyKey(slot, binding)] = true
-  }
-  if (Object.keys(policy.defaults).length) await updateSettings({ modelPolicy: policy, modelGateway })
+    if (caps) {
+      const saved = workspace.localTts?.[QWEN_TTS]
+      const presets = new Map(caps.presetVoices.map(voice => [voice.id, voice]))
+      for (const voice of saved?.capabilityOverride?.presetVoices ?? []) {
+        const current = presets.get(voice.id)
+        if (current) presets.set(voice.id, { ...current, ...voice })
+      }
+      workspace.localTts = { ...workspace.localTts, [QWEN_TTS]: {
+        ...saved,
+        defaultVoiceRef: qwenVoiceRef ?? saved?.defaultVoiceRef,
+        presetVoiceIds: [...presets.keys()],
+        capabilityOverride: { ...saved?.capabilityOverride, presetVoices: [...presets.values()] },
+      } }
+    }
+    const edge = astrBotSpeechPreset(EDGE_TTS)
+    const edgeConnection = workspace.connections.find(item => item.service === EDGE_TTS && item.capability === 'TTS')
+    const edgeModel = edgeConnection?.models[0]
+    const edgeBinding = astrBotSpeechBinding(EDGE_TTS, edgeModel?.profileId)
+    const bindingOf = (id: string) => id === EDGE_TTS ? edgeBinding : setupBinding(id)
+    let edgeVoiceRef: TtsVoiceRef | undefined
+    if (edge && configuration.models.tts.includes(EDGE_TTS)) {
+      const capability = ttsCatalogCapabilities(edge.id, edge.model, edgeBinding)
+      const voice = capability.presetVoices.find(item => ttsLanguageCompatibility(capability, configuration.targetLanguage, item) === 'compatible')
+      if (voice) edgeVoiceRef = { kind: 'preset', modelBinding: edgeBinding, voiceId: voice.id }
+      if (!edgeModel?.enabled) {
+        const model = { ...edgeModel, id: edgeModel?.id ?? edge.model, name: edgeModel?.name ?? edge.name, enabled: true,
+          tts: { ...edgeModel?.tts, defaultVoiceRef: edgeVoiceRef ?? edgeModel?.tts?.defaultVoiceRef } }
+        const activated = edgeConnection ? { ...edgeConnection, models: [model] } : {
+          id: 'TTS-edge-tts', service: 'edge-tts' as const, capability: 'TTS' as const, name: edge.name,
+          endpoint: edge.endpoint, protocol: 'chat-completions', workspace: '', region: '', models: [model],
+        }
+        workspace.connections = [...workspace.connections.filter(item => item.id !== activated.id), activated]
+      }
+    }
+    for (const slot of ['asr', 'mt', 'tts', 'llm', 'ocr'] as const) {
+      const id = configuration.defaults[slot]
+      if (id) {
+        const binding = bindingOf(id)
+        policy.defaults[slot] = binding
+        policy.selections[slot] = binding
+        modelGateway[slot] = true
+        modelGateway[`${slot}Model`] = binding
+        if (slot === 'tts') patch.synthesis = { modelId: binding, voice: '', voiceRef: (id === QWEN_TTS ? qwenVoiceRef : edgeVoiceRef) ?? { kind: 'engine-default' } }
+      }
+      for (const model of configuration.models[slot]) policy.enabled[modelPolicyKey(slot, bindingOf(model))] = true
+    }
+    signal.throwIfAborted()
+    await updateSettings(patch)
+  })
 }

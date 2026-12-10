@@ -2,6 +2,8 @@ import type { FormEventHandler, ReactNode } from 'react'
 import { ArrowLeft, ArrowRight, X } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { useI18n } from '@/i18n'
+import nolaLogoUrl from '../../../../assets/brand/nola-logo.svg'
+import packageInfo from '../../../../package.json'
 import { OnboardingBackdrop } from './OnboardingBackdrop'
 
 const steps = ['featuresStep', 'languagesStep', 'environmentStep'] as const
@@ -48,8 +50,13 @@ export function OnboardingLayout({ children, stepIndex, submitLabel, submitDisab
         </footer>}
       </div>
     </form>
-    <div className="nola-onboarding__visual" aria-hidden="true">
+    <div className="nola-onboarding__visual">
       <OnboardingBackdrop />
+      <div className="nola-onboarding__brand">
+        <img src={nolaLogoUrl} alt="" />
+        <p className="type-h1">{packageInfo.productName}</p>
+        <p className="type-h4">{t('onboarding.brandTagline')}</p>
+      </div>
     </div>
   </main>
 }

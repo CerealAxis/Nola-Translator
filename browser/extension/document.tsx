@@ -12,7 +12,7 @@ import { TooltipHint, Tooltip, TooltipContent, TooltipTrigger, useTooltipAnchor 
 import { ChoiceField } from './components/ChoiceField'
 import { languageOptions, usePreferences } from './settings-fields'
 import { DEFAULT_PROVIDERS, loadProviders, requestProviderAccess, visibleProviderConnections } from './providers'
-import { translate, translateImage } from './provider-client'
+import { translate } from './provider-client'
 import { browserErrorDescription, browserText } from './i18n'
 import { glossaryChunks } from './glossary-translation'
 import { captureDiagnostics, recordDiagnostic } from './diagnostics'
@@ -63,11 +63,6 @@ function PdfPage({ page, label, values, signature, onError }: { page: NonNullabl
 }
 
 async function translateUnit(unit: DocumentUnit, source: string, target: string, provider: string, signal: AbortSignal) {
-  if (unit.image) {
-    const image = await unit.image()
-    signal.throwIfAborted()
-    return translateImage(image, target, signal)
-  }
   const output: string[] = []
   for (const text of glossaryChunks(unit.source, [], 12000)) {
     if (text.trim()) output.push(await translate(text, source, target, 'document', signal, provider))
@@ -118,9 +113,10 @@ export function DocumentWorkbench() {
   const units = useMemo(() => [...new Map(opened?.doc.sections.flatMap(section => section.units.map(unit => [unit.id, unit] as const)) ?? []).values()], [opened])
   const options = useMemo(() => languageOptions(locale), [locale])
   const serviceOptions = visibleProviderConnections(providers, provider).filter(item => item.capabilities.includes('mt'))
-  const scans = units.some(unit => unit.image)
+  const eligibleUnits = units.filter(unit => !unit.scanned)
+  const scans = eligibleUnits.length < units.length
   const both = original && translation
-  const complete = units.length > 0 && values.size === units.length
+  const complete = eligibleUnits.length > 0 && eligibleUnits.every(unit => values.has(unit.id))
 
   useEffect(() => {
     live.current = true
@@ -169,6 +165,11 @@ export function DocumentWorkbench() {
     try {
       const doc = await openDocument(file)
       if (!live.current) { doc.dispose(); return }
+      if (doc.format === 'pdf' && doc.sections.length && doc.sections.every(section => section.units.some(unit => unit.scanned))) {
+        doc.dispose()
+        showToast({ type: 'error', description: t('documentScanNotice') })
+        return
+      }
       setOpened({ file, doc })
       setValues(emptyValues)
       setFailed(0)
@@ -185,7 +186,7 @@ export function DocumentWorkbench() {
   }
   async function start() {
     const connection = providers.find(item => item.id === provider)
-    if (!opened || !connection || request.current) return
+    if (!opened || !connection || request.current || !eligibleUnits.length || complete) return
     const controller = new AbortController()
     request.current = controller
     const { signal } = controller
@@ -197,7 +198,7 @@ export function DocumentWorkbench() {
       if (!await requestProviderAccess(connection)) throw new Error('providerPermission')
       signal.throwIfAborted()
       setTranslatedTo(target)
-      const pending = new Map(units.filter(unit => !values.has(unit.id)).map(unit => [unit.id, unit]))
+      const pending = new Map(eligibleUnits.filter(unit => !values.has(unit.id)).map(unit => [unit.id, unit]))
       const take = () => {
         const visible = opened.doc.sections[sectionIndex.current]?.units.find(unit => pending.has(unit.id))
         const unit = visible ?? pending.values().next().value
@@ -226,7 +227,7 @@ export function DocumentWorkbench() {
     }
   }
   async function download() {
-    if (!opened || values.size !== units.length || busy || running) return
+    if (!opened || !complete || busy || running) return
     setBusy('exporting')
     try {
       const data = await opened.doc.export(values, translatedTo ?? target)
@@ -284,9 +285,10 @@ export function DocumentWorkbench() {
       <div className="nola-doc-scroll" ref={isSource ? left : right} onScroll={event => sync(event.currentTarget, isSource ? right.current : left.current)}>
         {opened.doc.sections.map((section, sectionNumber) => {
           const markup = section.markup(isSource ? emptyValues : values)
+          const originalScan = section.units.some(unit => unit.scanned)
           return <div className="nola-doc-section" data-section={sectionNumber} key={sectionNumber}>
-        {!isSource && !section.units.some(unit => values.has(unit.id)) ? <p className="nola-doc-placeholder">{t('documentWaiting')}</p>
-          : section.page && (isSource || section.page.renderTranslated) ? <PdfPage key={section.name} page={section.page} label={label + ' ' + section.name}
+        {!isSource && !originalScan && !section.units.some(unit => values.has(unit.id)) ? <p className="nola-doc-placeholder">{t('documentWaiting')}</p>
+          : section.page && (isSource || originalScan || section.page.renderTranslated) ? <PdfPage key={section.name} page={section.page} label={label + ' ' + section.name}
             values={isSource ? undefined : values} signature={isSource ? undefined : JSON.stringify(section.units.map(unit => values.get(unit.id) ?? null))} onError={() => report(undefined, 'documentInvalid')} />
           : <div className="nola-doc-sheet" data-format={opened.doc.format} dir="auto">
             {opened.doc.format === 'txt' ? <div className="whitespace-pre-wrap">{markup}</div>
@@ -306,7 +308,7 @@ export function DocumentWorkbench() {
       {opened && <Tooltip><TooltipTrigger render={<span className="nola-doc-filename truncate" />}>{opened.file.name}</TooltipTrigger><TooltipContent>{opened.file.name}</TooltipContent></Tooltip>}
       {opened && <div className="nola-doc-header-actions">
         <Button variant="secondary" size="sm" disabled={Boolean(busy) || running} onClick={() => picker.current?.click()}><Upload data-icon="inline-start" />{t('documentChoose')}</Button>
-        <Button size="sm" disabled={Boolean(busy) || running || !units.length || values.size !== units.length} onClick={() => void download()}><Download data-icon="inline-start" />{t(busy === 'exporting' ? 'documentExporting' : 'documentExport')}</Button>
+        <Button size="sm" disabled={Boolean(busy) || running || !complete} onClick={() => void download()}><Download data-icon="inline-start" />{t(busy === 'exporting' ? 'documentExporting' : 'documentExport')}</Button>
       </div>}
     </header>
     <input ref={picker} type="file" accept={accept} aria-label={t('documentChoose')} hidden onChange={event => {
@@ -330,7 +332,7 @@ export function DocumentWorkbench() {
         <ChoiceField label={t('source')} value={source} options={[{ value: 'auto', label: t('autoDetect') }, ...options]} disabled={Boolean(busy)} onChange={value => changeLanguage('source', value)} t={t} />
         <ChoiceField label={t('target')} value={target} options={options} disabled={Boolean(busy)} onChange={value => changeLanguage('target', value)} t={t} />
         <ChoiceField label={t('provider')} value={provider} options={serviceOptions.map(item => ({ value: item.id, label: item.name }))} disabled={running} onChange={setProvider} t={t} />
-        <Button variant={running ? 'secondary' : 'default'} disabled={Boolean(busy) || !units.length || values.size === units.length} onClick={() => running ? request.current?.abort() : void start()}>
+        <Button variant={running ? 'secondary' : 'default'} disabled={Boolean(busy) || !eligibleUnits.length || (complete && !running)} onClick={() => running ? request.current?.abort() : void start()}>
           {running ? <Pause data-icon="inline-start" /> : <Languages data-icon="inline-start" />}{t(complete ? 'documentDone' : running ? 'documentPause' : values.size || failed ? 'documentResume' : 'documentStart')}
         </Button>
         <div className="nola-doc-views" role="group" aria-label={t('bilingualPage')}>
@@ -340,7 +342,7 @@ export function DocumentWorkbench() {
       </div>
       {(busy === 'opening' || scans) && <div className="nola-doc-status">
         {busy === 'opening' && <span role="status">{t('documentPreparing')}</span>}
-        {scans && <span>{t('documentScanNotice')}</span>}
+        {scans && <span role="status">{t('documentScanNotice')}</span>}
       </div>}
       <div ref={compare} className="nola-doc-compare" data-both={both} data-resizing={resizing} style={{ '--doc-split': split / 100, '--doc-zoom': zoom / 100 } as CSSProperties}>
       <div className="nola-doc-viewer-toolbar">

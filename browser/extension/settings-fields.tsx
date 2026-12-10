@@ -30,7 +30,16 @@ export function ColorField({ label, value, onChange }: { label: string; value: s
   return <Field className="nola-color-field"><FieldLabel>{label}</FieldLabel><div className="nola-color-control"><ColorPicker label={label} value={value} presets={[]} onChange={onChange} container={container} /><div ref={containerRef} className="nola-portal-container" /></div></Field>
 }
 
-export const subtitleFontOptions = (value: string, t: ReturnType<typeof browserText>) => [...new Set(['system-ui', 'sans-serif', 'serif', 'monospace', value])].map(font => ({ value: font, label: font === 'system-ui' ? t('systemFont') : font, previewFont: ['system-ui', 'sans-serif', 'serif', 'monospace'].includes(font) ? font : JSON.stringify(font) }))
+export function subtitleFontOptions(value: string, t: ReturnType<typeof browserText>) {
+  const options = [
+    { value: 'system-ui', label: t('systemFont'), previewFont: 'system-ui' },
+    { value: 'sans-serif', label: t('sansSerifFont'), previewFont: 'sans-serif' },
+    { value: 'serif', label: t('serifFont'), previewFont: 'serif' },
+    { value: 'monospace', label: t('monospaceFont'), previewFont: 'monospace' },
+  ]
+  if (!options.some(option => option.value === value)) options.push({ value, label: value, previewFont: JSON.stringify(value) })
+  return options
+}
 
 export function usePreferences(): [Preferences, UiLanguage, ReturnType<typeof browserText>] {
   const [settings, setSettings] = useState(DEFAULT_PREFERENCES)

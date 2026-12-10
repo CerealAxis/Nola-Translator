@@ -226,10 +226,15 @@ function install(): void {
     if (preferences.selectionTranslation && !editableTarget(event.target instanceof Element ? event.target : null)) showActions()
   }
   const onKey = (event: KeyboardEvent) => {
-    if (event.composedPath().includes(actions.host)) return
-    if (event.key === 'Escape') { closeActions(); store.closePanel(); return }
+    const path = event.composedPath()
+    if (path.includes(actions.host)) return
+    if (event.key === 'Escape') {
+      closeActions()
+      if (!path.includes(panel.host)) store.closePanel()
+      return
+    }
     if (event.repeat || event.isComposing || !siteEnabled(preferences, location.href)) { inputTrigger(event); return }
-    const origin = event.composedPath()[0]
+    const origin = path[0]
     const target = editableTarget(origin instanceof Element ? origin : document.activeElement)
     const inputEnabled = preferences.inputTranslation && preferences.inputProvider !== DISABLED_PROVIDER
     if (target && event.isTrusted && inputEnabled) {
@@ -261,18 +266,6 @@ function install(): void {
   ;(document.head ?? document.documentElement).append(nativeCueStyles)
   const triggerRoot = createRoot(trigger.mount)
   const panelRoot = createRoot(panel.mount)
-  const positionPanel = () => {
-    const video = store.getSnapshot().selectedVideo
-    if (!video) return
-    const rect = video.getBoundingClientRect()
-    const box = panel.mount.getBoundingClientRect()
-    const spacing = Number.parseFloat(getComputedStyle(panel.host).getPropertyValue('--space-1')) || 8
-    const adapter = playerAdapter(video)
-    panel.host.style.left = `${Math.max(spacing, Math.min(innerWidth - box.width - spacing, rect.right - box.width))}px`
-    panel.host.style.top = `${Math.max(spacing, Math.min(innerHeight - box.height - spacing, rect.bottom - visibleControlReserve(adapter.controlBar, adapter.container, rect) - box.height - spacing))}px`
-  }
-  const panelResize = new ResizeObserver(positionPanel)
-  panelResize.observe(panel.mount)
   const caption = document.createElement('div'); caption.className = 'nola-caption'; caption.setAttribute('aria-live', 'polite'); overlay.mount.append(caption)
   const nativeTrack = new NativeCaptionTrack()
   let suppressedVideo: HTMLVideoElement | undefined
@@ -490,9 +483,28 @@ function install(): void {
     if (controls) requestAnimationFrame(() => {
       if (!trigger.host.hidden && trigger.host.parentElement === controls) alignPlayerTrigger(controls, trigger.host)
     })
-    panel.host.hidden = !state.panelOpen || fullscreen === video
-    if (!panel.host.hidden && state.status === 'idle') void subtitles.checkAvailability()
-    positionPanel()
+    let showPanel = state.panelOpen && fullscreen !== video
+    if (showPanel) {
+      const playerRect = player.getBoundingClientRect()
+      const frame = playerRect.width && playerRect.height ? playerRect : rect
+      const left = Math.max(rect.left, frame.left, 0) + spacing
+      const top = Math.max(rect.top, frame.top, 0) + spacing
+      const right = Math.min(rect.right, frame.right, innerWidth) - spacing
+      const bottom = Math.min(rect.bottom, frame.bottom, innerHeight) - spacing
+      const reserve = visibleControlReserve(adapter.controlBar, adapter.container, rect)
+      const aboveControls = Math.min(bottom, rect.bottom - reserve - spacing)
+      const minimumHeight = token('--space-8')
+      const anchor = aboveControls - top >= minimumHeight ? aboveControls : bottom
+      showPanel = right > left && anchor - top >= minimumHeight
+      if (showPanel) {
+        panel.host.style.right = `${innerWidth - right}px`
+        panel.host.style.bottom = `${innerHeight - anchor}px`
+        panel.host.style.setProperty('--video-panel-width', `${right - left}px`)
+        panel.host.style.setProperty('--video-panel-height', `${anchor - top}px`)
+      }
+    }
+    panel.host.hidden = !showPanel
+    if (showPanel && state.status === 'idle') void subtitles.checkAvailability()
     panelRoot.render(<Panel store={store} subtitles={subtitles.state()} toggleSubtitles={toggleSubtitles} selectTrack={id => { void subtitles.start(id) }} subtitleController={subtitles} portalContainer={panel.mount} />)
     overlay.host.style.left = `${rect.left + rect.width * 0.08}px`
     overlay.host.style.width = `${rect.width * 0.84}px`
@@ -638,7 +650,6 @@ function install(): void {
   mutation.observe(document.documentElement, { childList: true, subtree: true, attributes: true, attributeFilter: ['src', 'class', 'style', 'hidden'] })
   const resize = new ResizeObserver(refresh)
   resize.observe(document.documentElement)
-  resize.observe(panel.mount)
   // The caption block is left unobserved: its height is pinned by render() from the caption's own
   // content, so its box only ever changes when render() has just changed it, and each of those
   // notifications would run another full-document video scan and another pair of React renders.
@@ -721,7 +732,7 @@ function install(): void {
     // Browser API objects can already be invalid during an extension replacement.
     // Each release must run even if another one can no longer reach the old context.
     for (const release of [
-      () => { mutation.disconnect(); resize.disconnect(); actionsResize.disconnect(); panelResize.disconnect(); clearInterval(interval); clearInterval(desktopLimitsInterval); limitsRequest?.abort(); nativeTrack.restore(); updatePlayerCaptions(); unsubscribe() },
+      () => { mutation.disconnect(); resize.disconnect(); actionsResize.disconnect(); clearInterval(interval); clearInterval(desktopLimitsInterval); limitsRequest?.abort(); nativeTrack.restore(); updatePlayerCaptions(); unsubscribe() },
       () => { unobservePreferences(); unobserveAppearance(); chrome.storage.onChanged.removeListener(glossaryChanged) },
       () => {
         colorScheme.removeEventListener('change', refresh)

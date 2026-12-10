@@ -73,17 +73,6 @@ function pageView(page: PDFPageProxy, blocks: TextBlock[]): NonNullable<Document
   }
 }
 
-async function scanImage(view: NonNullable<DocumentSection['page']>) {
-  const canvas = document.createElement('canvas')
-  for (const edge of [1700, 1300, 1000, 750]) {
-    await view.render(canvas, edge / Math.max(view.width, view.height)).promise
-    const image = canvas.toDataURL('image/png')
-    if (image.length < 4000000) return image
-  }
-  throw new Error('imageTooLarge')
-}
-
-
 export async function openPdf(file: File): Promise<OpenDocument> {
   const task = getDocument({
     data: await file.arrayBuffer(),
@@ -137,7 +126,7 @@ export async function openPdf(file: File): Promise<OpenDocument> {
       finish()
       if (!units.length) {
         delete view.renderTranslated
-        units.push({ id: ++id, source: '', image: () => scanImage(view) })
+        units.push({ id: ++id, source: '', scanned: true })
       }
       sections.push({
         name: String(number), page: view, units,
@@ -152,6 +141,6 @@ export async function openPdf(file: File): Promise<OpenDocument> {
         },
       })
     }
-    return { format: 'pdf', sections, export: (values, language) => exportPdf(sections, values, language), dispose: () => { void task.destroy() } }
+    return { format: 'pdf', sections, export: values => exportPdf(sections, values), dispose: () => { void task.destroy() } }
   } catch (error) { await task.destroy(); throw error }
 }

@@ -1531,6 +1531,7 @@ export const zhCN = {
     "estimatedHelp": "包含模型和已固定的组件文件；额外依赖大小将在准备时确定。"
   },
   "onboarding": {
+    "brandTagline": "听懂世界，自在交流",
     "title": "新手引导",
     "replay": "打开引导",
     "replayHint": "重新选择您需要的功能、语言和模型配置。",
@@ -1580,6 +1581,7 @@ export const zhCN = {
     "startUsing": "开始使用",
     "saveFailed": "引导偏好未能保存。",
     "feature": {
+      "assistant": "AI 助手",
       "realtime-video": "实时视频翻译",
       "bidirectional": "双向翻译",
       "game": "游戏翻译",
@@ -1587,12 +1589,22 @@ export const zhCN = {
       "manga": "漫画翻译"
     },
     "featureHint": {
+      "assistant": "使用本地语言模型对话。",
       "realtime-video": "为正在播放的视频生成实时翻译字幕。",
       "bidirectional": "在两种语言之间互译对话。",
       "game": "翻译游戏中的对白和界面文字。",
       "screen": "识别并翻译选定屏幕区域的文字。",
       "manga": "识别漫画对白并将译文排回画面。"
     },
+    "gameHookOnly": "游戏仅使用 Hook 取词",
+    "matchComicFonts": "匹配漫画原字体",
+    "defaultModel": "默认模型",
+    "moreModelOptions": "更多模型选项",
+    "hideModelOptions": "收起其他选项",
+    "setupUnavailable": "以下项目暂时没有合适的自动推荐：{models}",
+    "setupDownload": "需下载",
+    "setupInstalled": "已安装",
+    "setupOnline": "在线服务",
     "selectedModels": "已选择 {count} 个模型",
     "modelSlot": {
       "asr": "语音识别",
@@ -3797,6 +3809,7 @@ export const zhCN = {
       "LLM": "对话",
       "MT": "文本翻译",
       "S2S": "语音同传",
+      "OCR": "文字识别",
       "detect": "漫画检测",
       "inpaint": "画面修复"
     },

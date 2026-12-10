@@ -1,3 +1,14 @@
+.select__item:is([data-selected], [data-checked]),
+.nola-menu-item:is([data-selected="true"], [data-checked]) {
+  background-color: transparent;
+  color: inherit;
+
+  &:is(:hover, :focus-visible, [data-highlighted]) {
+    outline: 1px solid var(--ring);
+    outline-offset: -1px;
+  }
+}
+
 .nola-record-notes-markdown {
   font-family: var(--font-content);
   font-size: var(--text-content);

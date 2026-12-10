@@ -1,34 +1,69 @@
 <div align="center">
-  <img src="assets/brand/nola-logo.svg" alt="Nola Translator Logo" width="112" height="112">
-  <h1>Nola Translator</h1>
-  <p>一款開源的即時翻譯軟件，提供瀏覽器插件版本</p>
-  <p><a href="README.md">English</a> · <a href="README.zh-CN.md">简体中文</a> · <a href="README.zh-TW.md">繁體中文（台灣）</a> · <a href="README.zh-HK.md">繁體中文（香港）</a> · <a href="README.ja.md">日本語</a> · <a href="README.ko.md">한국어</a></p>
+  <img src="assets/readme-demos/nola-readme-zh-CN.png" alt="Nola Translator: 聽懂外語對話，看懂螢幕上的文字" width="1000">
+  <p><a href="README.md">English</a> · <a href="README.zh-CN.md">简体中文</a> · <a href="README.zh-TW.md">繁體中文（台灣）</a> · 繁體中文（香港） · <a href="README.ja.md">日本語</a> · <a href="README.ko.md">한국어</a></p>
 </div>
 
 <p align="center">
   <a href="./LICENSE"><img src="https://img.shields.io/badge/License-GPL%20v3-blue.svg?style=flat-square" alt="GPL v3 授權條款"></a>
-  <a href="https://github.com/CerealAxis/Nola-Translator/actions/workflows/build.yml"><img src="https://github.com/CerealAxis/Nola-Translator/actions/workflows/build.yml/badge.svg" alt="建置工作流程狀態"></a>
-  <a href="https://github.com/CerealAxis/Nola-Translator/actions/workflows/build.yml"><img src="https://img.shields.io/badge/Actions-Download%20Artifacts-2088FF?style=flat-square&logo=githubactions&logoColor=white" alt="下載 GitHub Actions 產物"></a>
   <a href="https://github.com/CerealAxis/Nola-Translator/releases"><img src="https://img.shields.io/github/v/release/CerealAxis/Nola-Translator?style=flat-square&label=Release" alt="最新 GitHub 版本"></a>
   <a href="https://github.com/CerealAxis/Nola-Translator/releases/latest"><img src="https://img.shields.io/badge/Releases-Download%20Latest-2DA44E?style=flat-square&logo=github&logoColor=white" alt="下載最新版本"></a>
-  <img src="https://img.shields.io/badge/QQ%E7%BE%A4-701699932-12B7F5?style=flat-square&logo=tencentqq&logoColor=white" alt="QQ 群：701699932">
-  <img src="https://img.shields.io/badge/Electron-43-47848F?style=flat-square&logo=electron&logoColor=white" alt="Electron">
-  <img src="https://img.shields.io/badge/React-19-149ECA?style=flat-square&logo=react&logoColor=white" alt="React 19">
-  <img src="https://img.shields.io/badge/Vite-7-7A5CFA?style=flat-square&logo=vite&logoColor=white" alt="Vite 7">
+  <a href="https://nolax.org/zh-HK/download/"><img src="https://img.shields.io/github/downloads/CerealAxis/Nola-Translator/total?style=flat-square&amp;logo=github" alt="GitHub 下載次數"></a>
 </p>
 
-Nola Translator 是一款跨平台即時翻譯應用，支援 Windows 桌面端和瀏覽器端；支援本地推理；同時可以接取千問、MiniMax、OpenAI 相容介面、Google 翻譯、微軟翻譯、Index Translate 等雲端服務商。提供即時字幕、會議口譯、漫畫翻譯等功能。
+Nola Translator 是一款支援 Windows 桌面和瀏覽器的跨平台即時翻譯應用程式。它支援本地推理，亦可連接多種雲端服務，提供即時字幕、會議口譯、漫畫翻譯等功能。
 
-## 示範
+## 下載
+
+| 平台 | 下載 |
+| :--- | :--- |
+| Windows x64 | [官方網站](https://nolax.org/zh-HK/download/) · [Releases](https://github.com/CerealAxis/Nola-Translator/releases/latest) |
+| Chrome | [官方網站](https://nolax.org/zh-HK/download/#addon) |
+| Edge | [Edge 附加元件](https://microsoftedge.microsoft.com/addons/detail/lacemoffnafcfdjgjgphilmpfdljldgb) · [官方網站](https://nolax.org/zh-HK/download/#addon) |
+| Firefox | [官方網站](https://nolax.org/zh-HK/download/#addon) |
+
+**雲端硬碟**: [百度網盤](https://pan.baidu.com/s/1vq6wMwdJo_0FGo_lu6FfuA?pwd=kna2) · [夸克網盤](https://pan.quark.cn/s/ef1e11262087)
+
+**測試版**: [GitHub Actions](https://github.com/CerealAxis/Nola-Translator/actions)
+
+<details>
+<summary>在開發者模式下安裝擴充功能</summary>
+
+1. 從 Nola 的瀏覽器設定或專案發布頁下載擴充功能。
+2. 解壓縮擴充檔。
+3. 在瀏覽器中開啟擴充管理頁面，並啟用開發者模式。
+4. 選擇“載入已解壓縮的擴充功能”，選擇解壓縮後的資料夾。
+
+</details>
+
+## 社群
+
+<table width="100%">
+  <tr>
+    <td width="190"><img src="https://img.shields.io/badge/CHAT-DISCORD-5865F2?style=for-the-badge&amp;logo=discord&amp;logoColor=white&amp;labelColor=000000" alt="Discord"></td>
+    <td>在 Discord 提問，與開發者和其他用戶交流。</td>
+  </tr>
+  <tr>
+    <td width="190"><a href="https://qm.qq.com/q/XfZ71UEhsk"><img src="https://img.shields.io/badge/CHAT-QQ-0099FF?style=for-the-badge&amp;logo=tencentqq&amp;logoColor=white&amp;labelColor=000000" alt="QQ"></a></td>
+    <td>只供中國內地用戶加入。</td>
+  </tr>
+  <tr>
+    <td width="190"><a href="https://community.nolax.org"><img src="https://img.shields.io/badge/NOLA-COMMUNITY-1D72E4?style=for-the-badge&amp;labelColor=000000" alt="Nola 官方社群"></a></td>
+    <td>到官方社群提出功能建議、反映問題，或投票支持你想要的功能。</td>
+  </tr>
+  <tr>
+    <td width="190"><a href="https://nolax.org/zh-HK/docs"><img src="https://img.shields.io/badge/NOLA-DOCS-1D72E4?style=for-the-badge&amp;labelColor=000000" alt="Nola 文件網站"></a></td>
+    <td>查看安裝指南、功能教學和常見問題。</td>
+  </tr>
+</table>
+
+> [!IMPORTANT]
+> ⭐️ 歡迎在 GitHub 點個 Star，留意專案最新消息！
 
 <p align="center">
-  <a href="https://nolax.org/">
-    <img src="docs/public/screenshots/zh-HK/home.png" alt="點擊體驗 Nola Translator 網上示範" width="1000">
+  <a href="https://github.com/CerealAxis/Nola-Translator">
+    <img src="assets/readme-demos/nola-github-star-zh-CN.png" alt="前往 GitHub 為 Nola Translator 加上 Star" width="1000">
   </a>
 </p>
-
-> [!TIP]
-> 點擊體驗線上演示
 
 ## 運作方式
 
@@ -44,66 +79,15 @@ graph LR
     F --> G["浮動視窗 · 瀏覽器<br/>會議 · 遊戲 · 漫畫"]
 ```
 
-| | |
+| **服務商** | 阿里雲、MiniMax、OpenAI、Gemini、Anthropic、DeepSeek、Google 翻譯、Microsoft Translator、OpenAI 相容介面、Ollama 等 |
 |---|---|
-| **服務商** | 阿里雲、MiniMax、OpenAI、Gemini、Anthropic、DeepSeek、Google 翻譯、Microsoft Translator、OpenAI 相容介面、Anthropic、Ollama 等|
 | **本地模型** | 26 個 ASR 模型、17 個翻譯模型、16 個 TTS 模型、3 個 LLM 模型、17 個 OCR 模型、5 個漫畫偵測與分類模型、3 個影像修復模型 |
 | **語言** | 60+（語音辨識）· 150+（翻譯）· 29+（語音合成） |
 | **平台** | Windows x64 · Chrome · Edge · Firefox |
 | **隱私** | 本地推理 = 100% 裝置端運行，使用雲端服務時，相關內容會傳送給所選服務商 |
 
 > [!TIP]
-> 軟件支援的語言由所選的模型決定，不同模型支援的語言能力可能不同，具體請以軟件中的配置為準
-
-## 安裝
-
-Nola 提供**桌面應用程式**和**瀏覽器擴充功能**。桌面端涵蓋即時字幕、會議、螢幕、遊戲和漫畫等場景；瀏覽器擴充功能提供網頁翻譯與影片字幕，並可連接桌面端呼叫模型能力。
-
-> [!TIP]
-> 桌面端的會議口譯、螢幕翻譯、遊戲翻譯、漫畫翻譯功能為實驗性功能，正在開發中
-
-| | 桌面應用程式 | 瀏覽器擴充功能 |
-|---|---|---|
-| **功能** | 模型閘道、即時字幕、會議口譯、螢幕翻譯、遊戲翻譯、漫畫翻譯、工作台、術語庫 | 網頁翻譯、影片字幕、文件翻譯、服務設定、術語庫 |
-| **使用場景** | 電腦音訊、會議軟件、螢幕內容、遊戲和漫畫 | 網頁及影片 |
-| **安裝方式** | 下載安裝包 | 下載並安裝擴充功能 |
-| **平台** | Windows x64 | Chrome · Edge · Firefox |
-
-### 桌面應用程式
-
-- [GitHub Releases](https://github.com/CerealAxis/Nola-Translator/releases)
-- [百度網盤](https://pan.baidu.com/s/1vq6wMwdJo_0FGo_lu6FfuA?pwd=kna2)
-- [夸克網盤](https://pan.quark.cn/s/ef1e11262087)
-
-### 瀏覽器擴充功能
-
-在 Nola 桌面端的瀏覽器設定中下載和管理擴充功能。擴充功能可以單獨配置翻譯服務；如需呼叫桌面端模型，請在軟件中啟用瀏覽器連線。
-
-- [GitHub Releases](https://github.com/CerealAxis/Nola-Translator/releases)
-- [百度網盤](https://pan.baidu.com/s/1vq6wMwdJo_0FGo_lu6FfuA?pwd=kna2)
-- [夸克網盤](https://pan.quark.cn/s/ef1e11262087)
-
-<details>
-<summary>在開發者模式下安裝擴展</summary>
-
-1. 從 Nola 的瀏覽器設定或專案發布頁下載擴充功能。
-2. 解壓縮擴充檔。
-3. 在瀏覽器中開啟擴充管理頁面，並啟用開發者模式。
-4. 選擇“載入已解壓縮的擴充功能”，選擇解壓縮後的資料夾。
-
-</details>
-
-### 從源碼構建
-
-開發環境使用 Node.js 24、npm 11 和 Python 3.12。
-
-```powershell
-git clone https://github.com/CerealAxis/Nola-Translator.git
-cd Nola-Translator
-npm ci
-npm run dev       # 開發
-npm run build     # 建置桌面應用程式
-```
+> 不同模型支援的語言可能不同，上方清單僅供參考。
 
 ## 功能
 
@@ -142,22 +126,55 @@ npm run build     # 建置桌面應用程式
 - **漫畫翻譯**：導入漫畫，在工程中進行辨識、翻譯、修復、排版和編輯。
 - **術語庫**：管理術語，並在支援的翻譯場景中選擇使用。
 
+### 功能比較
+
+| | 桌面應用程式 | 瀏覽器擴充功能 |
+|---|---|---|
+| **功能** | 模型閘道、即時字幕、會議口譯、螢幕翻譯、遊戲翻譯、漫畫翻譯、工作台、術語庫 | 網頁翻譯、影片字幕、文件翻譯、服務設定、術語庫 |
+| **使用場景** | 電腦音訊、會議軟件、螢幕內容、遊戲和漫畫 | 網頁及影片 |
+
+## 示範
+
+### 桌面應用程式
+
+<table width="100%">
+  <tr>
+    <td width="50%" align="center" valign="top"><strong>即時字幕</strong><br><img src="assets/readme-demos/desktop-realtime.gif" alt="即時字幕示範"></td>
+    <td width="50%" align="center" valign="top"><strong>雙向口譯</strong><br><img src="assets/readme-demos/desktop-meeting.gif" alt="雙向口譯示範"></td>
+  </tr>
+  <tr>
+    <td width="50%" align="center" valign="top"><strong>遊戲翻譯</strong><br><img src="assets/readme-demos/desktop-game.gif" alt="遊戲翻譯示範"></td>
+    <td width="50%" align="center" valign="top"><strong>漫畫翻譯</strong><br><img src="assets/readme-demos/desktop-comic.gif" alt="漫畫翻譯示範"></td>
+  </tr>
+</table>
+
+### 瀏覽器擴充功能
+
+<table width="100%">
+  <tr>
+    <td colspan="2" align="center" valign="top"><strong>網頁翻譯</strong><br><img src="assets/readme-demos/browser-webpage.gif" alt="網頁翻譯示範" width="680"></td>
+  </tr>
+  <tr>
+    <td width="50%" align="center" valign="top"><strong>影片字幕</strong><br><img src="assets/readme-demos/browser-video.gif" alt="影片字幕示範"></td>
+    <td width="50%" align="center" valign="top"><strong>文件翻譯</strong><br><img src="assets/readme-demos/browser-document.gif" alt="文件翻譯示範"></td>
+  </tr>
+</table>
+
+### 手動建置
+
+開發環境使用 Node.js 24、npm 11 和 Python 3.12。
+
+```powershell
+git clone https://github.com/CerealAxis/Nola-Translator.git
+cd Nola-Translator
+npm ci
+npm run dev       # 開發
+npm run build     # 建置桌面應用程式
+```
+
 ## 參與貢獻
 
 歡迎提交 Issue 和 Pull Request。開始之前，請參閱[專案工程規範](AGENTS.md)與[設計規範](docs/design-system/DESIGN.md)。
-
-## 贊助
-
-如果你希望支持 Nola Translator 的後續開發，可以透過以下方式贊助：
-
-- [愛發電](https://afdian.com/a/CerealAxis)
-- [GitHub Sponsors](https://github.com/sponsors/CerealAxis/)
-
-## 獲取協助
-
-- [Issues](https://github.com/CerealAxis/Nola-Translator/issues) — 報告問題
-- [Discussions](https://github.com/CerealAxis/Nola-Translator/discussions) — 提問與交流
-- [幫助文檔](https://nolax.org/zh-HK/docs) — 幫助文檔
 
 ## 參考專案
 
@@ -168,6 +185,8 @@ npm run build     # 建置桌面應用程式
 | [Sokuji](https://github.com/kizuna-ai-lab/sokuji) | [AGPL-3.0](https://github.com/kizuna-ai-lab/sokuji/blob/main/LICENSE) |
 | [Lumina](https://github.com/lumina-tl/lumina) | [MIT](https://github.com/lumina-tl/lumina/blob/main/LICENSE) |
 | [PhotoCraft](https://github.com/storytold/photocraft) | [MIT](https://github.com/storytold/photocraft/blob/main/LICENSE-MIT) 或 [Apache-2.0](https://github.com/storytold/photocraft/blob/main/LICENSE-APACHE) |
+| [LunaTranslator](https://github.com/HIllya51/LunaTranslator) | [GPL-3.0](https://github.com/HIllya51/LunaTranslator/blob/main/LICENSE) |
+| [Saber-Translator](https://github.com/MashiroSaber03/Saber-Translator) | [GPL-3.0](https://github.com/MashiroSaber03/Saber-Translator/blob/main/LICENSE) |
 
 ## 授權條款
 
@@ -176,7 +195,3 @@ Nola Translator 的原創軟件程式碼採用 [GPL-3.0-only](LICENSE)，文件�
 專案使用的第三方元件、模型、字型、圖示及其他資源遵循各自的授權條款。相關版權和授權資訊請參閱[第三方元件聲明](THIRD_PARTY_NOTICES.md)及對應檔案中的說明。
 
 Nola Translator 的名稱、文字標誌及品牌標誌不在上述開源授權的品牌使用許可範圍內。使用條件請參閱[品牌使用聲明](LICENSE-BRAND)。
-
-## Star History
-
-[![Star History Chart](https://api.star-history.com/svg?repos=CerealAxis/Nola-Translator&type=Date)](https://star-history.com/#CerealAxis/Nola-Translator)

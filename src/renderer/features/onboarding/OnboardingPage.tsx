@@ -2,6 +2,8 @@ import { useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from 're
 import { flushSync } from 'react-dom'
 import { notifyError } from '@/components/primitives/notify'
 import { TooltipProvider } from '@/components/ui/tooltip'
+import { Field, FieldLabel } from '@/components/ui/field'
+import { Switch, SwitchThumb } from '@/components/ui/switch'
 import { useI18n } from '@/i18n'
 import { pathOf, useRoute } from '@/routes'
 import { transitionPage } from '@/route-motion'
@@ -12,7 +14,9 @@ import { FeatureSelection, LanguageSelection } from './OnboardingSelections'
 import { WelcomePage } from './WelcomePage'
 import { readOnboardingPreferences, setupPreferenceKey, writeOnboardingRecord, type ModelSlot, type OnboardingPreferences, type OnboardingRecord, type OnboardingStep } from './onboarding.store'
 import { applySetupModels, createInstallPlan, installSetupModels, installSetupRuntimes, scanSetup, type SetupInstallPlan, type SetupInventory, type SetupProgress } from './setup-install'
-import { recommendSetup, resolveSetupConfiguration, SETUP_TASKS, type SetupConfiguration, type SetupPlan } from './setup-plan'
+import { recommendSetup, resolveSetupConfiguration, SETUP_TASKS, type ModelDefaults, type SetupConfiguration, type SetupPlan } from './setup-plan'
+import { DEFAULT_COMPUTE_SETTINGS } from '../../../shared/compute'
+import { LANGUAGE_CODES } from '../../../shared/languages'
 import './onboarding.css'
 
 const STEPS: readonly OnboardingStep[] = ['welcome', 'features', 'languages', 'environment']
@@ -22,11 +26,12 @@ function toggleSelection<T>(items: T[], item: T): T[] {
 }
 
 export default function OnboardingPage() {
-  const { t } = useI18n()
+  const { language, t } = useI18n()
   const { navigate } = useRoute()
   const [step, setStep] = useState<OnboardingStep>('welcome')
   const [preferences, setPreferences] = useState(readOnboardingPreferences)
   const [modelPreferencesFor, setModelPreferencesFor] = useState(() => setupPreferenceKey(preferences))
+  const [chosenDefaults, setChosenDefaults] = useState<ModelDefaults>({})
   const [query, setQuery] = useState('')
   const [showAll, setShowAll] = useState(false)
   const [done, setDone] = useState<number | null>(null)
@@ -45,7 +50,11 @@ export default function OnboardingPage() {
   const reviewing = done === 1 && Boolean(plan) && !confirmed
   const preferenceKey = setupPreferenceKey(preferences)
   const modelSelections = modelPreferencesFor === preferenceKey ? preferences.models : {}
-  const configuration = plan && resolveSetupConfiguration(plan, modelSelections)
+  const settings = settingsStore.getState().settings
+  const interfaceLanguage = language === 'zh-CN' ? 'zh' : language === 'zh-TW' || language === 'zh-HK' ? 'zh-Hant' : language
+  const savedTarget = settings?.modelGateway.targetLanguage
+  const targetLanguage = preferences.targetLanguage ?? (savedTarget && LANGUAGE_CODES.includes(savedTarget) ? savedTarget : interfaceLanguage)
+  const configuration = plan && resolveSetupConfiguration(plan, modelSelections, chosenDefaults)
   const install = inventory && configuration && createInstallPlan(inventory, configuration, preferences.selectedFeatures)
 
   useEffect(() => () => operation.current?.abort(), [])
@@ -82,7 +91,9 @@ export default function OnboardingPage() {
       signal.throwIfAborted()
       setDone(1)
       setInventory(scanned)
-      setPlan(recommendSetup(preferences, scanned.mainlandChina, scanned.resources))
+      setPlan(recommendSetup(preferences, scanned.mainlandChina, scanned.resources, {
+        compute: settings?.compute ?? DEFAULT_COMPUTE_SETTINGS, snapshot: scanned.computeSnapshot, runtimes: scanned.runtimeSnapshot,
+      }, targetLanguage))
     })
   }
 
@@ -107,7 +118,7 @@ export default function OnboardingPage() {
       setDone(3)
       await installSetupModels(bridge, confirmed.install, inventory.mainlandChina, setProgress, signal)
       signal.throwIfAborted()
-      await applySetupModels(confirmed.configuration)
+      await applySetupModels(bridge, confirmed.configuration, signal)
       signal.throwIfAborted()
       setProgress(undefined)
       setDone(SETUP_TASKS.length)
@@ -193,6 +204,7 @@ export default function OnboardingPage() {
       setPlan(undefined)
       setInventory(undefined)
       setConfirmed(undefined)
+      setChosenDefaults({})
       setFailed(false)
     })
   }
@@ -218,16 +230,30 @@ export default function OnboardingPage() {
             <h1 id="nola-onboarding-heading" className="type-h3" ref={heading} tabIndex={-1}>{t(`onboarding.${title}`)}</h1>
             {description && <p className="type-body text-muted-foreground">{t(`onboarding.${description}`)}</p>}
           </div>
-          {isFeatures && <FeatureSelection selected={preferences.selectedFeatures}
-            toggle={feature => setPreferences(current => ({ ...current, selectedFeatures: toggleSelection(current.selectedFeatures, feature) }))} />}
-          {isLanguages && <LanguageSelection selected={preferences.selectedLanguages}
+          {isFeatures && <div className="nola-onboarding__stack">
+            <FeatureSelection selected={preferences.selectedFeatures}
+              toggle={feature => setPreferences(current => ({ ...current, selectedFeatures: toggleSelection(current.selectedFeatures, feature) }))} />
+            {preferences.selectedFeatures.includes('game') && <Field className="flex-row items-center justify-between">
+              <FieldLabel htmlFor="onboarding-game-hook">{t('onboarding.gameHookOnly')}</FieldLabel>
+              <Switch id="onboarding-game-hook" checked={preferences.gameHookOnly ?? false}
+                onCheckedChange={gameHookOnly => setPreferences(current => ({ ...current, gameHookOnly }))}><SwitchThumb /></Switch>
+            </Field>}
+            {preferences.selectedFeatures.includes('manga') && <Field className="flex-row items-center justify-between">
+              <FieldLabel htmlFor="onboarding-comic-fonts">{t('onboarding.matchComicFonts')}</FieldLabel>
+              <Switch id="onboarding-comic-fonts" checked={preferences.matchComicFonts ?? false}
+                onCheckedChange={matchComicFonts => setPreferences(current => ({ ...current, matchComicFonts }))}><SwitchThumb /></Switch>
+            </Field>}
+          </div>}
+          {isLanguages && <LanguageSelection target={targetLanguage}
+            setTarget={targetLanguage => setPreferences(current => ({ ...current, targetLanguage }))} selected={preferences.selectedLanguages}
             toggle={code => setPreferences(current => ({ ...current, selectedLanguages: toggleSelection(current.selectedLanguages, code) }))}
             query={query} setQuery={setQuery} showAll={showAll} setShowAll={setShowAll} />}
           {isEnvironment && done !== null && <EnvironmentProgress done={done} recommendationReady={done === 1 && Boolean(plan)}
             failed={failed} progress={progress}
             onRecommendationClosed={() => { if (confirmed && done === 1) installConfirmed() }}
             recommendation={reviewing && plan && configuration && install ? <>
-              <EnvironmentSetup plan={plan} models={configuration.models} onModelsChange={selectModels} />
+              <EnvironmentSetup plan={plan} configuration={configuration} onModelsChange={selectModels}
+                onDefaultChange={(slot, id) => setChosenDefaults(current => ({ ...current, [slot]: id }))} />
               <EnvironmentInstallList plan={install} />
             </> : undefined} />}
         </OnboardingLayout>

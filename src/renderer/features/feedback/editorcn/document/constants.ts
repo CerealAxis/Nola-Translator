@@ -103,5 +103,5 @@ export const SHORTCUTS = [
 export const SCROLLBAR =
   "[scrollbar-color:var(--border)_transparent] [scrollbar-width:thin] [&::-webkit-scrollbar]:w-1.5 [&::-webkit-scrollbar-thumb]:rounded-full [&::-webkit-scrollbar-thumb]:bg-border [&::-webkit-scrollbar-track]:bg-transparent";
 
-export const ACTIVE_ITEM =
-  "rounded-md py-1 pl-2 text-[13px] data-[state=checked]:bg-accent data-[state=checked]:text-accent-foreground data-checked:bg-accent data-checked:text-accent-foreground [&>span:first-child]:hidden [&_svg:not([class*='size-'])]:size-3.5";
+export const RADIO_ITEM_CLASS =
+  "rounded-md py-1 pl-2 text-[13px] [&_svg:not([class*='size-'])]:size-3.5";

@@ -765,15 +765,19 @@ class OpenAIResponsesProvider(_BudgetedChatProvider):
 
     def _extract(self, result: object) -> str:
         try:
+            if result.get("status") != "completed":  # type: ignore[attr-defined]
+                raise RuntimeError("OpenAI Responses 未完成译文")
             items = result["output"]  # type: ignore[index]
-            for item in items:
-                for block in item.get("content") or []:
-                    # Output items also carry reasoning and tool-call blocks; only the text
-                    # block is the translation, and `output_text` is the type that says so.
-                    if block.get("type") == "output_text" and block.get("text"):
-                        return str(block["text"]).strip()
+            translated = "".join(
+                block["text"]
+                for item in items if item.get("type") == "message"
+                for block in item.get("content") or []
+                if block.get("type") == "output_text" and isinstance(block.get("text"), str)
+            ).strip()
         except (AttributeError, IndexError, KeyError, TypeError) as error:
             raise RuntimeError("OpenAI Responses 响应格式无效（缺少 output 数组）") from error
+        if translated:
+            return translated
         raise RuntimeError("OpenAI Responses 响应里没有 output_text 内容块")
 
 

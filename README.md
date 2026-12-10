@@ -1,34 +1,69 @@
 <div align="center">
-  <img src="assets/brand/nola-logo.svg" alt="Nola Translator Logo" width="112" height="112">
-  <h1>Nola Translator</h1>
-  <p>Open-source real-time translation for desktop and browser</p>
-  <p><a href="README.md">English</a> · <a href="README.zh-CN.md">简体中文</a> · <a href="README.zh-TW.md">繁體中文（台灣）</a> · <a href="README.zh-HK.md">繁體中文（香港）</a> · <a href="README.ja.md">日本語</a> · <a href="README.ko.md">한국어</a></p>
+  <img src="assets/readme-demos/nola-readme-zh-CN.png" alt="Nola Translator: Understand spoken languages and read on-screen text" width="1000">
+  <p>English · <a href="README.zh-CN.md">简体中文</a> · <a href="README.zh-TW.md">繁體中文（台灣）</a> · <a href="README.zh-HK.md">繁體中文（香港）</a> · <a href="README.ja.md">日本語</a> · <a href="README.ko.md">한국어</a></p>
 </div>
 
 <p align="center">
   <a href="./LICENSE"><img src="https://img.shields.io/badge/License-GPL%20v3-blue.svg?style=flat-square" alt="GPL v3 license"></a>
-  <a href="https://github.com/CerealAxis/Nola-Translator/actions/workflows/build.yml"><img src="https://github.com/CerealAxis/Nola-Translator/actions/workflows/build.yml/badge.svg" alt="Build workflow status"></a>
-  <a href="https://github.com/CerealAxis/Nola-Translator/actions/workflows/build.yml"><img src="https://img.shields.io/badge/Actions-Download%20Artifacts-2088FF?style=flat-square&logo=githubactions&logoColor=white" alt="Download GitHub Actions artifacts"></a>
   <a href="https://github.com/CerealAxis/Nola-Translator/releases"><img src="https://img.shields.io/github/v/release/CerealAxis/Nola-Translator?style=flat-square&label=Release" alt="Latest GitHub release"></a>
   <a href="https://github.com/CerealAxis/Nola-Translator/releases/latest"><img src="https://img.shields.io/badge/Releases-Download%20Latest-2DA44E?style=flat-square&logo=github&logoColor=white" alt="Download latest release"></a>
-  <img src="https://img.shields.io/badge/QQ%E7%BE%A4-701699932-12B7F5?style=flat-square&logo=tencentqq&logoColor=white" alt="QQ group: 701699932">
-  <img src="https://img.shields.io/badge/Electron-43-47848F?style=flat-square&logo=electron&logoColor=white" alt="Electron">
-  <img src="https://img.shields.io/badge/React-19-149ECA?style=flat-square&logo=react&logoColor=white" alt="React 19">
-  <img src="https://img.shields.io/badge/Vite-7-7A5CFA?style=flat-square&logo=vite&logoColor=white" alt="Vite 7">
+  <a href="https://nolax.org/download/"><img src="https://img.shields.io/github/downloads/CerealAxis/Nola-Translator/total?style=flat-square&amp;logo=github" alt="Total GitHub downloads"></a>
 </p>
 
-Nola Translator is a cross-platform real-time translation application for Windows and browsers. It supports local inference and cloud providers including Qwen, MiniMax, OpenAI-compatible APIs, Google Translate, Microsoft Translator and Index Translate. Features include live captions, meeting interpretation and comic translation.
+Nola Translator is a real-time translation app for Windows and browsers. It supports local inference and a range of cloud providers, with features such as live captions, meeting interpretation, and comic translation.
 
-## Demo
+## Download
+
+| Platform | Download |
+| :--- | :--- |
+| Windows x64 | [Official site](https://nolax.org/download/) · [Releases](https://github.com/CerealAxis/Nola-Translator/releases/latest) |
+| Chrome | [Official site](https://nolax.org/download/#addon) |
+| Edge | [Edge Add-ons](https://microsoftedge.microsoft.com/addons/detail/lacemoffnafcfdjgjgphilmpfdljldgb) · [Official site](https://nolax.org/download/#addon) |
+| Firefox | [Official site](https://nolax.org/download/#addon) |
+
+**Cloud storage**: [Baidu Netdisk](https://pan.baidu.com/s/1vq6wMwdJo_0FGo_lu6FfuA?pwd=kna2) · [Quark Netdisk](https://pan.quark.cn/s/ef1e11262087)
+
+**Test builds**: [GitHub Actions](https://github.com/CerealAxis/Nola-Translator/actions)
+
+<details>
+<summary>Install the extension in developer mode</summary>
+
+1. Download the extension from Nola browser settings or the project releases page.
+2. Extract the extension archive.
+3. Open the extension management page in your browser and enable developer mode.
+4. Select “Load unpacked” and choose the extracted folder.
+
+</details>
+
+## Community
+
+<table width="100%">
+  <tr>
+    <td width="190"><img src="https://img.shields.io/badge/CHAT-DISCORD-5865F2?style=for-the-badge&amp;logo=discord&amp;logoColor=white&amp;labelColor=000000" alt="Discord"></td>
+    <td>Ask questions and talk with developers and other users on Discord.</td>
+  </tr>
+  <tr>
+    <td width="190"><a href="https://qm.qq.com/q/XfZ71UEhsk"><img src="https://img.shields.io/badge/CHAT-QQ-0099FF?style=for-the-badge&amp;logo=tencentqq&amp;logoColor=white&amp;labelColor=000000" alt="QQ"></a></td>
+    <td>For users in mainland China.</td>
+  </tr>
+  <tr>
+    <td width="190"><a href="https://community.nolax.org"><img src="https://img.shields.io/badge/NOLA-COMMUNITY-1D72E4?style=for-the-badge&amp;labelColor=000000" alt="Nola Community"></a></td>
+    <td>Suggest features, report issues, or vote for ideas in the official community.</td>
+  </tr>
+  <tr>
+    <td width="190"><a href="https://nolax.org/en/docs"><img src="https://img.shields.io/badge/NOLA-DOCS-1D72E4?style=for-the-badge&amp;labelColor=000000" alt="Nola Docs"></a></td>
+    <td>Find installation guides, feature tutorials, and answers to common questions.</td>
+  </tr>
+</table>
+
+> [!IMPORTANT]
+> ⭐️ Give us a Star on GitHub and follow project updates!
 
 <p align="center">
-  <a href="https://nolax.org/">
-    <img src="docs/public/screenshots/en/home.png" alt="Click to try the Nola Translator online demo" width="1000">
+  <a href="https://github.com/CerealAxis/Nola-Translator">
+    <img src="assets/readme-demos/nola-github-star-zh-CN.png" alt="Star Nola Translator on GitHub" width="1000">
   </a>
 </p>
-
-> [!TIP]
-> Click to experience the online demo
 
 ## How It Works
 
@@ -44,66 +79,15 @@ graph LR
     F --> G["Overlay · Browser<br/>Meetings · Games · Comics"]
 ```
 
-| | |
+| **Providers** | Alibaba Cloud, MiniMax, OpenAI, Gemini, Anthropic, DeepSeek, Google Translate, Microsoft Translator, OpenAI compatible interface, Ollama, etc. |
 |---|---|
-| **Providers** | Alibaba Cloud, MiniMax, OpenAI, Gemini, Anthropic, DeepSeek, Google Translate, Microsoft Translator, OpenAI compatible interface, Anthropic, Ollama, etc.|
 | **Local Models** | 26 ASR models, 17 translation models, 16 TTS models, 3 LLM models, 17 OCR models, 5 comic detection and classification models, 3 image restoration models |
 | **Languages** | 60+ (speech recognition) · 150+ (translation) · 29+ (speech synthesis) |
 | **Platforms** | Windows x64 · Chrome · Edge · Firefox |
 | **Privacy** | Local inference runs entirely on your device; cloud services receive the relevant content when selected. |
 
 > [!TIP]
-> Available languages depend on the model you select. Check the configuration in the application for details.
-
-## Installation
-
-Nola provides a **desktop application** and a **browser extension**. The desktop application covers live captions, meetings, screens, games and comics. The browser extension translates web pages and video subtitles and can connect to desktop models.
-
-> [!TIP]
-> The conference interpretation, screen translation, game translation, and comic translation functions on the desktop are experimental and are under development.
-
-| | Desktop application | Browser extension |
-|---|---|---|
-| **Features** | Model Gateway, Live Subtitles, Conference Interpretation, Screen Translation, Game Translation, Comic Translation, Workbench, Glossary | Web page translation, video subtitles, document translation, service configuration, glossary |
-| **Use cases** | Computer audio, conferencing software, screen content, games and comics | Web pages and videos |
-| **Installation** | Download the installation package | Download and install the extension |
-| **Platforms** | Windows x64 | Chrome · Edge · Firefox |
-
-### Desktop Application
-
-- [GitHub Releases](https://github.com/CerealAxis/Nola-Translator/releases)
-- [Baidu Netdisk](https://pan.baidu.com/s/1vq6wMwdJo_0FGo_lu6FfuA?pwd=kna2)
-- [Quark Drive](https://pan.quark.cn/s/ef1e11262087)
-
-### Browser Extension
-
-Download and manage the extension in the Nola desktop browser settings. The extension can be configured with its own translation service; enable the browser connection in the desktop app to use desktop models.
-
-- [GitHub Releases](https://github.com/CerealAxis/Nola-Translator/releases)
-- [Baidu Netdisk](https://pan.baidu.com/s/1vq6wMwdJo_0FGo_lu6FfuA?pwd=kna2)
-- [Quark Drive](https://pan.quark.cn/s/ef1e11262087)
-
-<details>
-<summary>Install the extension in developer mode</summary>
-
-1. Download the extension from Nola browser settings or the project releases page.
-2. Extract the extension archive.
-3. Open the extension management page in your browser and enable developer mode.
-4. Select “Load unpacked” and choose the extracted folder.
-
-</details>
-
-### Build from source
-
-The development environment uses Node.js 24, npm 11 and Python 3.12.
-
-```powershell
-git clone https://github.com/CerealAxis/Nola-Translator.git
-cd Nola-Translator
-npm ci
-npm run dev       # development
-npm run build     # build desktop application
-```
+> Supported languages vary by model. Use the list above as a reference.
 
 ## Features
 
@@ -142,22 +126,55 @@ npm run build     # build desktop application
 - **Comic Translation**: Import comics and recognize, translate, inpaint, typeset and edit them in a project.
 - **Glossary**: Manage terminology and select a glossary in supported translation scenarios.
 
+### Feature comparison
+
+| | Desktop application | Browser extension |
+|---|---|---|
+| **Features** | Model Gateway, Live Subtitles, Conference Interpretation, Screen Translation, Game Translation, Comic Translation, Workbench, Glossary | Web page translation, video subtitles, document translation, service configuration, glossary |
+| **Use cases** | Computer audio, conferencing software, screen content, games and comics | Web pages and videos |
+
+## Demos
+
+### Desktop app
+
+<table width="100%">
+  <tr>
+    <td width="50%" align="center" valign="top"><strong>Live captions</strong><br><img src="assets/readme-demos/desktop-realtime.gif" alt="Live captions demo"></td>
+    <td width="50%" align="center" valign="top"><strong>Two-way interpretation</strong><br><img src="assets/readme-demos/desktop-meeting.gif" alt="Two-way interpretation demo"></td>
+  </tr>
+  <tr>
+    <td width="50%" align="center" valign="top"><strong>Game translation</strong><br><img src="assets/readme-demos/desktop-game.gif" alt="Game translation demo"></td>
+    <td width="50%" align="center" valign="top"><strong>Comic translation</strong><br><img src="assets/readme-demos/desktop-comic.gif" alt="Comic translation demo"></td>
+  </tr>
+</table>
+
+### Browser extension
+
+<table width="100%">
+  <tr>
+    <td colspan="2" align="center" valign="top"><strong>Web page translation</strong><br><img src="assets/readme-demos/browser-webpage.gif" alt="Web page translation demo" width="680"></td>
+  </tr>
+  <tr>
+    <td width="50%" align="center" valign="top"><strong>Video captions</strong><br><img src="assets/readme-demos/browser-video.gif" alt="Video captions demo"></td>
+    <td width="50%" align="center" valign="top"><strong>Document translation</strong><br><img src="assets/readme-demos/browser-document.gif" alt="Document translation demo"></td>
+  </tr>
+</table>
+
+### Build from source
+
+The development environment uses Node.js 24, npm 11 and Python 3.12.
+
+```powershell
+git clone https://github.com/CerealAxis/Nola-Translator.git
+cd Nola-Translator
+npm ci
+npm run dev       # development
+npm run build     # build desktop application
+```
+
 ## Contributing
 
 Issues and pull requests are welcome. Before getting started, see the [project engineering guidelines](AGENTS.md) and [design guidelines](docs/design-system/DESIGN.md).
-
-## Sponsorship
-
-Support the development of Nola Translator through:
-
-- [Afdian](https://afdian.com/a/CerealAxis)
-- [GitHub Sponsors](https://github.com/sponsors/CerealAxis/)
-
-## Support
-
-- [Issues](https://github.com/CerealAxis/Nola-Translator/issues) — Report a problem
-- [Discussions](https://github.com/CerealAxis/Nola-Translator/discussions) — Questions and discussion
-- [Documentation](https://nolax.org/en/docs) — Documentation
 
 ## Reference Projects
 
@@ -168,6 +185,8 @@ Support the development of Nola Translator through:
 | [Sokuji](https://github.com/kizuna-ai-lab/sokuji) | [AGPL-3.0](https://github.com/kizuna-ai-lab/sokuji/blob/main/LICENSE) |
 | [Lumina](https://github.com/lumina-tl/lumina) | [MIT](https://github.com/lumina-tl/lumina/blob/main/LICENSE) |
 | [PhotoCraft](https://github.com/storytold/photocraft) | [MIT](https://github.com/storytold/photocraft/blob/main/LICENSE-MIT) or [Apache-2.0](https://github.com/storytold/photocraft/blob/main/LICENSE-APACHE) |
+| [LunaTranslator](https://github.com/HIllya51/LunaTranslator) | [GPL-3.0](https://github.com/HIllya51/LunaTranslator/blob/main/LICENSE) |
+| [Saber-Translator](https://github.com/MashiroSaber03/Saber-Translator) | [GPL-3.0](https://github.com/MashiroSaber03/Saber-Translator/blob/main/LICENSE) |
 
 ## License
 
@@ -176,7 +195,3 @@ Nola Translator’s original software code is licensed under [GPL-3.0-only](LICE
 Third-party components, models, fonts, icons and other assets retain their respective licenses. See [Third-Party Notices](THIRD_PARTY_NOTICES.md) and the relevant files for copyright and license information.
 
 The Nola Translator name, wordmark and logos are not covered by the brand permissions of these open-source licenses. See the [brand usage notice](LICENSE-BRAND) for terms of use.
-
-## Star History
-
-[![Star History Chart](https://api.star-history.com/svg?repos=CerealAxis/Nola-Translator&type=Date)](https://star-history.com/#CerealAxis/Nola-Translator)

@@ -113,7 +113,7 @@ npm run docs:dev / docs:build / docs:media
 **Git Commit**
 
 - 提交信息、分支和标签命名遵循 [Git 规约](./docs/design-system/engineering/engineering/git.md)。
-- **未经用户确认，不得执行 Git Commit。** 需要提交/推送时：完成修改及验证，在独立代码块给出拟议提交信息，确认后提交。
+- **未经用户确认，不得执行 Git Commit。** 需要提交/推送时：完成修改及验证，在独立代码块给出拟议提交信息，用户确认提交信息后再提交/推送。
 
 **受保护文件**（未经当前任务明确授权不修改）
 

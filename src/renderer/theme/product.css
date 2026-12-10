@@ -1189,14 +1189,6 @@
     transform: scale(1);
   }
   /* ============================ Menu item hover ============================= */
-  /*
- * One marker per state — hover
- * and keyboard focus use the background, selection uses background + accent
- * text + the selection checkmark.
- *
- * Selection uses `[data-selected]`; Base UI menu items also expose
- * `[data-highlighted]` for pointer and keyboard navigation.
- */
   .nola-menu-item {
     background-color: transparent;
     transition: background-color var(--dur-micro) var(--ease-nola);
@@ -1207,11 +1199,6 @@
 .nola-menu-item:focus-visible,
 .nola-menu-item[data-focus-visible="true"] {
     background-color: var(--surface-tertiary);
-  }
-  /* Selection: background to accent-soft, text to accent (DESIGN §8). */
-  .nola-menu-item[data-selected="true"] {
-    background-color: var(--accent-soft);
-    color: var(--accent-foreground);
   }
   /* =============================================================================
    REDUCED MOTION — two independent channels, BOTH required:

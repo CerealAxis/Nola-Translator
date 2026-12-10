@@ -1,12 +1,14 @@
 import { useMemo } from 'react'
-import { ArrowLeftRight, BookOpen, Check, Gamepad2, ScanText, Search, Video } from 'lucide-react'
+import { ArrowLeftRight, BookOpen, Check, Gamepad2, MessagesSquare, ScanText, Search, Video } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { InputGroup, InputGroupAddon, InputGroupInput } from '@/components/ui/input-group'
 import { useI18n } from '@/i18n'
+import { LanguageSelect } from '@/components/primitives/LanguageDirectionSelect'
+import { Field, FieldLabel } from '@/components/ui/field'
 import { LANGUAGE_CODES, languageName } from '../../../shared/languages'
 import { ONBOARDING_FEATURES, type OnboardingFeature } from './onboarding.store'
 
-const featureIcons = { 'realtime-video': Video, bidirectional: ArrowLeftRight, game: Gamepad2, screen: ScanText, manga: BookOpen }
+const featureIcons = { 'realtime-video': Video, bidirectional: ArrowLeftRight, game: Gamepad2, screen: ScanText, manga: BookOpen, assistant: MessagesSquare }
 const commonLanguages = ['zh', 'zh-Hant', 'en', 'ja', 'ko', 'fr', 'de', 'es', 'ru', 'pt', 'it', 'ar', 'hi', 'vi', 'th', 'id']
 const orderedLanguages = [...new Set([...commonLanguages, ...LANGUAGE_CODES])]
 
@@ -41,6 +43,8 @@ export function FeatureSelection({ selected, toggle }: { selected: OnboardingFea
 }
 
 interface LanguageSelectionProps {
+  target: string
+  setTarget: (code: string) => void
   selected: string[]
   toggle: (code: string) => void
   query: string
@@ -49,7 +53,7 @@ interface LanguageSelectionProps {
   setShowAll: (value: boolean) => void
 }
 
-export function LanguageSelection({ selected, toggle, query, setQuery, showAll, setShowAll }: LanguageSelectionProps) {
+export function LanguageSelection({ target, setTarget, selected, toggle, query, setQuery, showAll, setShowAll }: LanguageSelectionProps) {
   const { language, t } = useI18n()
   const options = useMemo(() => orderedLanguages.map(code => {
     const name = languageEndonym(code)
@@ -61,6 +65,11 @@ export function LanguageSelection({ selected, toggle, query, setQuery, showAll, 
     : showAll || commonLanguages.includes(code) || selected.includes(code))
 
   return <div className="nola-onboarding__stack">
+    <Field>
+      <FieldLabel>{t('suite.targetLanguage')}</FieldLabel>
+      <LanguageSelect label={t('suite.targetLanguage')} codes={orderedLanguages} value={target} onChange={setTarget} />
+    </Field>
+    <p className="type-body font-medium">{t('settings.sourceLanguage')}</p>
     <InputGroup>
       <InputGroupAddon aria-hidden="true"><Search /></InputGroupAddon>
       <InputGroupInput type="search" aria-label={t('onboarding.searchLanguages')} placeholder={t('onboarding.searchLanguages')}

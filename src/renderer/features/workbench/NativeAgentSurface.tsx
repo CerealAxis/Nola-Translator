@@ -628,6 +628,14 @@ function NativeComposer(props: NativeAgentSurfaceProps) {
     pick({ source, target: targets.includes(props.config.target) ? props.config.target : targets[0] ?? props.config.target })
   }
   const languageMenuCodes = props.config.kind === 'mt' ? targetCodes : sourceCodes
+  const languageMenu = (anchor: 'source' | 'language', codes: readonly string[], value: string, onSelect: (code: string) => void) => (
+    <ComposerMenu open anchor={anchor}>
+      {codes.map(code => <ComposerMenuItem key={code} active={code === value} onClick={() => onSelect(code)}>
+        <span className="flex-1 text-start">{code === 'auto' ? t('workbench.auto') : languageName(code, language)}</span>
+        {code === value && <Check aria-hidden="true" />}
+      </ComposerMenuItem>)}
+    </ComposerMenu>
+  )
   const languageTrigger = (anchor: 'source' | 'language', label: string, codes: readonly string[]) => {
     const trigger = <ComposerModelTrigger data-menu-anchor={anchor} model={label} disabled={!codes.length}
       open={menu === anchor} onClick={() => setMenu(menu === anchor ? '' : anchor)} />
@@ -640,12 +648,19 @@ function NativeComposer(props: NativeAgentSurfaceProps) {
     {!!savedDraft && !text && <DraftRestore draft={savedDraft} savedAt={t('workbench.nativeDraft')} labels={{ saved: at => t('workbench.draftUnsent', { savedAt: at }), restore: t('workbench.restoreDraft'), discard: t('workbench.discardDraft') }} onRestore={() => { aui.thread.composer().setText(savedDraft); setSavedDraft('') }} onDiscard={() => { setSavedDraft(''); try { localStorage.removeItem(`nola.native.draft:${threadId}`) } catch { /* Keep dismissing usable when storage is unavailable. */ } }} />}
     {menu === 'models' && <ComposerMenu open anchor="models" className="max-h-[min(70vh,32rem)] overflow-y-auto"><p className="px-2.5 py-2 type-muted text-muted-foreground"><ModelAvailabilityLabel label={t('nav.modelGateway')} hint={t('gateway.modelNoneHint')} /></p><TooltipProvider>{(['llm', 'asr', 'mt', 'tts'] as const).map(kind => <div key={kind}><p className="px-2.5 py-2 type-muted text-muted-foreground">{t(`workbench.${kind}`)}</p>{props.modelCatalog.filter(model => model.kind === kind).map(model => {
       const available = props.models.some(item => item.id === model.id && item.kind === model.kind)
-      const item = <ComposerMenuItem className="nola-menu-item" active={props.config.model === model.id && props.config.kind === model.kind} aria-disabled={!available} onClick={() => { if (available) pick({ model: model.id, kind: model.kind, images: model.images }) }}><span className="min-w-0 flex-1 truncate text-start">{model.name}</span><Badge variant={available ? 'success' : 'secondary'}>{t(available ? 'workbench.modelAvailable' : 'workbench.modelNotStarted')}</Badge></ComposerMenuItem>
+      const active = props.config.model === model.id && props.config.kind === model.kind
+      const item = <ComposerMenuItem active={active} aria-disabled={!available} onClick={() => { if (available) pick({ model: model.id, kind: model.kind, images: model.images }) }}>
+        <span className="min-w-0 flex-1 truncate text-start">{model.name}</span>
+        <Badge variant={available ? 'success' : 'secondary'}>{t(available ? 'workbench.modelAvailable' : 'workbench.modelNotStarted')}</Badge>
+        {active && <Check aria-hidden="true" />}
+      </ComposerMenuItem>
       return available ? <div key={model.id}>{item}</div> : <Tooltip key={model.id}><TooltipTrigger render={item} /><TooltipContent>{t('gateway.modelGatewayStartHint')}</TooltipContent></Tooltip>
     })}</div>)}</TooltipProvider><ComposerMenuItem className="nola-menu-item" onClick={props.onConfigure}><Settings2 className="size-4" aria-hidden="true" />{t('nav.modelGateway')}</ComposerMenuItem></ComposerMenu>}
     {menu === 'effort' && <ComposerMenu open anchor="effort" className="w-80 gap-3 p-3"><ReasoningEffort variant={selected?.reasoningLevels ? 'segments' : 'slider'} levels={effortOptions.map(key => ({ key, label: effortLabel(key) }))} selectedKey={effort} title={t('workbench.reasoningTokens')} onSelect={effort => pick({ effort }, false)} /></ComposerMenu>}
-    {menu === 'language' && languageMenuCodes.length > 0 && <ComposerMenu open anchor="language">{languageMenuCodes.map(code => <ComposerMenuItem key={code} active={code === (props.config.kind === 'mt' ? props.config.target : props.config.source)} onClick={() => props.config.kind === 'mt' ? pick({ target: code }) : chooseSource(code)}>{code === 'auto' ? t('workbench.auto') : languageName(code, language)}</ComposerMenuItem>)}</ComposerMenu>}
-    {menu === 'source' && sourceCodes.length > 0 && <ComposerMenu open anchor="source">{sourceCodes.map(code => <ComposerMenuItem key={code} active={code === props.config.source} onClick={() => chooseSource(code)}>{code === 'auto' ? t('workbench.auto') : languageName(code, language)}</ComposerMenuItem>)}</ComposerMenu>}
+    {menu === 'language' && languageMenuCodes.length > 0 && languageMenu('language', languageMenuCodes,
+      props.config.kind === 'mt' ? props.config.target : props.config.source,
+      code => props.config.kind === 'mt' ? pick({ target: code }) : chooseSource(code))}
+    {menu === 'source' && sourceCodes.length > 0 && languageMenu('source', sourceCodes, props.config.source, chooseSource)}
     {menu === 'context' && <ComposerMenu open align="end"><ContextBreakdown limit={contextWindow} labels={{ context: t('workbench.contextUsage'), headroom: t('workbench.contextHeadroom'), segmentUsage: label => t('workbench.contextSegmentUsage', { label }), tokensOf: (value, limitValue) => t('workbench.contextTokensOf', { value, limit: limitValue }) }} segments={[{ label: t('workbench.inputTokens'), tokens: usage?.inputTokens ?? 0, tint: 'bg-chart-2' }, { label: t('workbench.outputTokens'), tokens: usage?.outputTokens ?? 0, tint: 'bg-chart-1' }]} /></ComposerMenu>}
     <ComposerBar className="nola-glass-surface relative">
       <GlassBackdrop />

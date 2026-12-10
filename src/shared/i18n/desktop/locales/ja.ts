@@ -1533,6 +1533,7 @@ export const ja = {
     "estimatedHelp": "モデルと固定された実行環境ファイルを含みます。追加の依存関係のサイズは準備中に確定します。"
   },
   "onboarding": {
+    "brandTagline": "世界の声を、あなたの言葉で。",
     "title": "はじめに",
     "replay": "ガイドを開く",
     "replayHint": "使いたい機能、言語、モデル設定を選び直します。",
@@ -1582,6 +1583,7 @@ export const ja = {
     "startUsing": "使い始める",
     "saveFailed": "初回ガイドの設定を保存できませんでした。",
     "feature": {
+      "assistant": "AI アシスタント",
       "realtime-video": "リアルタイム動画翻訳",
       "bidirectional": "双方向翻訳",
       "game": "ゲーム翻訳",
@@ -1589,12 +1591,22 @@ export const ja = {
       "manga": "漫画翻訳"
     },
     "featureHint": {
+      "assistant": "ローカルの言語モデルと対話します。",
       "realtime-video": "再生中の動画にリアルタイムで翻訳字幕を表示します。",
       "bidirectional": "2 つの言語間で会話を双方向に翻訳します。",
       "game": "プレイ中の会話や画面の文字を翻訳します。",
       "screen": "画面の指定範囲にある文字を認識して翻訳します。",
       "manga": "漫画のセリフを認識し、翻訳を画像に配置します。"
     },
+    "gameHookOnly": "ゲームのテキストフックのみを使用",
+    "matchComicFonts": "漫画のフォントを再現",
+    "defaultModel": "既定のモデル",
+    "moreModelOptions": "その他のモデル",
+    "hideModelOptions": "その他のモデルを隠す",
+    "setupUnavailable": "{models} は自動で選択できません。",
+    "setupDownload": "ダウンロード",
+    "setupInstalled": "インストール済み",
+    "setupOnline": "オンラインサービス",
     "selectedModels": "{count} 件のモデルを選択済み",
     "modelSlot": {
       "asr": "音声認識",
@@ -3799,6 +3811,7 @@ export const ja = {
       "LLM": "チャット",
       "MT": "テキスト翻訳",
       "S2S": "音声翻訳",
+      "OCR": "文字認識",
       "detect": "漫画検出",
       "inpaint": "画像修復"
     },

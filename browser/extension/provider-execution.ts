@@ -157,7 +157,12 @@ export async function generateWith(provider: ProviderConnection, prompt: string,
   }
   if (protocol === 'responses') {
     const result = await jsonRequest(provider, '/responses', { model: provider.model, input: messages }, signal)
-    return output(result.output_text ?? result.output?.flatMap((item: any) => item.content ?? []).filter((item: any) => item.type === 'output_text').map((item: any) => item.text).join(''))
+    if (result.status !== 'completed') {
+      throw new ProviderError(result.incomplete_details?.reason === 'max_output_tokens' ? 'providerResponseSize' : 'providerRequestFailed')
+    }
+    const blocks = result.output?.flatMap((item: any) => item.type === 'message' ? item.content ?? [] : [])
+      .filter((block: any) => block.type === 'output_text' && typeof block.text === 'string')
+    return output(blocks?.length ? blocks.map((block: any) => block.text).join('') : result.output_text)
   }
   if (protocol === 'cohere') {
     const result = await jsonRequest(provider, '/chat', { model: provider.model, messages, temperature }, signal)

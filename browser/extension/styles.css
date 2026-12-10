@@ -14,6 +14,9 @@
     color: var(--foreground);
     @apply type-body;
   }
+  .nola-doc-workbench:has(.nola-doc-compare) {
+    height: 100dvh;
+  }
   .nola-doc-header, .nola-doc-toolbar, .nola-doc-status {
     display: flex;
     flex-wrap: wrap;
@@ -58,10 +61,10 @@
   .nola-doc-import > [data-dragging="true"] { border-color: var(--primary); background: var(--accent); }
   .nola-doc-compare {
     display: grid;
+    flex: 1;
     grid-template-columns: minmax(0, 1fr);
     grid-template-rows: auto minmax(0, 1fr);
-    height: 100dvh;
-    min-height: 100dvh;
+    min-height: min(calc(var(--space-8) * 3), 50dvh);
     min-width: 0;
     padding: calc(var(--spacing) * 3);
   }
@@ -139,9 +142,7 @@
   .nola-doc-slide { position: relative; min-height: 8rem; border: 1px solid var(--border); overflow: auto; }
   .nola-doc-slide p { margin: 0; }
   @media (max-width: 42rem) {
-    .nola-doc-workbench { height: auto; }
     .nola-doc-compare[data-both="true"] {
-      height: 100dvh;
       grid-template-columns: minmax(0, 1fr);
       grid-template-rows: auto minmax(0, 1fr) minmax(0, 1fr);
       gap: calc(var(--spacing) * 3);
@@ -205,12 +206,10 @@
     pointer-events: auto;
   }
   .nola-panel {
-    width: min(var(--browser-panel-width), calc(100vw - var(--space-3)));
-    padding: var(--panel-padding);
-    display: grid;
-    gap: var(--panel-gap);
-    max-height: calc(100vh - var(--space-4));
-    overflow: auto;
+    width: min(var(--browser-panel-width), var(--video-panel-width, 100vw));
+    display: flex;
+    flex-direction: column;
+    max-height: min(var(--video-panel-height, 100dvh), calc(var(--space-8) * 4));
   }
   .nola-panel-header, .nola-panel-brand {
     display: flex;
@@ -525,6 +524,7 @@
     top: 0;
     height: 100dvh;
     overflow: auto;
+    min-width: 0;
   }
   .nola-settings-sidebar nav, .nola-nav-group {
     display: flex;
@@ -562,7 +562,7 @@
   }
   .nola-setting-range {
     display: grid;
-    grid-template-columns: minmax(0,1fr) var(--space-4);
+    grid-template-columns: minmax(0, 1fr) minmax(var(--space-4), max-content);
     align-items: center;
     gap: var(--space-2);
     min-width: 0;
@@ -951,16 +951,6 @@
     width: var(--space-2);
     color: var(--muted-foreground);
   }
-  .nola-popup-language-list {
-    width: calc(var(--extension-popup-width) - var(--space-4));
-    max-width: calc(100vw - var(--space-2));
-    padding: var(--space-1);
-  }
-  .nola-popup-language-list [role="listbox"] {
-    max-height: min(300px, var(--available-height));
-    overflow-y: auto;
-    padding-top: var(--space-1);
-  }
   .nola-popup-provider-row {
     min-height: var(--space-4);
     @apply type-body;
@@ -996,8 +986,9 @@
     transform: none;
     width: 100%;
     max-width: none;
-    max-height: 90vh;
+    max-height: calc(100dvh - var(--space-3));
     overflow-y: auto;
+    overscroll-behavior: contain;
     border-radius: var(--radius-lg) var(--radius-lg) 0 0;
     padding: var(--space-2);
     display: flex;
@@ -1043,7 +1034,7 @@
   }
   .nola-popup-video {
     display: grid;
-    grid-template-columns: 1fr 1fr;
+    grid-template-columns: minmax(0, 1fr);
     gap: var(--space-1);
   }
   .nola-popup-video .button {
@@ -1127,15 +1118,12 @@
     align-items: center;
     padding: calc(var(--space-1) / 2);
   }
-  .nola-selection-menu {
-    width: max-content;
-    max-width: calc(100vw - var(--space-2));
-  }
   .nola-selection-result {
     width: var(--browser-panel-width);
     max-width: calc(100vw - var(--space-2));
-    max-height: calc(var(--space-8) * 4);
+    max-height: min(60dvh, calc(var(--space-8) * 4));
     overflow: auto;
+    overscroll-behavior: contain;
     padding: var(--space-1) var(--space-2) var(--space-2);
   }
   .nola-selection-result-actions {
@@ -1346,28 +1334,11 @@
   }
 }
 
-/* Floating controls keep menus inside the extension's shadow tree and the viewport. */
-
-@layer components {
-  .nola-floating-popover {
-    width: max-content;
-    max-width: calc(100vw - var(--space-2));
-  }
-  .nola-floating-popover .button {
-    white-space: normal;
-    text-align: start;
-  }
-}
-
 @layer components {
   .nola-portal-container {
     position: absolute;
     width: 0;
     height: 0;
-  }
-  .combobox__list {
-    max-height: calc(var(--space-8) * 3);
-    overflow: auto;
   }
   .nola-choice-search-trigger {
     width: 100%;
@@ -1378,29 +1349,47 @@
     text-overflow: ellipsis;
     white-space: nowrap;
   }
-  .nola-choice-search-list {
-    display: flex;
-    flex-direction: column;
-    gap: var(--label-gap);
-    width: max(var(--anchor-width), calc(var(--space-8) * 3));
-    max-width: var(--available-width);
-    padding: var(--space-1);
-  }
-  .nola-choice-search-list > :is([data-slot="input-group"], [data-slot="input"]) {
-    flex: none;
-  }
-  .nola-choice-search-list [role="listbox"] {
-    min-height: 0;
-    max-height: calc(var(--space-8) * 3);
-    overflow: auto;
-  }
-  .nola-choice-search-list [data-slot="combobox-empty"]:not(:empty) {
-    padding-inline: var(--label-gap);
-    @apply type-muted;
-  }
 }
 
 @layer utilities {
+  :is([data-slot="select-content"], [data-slot="combobox-content"], [data-slot="popover-content"], [data-slot="dropdown-menu-content"]) {
+    width: max(var(--anchor-width, 0px), calc(var(--space-5) * 6));
+    min-width: 0;
+    max-width: min(var(--available-width, 100vi), calc(100vi - var(--space-4)));
+    max-height: min(var(--available-height, 100dvh), calc(var(--space-5) * 8));
+    overflow-y: auto;
+    overscroll-behavior: contain;
+  }
+  :host([data-nola-extension="panel"]) :is([data-slot="select-content"], [data-slot="combobox-content"]) {
+    width: calc(var(--space-5) * 6);
+  }
+  [data-slot="combobox-content"] {
+    display: flex;
+    flex-direction: column;
+    gap: var(--label-gap);
+    overflow: hidden;
+  }
+  [data-slot="combobox-content"] > :is([data-slot="input-group"], [data-slot="input"]) {
+    flex: none;
+    width: 100%;
+  }
+  .combobox__list, .nola-provider-picker-list {
+    min-height: 0;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+  }
+  [data-slot="combobox-empty"]:not(:empty) {
+    padding-inline: var(--label-gap);
+    @apply type-muted;
+  }
+  .nola-color-picker {
+    max-width: var(--available-width, 100vi);
+    max-height: var(--available-height, 100dvh);
+    overflow-y: auto;
+  }
+  .nola-color-picker > * {
+    flex-shrink: 0;
+  }
   .nola-selection-toolbar .button, .nola-selection-result-actions .button {
     width: var(--space-4);
     height: var(--space-4);
@@ -1411,28 +1400,51 @@
     height: var(--space-2);
     flex-shrink: 0;
   }
-  .nola-selection-menu .button, .nola-floating-popover .button {
+  :is(.nola-selection-menu, .nola-floating-popover, .nola-popup-more-menu) .button {
     justify-content: start;
     gap: var(--space-1);
+    height: auto;
     min-height: var(--space-4);
     padding: var(--space-1);
+    white-space: normal;
+    overflow-wrap: anywhere;
+    text-align: start;
   }
 }
 
 @layer components {
   .nola-subtitle-menu {
-    grid-template-columns: minmax(0, 1fr);
-    gap: calc(var(--space-1) / 2);
     outline: none;
   }
   .nola-subtitle-menu .nola-panel-header {
-    padding-bottom: var(--space-1);
-    margin-bottom: calc(var(--space-1) / 2);
+    flex: none;
+    padding: var(--space-1) var(--space-2);
     border-bottom: 1px solid var(--separator);
   }
   .nola-subtitle-menu .nola-panel-brand {
     flex: 1;
     min-width: 0;
+  }
+  .nola-subtitle-menu .nola-heading {
+    overflow-wrap: anywhere;
+  }
+  .nola-panel-body {
+    display: flex;
+    flex-direction: column;
+    gap: calc(var(--space-1) / 2);
+    min-height: 0;
+    padding: var(--space-1) var(--space-2) var(--space-2);
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    scrollbar-width: thin;
+    container: subtitle-panel / inline-size;
+  }
+  .nola-panel-body > * {
+    flex-shrink: 0;
+  }
+  .nola-panel-body:focus-visible {
+    outline: 1px solid var(--ring);
+    outline-offset: -1px;
   }
   .nola-subtitle-toggle {
     display: grid;
@@ -1451,20 +1463,7 @@
   .nola-subtitle-page {
     display: flex;
     flex-direction: column;
-    gap: var(--space-2);
-    padding: var(--space-1);
-  }
-  .nola-subtitle-page [data-slot="field"] {
-    flex-direction: row;
-    align-items: center;
-    justify-content: space-between;
     gap: var(--space-1);
-  }
-  .nola-subtitle-page [data-slot="field-label"] {
-    flex: 1;
-  }
-  .nola-subtitle-page [data-slot="select-trigger"], .nola-subtitle-page .nola-choice-search-trigger {
-    min-width: 0;
   }
   .nola-subtitle-study-actions {
     display: grid;
@@ -1475,27 +1474,45 @@
     display: flex;
     flex-direction: column;
     gap: var(--space-1);
-    max-height: 50vh;
+    max-height: 32dvh;
     overflow-y: auto;
     padding-block: var(--space-1);
   }
   .nola-subtitle-languages {
     display: grid;
-    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
     gap: var(--space-1);
   }
-  .nola-subtitle-style-group {
-    display: flex;
-    flex-direction: column;
-    gap: var(--space-1);
-    margin: 0;
-    min-width: 0;
-    padding: var(--space-1);
-    border: 1px solid var(--border);
-    border-radius: var(--radius-lg);
+  .nola-subtitle-languages .nola-popup-language-card {
+    height: auto;
+    min-height: var(--field-control-height);
+    padding-block: calc(var(--space-1) / 2);
   }
-  .nola-subtitle-style-group legend {
-    @apply type-small;
+  .nola-subtitle-languages .nola-popup-language-card > span {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr);
+    align-items: center;
+    gap: var(--space-1);
+  }
+  .nola-subtitle-languages .nola-popup-language-card small {
+    grid-area: 1 / 1;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+  .nola-subtitle-languages .nola-popup-language-card strong {
+    grid-area: 1 / 2;
+  }
+  .nola-subtitle-style > .nola-subtitle-style-fields {
+    border-block-start: 1px solid var(--separator);
+    padding-block-start: var(--space-1);
+  }
+  .nola-subtitle-style > .button {
+    max-width: 100%;
+    align-self: flex-end;
+    height: auto;
+    min-height: var(--field-control-height);
+    padding-block: calc(var(--space-1) / 2);
+    white-space: normal;
+    text-align: start;
   }
   .nola-trigger .button {
     position: relative;
@@ -1548,10 +1565,15 @@
     display: flex;
     justify-content: start;
     gap: var(--space-1);
-    padding-inline: var(--space-1);
+    height: auto;
+    min-height: var(--field-control-height);
+    padding: calc(var(--space-1) / 2) var(--space-1);
+    white-space: normal;
   }
   .nola-subtitle-menu-item > span {
     flex: 1;
+    min-width: 0;
+    overflow-wrap: anywhere;
     text-align: start;
   }
   .nola-subtitle-menu .nola-panel-close, .nola-subtitle-menu .nola-panel-controls > .button:last-child {
@@ -1599,22 +1621,16 @@
     flex-wrap: wrap;
     gap: var(--label-gap);
   }
-  .nola-provider-picker {
-    width: min(calc(var(--space-8) * 4), calc(100vw - var(--space-3)));
-    max-height: min(var(--available-height, 100vh), calc(100vh - var(--space-2)));
-  }
   .nola-provider-picker-list {
     display: flex;
     flex-direction: column;
-    min-height: 0;
-    max-height: calc(var(--space-8) * 4);
-    overflow: auto;
   }
   .nola-provider-picker-list .button {
     height: auto;
     min-height: var(--field-control-height);
     justify-content: flex-start;
     white-space: normal;
+    overflow-wrap: anywhere;
     text-align: start;
   }
   .nola-settings-shell .nola-settings-disclosure > summary {
@@ -1681,9 +1697,6 @@
     width: auto;
     max-width: 100%;
     gap: var(--label-gap);
-  }
-  .nola-hub-provider-picker {
-    width: max-content;
   }
   .nola-hub-provider-option.select__item[data-disabled] {
     opacity: 1;
@@ -1778,13 +1791,6 @@
     height: var(--space-4);
     padding: 0;
   }
-  .nola-popup-more-menu {
-    width: max-content;
-    min-width: calc(var(--space-8) * 2);
-  }
-  .nola-popup-more-menu .button {
-    justify-content: flex-start;
-  }
   .nola-popup-provider-fields details > summary {
     color: var(--muted-foreground);
     cursor: pointer;
@@ -1855,7 +1861,8 @@
     align-items: stretch;
     gap: var(--space-1);
   }
-  .nola-settings-section .nola-field-stack {
+  .nola-settings-section .nola-field-stack,
+  .nola-extension-settings-fields > .nola-two-columns {
     padding-block: calc(var(--field-gap) / 2);
   }
   .nola-settings-section .nola-provider-editor .nola-setting-toggle {
@@ -1868,11 +1875,41 @@
     align-items: center;
     gap: var(--space-1);
   }
-  .nola-subtitle-page [data-slot="select-trigger"], .nola-subtitle-page .nola-choice-search-trigger {
+  .nola-subtitle-style-tabs {
     width: 100%;
-    min-width: 0;
   }
-  .nola-subtitle-page .nola-subtitle-style-row {
+  .nola-subtitle-style-tabs .tabs__tab {
+    padding-inline: var(--space-1);
+    overflow-wrap: anywhere;
+    white-space: normal;
+  }
+  .nola-subtitle-style-fields[data-slot="field-group"] {
+    gap: calc(var(--space-1) / 2);
+  }
+  .nola-subtitle-style [data-slot="tabs-content"] {
+    margin-block-start: var(--space-1);
+  }
+  .nola-subtitle-style [data-slot="field"]:is(.nola-color-field, :has(> [data-slot="switch"])) {
     grid-template-columns: minmax(0, 1fr) auto;
+    min-height: var(--field-control-height);
+  }
+  .nola-subtitle-style [data-slot="field-label"] {
+    overflow-wrap: anywhere;
+  }
+  .nola-subtitle-style .nola-setting-range {
+    gap: var(--space-1);
+  }
+  @container subtitle-panel (width < 13rem) {
+    .nola-subtitle-page [data-slot="field"]:has(> .select__trigger, > .nola-setting-range) {
+      grid-template-columns: minmax(0, 1fr);
+      gap: calc(var(--space-1) / 2);
+    }
+    .nola-subtitle-languages .nola-popup-language-card > span {
+      grid-template-columns: minmax(0, 1fr);
+      gap: 0;
+    }
+    .nola-subtitle-languages .nola-popup-language-card strong {
+      grid-area: 2 / 1;
+    }
   }
 }

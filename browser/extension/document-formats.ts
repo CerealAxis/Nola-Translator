@@ -7,7 +7,7 @@ import type { Node, Parent } from 'unist'
 
 export const documentFormats = ['pdf', 'epub', 'docx', 'html', 'txt', 'md', 'xlsx', 'pptx'] as const
 type Format = typeof documentFormats[number]
-export interface DocumentUnit { id: number; source: string; image?: () => Promise<string> }
+export interface DocumentUnit { id: number; source: string; scanned?: boolean }
 export type DocumentValues = ReadonlyMap<number, string>
 export interface DocumentSection {
   name: string

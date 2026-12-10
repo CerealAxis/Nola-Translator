@@ -4,8 +4,9 @@ import { beforeEach, expect, it, vi } from 'vitest'
 import { DocumentWorkbench } from './document'
 import { browserText } from './i18n'
 import { DEFAULT_PREFERENCES } from './preferences'
-import { translate } from './provider-client'
+import { translate, translateImage } from './provider-client'
 import { openDocument, type OpenDocument } from './document-formats'
+import { showToast } from '../../src/renderer/components/ui/toast'
 
 vi.mock('./settings-fields', () => ({
   usePreferences: () => [{ ...DEFAULT_PREFERENCES, sourceLanguage: 'en', pageLanguage: 'zh' }, 'en', browserText('en')],
@@ -64,4 +65,37 @@ it('clears results only after confirmation and translates with the newly selecte
   await finishTranslation(user)
   expect(translate).toHaveBeenLastCalledWith('Hello world.', 'auto', 'ja', 'document', expect.any(AbortSignal), 'index-translate')
   expect(screen.getByText('こんにちは、世界。')).toBeVisible()
+})
+
+it('skips scanned pages even when Index Translate is selected', async () => {
+  vi.mocked(openDocument).mockResolvedValueOnce({
+    format: 'pdf', dispose: vi.fn(), export: exportFile,
+    sections: [
+      { name: '1', units: [{ id: 1, source: 'Hello world.' }], markup: values => values.get(1) ?? '' },
+      { name: '2', units: [{ id: 2, source: '', scanned: true }], markup: () => '' },
+    ],
+  })
+  const user = userEvent.setup()
+  await openFile()
+  await finishTranslation(user)
+  expect(translate).toHaveBeenCalledWith('Hello world.', 'en', 'zh', 'document', expect.any(AbortSignal), 'index-translate')
+  expect(translateImage).not.toHaveBeenCalled()
+})
+
+it('rejects a scanned PDF at import and shows a toast', async () => {
+  const dispose = vi.fn()
+  vi.mocked(openDocument).mockResolvedValueOnce({
+    format: 'pdf', dispose, export: exportFile,
+    sections: [{ name: '1', units: [{ id: 1, source: '', scanned: true }], markup: () => '' }],
+  })
+  render(<DocumentWorkbench />)
+  fireEvent.change(screen.getByLabelText('Choose a document'), { target: { files: [new File(['scan'], 'scan.pdf')] } })
+  await waitFor(() => expect(showToast).toHaveBeenCalledWith({
+    type: 'error', description: 'Scanned PDF pages are not supported for translation.',
+  }))
+  expect(dispose).toHaveBeenCalledOnce()
+  expect(screen.queryByText('scan.pdf')).not.toBeInTheDocument()
+  expect(screen.queryByRole('button', { name: 'Translate document' })).not.toBeInTheDocument()
+  expect(translate).not.toHaveBeenCalled()
+  expect(translateImage).not.toHaveBeenCalled()
 })

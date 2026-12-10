@@ -231,6 +231,20 @@
 
 .nola-onboarding__visual { display: none; }
 
+.nola-onboarding__brand {
+  position: relative;
+  display: grid;
+  justify-items: start;
+  gap: var(--panel-gap);
+  inline-size: min(100%, var(--onboarding-content-width));
+  text-wrap: balance;
+}
+
+.nola-onboarding__brand img {
+  inline-size: var(--space-8);
+  block-size: var(--space-8);
+}
+
 .nola-onboarding__backdrop {
   --onboarding-mesh-soft: color-mix(in oklab, var(--primary) 15%, transparent);
   --onboarding-mesh-mid: color-mix(in oklab, var(--primary) 25%, transparent);
@@ -289,10 +303,12 @@
   .nola-onboarding__visual {
     position: relative;
     isolation: isolate;
-    display: block;
+    display: grid;
+    place-items: center;
     min-width: 0;
     overflow: hidden;
     margin: var(--panel-gap) var(--panel-gap) var(--panel-gap) 0;
+    padding: var(--space-5);
     border: 1px solid var(--border);
     border-radius: var(--radius-lg);
     background: var(--card);

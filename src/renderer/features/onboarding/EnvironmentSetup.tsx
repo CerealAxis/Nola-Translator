@@ -1,8 +1,9 @@
-import type { ReactNode } from 'react'
+import { useState, type ReactNode } from 'react'
 import { Check, Circle, CircleAlert, LoaderCircle } from 'lucide-react'
 import { AnimatePresence, motion, useIsPresent } from 'motion/react'
 import { Card, CardContent } from '@/components/ui/card'
 import { Field } from '@/components/ui/field'
+import { Button } from '@/components/ui/button'
 import { Select, SelectContent, SelectFieldLabel, SelectGroup, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { useI18n } from '@/i18n'
 import { usePrefersReducedMotion } from '@/theme/motion-preferences'
@@ -15,12 +16,14 @@ const NO_MODEL = 'none'
 
 interface EnvironmentSetupProps {
   plan: SetupPlan
-  models: SetupConfiguration['models']
+  configuration: SetupConfiguration
   onModelsChange: (slot: ModelSlot, selection: string[]) => void
+  onDefaultChange: (slot: ModelSlot, id: string) => void
 }
 
-export function EnvironmentSetup({ plan, models, onModelsChange }: EnvironmentSetupProps) {
+export function EnvironmentSetup({ plan, configuration, onModelsChange, onDefaultChange }: EnvironmentSetupProps) {
   const { language, t } = useI18n()
+  const [showAll, setShowAll] = useState(false)
   const none = t('onboarding.noModel')
   const list = new Intl.ListFormat(language)
   const number = new Intl.NumberFormat(language)
@@ -29,13 +32,18 @@ export function EnvironmentSetup({ plan, models, onModelsChange }: EnvironmentSe
   return <Card size="sm" role="group" aria-labelledby="nola-onboarding-recommendation">
       <CardContent className="nola-onboarding__stack">
         <div className="nola-onboarding__model-grid">
-          {MODEL_SLOTS.map(slot => {
+          {MODEL_SLOTS.filter(slot => slot !== 's2s' && (showAll || slot !== 'textDetection' && (
+            plan.models[slot].length || configuration.models[slot].length
+            || plan.unavailableSlots.includes(slot) || slot === 'asr' && plan.unsupportedAsr.length
+            || slot === 'ocr' && plan.unsupportedOcr.length
+          ))).map(slot => {
             const items = MODEL_OPTIONS[slot]
-            const selected = models[slot]
+            const selected = configuration.models[slot]
+            const defaultModel = configuration.defaults[slot]
             const selectionLabel = selected.length > 1
               ? t('onboarding.selectedModels', { count: number.format(selected.length) })
               : items[selected[0]] ?? none
-            return <Field key={slot}>
+            return <div key={slot} className="nola-onboarding__stack"><Field>
               <Select multiple value={selected} onValueChange={value => onModelsChange(slot, value.includes(NO_MODEL) ? [] : value)}>
                 <SelectFieldLabel>{t(`onboarding.modelSlot.${slot}`)}</SelectFieldLabel>
                 <SelectTrigger title={selectionLabel}>
@@ -49,6 +57,16 @@ export function EnvironmentSetup({ plan, models, onModelsChange }: EnvironmentSe
                 </SelectContent>
               </Select>
             </Field>
+              {selected.length > 1 && <Field>
+                <Select value={defaultModel ?? null} onValueChange={id => { if (id) onDefaultChange(slot, id) }}>
+                  <SelectFieldLabel>{t('onboarding.defaultModel')}</SelectFieldLabel>
+                  <SelectTrigger><SelectValue>{defaultModel && items[defaultModel]}</SelectValue></SelectTrigger>
+                  <SelectContent><SelectGroup>
+                    {selected.map(id => <SelectItem key={id} value={id}>{items[id]}</SelectItem>)}
+                  </SelectGroup></SelectContent>
+                </Select>
+              </Field>}
+            </div>
           })}
         </div>
         {!!plan.unsupportedAsr.length && <p className="type-muted text-muted-foreground">
@@ -57,6 +75,13 @@ export function EnvironmentSetup({ plan, models, onModelsChange }: EnvironmentSe
         {!!plan.unsupportedOcr.length && <p className="type-muted text-muted-foreground">
           {t('onboarding.ocrCoverage', { languages: languageNames(plan.unsupportedOcr) })}
         </p>}
+        {plan.unavailableSlots.some(slot => !configuration.models[slot].length) && <p className="type-muted text-muted-foreground">
+          {t('onboarding.setupUnavailable', { models: list.format(plan.unavailableSlots.filter(slot => !configuration.models[slot].length)
+            .map(slot => t(`onboarding.modelSlot.${slot}`))) })}
+        </p>}
+        <Button type="button" variant="link" className="self-start" aria-expanded={showAll} onClick={() => setShowAll(value => !value)}>
+          {t(showAll ? 'onboarding.hideModelOptions' : 'onboarding.moreModelOptions')}
+        </Button>
       </CardContent>
   </Card>
 }
@@ -64,15 +89,21 @@ export function EnvironmentSetup({ plan, models, onModelsChange }: EnvironmentSe
 export function EnvironmentInstallList({ plan }: { plan: SetupInstallPlan }) {
   const { language, t } = useI18n()
   const size = new Intl.NumberFormat(language, { style: 'unit', unit: 'megabyte', maximumFractionDigits: 1 })
-  const items = [...plan.runtimes, ...plan.models]
+  const downloads = [...plan.runtimes, ...plan.models]
+  const groups = [
+    { key: 'setupDownload' as const, items: downloads },
+    { key: 'setupInstalled' as const, items: plan.installed },
+    { key: 'setupOnline' as const, items: plan.online },
+  ]
   return <section className="nola-onboarding__summary" aria-labelledby="nola-onboarding-install-list">
     <h2 id="nola-onboarding-install-list" className="type-body font-medium">{t('onboarding.installList')}</h2>
-    {items.length > 0 && <ul className="nola-onboarding__install-items type-body text-muted-foreground">
-      {items.map(item => <li key={item.id}>
-        {item.name}{item.bytes ? ` · ${size.format(item.bytes / 1e6)}` : ''}
-      </li>)}
-    </ul>}
-    {!items.length && !plan.unavailable.length && <p className="type-body text-muted-foreground">{t('onboarding.noDownloads')}</p>}
+    {groups.filter(group => group.items.length).map(group => <div key={group.key}>
+      <h3 className="type-small">{t(`onboarding.${group.key}`)}</h3>
+      <ul className="nola-onboarding__install-items type-body text-muted-foreground">
+        {group.items.map(item => <li key={item.id}>{item.name}{item.bytes ? ` · ${size.format(item.bytes / 1e6)}` : ''}</li>)}
+      </ul>
+    </div>)}
+    {!downloads.length && !plan.unavailable.length && <p className="type-body text-muted-foreground">{t('onboarding.noDownloads')}</p>}
   </section>
 }
 

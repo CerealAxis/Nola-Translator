@@ -493,10 +493,16 @@ async def detect(owner, image, config, existing):
 
 
 async def recognize(owner, image, config, regions):
-  from ...models.ocr_catalog import MANGA_OCR
+  from ...models.ocr_catalog import BABERU_OCR, MANGA_OCR
+  source = config['sourceLanguage']
+  use_baberu = (config['ocr'] == 'auto' and source in ('auto', 'zh', 'zh-Hant', 'ja', 'en')
+    and owner is not None and owner.models.is_installed(BABERU_OCR))
   groups = {}
   for region in regions:
     if region.get('locked') or region.get('ignored'):
+      continue
+    if use_baberu:
+      groups.setdefault(BABERU_OCR.model_id, []).append(region)
       continue
     choice = config['ocr']
     if choice == 'auto':
@@ -572,6 +578,8 @@ async def filter_translations(owner, image, config, regions):
 
 
 async def recognize_region(recognizer, model, raw, config, region, neighbors=()):
+  from ...models.ocr_catalog import BABERU_OCR_IDS
+
   if region.get('locked') or region.get('ignored'):
     return
   cv2 = opencv()
@@ -608,10 +616,12 @@ async def recognize_region(recognizer, model, raw, config, region, neighbors=())
     input_pixels = cv2.warpPerspective(input_pixels, cv2.getPerspectiveTransform(input_quad.astype(np.float32), destination), (width,height), borderValue=(255,255,255))
     input_quad = destination
   result = await recognizer.recognize_comic_box(input_pixels, input_quad, config['sourceLanguage'], region['style']['direction'] == 'vertical-rl')
+  if model in BABERU_OCR_IDS:
+    result = [result]
   if model != 'manga-ocr-onnx':
     result = [item for item in result if float(item[1]) >= .5]
   region['sourceText'] = '\n'.join(str(item[0]) for item in result)
-  region['confidence'] = None if model == 'manga-ocr-onnx' else min((float(item[1]) for item in result), default=None)
+  region['confidence'] = None if model == 'manga-ocr-onnx' or model in BABERU_OCR_IDS else min((float(item[1]) for item in result), default=None)
   points = np.asarray(quad(region))
   width, height = points.max(axis=0) - points.min(axis=0)
   length = max(1, len(region['sourceText'].replace('\n', '')))

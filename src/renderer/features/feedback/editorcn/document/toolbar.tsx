@@ -36,7 +36,7 @@ import { cn } from "@/lib/utils";
 import { useI18n } from "@/i18n";
 
 import {
-  ACTIVE_ITEM,
+  RADIO_ITEM_CLASS,
   ALIGNMENTS,
   FONTS,
   HIGHLIGHTS,
@@ -83,7 +83,7 @@ const TextStyleMenu = ({
         {TEXT_STYLES.map((style) => (
           <DropdownMenuRadioItem
             key={style.value}
-            className={cn(ACTIVE_ITEM, style.className)}
+            className={cn(RADIO_ITEM_CLASS, style.className)}
             value={style.value}
           >
             {styleLabel(style.value)}
@@ -130,7 +130,7 @@ const AlignMenu = ({
           }
         >
           {ALIGNMENTS.map(({ Icon: ItemIcon, value: v }) => (
-            <DropdownMenuRadioItem key={v} className={ACTIVE_ITEM} value={v}>
+            <DropdownMenuRadioItem key={v} className={RADIO_ITEM_CLASS} value={v}>
               <ItemIcon />
               {t(`feedback.editor.${v}`)}
             </DropdownMenuRadioItem>
@@ -181,7 +181,7 @@ const FontMenu = ({
         {FONTS.map((font) => (
           <DropdownMenuRadioItem
             key={fontLabels[font.label]}
-            className={ACTIVE_ITEM}
+            className={RADIO_ITEM_CLASS}
             style={{ fontFamily: font.value || undefined }}
             value={font.value}
           >

@@ -1533,6 +1533,7 @@ export const en = {
     "estimatedHelp": "Includes models and pinned component files. Additional dependency sizes are determined during preparation."
   },
   "onboarding": {
+    "brandTagline": "Hear the world. Join in.",
     "title": "Getting started",
     "replay": "Open guide",
     "replayHint": "Choose your features, languages, and model setup again.",
@@ -1582,6 +1583,7 @@ export const en = {
     "startUsing": "Start using Nola",
     "saveFailed": "Couldn’t save onboarding preferences.",
     "feature": {
+      "assistant": "AI assistant",
       "realtime-video": "Live video translation",
       "bidirectional": "Two-way translation",
       "game": "Game translation",
@@ -1589,12 +1591,22 @@ export const en = {
       "manga": "Comic translation"
     },
     "featureHint": {
+      "assistant": "Chat with a local language model.",
       "realtime-video": "Show live translated captions for videos.",
       "bidirectional": "Translate conversations in both directions.",
       "game": "Translate dialogue and text while you play.",
       "screen": "Recognize and translate text in a screen region.",
       "manga": "Recognize and typeset translated comic dialogue."
     },
+    "gameHookOnly": "Use game text Hook only",
+    "matchComicFonts": "Match comic fonts",
+    "defaultModel": "Default model",
+    "moreModelOptions": "More model options",
+    "hideModelOptions": "Hide extra options",
+    "setupUnavailable": "No automatic recommendation for {models}.",
+    "setupDownload": "To download",
+    "setupInstalled": "Already installed",
+    "setupOnline": "Online services",
     "selectedModels": "{count} models selected",
     "modelSlot": {
       "asr": "Speech recognition",
@@ -3799,6 +3811,7 @@ export const en = {
       "LLM": "Chat",
       "MT": "Translation",
       "S2S": "Speech translation",
+      "OCR": "Text recognition",
       "detect": "Comic detection",
       "inpaint": "Image inpainting"
     },

@@ -1055,7 +1055,9 @@ export function ComicTranslationWorkspace({
   const translator = (usesLlm ? available.llm : available.mt).find(model => model.binding === translationBinding)
   const translationResource = translator?.origin === 'gateway' ? resources.find(resource => `resource:${resource.resourceId}` === translationBinding) : undefined
   const ocrResources = resources.filter(resource => resource.installed && resource.kind === 'ocrModel'
-    && (resource.provider === 'pp-ocrv5' && book.config.ocr !== 'manga-ocr' || resource.provider === 'manga-ocr' && book.config.ocr !== 'ppocr'))
+    && (resource.provider === 'pp-ocrv5' && book.config.ocr !== 'manga-ocr'
+      || resource.provider === 'manga-ocr' && book.config.ocr !== 'ppocr'
+      || resource.resourceId === 'baberu-ocr-onnx' && book.config.ocr === 'auto'))
   const sourceCodes = intersectLanguages(ocrResources.length ? ['auto', ...ocrResources.flatMap(resource => resource.languages)] : [], translator?.sourceLanguages)
   const targetsFor = (source: string) => usesLlm && translator ? ['zh', 'zh-Hant', 'en', 'ja', 'ko']
     : modelTranslationLanguages(translator, translationResource, source)

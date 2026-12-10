@@ -1533,6 +1533,7 @@ export const zhTW = {
     "estimatedHelp": "包含模型與已固定的元件檔案；額外相依套件大小將在準備時確定。"
   },
   "onboarding": {
+    "brandTagline": "聽懂世界，自在交流",
     "title": "新手引導",
     "replay": "開啟引導",
     "replayHint": "重新選擇您需要的功能、語言和模型配置。",
@@ -1582,6 +1583,7 @@ export const zhTW = {
     "startUsing": "開始使用",
     "saveFailed": "引導偏好未能儲存。",
     "feature": {
+      "assistant": "AI 助手",
       "realtime-video": "即時影片翻譯",
       "bidirectional": "雙向翻譯",
       "game": "遊戲翻譯",
@@ -1589,12 +1591,22 @@ export const zhTW = {
       "manga": "漫畫翻譯"
     },
     "featureHint": {
+      "assistant": "使用本機語言模型對話。",
       "realtime-video": "為正在播放的影片生成即時翻譯字幕。",
       "bidirectional": "在兩種語言之間互譯對話。",
       "game": "翻譯遊戲中的對白和介面文字。",
       "screen": "識別並翻譯選定螢幕區域的文字。",
       "manga": "識別漫畫對白並將譯文排回畫面。"
     },
+    "gameHookOnly": "遊戲只用 Hook 擷取文字",
+    "matchComicFonts": "配對漫畫原字型",
+    "defaultModel": "預設模型",
+    "moreModelOptions": "更多模型選項",
+    "hideModelOptions": "收起其他選項",
+    "setupUnavailable": "以下項目暫時沒有合適的自動推薦：{models}",
+    "setupDownload": "需下載",
+    "setupInstalled": "已安裝",
+    "setupOnline": "線上服務",
     "selectedModels": "已選擇 {count} 個模型",
     "modelSlot": {
       "asr": "語音識別",
@@ -3799,6 +3811,7 @@ export const zhTW = {
       "LLM": "對話",
       "MT": "文字翻譯",
       "S2S": "語音口譯",
+      "OCR": "文字辨識",
       "detect": "漫畫偵測",
       "inpaint": "畫面修復"
     },
