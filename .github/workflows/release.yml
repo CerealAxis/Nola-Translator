@@ -81,6 +81,7 @@ jobs:
           pattern: Nola-Edge-Extension-v*.zip
           path: release
           merge-multiple: true
+          skip-decompress: true
       - name: Submit the Edge extension for certification
         id: submit
         shell: pwsh
