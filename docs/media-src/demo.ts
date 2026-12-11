@@ -66,7 +66,7 @@ export function prepareDemo(locale: UiLanguage, page: string, snapshot = false, 
   settings.synthesis = { ...settings.synthesis, modelId: 'tts-qwen3-tts-crisp-0.6b-base-q4-k' }
   settings.meetingMode = {
     ...DEFAULT_MEETING_MODE,
-    pipeline: 'cascade', downlinkSource: 'application', applicationId: 'demo-call',
+    pipeline: 'cascade', applicationId: 'demo-call',
     microphoneId: 'demo-microphone', uplinkOutputId: 'demo-cable', headphonesId: 'demo-output',
   }
   const installedModels = new Set([settings.recognition.modelId, settings.translation.localModelId, settings.synthesis.modelId])
@@ -92,6 +92,7 @@ export function prepareDemo(locale: UiLanguage, page: string, snapshot = false, 
     { deviceId: 'demo-output', name: 'Speakers', kind: 'systemOutput', isDefault: true },
     { deviceId: 'demo-microphone', name: 'Microphone', kind: 'microphone', isDefault: true },
     { deviceId: 'demo-cable', name: 'CABLE Input (VB-Audio Virtual Cable)', kind: 'systemOutput', isDefault: false },
+    { deviceId: 'demo-cable-mic', name: 'CABLE Output (VB-Audio Virtual Cable)', kind: 'microphone', isDefault: false },
     { deviceId: 'demo-call', name: 'Demo call', kind: 'processAudio', isDefault: false },
   ] })
   const startedAtMs = Date.UTC(2026, 8, 16, 9, 0)
