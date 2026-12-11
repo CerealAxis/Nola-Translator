@@ -20,7 +20,7 @@ import { LoaderCircle, RefreshCw } from 'lucide-react'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 
 import { SettingsRow } from '../SettingsRow'
-import { notifyError, notifyInfo, notifySuccess } from '@/components/primitives/notify'
+import { notifyError, notifyInfo } from '@/components/primitives/notify'
 import { Button } from '@/components/ui/button'
 import { useI18n } from '@/i18n'
 import { getBridge, stores, updateSettings, useStore } from '@/store'
@@ -32,14 +32,14 @@ import { ApiKeyRow, TextRow } from './TranslationTab'
 import { speechOutputOptions, useAudioSourceOptions } from '@/audio-source-options'
 import { audioSourceFrom, useSpeechOutputDevices } from '@/features/workspace/SessionSetupDialog'
 import { probeAudioDevices } from '@/store/modelStore'
-import { vbCablePair } from '../../../../shared/virtual-audio'
+import { meetingCable } from '../../../../shared/virtual-audio'
+import { useVirtualCableInstaller } from '@/use-virtual-cable-installer'
 
 const DEFAULT_OUTPUT = 'defaultOutput'
 
 export function AudioTab({ settings }: SettingsPanelProps) {
   const { t } = useI18n()
-  const [installingCable, setInstallingCable] = useState(false)
-  const installCable = getBridge()?.app.installVirtualCable
+  const { canInstall, installing, install } = useVirtualCableInstaller()
   const readCableDriverVersion = getBridge()?.app.getVirtualCableDriverVersion
   const [cableDriverVersion, setCableDriverVersion] = useState<string | null>(null)
   const [checkingCableDriver, setCheckingCableDriver] = useState(Boolean(readCableDriverVersion))
@@ -52,19 +52,6 @@ export function AudioTab({ settings }: SettingsPanelProps) {
     await Promise.all(tasks)
   }, [readCableDriverVersion])
   useEffect(() => { void refreshCableStatus() }, [refreshCableStatus])
-  async function runCableInstaller() {
-    if (!installCable) return
-    setInstallingCable(true)
-    try {
-      await installCable()
-      await refreshCableStatus()
-      notifySuccess(t('session.virtualCableSetupClosed'))
-    } catch (cause) {
-      notifyError(t('session.virtualCableSetupFailed'), { cause })
-    } finally {
-      setInstallingCable(false)
-    }
-  }
   const devices = useStore(stores.models, (state) => state.devices)
   const provider = settings.recognition.provider ?? 'local'
   // The sentinel is a protocol value rather than a device id, so the option carrying it is
@@ -72,10 +59,7 @@ export function AudioTab({ settings }: SettingsPanelProps) {
   const selectedSource = settings.realtime?.virtualInputDeviceId || settings.recognition.audioSource
   const deviceOptions = [{ value: DEFAULT_OUTPUT, label: t('settings.audioSourceSystem') }, ...useAudioSourceOptions(devices, selectedSource)]
   const speechOutputs = useSpeechOutputDevices()
-  const cableCaptureEnds = new Set(devices.filter(device => device.kind === 'microphone').map(device => vbCablePair(device.name, 'Output')))
-  const cableRenderEnds = new Set(speechOutputs.map(device => vbCablePair(device.label, 'Input')))
-  const standardCablePresent = cableCaptureEnds.has('standard') || cableRenderEnds.has('standard')
-    || devices.some(device => device.kind === 'systemOutput' && vbCablePair(device.name, 'Input') === 'standard')
+  const cable = meetingCable(devices)
   const selectedOutput = settings.realtime?.speechOutputDeviceId || 'default'
   const realtimeActive = useStore(stores.session, state => !['idle', 'error'].includes(state.status))
   const source = audioSourceFrom(devices.find(device => device.deviceId === selectedSource), selectedSource)
@@ -112,13 +96,13 @@ export function AudioTab({ settings }: SettingsPanelProps) {
       </SettingGroup>
 
       <SettingGroup legend={t('session.virtualCable')}>
-        {installCable && !standardCablePresent ? <SettingsRow label={t('session.virtualCableInstall')} desc={t('session.virtualCableInstallHint')} descriptionTooltip>
-          <Button size="sm" disabled={installingCable || realtimeActive} onClick={() => void runCableInstaller()}>
-            {installingCable ? <LoaderCircle className="animate-spin" aria-hidden="true" /> : null}
+        {canInstall && !cable ? <SettingsRow label={t('session.virtualCableInstall')}>
+          <Button size="sm" disabled={installing || realtimeActive || checkingCableDriver} onClick={() => void install().then(refreshCableStatus)}>
+            {installing ? <LoaderCircle className="animate-spin" aria-hidden="true" /> : null}
             {t('session.virtualCableInstall')}
           </Button>
         </SettingsRow> : null}
-        <SettingsRow label={t('session.virtualCableRouting')} desc={t('session.virtualCableHint')} descriptionTooltip>
+        <SettingsRow label={t('session.virtualCableRouting')}>
           <Button nativeButton={false} role="link" variant="secondary" size="sm"
             render={<a href="https://vb-audio.com/Cable/" target="_blank" rel="noreferrer" />}>
             {t('session.virtualCableGuide')}
@@ -126,7 +110,7 @@ export function AudioTab({ settings }: SettingsPanelProps) {
         </SettingsRow>
         <SettingsRow label={t('session.virtualCableDriverVersion')}>
           <div className="flex flex-wrap items-center justify-end gap-[var(--label-gap)]">
-            <span className="type-body text-muted">{checkingCableDriver ? t('gateway.loading') : cableDriverVersion || t('session.virtualCableMissing')}</span>
+            <span className="type-body text-muted">{checkingCableDriver ? t('gateway.loading') : cableDriverVersion || (cable ? t('session.virtualCableReady') : t('session.virtualCableMissing'))}</span>
             <Tooltip>
               <TooltipTrigger render={<Button variant="bare" size="icon-sm" aria-label={t('runtime.recheck')}
                 disabled={checkingCableDriver} onClick={() => void refreshCableStatus()}><RefreshCw aria-hidden="true" /></Button>} />

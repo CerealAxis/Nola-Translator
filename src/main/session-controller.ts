@@ -142,7 +142,6 @@ export class SessionController {
     await this.options.whenReady()
     if (this.options.engine.currentState !== 'ready') await this.options.engine.start()
   }
-  canShowOverlay(): boolean { return this.options.useGateway ? !this.browserActive : !this.browserPreparing && !this.browserActive && !this.options.isBrowserCaptionServiceActive?.() }
   isBrowserEvent(event: EngineEvent): boolean {
     if ('sessionId' in event) return this.browserSessions.has(event.sessionId) || (this.starting && this.browserActive)
     return this.browserActive && (event.type === 'status' || event.type === 'error')
@@ -175,8 +174,8 @@ export class SessionController {
   }
   private async startInternal(raw: unknown, owner: SessionOwner): Promise<{ sessionId: string; meetingId: string | null }> {
     logDiagnostic('session.start.requested', { owner })
-    if (owner === 'desktop' && !this.canShowOverlay()) throw new Error('sessionAlreadyRunning')
     if (this.busy) throw new Error('sessionAlreadyRunning')
+    if (owner === 'desktop' && !this.options.useGateway && (this.browserPreparing || this.options.isBrowserCaptionServiceActive?.())) throw new Error('sessionAlreadyRunning')
     const config = sessionConfigSchema.parse(raw) as SessionConfig
     const parsed = this.options.useGateway ? resolveSessionModelBindings(config) : config
     this.localModelsInUse = (parsed.recognitionProvider ?? 'local') === 'local' || parsed.targetLanguages.length > 0 && (parsed.translationProvider ?? 'local') === 'local'

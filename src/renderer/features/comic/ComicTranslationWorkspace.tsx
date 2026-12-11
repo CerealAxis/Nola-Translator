@@ -43,7 +43,7 @@ import {
   X,
 } from 'lucide-react'
 import { useI18n } from '@/i18n'
-import { useAvailableModels, useGatewaySnapshot } from '@/available-models'
+import { gatewayAvailabilityIssue, modelAvailabilityLabel, useAvailableModels, useGatewaySnapshot } from '@/available-models'
 import { intersectLanguages, modelTranslationLanguages } from '@/model-options'
 import { bindingIsLocal } from '../../../shared/model-gateway'
 import { fontFamilyCss } from '../../../shared/desktop-appearance'
@@ -1061,8 +1061,8 @@ export function ComicTranslationWorkspace({
   const sourceCodes = intersectLanguages(ocrResources.length ? ['auto', ...ocrResources.flatMap(resource => resource.languages)] : [], translator?.sourceLanguages)
   const targetsFor = (source: string) => usesLlm && translator ? ['zh', 'zh-Hant', 'en', 'ja', 'ko']
     : modelTranslationLanguages(translator, translationResource, source)
-  const languageUnavailable = translationBinding && bindingIsLocal(translationBinding) && gateway?.state !== 'running' ? 'gateway'
-    : !translator || !ocrResources.length ? 'models' : !sourceCodes.length ? 'pair' : undefined
+  const languageUnavailable = (settings?.modelGateway.loadMode === 'direct' && bindingIsLocal(translationBinding) ? gatewayAvailabilityIssue(gateway) : undefined)
+    ?? (!translator || !ocrResources.length ? 'models' : !sourceCodes.length ? 'pair' : undefined)
   return (
     <div
       className="comic-workflow"
@@ -2167,6 +2167,7 @@ export function ComicTranslationWorkspace({
                                       item.id === model.id &&
                                       item.kind === modelKind,
                                   )
+                                  const label = modelAvailabilityLabel(modelKind, model.id, settings, resources, gateway, isAvailable)
                                   return (
                                     <SelectItem
                                       key={model.id}
@@ -2179,16 +2180,12 @@ export function ComicTranslationWorkspace({
                                         </span>
                                         <Badge
                                           variant={
-                                            isAvailable
+                                            label === 'workbench.modelAvailable' || label === 'gateway.cloudConfigured'
                                               ? 'success'
                                               : 'secondary'
                                           }
                                         >
-                                          {t(
-                                            isAvailable
-                                              ? 'workbench.modelAvailable'
-                                              : 'workbench.modelNotStarted',
-                                          )}
+                                          {t(label)}
                                         </Badge>
                                       </span>
                                     </SelectItem>

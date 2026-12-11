@@ -219,7 +219,9 @@ def list_process_sources() -> dict:
             del _selections[token]
         existing = {(pid, created): token for token, (pid, created, _) in _selections.items()}
         for pid, active in selected.items():
-            name = processes.get(pid, (0, ""))[1] or windows.get(pid, str(pid))
+            name = processes.get(pid, (0, ""))[1]
+            if not name:
+                continue
             row = {"pid": pid, "name": name, "active": active, "selection_id": None, "reason": None}
             try:
                 with _process(pid) as handle:

@@ -34,7 +34,6 @@ export interface SetupInventory {
 export interface SetupInstallPlan {
   runtimes: RuntimeItem[]
   models: InstallItem[]
-  installed: InstallItem[]
   online: InstallItem[]
   unavailable: string[]
 }
@@ -63,7 +62,6 @@ export function createInstallPlan(
   const required = new Set<Component>()
   const unavailable: string[] = []
   const models: InstallItem[] = []
-  const installed: InstallItem[] = []
   const online: InstallItem[] = []
   const addComponent = (id: string) => {
     const record = inventory.resources.find(resource => resource.resourceId === id && resource.kind === 'pythonComponent')
@@ -88,7 +86,6 @@ export function createInstallPlan(
     }
     required.add(kind)
     if (!record.installed || record.state !== 'idle') models.push({ ...item, bytes: record.downloadBytes })
-    else installed.push(item)
   }
   // The local audio pipeline uses Silero VAD even when ASR uses a different runtime.
   if (configuration.models.asr.length) required.add('onnx')
@@ -101,7 +98,7 @@ export function createInstallPlan(
     if (runtime) runtimes.push(runtime)
     else unavailable.push(RUNTIME_NAMES[kind])
   }
-  return { runtimes, models, installed, online, unavailable }
+  return { runtimes, models, online, unavailable }
 }
 
 const RUNTIME_NAMES = { llama: 'llama.cpp', crisp: 'CrispASR', onnx: 'ONNX Runtime' }

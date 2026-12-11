@@ -379,7 +379,7 @@ function Profile({ game, onPlay, onUpdate, onClose }: {
       <CardContent className={groupClass}>
         <p className="break-all type-muted text-muted">{game.process} · PID {game.pid}</p>
         <Tabs defaultValue="settings">
-          <TabsList className="max-w-full flex-wrap" aria-label={label('details')}>
+          <TabsList className="nola-scrollable-tabs" aria-label={label('details')}>
             {(['settings', 'gallery', 'data'] as const).map(tab => <TabsTrigger key={tab} value={tab}>{label(tab)}</TabsTrigger>)}
           </TabsList>
           <TabsContent value="settings" className={groupClass}>

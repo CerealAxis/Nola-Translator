@@ -168,7 +168,7 @@ export function ThemePicker({ appearance, mode, canCustomize, onSelect, onImport
       </Menu.Trigger>
       <Menu.Portal>
         <Menu.Positioner className="isolate z-popup" sideOffset={4} align="end">
-          <Menu.Popup className="select__popover interface-appearance__theme-menu">
+          <Menu.Popup data-slot="dropdown-menu-content" className="select__popover interface-appearance__theme-menu">
             <Menu.List>
               {radioOptions([defaultTheme])}
               {groups.map(({ id, label, options }) => <Menu.SubmenuRoot key={id}>
@@ -179,7 +179,7 @@ export function ThemePicker({ appearance, mode, canCustomize, onSelect, onImport
                 <Menu.Portal>
                   <Menu.Positioner className="isolate z-popup" side="inline-end" sideOffset={4} alignOffset={-4}
                     collisionAvoidance={{ side: 'flip', align: 'shift', fallbackAxisSide: 'none' }}>
-                    <Menu.Popup aria-label={label}
+                    <Menu.Popup data-slot="dropdown-menu-content" aria-label={label}
                       className="select__popover interface-appearance__theme-menu interface-appearance__theme-submenu">
                       <Menu.List>{radioOptions(options)}</Menu.List>
                     </Menu.Popup>

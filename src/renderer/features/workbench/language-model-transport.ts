@@ -2,7 +2,7 @@ import { createUIMessageStream, createUIMessageStreamResponse, type UIMessage } 
 import { getBridge } from '@/store'
 import type { TranslationKey } from '@/i18n'
 import { SUPPORT_ERROR_CATALOG, supportErrorCodeForCause } from '../../../shared/error-catalog'
-import type { PlaygroundModel } from './installed-models'
+import { playgroundReasoningEffort, type PlaygroundModel } from './installed-models'
 import type { PlaygroundConfig } from './demo-runtime'
 import { extractVideoAudio, pcmWavData } from './audio-attachment'
 
@@ -28,7 +28,8 @@ export function createPlaygroundFetch(getConfig: () => PlaygroundConfig, t: (key
       const code = supportErrorCodeForCause(error instanceof Error ? error.message : undefined)
       return new Error(t(code === 'ERR-999' ? fallbackErrorKey(config) : SUPPORT_ERROR_CATALOG[code].messageKey))
     }
-    if (getModels && !getModels().some(model => model.id === config.model && model.kind === config.kind)) {
+    const selected = getModels?.().find(model => model.id === config.model && model.kind === config.kind)
+    if (getModels && !selected) {
       throw new Error(t('workbench.noModels'))
     }
     const body = JSON.parse(String(init?.body ?? '{}')) as { messages: UIMessage[]; system?: string }
@@ -144,8 +145,7 @@ export function createPlaygroundFetch(getConfig: () => PlaygroundConfig, t: (key
         if (config.comicProjectId) comicRequests.set(id, abort)
         void app.streamLanguageModel!({ id, source: local ? 'local' : 'custom', modelId: config.model.slice(local ? 9 : 7), body, projectId: config.projectId ?? null,
           comicProjectId: config.comicProjectId ?? null,
-          effort: local && (config.effort === 'enabled' || config.effort === 'disabled') ? config.effort
-            : config.effort === 'low' || config.effort === 'medium' || config.effort === 'high' ? config.effort : 'auto',
+          effort: selected ? playgroundReasoningEffort(selected, config.effort) : config.effort,
         }).catch(error => finish(inferenceError(error)))
       },
       cancel() { closed = true; comicRequests.delete(id); unsubscribe?.(); cancel() },

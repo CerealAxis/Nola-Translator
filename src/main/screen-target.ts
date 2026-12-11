@@ -1,10 +1,42 @@
-import { spawn } from 'node:child_process'
+import { execFile, spawn } from 'node:child_process'
 import { screen } from 'electron'
 import type { Rectangle } from 'electron'
 
 export interface ScreenTargetState {
   available: boolean; foreground: boolean; identity: string; bounds: Rectangle
   clientBounds?: Rectangle; clientPixels?: Rectangle
+}
+
+export function windowProcessLabels(sourceIds: string[]): Promise<Record<string, string>> {
+  const handles = sourceIds.flatMap(id => /^window:(\d+):\d+$/.exec(id)?.[1] ?? [])
+  if (process.platform !== 'win32' || !handles.length) return Promise.resolve({})
+  const script = `
+[Console]::OutputEncoding = [Text.Encoding]::UTF8
+Add-Type -TypeDefinition @'
+using System;
+using System.Runtime.InteropServices;
+public static class NolaWindowProcess {
+  [DllImport("user32.dll")] public static extern uint GetWindowThreadProcessId(IntPtr hwnd, out uint processId);
+}
+'@
+$names = @{}
+foreach ($handle in @(${handles.map(handle => `'${handle}'`).join(',')})) {
+  [uint32]$targetPid = 0
+  if ([NolaWindowProcess]::GetWindowThreadProcessId([IntPtr]([long]$handle), [ref]$targetPid) -eq 0) { continue }
+  try {
+    $name = (Get-Process -Id $targetPid -ErrorAction Stop).ProcessName
+    $names[$handle] = "$name.exe ($targetPid)"
+  } catch {}
+}
+$names | ConvertTo-Json -Compress
+`
+  return new Promise(resolve => {
+    execFile('powershell.exe', ['-NoProfile', '-NonInteractive', '-EncodedCommand', Buffer.from(script, 'utf16le').toString('base64')],
+      { windowsHide: true, timeout: 5000 }, (error, stdout) => {
+        if (error) { resolve({}); return }
+        try { resolve(JSON.parse(stdout)) } catch { resolve({}) }
+      })
+  })
 }
 
 /** Query native window identity and geometry in one hidden, long-lived Windows helper. */

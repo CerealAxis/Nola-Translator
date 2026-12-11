@@ -131,7 +131,7 @@ function TabsList({
     }}
   >
     {children}
-    {variant === 'default' && <TabsPrimitive.Indicator ref={glassIndicator} data-slot="prism-tab-indicator" aria-hidden="true" />}
+    <TabsPrimitive.Indicator ref={glassIndicator} data-slot="prism-tab-indicator" aria-hidden="true" />
   </TabsPrimitive.List>
 }
 function TabsTrigger({ className, ...props }: TabsPrimitive.Tab.Props) {

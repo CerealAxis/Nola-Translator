@@ -61,6 +61,20 @@ function speakerKeyOf(segment: CaptionMessage): string | undefined {
   return segment.speakerId ? `${segment.direction ?? ''}:${segment.speakerId}` : undefined
 }
 
+export function CaptionSpeakerAvatar({ number, label, hidden = false }: { number?: number; label?: string; hidden?: boolean }) {
+  return <Avatar
+    className="nola-caption-message-avatar"
+    role={hidden ? undefined : 'img'}
+    aria-label={label}
+    aria-hidden={hidden}
+    data-speaker-tone={number ? (number - 1) % 5 + 1 : undefined}
+  >
+    <AvatarFallback className="nola-caption-message-avatar-fallback" aria-hidden="true">
+      {number ?? <UserRound />}
+    </AvatarFallback>
+  </Avatar>
+}
+
 export function CaptionStage({
   segments, interim, sourceOnly = false, live = true, activeSegmentId, paused = false, emptyState, showSpeaker = false,
 }: CaptionStageProps) {
@@ -130,7 +144,6 @@ export function CaptionStage({
                   const label = speaker
                     ? self ? `${t('meeting.me')} · ${speaker}` : speaker
                     : t('meeting.unknownSpeaker')
-                  const tone = speakerNumber ? (speakerNumber - 1) % 5 + 1 : undefined
                   const target = usableTranslation(segment)
                   const parts = translationPartsOf(segment)
                   return (
@@ -144,17 +157,7 @@ export function CaptionStage({
                         <Bubble variant="outline" className="w-full">
                           <BubbleContent data-segment-id={segment.segmentId} data-current={segment.segmentId === activeSegmentId ? 'true' : undefined}>
                             <MessageHeader>
-                              <Avatar
-                                className="nola-caption-message-avatar"
-                                role={showSpeaker ? 'img' : undefined}
-                                aria-label={showSpeaker ? label : undefined}
-                                aria-hidden={!showSpeaker}
-                                data-speaker-tone={tone}
-                              >
-                                <AvatarFallback className="nola-caption-message-avatar-fallback" aria-hidden="true">
-                                  {speakerNumber ?? <UserRound />}
-                                </AvatarFallback>
-                              </Avatar>
+                              <CaptionSpeakerAvatar number={speakerNumber} label={showSpeaker ? label : undefined} hidden={!showSpeaker} />
                               <time className="nola-caption-message-time" dateTime={`PT${Math.max(0, Math.floor(segment.startedAtMs / 1000))}S`}>
                                 {captionTime(segment.startedAtMs)}
                               </time>

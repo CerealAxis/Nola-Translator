@@ -1,4 +1,8 @@
-import { beforeEach, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import { cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { createElement } from 'react'
+import { ReasoningEffort } from '@/components/assistant-ui/native/reasoning-effort'
+import { languageModelStreamRequestSchema } from '../../../shared/language-model'
 import { createPlaygroundFetch } from './language-model-transport'
 import { extractVideoAudio, pcmWavData } from './audio-attachment'
 
@@ -13,7 +17,41 @@ beforeEach(() => {
   bridge.app.cancelLanguageModel.mockResolvedValue(undefined)
   bridge.app.resolveLanguageModelAudio.mockResolvedValue(undefined)
 })
+afterEach(cleanup)
 const body = JSON.stringify({ messages: [{ id: 'user', role: 'user', parts: [{ type: 'text', text: 'Hello' }] }] })
+
+it('uses the configured stops and keeps the disabled track neutral', () => {
+  const levels = ['disabled', 'low', 'high', 'xhigh']
+  const onSelect = vi.fn()
+  const props = { levels, selectedKey: 'disabled', onSelect, title: '思考' }
+  const { container, rerender } = render(createElement(ReasoningEffort, props))
+  const slider = screen.getByRole('slider', { name: '思考' })
+  expect(screen.queryByText('思考')).not.toBeInTheDocument()
+  expect(slider).toHaveAttribute('aria-valuetext', 'disabled')
+  const track = container.querySelector<HTMLElement>('.nola-reasoning-track')
+  expect(track?.style.getPropertyValue('--reasoning-position')).toBe('0%')
+  expect(track).not.toHaveAttribute('data-filled')
+  expect(slider).toHaveAttribute('max', '3')
+  expect(container.querySelector('.nola-reasoning-ticks')?.childElementCount).toBe(4)
+  fireEvent.change(slider, { target: { value: '3' } })
+  expect(onSelect).toHaveBeenCalledWith('xhigh')
+  rerender(createElement(ReasoningEffort, { ...props, selectedKey: 'xhigh' }))
+  expect(track?.style.getPropertyValue('--reasoning-position')).toBe('100%')
+  expect(track).toHaveAttribute('data-filled')
+  expect(slider).toHaveAttribute('aria-valuetext', 'xhigh')
+  rerender(createElement(ReasoningEffort, { ...props, levels: levels.slice(0, 1) }))
+  expect(screen.queryByRole('slider')).not.toBeInTheDocument()
+  expect(track).not.toHaveAttribute('data-filled')
+})
+
+it('passes the configured cloud effort through IPC without reducing it to a built-in level', async () => {
+  const model = { id: 'custom:cloud-chat', name: 'Cloud Chat', kind: 'llm' as const, reasoningLevels: ['low', 'xhigh'] }
+  const direct = createPlaygroundFetch(() => ({ model: model.id, kind: 'llm', effort: 'xhigh', source: 'en', target: 'zh' }), key => key, () => [], () => [model])
+  const response = await direct('/chat', { method: 'POST', body })
+  const request = bridge.app.streamLanguageModel.mock.calls[0]?.[0]
+  expect(languageModelStreamRequestSchema.parse(request).effort).toBe('xhigh')
+  await response.body?.cancel()
+})
 
 it('uses the installed translation model and returns its actual result without preview text', async () => {
   bridge.app.directModel.mockResolvedValue({ text: 'Actual engine result 42' })

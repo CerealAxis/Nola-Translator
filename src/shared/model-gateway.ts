@@ -95,6 +95,10 @@ export function normalizeModelBinding(kind: GatewayCapability, value: unknown): 
 
 export const bindingIsLocal = (value: string): boolean => value.startsWith('resource:')
 
+export function needsPreloadedModel(config: ModelGatewaySettings, binding: string): boolean {
+  return config.loadMode === 'direct' && bindingIsLocal(binding)
+}
+
 /** Explicit session bindings take precedence over provider fields copied from saved settings. */
 export function resolveSessionModelBindings(config: SessionConfig): SessionConfig {
   const resolved = { ...config }

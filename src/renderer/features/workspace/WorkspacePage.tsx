@@ -9,12 +9,11 @@ import { Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTi
 import { Card } from '@/components/ui/card'
 import { Captions } from 'lucide-react'
 
-import { useAvailableModels } from '@/available-models'
 import type { SessionState } from '@/store'
 import { actions, getBridge, sessionStore, stores, useStore } from '@/store'
 import { unsupportedRecognitionLanguageOf } from '@/store/sessionStore'
 import { CaptionStage } from '@/components/caption'
-import { notifyError, notifyGatewayStartIssue, notifySuccess, notifyWarning, sessionConflictMessage } from '@/components/primitives/notify'
+import { notifyError, notifySuccess, notifyWarning, sessionConflictMessage } from '@/components/primitives/notify'
 import { FeatureActivityNotice, requestFeatureStart } from '@/components/primitives/FeatureActivityNotice'
 import { useI18n } from '@/i18n'
 import { pathOf, recordPath, useRoute, WORKSPACE_START_PATH } from '@/routes'
@@ -26,7 +25,6 @@ import { SessionBar } from './SessionBar'
 import { SessionSetupDialog } from './SessionSetupDialog'
 import type { SetupDraft } from './SessionSetupDialog'
 import { errorCopyOf } from './error-copy'
-import { bindingIsLocal, normalizeModelBinding } from '../../../shared/model-gateway'
 import { isSessionAlreadyRunningError } from '../../../shared/ipc-error'
 import { SessionErrorDialog, StopSessionDialog } from './WorkspaceDialogs'
 import { WorkspaceToolbar, useWorkspaceOverlay } from './WorkspaceToolbar'
@@ -40,7 +38,6 @@ export function WorkspacePage() {
   const session = useStore(sessionStore, (state) => state)
   const settings = useStore(stores.settings, (state) => state.settings)
   const devices = useStore(stores.models, (state) => state.devices)
-  const catalog = useAvailableModels()
 
   // -- Session config: the draft exists only while the dialog is open ------
   const [draft, setDraft] = useState<SetupDraft | null>(null)
@@ -51,7 +48,7 @@ export function WorkspacePage() {
     ? pendingConfig.targetLanguages[0] ?? NO_TRANSLATION_LANGUAGE
     : settings?.translation.targetLanguage ?? 'zh'
   const subtitle = useSubtitleSegments(session.segments, session.interim, settings?.recognition.sourceLanguage)
-  const floating = useWorkspaceOverlay(true)
+  const floating = useWorkspaceOverlay()
 
   const status = session.status
   const { errorCode, errorRequestId } = session
@@ -75,22 +72,10 @@ export function WorkspacePage() {
   const active = status === 'running' || status === 'paused' || status === 'stopping'
 
   // -- Open the session details dialog ------------------------------------
-  const openSetup = useCallback(async () => {
-    try {
-      if (!await actions.settings.canStartDesktopCaptions()) {
-        notifyWarning(t('errors.serviceConflict', { running: t('videoCaptions.title') }))
-        return
-      }
-    } catch (error) {
-      notifyError(t('errors.startFailedTitle'), {
-        cause: error,
-        description: t('errors.startFailedDescription'),
-      })
-      return
-    }
+  const openSetup = useCallback(() => {
     setDraft({ title: '', keepAudio: settings?.recording.keepAudio ?? true })
     setSetupOpen(true)
-  }, [settings, t])
+  }, [settings])
 
   const handledStart = useRef(false)
   useEffect(() => {
@@ -105,22 +90,6 @@ export function WorkspacePage() {
 
   const start = useCallback(async (config = configRef.current) => {
     if (config === null) return
-    const speechBinding = normalizeModelBinding('tts', config.speechModelId)
-    const missingGatewayModel = config.recognitionBinding?.startsWith('resource:')
-      && !catalog.asr.some(model => model.binding === config.recognitionBinding && model.origin === 'gateway')
-      ? 'asr'
-      : config.targetLanguages.length > 0 && config.translationBinding?.startsWith('resource:')
-        && !catalog.mt.some(model => model.binding === config.translationBinding && model.origin === 'gateway')
-        ? 'mt'
-        : bindingIsLocal(speechBinding) && !catalog.tts.some(model => model.binding === speechBinding && model.origin === 'gateway')
-          ? 'tts'
-          : null
-    if (missingGatewayModel) {
-      const binding = missingGatewayModel === 'asr' ? config.recognitionBinding
-        : missingGatewayModel === 'mt' ? config.translationBinding : speechBinding
-      await notifyGatewayStartIssue(t, missingGatewayModel, binding)
-      return
-    }
     if (draft) {
       /*
        * The recording toggle is a global preference rather than part of this
@@ -170,7 +139,7 @@ export function WorkspacePage() {
         })
       }
     }
-  }, [catalog, devices, draft, t])
+  }, [devices, draft, t])
 
   const submitSetup = useCallback((config: Parameters<typeof actions.session.startSession>[0]) => {
     setPendingConfig(config)

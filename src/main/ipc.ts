@@ -90,7 +90,6 @@ export function registerEngineIpc(
   prepareCaptionService?: (config: PrewarmConfig) => Promise<PrewarmResult>,
   resourceInUse: (resourceId: string) => boolean = () => false,
   listProcessSources: () => Promise<AudioDevice[]> = async () => [],
-  canOpenOverlay: () => boolean = () => true,
   manageSpecialResource?: (resourceId: string, action: 'install' | 'remove' | 'cancel' | 'pause' | 'resume', source?: ModelDownloadSource) => Promise<ResourceRecord | undefined>,
 ): () => void {
   const controller = sharedController ?? new SessionController({ engine, meetings, getSettings, getCredential: getTranslationCredential, prepare: prepareEnvironment, whenReady: whenRuntimeReady, startingChanged: onStartingChanged, hideOverlay: () => getOverlayWindow()?.hide() })
@@ -330,17 +329,17 @@ export function registerEngineIpc(
   })
 
   loggedHandle(IPC_CHANNELS.showOverlay, (_event, mode: unknown) => {
-    if (!controller.canShowOverlay() || !canOpenOverlay()) return false
     const window = getOverlayWindow(true)
     if (!window) throw new Error('overlayWindowUnavailable')
     overlayCloseStopsSession = mode !== 'workspace'
+    if (window.isMinimized()) window.restore()
     window.show()
     return true
   })
   loggedHandle(IPC_CHANNELS.hideOverlay, () => getOverlayWindow()?.hide())
   loggedHandle(IPC_CHANNELS.getOverlayVisibility, () => {
     const window = getOverlayWindow()
-    return !!window && !window.isDestroyed() && window.isVisible()
+    return !!window && !window.isDestroyed() && window.isVisible() && !window.isMinimized()
   })
   loggedHandle(IPC_CHANNELS.closeOverlay, async () => {
     if (overlayCloseStopsSession) await controller.stopCurrent()

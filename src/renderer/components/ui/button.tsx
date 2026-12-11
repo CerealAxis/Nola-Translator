@@ -8,7 +8,7 @@ const buttonVariants = cva(
   {
     variants: {
       variant: {
-        default: "bg-nola-ui-primary text-nola-ui-primary-foreground hover:bg-[var(--primary-hover)]",
+        default: "bg-primary-action text-primary-action-foreground hover:bg-[var(--primary-action-hover)]",
         secondary:
           "border-nola-ui-border bg-nola-ui-background text-nola-ui-foreground hover:bg-nola-ui-muted hover:text-nola-ui-foreground aria-expanded:bg-nola-ui-muted aria-expanded:text-nola-ui-foreground dark:border-nola-ui-input dark:bg-nola-ui-input/30 dark:hover:bg-nola-ui-input/50",
         bare: "bg-transparent text-nola-ui-muted-foreground hover:text-nola-ui-foreground",

@@ -1,7 +1,7 @@
 import { once } from 'node:events'
 import { loggedHandle } from './logged-ipc'
 import { isModelEnabled, sceneModelBinding } from '../shared/model-policy'
-import type { ModelGatewaySnapshot } from '../shared/model-gateway'
+import { needsPreloadedModel, type ModelGatewaySnapshot } from '../shared/model-gateway'
 import { app, BrowserWindow, ipcMain, nativeTheme } from 'electron'
 import { createServer, type Server, type Socket } from 'node:net'
 import { randomBytes, randomUUID, timingSafeEqual } from 'node:crypto'
@@ -39,7 +39,8 @@ export function browserTextModel(settings: AppSettings, gateway?: { state: Model
   const service = gateway?.services.mt
   const active = gateway?.state === 'running' && service && ['pending', 'loading', 'ready'].includes(service.state) ? service.model : ''
   const scene = sceneModelBinding(settings, 'mt')
-  return [active, scene].find(model => model && model !== 'cloud:recognition' && isModelEnabled(settings, 'mt', model)) ?? ''
+  return [active, scene].find(model => model && model !== 'cloud:recognition' && isModelEnabled(settings, 'mt', model)
+    && (!needsPreloadedModel(settings.modelGateway, model) || model === active)) ?? ''
 }
 const LEGACY_BROWSER_ERROR_CODES: Readonly<Record<string, BrowserWireErrorCode>> = {
   sessionAlreadyRunning: 'browserSessionAlreadyRunning',

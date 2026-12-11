@@ -62,7 +62,7 @@ export function ModelLanguageSelect({ label, value, codes, onChange, multiple = 
       </Combobox.Trigger>
     </div>
     <Combobox.Portal><Combobox.Positioner anchor={fieldRef} className="z-popup" sideOffset={4}>
-      <Combobox.Popup className="model-language-popup select__popover settings-select-content">
+      <Combobox.Popup data-slot="combobox-content" className="model-language-popup select__popover settings-select-content">
         <Combobox.Input className="input w-full" aria-label={ariaLabel} placeholder={t('modelConfig.selectLanguages')} />
         <Combobox.List className="nola-language-options">
           {(code: string) => <Combobox.Item key={code} value={code} className="model-language-option">{name(code)}<Combobox.ItemIndicator><Check aria-hidden="true" className="size-4" /></Combobox.ItemIndicator></Combobox.Item>}

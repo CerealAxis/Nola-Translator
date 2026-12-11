@@ -2840,12 +2840,6 @@
             "title": "Downlink Output Id",
             "default": ""
           },
-          "duck_volume": {
-            "type": "number",
-            "maximum": 1.0,
-            "minimum": 0.0,
-            "title": "Duck Volume"
-          },
           "passthrough_key": {
             "type": "string",
             "maxLength": 100,
@@ -2855,7 +2849,6 @@
         "type": "object",
         "required": [
           "command_id",
-          "duck_volume",
           "passthrough_key"
         ],
         "title": "MeetingRequest"

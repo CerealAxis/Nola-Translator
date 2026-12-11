@@ -2,19 +2,22 @@ import { useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from 're
 import { flushSync } from 'react-dom'
 import { notifyError } from '@/components/primitives/notify'
 import { TooltipProvider } from '@/components/ui/tooltip'
+import { Checkbox } from '@/components/ui/checkbox'
 import { Field, FieldLabel } from '@/components/ui/field'
 import { Switch, SwitchThumb } from '@/components/ui/switch'
 import { useI18n } from '@/i18n'
 import { pathOf, useRoute } from '@/routes'
 import { transitionPage } from '@/route-motion'
-import { getBridge, settingsStore } from '@/store'
+import { actions, getBridge, settingsStore, stores, useStore } from '@/store'
+import { useVirtualCableInstaller } from '@/use-virtual-cable-installer'
+import { meetingCable } from '../../../shared/virtual-audio'
 import { EnvironmentInstallList, EnvironmentProgress, EnvironmentSetup } from './EnvironmentSetup'
 import { OnboardingLayout } from './OnboardingLayout'
 import { FeatureSelection, LanguageSelection } from './OnboardingSelections'
 import { WelcomePage } from './WelcomePage'
 import { readOnboardingPreferences, setupPreferenceKey, writeOnboardingRecord, type ModelSlot, type OnboardingPreferences, type OnboardingRecord, type OnboardingStep } from './onboarding.store'
 import { applySetupModels, createInstallPlan, installSetupModels, installSetupRuntimes, scanSetup, type SetupInstallPlan, type SetupInventory, type SetupProgress } from './setup-install'
-import { recommendSetup, resolveSetupConfiguration, SETUP_TASKS, type ModelDefaults, type SetupConfiguration, type SetupPlan } from './setup-plan'
+import { recommendSetup, resolveSetupConfiguration, SETUP_TASKS, type SetupConfiguration, type SetupPlan } from './setup-plan'
 import { DEFAULT_COMPUTE_SETTINGS } from '../../../shared/compute'
 import { LANGUAGE_CODES } from '../../../shared/languages'
 import './onboarding.css'
@@ -31,13 +34,17 @@ export default function OnboardingPage() {
   const [step, setStep] = useState<OnboardingStep>('welcome')
   const [preferences, setPreferences] = useState(readOnboardingPreferences)
   const [modelPreferencesFor, setModelPreferencesFor] = useState(() => setupPreferenceKey(preferences))
-  const [chosenDefaults, setChosenDefaults] = useState<ModelDefaults>({})
   const [query, setQuery] = useState('')
   const [showAll, setShowAll] = useState(false)
   const [done, setDone] = useState<number | null>(null)
   const [plan, setPlan] = useState<SetupPlan>()
   const [inventory, setInventory] = useState<SetupInventory>()
-  const [confirmed, setConfirmed] = useState<{ configuration: SetupConfiguration; install: SetupInstallPlan }>()
+  const [confirmed, setConfirmed] = useState<{ configuration: SetupConfiguration; install: SetupInstallPlan; installCable: boolean }>()
+  const [installCable, setInstallCable] = useState(true)
+  const { canInstall: canInstallCable, install: installVirtualCable } = useVirtualCableInstaller()
+  const needsCable = canInstallCable && preferences.selectedFeatures.includes('bidirectional')
+  const devices = useStore(stores.models, state => state.devices)
+  const cable = needsCable ? meetingCable(devices) : undefined
   const [progress, setProgress] = useState<SetupProgress>()
   const [failed, setFailed] = useState(false)
   const operation = useRef<AbortController | null>(null)
@@ -54,7 +61,7 @@ export default function OnboardingPage() {
   const interfaceLanguage = language === 'zh-CN' ? 'zh' : language === 'zh-TW' || language === 'zh-HK' ? 'zh-Hant' : language
   const savedTarget = settings?.modelGateway.targetLanguage
   const targetLanguage = preferences.targetLanguage ?? (savedTarget && LANGUAGE_CODES.includes(savedTarget) ? savedTarget : interfaceLanguage)
-  const configuration = plan && resolveSetupConfiguration(plan, modelSelections, chosenDefaults)
+  const configuration = plan && resolveSetupConfiguration(plan, modelSelections)
   const install = inventory && configuration && createInstallPlan(inventory, configuration, preferences.selectedFeatures)
 
   useEffect(() => () => operation.current?.abort(), [])
@@ -87,7 +94,10 @@ export default function OnboardingPage() {
   function scan() {
     setDone(0)
     void run(async (bridge, signal) => {
-      const scanned = await scanSetup(bridge)
+      const [scanned] = await Promise.all([
+        scanSetup(bridge),
+        needsCable ? actions.models.probeAudioDevices().catch(() => undefined) : undefined,
+      ])
       signal.throwIfAborted()
       setDone(1)
       setInventory(scanned)
@@ -120,6 +130,11 @@ export default function OnboardingPage() {
       signal.throwIfAborted()
       await applySetupModels(bridge, confirmed.configuration, signal)
       signal.throwIfAborted()
+      if (confirmed.installCable) {
+        setProgress({ name: t('session.virtualCableInstall') })
+        await installVirtualCable(signal)
+        signal.throwIfAborted()
+      }
       setProgress(undefined)
       setDone(SETUP_TASKS.length)
     })
@@ -180,7 +195,7 @@ export default function OnboardingPage() {
         notifyError(t('onboarding.setupFailed'), { description: install.unavailable.join(', ') })
         return
       }
-      setConfirmed({ configuration, install })
+      setConfirmed({ configuration, install, installCable: needsCable && !cable && installCable })
       heading.current?.focus({ preventScroll: true })
     } else if (isDone) void finish('completed', 'automatic')
   }
@@ -204,7 +219,6 @@ export default function OnboardingPage() {
       setPlan(undefined)
       setInventory(undefined)
       setConfirmed(undefined)
-      setChosenDefaults({})
       setFailed(false)
     })
   }
@@ -252,9 +266,11 @@ export default function OnboardingPage() {
             failed={failed} progress={progress}
             onRecommendationClosed={() => { if (confirmed && done === 1) installConfirmed() }}
             recommendation={reviewing && plan && configuration && install ? <>
-              <EnvironmentSetup plan={plan} configuration={configuration} onModelsChange={selectModels}
-                onDefaultChange={(slot, id) => setChosenDefaults(current => ({ ...current, [slot]: id }))} />
-              <EnvironmentInstallList plan={install} />
+              <EnvironmentSetup plan={plan} configuration={configuration} onModelsChange={selectModels} />
+              <EnvironmentInstallList plan={install} driver={needsCable && !cable ? <Field className="flex-row items-center">
+                <Checkbox id="onboarding-vb-cable" checked={installCable} onCheckedChange={setInstallCable} />
+                <FieldLabel htmlFor="onboarding-vb-cable">VB-CABLE</FieldLabel>
+              </Field> : undefined} />
             </> : undefined} />}
         </OnboardingLayout>
       )}

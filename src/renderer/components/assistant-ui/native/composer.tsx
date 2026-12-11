@@ -538,8 +538,9 @@ export function ComposerModelTrigger({
       type="button"
       aria-expanded={open}
       data-slot="composer-model-trigger"
+      title={model}
       className={cn(
-        "text-muted-foreground hover:bg-accent hover:text-accent-foreground aria-expanded:bg-accent aria-expanded:text-accent-foreground flex min-h-[var(--field-control-height)] min-w-0 max-w-full items-center gap-2 whitespace-nowrap rounded-[var(--radius-xl)] px-3 type-body outline-none transition-colors focus-visible:outline-2 focus-visible:outline-ring disabled:pointer-events-none disabled:opacity-50",
+        "text-muted-foreground hover:bg-nola-ui-muted hover:text-foreground aria-expanded:bg-transparent aria-expanded:text-foreground aria-expanded:hover:bg-transparent flex min-h-[var(--field-control-height)] min-w-0 max-w-[min(100%,12rem)] items-center gap-2 whitespace-nowrap rounded-[var(--radius-xl)] px-3 type-body outline-none transition-colors focus-visible:outline-2 focus-visible:outline-ring disabled:pointer-events-none disabled:opacity-50",
         className,
       )}
       {...props}

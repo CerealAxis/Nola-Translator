@@ -304,7 +304,7 @@ export const MermaidView = ({
               {labels.cancel}
             </Button>
             <Button
-              className="h-7 rounded-lg border-transparent bg-primary px-2.5 text-xs font-medium text-primary-foreground hover:bg-primary/90 hover:text-primary-foreground disabled:opacity-50 [@media(hover:none)_and_(pointer:coarse)]:h-9 [@media(hover:none)_and_(pointer:coarse)]:px-3.5 [@media(hover:none)_and_(pointer:coarse)]:text-sm"
+              className="h-7 rounded-lg border-transparent bg-primary-action px-2.5 text-xs font-medium text-primary-action-foreground hover:bg-[var(--primary-action-hover)] disabled:opacity-50 [@media(hover:none)_and_(pointer:coarse)]:h-9 [@media(hover:none)_and_(pointer:coarse)]:px-3.5 [@media(hover:none)_and_(pointer:coarse)]:text-sm"
               disabled={!dirty && Boolean(value)}
               onClick={apply}
             >

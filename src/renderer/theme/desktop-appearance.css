@@ -131,7 +131,7 @@ html[data-bottom-bar="floating"] .nola-workbench-dock {
     .tabs__list > [data-slot="prism-tab-indicator"],
     .tabs__list:not(:has(> [data-slot="prism-tab-indicator"]:not([hidden]))) > .tabs__tab[aria-selected="true"],
     .prism-toggle-indicator,
-    .nola-segmented > .toggle-button:not([data-prism-segment])[aria-pressed="true"],
+    .nola-segmented:not(:has(> .prism-toggle-indicator:not([hidden]))) > .toggle-button[aria-pressed="true"],
     .slider__thumb, .switch__thumb
   ) {
     background-image: linear-gradient(to bottom, var(--nola-control-glass-light), transparent var(--nola-control-glass-edge),

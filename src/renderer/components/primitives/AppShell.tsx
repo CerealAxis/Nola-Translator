@@ -1,13 +1,15 @@
 /** Desktop shell geometry is owned here; route content owns its only padding. */
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
-import type { ReactNode } from 'react'
+import { useEffect, useState, type ReactNode } from 'react'
+import { Ellipsis, Pin } from 'lucide-react'
 import { LayoutGroup } from 'motion/react'
 import { Button } from '@/components/ui/button'
 import { Separator } from '@/components/ui/separator'
 import { ResizableHandle } from '@/components/ui/resizable'
+import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import {
   Sidebar, SidebarContent, SidebarFooter, SidebarGroup, SidebarGroupLabel, SidebarHeader,
-  SidebarInset, SidebarMenu, SidebarMenuItem, SidebarProvider, SidebarTrigger,
+  SidebarInset, SidebarMenu, SidebarMenuButton, SidebarMenuItem, SidebarProvider, SidebarTrigger,
 } from '@/components/ui/sidebar'
 import { useIsMobile } from '@/hooks/use-mobile'
 import { useI18n } from '@/i18n'
@@ -34,6 +36,66 @@ export interface AppShellProps {
   heading?: ReactNode
   actions?: ReactNode
   className?: string
+}
+
+const pinnedFeaturesKey = 'nola.sidebar.pinned-features'
+const defaultUnpinnedFeatures = new Set(['records', 'browser', 'workbench'])
+
+function readPinnedFeatures(): string[] | null {
+  try {
+    const saved: unknown = JSON.parse(localStorage.getItem(pinnedFeaturesKey) ?? 'null')
+    return Array.isArray(saved) ? [...new Set(saved.filter((id): id is string => typeof id === 'string'))] : null
+  } catch {
+    return null
+  }
+}
+
+function FeatureNavigation({ items }: { items: AppShellNavigationItem[] }) {
+  const { t } = useI18n()
+  const [open, setOpen] = useState(false)
+  const [saved, setSaved] = useState(readPinnedFeatures)
+  const byId = new Map(items.map(item => [item.id, item]))
+  const pinned = saved?.flatMap(id => byId.get(id) ?? []) ?? items.filter(item => !defaultUnpinnedFeatures.has(item.id))
+  const pinnedIds = pinned.map(item => item.id)
+  const hidden = items.filter(item => !pinnedIds.includes(item.id))
+  const more = t('shellUi.moreFeatures')
+
+  useEffect(() => {
+    if (saved === null) return
+    try { localStorage.setItem(pinnedFeaturesKey, JSON.stringify(saved)) } catch { /* Keep the current layout in memory. */ }
+  }, [saved])
+
+  return <>
+    {pinned.map(item => <SidebarMenuItem key={item.id}><NavigationItem {...item} animateSelection /></SidebarMenuItem>)}
+    <SidebarMenuItem>
+      <Popover open={open} onOpenChange={setOpen}>
+        <PopoverTrigger render={<SidebarMenuButton render={<Button variant="nav" size="icon" />}
+          tooltip={more} isActive={hidden.some(item => item.active)} className="nola-nav-button" aria-label={more} />}>
+          <Ellipsis aria-hidden="true" data-icon="inline-start" />
+          <span className="nola-nav-label" aria-hidden="true">{more}</span>
+        </PopoverTrigger>
+        <PopoverContent side="inline-end" align="start" sideOffset={8} aria-label={more}
+          className="max-h-[var(--available-height)] w-56 max-w-[var(--available-width)] gap-0.5 overflow-y-auto p-1.5">
+          {items.map(item => {
+            const isPinned = pinnedIds.includes(item.id)
+            const pinLabel = t(isPinned ? 'shellUi.moveFeatureToMore' : 'shellUi.pinFeature')
+            return <div key={item.id} className="group/feature flex min-w-0 items-center gap-0.5">
+              <Button variant="bare" size="sm" className="min-w-0 flex-1 justify-start"
+                aria-current={item.active ? 'page' : undefined} onClick={() => { setOpen(false); item.onPress?.() }}>
+                <item.icon aria-hidden="true" />
+                <span className="truncate" title={item.label}>{item.label}</span>
+              </Button>
+              <Button variant="bare" size="icon-sm" tooltip={pinLabel} aria-label={`${pinLabel} · ${item.label}`}
+                className={isPinned ? 'shrink-0' : 'shrink-0 opacity-0 group-hover/feature:opacity-100 focus-visible:opacity-100 [@media(hover:none)]:opacity-100'}
+                onClick={() => setSaved(isPinned ? pinnedIds.filter(id => id !== item.id) : [...pinnedIds, item.id])}>
+                <Pin aria-hidden="true" className={isPinned ? 'fill-current' : undefined} />
+              </Button>
+            </div>
+          })}
+        </PopoverContent>
+      </Popover>
+    </SidebarMenuItem>
+  </>
 }
 
 export function AppShell({ children, navigation, title, sidebarContent, heading, actions, className = '' }: AppShellProps) {
@@ -67,7 +129,7 @@ export function AppShell({ children, navigation, title, sidebarContent, heading,
               <SidebarGroup key={section}>
                 {section === 'features' && <SidebarGroupLabel>{t('shellUi.toolsGroup')}</SidebarGroupLabel>}
                 <SidebarMenu>
-                  {navigation.filter(item => item.section === section).map(item => (
+                  {section === 'features' ? <FeatureNavigation items={navigation.filter(item => item.section === section)} /> : navigation.filter(item => item.section === section).map(item => (
                     <SidebarMenuItem key={item.id}><NavigationItem {...item} animateSelection /></SidebarMenuItem>
                   ))}
                 </SidebarMenu>

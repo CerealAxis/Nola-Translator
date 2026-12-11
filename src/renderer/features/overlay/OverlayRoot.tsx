@@ -65,13 +65,23 @@ export function OverlayRoot() {
   const meetingSettings = useStore(stores.settings, state => state.settings?.meetingMode) ?? DEFAULT_MEETING_MODE
   const meeting = quick.meeting
   const meetingActive = !!meeting && ['running', 'starting', 'stopping', 'unknown'].includes(meeting.state)
-  const processingActive = useTextProcessingEnabled(meetingActive ? 'meeting' : 'quick-interpret')
+  const gameVoice = meetingActive && meeting.surface === 'game'
+  const processingActive = useTextProcessingEnabled(gameVoice ? 'game:translation' : meetingActive ? 'meeting' : 'quick-interpret')
   const wordRules = processingActive ? words : { ...words, maskEnabled: false }
-  const meetingRows = meeting?.segments?.filter(segment => meetingSettings.captionScope === 'both' || segment.direction === meetingSettings.captionScope) ?? []
+  const meetingRows = meeting?.segments?.filter(segment => gameVoice || meetingSettings.captionScope === 'both' || segment.direction === meetingSettings.captionScope) ?? []
   const session = meetingActive ? { ...quick, status: 'running' as const, sessionId: meeting.meetingId ?? null, segments: meetingRows, interim: null } : quick
   const labelOf = (segment: typeof meetingRows[number]) => {
     const speakers = [...new Set(meetingRows.filter(item => item.direction === segment.direction).map(item => item.speakerId).filter(Boolean))]
     return `${t(segment.direction === 'uplink' ? 'meeting.me' : 'meeting.remote')}${meetingSettings.showSpeaker && segment.speakerId ? ` · ${t('meeting.speaker', { number: segment.speakerNumber ?? speakers.indexOf(segment.speakerId) + 1 })}` : ''}`
+  }
+  const speakerOf = (segment: typeof meetingRows[number]) => {
+    if (!gameVoice) return {}
+    const speakerNumber = segment.direction === 'downlink' ? segment.speakerNumber : undefined
+    return {
+      speakerNumber,
+      speakerLabel: speakerNumber ? t('meeting.speaker', { number: speakerNumber })
+        : t(segment.direction === 'uplink' ? 'meeting.me' : 'meeting.unknownSpeaker'),
+    }
   }
   const [hovered, setHovered] = useState(false)
   /*
@@ -109,7 +119,7 @@ export function OverlayRoot() {
   }
 
   const appearance = overlay ?? DEFAULT_SETTINGS.overlay
-  const config = sourceOnly ? { ...appearance, showSource: true, showTranslation: false } : appearance
+  const config = sourceOnly && !meetingActive ? { ...appearance, showSource: true, showTranslation: false } : appearance
   const scheme: CaptionScheme = config.colorScheme === 'light' ? 'light' : 'dark'
   const palette = { ...CAPTION_SCHEMES[scheme], bg: config.backgroundColor, source: config.sourceColor, target: config.translationColor }
   const opacity = clamp(config.backgroundOpacity, 0, 1)
@@ -178,10 +188,10 @@ export function OverlayRoot() {
     }
   }, [failedSignature, session.sessionId, t])
   const sourceTrackLines = orderedSegments.flatMap((segment): TrackLine[] =>
-    segment.sourceText ? [{ key: segment.segmentId, text: `${meetingActive ? `${labelOf(segment as typeof meetingRows[number])} · ` : ''}${formatChineseCaption(segment.sourceText, segment.sourceLanguage ?? sourceLanguage)}` }] : [])
+    segment.sourceText ? [{ key: segment.segmentId, ...speakerOf(segment as typeof meetingRows[number]), text: `${meetingActive && !gameVoice ? `${labelOf(segment as typeof meetingRows[number])} · ` : ''}${formatChineseCaption(segment.sourceText, segment.sourceLanguage ?? sourceLanguage)}` }] : [])
   const translatedTrackLines = orderedSegments.map((segment): TrackLine => {
     const entry = segment.translations.find((item) => item.state !== 'failed' && item.text)
-    if (entry?.text) return { key: segment.segmentId, text: `${meetingActive ? `${labelOf(segment as typeof meetingRows[number])} · ` : ''}${entry.text}`, stableText: meetingActive ? undefined : entry.stableText }
+    if (entry?.text) return { key: segment.segmentId, ...speakerOf(segment as typeof meetingRows[number]), text: `${meetingActive && !gameVoice ? `${labelOf(segment as typeof meetingRows[number])} · ` : ''}${entry.text}`, stableText: meetingActive ? undefined : entry.stableText }
     return { key: segment.segmentId, text: '' }
   })
   const originalOnly = !!current && current.translations.length === 0

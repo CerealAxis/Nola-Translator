@@ -9,6 +9,7 @@ function errorCopy(error: MeetingModeSnapshot['error']): TranslationKey | undefi
   const key = error?.key
   if (key?.startsWith('meeting.') && hasDesktopTranslation(key)) return key
   if (key === 'session.slotBusy') return 'meeting.busy'
+  if (error?.code === 'modelNotLoaded') return 'meeting.modelNotReady'
   const code = supportErrorCodeForCause(error?.code)
   return code !== 'ERR-999' ? SUPPORT_ERROR_CATALOG[code].messageKey : key ? 'meeting.pipelineFailed' : undefined
 }

@@ -2,6 +2,24 @@ import { ttsText } from '@/i18n/tts-ui'
 import { modelLanguageName, type UiLanguage } from '../../../shared/languages'
 import { restoreIpcError } from '../../../shared/ipc-error'
 
+export function ttsCompatibilityStatus(code?: string): Parameters<typeof ttsText>[1] {
+  switch (code) {
+    case 'MODEL_LANGUAGE_UNSUPPORTED':
+    case 'VOICE_LANGUAGE_UNSUPPORTED': return 'statusLanguageUnsupported'
+    case 'LANGUAGE_UNVERIFIED': return 'statusLanguageUnverified'
+    case 'VOICE_MODEL_MISMATCH':
+    case 'VOICE_CONDITIONING_UNSUPPORTED': return 'statusIncompatibleModel'
+    case 'VOICE_PREPARATION_REQUIRED': return 'statusPreparationRequired'
+    case 'ASSET_INVALID': return 'statusInvalidReference'
+    case 'VOICE_MISSING':
+    case 'VOICE_DELETED':
+    case 'PROFILE_REVISION_MISSING':
+    case 'VOICE_UNVERIFIED': return 'statusMissing'
+    case 'BINDING_UNAVAILABLE': return 'statusBindingUnavailable'
+    default: return 'unavailable'
+  }
+}
+
 export function ttsCompatibilityReason(language: UiLanguage, code?: string, details: Record<string, unknown> = {}, targetLanguage?: string): string | undefined {
   const messages: Record<string, Parameters<typeof ttsText>[1]> = {
     MODEL_LANGUAGE_UNSUPPORTED: 'modelLanguageUnsupported', VOICE_LANGUAGE_UNSUPPORTED: 'voiceLanguageUnsupported',

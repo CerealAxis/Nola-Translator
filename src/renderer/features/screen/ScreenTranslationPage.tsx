@@ -17,7 +17,7 @@ import { Card, CardContent } from '@/components/ui/card'
 import { Field, FieldGroup, FieldLabel } from '@/components/ui/field'
 import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Input } from '@/components/ui/input'
-import { UnitNumberInput } from '@/components/ui/input-group'
+import { InputGroup, InputGroupAddon, UnitNumberInput } from '@/components/ui/input-group'
 import { SliderRoot, SliderControl, SliderTrack, SliderIndicator, SliderThumb } from '@/components/ui/slider'
 import { Switch, SwitchThumb } from '@/components/ui/switch'
 import { Alert, AlertDescription } from '@/components/ui/alert'
@@ -184,7 +184,6 @@ export function ScreenTranslationPage() {
   const canStop = active || snapshot?.status === 'paused'
   const presets = snapshot?.presets ?? []
   const selectedPreset = presets.find(preset => preset.id === config.presetId)
-  const presetDirty = !!selectedPreset && JSON.stringify(selectedPreset.regions) !== JSON.stringify(config.regions)
   const openPresetDialog = (kind: 'save' | 'rename' | 'delete') => { setPresetName(selectedPreset?.name ?? ''); setPresetDialog(kind) }
   const confirmPreset = async (copy = false) => {
     if (!presetDialog) return
@@ -257,30 +256,34 @@ export function ScreenTranslationPage() {
           {select('screen-capture-mode', t('suite.captureMode'), config.captureMode, ['cursor', 'regions', 'window'].map(value => ({ value, label: t(`suite.${value as 'cursor' | 'regions' | 'window'}`) })), value => patch('captureMode', value as ScreenConfig['captureMode']))}
           {config.captureMode === 'window' && select('screen-target-window', t('suite.selectWindow'), config.sourceId, sources.map(source => ({ value: source.id, label: source.name })), value => saveChanges({ sourceId: value, sourceName: sources.find(source => source.id === value)?.name ?? '' }), config.sourceId ? editArea : undefined)}
           {config.captureMode === 'regions' && <Field className="nola-settings-field"><FieldLabel htmlFor="screen-preset">{t('screen.regions')}</FieldLabel>
-            <div className="nola-inline-field-controls screen-region-controls">
+            <InputGroup className="has-disabled:opacity-100">
               <Select value={config.presetId || 'draft'} disabled={areaActionsDisabled} onValueChange={id => { if (id) void run({ action: 'loadPreset', id }, !canStop) }}>
-                <SelectTrigger id="screen-preset"><SelectValue>{selectedPreset ? `${selectedPreset.name}${presetDirty ? ` · ${t('screen.presetModified')}` : ''}` : t('screen.presetDraft')}</SelectValue></SelectTrigger>
+                <SelectTrigger id="screen-preset" className="h-full flex-1 border-0 bg-transparent focus-visible:-outline-offset-2!">
+                  <SelectValue>{selectedPreset?.name ?? t('screen.presetDraft')}</SelectValue>
+                </SelectTrigger>
                 <SelectContent><SelectGroup><SelectItem value="draft">{t('screen.presetDraft')}</SelectItem>{presets.map(preset => <SelectItem value={preset.id} key={preset.id}>{preset.name}</SelectItem>)}</SelectGroup></SelectContent>
               </Select>
-              {editArea}
-              <Menu.Root>
-                <Tooltip>
-                  <TooltipTrigger render={<Menu.Trigger render={<Button variant="bare" size="icon-sm" aria-label={t('screen.presetManage')} disabled={areaActionsDisabled}><MoreHorizontal /></Button>} />} />
-                  <TooltipContent>{t('screen.presetManage')}</TooltipContent>
-                </Tooltip>
-                <Menu.Portal>
-                  <Menu.Positioner className="z-dropdown" align="end" sideOffset={4}>
-                    <Menu.Popup data-slot="dropdown-menu-content" className="min-w-40 rounded-nola-ui-xl bg-overlay p-1 text-overlay-foreground shadow-overlay">
-                      <Menu.Item className={presetMenuItem} disabled={!config.regions.length || config.reviewRequired} onClick={() => openPresetDialog('save')}><Save className="size-4" />{t('screen.presetSave')}</Menu.Item>
-                      {selectedPreset && <>
-                        <Menu.Item className={presetMenuItem} onClick={() => openPresetDialog('rename')}><Pencil className="size-4" />{t('screen.presetRename')}</Menu.Item>
-                        <Menu.Item className={`${presetMenuItem} text-destructive`} onClick={() => openPresetDialog('delete')}><Trash2 className="size-4" />{t('screen.presetDelete')}</Menu.Item>
-                      </>}
-                    </Menu.Popup>
-                  </Menu.Positioner>
-                </Menu.Portal>
-              </Menu.Root>
-            </div>
+              <InputGroupAddon align="inline-end" className="shrink-0 cursor-default gap-0 py-0">
+                {editArea}
+                <Menu.Root>
+                  <Tooltip>
+                    <TooltipTrigger render={<Menu.Trigger render={<Button variant="bare" size="icon-sm" aria-label={t('screen.presetManage')} disabled={areaActionsDisabled}><MoreHorizontal /></Button>} />} />
+                    <TooltipContent>{t('screen.presetManage')}</TooltipContent>
+                  </Tooltip>
+                  <Menu.Portal>
+                    <Menu.Positioner className="z-dropdown" align="end" sideOffset={4}>
+                      <Menu.Popup data-slot="dropdown-menu-content" className="min-w-40 rounded-nola-ui-xl bg-overlay p-1 text-overlay-foreground shadow-overlay">
+                        <Menu.Item className={presetMenuItem} disabled={!config.regions.length || config.reviewRequired} onClick={() => openPresetDialog('save')}><Save className="size-4" />{t('screen.presetSave')}</Menu.Item>
+                        {selectedPreset && <>
+                          <Menu.Item className={presetMenuItem} onClick={() => openPresetDialog('rename')}><Pencil className="size-4" />{t('screen.presetRename')}</Menu.Item>
+                          <Menu.Item className={`${presetMenuItem} text-destructive`} onClick={() => openPresetDialog('delete')}><Trash2 className="size-4" />{t('screen.presetDelete')}</Menu.Item>
+                        </>}
+                      </Menu.Popup>
+                    </Menu.Positioner>
+                  </Menu.Portal>
+                </Menu.Root>
+              </InputGroupAddon>
+            </InputGroup>
           </Field>}
           {select('screen-ocr-mode', t('screen.ocrMode'), config.ocrMode, [
             { value: 'period', label: t('screen.ocrPeriod') },

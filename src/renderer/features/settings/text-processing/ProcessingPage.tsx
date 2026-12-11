@@ -17,6 +17,11 @@ export interface BreadcrumbEntry {
   href?: string
 }
 
+export function ProcessingRowLink({ href, children }: { href: string; children: ReactNode }) {
+  return <a className="cursor-pointer font-medium text-foreground no-underline outline-none after:absolute after:inset-0 focus-visible:after:outline-2 focus-visible:after:-outline-offset-2 focus-visible:after:outline-ring"
+    href={href}>{children}</a>
+}
+
 export function ProcessingIconButton({
   label, children, nativeButton, ...props
 }: ComponentProps<typeof Button> & { label: string }) {

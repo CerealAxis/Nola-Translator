@@ -1,0 +1,126 @@
+.nola-reasoning-track {
+  --reasoning-rail-height: var(--space-3);
+  --reasoning-thumb-size: calc(var(--reasoning-rail-height) + var(--space-1) / 2);
+  position: relative;
+  inline-size: 100%;
+  block-size: var(--reasoning-thumb-size);
+  border-radius: var(--radius-xl);
+}
+
+.nola-reasoning-track:has(:focus-visible) {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+}
+
+.nola-reasoning-track:has(:disabled) {
+  opacity: 0.5;
+}
+
+.nola-reasoning-travel {
+  position: absolute;
+  inset-block: 0;
+  inset-inline: calc(var(--reasoning-thumb-size) / 2);
+}
+
+.nola-reasoning-rail {
+  position: absolute;
+  inset-block-start: 50%;
+  inset-inline: calc(var(--reasoning-thumb-size) / -2);
+  block-size: var(--reasoning-rail-height);
+  translate: 0 -50%;
+  overflow: hidden;
+  border-radius: calc(var(--reasoning-rail-height) / 2);
+  background: var(--muted);
+}
+
+.nola-reasoning-fill {
+  position: absolute;
+  inset-block: 0;
+  inset-inline-start: 0;
+  inline-size: 0;
+  overflow: hidden;
+  background: var(--primary);
+  transition: inline-size 180ms var(--prism-enter);
+}
+
+.nola-reasoning-track[data-filled] .nola-reasoning-fill {
+  inline-size: var(--reasoning-position);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .nola-reasoning-track[data-filled] .nola-reasoning-fill::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(90deg, transparent, color-mix(in oklab, var(--primary-foreground) 34%, transparent), transparent);
+    animation: nola-reasoning-flow 2s linear infinite;
+  }
+}
+
+@keyframes nola-reasoning-flow {
+  from { transform: translateX(-100%); }
+  to { transform: translateX(100%); }
+}
+
+.nola-reasoning-ticks {
+  position: absolute;
+  inset-block: 0;
+  inset-inline: calc(var(--space-1) / -4);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.nola-reasoning-ticks > span {
+  flex: 0 0 auto;
+  inline-size: calc(var(--space-1) / 2);
+  block-size: var(--space-1);
+  border-radius: var(--radius-sm);
+  background: var(--muted-foreground);
+  opacity: 0.5;
+}
+
+.nola-reasoning-ticks > [data-filled] {
+  background: var(--primary-foreground);
+}
+
+.nola-reasoning-thumb {
+  position: absolute;
+  inset-block-start: 50%;
+  inset-inline-start: var(--reasoning-position);
+  inline-size: var(--reasoning-thumb-size);
+  block-size: var(--reasoning-thumb-size);
+  border: 1px solid var(--border);
+  border-radius: 50%;
+  background: var(--card);
+  box-shadow: var(--shadow-surface);
+  translate: -50% -50%;
+  transition: inset-inline-start 180ms var(--prism-enter);
+}
+
+.nola-reasoning-thumb:dir(rtl) {
+  translate: 50% -50%;
+}
+
+.nola-reasoning-input {
+  position: absolute;
+  inset: 0;
+  inline-size: 100%;
+  block-size: 100%;
+  margin: 0;
+  appearance: none;
+  opacity: 0;
+  cursor: pointer;
+}
+
+.nola-reasoning-input::-webkit-slider-thumb {
+  appearance: none;
+  inline-size: var(--reasoning-thumb-size);
+  block-size: var(--reasoning-thumb-size);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .nola-reasoning-fill, .nola-reasoning-thumb {
+    transition: none;
+  }
+}

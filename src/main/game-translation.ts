@@ -4,7 +4,7 @@ import { basename, dirname, extname, resolve } from 'node:path'
 import { spawn } from 'node:child_process'
 import { clipboard, dialog, type BrowserWindow } from 'electron'
 import { gameCommandSchema, gameDocumentSchema, gameProfileSchema, type GameCommand, type GameDocument, type GameSnapshot, type GameProfile } from '../shared/game-translation'
-import { screenConfigSchema, screenTranslationModel, type ScreenSnapshot } from '../shared/screen-translation'
+import { screenConfigSchema, screenTranslationModel, translationEntryIssue, type ScreenSnapshot } from '../shared/screen-translation'
 import { resolveGlossaryTerms } from '../shared/glossary-match'
 import { emptyGlossary, type GlossaryDocument } from '../shared/glossary'
 import { emptyWordRules, protectTranslation, type WordRulesDocument } from '../shared/word-rules'
@@ -16,6 +16,7 @@ import type { FeatureActivity, FeatureLease } from './feature-activity'
 import { GameHook, type GameHookEvent } from './game-hook'
 import { GameSubtitleWindow } from './game-overlay'
 import { diagnoseGameFailure } from './game-diagnostics'
+import { windowProcessLabels } from './screen-target'
 
 import type { MeetingStore } from './meeting-store'
 import type { TextProcessing } from './text-processing'
@@ -23,7 +24,7 @@ import type { GameTextLine } from '../shared/game-translation'
 
 interface GameTranslationOptions {
   mainDir: string; configPath: string; screen: ScreenTranslation; settings(): AppSettings
-  gatewaySnapshot(): Pick<ModelGatewaySnapshot, 'state' | 'availableModels'>
+  gatewaySnapshot(): Promise<Pick<ModelGatewaySnapshot, 'state' | 'availableModels'>>
   inferModel(request: DirectModelRequest, signal: AbortSignal): Promise<DirectModelResult>
   glossary?(): Promise<GlossaryDocument>; wordRules?(): Promise<WordRulesDocument>; publish(snapshot: GameSnapshot): void
   getMainWindow?(): BrowserWindow | null; activity?: FeatureActivity
@@ -94,7 +95,12 @@ export class GameTranslation {
   get busy(): boolean { return this.pendingConnections > 0 || this.state.status === 'running' || this.state.status === 'paused' }
   async snapshot(): Promise<GameSnapshot> { await this.ready; return this.currentSnapshot() }
   ownsOverlay(webContentsId: number): boolean { return this.overlay.owns(webContentsId) }
-  async sources() { return (await this.options.screen.sources()).filter(source => source.kind === 'window') }
+  async sources(includeProcessLabels = false) {
+    const windows = (await this.options.screen.sources()).filter(source => source.kind === 'window')
+    if (!includeProcessLabels) return windows
+    const labels = await windowProcessLabels(windows.map(window => window.id))
+    return windows.map(window => ({ ...window, processLabel: labels[window.id.split(':')[1]] }))
+  }
 
   private recordFailure(operation: string, reason: string, cause?: unknown) {
     this.state.error = reason
@@ -150,6 +156,13 @@ export class GameTranslation {
   }
 
   async refreshWordRules(): Promise<void> { await this.refreshGlossary() }
+
+  async checkTranslationModel(): Promise<void> {
+    const gateway = await this.options.gatewaySnapshot()
+    const settings = this.options.settings()
+    const issue = translationEntryIssue(screenTranslationModel(screenConfigSchema.parse({}), settings), settings, gateway)
+    if (issue) throw new Error(issue === 'translationModelMissing' ? 'translationModelNotReady' : issue)
+  }
 
   async inferUnityText(text: string, sourceLanguage: string, targetLanguage: string, signal: AbortSignal): Promise<string> {
     if (typeof text !== 'string' || !text.trim() || text.length > 16000) throw new Error('invalidText')
@@ -248,9 +261,8 @@ export class GameTranslation {
     } else if (command.action === 'startHook') {
       if (command.sessionId !== this.state.sessionId || this.state.source !== 'hook' || this.state.status !== 'running' || !this.state.discovery) throw new Error('staleSession')
       if (!this.state.threads?.some(thread => thread.selected)) throw new Error('threadUnavailable')
-      if (this.options.gatewaySnapshot().state !== 'running') throw new Error('gatewayNotReady')
-      const model = screenTranslationModel(screenConfigSchema.parse({}), this.options.settings())
-      if (!model || !this.options.gatewaySnapshot().availableModels?.mt?.some(item => item.binding === model)) throw new Error('translationModelNotReady')
+      await this.checkTranslationModel()
+      if (command.sessionId !== this.state.sessionId || this.state.status !== 'running' || !this.state.discovery) throw new Error('staleSession')
       this.hookTexts.clear(); this.lastText = ''
       this.state.discovery = false
       this.overlay.begin(this.state.sessionId!, this.transientTarget)
@@ -357,12 +369,11 @@ export class GameTranslation {
     let profile = this.profile(id)
     const requested = ++this.connectRequest
     if (profile.source === 'hook' && !this.state.hookAvailable) throw new Error('hookUnavailable')
+    if (profile.source === 'clipboard' || this.state.hookAvailable && (profile.source === 'hook' || profile.source === 'auto')) await this.checkTranslationModel()
     if (profile.source !== 'clipboard' && !(await this.sources()).some(source => source.id === sourceId)) throw new Error('targetUnavailable')
     if (requested !== this.connectRequest || this.disposed) return
     const stopping = this.stop(), epoch = this.epoch, connection = this.connection
     await stopping
-    if (epoch !== this.epoch || connection !== this.connection) return
-    await this.options.screen.stop()
     if (epoch !== this.epoch || connection !== this.connection) return
     profile = this.profile(id)
     this.state = { status: 'running', lines: [], threads: [], sessionId: randomUUID(), hookAvailable: this.state.hookAvailable, activeGameId: id,
@@ -406,7 +417,6 @@ export class GameTranslation {
       finally { this.connecting = false }
       this.screenChanged(this.options.screen.snapshot())
     } else {
-      if (this.state.source === 'clipboard' && this.options.gatewaySnapshot().state !== 'running') { await this.closeRecord(); if (connection !== this.connection) return; this.state.status = 'error'; this.state.error = 'gatewayNotReady'; this.publish(); return }
       this.lease = this.options.activity?.acquire('game-translation', () => this.stop())
       this.lease?.running()
       this.overlay.begin(this.state.sessionId!, this.state.source === 'hook' ? sourceId : undefined)
@@ -524,9 +534,8 @@ export class GameTranslation {
       kind: embedded ? 'embedded' : !independent && this.state.source === 'hook' ? 'hook' : 'text',
     }, signal)
     if (prepared?.skip) return { text: prepared.text || text }
-    if (this.options.gatewaySnapshot().state !== 'running') throw new Error('gatewayNotReady')
     const model = screenTranslationModel(screenConfigSchema.parse({}), this.options.settings())
-    if (!model || !this.options.gatewaySnapshot().availableModels?.mt?.some(item => item.binding === model)) throw new Error('translationModelNotReady')
+    if (!model) throw new Error('translationModelNotReady')
     const inferences = this.inferences
     const input = prepared?.text ?? text
     const library = await this.options.glossary?.() ?? emptyGlossary()

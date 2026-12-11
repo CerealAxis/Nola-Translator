@@ -23,7 +23,7 @@ interface GameUnityOptions {
   receiptsDirectory?: string
   activity: FeatureActivity
   translate(text: string, from: string, to: string, signal: AbortSignal): Promise<string>
-  checkModel(): void
+  checkModel(): void | Promise<void>
   publish(snapshot: GameUnitySnapshot): void
 }
 
@@ -157,7 +157,7 @@ export class GameUnity {
         if (!active.session.snapshot().connected) throw new Error('unityConnectionRequired')
         if (command.action === 'start') {
           if (active.status !== 'idle') return this.state(active.options.path, active.installation)
-          this.options.checkModel()
+          await this.options.checkModel()
           this.lease = this.options.activity.acquire('game-translation', () => this.stop())
           active.status = 'running'
           active.error = undefined

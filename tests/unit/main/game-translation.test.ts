@@ -2,6 +2,7 @@ import { afterEach, expect, it, vi } from 'vitest'
 import { clipboard, dialog } from 'electron'
 import { readFile, stat, writeFile } from 'node:fs/promises'
 import { GameTranslation } from '../../../src/main/game-translation'
+import { ModelGateway } from '../../../src/main/model-gateway'
 import { DEFAULT_SETTINGS } from '../../../src/shared/settings'
 import { gameProfileSchema } from '../../../src/shared/game-translation'
 import { screenConfigSchema, screenTranslationModel } from '../../../src/shared/screen-translation'
@@ -22,13 +23,13 @@ const game = gameProfileSchema.parse({ id: 'e6150071-1c14-4920-9419-79aff63a6472
 const services: GameTranslation[] = []
 afterEach(async () => { for (const service of services.splice(0)) await service.dispose(); vi.restoreAllMocks() })
 
-function create(saved = JSON.stringify({ version: 1, revision: 0, profiles: [game] }), settings = DEFAULT_SETTINGS) {
+function create(saved = JSON.stringify({ version: 1, revision: 0, profiles: [game] }), settings = DEFAULT_SETTINGS, gatewayState: 'running' | 'stopped' = 'running') {
   vi.mocked(readFile).mockResolvedValue(saved)
   const model = screenTranslationModel(screenConfigSchema.parse({}), settings)
   const inferModel = vi.fn(async (_request: DirectModelRequest, _signal: AbortSignal) => ({ text: '译文' }))
   const screen = { subscribe: vi.fn(() => () => {}), stop: vi.fn(async () => {}), sources: vi.fn(async () => []), startForGame: vi.fn(), pause: vi.fn(), resume: vi.fn() }
   const service = new GameTranslation({ mainDir: 'C:/Nola/out/main', configPath: 'C:/Nola/game.json', screen: screen as unknown as ScreenTranslation,
-    settings: () => settings, gatewaySnapshot: () => ({ state: 'running', availableModels: { mt: [{ binding: model, name: model, kind: 'mt', origin: 'cloud', free: true }] } }),
+    settings: () => settings, gatewaySnapshot: async () => ({ state: gatewayState, availableModels: { mt: [{ binding: model, name: model, kind: 'mt', origin: 'cloud', free: true }] } }),
     inferModel, publish: vi.fn() })
   services.push(service)
   return { service, inferModel, screen }
@@ -46,6 +47,44 @@ it('reads clipboard only after explicit connect and fences a late translation af
   finish({ text: '迟到译文' })
   await Promise.resolve(); await Promise.resolve()
   expect(await service.snapshot()).toMatchObject({ status: 'idle', lines: [] })
+})
+
+it.each(['on-demand', 'direct'] as const)('validates clipboard translation at the entry in %s mode', async loadMode => {
+  const local = 'resource:hy-mt2-1.8b-q4-k-m'
+  const { service, inferModel, screen } = create(undefined, { ...DEFAULT_SETTINGS,
+    modelGateway: { ...DEFAULT_SETTINGS.modelGateway, mtModel: local, loadMode },
+  }, 'stopped')
+  vi.mocked(clipboard.readText).mockReturnValue('A game line')
+  const connect = service.command({ action: 'connect', id: game.id })
+  if (loadMode === 'direct') {
+    await expect(connect).rejects.toThrow('gatewayNotReady')
+    expect(inferModel).not.toHaveBeenCalled()
+  } else {
+    await connect
+    await vi.waitFor(() => expect(inferModel).toHaveBeenCalledOnce())
+  }
+  expect(screen.stop).not.toHaveBeenCalled()
+})
+
+it('retains on-demand OCR during public gateway shutdown', async () => {
+  const resourceId = 'pp-ocrv5-mobile-onnx'
+  const settings = { ...DEFAULT_SETTINGS, modelGateway: { ...DEFAULT_SETTINGS.modelGateway, ocrModel: `resource:${resourceId}` } }
+  const ocr = { load: vi.fn(async () => {}), release: vi.fn(async () => {}), infer: vi.fn(async () => ({ width: 1, height: 1, blocks: [] })) }
+  const gateway = new ModelGateway({ getSettings: () => settings, ocr, directLaunch: vi.fn(), getKey: async () => '', setKey: async () => {},
+    listResources: async () => [{ resourceId, kind: 'ocrModel', name: 'OCR', description: '', provider: 'pp-ocrv5',
+      languages: ['zh'], installed: true, installedBytes: 1, state: 'idle', cancellable: false }],
+  })
+  const release = await gateway.acquireOcr('zh')
+  try {
+    await gateway.stop(true)
+    expect(ocr.release).not.toHaveBeenCalled()
+    await gateway.inferOcr({ image: 'frame', language: 'zh' }, new AbortController().signal)
+    expect(ocr.load).toHaveBeenCalledExactlyOnceWith(resourceId)
+    expect(ocr.infer).toHaveBeenCalledOnce()
+  } finally {
+    release()
+    await gateway.dispose()
+  }
 })
 
 it('routes Unity text through the shared game processing and gateway pipeline', async () => {

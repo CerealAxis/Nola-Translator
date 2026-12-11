@@ -1,10 +1,11 @@
 import { configurationOf, recognitionLanguages, supportsTranslation, translationLanguages } from '../shared/model-capabilities'
 import { stores, useStore } from '@/store'
 import { DEFAULT_SETTINGS } from '@/bridge'
-import { resolveModelBinding, useAvailableModels, useGatewaySnapshot } from './available-models'
+import { gatewayAvailabilityIssue, resolveModelBinding, useAvailableModels, useGatewaySnapshot } from './available-models'
 import { remoteSourceLanguages } from '../shared/cloud-config'
-import { bindingIsLocal, normalizeModelBinding } from '../shared/model-gateway'
-import { defaultModelBinding, sceneModelBinding } from '../shared/model-policy'
+import { bindingIsLocal, needsPreloadedModel, normalizeModelBinding, type ModelGatewaySnapshot } from '../shared/model-gateway'
+import type { AppSettings } from '../shared/settings'
+import { defaultModelBinding, isModelEnabled, sceneModelBinding } from '../shared/model-policy'
 import { buildConfiguredCloudModels } from '../shared/model-availability'
 import type { AvailableModel } from './available-models'
 import type { ResourceRecord } from '../shared/contracts'
@@ -33,6 +34,16 @@ export function modelTranslationLanguages(model: AvailableModel | undefined, res
     : intersectLanguages((model?.targetLanguages ?? []).filter(code => code !== 'none' && modelSupportsTranslation(model, undefined, source, code)))
 }
 
+export function internalRealtimeResource(kind: 'asr' | 'mt' | 'tts', binding: string, settings: AppSettings,
+  resources: readonly ResourceRecord[], gateway: ModelGatewaySnapshot | null): ResourceRecord | undefined {
+  if (!bindingIsLocal(binding) || !isModelEnabled(settings, kind, binding)) return
+  const id = binding.slice('resource:'.length)
+  const operation = { asr: 'transcribe', mt: 'translate', tts: 'synthesize' }[kind]
+  const registered = gateway?.realtime?.models
+  if (registered && !registered.some(item => item.model_id === id && item.enabled && item.operations.includes(operation))) return
+  return resources.find(item => item.resourceId === id && item.installed)
+}
+
 export function useScreenLanguageModels({ source, binding, needsOcr = true }: { source: string; binding?: string; needsOcr?: boolean }) {
   const gateway = useGatewaySnapshot()
   const catalog = useAvailableModels()
@@ -49,9 +60,9 @@ export function useScreenLanguageModels({ source, binding, needsOcr = true }: { 
   const targetsFor = (from: string) => modelTranslationLanguages(translator, translation, from)
   const sourceLanguages = intersectLanguages(needsOcr ? ocrCodes : translationSources ?? [], translationSources)
     .filter(code => targetsFor(code).length > 0)
-  const unavailable = gateway?.state !== 'running' ? 'gateway'
-    : !translator || needsOcr && !ocrCodes.length ? 'models'
-      : !sourceLanguages.length ? 'pair' : undefined
+  const needsGateway = needsPreloadedModel(settings.modelGateway, mtBinding) || needsOcr && settings.modelGateway.loadMode === 'direct'
+  const unavailable = (needsGateway ? gatewayAvailabilityIssue(gateway) : undefined) ?? (
+    !translator || needsOcr && !ocrCodes.length ? 'models' : !sourceLanguages.length ? 'pair' : undefined)
   const requiredModels = [
     ...(!translator && (!mtBinding || bindingIsLocal(mtBinding)) ? ['MT'] : []),
     ...(needsOcr && !ocrCodes.length ? ['OCR'] : []),
@@ -59,7 +70,7 @@ export function useScreenLanguageModels({ source, binding, needsOcr = true }: { 
   return { sourceLanguages, targetLanguages: targetsFor(source), targetsFor, unavailable, requiredModels } as const
 }
 
-export function useModelOptions(recognitionId?: string, translationId?: string, source?: string, target?: string) {
+export function useModelOptions(recognitionId?: string, translationId?: string, source?: string, target?: string, internalRealtime = false) {
   const gateway = useGatewaySnapshot()
   const catalog = useAvailableModels()
   const resources = useStore(stores.models, state => state.resources)
@@ -67,11 +78,21 @@ export function useModelOptions(recognitionId?: string, translationId?: string, 
   const settings = useStore(stores.settings, state => state.settings) ?? DEFAULT_SETTINGS
   const clouds = buildConfiguredCloudModels(settings, credentials)
   const asrBinding = recognitionId ? normalizeModelBinding('asr', recognitionId)
-    : resolveModelBinding('asr', sceneModelBinding(settings, 'asr'), catalog.asr).binding
+    : internalRealtime ? sceneModelBinding(settings, 'asr') : resolveModelBinding('asr', sceneModelBinding(settings, 'asr'), catalog.asr).binding
   const mtBinding = translationId ? normalizeModelBinding('mt', translationId)
-    : resolveModelBinding('mt', sceneModelBinding(settings, 'mt'), catalog.mt).binding
-  const selectedAsr = [...catalog.asr, ...clouds.asr].find(model => model.binding === asrBinding)
-  const selectedMt = [...catalog.mt, ...clouds.mt].find(model => model.binding === mtBinding)
+    : internalRealtime ? sceneModelBinding(settings, 'mt') : resolveModelBinding('mt', sceneModelBinding(settings, 'mt'), catalog.mt).binding
+  const internalModel = (kind: 'asr' | 'mt', binding: string): AvailableModel | undefined => {
+    const resource = internalRealtimeResource(kind, binding, settings, resources, gateway)
+    if (!resource) return
+    const capability = configurationOf(resource)
+    return { binding, name: resource.name, kind, origin: 'gateway', free: true,
+      sourceLanguages: kind === 'asr' ? recognitionLanguages(resource) : capability?.sourceLanguages,
+      targetLanguages: capability?.targetLanguages }
+  }
+  const selectedAsr = internalRealtime && bindingIsLocal(asrBinding) ? internalModel('asr', asrBinding)
+    : [...catalog.asr, ...clouds.asr].find(model => model.binding === asrBinding)
+  const selectedMt = internalRealtime && bindingIsLocal(mtBinding) ? internalModel('mt', mtBinding)
+    : [...catalog.mt, ...clouds.mt].find(model => model.binding === mtBinding)
   const recognitionProvider = asrBinding.startsWith('cloud:') ? asrBinding.slice(6) as 'aliyun' | 'minimax' : 'local'
   const remote = recognitionProvider !== 'local'
   const recognition = remote ? undefined : resources.find(model => `resource:${model.resourceId}` === asrBinding)
@@ -84,10 +105,10 @@ export function useModelOptions(recognitionId?: string, translationId?: string, 
   const sourceLanguages = intersectLanguages(recognitionSourceLanguages,
     targetLanguage === 'none' ? undefined : selectedMt?.sourceLanguages ?? configurationOf(translation)?.sourceLanguages)
   const targetLanguages = ['none', ...(selectedMt ? modelTranslationLanguages(selectedMt, translation, sourceLanguage) : [])]
-  const localRequired = !asrBinding || bindingIsLocal(asrBinding) || !!mtBinding && bindingIsLocal(mtBinding) && targetLanguage !== 'none'
-  const languageUnavailable: 'gateway' | 'models' | 'pair' | undefined = localRequired && gateway?.state !== 'running' ? 'gateway'
-    : !selectedAsr ? 'models'
-      : !sourceLanguages.length ? 'pair' : undefined
+  const needsMt = targetLanguage !== 'none'
+  const localRequired = !internalRealtime && (needsPreloadedModel(settings.modelGateway, asrBinding) || needsMt && needsPreloadedModel(settings.modelGateway, mtBinding))
+  const languageUnavailable: ReturnType<typeof gatewayAvailabilityIssue> | 'models' | 'pair' = (localRequired ? gatewayAvailabilityIssue(gateway) : undefined) ?? (
+    !selectedAsr || needsMt && !selectedMt ? 'models' : !sourceLanguages.length ? 'pair' : undefined)
   return {
     recognition, translation, recognitionProvider,
     translationAvailable: !!selectedMt || !!configurationOf(translation),

@@ -1,5 +1,5 @@
 import { lazy, Suspense, useId, useState } from 'react'
-import { ChevronRight, CircleHelp, ClipboardPaste, Copy, Download, GripVertical, Pencil, Plus, Search, Trash2, Upload } from 'lucide-react'
+import { CircleHelp, ClipboardPaste, Copy, Download, GripVertical, Pencil, Plus, Search, Trash2, Upload } from 'lucide-react'
 import { notifyError } from '@/components/primitives/notify'
 import {
   AlertDialog,
@@ -30,7 +30,7 @@ import { Textarea } from '@/components/ui/textarea'
 import { TooltipHint, Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { useI18n } from '@/i18n'
 import { FeatureOptionCard } from './FeatureOptionDialog'
-import { ProcessingBackButton, ProcessingIconButton, ProcessingNotFound, ProcessingPageHeading, textProcessingPath, type BreadcrumbEntry } from './ProcessingPage'
+import { ProcessingBackButton, ProcessingIconButton, ProcessingNotFound, ProcessingPageHeading, ProcessingRowLink, textProcessingPath, type BreadcrumbEntry } from './ProcessingPage'
 import { parseInlineRegex } from './text-processing-engine'
 import type { ProcessingFeature } from './text-processing-features'
 import { usePreviewSetting, type FeatureOptions, type Rule, type RuleTable } from './text-processing-preview'
@@ -179,11 +179,9 @@ function RuleTables({
               </TableHeader>
               <TableBody>
                 {tables.map(item => (
-                  <TableRow key={item.id}>
+                  <TableRow key={item.id} className="relative">
                     <TableCell className="processing-text-cell">
-                      <a className="processing-table-link font-medium" href={base + '/' + encodeURIComponent(item.id)}>
-                        {item.name}
-                      </a>
+                      <ProcessingRowLink href={base + '/' + encodeURIComponent(item.id)}>{item.name}</ProcessingRowLink>
                     </TableCell>
                     <TableCell>
                       <Badge variant="secondary">{item.rules.length}</Badge>
@@ -192,7 +190,7 @@ function RuleTables({
                       <div className="text-processing-actions">
                         <Tooltip>
                           <TooltipTrigger render={
-                            <ProcessingIconButton label={t('suite.edit') + ' ' + item.name}
+                            <ProcessingIconButton className="relative z-10" label={t('suite.edit') + ' ' + item.name}
                               onClick={() => setNameDraft({ id: item.id, name: item.name })}>
                               <Pencil />
                             </ProcessingIconButton>
@@ -201,21 +199,12 @@ function RuleTables({
                         </Tooltip>
                         <Tooltip>
                           <TooltipTrigger render={
-                            <ProcessingIconButton label={t('suite.delete') + ' ' + item.name}
+                            <ProcessingIconButton className="relative z-10" label={t('suite.delete') + ' ' + item.name}
                               onClick={() => setDeleting(item)}>
                               <Trash2 />
                             </ProcessingIconButton>
                           } />
                           <TooltipContent>{t('suite.delete')}</TooltipContent>
-                        </Tooltip>
-                        <Tooltip>
-                          <TooltipTrigger render={
-                            <ProcessingIconButton label={t('suite.textOpenTable') + ' ' + item.name}
-                              nativeButton={false} render={<a href={base + '/' + encodeURIComponent(item.id)} />}>
-                              <ChevronRight />
-                            </ProcessingIconButton>
-                          } />
-                          <TooltipContent>{t('suite.textOpenTable')}</TooltipContent>
                         </Tooltip>
                       </div>
                     </TableCell>

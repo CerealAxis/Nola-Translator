@@ -1,5 +1,5 @@
 import type { TtsVoiceRef } from '../../shared/tts/voice-ref'
-import type { TtsModelCapabilities } from '../../shared/tts/capabilities'
+import { ttsSupportsCustomVoices, type TtsModelCapabilities } from '../../shared/tts/capabilities'
 import { normalizeTtsLanguage, ttsLanguageCompatibility } from '../../shared/tts/compatibility'
 import { TtsCompatibilityError } from '../../shared/tts/errors'
 import { ttsSynthesisRequestSchema, type ResolvedTtsRequest, type ResolvedVoiceConditioning,
@@ -91,6 +91,7 @@ async function resolve(request: TtsSynthesisRequest, context: TtsResolutionConte
     checkLanguage(ttsLanguageCompatibility(capabilities, targetLanguage, voice), true)
     conditioning = { kind: 'preset', voiceId: voice.id }
   } else if (ref.kind === 'profile') {
+    if (!ttsSupportsCustomVoices(capabilities)) throw new TtsCompatibilityError('VOICE_CONDITIONING_UNSUPPORTED')
     profile = await context.profile(ref.profileId, ref.revision)
     if (!profile) throw new TtsCompatibilityError(ref.revision ? 'PROFILE_REVISION_MISSING' : 'VOICE_MISSING')
     if (profile.deletedAt) throw new TtsCompatibilityError('VOICE_DELETED')

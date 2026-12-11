@@ -3,7 +3,7 @@ import type { ResourceRecord } from './contracts'
 import { isSupportedShortcut } from './keyboard-shortcuts'
 import type { AppSettings } from './settings'
 import { defaultModelBinding } from './model-policy'
-import { normalizeModelBinding, type ModelGatewaySnapshot } from './model-gateway'
+import { needsPreloadedModel, normalizeModelBinding, type ModelGatewaySnapshot } from './model-gateway'
 import type { AppErrorShape } from './ipc-error'
 import { glossarySelectionSchema } from './glossary'
 
@@ -56,9 +56,18 @@ export function screenTranslationModel(config: ScreenConfig, settings: AppSettin
     ? normalizeModelBinding('mt', settings.modelGateway.mtModel) || defaultModelBinding(settings, 'mt')
     : config.model
 }
+
+export function translationEntryIssue(model: string, settings: AppSettings, gateway: Pick<ModelGatewaySnapshot, 'state' | 'availableModels'>) {
+  if (!model) return 'translationModelMissing' as const
+  const preloaded = needsPreloadedModel(settings.modelGateway, model)
+  if (preloaded && gateway.state !== 'running') return 'gatewayNotReady' as const
+  if (model === 'cloud:recognition' || !gateway.availableModels?.mt?.some(item => item.binding === model)) {
+    return 'translationModelNotReady' as const
+  }
+}
 export const screenShortcutsSchema = screenConfigSchema.pick({ toggleShortcut: true, editShortcut: true, stopShortcut: true, showRegionsShortcut: true, editorShortcuts: true })
 export type ScreenShortcuts = z.input<typeof screenShortcutsSchema>
-export interface ScreenSource { id: string; name: string; kind: 'screen' | 'window'; preview: string }
+export interface ScreenSource { id: string; name: string; kind: 'screen' | 'window'; preview: string; processLabel?: string }
 export interface ScreenTextBlock {
   id: string; regionId: string; text: string; translation?: string; revision: number;
   x: number; y: number; width: number; height: number; angle: number;

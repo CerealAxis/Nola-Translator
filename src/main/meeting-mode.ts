@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import { z } from 'zod'
-import { type MeetingModeSettings, type MeetingModeSnapshot } from '../shared/meeting-mode'
+import { type MeetingModeSettings, type MeetingModeSnapshot, type MeetingSurface } from '../shared/meeting-mode'
 import type { MappedBackendSession } from './backend-session'
 import type { BackendSupervisor } from './backend-supervisor'
 import type { FeatureActivity, FeatureLease } from './feature-activity'
@@ -70,21 +70,21 @@ export class MeetingMode {
 
   constructor(
     private readonly activity: FeatureActivity,
-    private readonly prepare: (settings: MeetingModeSettings) => Promise<PreparedMeeting>,
+    private readonly prepare: (settings: MeetingModeSettings, surface: MeetingSurface) => Promise<PreparedMeeting>,
     private readonly changed: (snapshot: MeetingModeSnapshot) => void,
   ) {}
 
   snapshot(): MeetingModeSnapshot { return this.current }
   usesResource(id: string): boolean { return this.active?.resources.has(id) ?? false }
 
-  start(settings: MeetingModeSettings): Promise<MeetingModeSnapshot> {
+  start(settings: MeetingModeSettings, surface: MeetingSurface = 'meeting'): Promise<MeetingModeSnapshot> {
     if (this.starting || this.active || this.stopping) return Promise.resolve(this.current)
     this.lease = this.activity.acquire('meeting', async () => {
       const result = await this.stop()
       if (this.active) throw new MeetingModeError(result.error ?? { key: 'meeting.stopFailed' })
     })
-    this.publish({ state: 'starting', passthroughActive: false })
-    const operation = this.startGroup(settings).finally(() => { this.starting = undefined })
+    this.publish({ state: 'starting', passthroughActive: false, surface })
+    const operation = this.startGroup(settings, surface).finally(() => { this.starting = undefined })
     this.starting = operation
     return operation
   }
@@ -106,9 +106,9 @@ export class MeetingMode {
     }
   }
 
-  private async startGroup(settings: MeetingModeSettings): Promise<MeetingModeSnapshot> {
+  private async startGroup(settings: MeetingModeSettings, surface: MeetingSurface): Promise<MeetingModeSnapshot> {
     try {
-      const { backend, uplink, downlink, releaseTts } = await this.prepare(settings)
+      const { backend, uplink, downlink, releaseTts } = await this.prepare(settings, surface)
       if (this.stopping) {
         releaseTts?.()
         this.release()
@@ -122,8 +122,8 @@ export class MeetingMode {
       this.abortStart = new AbortController()
       const result = await this.request('POST', {
         command_id: id, uplink: uplink?.config, downlink: downlink?.config,
-        uplink_output_id: settings.uplinkOutputId, downlink_output_id: settings.headphonesId,
-        duck_volume: settings.duckVolume / 100, passthrough_key: settings.passthroughKey,
+        uplink_output_id: settings.uplinkOutputId, downlink_output_id: surface === 'meeting' ? settings.headphonesId : '',
+        passthrough_key: settings.passthroughKey,
       }, uplink?.headers ?? downlink?.headers)
       if (this.stopping) return this.current
       if (this.active?.id !== id) throw new MeetingModeError({ key: 'meeting.backendUnavailable' })
@@ -238,9 +238,9 @@ export class MeetingMode {
   }
 
   private publish(snapshot: MeetingModeSnapshot): MeetingModeSnapshot {
-    this.current = snapshot
-    this.changed(snapshot)
-    return snapshot
+    this.current = { surface: this.current.surface, ...snapshot }
+    this.changed(this.current)
+    return this.current
   }
 
   private async request(method: 'GET' | 'POST' | 'DELETE' | 'PATCH', body?: object, headers?: Record<string, string>) {

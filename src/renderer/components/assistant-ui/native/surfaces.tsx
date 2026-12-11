@@ -22,7 +22,7 @@ export const ghostButton =
   "flex items-center justify-center rounded-[var(--radius-xl)] text-muted-foreground outline-hidden transition-[background-color,color,scale] duration-150 hover:bg-muted hover:text-foreground active:scale-[0.96]   motion-reduce:transition-none";
 
 export const inkButton =
-  "bg-primary text-primary-foreground transition-[background-color,scale] duration-150 ease-[cubic-bezier(0.23,1,0.32,1)] hover:bg-[var(--primary-hover)] active:scale-[0.96] motion-reduce:transition-none forced-colors:border";
+  "bg-primary-action text-primary-action-foreground transition-[background-color,scale] duration-150 ease-[cubic-bezier(0.23,1,0.32,1)] hover:bg-[var(--primary-action-hover)] active:scale-[0.96] motion-reduce:transition-none forced-colors:border";
 
 export const iconSwap =
   "[grid-area:1/1] transition-[opacity,scale,filter] duration-200 ease-[cubic-bezier(0.2,0,0,1)] motion-reduce:transition-none";

@@ -6,6 +6,7 @@ import { languageName, normalizeLanguage, type UiLanguage } from '../../../share
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { TooltipHint, Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
+import type { gatewayAvailabilityIssue } from '@/available-models'
 
 export function languageOptionLabel(code: string, locale: UiLanguage, includeNative = true): string {
   const normalized = normalizeLanguage(code)
@@ -31,7 +32,7 @@ export function LanguageSelect({ value, codes, label, onChange, disabled }: {
       <span className="select__value">{languageOptionLabel(value, language, false)}</span><ChevronDown aria-hidden="true" />
     </Combobox.Trigger></TooltipHint>
     <Combobox.Portal><Combobox.Positioner className="z-popup" sideOffset={4}>
-      <Combobox.Popup className="select__popover nola-language-popup" initialFocus={false}>
+      <Combobox.Popup data-slot="combobox-content" className="select__popover nola-language-popup" initialFocus={false}>
         <Combobox.Input render={<Input />} placeholder={t('modelConfig.searchLanguages')} aria-label={t('modelConfig.searchLanguages')} />
         <Combobox.Empty className="nola-language-empty">{t('modelConfig.noLanguages')}</Combobox.Empty>
         <Combobox.List className="nola-language-list">{(code: string) => <Combobox.Item key={code} value={code} className="select__item">
@@ -46,13 +47,16 @@ export function LanguageDirectionSelect({ source, target, sourceCodes, targetCod
   source: string; target: string; sourceCodes: readonly string[]; targetCodes: readonly string[]
   onSourceChange(value: string): void; onTargetChange(value: string): void; onSwap?: () => void; disabled?: boolean
   sourceLabel?: string; targetLabel?: string
-  unavailable?: 'gateway' | 'models' | 'pair'
+  unavailable?: ReturnType<typeof gatewayAvailabilityIssue> | 'models' | 'pair'
   requiredModels?: readonly string[]
 }) {
   const { t } = useI18n()
-  const blocked = disabled || !!unavailable
-  const hint = unavailable === 'gateway' ? 'gateway.languageStartHint'
-    : unavailable === 'models' ? 'gateway.languageModelsHint' : 'gateway.languagePairHint'
+  const blocked = disabled || !!unavailable && (unavailable !== 'pair' || !sourceCodes.length && !targetCodes.length)
+  const hints = {
+    gateway: 'gateway.languageStartHint', gatewayStarting: 'gateway.starting', gatewayStopping: 'gateway.stopping',
+    gatewayFailed: 'gateway.startupFailed', gatewayUnknown: 'gateway.statusUnconfirmed',
+    models: 'gateway.languageModelsHint', pair: 'gateway.languagePairHint',
+  } as const
   const controls = <div className="nola-language-direction" role="group" aria-label={t('shellUi.languageDirection')}>
     <LanguageSelect value={source} codes={sourceCodes} label={sourceLabel ?? t('session.sourceLanguage')} disabled={blocked} onChange={onSourceChange} />
     <Button variant="bare" size="icon-sm" disabled={blocked || !onSwap} aria-label={t('session.swapLanguages')} onClick={onSwap}><ArrowRightLeft aria-hidden="true" /></Button>
@@ -60,8 +64,8 @@ export function LanguageDirectionSelect({ source, target, sourceCodes, targetCod
   </div>
   return unavailable && !disabled ? <Tooltip>
     <TooltipTrigger render={controls} tabIndex={0} delay={0} />
-    <TooltipContent>{unavailable !== 'pair' && requiredModels?.length
+    <TooltipContent>{unavailable === 'models' && requiredModels?.length
       ? t('gateway.languageRequiredModelsHint', { models: requiredModels.join(t('gateway.languageModelJoin')) })
-      : t(hint)}</TooltipContent>
+      : t(hints[unavailable])}</TooltipContent>
   </Tooltip> : controls
 }

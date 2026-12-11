@@ -28,6 +28,7 @@ const onChanged = (listener: (value: ScreenSnapshot) => void) => {
 }
 
 beforeEach(() => {
+  vi.stubGlobal('CSS', { ...globalThis.CSS, supports: () => false })
   fixture.gateway = 'running'
   fixture.ocr = []
   fixture.mt = [{ binding: 'cloud:mymemory', name: 'MyMemory', kind: 'mt', origin: 'cloud', free: true, sourceLanguages: ['en', 'zh'], targetLanguages: ['zh', 'en'] }]
@@ -43,9 +44,10 @@ beforeEach(() => {
     command, onChanged,
   } } as unknown as NolaBridge)
 })
-afterEach(() => { cleanup(); store.stores.settings.setState(initial); store.stores.models.setState(initialModels); vi.restoreAllMocks() })
+afterEach(() => { cleanup(); store.stores.settings.setState(initial); store.stores.models.setState(initialModels); vi.restoreAllMocks(); vi.unstubAllGlobals() })
 
-it('starts a continuous screen session using the already loaded OCR capability', async () => {
+it('starts a continuous cloud translation session with on-demand OCR and the public gateway stopped', async () => {
+  fixture.gateway = 'stopped'
   fixture.ocr = [{ binding: 'resource:pp-ocrv5-mobile-onnx', name: 'PP-OCRv5 mobile', kind: 'ocr', origin: 'gateway', free: true, sourceLanguages: ['auto', 'en', 'zh'] }]
   render(<ScreenTranslationPage />)
   const start = await screen.findByRole('button', { name: '开始翻译' })

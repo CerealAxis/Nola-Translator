@@ -8,7 +8,6 @@ import poster from '@/assets/home-poster.png'
 import { HomeFeatures } from './HomeFeatures'
 import { HomeReleaseAnnouncements } from './HomeReleaseAnnouncements'
 import { RecentMeetings } from './RecentMeetings'
-import './home-scrollbar.css'
 
 export function HomePage(): ReactNode {
   const { t } = useI18n()

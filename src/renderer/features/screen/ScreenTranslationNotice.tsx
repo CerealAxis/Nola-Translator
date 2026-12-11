@@ -1,11 +1,12 @@
 import { useEffect, useRef } from 'react'
 import { notifyError, notifyGatewayIssue, notifySuccess } from '@/components/primitives/notify'
 import { useI18n } from '@/i18n'
-import { getBridge } from '@/store'
+import { getBridge, stores } from '@/store'
 import { SUPPORT_ERROR_CATALOG, supportErrorCodeForCause } from '../../../shared/error-catalog'
 import { screenRegionSetSchema, type ScreenSnapshot } from '../../../shared/screen-translation'
 import { pageText } from '../game/demo/page-copy'
 import { GAME_OCR_AREA_KEY } from '../game/game-ocr-area'
+import { needsPreloadedModel } from '../../../shared/model-gateway'
 
 export function ScreenTranslationNotice() {
   const { t, language } = useI18n()
@@ -45,7 +46,9 @@ export function ScreenTranslationNotice() {
       const code = (failure?.supportCode ?? supportErrorCodeForCause(reason)) as keyof typeof SUPPORT_ERROR_CATALOG
       if (reason === 'gatewayNotReady' || reason === 'ocrNotReady' || reason === 'translationModelMissing' || reason === 'translationModelNotReady') {
         const missing = reason === 'gatewayNotReady' ? undefined : reason === 'ocrNotReady' ? 'ocr' : 'mt'
-        notifyGatewayIssue(t, { missing, binding: failure?.modelBinding,
+        const config = stores.settings.getState().settings?.modelGateway
+        const requiresGateway = reason === 'gatewayNotReady' || !!config && needsPreloadedModel(config, failure?.modelBinding ?? '')
+        notifyGatewayIssue(t, { missing, requiresGateway,
           state: failure?.gatewayState ?? (missing ? 'running' : undefined),
           serviceFailure: failure?.serviceFailed ? code : undefined, supportCode: code })
         return

@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
-import { Braces, Check, ChevronRight, Download, FlaskConical, Pencil, Plus, Search, Trash2, Upload, X } from 'lucide-react'
+import { Braces, Check, Download, FlaskConical, Pencil, Plus, Search, Trash2, Upload, X } from 'lucide-react'
 import { useI18n } from '@/i18n'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import {
@@ -46,7 +46,7 @@ import {
 import { Textarea } from '@/components/ui/textarea'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { notifyError } from '@/components/primitives/notify'
-import { ProcessingBackButton, ProcessingIconButton, ProcessingPageHeading, textProcessingPath, type BreadcrumbEntry } from '../text-processing/ProcessingPage'
+import { ProcessingBackButton, ProcessingIconButton, ProcessingPageHeading, ProcessingRowLink, textProcessingPath, type BreadcrumbEntry } from '../text-processing/ProcessingPage'
 import { LANGUAGE_CODES, LANGUAGE_LABELS } from '../../../../shared/languages'
 import {
   exportWordRulesCsv,
@@ -260,35 +260,25 @@ export function WordRulesTab({ kind, libraryId }: { kind: WordRuleKind; libraryI
                       <TableHead scope="col">{t('suite.scope')}</TableHead>
                       <TableHead scope="col" className="processing-fit">{p('entries')}</TableHead>
                       <TableHead scope="col" className="processing-fit">{t('suite.active')}</TableHead>
-                      <TableHead scope="col" className="processing-fit text-right">{t('suite.textActions')}</TableHead>
                     </TableRow>
                   </TableHeader>
                   <TableBody>
                     {libraries.map(item => (
-                      <TableRow key={item.id}>
+                      <TableRow key={item.id} className="relative">
                         <TableCell className="processing-text-cell">
-                          <a className="processing-table-link font-medium" href={base + '/' + encodeURIComponent(item.id)}>{item.name}</a>
+                          <ProcessingRowLink href={base + '/' + encodeURIComponent(item.id)}>{item.name}</ProcessingRowLink>
                         </TableCell>
                         <TableCell className="processing-text-cell">
                           <Badge variant="secondary">{scopeName(item)}</Badge>
                         </TableCell>
                         <TableCell>{item.entries.length}</TableCell>
                         <TableCell>
-                          <Switch aria-label={t('suite.active') + ' ' + item.name} disabled={busy}
-                            checked={item.enabled} onCheckedChange={enabled => void mutate({ action: 'saveLibrary', library: { ...item, enabled } })}>
-                            <SwitchThumb />
-                          </Switch>
-                        </TableCell>
-                        <TableCell>
-                          <div className="text-processing-actions">
-                            <Tooltip>
-                              <TooltipTrigger render={
-                                <ProcessingIconButton label={t('suite.textOpenTable') + ' ' + item.name} nativeButton={false}
-                                  render={<a href={base + '/' + encodeURIComponent(item.id)} />}><ChevronRight /></ProcessingIconButton>
-                              } />
-                              <TooltipContent>{t('suite.textOpenTable')}</TooltipContent>
-                            </Tooltip>
-                          </div>
+                          <span className="relative z-10 inline-flex">
+                            <Switch aria-label={t('suite.active') + ' ' + item.name} disabled={busy}
+                              checked={item.enabled} onCheckedChange={enabled => void mutate({ action: 'saveLibrary', library: { ...item, enabled } })}>
+                              <SwitchThumb />
+                            </Switch>
+                          </span>
                         </TableCell>
                       </TableRow>
                     ))}

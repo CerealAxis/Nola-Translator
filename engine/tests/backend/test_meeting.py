@@ -22,7 +22,7 @@ from test_m07_s2s_pipeline import Provider
 
 AUTH = {"authorization": "Bearer test", "x-nola-provider-key": "test", "x-nola-provider-workspace": "test"}
 OUTPUT_NAMES = ("CABLE-A Input (VB-Audio)", "Headphones")
-INPUT_NAMES = ("Microphone", "CABLE-B Output (VB-Audio)")
+INPUT_NAMES = ("Microphone", "fixture")
 
 
 def config(kind="s2s"):
@@ -30,11 +30,14 @@ def config(kind="s2s"):
         "kind": "cascade", "asr_model": "resource:test-asr", "translation_model": "model:pinned-mt",
         "tts_model": "voice",
     })
-    body = {"command_id": str(uuid4()), "duck_volume": 0.25, "passthrough_key": "F8"}
+    body = {"command_id": str(uuid4()), "passthrough_key": "F8"}
     for i, lane in enumerate(("uplink", "downlink")):
         target = ("en", "zh")[i]
         body[lane] = {
-            "pipeline": pipeline, "input": {"kind": ("microphone", "virtual_input")[i], "device_id": INPUT_NAMES[i]},
+            "pipeline": pipeline, "input": (
+                {"kind": "microphone", "device_id": INPUT_NAMES[0]} if i == 0 else
+                {"kind": "process_audio", "capture_backend": "windows_process_include", "process_selection_id": INPUT_NAMES[1]}
+            ),
             "source_language": "auto" if kind == "s2s" else ("zh", "en")[i],
             "target_languages": [target], "speech_target_language": target,
             "required_outputs": ["audio"], "silence_end_ms": 300,
@@ -125,10 +128,13 @@ class Gateway:
 def audio(monkeypatch):
     outputs = dict(zip((config()["uplink_output_id"], config()["downlink_output_id"]), OUTPUT_NAMES))
     monkeypatch.setattr(AudioDeviceRegistry, "refresh", lambda _: [
-        SimpleNamespace(device_id=id_, name=name) for id_, name in [*outputs.items(), *((n, n) for n in INPUT_NAMES)]
+        *(SimpleNamespace(device_id=id_, name=name, kind="systemOutput") for id_, name in outputs.items()),
+        SimpleNamespace(device_id="16ch", name="CABLE In 16ch (VB-Audio Virtual Cable)", kind="systemOutput"),
+        SimpleNamespace(device_id=INPUT_NAMES[0], name=INPUT_NAMES[0], kind="microphone"),
+        SimpleNamespace(device_id="cable-a-mic", name="CABLE-A Output (VB-Audio)", kind="microphone"),
     ])
     captures = dict(zip(INPUT_NAMES, (Capture(), Capture())))
-    monkeypatch.setattr(meeting, "_desktop_backend", lambda config: captures[config.device_id])
+    monkeypatch.setattr(meeting, "_desktop_backend", lambda config: captures[config.process_selection_id or config.device_id])
     monkeypatch.setattr(meeting_audio.pyaudio, "PyAudio", AudioBackend)
     key = Event()
     monkeypatch.setattr(api, "_key_reader", lambda _: key.is_set)
@@ -179,13 +185,13 @@ def test_meeting_two_provider_routes_hold_fence_restore_and_release(audio):
         assert up.output.translation_samples == 0
         client.portal.call(captures[INPUT_NAMES[0]].put, 0.25)
         client.portal.call(captures[INPUT_NAMES[1]].put, 0.125)
-        wait_until(lambda: bool(up.output.original) and bool(down.output.original))
+        wait_until(lambda: bool(up.output.original) and bool(gateway.providers[1].input))
         telemetry = client.get(url, headers=AUTH).json()["telemetry"]
         assert telemetry["uplink"]["input_peak"] == pytest.approx(0.25)
         assert telemetry["downlink"]["input_peak"] == pytest.approx(0.125)
         assert telemetry["uplink"]["input_age_ms"] is not None
         assert np.allclose(up.output.stream.render(), 0.25)
-        assert np.all(down.output.stream.render() > 0.5)
+        assert np.allclose(down.output.stream.render(), 0.5)
         assert not gateway.providers[0].input
         wait_until(lambda: bool(gateway.providers[1].input))
 
@@ -202,7 +208,8 @@ def test_meeting_two_provider_routes_hold_fence_restore_and_release(audio):
         assert app.state.backend.session_manager.slot_holder is None
 
 
-def test_cascade_transcribes_translates_and_synthesizes_both_directions(audio, monkeypatch):
+@pytest.mark.parametrize("captions_only", [False, True], ids=["meeting", "game"])
+def test_cascade_translates_both_directions_and_only_synthesizes_enabled_audio(audio, monkeypatch, captions_only):
     class Cascade(FakeGateway):
         def __init__(self):
             super().__init__()
@@ -241,6 +248,11 @@ def test_cascade_transcribes_translates_and_synthesizes_both_directions(audio, m
     app = create_app(control_token="test", gateway=gateway, enable_gateway=True)
     with TestClient(app) as client:
         body = config("cascade")
+        if captions_only:
+            body["downlink_output_id"] = ""
+            body["downlink"]["required_outputs"] = ["source_text", "translated_text"]
+            del body["downlink"]["speech_target_language"]
+            body["downlink"]["pipeline"] = {key: value for key, value in body["downlink"]["pipeline"].items() if key != "tts_model"}
         response = client.post("/api/v2/meetings", json=body, headers=AUTH)
         assert response.status_code == 201, response.text
         group = next(iter(app.state.backend.meetings.values()))
@@ -251,27 +263,38 @@ def test_cascade_transcribes_translates_and_synthesizes_both_directions(audio, m
                     capture.put(value)
 
         client.portal.call(put_utterances)
-        wait_until(lambda: all(route.output.translation_samples for route in group.routes))
+        outputs = [route for route in group.routes if route.output is not None]
+        assert len(outputs) == (1 if captions_only else 2)
+        wait_until(lambda: all(route.output.translation_samples for route in outputs))
+        wait_until(lambda: any(row["direction"] == "downlink" and row["translations"]
+                               for row in client.portal.call(group.snapshot)["segments"]))
         assert len(set(gateway.transcribed)) == 2
-        assert {text for _, text in gateway.synthesized} == {"en:Spoken phrase", "zh:Spoken phrase"}
+        expected = {"en:Spoken phrase"} if captions_only else {"en:Spoken phrase", "zh:Spoken phrase"}
+        assert {text for _, text in gateway.synthesized} == expected
         telemetry = group.snapshot()["telemetry"]
         assert telemetry["uplink"]["source_text"] == "Spoken phrase"
         assert telemetry["uplink"]["translated_text"] == "en:Spoken phrase"
         assert telemetry["downlink"]["translated_text"] == "zh:Spoken phrase"
-        assert all(route["playback"] == "playing" for route in telemetry.values())
-        assert all(np.max(route.output.stream.render()) >= 0.25 for route in group.routes)
-        wait_until(lambda: all(route["playback"] == "finished" for route in group.snapshot()["telemetry"].values()))
+        if captions_only:
+            assert telemetry["downlink"]["playback"] == "idle"
+        assert all(telemetry[route.name]["playback"] == "playing" for route in outputs)
+        assert all(np.max(route.output.stream.render()) >= 0.25 for route in outputs)
+        wait_until(lambda: all(group.snapshot()["telemetry"][route.name]["playback"] == "finished" for route in outputs))
+        if captions_only:
+            route_path = f'/api/v2/meetings/{body["command_id"]}'
+            assert client.patch(route_path, json={"paused": True}, headers=AUTH).json()["paused"]
+            assert not client.patch(route_path, json={"paused": False}, headers=AUTH).json()["paused"]
+            assert client.delete(route_path, headers=AUTH).json()["state"] == "closed"
 
 
-def test_application_audio_does_not_monitor_original_and_accepts_one_standard_cable(audio, monkeypatch):
-    captures, _ = audio
+def test_application_audio_does_not_monitor_original_with_one_virtual_cable(audio):
     body = config()
-    body["downlink"]["input"] = {"kind": "process_audio", "capture_backend": "windows_process_include", "process_selection_id": "fixture"}
-    capture = Capture()
-    monkeypatch.setattr(meeting, "_desktop_backend", lambda config: capture if config.kind == "process_audio" else captures[config.device_id])
     gateway = Gateway()
     app = create_app(control_token="test", gateway=gateway, enable_gateway=True)
     with TestClient(app) as client:
+        invalid = {**body, "command_id": str(uuid4()), "downlink_output_id": "16ch"}
+        response = client.post("/api/v2/meetings", json=invalid, headers=AUTH)
+        assert response.status_code == 400
         response = client.post("/api/v2/meetings", json=body, headers=AUTH)
         assert response.status_code == 201, response.text
         group = next(iter(app.state.backend.meetings.values()))

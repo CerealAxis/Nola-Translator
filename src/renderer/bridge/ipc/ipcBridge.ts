@@ -149,7 +149,7 @@ export function createIpcBridge(): NolaBridge {
     },
     meetingMode: injectedApi()?.meetingMode ? {
       snapshot: () => call('meetingMode', api => api.meetingMode!.snapshot()),
-      start: settings => call('meetingMode', api => api.meetingMode!.start(settings)),
+      start: (settings, surface) => call('meetingMode', api => api.meetingMode!.start(settings, surface)),
       stop: () => call('meetingMode', api => api.meetingMode!.stop()),
       setPaused: paused => call('meetingMode', api => api.meetingMode!.setPaused(paused)),
       onChanged: cb => subscribe('meetingMode', api => api.meetingMode?.onChanged ?? (() => () => undefined), cb),

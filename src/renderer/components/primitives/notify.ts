@@ -1,11 +1,11 @@
 import { closeToast, showToast, updateToast } from '../ui/toast'
 import type { ToastPayload, ToastType } from '../ui/toast'
-import { getBridge } from '@/store'
+import { getBridge, stores } from '@/store'
 import type { MainErrorNotification } from '@/bridge'
 import { relayOverlayToast } from '@/bridge/ipc/ipcBridge'
 import type { I18nContextValue, TranslationKey } from '@/i18n'
 import { resolveUiLanguage, translate } from '@/i18n'
-import { gatewayStartupHint, bindingIsLocal, type GatewayCapability, type ModelGatewaySnapshot } from '../../../shared/model-gateway'
+import { DEFAULT_MODEL_GATEWAY, gatewayStartupHint, needsPreloadedModel, type GatewayCapability, type ModelGatewaySnapshot } from '../../../shared/model-gateway'
 import { appendSupportCode, SUPPORT_ERROR_CATALOG, supportErrorCodeForCause } from '../../../shared/error-catalog'
 import { featureConflictOwner } from '../../../shared/feature-activity'
 import { normalizeThrownError, restoreIpcError, stripIpcErrorMessage } from '../../../shared/ipc-error'
@@ -116,20 +116,22 @@ export function notifyGatewayModelUnavailable(message: string, description: stri
 }
 
 /** Returns whether startup is blocked. Explicit cloud bindings can run without the local gateway. */
-export async function notifyGatewayStartIssue(t: I18nContextValue['t'], missing?: GatewayCapability, binding?: string): Promise<boolean> {
-  const gateway = !binding || bindingIsLocal(binding) ? await getBridge()?.gateway?.snapshot().catch(() => undefined) : undefined
+export async function notifyGatewayStartIssue(t: I18nContextValue['t'], missing: GatewayCapability, binding?: string): Promise<boolean> {
+  const config = stores.settings.getState().settings?.modelGateway ?? DEFAULT_MODEL_GATEWAY
+  const requiresGateway = needsPreloadedModel(config, binding ?? '')
+  const gateway = requiresGateway ? await getBridge()?.gateway?.snapshot().catch(() => undefined) : undefined
   const service = missing ? gateway?.services?.[missing] : undefined
   const serviceFailure = service?.state === 'failed' && (!binding || service.model === binding)
     ? supportErrorCodeForCause(service.errorCode) : undefined
-  return notifyGatewayIssue(t, { state: gateway?.state, missing, binding, serviceFailure, startupFailureCode: gateway?.errorCode })
+  return notifyGatewayIssue(t, { state: gateway?.state, missing, requiresGateway, serviceFailure, startupFailureCode: gateway?.errorCode })
 }
 
 export function notifyGatewayIssue(t: I18nContextValue['t'], issue: {
-  state?: ModelGatewaySnapshot['state']; missing?: GatewayCapability; binding?: string;
+  state?: ModelGatewaySnapshot['state']; missing?: GatewayCapability; requiresGateway?: boolean;
   serviceFailure?: string; supportCode?: string; startupFailureCode?: string;
 }): boolean {
-  const { state, missing, binding, serviceFailure, supportCode, startupFailureCode } = issue
-  if ((!binding || bindingIsLocal(binding)) && state !== 'running') {
+  const { state, missing, requiresGateway, serviceFailure, supportCode, startupFailureCode } = issue
+  if (requiresGateway && state !== 'running') {
     const title: TranslationKey = state === 'stopped' ? 'gateway.notStarted'
       : state === 'failed' ? 'gateway.startupFailed'
         : state ? `gateway.${state}` : 'gateway.startupStatusUnavailable'
@@ -148,8 +150,8 @@ export function notifyGatewayIssue(t: I18nContextValue['t'], issue: {
     notifyGatewayModelUnavailable(t('gateway.selectedModelUnavailable', { name }), /\{\w+\}/.test(description) ? t('gateway.serviceFailed') : description, t('gateway.title'), supportCode ?? serviceFailure)
     return true
   }
-  if (binding && !bindingIsLocal(binding)) {
-    notifyError(t('gateway.selectedModelUnavailable', { name }), { description: t('gateway.selectedCloudHint'), supportCode,
+  if (!requiresGateway) {
+    notifyError(t('gateway.selectedModelUnavailable', { name }), { description: t('gateway.languageModelsHint'), supportCode,
       action: { label: t('nav.models'), onPress: () => {
         const bridge = getBridge()
         if (bridge?.app.openMainPage) void bridge.app.openMainPage('#/models').catch(error => console.error('[models.navigation]', error))

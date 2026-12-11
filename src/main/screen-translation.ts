@@ -6,9 +6,8 @@ import { BrowserWindow, desktopCapturer, globalShortcut, ipcMain, screen } from 
 import type { IpcMainInvokeEvent, Rectangle, WebContents } from 'electron'
 import { electronShortcut } from '../shared/keyboard-shortcuts'
 import type { AppSettings } from '../shared/settings'
-import { defaultRealtimeS2s } from '../shared/settings'
 import { bindingIsLocal, type ModelGatewaySnapshot } from '../shared/model-gateway'
-import { screenProcessingMode, screenTranslationModel } from '../shared/screen-translation'
+import { screenTranslationModel, translationEntryIssue } from '../shared/screen-translation'
 import type { DirectModelRequest, DirectModelResult } from '../shared/agent-workspace'
 import { screenCommandSchema, screenConfigSchema, screenShortcutsSchema, screenPresetSchema, screenRegionSetSchema, type ScreenRegionSet, type ScreenRegionPreset, type ScreenShortcuts, type ScreenConfig, type ScreenCaptureRequest, type ScreenCaptureResult, type ScreenSnapshot, type ScreenSource, type ScreenOcrRequest, type ScreenOcrResult } from '../shared/screen-translation'
 import type { FeatureActivity, FeatureLease } from './feature-activity'
@@ -39,6 +38,7 @@ const translationCauses = new Map([
 interface ScreenTranslationOptions {
   mainDir: string; configPath: string; prepareOcr(language: string): Promise<() => void>
   gatewaySnapshot(): GatewaySnapshot
+  refreshModels(): Promise<unknown>
   captureScreen(request: ScreenCaptureRequest, signal: AbortSignal): Promise<ScreenCaptureResult>
   releaseScreenCapture?(sessionId: string): Promise<void>
   getMainWindow?(): BrowserWindow | null
@@ -512,22 +512,11 @@ export class ScreenTranslation {
     this.publish()
   }
 
-  private checkGateway(operation: 'start' | 'resume', gateway: GatewaySnapshot): boolean {
-    if (gateway.state !== 'running') { this.fail('gatewayNotReady', operation, undefined, gateway); return false }
-    if (screenProcessingMode(this.state.config) === 'default' && defaultRealtimeS2s(this.options.settings())) {
-      this.fail('s2sUnsupported', operation)
-      return false
-    }
-    return true
-  }
-
-  private checkTranslationModel(operation: 'start' | 'resume', gateway: GatewaySnapshot): boolean {
-    const model = screenTranslationModel(this.state.config, this.options.settings())
-    if (!model) { this.fail('translationModelMissing', operation, undefined, gateway); return false }
-    if (model === 'cloud:recognition' || !gateway.availableModels?.mt?.some(candidate => candidate.binding === model)) {
-      this.fail('translationModelNotReady', operation, undefined, gateway)
-      return false
-    }
+  private checkStart(operation: 'start' | 'resume'): boolean {
+    const settings = this.options.settings()
+    const gateway = this.options.gatewaySnapshot()
+    const issue = translationEntryIssue(screenTranslationModel(this.state.config, settings), settings, gateway)
+    if (issue) { this.fail(issue, operation, undefined, gateway); return false }
     return true
   }
 
@@ -536,23 +525,20 @@ export class ScreenTranslation {
     await this.stopping
     if (this.disposed || this.state.status === 'starting' || this.state.status === 'running' || this.editor) return
     if (this.overlay && this.releaseOcr) { await this.resume(); await this.showToolbar(); return }
-    if (!this.checkGateway('start', this.options.gatewaySnapshot())) return
     const lifecycle = ++this.lifecycle
     this.state.status = 'starting'; this.clearFailure(); this.publish()
     let stage: 'start' | 'ocr' | 'capture' = 'start'
     try {
+      await this.options.refreshModels()
+      if (lifecycle !== this.lifecycle || this.disposed || !this.checkStart('start')) return
       this.lease = this.options.activity?.acquire('screen-translation', () => this.stop())
       stage = 'ocr'
       const release = await this.options.prepareOcr(this.ocrLanguage())
       if (lifecycle !== this.lifecycle || this.disposed) { release(); return }
       this.releaseOcr = release
-      const gateway = this.options.gatewaySnapshot()
-      if (!this.checkGateway('start', gateway) || !this.checkTranslationModel('start', gateway)) return
       stage = 'capture'
       const changed = await this.desktopSource()
       if (lifecycle !== this.lifecycle || this.disposed) return
-      const currentGateway = this.options.gatewaySnapshot()
-      if (!this.checkGateway('start', currentGateway) || !this.checkTranslationModel('start', currentGateway)) return
       if (changed) { await this.edit(); this.editReturn = 'running'; return }
       const config = this.state.config
       if (config.captureMode === 'regions' && !config.regions.length) { await this.edit(); this.editReturn = 'running'; return }
@@ -566,8 +552,6 @@ export class ScreenTranslation {
       if (config.captureMode === 'cursor') this.updateCursorRegion()
       await this.openCapture(lifecycle)
       if (lifecycle !== this.lifecycle || this.disposed) return
-      const readyGateway = this.options.gatewaySnapshot()
-      if (!this.checkGateway('start', readyGateway) || !this.checkTranslationModel('start', readyGateway)) return
       this.resetPipeline()
       if (config.captureMode === 'cursor') this.cursorTimer = setInterval(() => this.updateCursorRegion(), 100)
       this.state.status = this.canRun() ? 'running' : 'waiting'
@@ -578,8 +562,7 @@ export class ScreenTranslation {
       if (lifecycle !== this.lifecycle || this.disposed) return
       const gateway = this.options.gatewaySnapshot()
       const reason = error instanceof Error ? error.message : ''
-      if (gateway.state !== 'running') { this.fail('gatewayNotReady', 'start', error, gateway); return }
-      const known = [...ocrErrors, 'targetChanged', 'targetUnavailable'] as const
+      const known = [...ocrErrors, 'gatewayNotReady', 'targetChanged', 'targetUnavailable'] as const
       this.fail(known.find(code => code === reason) ?? (stage === 'capture' ? 'captureFailed' : 'startFailed'), stage, error, gateway)
     }
   }
@@ -598,14 +581,11 @@ export class ScreenTranslation {
     await this.ready
     await this.stopping
     if (this.disposed || this.editor || this.state.status === 'starting') return
-    const gateway = this.options.gatewaySnapshot()
-    if (!this.checkGateway('resume', gateway)) return
     if (!this.overlay || !this.lease && this.options.activity) { await this.stop(); await this.start(); return }
-    if (gateway.services?.ocr && !['pending', 'loading', 'ready'].includes(gateway.services.ocr.state)) {
-      this.fail('ocrNotReady', 'resume', undefined, gateway)
-      return
-    }
-    if (!this.checkTranslationModel('resume', gateway)) return
+    const lifecycle = this.lifecycle
+    await this.options.refreshModels()
+    if (lifecycle !== this.lifecycle || this.disposed || this.editor) return
+    if (!this.checkStart('resume')) return
     this.userPaused = false
     this.singleRead = false
     this.requestedRegions.clear()

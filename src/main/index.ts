@@ -47,8 +47,8 @@ import type { AppSettings, CredentialProvider, OverlaySettings } from '../shared
 import { DEFAULT_APPEARANCE, defaultRealtimeS2s, MIMO_TTS_BINDING, NO_TRANSLATION_LANGUAGE, REALTIME_S2S_MODELS } from '../shared/settings'
 import { z } from 'zod'
 import { isModelEnabled, sceneModelBinding } from '../shared/model-policy'
-import { gatewayConcurrency, bindingIsLocal, resolveSessionModelBindings } from '../shared/model-gateway'
-import { meetingModeSettingsSchema } from '../shared/meeting-mode'
+import { gatewayConcurrency, bindingIsLocal, needsPreloadedModel, resolveSessionModelBindings } from '../shared/model-gateway'
+import { meetingAudioIssue, meetingModeSettingsSchema } from '../shared/meeting-mode'
 import { audioSourceSchema } from '../shared/schemas'
 import type { SessionConfig } from '../shared/contracts'
 import type { MainErrorNotification } from '../shared/bridge'
@@ -269,8 +269,8 @@ function createOverlayWindow(theme: AppSettings['theme'], overlay: OverlaySettin
   window.setFocusable(true)
   window.setBounds(computeOverlayBounds('bottom', display.workArea, window.getBounds()))
   const publishVisibility = (): void => {
-    if (quitting || window.isDestroyed()) return
-    const visible = window.isVisible()
+    if (quitting) return
+    const visible = !window.isDestroyed() && window.isVisible() && !window.isMinimized()
     for (const target of BrowserWindow.getAllWindows()) {
       if (target !== window) sendToRenderer(target, 'overlay:visibility-changed', visible)
     }
@@ -860,7 +860,7 @@ if (!hasSingleInstanceLock) {
     }))
     const desktopEngine = createSessionEngine()
     const browserEngine = createSessionEngine()
-    const performanceMonitor = new PerformanceMonitorWindow(__dirname, () => gateway?.isRunning === true && !!backend?.ready)
+    const performanceMonitor = new PerformanceMonitorWindow(__dirname, () => !!backend?.ready)
     ipcMain.handle('model-gateway:performance-snapshot', event => {
       const signal = performanceMonitor.snapshotSignal(event)
       if (!backend?.ready) throw new Error('Gateway performance data unavailable')
@@ -868,10 +868,7 @@ if (!hasSingleInstanceLock) {
     })
     loggedHandle('model-gateway:open-performance-monitor', async event => {
       assertFeatureSender(event, true)
-      if (!gateway?.isRunning) throw new Error('gatewayNotRunning')
       if (!backend?.ready) await ensureRealtimeBackend()
-      if (!gateway?.isRunning || !backend?.ready) throw new Error('Gateway performance data unavailable')
-      await gatewayPerformanceSnapshot(backend, AbortSignal.timeout(4000))
       return performanceMonitor.open(settings.current().theme)
     })
     let playbackEndpoint: { token: string; target: Electron.WebContents; client: BackendSession; ready: (result: true | 'audioRouteConflict' | 'audioPlaybackUnavailable') => void } | undefined
@@ -895,7 +892,7 @@ if (!hasSingleInstanceLock) {
     const readMtCredential = (slot: CredentialProvider) => credentials.get(slot)
     const openPlanTranslation: OpenPlanTranslation = async profile => {
       const currentGateway = gateway
-      if (!currentGateway) throw new Error('gatewayNotRunning')
+      if (!currentGateway) throw new Error('realtimeBackendUnavailable')
       const relay = await llmTranslationRelay.register(() => currentGateway.acquireLanguageModel(`custom:${profile.id}`, false, 'translation'))
       return { options: { endpoint: relay.endpoint, apiKey: relay.apiKey, model: profile.model,
         apiFormat: 'chat-completions', contextWindow: profile.contextWindow, maxOutputTokens: profile.maxOutputTokens }, release: relay.release }
@@ -1100,13 +1097,12 @@ if (!hasSingleInstanceLock) {
     })
     browserEngine.on('event', event => browserSessions.handleEvent(event))
     browserEngine.on('state', state => { if (state === 'failed' || state === 'recovering') browserSessions.releaseOnLoss() })
-    const meetingMode = new MeetingMode(activity, async mode => {
+    const meetingMode = new MeetingMode(activity, async (mode, surface) => {
       if (process.platform !== 'win32') throw new MeetingModeError({ key: 'meeting.windowsRequired' })
       if (sessions.busy || browserSessions.busy || componentInstalling) throw new MeetingModeError({ key: 'meeting.busy' })
-      if ((!mode.uplinkEnabled && !mode.downlinkEnabled)
-          || mode.uplinkEnabled && (!mode.microphoneId || !mode.uplinkOutputId)
-          || mode.downlinkEnabled && (!mode.headphonesId || !(mode.downlinkSource === 'application' ? mode.applicationId : mode.downlinkInputId))
-          || mode.localLanguage === mode.remoteLanguage) throw new MeetingModeError({ key: 'meeting.invalidRoute' })
+      const audioIssue = meetingAudioIssue(mode, surface)
+      if (audioIssue) throw new MeetingModeError({ key: audioIssue })
+      if (mode.localLanguage === mode.remoteLanguage) throw new MeetingModeError({ key: 'meeting.differentLanguagesRequired' })
       const current = settings.current()
       const s2sModel = mode.pipeline === 's2s' || mode.pipeline === 'auto' && defaultRealtimeS2s(current)
         ? current.realtime?.s2sModel ?? REALTIME_S2S_MODELS[0] : undefined
@@ -1118,8 +1114,12 @@ if (!hasSingleInstanceLock) {
       }
       const s2sSources = s2sModel ? remoteSourceLanguages({ ...current.recognition, provider: 'aliyun', aliyunModel: s2sModel }) : undefined
       const sourceOf = (code: string) => s2sSources && !s2sSources.includes(code) ? 'auto' : code
-      await ensureRealtimeBackend()
-      if (!backend?.ready) throw new MeetingModeError({ key: 'meeting.backendUnavailable' })
+      try { await ensureRealtimeBackend() }
+      catch (error) {
+        logDiagnostic('meeting.backend.prepare.failed', { error })
+        throw new MeetingModeError({ key: 'meeting.serviceStartFailed' })
+      }
+      if (!backend?.ready) throw new MeetingModeError({ key: 'meeting.serviceStartFailed' })
       const client = new BackendSession(backend, { onEvent: () => {} })
       const speechRelayTokens: string[] = []
       const translationReleases: Array<() => void> = []
@@ -1136,26 +1136,26 @@ if (!hasSingleInstanceLock) {
         const config = resolveSessionModelBindings({
           ...recognitionFieldsOf(current.recognition), ...fallbackTranslationFieldsOf(current.translation),
           audioSource: mode.uplinkEnabled ? { kind: 'microphone', deviceId: mode.microphoneId }
-            : mode.downlinkSource === 'application' ? { kind: 'processAudio', deviceId: mode.applicationId }
-              : { kind: 'virtualInput', deviceId: mode.downlinkInputId },
+            : { kind: 'processAudio', deviceId: mode.applicationId },
           sourceLanguage: sourceOf(mode.uplinkEnabled ? mode.localLanguage : mode.remoteLanguage),
           targetLanguages: [mode.uplinkEnabled ? mode.remoteLanguage : mode.localLanguage], recognitionMode: 'realtime', compute: current.compute,
           recognitionModelId: current.recognition.modelId, recognitionBinding: sceneModelBinding(current, 'asr'),
           translationBinding: sceneModelBinding(current, 'mt'),
           translationProvider: current.translation.provider, translationModelId: current.translation.localModelId,
         })
-        let meetingVoiceRef = mode.voiceRef
-        const mapDirection = async (direction: SessionConfig) => {
+        const mapDirection = async (direction: SessionConfig, voiceRef: SessionConfig['speechVoiceRef'], captionsOnly = false) => {
+          if (captionsOnly) {
+            const prepared = await prepareRealtimeCredentials({ ...direction, outputMode: 'translation' }, current, translationReleases, s2sModel)
+            return mapSessionConfig(prepared, current, enabled, { output: 'translation', s2sModel })
+          }
           const prepared = await prepareRealtimeCredentials({ ...direction, outputMode: 'speech', speechModelId: speechModel,
-            speechVoiceRef: meetingVoiceRef }, current, translationReleases, s2sModel)
+            speechVoiceRef: voiceRef ?? mode.voiceRef }, current, translationReleases, s2sModel)
           if (prepared.speechRelay) speechRelayTokens.push(prepared.speechRelay.token)
-          if (prepared.speechSnapshot?.profileId) meetingVoiceRef = { kind: 'profile', profileId: prepared.speechSnapshot.profileId, revision: prepared.speechSnapshot.profileRevision }
           return mapSessionConfig(prepared, { ...current, synthesis }, enabled, { output: 'speech', s2sModel, ttsApiKey })
         }
-        const uplink = mode.uplinkEnabled ? await mapDirection(config) : undefined
-        const downlink = mode.downlinkEnabled ? await mapDirection({ ...config, audioSource: mode.downlinkSource === 'application'
-          ? { kind: 'processAudio', deviceId: mode.applicationId } : { kind: 'virtualInput', deviceId: mode.downlinkInputId },
-          sourceLanguage: sourceOf(mode.remoteLanguage), targetLanguages: [mode.localLanguage] }) : undefined
+        const uplink = mode.uplinkEnabled ? await mapDirection(config, mode.uplinkVoiceRef) : undefined
+        const downlink = mode.downlinkEnabled ? await mapDirection({ ...config, audioSource: { kind: 'processAudio', deviceId: mode.applicationId },
+          sourceLanguage: sourceOf(mode.remoteLanguage), targetLanguages: [mode.localLanguage] }, mode.downlinkVoiceRef, surface === 'game') : undefined
         if (mode.uplinkEnabled && !uplink || mode.downlinkEnabled && !downlink) throw new MeetingModeError({ key: 'meeting.modelConfiguration' })
         if (downlink?.config.input.capture_backend === 'windows_process_include') await client.preflightProcess(downlink.config.input.process_selection_id!)
         if (!s2sModel) await syncRealtimeGlossary(backend, await glossary.snapshot())
@@ -1233,9 +1233,10 @@ if (!hasSingleInstanceLock) {
       await inputPreview.done.catch(() => undefined)
     })
     loggedHandle('meeting-mode:snapshot', event => { assertFeatureSender(event); return meetingMode.snapshot() })
-    loggedHandle('meeting-mode:start', (event, value: unknown) => {
+    loggedHandle('meeting-mode:start', (event, value: unknown, surface: unknown) => {
       assertFeatureSender(event, true)
-      return meetingMode.start(meetingModeSettingsSchema.parse(value))
+      const target = z.enum(['meeting', 'game']).default('meeting').parse(surface)
+      return meetingMode.start(meetingModeSettingsSchema.parse(value), target)
     })
     loggedHandle('meeting-mode:stop', event => { assertFeatureSender(event); return meetingMode.stop() })
     loggedHandle('meeting-mode:set-paused', (event, value: unknown) => { assertFeatureSender(event); return meetingMode.setPaused(z.boolean().parse(value)) })
@@ -1316,7 +1317,6 @@ if (!hasSingleInstanceLock) {
           name: `${item.name} (${item.pid})`, deviceId: `process:${item.selection_id}`, kind: 'processAudio' as const, isDefault: false,
         }] : [])
       },
-      () => gateway?.snapshot().state === 'running',
       async (resourceId, action, source) => {
         if (resourceId === 'python-opencv' && action === 'remove') {
           const ocr = gateway?.snapshot().services.ocr?.model
@@ -1335,11 +1335,14 @@ if (!hasSingleInstanceLock) {
       },
     )
     const browserMtBinding = () => browserTextModel(settings.current(), gateway?.snapshot())
-    const browserMtUnavailable = () => bindingIsLocal(sceneModelBinding(settings.current(), 'mt')) && gateway?.snapshot().state !== 'running'
-      ? 'gatewayNotRunning' as const : 'browserTextModelUnavailable' as const
+    const browserMtUnavailable = () => {
+      const current = settings.current()
+      return needsPreloadedModel(current.modelGateway, sceneModelBinding(current, 'mt')) && !gateway?.isRunning
+        ? 'gatewayNotRunning' as const : 'browserTextModelUnavailable' as const
+    }
     browserConnection = new BrowserConnection({ engine: browserEngine, sessions: browserSessions, activity, useGateway: true, getSystemTextScale,
       inferCapability: async (request, signal) => {
-        if (!gateway) throw new Error('gatewayNotRunning')
+        if (!gateway) throw new Error('realtimeBackendUnavailable')
         if (request.type === 'generate') {
           const lease = await gateway.acquireLanguageModel(request.model)
           let failure: unknown
@@ -1435,14 +1438,19 @@ if (!hasSingleInstanceLock) {
     let gatewayLease: FeatureLease | null = null
     let gatewayStarting: Promise<unknown> | null = null
     const stopGateway = async () => {
-      await comicTranslation?.stop()
-      await gameTranslation?.stop()
-      await gameUnity?.stop()
-      await screenTranslation?.stop()
+      const current = settings.current()
+      const keepOnDemand = current.modelGateway.loadMode !== 'direct'
+      if (!keepOnDemand) {
+        if (needsPreloadedModel(current.modelGateway, screenTranslationModel(screenConfigSchema.parse({}), current))) {
+          await gameTranslation?.stop()
+          await gameUnity?.stop()
+        }
+        await screenTranslation?.stop()
+        if (browserSessions.usesLocalModels) await browserConnection?.stopCaptionService()
+        await Promise.all([sessions, browserSessions].filter(controller => controller.usesLocalModels).map(controller => controller.stopCurrent()))
+      }
       const pending = gatewayStarting
-      if (browserSessions.usesLocalModels) await browserConnection?.stopCaptionService()
-      await Promise.all([sessions, browserSessions].filter(controller => controller.usesLocalModels).map(controller => controller.stopCurrent()))
-      await gateway!.stop()
+      await gateway!.stop(keepOnDemand)
       if (pending) await pending.catch(() => undefined)
       gatewayLease?.release()
       gatewayLease = null
@@ -1527,7 +1535,6 @@ if (!hasSingleInstanceLock) {
       getKey: () => credentials.get('model-gateway'), setKey: value => credentials.set('model-gateway', value),
       chatGptPlanPresence,
       onChanged: snapshot => {
-        if (snapshot.state !== 'running') performanceMonitor.close()
         for (const window of BrowserWindow.getAllWindows()) sendToRenderer(window, 'model-gateway:changed', snapshot)
         if (snapshot.state === 'failed' || snapshot.state === 'stopped') { gatewayLease?.release(); gatewayLease = null }
       },
@@ -1640,10 +1647,6 @@ if (!hasSingleInstanceLock) {
     loggedHandle('model-gateway:start', async event => {
       assertFeatureSender(event, true)
       if (activity.has('model-gateway') && gateway!.snapshot().state === 'running') return gateway!.snapshot()
-      const current = settings.current()
-      if (defaultRealtimeS2s(current) && !aliyunConnectionReady(current, await credentials.has('aliyun-asr'))) {
-        throw new Error('S2S_CONFIGURATION_MISSING')
-      }
       const lease = activity.acquire('model-gateway', stopGateway)
       gatewayLease = lease
       const task = gateway!.start()
@@ -1767,6 +1770,7 @@ if (!hasSingleInstanceLock) {
       glossary: () => glossary.snapshot(),
       mainDir: __dirname, configPath: join(dataRoot, 'screen-translation.json'),
       gatewaySnapshot: () => gateway!.snapshot(),
+      refreshModels: () => gateway!.snapshotWithCatalog(),
       getMainWindow: () => mainWindow,
       prepareOcr: async language => gateway!.acquireOcr(language), inferOcr: (request, signal) => gateway!.inferOcr(request, signal),
       captureScreen: (request, signal) => screenOcr!.capture(request, signal),
@@ -1784,7 +1788,7 @@ if (!hasSingleInstanceLock) {
       mainDir: __dirname,
       hookRoot: join(app.isPackaged ? process.resourcesPath : join(app.getAppPath(), 'build'), 'game-hook'),
       configPath: join(dataRoot, 'game-translation.json'), screen: screenTranslation,
-      settings: () => settings.current(), gatewaySnapshot: () => gateway!.snapshot(),
+      settings: () => settings.current(), gatewaySnapshot: () => gateway!.snapshotWithCatalog(),
       inferModel: (request, signal) => gateway!.infer(request, signal),
       glossary: () => glossary.snapshot(), getMainWindow: () => mainWindow, activity,
       publish: snapshot => { if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send('game:changed', snapshot) },
@@ -1793,12 +1797,7 @@ if (!hasSingleInstanceLock) {
       bundleRoot: join(app.isPackaged ? process.resourcesPath : join(app.getAppPath(), 'build'), 'game-unity'),
       activity,
       translate: (text, from, to, signal) => gameTranslation!.inferUnityText(text, from, to, signal),
-      checkModel: () => {
-        const state = gateway!.snapshot()
-        if (state.state !== 'running') throw new Error('gatewayNotReady')
-        const model = screenTranslationModel(screenConfigSchema.parse({}), settings.current())
-        if (!model || !state.availableModels?.mt?.some(item => item.binding === model)) throw new Error('translationModelNotReady')
-      },
+      checkModel: () => gameTranslation!.checkTranslationModel(),
       publish: snapshot => { if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send('game:unity-changed', snapshot) },
     })
     loggedHandle('game:snapshot', event => {
@@ -1807,7 +1806,7 @@ if (!hasSingleInstanceLock) {
       } else assertFeatureSender(event, true)
       return gameTranslation!.snapshot()
     })
-    loggedHandle('game:sources', event => { assertFeatureSender(event, true); return gameTranslation!.sources() })
+    loggedHandle('game:sources', event => { assertFeatureSender(event, true); return gameTranslation!.sources(true) })
     loggedHandle('game:command', (event, command: unknown) => { assertFeatureSender(event, true); return gameTranslation!.command(command) })
     loggedHandle('game:choose-unity-directory', async event => {
       assertFeatureSender(event, true)

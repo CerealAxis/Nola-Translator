@@ -30,7 +30,7 @@ const gameIssueKeys = {
   recordWriteFailed: 'suite.gameRecordError', gameExists: 'suite.gameAlreadyExists', gameNotFound: 'suite.notFound', invalidExecutable: 'suite.invalidExecutable',
   revisionConflict: 'suite.revisionConflict', staleSession: 'suite.gameSessionEnded', threadUnavailable: 'suite.hookThreadUnavailable',
   hookUnavailable: 'suite.hookUnavailable', targetUnavailable: 'suite.gameSessionEnded', targetChanged: 'suite.gameSessionEnded',
-  gatewayNotReady: 'gateway.notStarted', translationModelNotReady: 'suite.modelsNeeded', textTooLong: 'errors.translationInputTooLong',
+  gatewayNotReady: 'gateway.notStarted', translationModelNotReady: 'gateway.languageModelsHint', textTooLong: 'errors.translationInputTooLong',
   translationFailed: 'errors.translateFailed', hookThreadLimit: 'suite.hookThreadLimit', permissionDenied: 'suite.gamePermissionDenied',
   targetMismatch: 'suite.gameTargetMismatch', invalidHook: 'suite.invalidHook', hookTimeout: 'suite.hookConnectionFailed',
   hookProtocolError: 'suite.hookConnectionFailed', hookExited: 'suite.hookConnectionFailed', injectionTimeout: 'suite.hookConnectionFailed', injectionFailed: 'suite.hookConnectionFailed',

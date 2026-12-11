@@ -1,4 +1,4 @@
-"""Native playback and original-audio mixing for the meeting routes."""
+"""Native playback and microphone passthrough for meetings."""
 
 from __future__ import annotations
 
@@ -25,15 +25,12 @@ def _resample(samples: np.ndarray, source_rate: int, target_rate: int) -> np.nda
 
 
 class MeetingOutput:
-    def __init__(self, device_id: str, duck_volume: float, *, monitor: bool):
+    def __init__(self, device_id: str):
         self.loop = asyncio.get_running_loop()
         self.lock = Lock()
         self.original = deque()
         self.translation = deque()
         self.translation_samples = 0
-        self.duck_volume = duck_volume
-        self.gain = 1.0
-        self.monitor = monitor
         self.enabled = False
         self.passthrough = False
         self.stream = None
@@ -74,13 +71,12 @@ class MeetingOutput:
                 if done is not None and not done.done():
                     done.set_result(False)
             self.translation_samples = 0
-            self.gain = 1.0
 
     def add_original(self, samples: np.ndarray) -> None:
         samples = _resample(samples, TARGET_SAMPLE_RATE, self.rate)
         with self.lock:
-            if self.enabled and (self.monitor or self.passthrough):
-                # The capture and render clocks can drift. Keep the live monitor bounded.
+            if self.enabled and self.passthrough:
+                # The capture and render clocks can drift. Keep microphone passthrough bounded.
                 if len(self.original) >= 5:
                     self.original.popleft()
                 self.original.append(samples)
@@ -135,18 +131,8 @@ class MeetingOutput:
                 if done is not None:
                     delay = max(0, timing["output_buffer_dac_time"] - timing["current_time"]) + offset / self.rate
                     self.loop.call_soon_threadsafe(self.loop.call_later, delay, self._finish, done, True)
-            if self.monitor:
-                self._apply_gain(original[:offset], self.duck_volume, 0.012)
-                self._apply_gain(original[offset:], 1.0, 0.070)
         samples = np.clip(original + translated, -1.0, 1.0)
         return np.repeat(samples, self.channels).tobytes(), pyaudio.paContinue
-
-    def _apply_gain(self, samples: np.ndarray, target: float, seconds: float) -> None:
-        if not samples.size:
-            return
-        gain = target + (self.gain - target) * np.exp(-np.arange(1, samples.size + 1) / (self.rate * seconds))
-        samples *= gain
-        self.gain = float(gain[-1])
 
     def active(self) -> bool:
         return self.stream is not None and self.stream.is_active()

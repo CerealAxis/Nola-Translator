@@ -10,27 +10,36 @@ const language = z.string().refine(code => LANGUAGE_CODES.includes(code))
 
 export const meetingModeSettingsSchema = z.object({
   voiceRef: ttsVoiceRefSchema.optional(),
+  uplinkVoiceRef: ttsVoiceRefSchema.optional(),
+  downlinkVoiceRef: ttsVoiceRefSchema.optional(),
   uplinkEnabled: z.boolean().default(true),
   downlinkEnabled: z.boolean().default(true),
-  downlinkSource: z.enum(['cable', 'application']).default('cable'),
   applicationId: deviceId.default(''),
   captionScope: z.enum(['uplink', 'downlink', 'both']).default('downlink'),
   showSpeaker: z.boolean().default(true),
   microphoneId: deviceId,
   uplinkOutputId: deviceId,
-  downlinkInputId: deviceId,
   headphonesId: deviceId,
   localLanguage: language,
   remoteLanguage: language,
   pipeline: z.enum(['auto', 'cascade', 's2s']).default('auto'),
-  duckVolume: z.number().min(0).max(100).int(),
   passthroughKey: z.string().max(100).refine(isSupportedShortcut),
 })
 export type MeetingModeSettings = z.infer<typeof meetingModeSettingsSchema>
 export const DEFAULT_MEETING_MODE: MeetingModeSettings = {
-  uplinkEnabled: true, downlinkEnabled: true, downlinkSource: 'cable', applicationId: '', captionScope: 'downlink', showSpeaker: true,
-  microphoneId: '', uplinkOutputId: '', downlinkInputId: '', headphonesId: '',
-  localLanguage: 'zh', remoteLanguage: 'en', pipeline: 'auto', duckVolume: 20, passthroughKey: 'F9',
+  uplinkEnabled: true, downlinkEnabled: true, applicationId: '', captionScope: 'downlink', showSpeaker: true,
+  microphoneId: '', uplinkOutputId: '', headphonesId: '',
+  localLanguage: 'zh', remoteLanguage: 'en', pipeline: 'auto', passthroughKey: 'F9',
+}
+
+export type MeetingSurface = 'meeting' | 'game'
+
+export function meetingAudioIssue(mode: MeetingModeSettings, surface: MeetingSurface = 'meeting') {
+  if (!mode.uplinkEnabled && !mode.downlinkEnabled) return 'meeting.directionRequired' as const
+  if (mode.uplinkEnabled && !mode.microphoneId) return 'meeting.microphoneRequired' as const
+  if (mode.uplinkEnabled && !mode.uplinkOutputId) return 'meeting.cableRequired' as const
+  if (mode.downlinkEnabled && !mode.applicationId) return 'meeting.applicationRequired' as const
+  if (surface === 'meeting' && mode.downlinkEnabled && !mode.headphonesId) return 'meeting.outputRequired' as const
 }
 
 export interface MeetingRouteTelemetry {
@@ -42,6 +51,7 @@ export interface MeetingRouteTelemetry {
 }
 
 export interface MeetingModeSnapshot {
+  surface?: MeetingSurface
   paused?: boolean
   meetingId?: string
   segments?: readonly (CaptionSegment & { direction: 'uplink' | 'downlink' })[]
@@ -53,7 +63,7 @@ export interface MeetingModeSnapshot {
 
 export interface MeetingModeApi {
   snapshot(): Promise<MeetingModeSnapshot>
-  start(settings: MeetingModeSettings): Promise<MeetingModeSnapshot>
+  start(settings: MeetingModeSettings, surface?: MeetingSurface): Promise<MeetingModeSnapshot>
   stop(): Promise<MeetingModeSnapshot>
   setPaused(paused: boolean): Promise<MeetingModeSnapshot>
   onChanged(callback: (snapshot: MeetingModeSnapshot) => void): () => void

@@ -174,7 +174,7 @@ export interface NolaBridge {
     onLanguageModelStream?(callback: (event: import('../../shared/language-model').LanguageModelStreamEvent) => void): () => void
     openMainPage?(path: string): Promise<void>
     openDefaultBrowser(): Promise<void>
-    installVirtualCable?(): Promise<void>
+    installVirtualCable?(): Promise<'closed' | 'cancelled'>
     getVirtualCableDriverVersion?(): Promise<string | null>
     notifyMainError?(notification: MainErrorNotification): void
     previewOverlayToast?(notification: MainErrorNotification): void

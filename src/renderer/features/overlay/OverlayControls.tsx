@@ -220,8 +220,7 @@ export function OverlayControls({ active, locked }: OverlayControlsProps) {
   const missing = useStore(sessionStore, (state) => state.missing)
 
   const catalog = useAvailableModels()
-  const reportSwitch = (model: AvailableModel) => notifyInfo(t('gateway.modelSwitched', { name: model.name }),
-    { description: t('gateway.modelSwitchedLoaded') })
+  const reportSwitch = (model: AvailableModel) => notifyInfo(t('gateway.modelSwitched', { name: model.name }))
   const s2sModel = translationDisabled ? null
     : settings.realtime?.quickS2sModel === undefined ? defaultRealtimeS2s(settings) : settings.realtime.quickS2sModel
   const asr = useModelSelection('asr', catalog.asr, settings, reportSwitch, !!s2sModel, quickGatewayBinding(settings, 'asr'))

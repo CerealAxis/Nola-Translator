@@ -11,7 +11,7 @@ const item = 'nola-menu-item flex cursor-pointer items-center gap-2 rounded-nola
 export function DropdownMenuContent({ align, className, ...props }: Menu.Popup.Props & Pick<Menu.Positioner.Props, 'align'>) {
   return <Menu.Portal>
     <Menu.Positioner align={align} sideOffset={4} className="z-popup">
-      <Menu.Popup className={cn('rounded-nola-ui-lg bg-overlay text-overlay-foreground shadow-overlay', className)} {...props} />
+      <Menu.Popup data-slot="dropdown-menu-content" className={cn('rounded-nola-ui-lg bg-overlay text-overlay-foreground shadow-overlay', className)} {...props} />
     </Menu.Positioner>
   </Menu.Portal>
 }

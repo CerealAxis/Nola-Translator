@@ -1,5 +1,5 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
-import type { ReactNode } from 'react'
+import type { ReactNode, Ref } from 'react'
 import { Fieldset } from '@base-ui/react/fieldset'
 
 import type { AppSettings } from '@/bridge'
@@ -129,13 +129,17 @@ export function SettingGroup({ legend, legendHint, headingAction, actions, child
 }
 
 export interface PickerOption { value: string; label: string; isDisabled?: boolean; group?: string; fontFamily?: string }
-export interface SettingSelectProps { value: string; options: readonly PickerOption[]; onChange: (value: string) => void; ariaLabel: string; className?: string; isDisabled?: boolean; id?: string }
+export interface SettingSelectProps {
+  value: string; options: readonly PickerOption[]; onChange: (value: string) => void; ariaLabel: string
+  className?: string; isDisabled?: boolean; id?: string; triggerRef?: Ref<HTMLButtonElement>
+  onOpenChange?: (open: boolean) => void; onOpenChangeComplete?: (open: boolean) => void
+}
 
 function pickerLabel({ label, fontFamily }: PickerOption) {
   return fontFamily ? <span style={{ fontFamily }}>{label}</span> : label
 }
 
-export function SettingSelect({ value, options, onChange, ariaLabel, className, isDisabled, id }: SettingSelectProps) {
+export function SettingSelect({ value, options, onChange, ariaLabel, className, isDisabled, id, triggerRef, onOpenChange, onOpenChangeComplete }: SettingSelectProps) {
   const groups = new Map<string | undefined, PickerOption[]>()
   for (const option of options) {
     const group = groups.get(option.group)
@@ -145,8 +149,9 @@ export function SettingSelect({ value, options, onChange, ariaLabel, className, 
   /* The wrapper is the field-sized box; the shared shadcn select owns its trigger and popup. */
   return (
     <div className={['select', 'settings-control-field', className].filter(Boolean).join(' ')}>
-      <Select value={value} disabled={isDisabled} onValueChange={(next) => { if (typeof next === 'string') onChange(next) }}>
-        <SelectTrigger id={id} className="settings-select-trigger" aria-label={ariaLabel}>
+      <Select value={value} disabled={isDisabled} onOpenChange={onOpenChange} onOpenChangeComplete={onOpenChangeComplete}
+        onValueChange={(next) => { if (typeof next === 'string') onChange(next) }}>
+        <SelectTrigger id={id} ref={triggerRef} className="settings-select-trigger" aria-label={ariaLabel}>
           <SelectValue>{(current) => {
             const option = options.find(item => item.value === current)
             return option ? pickerLabel(option) : String(current ?? '')

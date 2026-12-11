@@ -130,7 +130,7 @@ export function SessionSetupDialog({
       return
     }
     for (const replacement of [s2sModel ? null : asr.replaced, needsMt ? mt.replaced : null]) {
-      if (replacement) notifyInfo(t('gateway.modelSwitched', { name: replacement.name }), { description: t('gateway.modelSwitchedLoaded') })
+      if (replacement) notifyInfo(t('gateway.modelSwitched', { name: replacement.name }))
     }
     const translationPatch = modelBindingPatch('mt', mt.binding, settings).translation
     const effectiveTranslation = { ...translation, ...translationPatch, fallback: { ...translation.fallback, ...translationPatch?.fallback } }

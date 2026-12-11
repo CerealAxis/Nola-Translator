@@ -53,7 +53,7 @@ function HomeReleaseRow({ release }: { release: ReleaseAnnouncement }) {
           <DialogDescription>{published}</DialogDescription>
           <DialogCloseButton />
         </DialogHeader>
-        <div className="app-update-dialog-body nola-home-release-scroll nola-scrollbar flex-1" role="region" aria-label={t('appUpdate.notes')} tabIndex={0}>
+        <div className="app-update-dialog-body nola-scrollbar flex-1" role="region" aria-label={t('appUpdate.notes')} tabIndex={0}>
           {release.notes.trim()
             ? <ReleaseNotesMarkdown notes={release.notes} releaseUrl={release.url} />
             : <p className="type-body">{t('appUpdate.notesUnavailable')}</p>}

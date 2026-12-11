@@ -18,7 +18,7 @@ import { settingsPath, useRoute, WORKSPACE_START_PATH } from '@/routes'
 import { actions, getBridge, sessionStore, stores, updateSettings, useStore } from '@/store'
 import { swappedLanguagesOf, targetLanguagePatch, translationModelPatch } from '@/session-config'
 import { PageHeader } from '@/components/primitives'
-import { notifyGatewayStartIssue, notifyOverlayError, notifyOverlayInfo } from '@/components/primitives/notify'
+import { notifyOverlayError, notifyOverlayInfo } from '@/components/primitives/notify'
 import { modelBindingPatch, savedBindingOf, useAvailableModels, useModelSelection, type AvailableModel } from '@/available-models'
 import { SettingSelect, SettingSwitch } from '../settings/SettingsPage'
 import { TextProcessingSceneField } from '../settings/text-processing/TextProcessingSceneField'
@@ -44,8 +44,7 @@ export function OverlayPage() {
   // The overlay follows what is callable now: the model the gateway loaded, plus configured cloud
   // interfaces. A stale local selection moves on its own instead of failing when captions start.
   const catalog = useAvailableModels()
-  const reportSwitch = (model: AvailableModel) => notifyOverlayInfo(t('gateway.modelSwitched', { name: model.name }),
-    { description: t(model.origin === 'gateway' ? 'gateway.modelSwitchedLoaded' : 'gateway.modelSwitchedCloud') })
+  const reportSwitch = (model: AvailableModel) => notifyOverlayInfo(t('gateway.modelSwitched', { name: model.name }))
   const translationDisabled = settings.translation.targetLanguage === NO_TRANSLATION_LANGUAGE
   const s2sModel = translationDisabled ? null
     : settings.realtime?.quickS2sModel === undefined ? defaultRealtimeS2s(settings) : settings.realtime.quickS2sModel
@@ -75,8 +74,7 @@ export function OverlayPage() {
     || devices.some(device => device.deviceId === selectedSource && device.kind === 'microphone' && vbCablePair(device.name, 'Output'))
   const outputOptions = speechOutputOptions(outputDevices, outputDevice, t, needsExplicitOutput)
   const session = useStore(sessionStore, state => state)
-  const browserActive = useStore(stores.settings, state => state.browser?.captionServiceActive === true || state.captionServiceBusy)
-  const sessionActive = !['idle', 'error'].includes(session.status) || browserActive
+  const sessionActive = !['idle', 'error'].includes(session.status)
   const [opening, setOpening] = useState(false)
   const [overlayVisible, setOverlayVisible] = useState(false)
   const config = settings.overlay
@@ -105,13 +103,9 @@ export function OverlayPage() {
         setOverlayVisible(false)
         return
       }
-      const missing = !s2sModel && asr.unavailable ? 'asr'
-        : !s2sModel && !translationDisabled && mt.unavailable ? 'mt' : undefined
-      if (await notifyGatewayStartIssue(t, missing, missing && (quickGatewayBinding(settings, missing) || savedBindingOf(missing, settings)))) return
       const opened = await actions.settings.showOverlay()
-      if (opened === false) {
-        if (!await notifyGatewayStartIssue(t)) notifyOverlayError(t('errors.serviceConflict', { running: t('videoCaptions.title') }))
-      } else setOverlayVisible(true)
+      if (opened === false) notifyOverlayError(t('workspaceUi.overlayFailed'))
+      else setOverlayVisible(true)
     } catch (error) {
       notifyOverlayError(t('workspaceUi.overlayFailed'), { cause: error })
     }
@@ -127,7 +121,7 @@ export function OverlayPage() {
       <PageHeader title={t('home.quickStart')} subtitle={t('workspace.pageDescription')}
         actions={<>
           <Button variant="secondary" onClick={() => navigate(settingsPath('appearance'))}>{t('shellUi.appearance')}</Button>
-          <Button variant="secondary" onClick={() => void open()} disabled={opening || (!overlayVisible && !!s2sModel && !translationDisabled && !s2sReady)} aria-busy={opening}>{t(overlayVisible ? 'overlay.close' : 'workspaceUi.openCaptions')}</Button>
+          <Button variant="secondary" onClick={() => void open()} disabled={opening} aria-busy={opening}>{t(overlayVisible ? 'overlay.close' : 'workspaceUi.openCaptions')}</Button>
           <Button onClick={() => navigate(WORKSPACE_START_PATH)}>{t('workspace.start')}</Button>
         </>} />
       <OverlayCaptionPreview config={config} translationDisabled={translationDisabled} sessionActive={sessionActive} />
@@ -140,12 +134,12 @@ export function OverlayPage() {
             <TextProcessingSceneField scene="quick-interpret" disabled={sessionActive} />
             {settings.realtime?.quickS2sModel === null ? <>
             <div className="nola-settings-field">
-              <span><ModelAvailabilityLabel label={t('session.recognitionModel')} hint={t('gateway.modelNoneHint')} /></span>
+              <span><ModelAvailabilityLabel label={t('session.recognitionModel')} hint={t('gateway.languageModelsHint')} /></span>
               <SettingSelect value={asr.binding} ariaLabel={t('session.recognitionModel')} isDisabled={sessionActive}
                 options={asrOptions} onChange={value => asr.select(value)} />
             </div>
             <div className="nola-settings-field">
-              <span><ModelAvailabilityLabel label={t('session.translationModel')} hint={t('gateway.modelNoneHint')} /></span>
+              <span><ModelAvailabilityLabel label={t('session.translationModel')} hint={t('gateway.languageModelsHint')} /></span>
               <SettingSelect value={translationValue} ariaLabel={t('session.translationModel')} isDisabled={sessionActive}
                 options={translationChoices} onChange={value => {
                   if (value === NO_TRANSLATION_LANGUAGE) patch(targetLanguagePatch(value, targetLanguage))

@@ -18,10 +18,9 @@ interface EnvironmentSetupProps {
   plan: SetupPlan
   configuration: SetupConfiguration
   onModelsChange: (slot: ModelSlot, selection: string[]) => void
-  onDefaultChange: (slot: ModelSlot, id: string) => void
 }
 
-export function EnvironmentSetup({ plan, configuration, onModelsChange, onDefaultChange }: EnvironmentSetupProps) {
+export function EnvironmentSetup({ plan, configuration, onModelsChange }: EnvironmentSetupProps) {
   const { language, t } = useI18n()
   const [showAll, setShowAll] = useState(false)
   const none = t('onboarding.noModel')
@@ -39,11 +38,10 @@ export function EnvironmentSetup({ plan, configuration, onModelsChange, onDefaul
           ))).map(slot => {
             const items = MODEL_OPTIONS[slot]
             const selected = configuration.models[slot]
-            const defaultModel = configuration.defaults[slot]
             const selectionLabel = selected.length > 1
               ? t('onboarding.selectedModels', { count: number.format(selected.length) })
               : items[selected[0]] ?? none
-            return <div key={slot} className="nola-onboarding__stack"><Field>
+            return <Field key={slot}>
               <Select multiple value={selected} onValueChange={value => onModelsChange(slot, value.includes(NO_MODEL) ? [] : value)}>
                 <SelectFieldLabel>{t(`onboarding.modelSlot.${slot}`)}</SelectFieldLabel>
                 <SelectTrigger title={selectionLabel}>
@@ -57,16 +55,6 @@ export function EnvironmentSetup({ plan, configuration, onModelsChange, onDefaul
                 </SelectContent>
               </Select>
             </Field>
-              {selected.length > 1 && <Field>
-                <Select value={defaultModel ?? null} onValueChange={id => { if (id) onDefaultChange(slot, id) }}>
-                  <SelectFieldLabel>{t('onboarding.defaultModel')}</SelectFieldLabel>
-                  <SelectTrigger><SelectValue>{defaultModel && items[defaultModel]}</SelectValue></SelectTrigger>
-                  <SelectContent><SelectGroup>
-                    {selected.map(id => <SelectItem key={id} value={id}>{items[id]}</SelectItem>)}
-                  </SelectGroup></SelectContent>
-                </Select>
-              </Field>}
-            </div>
           })}
         </div>
         {!!plan.unsupportedAsr.length && <p className="type-muted text-muted-foreground">
@@ -86,24 +74,26 @@ export function EnvironmentSetup({ plan, configuration, onModelsChange, onDefaul
   </Card>
 }
 
-export function EnvironmentInstallList({ plan }: { plan: SetupInstallPlan }) {
+export function EnvironmentInstallList({ plan, driver }: { plan: SetupInstallPlan; driver?: ReactNode }) {
   const { language, t } = useI18n()
   const size = new Intl.NumberFormat(language, { style: 'unit', unit: 'megabyte', maximumFractionDigits: 1 })
-  const downloads = [...plan.runtimes, ...plan.models]
   const groups = [
-    { key: 'setupDownload' as const, items: downloads },
-    { key: 'setupInstalled' as const, items: plan.installed },
+    { key: 'setupModelFiles' as const, items: plan.models.filter(item => !item.id.startsWith('python-')) },
     { key: 'setupOnline' as const, items: plan.online },
-  ]
-  return <section className="nola-onboarding__summary" aria-labelledby="nola-onboarding-install-list">
-    <h2 id="nola-onboarding-install-list" className="type-body font-medium">{t('onboarding.installList')}</h2>
-    {groups.filter(group => group.items.length).map(group => <div key={group.key}>
-      <h3 className="type-small">{t(`onboarding.${group.key}`)}</h3>
+  ].filter(group => group.items.length)
+  if (!groups.length && !driver) return null
+
+  return <section className="nola-onboarding__summary" aria-label={t('onboarding.installList')}>
+    {groups.map(group => <div key={group.key}>
+      <h2 className="type-small">{t(`onboarding.${group.key}`)}</h2>
       <ul className="nola-onboarding__install-items type-body text-muted-foreground">
         {group.items.map(item => <li key={item.id}>{item.name}{item.bytes ? ` · ${size.format(item.bytes / 1e6)}` : ''}</li>)}
       </ul>
     </div>)}
-    {!downloads.length && !plan.unavailable.length && <p className="type-body text-muted-foreground">{t('onboarding.noDownloads')}</p>}
+    {driver && <div>
+      <h2 className="type-small">{t('onboarding.setupDrivers')}</h2>
+      {driver}
+    </div>}
   </section>
 }
 

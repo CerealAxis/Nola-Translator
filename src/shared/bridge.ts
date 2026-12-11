@@ -237,7 +237,7 @@ export type NolaTranslatorApi = {
    * main process resolves the registered handler itself; see `open-default-browser.ts`.
    */
   openDefaultBrowser(): Promise<void>
-  installVirtualCable?(): Promise<void>
+  installVirtualCable?(): Promise<'closed' | 'cancelled'>
   getVirtualCableDriverVersion?(): Promise<string | null>
   notifyMainError?(notification: MainErrorNotification): void
   previewOverlayToast?(notification: MainErrorNotification): void

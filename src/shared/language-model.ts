@@ -25,7 +25,7 @@ export const languageModelStreamRequestSchema = z.object({
   id: z.string().uuid(),
   modelId: z.string().regex(/^[a-zA-Z0-9_.-]{1,256}$/),
   source: z.enum(['custom', 'local']).default('custom'),
-  effort: z.enum(['auto', 'low', 'medium', 'high', ...LOCAL_REASONING_LEVELS]).default('auto'),
+  effort: z.string().trim().min(1).max(64).default('auto'),
   projectId: z.string().uuid().nullable().optional(),
   comicProjectId: z.string().uuid().nullable().optional(),
   body: z.object({ messages: z.array(z.unknown()).min(1).max(200) }).passthrough(),

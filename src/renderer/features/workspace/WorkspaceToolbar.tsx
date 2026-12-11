@@ -1,12 +1,12 @@
 import { useEffect, useState } from 'react'
 import { PageHeader } from '@/components/primitives/PageHeader'
-import { notifyError, notifyGatewayStartIssue } from '@/components/primitives/notify'
+import { notifyError } from '@/components/primitives/notify'
 import { Button } from '@/components/ui/button'
 import { useI18n } from '@/i18n'
 import { useRoute } from '@/routes'
 import { actions, getBridge } from '@/store'
 
-export function useWorkspaceOverlay(checkGateway = false) {
+export function useWorkspaceOverlay() {
   const { t } = useI18n()
   const [visible, setVisible] = useState(false)
   const [busy, setBusy] = useState(false)
@@ -33,13 +33,10 @@ export function useWorkspaceOverlay(checkGateway = false) {
         setVisible(false)
         return
       }
-      if (checkGateway && await notifyGatewayStartIssue(t)) return
       if (await actions.settings.showOverlay('workspace') !== false) {
         setVisible(true)
-      } else if (!checkGateway) {
+      } else {
         notifyError(t('workspaceUi.overlayFailed'))
-      } else if (!await notifyGatewayStartIssue(t)) {
-        notifyError(t('errors.serviceConflict', { running: t('videoCaptions.title') }))
       }
     } catch (cause) {
       notifyError(t('workspaceUi.overlayFailed'), { cause })

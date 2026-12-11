@@ -5,7 +5,16 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { VoiceLibraryPage } from '../../src/renderer/features/voices/VoiceLibraryPage'
 import { I18nProvider } from '../../src/renderer/i18n'
 import { ttsCatalogCapabilities } from '../../src/shared/tts/catalog'
+import { ttsLanguageCompatibility } from '../../src/shared/tts/compatibility'
+import { resolveTtsRequest } from '../../src/main/tts/tts-request-resolver'
 import { notifyError, notifySuccess } from '../../src/renderer/components/primitives/notify'
+import { TtsVoiceSelector } from '../../src/renderer/components/tts/TtsVoiceSelector'
+vi.hoisted(() => {
+  window.matchMedia ??= query => ({
+    media: query, matches: false, onchange: null, addListener() {}, removeListener() {},
+    addEventListener() {}, removeEventListener() {}, dispatchEvent: () => false,
+  })
+})
 const { api, models } = vi.hoisted(() => ({ api: { list: vi.fn(), capabilities: vi.fn(), compatibility: vi.fn(), save: vi.fn(), preview: vi.fn(), prepare: vi.fn(), audio: vi.fn(), addProviderVoice: vi.fn(), bindings: vi.fn() }, models: { tts: [{ binding: 'cloud:preset', name: 'MiMo' }] } }))
 vi.mock('@/store', async original => ({ ...await original<typeof import('../../src/renderer/store')>(), getBridge: () => ({ voices: api }) }))
 vi.mock('@/available-models', () => ({ useAvailableModels: () => models }))
@@ -19,6 +28,54 @@ beforeEach(() => {
   models.tts = [{ binding: 'cloud:preset', name: 'MiMo' }]
 })
 afterEach(() => { cleanup(); vi.resetAllMocks(); vi.restoreAllMocks() })
+it('shows language badges and omits custom profiles on preset-only MiMo', async () => {
+  api.list.mockResolvedValue([{ id: 'draft', name: 'Draft voice', revision: 1 }])
+  api.compatibility.mockImplementation(async (_binding, _language, refs: Array<{ kind: string }>) => refs.map(ref =>
+    ref.kind === 'engine-default' ? { ref, compatible: true }
+      : { ref, compatible: false, code: ref.kind === 'profile' ? 'VOICE_PREPARATION_REQUIRED' : 'VOICE_LANGUAGE_UNSUPPORTED' }))
+  render(<I18nProvider readSettings={false}><TtsVoiceSelector modelBinding="cloud:preset" targetLanguage="zh"
+    value={{ kind: 'engine-default' }} onChange={() => {}} /></I18nProvider>)
+  const user = userEvent.setup()
+  await user.click(screen.getByRole('combobox', { name: '音色' }))
+  expect((await screen.findAllByText('语言不符')).length).toBeGreaterThan(0)
+  expect(screen.getByText('兼容')).toBeInTheDocument()
+  expect(screen.queryByText('Draft voice')).not.toBeInTheDocument()
+  expect(api.list).not.toHaveBeenCalled()
+})
+it('shows preparation only on a model that accepts custom voices', async () => {
+  api.list.mockResolvedValue([{ id: 'draft', name: 'Draft voice', revision: 1 }])
+  api.compatibility.mockImplementation(async (_binding, _language, refs: unknown[]) => refs.map(ref =>
+    ({ ref, compatible: false, code: 'VOICE_PREPARATION_REQUIRED' })))
+  render(<I18nProvider readSettings={false}><TtsVoiceSelector profilesOnly modelBinding="cloud:design" targetLanguage="zh"
+    value={{ kind: 'engine-default' }} onChange={() => {}} /></I18nProvider>)
+  await userEvent.setup().click(screen.getByRole('combobox', { name: '音色' }))
+  expect(await screen.findByText('Draft voice')).toBeInTheDocument()
+  expect(screen.getByText('待准备')).toBeInTheDocument()
+})
+it('rejects a saved custom profile on preset-only MiMo before checking its preparation', async () => {
+  const binding = 'cloud:preset'
+  const profile = vi.fn()
+  await expect(resolveTtsRequest({ schemaVersion: 1, requestId: '00000000-0000-4000-8000-000000000001', modelBinding: binding,
+    voiceRef: { kind: 'profile', profileId: 'draft' }, text: 'Hello', targetLanguage: 'en' }, {
+    capabilities: async () => ttsCatalogCapabilities('mimo', 'mimo-v2.5-tts', binding),
+    profile, asset: vi.fn(), bindings: vi.fn(), scopeId: 'test',
+  })).rejects.toMatchObject({ code: 'VOICE_CONDITIONING_UNSUPPORTED' })
+  expect(profile).not.toHaveBeenCalled()
+})
+it('recognizes MiMo presets against each output language', () => {
+  const capabilities = ttsCatalogCapabilities('mimo', 'mimo-v2.5-tts', 'cloud:preset')
+  for (const [names, supported, unsupported] of [
+    [['冰糖', '茉莉', '苏打', '白桦'], 'zh-CN', 'en'],
+    [['Mia', 'Chloe', 'Milo', 'Dean'], 'en', 'zh-CN'],
+  ] as const) {
+    for (const name of names) {
+      const voice = capabilities.presetVoices.find(preset => preset.name === name)
+      expect(voice).toBeDefined()
+      expect(ttsLanguageCompatibility(capabilities, supported, voice)).toBe('compatible')
+      expect(ttsLanguageCompatibility(capabilities, unsupported, voice)).toBe('incompatible')
+    }
+  }
+})
 it('uses the selected voice language for preview without a second language picker', async () => {
   api.preview.mockResolvedValue('data:audio/wav;base64,UklGRg==')
   render(<I18nProvider readSettings={false}><VoiceLibraryPage /></I18nProvider>)

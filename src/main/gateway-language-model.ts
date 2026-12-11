@@ -174,8 +174,9 @@ export async function createGatewayLanguageModel(services: DirectModelServices, 
           const url = /\/v1(?:beta|alpha)?$/.test(baseURL) ? baseURL : `${baseURL}/v1beta`
           const safetySettings = ['HARASSMENT', 'HATE_SPEECH', 'SEXUALLY_EXPLICIT', 'DANGEROUS_CONTENT']
             .map(name => ({ category: 'HARM_CATEGORY_' + name, threshold: 'BLOCK_MEDIUM_AND_ABOVE' }))
+          const level = effort.toLowerCase()
           const thinkingConfig = purpose === 'translation' ? undefined : /^gemini-2\.5/.test(profile.model) ? { thinkingBudget: 0 }
-            : /^gemini-3[.-]/.test(profile.model) ? { thinkingLevel: 'HIGH' } : undefined
+            : /^gemini-3[.-]/.test(profile.model) ? { thinkingLevel: ['minimal', 'low', 'medium', 'high'].includes(level) ? level : 'high' } : undefined
           return wrapLanguageModel({ model: createGoogle({ apiKey, baseURL: url, fetch: providerFetch })(profile.model),
             middleware: [defaultSettingsMiddleware({ settings: { providerOptions: { google: {
               safetySettings, ...(thinkingConfig ? { thinkingConfig } : {}),

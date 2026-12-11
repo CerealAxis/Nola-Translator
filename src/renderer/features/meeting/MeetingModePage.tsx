@@ -1,67 +1,79 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { Captions, CircleHelp, MessagesSquare, RefreshCw, Keyboard } from 'lucide-react'
+import { Captions, CircleHelp, Copy, MessagesSquare } from 'lucide-react'
 import { ALIYUN_LANGUAGES, ALIYUN_S2S_SPEECH_LANGUAGES } from '../../../shared/cloud-config'
 import { normalizeLanguage } from '../../../shared/languages'
-import { intersectLanguages, useModelOptions } from '@/model-options'
-import { resolveModelBinding, useAvailableModels } from '@/available-models'
+import { internalRealtimeResource, intersectLanguages, useModelOptions } from '@/model-options'
+import { useAvailableModels, useGatewaySnapshot } from '@/available-models'
+import { bindingIsLocal, normalizeModelBinding } from '../../../shared/model-gateway'
 import { sceneModelBinding } from '../../../shared/model-policy'
 import { TtsVoiceSelector } from '@/components/tts/TtsVoiceSelector'
 import { synthesisVoiceRef } from '../../../shared/tts/settings-migration'
-import { ttsText } from '@/i18n/tts-ui'
+import { useTtsCapabilities } from '@/components/tts/use-tts-capabilities'
+import { ttsLanguageCompatibility } from '../../../shared/tts/compatibility'
 import { LanguageDirectionSelect } from '@/components/primitives/LanguageDirectionSelect'
-import { DEFAULT_MEETING_MODE, type MeetingModeSettings, type MeetingModeSnapshot } from '../../../shared/meeting-mode'
-import { vbCablePair } from '../../../shared/virtual-audio'
+import { DEFAULT_MEETING_MODE, meetingAudioIssue, meetingModeSettingsSchema, type MeetingModeSettings, type MeetingModeSnapshot, type MeetingSurface } from '../../../shared/meeting-mode'
+import { isVbCableEndpoint, meetingCable } from '../../../shared/virtual-audio'
 import { DEFAULT_SETTINGS, defaultRealtimeS2s } from '../../../shared/settings'
 import { PageHeader } from '@/components/primitives'
 import { PageLoading } from '@/components/primitives/PageLoading'
-import { notifyError } from '@/components/primitives/notify'
+import { notifyError, notifySuccess } from '@/components/primitives/notify'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent } from '@/components/ui/card'
 import { Field, FieldGroup, FieldLabel } from '@/components/ui/field'
+import { InputGroup, InputGroupAddon, InputGroupInput } from '@/components/ui/input-group'
 import { RealtimeProcessingField } from '../workspace/RealtimePipelineSelect'
-import { SliderControl, SliderIndicator, SliderRoot, SliderThumb, SliderTrack } from '@/components/ui/slider'
 import { Spinner } from '@/components/ui/spinner'
 import { Switch, SwitchThumb } from '@/components/ui/switch'
-import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
+import { Tooltip, TooltipContent, TooltipHint, TooltipTrigger } from '@/components/ui/tooltip'
 import { useI18n, type TranslationKey } from '@/i18n'
 import { MEETING_READER_PATH, pathOf, useRoute } from '@/routes'
 import { actions, getBridge, stores, useStore } from '@/store'
 import { SettingSelect, type PickerOption } from '../settings/SettingsPage'
 import { TextProcessingSceneField } from '../settings/text-processing/TextProcessingSceneField'
+import { useVirtualCableInstaller } from '@/use-virtual-cable-installer'
 import { MeetingStage } from './MeetingStage'
 import { useMeetingErrorNotice } from './useMeetingErrorNotice'
 import { ModelAvailabilityLabel } from '../workspace/ModelAvailabilityLabel'
 
 const IDLE: MeetingModeSnapshot = { state: 'idle', passthroughActive: false }
-const deviceFields = ['microphoneId', 'uplinkOutputId', 'downlinkInputId', 'headphonesId'] as const
-type DeviceField = typeof deviceFields[number]
+type DeviceField = 'microphoneId' | 'headphonesId'
 const deviceLabels = {
-  microphoneId: 'shellUi.audioSource', uplinkOutputId: 'session.speechOutputDevice',
-  downlinkInputId: 'shellUi.audioSource', headphonesId: 'session.speechOutputDevice',
+  microphoneId: 'meeting.microphone', headphonesId: 'meeting.headphones',
 } as const
 
-export function MeetingModePage() {
-  const { t, language } = useI18n()
-  const { navigate } = useRoute()
+const gameSettingsKey = 'nola:game-voice-settings:v1'
+
+export function useMeetingTranslation(surface: MeetingSurface = 'meeting', enabled = true) {
+  const { t } = useI18n()
+  const game = surface === 'game'
   const api = getBridge()?.meetingMode
   const settings = useStore(stores.settings, state => state.settings) ?? DEFAULT_SETTINGS
-  const saved = settings.meetingMode
+  const saved = game ? undefined : settings.meetingMode
   const devices = useStore(stores.models, state => state.devices)
+  const resources = useStore(stores.models, state => state.resources)
   const catalog = useAvailableModels()
-  const modelOptions = useModelOptions()
-  const ttsBinding = resolveModelBinding('tts', sceneModelBinding(settings, 'tts') || settings.synthesis.modelId, catalog.tts).binding
-  const speechLanguages = catalog.tts.find(model => model.binding === ttsBinding)?.targetLanguages ?? []
-  const [draft, setDraft] = useState<MeetingModeSettings>()
+  const gateway = useGatewaySnapshot()
+  const ttsBinding = normalizeModelBinding('tts', sceneModelBinding(settings, 'tts') || settings.synthesis.modelId)
+  const [draft, setDraft] = useState<MeetingModeSettings | undefined>(() => {
+    if (!game) return undefined
+    try { return meetingModeSettingsSchema.parse(JSON.parse(localStorage.getItem(gameSettingsKey) ?? 'null')) }
+    catch { return undefined }
+  })
   const preferenceRevision = useRef({ captionScope: 0, showSpeaker: 0 })
   const [snapshot, setSnapshot] = useState(IDLE)
   const [statusLoading, setStatusLoading] = useState(true)
   const [deviceState, setDeviceState] = useState<'loading' | 'loaded' | 'failed'>('loading')
   const [initialDevicesReady, setInitialDevicesReady] = useState(false)
-  const mode = draft ?? saved ?? DEFAULT_MEETING_MODE
+  const configured = draft ?? saved ?? DEFAULT_MEETING_MODE
+  const mode = game ? { ...configured, uplinkEnabled: true, downlinkEnabled: true,
+    passthroughKey: settings.meetingMode?.passthroughKey ?? configured.passthroughKey } : configured
+  const modelOptions = useModelOptions(undefined, undefined, mode.localLanguage, mode.remoteLanguage, true)
   const pending = statusLoading || snapshot.state === 'starting' || snapshot.state === 'stopping'
-  const running = snapshot.state === 'running'
-  const canStop = running || snapshot.state === 'unknown'
-  const locked = pending || canStop || !api
+  const ownsSession = (snapshot.surface ?? 'meeting') === surface
+  const running = ownsSession && snapshot.state === 'running'
+  const canStop = ownsSession && (running || snapshot.state === 'unknown')
+  const occupied = !ownsSession && ['running', 'starting', 'stopping', 'unknown'].includes(snapshot.state)
+  const locked = pending || canStop || occupied || !api
   const refresh = useCallback(async () => {
     setDeviceState('loading')
     try { await actions.models.probeAudioDevices(); setDeviceState('loaded') }
@@ -84,38 +96,46 @@ export function MeetingModePage() {
           setSnapshot({ state: 'unknown', passthroughActive: false })
         }
       }).finally(() => { if (alive) setStatusLoading(false) })
-    void refresh()
     return () => { alive = false; off() }
-  }, [api, refresh])
-  const virtualInputs = devices.filter(device => device.kind === 'microphone')
-  const virtualOutputs = devices.filter(device => device.kind === 'systemOutput')
+  }, [api])
+  useEffect(() => {
+    if (api && enabled) void refresh()
+  }, [api, enabled, refresh])
+  const { canInstall, installing, install } = useVirtualCableInstaller()
+  const activeOutput = canStop ? mode.uplinkOutputId : undefined
+  const cable = meetingCable(activeOutput
+    ? devices.filter(device => device.kind !== 'systemOutput' || device.deviceId === activeOutput)
+    : devices)
   const routes = {
-    microphoneId: virtualInputs,
-    uplinkOutputId: virtualOutputs,
-    downlinkInputId: virtualInputs,
-    headphonesId: virtualOutputs,
+    microphoneId: devices.filter(device => device.kind === 'microphone' && !isVbCableEndpoint(device.name)),
+    headphonesId: devices.filter(device => device.kind === 'systemOutput' && !isVbCableEndpoint(device.name)),
   }
-  const uplink = vbCablePair(virtualOutputs.find(device => device.deviceId === mode.uplinkOutputId)?.name ?? '', 'Input')
-  const downlink = vbCablePair(virtualInputs.find(device => device.deviceId === mode.downlinkInputId)?.name ?? '', 'Output')
   const applications = devices.filter(device => device.kind === 'processAudio')
   const hasDevice = (field: DeviceField) => routes[field].some(device => device.deviceId === mode[field])
   const directSpeech = mode.pipeline === 's2s' || mode.pipeline === 'auto' && !!defaultRealtimeS2s(settings)
+  const speechModel = catalog.tts.find(model => model.binding === ttsBinding)
+  const speechResource = internalRealtimeResource('tts', ttsBinding, settings, resources, gateway)
+  const speechConfigured = bindingIsLocal(ttsBinding) ? !!speechResource : !!speechModel
+  const { capabilities: speechCapabilities } = useTtsCapabilities(!directSpeech && speechConfigured ? ttsBinding : '')
+  const speechLanguages = !speechConfigured ? [] : speechCapabilities
+    ? modelOptions.translationTargetLanguages.filter(code => ttsLanguageCompatibility(speechCapabilities, code) !== 'incompatible')
+    : speechModel?.targetLanguages ?? speechResource?.languages ?? []
   const recognitionSources = modelOptions.recognitionSourceLanguages.length === 1 && modelOptions.recognitionSourceLanguages[0] === 'auto' && modelOptions.recognitionProvider === 'aliyun'
     ? ALIYUN_LANGUAGES : modelOptions.recognitionSourceLanguages
   const sources = intersectLanguages(recognitionSources, modelOptions.translationSourceLanguages.length ? modelOptions.translationSourceLanguages : undefined)
-  const targets = intersectLanguages(modelOptions.translationTargetLanguages, speechLanguages)
+  const targets = game ? modelOptions.translationTargetLanguages : intersectLanguages(modelOptions.translationTargetLanguages, speechLanguages)
   const codes = directSpeech ? ALIYUN_S2S_SPEECH_LANGUAGES : [...new Set([...sources, ...targets].map(normalizeLanguage))].filter(code => code !== 'auto' && code !== 'none')
-  const localCodes = codes.filter(code => directSpeech || (!mode.uplinkEnabled || sources.includes(code) && modelOptions.supportsTranslation(code, mode.remoteLanguage)) && (!mode.downlinkEnabled || targets.includes(code) && modelOptions.supportsTranslation(mode.remoteLanguage, code)))
-  const remoteCodes = codes.filter(code => directSpeech || (!mode.downlinkEnabled || sources.includes(code) && modelOptions.supportsTranslation(code, mode.localLanguage)) && (!mode.uplinkEnabled || targets.includes(code) && modelOptions.supportsTranslation(mode.localLanguage, code)))
-  const valid = (mode.uplinkEnabled || mode.downlinkEnabled)
-    && (!mode.uplinkEnabled || hasDevice('microphoneId') && hasDevice('uplinkOutputId'))
-    && (!mode.downlinkEnabled || hasDevice('headphonesId') && (mode.downlinkSource === 'application'
-      ? applications.some(device => device.deviceId === mode.applicationId) : hasDevice('downlinkInputId')))
-    && !(mode.uplinkEnabled && mode.downlinkEnabled && (mode.uplinkOutputId === mode.headphonesId
-      || mode.downlinkSource === 'cable' && (mode.microphoneId === mode.downlinkInputId || !!uplink && uplink === downlink)))
-    && mode.localLanguage !== mode.remoteLanguage
-    && (directSpeech || !modelOptions.translationAvailable || (!mode.uplinkEnabled || modelOptions.supportsTranslation(mode.localLanguage, mode.remoteLanguage))
-      && (!mode.downlinkEnabled || modelOptions.supportsTranslation(mode.remoteLanguage, mode.localLanguage)))
+  const canTranslate = (from: string, to: string) => sources.includes(from) && targets.includes(to) && modelOptions.supportsTranslation(from, to)
+  const pairSupported = (local: string, remote: string) => local !== remote && (directSpeech
+    ? codes.includes(local) && codes.includes(remote)
+    : (!mode.uplinkEnabled || canTranslate(local, remote) && (!game || speechLanguages.includes(remote))) && (!mode.downlinkEnabled || canTranslate(remote, local)))
+  const localWithCurrentRemote = codes.filter(code => pairSupported(code, mode.remoteLanguage))
+  const remoteWithCurrentLocal = codes.filter(code => pairSupported(mode.localLanguage, code))
+  const localCodes = localWithCurrentRemote.length ? localWithCurrentRemote : codes.filter(local => codes.some(remote => pairSupported(local, remote)))
+  const remoteCodes = remoteWithCurrentLocal.length ? remoteWithCurrentLocal : codes.filter(remote => codes.some(local => pairSupported(local, remote)))
+  const languageIssue = directSpeech ? undefined
+    : (modelOptions.languageUnavailable === 'models' || (!game || mode.uplinkEnabled) && !speechLanguages.length) ? 'models'
+      : !pairSupported(mode.localLanguage, mode.remoteLanguage) ? 'pair' : undefined
 
   const change = <Key extends keyof MeetingModeSettings>(key: Key, value: MeetingModeSettings[Key]) => {
     setDraft(previous => ({ ...(previous ?? mode), [key]: value }))
@@ -131,49 +151,60 @@ export function MeetingModePage() {
       })
     }
   }
-  const select = (key: keyof MeetingModeSettings, label: TranslationKey, value: string, options: readonly PickerOption[], onChange: (value: string) => void) =>
+  const select = (key: keyof MeetingModeSettings, label: TranslationKey, value: string, options: readonly PickerOption[], onChange: (value: string) => void, disabled: boolean) =>
     <Field key={key} className="nola-settings-field">
       <FieldLabel htmlFor={`meeting-${key}`}>{t(label)}</FieldLabel>
-      <SettingSelect id={`meeting-${key}`} value={value} ariaLabel={t(label)} options={options} onChange={onChange} isDisabled={locked} />
+      <SettingSelect id={`meeting-${key}`} value={value} ariaLabel={t(label)} options={options} onChange={onChange} isDisabled={locked || disabled}
+        onOpenChange={open => { if (open && deviceState !== 'loading') void refresh() }} />
     </Field>
-  const deviceSelect = (key: DeviceField) => select(key, deviceLabels[key], routes[key].some(device => device.deviceId === mode[key]) ? mode[key] : '',
+  const deviceSelect = (key: DeviceField, disabled: boolean) => select(key, deviceLabels[key], routes[key].some(device => device.deviceId === mode[key]) ? mode[key] : '',
     [{ value: '', label: t('meeting.select'), isDisabled: true }, ...routes[key].map(device => ({
-      value: device.deviceId, label: device.name, group: t(vbCablePair(device.name, key === 'microphoneId' ? 'Output' : 'Input') ? 'session.virtualCable' : key === 'microphoneId' ? 'session.microphones' : 'session.playbackDevices'),
-      isDisabled: key === 'uplinkOutputId' && mode.downlinkEnabled && mode.downlinkSource === 'cable' && !!downlink && vbCablePair(device.name, 'Input') === downlink
-        || key === 'downlinkInputId' && mode.uplinkEnabled && !!uplink && vbCablePair(device.name, 'Output') === uplink,
-    }))], value => change(key, value))
+      value: device.deviceId, label: device.name,
+    }))], value => change(key, value), disabled)
 
   const inputSourceOptions: PickerOption[] = [
     { value: '', label: t('meeting.select'), isDisabled: true },
-    ...applications.map(device => ({ value: `application:${device.deviceId}`, label: device.name, group: t('session.applicationAudio') })),
-    ...virtualInputs.map(device => ({ value: `device:${device.deviceId}`, label: device.name,
-      group: t(vbCablePair(device.name, 'Output') ? 'session.virtualCable' : 'session.microphones'),
-      isDisabled: mode.uplinkEnabled && (device.deviceId === mode.microphoneId || !!uplink && vbCablePair(device.name, 'Output') === uplink),
-    })),
+    ...applications.map(device => ({ value: device.deviceId, label: device.name })),
   ]
-  const inputSource = mode.downlinkSource === 'application' ? `application:${mode.applicationId}` : `device:${mode.downlinkInputId}`
-  const selectInputSource = (value: string) => {
-    const application = applications.find(device => `application:${device.deviceId}` === value)
-    const input = virtualInputs.find(device => `device:${device.deviceId}` === value)
-    if (application || input) setDraft(previous => ({ ...(previous ?? mode),
-      ...(application ? { downlinkSource: 'application', applicationId: application.deviceId } as const
-        : { downlinkSource: 'cable', downlinkInputId: input!.deviceId } as const),
-    }))
+
+  async function copyMicrophoneName(name: string) {
+    try {
+      await navigator.clipboard.writeText(name)
+      notifySuccess(t('common.copied'))
+    } catch (cause) {
+      notifyError(t('meeting.copyFailed'), { cause })
+    }
   }
 
   const run = async () => {
     if (!api) return
-    if (!canStop && !valid) {
-      notifyError(t('meeting.invalidRoute'))
-      return
-    }
-    if (!canStop && valid) {
-      setSnapshot({ state: 'starting', passthroughActive: false })
+    if (!canStop) {
+      if (occupied) { notifyError(t('meeting.busy')); return }
+      const route = { ...mode, uplinkOutputId: mode.uplinkEnabled ? cable?.playback.deviceId ?? '' : '' }
+      const audioIssue = meetingAudioIssue({ ...route,
+        microphoneId: hasDevice('microphoneId') ? route.microphoneId : '',
+        applicationId: applications.some(device => device.deviceId === route.applicationId) ? route.applicationId : '',
+        headphonesId: hasDevice('headphonesId') ? route.headphonesId : '',
+      }, surface)
+      const issue = audioIssue ?? (mode.localLanguage === mode.remoteLanguage ? 'meeting.differentLanguagesRequired'
+        : languageIssue === 'models' ? 'meeting.modelConfiguration'
+        : !pairSupported(mode.localLanguage, mode.remoteLanguage) ? 'meeting.languageUnsupported' : undefined)
+      if (issue) {
+        notifyError(t(issue))
+        return
+      }
+      setSnapshot({ state: 'starting', passthroughActive: false, surface })
       try {
-        await actions.settings.updateSettings({ meetingMode: mode })
-        const started = await api.start(mode)
+        if (game) localStorage.setItem(gameSettingsKey, JSON.stringify(route))
+        else await actions.settings.updateSettings({ meetingMode: route })
+        const started = await (game ? api.start(route, surface) : api.start(route))
         setSnapshot(started)
-        if (started.state === 'running' && window.location.hash === pathOf('meeting')) navigate(MEETING_READER_PATH)
+        if (game && started.state === 'running' && started.surface === 'game') {
+          try {
+            if (!await actions.settings.showOverlay('workspace')) notifyError(t('workspaceUi.overlayFailed'))
+          } catch (cause) { notifyError(t('workspaceUi.overlayFailed'), { cause }) }
+        }
+        return started
       } catch (error) {
         notifyError(t('meeting.startFailed'), { cause: error })
         setSnapshot({ state: 'failed', passthroughActive: false })
@@ -185,77 +216,94 @@ export function MeetingModePage() {
       }
     }
   }
-  useMeetingErrorNotice(snapshot.error)
-  const originalVolume = new Intl.NumberFormat(language, { style: 'percent' }).format(mode.duckVolume / 100)
-  const preferences = <FieldGroup className="nola-settings-fields">
-      <div className="col-span-full flex flex-wrap items-center justify-between gap-2">
-        <h4 className="nola-settings-heading">{t('meeting.translation')}</h4>
-        <Button nativeButton={false} variant="secondary" size="sm" render={<a href="#/settings/audio" />}>{t('settings.audioDevicesGroup')}</Button>
-      </div>
-      {mode.downlinkSource === 'cable' && mode.downlinkEnabled ? <Field className="nola-settings-field">
-        <div className="nola-meeting-preference-label"><FieldLabel id="meeting-duck-volume">{t('meeting.duckVolume')}</FieldLabel><Tooltip>
-          <TooltipTrigger render={<button type="button" className="inline-flex text-muted" aria-label={t('meeting.duckVolume')} />}><CircleHelp className="size-3.5" aria-hidden="true" /></TooltipTrigger>
-          <TooltipContent className="max-w-80 whitespace-normal">{t('meeting.duckVolumeHint')}</TooltipContent>
-        </Tooltip></div>
-        <div className="nola-meeting-volume-control"><SliderRoot value={mode.duckVolume} min={0} max={100} step={1} onValueChange={value => change('duckVolume', value)} disabled={locked}><SliderControl><SliderTrack><SliderIndicator /><SliderThumb aria-labelledby="meeting-duck-volume" aria-valuetext={originalVolume} /></SliderTrack></SliderControl></SliderRoot><span className="nola-meeting-volume-value">{originalVolume}</span></div>
-      </Field> : null}
-      <Field className="nola-meeting-route-heading"><FieldLabel htmlFor="meeting-speakers">{t('meeting.showSpeaker')}</FieldLabel><Switch id="meeting-speakers" checked={mode.showSpeaker} onCheckedChange={value => change('showSpeaker',value)}><SwitchThumb /></Switch></Field>
-      <Field className="nola-settings-field"><FieldLabel htmlFor="meeting-captionScope">{t('meeting.captionScope')}</FieldLabel><SettingSelect id="meeting-captionScope" value={mode.captionScope} ariaLabel={t('meeting.captionScope')} options={[{value:'uplink',label:t('meeting.me')},{value:'downlink',label:t('meeting.remote')},{value:'both',label:t('meeting.both')}]} onChange={value => { if(value === 'uplink' || value === 'downlink' || value === 'both') change('captionScope',value) }} /></Field>
-    </FieldGroup>
+  useMeetingErrorNotice(ownsSession ? snapshot.error : undefined)
 
-  if (api && (statusLoading || !initialDevicesReady)) return <PageLoading />
+  const processingFields = <>
+    <RealtimeProcessingField id={game ? "game-voice-pipeline" : "meeting-pipeline"} className="nola-settings-field" disabled={locked} value={mode.pipeline === 'auto' ? 'default' : mode.pipeline} onChange={value => change('pipeline', value === 'default' ? 'auto' : value)} />
+    <Field className="nola-settings-field nola-language-pair-field">
+      <ModelAvailabilityLabel label={t('shellUi.languageDirection')} hint={t('meeting.languageDirectionHint')} />
+      <LanguageDirectionSelect source={mode.localLanguage} target={mode.remoteLanguage} sourceCodes={localCodes} targetCodes={remoteCodes}
+        unavailable={languageIssue} requiredModels={[...modelOptions.requiredModels, ...(!speechLanguages.length ? ['TTS'] : [])]} disabled={locked}
+        sourceLabel={t('meeting.localLanguage')} targetLabel={t('meeting.remoteLanguage')}
+        onSourceChange={value => change('localLanguage', value)} onTargetChange={value => change('remoteLanguage', value)}
+        onSwap={localCodes.includes(mode.remoteLanguage) && remoteCodes.includes(mode.localLanguage) ? () => setDraft(previous => ({ ...(previous ?? mode), localLanguage: mode.remoteLanguage, remoteLanguage: mode.localLanguage })) : undefined} />
+    </Field>
+    {!directSpeech && ([
+      { enabled: mode.uplinkEnabled, key: 'uplinkVoiceRef', target: mode.remoteLanguage, label: 'meeting.uplinkVoice' },
+      { enabled: mode.downlinkEnabled, key: 'downlinkVoiceRef', target: mode.localLanguage, label: 'meeting.downlinkVoice' },
+    ] as const).filter(item => !game || item.key === 'uplinkVoiceRef').map(({ enabled, key, target, label }) => <Field key={key} className="nola-settings-field">
+      <FieldLabel htmlFor={key}>{t(label)}</FieldLabel>
+      <TtsVoiceSelector usage="realtime" id={key} label={t(label)} modelBinding={speechConfigured ? ttsBinding : ''} targetLanguage={target}
+        value={mode[key] ?? mode.voiceRef ?? synthesisVoiceRef(settings)} onChange={value => change(key, value)} disabled={locked || !enabled} />
+    </Field>)}
+  </>
+  const deviceFields = <>
+    {deviceSelect('microphoneId', !mode.uplinkEnabled)}
+    {select('applicationId', 'session.processSelection', applications.some(device => device.deviceId === mode.applicationId) ? mode.applicationId : '', inputSourceOptions, value => change('applicationId', value), !mode.downlinkEnabled)}
+    {cable ? <Field className="nola-settings-field">
+      <div className="inline-flex items-center gap-1">
+        <FieldLabel htmlFor="meeting-virtual-microphone">{t('session.virtualCableRouting')}</FieldLabel>
+        {!game && (
+          <TooltipHint content={t('meeting.virtualMicrophoneHint')}>
+            <button type="button" className="inline-flex shrink-0 text-muted" aria-label={t('session.virtualCableRouting')}>
+              <CircleHelp className="size-3.5" aria-hidden="true" />
+            </button>
+          </TooltipHint>
+        )}
+      </div>
+      <InputGroup>
+        <InputGroupInput id="meeting-virtual-microphone" value={cable.microphone.name} readOnly disabled={!mode.uplinkEnabled} className="truncate" />
+        <InputGroupAddon align="inline-end">
+          <Tooltip>
+            <TooltipTrigger render={<Button type="button" variant="bare" size="icon-sm" aria-label={t('meeting.copyDevice')} disabled={!mode.uplinkEnabled}
+              onClick={() => void copyMicrophoneName(cable.microphone.name)}><Copy aria-hidden="true" /></Button>} />
+            <TooltipContent>{t('meeting.copyDevice')}</TooltipContent>
+          </Tooltip>
+        </InputGroupAddon>
+      </InputGroup>
+    </Field> : canInstall && deviceState === 'loaded' ? <Button type="button" variant="secondary" size="sm"
+      disabled={locked || installing || !mode.uplinkEnabled} onClick={() => void install()}>
+      {installing && <Spinner data-icon="inline-start" />}
+      {t('session.virtualCableInstall')}
+    </Button> : null}
+  </>
+  const fields = game ? <>{processingFields}{deviceFields}</> : <>
+    <FieldGroup className="nola-settings-fields">
+      <h4 className="nola-settings-heading">{t('session.processingGroup')}</h4>
+      {processingFields}
+      <TextProcessingSceneField scene="meeting" disabled={locked} />
+      <Field className="nola-settings-field"><FieldLabel htmlFor="meeting-speakers">{t('meeting.showSpeaker')}</FieldLabel><Switch id="meeting-speakers" checked={mode.showSpeaker} onCheckedChange={value => change('showSpeaker', value)}><SwitchThumb /></Switch></Field>
+      <Field className="nola-settings-field"><FieldLabel htmlFor="meeting-captionScope">{t('meeting.captionScope')}</FieldLabel><SettingSelect id="meeting-captionScope" value={mode.captionScope} ariaLabel={t('meeting.captionScope')} options={[{ value: 'uplink', label: t('meeting.me') }, { value: 'downlink', label: t('meeting.remote') }, { value: 'both', label: t('meeting.both') }]} onChange={value => { if (value === 'uplink' || value === 'downlink' || value === 'both') change('captionScope', value) }} /></Field>
+    </FieldGroup>
+    <FieldGroup className="nola-settings-fields">
+      <h4 className="nola-settings-heading">{t('meeting.routing')}</h4>
+      <Field className="nola-settings-field"><FieldLabel htmlFor="meeting-send">{t('meeting.sendDirection')}</FieldLabel><Switch id="meeting-send" checked={mode.uplinkEnabled} onCheckedChange={value => change('uplinkEnabled', value)} disabled={locked}><SwitchThumb /></Switch></Field>
+      <Field className="nola-settings-field"><FieldLabel htmlFor="meeting-receive">{t('meeting.receiveDirection')}</FieldLabel><Switch id="meeting-receive" checked={mode.downlinkEnabled} onCheckedChange={value => change('downlinkEnabled', value)} disabled={locked}><SwitchThumb /></Switch></Field>
+      {deviceFields}
+      {deviceSelect('headphonesId', !mode.downlinkEnabled)}
+    </FieldGroup>
+  </>
+  return { fields, run, mode, snapshot, running, canStop, pending, occupied, installing, loading: !!api && (statusLoading || !initialDevicesReady), available: !!api }
+}
+
+export function MeetingModePage() {
+  const { t } = useI18n()
+  const { navigate } = useRoute()
+  const { fields, run, mode, snapshot, canStop, pending, occupied, installing, loading, available } = useMeetingTranslation()
+  if (loading) return <PageLoading />
   return <section data-slot="meeting-page" className="flex min-w-0 flex-col gap-6">
     <PageHeader title={t('meeting.title')} subtitle={t('meeting.pageDescription')} actions={<>
       <Button variant="secondary" onClick={() => navigate(MEETING_READER_PATH)}><MessagesSquare data-icon="inline-start" />{t('meeting.conversation')}</Button>
       <Button variant="secondary" onClick={() => void actions.settings.showOverlay('workspace').then(opened => { if (opened === false) notifyError(t('workspaceUi.overlayFailed')) }).catch(error => notifyError(t('workspaceUi.overlayFailed'), { cause: error }))}><Captions data-icon="inline-start" />{t('workspaceUi.openOverlay')}</Button>
-      <Button disabled={!api || pending} onClick={() => void run()}>
+      <Button disabled={!available || pending || occupied || installing} onClick={() => void run().then(started => {
+        if (started?.state === 'running' && window.location.hash === pathOf('meeting')) navigate(MEETING_READER_PATH)
+      })}>
         {pending ? <Spinner data-icon="inline-start" /> : null}{t(snapshot.state === 'starting' ? 'gateway.starting' : snapshot.state === 'stopping' ? 'gateway.stopping' : canStop ? 'meeting.stop' : 'meeting.start')}
       </Button>
     </>} />
-    <MeetingStage mode={mode} snapshot={snapshot} />
+    <MeetingStage mode={mode} snapshot={snapshot.surface === 'game' ? IDLE : snapshot} />
     <Card data-slot="meeting-settings" className="nola-section-card nola-settings-card nola-meeting-settings">
-      <CardContent className="nola-settings-content">
-        <FieldGroup className="nola-settings-fields">
-          <div className="col-span-full flex flex-wrap items-center justify-between gap-2">
-            <h4 className="nola-settings-heading">{t('session.processingGroup')}</h4>
-            <div className="flex flex-wrap gap-2">
-              <Button variant="secondary" size="sm" disabled={locked || deviceState === 'loading'} onClick={() => void refresh()}>{deviceState === 'loading' && api ? <Spinner data-icon="inline-start" /> : <RefreshCw data-icon="inline-start" />}{t('meeting.refresh')}</Button>
-              <Button nativeButton={false} variant="secondary" size="sm" render={<a href="#/settings/shortcuts" />}><Keyboard data-icon="inline-start" />{t('shortcuts.title')}</Button>
-            </div>
-          </div>
-          <RealtimeProcessingField id="meeting-pipeline" className="nola-settings-field" disabled={locked} value={mode.pipeline === 'auto' ? 'default' : mode.pipeline} onChange={value => change('pipeline', value === 'default' ? 'auto' : value)} />
-          <Field className="nola-settings-field nola-language-pair-field">
-            <ModelAvailabilityLabel label={t('shellUi.languageDirection')} hint={t('meeting.languageDirectionHint')} />
-            <LanguageDirectionSelect source={mode.localLanguage} target={mode.remoteLanguage} sourceCodes={localCodes} targetCodes={remoteCodes}
-              unavailable={directSpeech ? undefined : modelOptions.languageUnavailable ?? (!speechLanguages.length ? 'models' : !localCodes.length && !remoteCodes.length ? 'pair' : undefined)} requiredModels={[...modelOptions.requiredModels, ...(!speechLanguages.length ? ['TTS'] : [])]} disabled={locked}
-              sourceLabel={t('meeting.localLanguage')} targetLabel={t('meeting.remoteLanguage')}
-              onSourceChange={value => change('localLanguage', value)} onTargetChange={value => change('remoteLanguage', value)}
-              onSwap={localCodes.includes(mode.remoteLanguage) && remoteCodes.includes(mode.localLanguage) ? () => setDraft(previous => ({ ...(previous ?? mode), localLanguage: mode.remoteLanguage, remoteLanguage: mode.localLanguage })) : undefined} />
-          </Field>
-          {!directSpeech && <Field className="nola-settings-field"><FieldLabel htmlFor="meeting-voice">{ttsText(language, 'voice')}</FieldLabel>
-            <TtsVoiceSelector usage="realtime" targetLanguages={[...(mode.uplinkEnabled ? [mode.remoteLanguage] : []), ...(mode.downlinkEnabled ? [mode.localLanguage] : [])]} id="meeting-voice" modelBinding={ttsBinding} targetLanguage={mode.uplinkEnabled ? mode.remoteLanguage : mode.localLanguage}
-              value={mode.voiceRef ?? synthesisVoiceRef(settings)} onChange={value => change('voiceRef', value)} disabled={locked} />
-          </Field>}
-          <TextProcessingSceneField scene="meeting" disabled={locked} />
-        </FieldGroup>
-        <FieldGroup className="nola-settings-fields">
-          <h4 className="nola-settings-heading">{t('meeting.routing')}</h4>
-          <div className="nola-meeting-routes">
-            <FieldGroup>
-              <Field className="nola-meeting-route-heading"><FieldLabel htmlFor="meeting-send">{t('meeting.sendDirection')}</FieldLabel><Switch id="meeting-send" checked={mode.uplinkEnabled} onCheckedChange={value => change('uplinkEnabled', value)} disabled={locked}><SwitchThumb /></Switch></Field>
-              {mode.uplinkEnabled ? <>{deviceSelect('microphoneId')}{deviceSelect('uplinkOutputId')}</> : null}
-            </FieldGroup>
-            <FieldGroup>
-              <Field className="nola-meeting-route-heading"><FieldLabel htmlFor="meeting-receive">{t('meeting.receiveDirection')}</FieldLabel><Switch id="meeting-receive" checked={mode.downlinkEnabled} onCheckedChange={value => change('downlinkEnabled', value)} disabled={locked}><SwitchThumb /></Switch></Field>
-              {mode.downlinkEnabled ? <>
-                {select('downlinkInputId', 'shellUi.audioSource', inputSourceOptions.some(option => option.value === inputSource) ? inputSource : '', inputSourceOptions, selectInputSource)}
-                {deviceSelect('headphonesId')}
-              </> : null}
-            </FieldGroup>
-          </div>
-        </FieldGroup>
-        {preferences}
-      </CardContent>
+      <CardContent className="nola-settings-content">{fields}</CardContent>
     </Card>
   </section>
 }

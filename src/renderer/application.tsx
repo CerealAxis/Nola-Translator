@@ -122,9 +122,7 @@ function GameRoutePage() {
 export function useApplicationNavigation(): AppShellNavigationItem[] {
   const { t } = useI18n()
   const { route, path, tab, navigate } = useRoute()
-  const meetingOpen = useStore(stores.session, ({ meeting }) => !!meeting && (
-    ['starting', 'running', 'stopping', 'unknown'].includes(meeting.state) || !!meeting.segments?.length
-  ))
+  const meetingOpen = useStore(stores.session, ({ meeting }) => !!meeting && ['starting', 'running', 'stopping', 'unknown'].includes(meeting.state))
   const returnPath = useRef('#/')
   const workbenchReturnPath = useRef('#/')
   useLayoutEffect(() => {

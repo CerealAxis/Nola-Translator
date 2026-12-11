@@ -15,11 +15,12 @@
 
 import { useId, useLayoutEffect, useRef, useState } from 'react'
 import type { CSSProperties } from 'react'
+import { CaptionSpeakerAvatar } from '@/components/caption/CaptionStage'
 import { CaptionRevisionText } from './CaptionRevisionText'
 import { useSubtitleCopy } from '@/components/caption/useSubtitleCopy'
 import type { SubtitleCopyMetadata } from '../../../shared/subtitle-word-rules'
 
-export type TrackLine = { key: string; text: string; stableText?: string } & SubtitleCopyMetadata
+export type TrackLine = { key: string; text: string; stableText?: string; speakerNumber?: number; speakerLabel?: string } & SubtitleCopyMetadata
 
 /** Sentences that have scrolled far out of view; dropped in bulk so the DOM cannot grow without bound. */
 const MAX_ENTRIES = 40
@@ -79,6 +80,8 @@ export function CaptionTrack({
     line.key !== stream.current[index]?.key
     || line.text !== stream.current[index]?.text
     || line.stableText !== stream.current[index]?.stableText
+    || line.speakerNumber !== stream.current[index]?.speakerNumber
+    || line.speakerLabel !== stream.current[index]?.speakerLabel
     || JSON.stringify(line.subtitleCopy) !== JSON.stringify(stream.current[index]?.subtitleCopy))) {
     commit(next)
   }
@@ -122,6 +125,7 @@ export function CaptionTrack({
         <div className="nola-caption-track-flow nola-caption-track-sentence" ref={viewport}>
           <div className="nola-caption-track-content" ref={content}>
             {entries.map((entry) => <p className="nola-caption-entry" key={entry.key} data-subtitle-copy-id={entry.subtitleCopy ? `${copyId}:${entry.key}` : undefined} data-subtitle-copy={entry.subtitleCopy ? JSON.stringify(entry.subtitleCopy) : undefined}>
+              {entry.speakerLabel && <span className="nola-overlay-speaker"><CaptionSpeakerAvatar number={entry.speakerNumber} label={entry.speakerLabel} /></span>}
               {kind === 'translation' ? <CaptionRevisionText text={entry.text} stableText={entry.stableText} /> : entry.text}
             </p>)}
           </div>
@@ -155,6 +159,7 @@ export function CaptionTrack({
             {entries.flatMap((entry, index) => [
               index > 0 && seamNeedsSpace(entries[index - 1].text, entry.text) ? ' ' : null,
               <span className="nola-caption-segment" key={entry.key} data-subtitle-copy-id={entry.subtitleCopy ? `${copyId}:${entry.key}` : undefined} data-subtitle-copy={entry.subtitleCopy ? JSON.stringify(entry.subtitleCopy) : undefined}>
+                {entry.speakerLabel && <span className="nola-overlay-speaker"><CaptionSpeakerAvatar number={entry.speakerNumber} label={entry.speakerLabel} /></span>}
                 {kind === 'translation' ? <CaptionRevisionText text={entry.text} stableText={entry.stableText} /> : entry.text}
               </span>,
             ])}

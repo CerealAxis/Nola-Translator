@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { Braces, Check, ChevronRight, Download, FlaskConical, Pencil, Plus, Search, Trash2, Upload, X } from 'lucide-react'
+import { Braces, Check, Download, FlaskConical, Pencil, Plus, Search, Trash2, Upload, X } from 'lucide-react'
 import { useI18n } from '@/i18n'
 import { getBridge } from '@/store'
 import { dismissNotice, notifyError, notifySuccess } from '@/components/primitives/notify'
@@ -35,7 +35,7 @@ import { Switch, SwitchThumb } from '@/components/ui/switch'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { Textarea } from '@/components/ui/textarea'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
-import { ProcessingBackButton, ProcessingIconButton, ProcessingNotFound, ProcessingPageHeading, textProcessingPath, type BreadcrumbEntry } from '../text-processing/ProcessingPage'
+import { ProcessingBackButton, ProcessingIconButton, ProcessingNotFound, ProcessingPageHeading, ProcessingRowLink, textProcessingPath, type BreadcrumbEntry } from '../text-processing/ProcessingPage'
 import { LANGUAGE_CODES, LANGUAGE_LABELS } from '../../../../shared/languages'
 import { glossaryEntrySchema, type GlossaryCommand, type GlossaryContext, type GlossaryDocument, type GlossaryEntry, type GlossaryLibrary, type GlossaryMatch } from '../../../../shared/glossary'
 import { exportGlossaryCsv, parseGlossaryCsv, planGlossaryImport, type GlossaryCsvResult } from '../../../../shared/glossary-csv'
@@ -211,38 +211,26 @@ export function GlossaryTab({ libraryId }: { libraryId?: string }) {
                       <TableHead scope="col">{t('suite.scope')}</TableHead>
                       <TableHead scope="col" className="processing-fit">{t('suite.textRuleCount')}</TableHead>
                       <TableHead scope="col" className="processing-fit">{t('suite.active')}</TableHead>
-                      <TableHead scope="col" className="processing-fit text-right">{t('suite.textActions')}</TableHead>
                     </TableRow>
                   </TableHeader>
                   <TableBody>
                     {document.libraries.map(item => (
-                      <TableRow key={item.id}>
+                      <TableRow key={item.id} className="relative">
                         <TableCell className="processing-text-cell">
-                          <a className="processing-table-link font-medium" href={base + '/' + encodeURIComponent(item.id)}>{item.name}</a>
+                          <ProcessingRowLink href={base + '/' + encodeURIComponent(item.id)}>{item.name}</ProcessingRowLink>
                         </TableCell>
                         <TableCell className="processing-text-cell">
                           <Badge variant="secondary">{scopeName(item)}</Badge>
                         </TableCell>
                         <TableCell>{item.entries.length}</TableCell>
                         <TableCell>
-                          <Switch checked={item.enabled} disabled={busy} aria-label={t('suite.active') + ' ' + item.name}
-                            onCheckedChange={enabled => {
-                              const { entries: _, ...metadata } = item
-                              void mutate({ action: 'saveLibrary', library: { ...metadata, enabled } })
-                            }}><SwitchThumb /></Switch>
-                        </TableCell>
-                        <TableCell>
-                          <div className="text-processing-actions">
-                            <Tooltip>
-                              <TooltipTrigger render={
-                                <ProcessingIconButton label={t('suite.textOpenTable') + ' ' + item.name}
-                                  nativeButton={false} render={<a href={base + '/' + encodeURIComponent(item.id)} />}>
-                                  <ChevronRight />
-                                </ProcessingIconButton>
-                              } />
-                              <TooltipContent>{t('suite.textOpenTable')}</TooltipContent>
-                            </Tooltip>
-                          </div>
+                          <span className="relative z-10 inline-flex">
+                            <Switch checked={item.enabled} disabled={busy} aria-label={t('suite.active') + ' ' + item.name}
+                              onCheckedChange={enabled => {
+                                const { entries: _, ...metadata } = item
+                                void mutate({ action: 'saveLibrary', library: { ...metadata, enabled } })
+                              }}><SwitchThumb /></Switch>
+                          </span>
                         </TableCell>
                       </TableRow>
                     ))}

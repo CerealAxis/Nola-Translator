@@ -8,7 +8,7 @@ import { useI18n } from '@/i18n'
 import type { TranslationKey } from '@/i18n'
 import { actions, stores, useStore } from '@/store'
 import { customModelsOf } from '../../../shared/custom-models'
-import { notifyError, notifyGatewayStartIssue, notifyInfo } from '@/components/primitives/notify'
+import { notifyError, notifyInfo } from '@/components/primitives/notify'
 import { PageLoading } from '@/components/primitives/PageLoading'
 import { AudioRecordingDictationAdapter } from './audio-dictation'
 import type { PlaygroundConfig } from './demo-runtime'
@@ -198,9 +198,7 @@ function WorkbenchChat({ snapshot, onAction, busy, ...page }: WorkbenchChatProps
     const selected = batch ?? models.find(model => model.kind === config.kind && model.id === resolution.binding)
     if (config.model !== (selected?.id ?? '') || config.images !== selected?.images) {
       setConfig(previous => ({ ...previous, model: selected?.id ?? '', images: selected?.images }))
-      if (!batch && resolution.unavailable && config.model) void notifyGatewayStartIssue(t, config.kind, config.model)
-      if (!batch && resolution.replaced && config.model) notifyInfo(t('gateway.modelSwitched', { name: resolution.replaced.name }),
-        { description: t('gateway.modelSwitchedLoaded') })
+      if (!batch && resolution.replaced && config.model) notifyInfo(t('gateway.modelSwitched', { name: resolution.replaced.name }))
     }
   }, [settings, models, available, requestRunning, config.kind, config.model, config.images, t])
   const configRef = useRef(config)

@@ -15,16 +15,16 @@ export function useAudioSourceOptions(devices: readonly AudioDevice[], selected:
     return () => { window.clearInterval(timer); window.removeEventListener('focus', refresh) }
   }, [enabled])
 
-  const applicationGroup = t('session.applicationAudio')
+  const processGroup = t('session.processSelection')
   const options = devices.map(device => {
     const microphone = device.kind === 'microphone'
-    const group = device.kind === 'processAudio' ? applicationGroup
+    const group = device.kind === 'processAudio' ? processGroup
       : vbCablePair(device.name, microphone ? 'Output' : 'Input') ? t('session.virtualCable')
       : t(microphone ? 'session.microphones' : 'session.playbackDevices')
     return { value: device.deviceId, label: device.name, group }
   })
   if (selected.startsWith('process:') && !options.some(option => option.value === selected)) {
-    return [...options, { value: selected, label: t('session.applicationAudioUnavailable'), group: applicationGroup, isDisabled: true }]
+    return [...options, { value: selected, label: t('session.applicationAudioUnavailable'), group: processGroup, isDisabled: true }]
   }
   return options
 }

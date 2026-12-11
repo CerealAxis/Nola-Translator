@@ -32,7 +32,6 @@ class MeetingRequest(BaseModel):
         if self.uplink is None and self.downlink is None:
             raise ValueError("At least one meeting direction is required")
         return self
-    duck_volume: float = Field(ge=0, le=1)
     passthrough_key: str = Field(max_length=100)
 
     @field_validator("passthrough_key")
@@ -58,8 +57,12 @@ def _unexpected(exc: Exception, key: str):
     return _error("INTERNAL_ERROR", "session", key)
 
 
+def _is_vb_cable_endpoint(name: str) -> bool:
+    return bool(re.search(r"\bVB[- ]?Audio\b", name, re.IGNORECASE) and re.search(r"\bCABLE\b", name, re.IGNORECASE))
+
+
 def _vb_pair(name: str, end: str) -> str | None:
-    if re.search(r"\bVB[- ]?Audio\b", name, re.IGNORECASE):
+    if _is_vb_cable_endpoint(name):
         match = re.search(rf"\bCABLE(?:[- ]([A-D]))?\s+{end}\b", name, re.IGNORECASE)
         if match:
             return (match[1] or "standard").casefold()
@@ -122,13 +125,14 @@ class _Route:
     def error(self, code, stage, key):
         return _error(code, stage, key, self.name)
 
-    async def open(self, duck_volume: float) -> None:
+    async def open(self) -> None:
         from .meeting_audio import MeetingOutput
 
-        try:
-            self.output = MeetingOutput(self.output_id, duck_volume, monitor=self.name == "downlink" and self.session.config.input.kind == "virtual_input")
-        except (OSError, RuntimeError, ValueError) as exc:
-            raise SessionError(self.error("PLAYBACK_DEVICE_LOST", "playback", "audioOutputUnavailable")) from exc
+        if self.output_id:
+            try:
+                self.output = MeetingOutput(self.output_id)
+            except (OSError, RuntimeError, ValueError) as exc:
+                raise SessionError(self.error("PLAYBACK_DEVICE_LOST", "playback", "audioOutputUnavailable")) from exc
         try:
             self.capture = _desktop_backend(self.session.config.input)
             if self.capture is None:
@@ -150,7 +154,7 @@ class _Route:
         async for frame in self.capture.frames():
             self.input_peak = float(max(abs(frame.samples.min()), abs(frame.samples.max()))) if frame.samples.size else 0.0
             self.input_at = monotonic()
-            if frame.started_at_ms >= self.original_since:
+            if self.output is not None and frame.started_at_ms >= self.original_since:
                 self.output.add_original(frame.samples)
             if frame.started_at_ms < self.input_since:
                 continue
@@ -227,15 +231,18 @@ class _Route:
         self.update_transcript()
         rows = [row for row in self.rows.values() if row["_epoch"] == self.session.epoch and row["sourceText"]]
         latest = rows[-1] if rows else {}
+        target = self.session.config.speech_target_language or next(iter(self.session.config.target_languages), None)
         return {
             "input_peak": self.input_peak,
             "input_age_ms": max(0, round((monotonic() - self.input_at) * 1000)) if self.input_at is not None else None,
             "playback": self.playback, **({"source_text": latest["sourceText"]} if latest else {}),
             **({"translated_text": translated} if (translated := next((item["text"] for item in latest.get("translations", ())
-                if item.get("text") and item["targetLanguage"] == self.session.config.speech_target_language), None)) else {}),
+                if item.get("text") and item["targetLanguage"] == target), None)) else {}),
         }
 
     def attach(self) -> None:
+        if self.output is None:
+            return
         playback = self.registry.playbacks.get(self.session.session_id)
 
         async def tts(grant):
@@ -295,7 +302,7 @@ class _Route:
         except Exception as exc:
             raise SessionError(self.error("AUDIO_SOURCE_UNAVAILABLE", "capture", "audioInputUnavailable")) from exc
         try:
-            if not self.output.active():
+            if self.output is not None and not self.output.active():
                 raise RuntimeError("Playback ended")
         except (OSError, RuntimeError) as exc:
             raise SessionError(self.error("PLAYBACK_DEVICE_LOST", "playback", "audioOutputUnavailable")) from exc
@@ -362,7 +369,7 @@ class Meeting:
             try:
                 async with asyncio.timeout(160):
                     for route in self.routes:
-                        await route.open(self.config.duck_volume)
+                        await route.open()
                     for route in self.routes:
                         await self._command(route, "start")
                         route.attach()
@@ -370,11 +377,9 @@ class Meeting:
                     for route in self.routes:
                         route.started_at_ms = started_at_ms
                         route.check()
-                        route.output.set_route(True)
+                        if route.output is not None:
+                            route.output.set_route(True)
                         route.start_input()
-                    for route in self.routes:
-                        if route.name == "downlink" and route.session.config.input.kind == "virtual_input":
-                            route.original_since = monotonic() * 1000
                     self.watch = asyncio.create_task(self._watch(self.read_key()))
                     self.state = "running"
             except asyncio.CancelledError:
@@ -458,10 +463,9 @@ class Meeting:
                         playback = self.ctx.pipeline_registry.playbacks.get(route.session.session_id)
                         if isinstance(playback, S2SAudioOutput):
                             route.attach()
-                        route.output.set_route(True)
+                        if route.output is not None:
+                            route.output.set_route(True)
                         route.start_input()
-                        if route.name == "downlink" and route.session.config.input.kind == "virtual_input":
-                            route.original_since = monotonic() * 1000
             except Exception as exc:
                 self.last_error = exc.payload if isinstance(exc, SessionError) else _unexpected(exc, "pipelineFailed")
                 await self._close("failed")
@@ -504,12 +508,13 @@ def validate_route(config: MeetingRequest, gateway) -> None:
 
     up, down = config.uplink, config.downlink
     lanes = [lane for lane in (up, down) if lane is not None]
-    invalid = any("audio" not in lane.required_outputs or lane.recording_path for lane in lanes)
-    invalid |= bool(up and (up.input.kind != "microphone" or up.input.capture_backend not in (None, "device") or not config.uplink_output_id))
-    invalid |= bool(down and (down.input.kind not in ("virtual_input", "process_audio") or not config.downlink_output_id
-        or down.input.kind == "virtual_input" and down.input.capture_backend not in (None, "virtual_input")))
-    invalid |= bool(up and down and (up.input.device_id == down.input.device_id and down.input.kind != "process_audio"
-                                    or config.uplink_output_id == config.downlink_output_id))
+    invalid = any(lane.recording_path for lane in lanes)
+    invalid |= bool(up and ("audio" not in up.required_outputs or up.input.kind != "microphone"
+                            or up.input.capture_backend not in (None, "device") or not config.uplink_output_id))
+    invalid |= bool(down and (down.input.kind != "process_audio" or
+                             ("audio" in down.required_outputs) != bool(config.downlink_output_id) or
+                             not config.downlink_output_id and "translated_text" not in down.required_outputs or
+                             down.input.capture_backend != "windows_process_include" or not down.input.process_selection_id))
     if invalid:
         raise SessionError(_error("INVALID_CONFIG", "routing", "invalidRoute"), status=400)
     try:
@@ -518,22 +523,22 @@ def validate_route(config: MeetingRequest, gateway) -> None:
         raise SessionError(_error("AUDIO_SOURCE_UNAVAILABLE", "capture", "audioInputUnavailable")) from exc
     by_id = {device.device_id: device for device in devices}
     for name, lane, output in (("uplink", up, config.uplink_output_id), ("downlink", down, config.downlink_output_id)):
-        if lane is None:
+        if lane is None or not output:
             continue
         selected = by_id.get(output)
-        if selected is None or getattr(selected, "kind", "systemOutput") != "systemOutput":
+        if selected is None or selected.kind != "systemOutput":
             raise SessionError(_error("PLAYBACK_DEVICE_LOST", "playback", "audioOutputUnavailable", name), status=400)
-        if lane.input.kind != "process_audio":
-            selected = by_id.get(lane.input.device_id)
-            if selected is None or getattr(selected, "kind", "microphone") != "microphone":
-                raise SessionError(_error("AUDIO_SOURCE_UNAVAILABLE", "capture", "audioInputUnavailable", name), status=400)
-        elif lane.input.capture_backend != "windows_process_include" or not lane.input.process_selection_id:
+        if name == "downlink":
+            if _is_vb_cable_endpoint(selected.name):
+                raise SessionError(_error("INVALID_CONFIG", "routing", "invalidRoute", name), status=400)
+            continue
+        microphone = by_id.get(lane.input.device_id)
+        if microphone is None or microphone.kind != "microphone":
+            raise SessionError(_error("AUDIO_SOURCE_UNAVAILABLE", "capture", "audioInputUnavailable", name), status=400)
+        pair = _vb_pair(selected.name, "Input")
+        if (_is_vb_cable_endpoint(microphone.name) or pair not in ("standard", "a", "b")
+                or not any(device.kind == "microphone" and _vb_pair(device.name, "Output") == pair for device in devices)):
             raise SessionError(_error("INVALID_CONFIG", "routing", "invalidRoute", name), status=400)
-    if up and down:
-        up_name = by_id[config.uplink_output_id].name
-        down_name = by_id[down.input.device_id].name if down.input.kind == "virtual_input" else ""
-        if _vb_pair(up_name, "Input") and _vb_pair(up_name, "Input") == _vb_pair(down_name, "Output"):
-            raise SessionError(_error("INVALID_CONFIG", "routing", "invalidRoute"), status=400)
     if up and down and up.pipeline.kind == down.pipeline.kind == "cascade" and up.pipeline.asr_model == down.pipeline.asr_model:
         model = up.pipeline.asr_model
         registry = getattr(gateway, "registry", None)

@@ -15,6 +15,7 @@ import {
 } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { KeyboardEvent } from "react";
+import { SlidingSelectionIndicator } from "@/components/ui/sliding-selection-indicator";
 
 import { cn } from "../ui/utils";
 import type { EmojiEntry, EmojiGroup } from "./utils";
@@ -234,7 +235,7 @@ export const EmojiPicker = ({ className, onSelect }: EmojiPickerProps) => {
 
       <div
         aria-label="Emoji categories"
-        className="flex items-center justify-between px-2 pb-1.5"
+        className="ext-emoji-tab-list flex items-center justify-between px-2 pb-1.5"
         role="tablist"
       >
         {tabs.map((tab) => (
@@ -251,6 +252,7 @@ export const EmojiPicker = ({ className, onSelect }: EmojiPickerProps) => {
             <tab.icon />
           </button>
         ))}
+        <SlidingSelectionIndicator selectedBy="aria-selected" />
       </div>
 
       <div

@@ -139,7 +139,7 @@ export function RecordsTable({ meetings, onOpen, onRename, onExport, onDelete, p
                       <Menu.Trigger render={<Button size="icon" variant="secondary" className="nola-records-table__icon-action" aria-label={t('homeRecordsUi.moreActions', { name: title })}><MoreHorizontal aria-hidden="true" size={18} /></Button>} />
                       <Menu.Portal>
                         <Menu.Positioner className="z-dropdown" sideOffset={4}>
-                          <Menu.Popup className={MENU_POPUP_CLASS}>
+                          <Menu.Popup data-slot="dropdown-menu-content" className={MENU_POPUP_CLASS}>
                             <Menu.List>
                               <Menu.Item id="view" label={t('homeRecordsUi.detail')} className={MENU_ITEM_CLASS} onClick={() => onOpen(meeting.meetingId)}><Eye aria-hidden="true" size={18} />{t('homeRecordsUi.detail')}</Menu.Item>
                               {onRename ? <Menu.Item id="rename" label={t('records.rename')} disabled={pending} className={MENU_ITEM_CLASS} onClick={() => onRename(meeting)}><Pencil aria-hidden="true" size={18} />{t('records.rename')}</Menu.Item> : null}

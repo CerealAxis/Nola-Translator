@@ -45,3 +45,10 @@ export const ttsModelCapabilitiesSchema = z.object({
   source: z.enum(['static-catalog', 'provider-api', 'runtime-probe', 'user-override']),
 })
 export type TtsModelCapabilities = z.infer<typeof ttsModelCapabilitiesSchema>
+
+export function ttsSupportsCustomVoices(capabilities: TtsModelCapabilities): boolean {
+  const { conditioning, supports } = capabilities
+  return conditioning
+    ? conditioning.includes('provider-voice') || conditioning.includes('reference-audio') || conditioning.includes('design')
+    : supports.cloning === true || supports.voiceDesign === true
+}

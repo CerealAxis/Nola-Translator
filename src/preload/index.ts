@@ -329,7 +329,7 @@ const api: NolaTranslatorApi = {
   },
   meetingMode: {
     snapshot: () => invoke('meeting-mode:snapshot'),
-    start: settings => invoke('meeting-mode:start', settings),
+    start: (settings, surface) => invoke('meeting-mode:start', settings, surface),
     stop: () => invoke('meeting-mode:stop'),
     setPaused: paused => invoke('meeting-mode:set-paused', paused),
     onChanged: callback => {
@@ -491,7 +491,7 @@ const api: NolaTranslatorApi = {
   hasTranslationCredential: (provider) => invoke(channels.hasTranslationCredential, provider),
   setTranslationCredential: (provider, value) => invoke(channels.setTranslationCredential, provider, value),
   setCaptionService: (active) => invoke(channels.setCaptionService, active),
-  ...(process.platform === 'win32' && process.arch === 'x64' ? { installVirtualCable: () => invoke<void>(channels.installVirtualCable) } : {}),
+  ...(process.platform === 'win32' && process.arch === 'x64' ? { installVirtualCable: () => invoke<'closed' | 'cancelled'>(channels.installVirtualCable) } : {}),
   ...(process.platform === 'win32' && process.arch === 'x64' ? { getVirtualCableDriverVersion: () => invoke<string | null>(channels.getVirtualCableDriverVersion) } : {}),
   openDefaultBrowser: () => invoke(channels.openDefaultBrowser),
   notifyMainError: notification => ipcRenderer.send(channels.notifyMainError, notification),

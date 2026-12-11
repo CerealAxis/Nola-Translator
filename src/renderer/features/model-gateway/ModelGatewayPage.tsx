@@ -33,7 +33,7 @@ import { ModelAvailabilityLabel } from '../workspace/ModelAvailabilityLabel'
 import { languageName } from '../../../shared/languages'
 import { useModelOptions } from '@/model-options'
 import { cloudModelsOf } from '../../../shared/cloud-models'
-import { gatewayBindingPatch } from '@/available-models'
+import { gatewayBindingPatch, modelAvailabilityLabel } from '@/available-models'
 import { installedPlaygroundModels } from '../workbench/installed-models'
 import { isModelReady } from '../../../shared/model-capabilities'
 import { supportsSelectedEngine, modelEngines } from '../../../shared/model-engines'
@@ -174,19 +174,6 @@ export function ModelGatewayPage() {
     return () => { alive = false; unsubscribe() }
   }, [api, reportLoadFailure, t])
   const performanceMonitorButton = api?.openPerformanceMonitor && <Button variant="secondary" onClick={() => {
-    const state = snapshot?.state
-    if (runtimeBusy || state === 'starting' || state === 'stopping') {
-      notifyWarning(t('gateway.startupWaitHint'))
-      return
-    }
-    if (!state) {
-      notifyWarning(t('gateway.startupStatusUnavailable'))
-      return
-    }
-    if (state !== 'running') {
-      notifyWarning(t('gateway.performanceStartHint'))
-      return
-    }
     void api.openPerformanceMonitor?.().catch(error => notifyError(t('gateway.actionFailed'), { cause: error }))
   }}>
     {t('windows.performanceMonitor')}
@@ -429,20 +416,27 @@ export function ModelGatewayPage() {
       return (
         <Tooltip>
           <TooltipTrigger render={<span tabIndex={0} />}>
-            <Badge variant="secondary">{t('gateway.ready')}</Badge>
+            <Badge variant="secondary">{t('gateway.cloudConfigured')}</Badge>
           </TooltipTrigger>
           <TooltipContent>{t('session.s2sSessionHint')}</TooltipContent>
         </Tooltip>
       )
     }
-    if (!config[row]) return null
-    const state = snapshot.services[row]?.state ?? 'stopped'
-    if (state === 'failed') return <span className="type-muted">{t('gateway.modelNotReady')}</span>
-    return (
-      <Badge variant={state === 'ready' ? 'success' : 'secondary'}>
-        {t(state === 'stopped' ? 'gateway.modelStopped' : `gateway.${state}`)}
+    const binding = config[row] ? gatewayBinding(row) : ''
+    if (!binding) return null
+    const service = snapshot.services[row]
+    if (!bindingIsLocal(binding)) {
+      const state = snapshot.state === 'running' && service?.model === binding ? service.state : undefined
+      const configured = snapshot.availableModels?.[row]?.some(model => model.binding === binding)
+      return <Badge variant={state === 'failed' ? 'danger' : 'secondary'}>
+        {t(state === 'failed' ? 'gateway.modelLoadFailed' : configured ? 'gateway.cloudConfigured'
+          : snapshot.availableModels ? 'suite.textNotConfigured' : 'gateway.modelNotReady')}
       </Badge>
-    )
+    }
+    const state = snapshot.state === 'running' && service?.model === binding ? service.state : undefined
+    const label = state === 'ready' ? 'gateway.ready'
+      : modelAvailabilityLabel(row, binding, settings, resources, snapshot, state === 'pending' || state === 'loading')
+    return <Badge variant={state === 'ready' ? 'success' : state === 'failed' ? 'danger' : 'secondary'}>{t(label)}</Badge>
   }
 
   const address = running

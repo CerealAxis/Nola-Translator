@@ -50,17 +50,11 @@ function useFeatureSummary() {
     }
     if (feature.editor === 'replace') {
       const tables = readPreviewSetting<RuleTable[]>('tables:' + feature.id, [])
-      if (!tables.length) return t('suite.textNotConfigured')
-      const rules = tables.reduce((sum, table) => sum + table.rules.length, 0)
-      return t('suite.textTablesSummary', { tables: tables.length, rules })
+      return t('suite.textTablesSummary', { tables: tables.length })
     }
     if (feature.editor === 'script') {
       const script = readPreviewSetting<string | null>('script:' + feature.id, null)
-      return script?.trim() ? t('suite.textScriptCustom') : t('suite.textScriptTemplate')
-    }
-    if (feature.id === 'vndb') {
-      const options = readPreviewSetting<FeatureOptions>('options:vndb', {})
-      return options.vndbId?.trim() || null
+      return t(script?.trim() ? 'suite.textScriptSummaryCustom' : 'suite.textScriptSummaryDefault')
     }
     return null
   }

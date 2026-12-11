@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { Check } from 'lucide-react'
 import { ComposerMenuItem, ComposerModelTrigger } from '@/components/assistant-ui/native/composer'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
+import { TooltipHint, TooltipProvider } from '@/components/ui/tooltip'
 import { getBridge } from '@/store'
 import { useI18n } from '@/i18n'
 import { notifyError } from '@/components/primitives/notify'
@@ -33,7 +34,15 @@ export function NativeComicSelector({ active = true, value, disabled, onChange }
     <PopoverTrigger render={<ComposerModelTrigger model={value ? books?.find(book => book.id === value)?.title ?? t('suite.comicContext') : t('suite.noComicContext')} open={open} disabled={disabled && !value} aria-label={t('suite.comicContext')} />} />
     <PopoverContent side="top" align="start" className="max-h-80 max-w-[calc(100vw-1rem)] gap-0.5 overflow-y-auto p-1.5">
       <ComposerMenuItem active={!value} aria-pressed={!value} onClick={() => select(null)}><span className="flex-1 text-start">{t('suite.noComicContext')}</span>{!value && <Check className="size-3.5" aria-hidden="true" />}</ComposerMenuItem>
-      {failed ? null : !books ? <p className="px-2.5 py-2 type-body text-muted-foreground">{t('common.loading')}</p> : !books.length ? <p className="px-2.5 py-2 type-body text-muted-foreground">{t('suite.emptyBookshelf')}</p> : books.map(book => <ComposerMenuItem active={value === book.id} aria-pressed={value === book.id} key={book.id} disabled={disabled} onClick={() => select(book.id)}><span className="flex-1 text-start">{book.title}</span><span className="type-muted text-muted-foreground tabular-nums">{t('suite.pages', { count: book.pageCount })}</span>{value === book.id && <Check className="size-3.5" aria-hidden="true" />}</ComposerMenuItem>)}
+      {failed ? null : !books ? <p className="px-2.5 py-2 type-body text-muted-foreground">{t('common.loading')}</p> : !books.length ? <p className="px-2.5 py-2 type-body text-muted-foreground">{t('suite.emptyBookshelf')}</p> : <TooltipProvider>
+        {books.map(book => <TooltipHint key={book.id} content={book.title} disabledTrigger={disabled}>
+          <ComposerMenuItem active={value === book.id} aria-pressed={value === book.id} disabled={disabled} onClick={() => select(book.id)}>
+            <span className="min-w-0 flex-1 truncate text-start">{book.title}</span>
+            <span className="shrink-0 whitespace-nowrap type-muted text-muted-foreground tabular-nums">{t('suite.pages', { count: book.pageCount })}</span>
+            {value === book.id && <Check className="size-3.5 shrink-0" aria-hidden="true" />}
+          </ComposerMenuItem>
+        </TooltipHint>)}
+      </TooltipProvider>}
     </PopoverContent>
   </Popover>
 }

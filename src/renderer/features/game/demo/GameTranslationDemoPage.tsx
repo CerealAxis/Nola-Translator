@@ -5,7 +5,7 @@ import { PageLoading } from '@/components/primitives/PageLoading'
 import { LanguageDirectionSelect } from '@/components/primitives/LanguageDirectionSelect'
 import { notifyError, notifySuccess } from '@/components/primitives/notify'
 import { Button } from '@/components/ui/button'
-import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { Menu } from '@base-ui/react/menu'
 import { z } from 'zod'
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle, DialogCloseButton } from '@/components/ui/dialog'
@@ -14,6 +14,8 @@ import { Card, CardContent } from '@/components/ui/card'
 import { Checkbox } from '@/components/ui/checkbox'
 import { Field, FieldGroup, FieldLabel } from '@/components/ui/field'
 import { Input } from '@/components/ui/input'
+import { Switch, SwitchThumb } from '@/components/ui/switch'
+import { useMeetingTranslation } from '../../meeting/MeetingModePage'
 import { UnitNumberInput } from '@/components/ui/input-group'
 import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
@@ -23,6 +25,7 @@ import { getBridge } from '@/store'
 import type { GameCommand, GameSnapshot } from '../../../../shared/game-translation'
 import { screenConfigSchema, screenRegionSetSchema, type ScreenConfig, type ScreenSource } from '../../../../shared/screen-translation'
 import { TextProcessingSceneField } from '../../settings/text-processing/TextProcessingSceneField'
+import { SettingSelect } from '../../settings/SettingsPage'
 import { loadGameOcrArea } from '../game-ocr-area'
 import { DemoScene, type Region } from './DemoScene'
 import { pageText } from './page-copy'
@@ -58,6 +61,8 @@ function loadPresets(): AreaPreset[] {
 const settingsKey = 'nola:game-preview-settings:v1'
 const settingsSchema = z.object({
   source: z.enum(['hook', 'ocr', 'unity']).default('hook'),
+  interfaceEnabled: z.boolean().default(true),
+  voiceEnabled: z.boolean().default(false),
   from: z.enum(['auto', ...sampleLanguages]).default('auto'),
   to: z.enum(sampleLanguages).default('zh'),
   captureMode: z.enum(['regions', 'window', 'cursor']).default('regions'),
@@ -78,9 +83,12 @@ function loadSettings(): PreviewSettings {
   catch { return settingsSchema.parse({}) }
 }
 
-function Group({ title, children }: { title: string; children: ReactNode }) {
+function Group({ title, actions, children }: { title: string; actions: ReactNode; children: ReactNode }) {
   return <FieldGroup className="nola-settings-fields" role="region" aria-label={title}>
-    <h4 className="nola-settings-heading">{title}</h4>{children}
+    <div className="nola-settings-heading flex items-center justify-between gap-[var(--label-gap)]">
+      <h4>{title}</h4>{actions}
+    </div>
+    {children}
   </FieldGroup>
 }
 
@@ -143,7 +151,10 @@ export default function GameTranslationDemoPage({ capability = 'ready' }: { capa
   const [gameSnapshotFailed, setGameSnapshotFailed] = useState(false)
   const label = (key: Parameters<typeof pageText>[1]) => pageText(language, key)
   const [settings, setSettings] = useState(loadSettings)
-  const { source, from, to, captureMode, method, interval, threshold, hookDelay, hookCodePage, hookMaxLength, hookSources } = settings
+  const { source, from, to, captureMode, method, interval, threshold, hookDelay, hookCodePage, hookMaxLength, hookSources,
+    interfaceEnabled, voiceEnabled } = settings
+  const voice = useMeetingTranslation('game', desktop && voiceEnabled)
+  const [voiceCommandPending, setVoiceCommandPending] = useState(false)
   const unity = useUnitySetup(source === 'unity', from, to)
   const [unityOriginal, setUnityOriginal] = useState(false)
   function changeSettings(patch: Partial<PreviewSettings>) {
@@ -280,7 +291,10 @@ export default function GameTranslationDemoPage({ capability = 'ready' }: { capa
   const [step, setStep] = useState(-1)
   const [publishedStep, setPublishedStep] = useState(-1)
   const process = source === 'hook' ? hookProcess : ocrWindow
-  const softwareOptions = desktop ? targets.map(item => ({ id: item.id, name: item.name, exe: '' })) : processes
+  const softwareOptions = desktop
+    ? targets.flatMap(item => source !== 'hook' ? [{ id: item.id, name: item.name }]
+      : item.processLabel ? [{ id: item.id, name: item.processLabel }] : [])
+    : processes.map(item => ({ id: item.id, name: source === 'hook' ? item.exe || item.name : item.name }))
   const selected = source === 'hook' || source === 'ocr' && captureMode === 'window'
     ? softwareOptions.find(item => item.id === process) : undefined
   const triggeredOcr = source === 'ocr' && method === 'trigger'
@@ -319,8 +333,13 @@ export default function GameTranslationDemoPage({ capability = 'ready' }: { capa
       <SelectContent><SelectGroup>{items.map(item => <SelectItem key={item.value} value={item.value}>{item.label}</SelectItem>)}</SelectGroup></SelectContent>
     </Select>
   </Field>
-  const software = <Field className="nola-settings-field"><FieldLabel htmlFor="game-software">{source === 'hook' ? label('software') : t('suite.selectWindow')}</FieldLabel>
-    <Select value={process || null} disabled={running || gameBusy} items={softwareOptions.map(item => ({ value: item.id, label: item.exe ? item.name + ' · ' + item.exe : item.name }))}
+  const softwareLabel = t(source === 'hook' ? 'session.processSelection' : 'suite.selectWindow')
+  const softwareSelect = <SettingSelect className="flex-1" id="game-software" ariaLabel={softwareLabel} triggerRef={softwareTrigger}
+      value={selected?.id ?? ''} isDisabled={running || gameBusy}
+      options={[
+        { value: '', label: t(source === 'ocr' && !softwareOptions.length ? 'suite.noWindows' : 'meeting.select'), isDisabled: true },
+        ...softwareOptions.map(item => ({ value: item.id, label: item.name })),
+      ]}
       onOpenChange={open => {
         if (open) softwarePopupActive.current = true
         if (!open || !desktop || typeof gameApi?.sources !== 'function') return
@@ -335,18 +354,29 @@ export default function GameTranslationDemoPage({ capability = 'ready' }: { capa
         pendingTextPicker.current = undefined
         if (picker) setTextPicker(picker)
       }}
-      onValueChange={next => {
-      if (!next) return
-      if (source === 'ocr') { setOcrWindow(next); if (desktop) setOcrConfig(config => ({ ...config, sourceId: next, sourceName: '', windowIdentity: '', regions: [] })); return }
-      setHookProcess(next)
-      if (desktop) { void openHook(next, false); return }
-      if (!hookSources[next]?.length) showTextPicker({ channels: [], startAfterConfirm: false })
-    }}>
-      <SelectTrigger id="game-software" ref={softwareTrigger}><SelectValue placeholder={source === 'ocr' ? t('suite.selectWindow') : label('selectSoftware')} /></SelectTrigger>
-      <SelectContent><SelectGroup>{softwareOptions.map(item => <SelectItem key={item.id} value={item.id}>
-        {item.exe ? item.name + ' · ' + item.exe : item.name}
-      </SelectItem>)}{!softwareOptions.length && <div role="status" className="px-2 py-1.5 type-muted">{t('suite.noWindows')}</div>}</SelectGroup></SelectContent>
-    </Select>
+      onChange={next => {
+        if (!next) return
+        if (source === 'ocr') {
+          setOcrWindow(next)
+          if (desktop) setOcrConfig(config => ({ ...config, sourceId: next, sourceName: '', windowIdentity: '', regions: [] }))
+          return
+        }
+        setHookProcess(next)
+        if (desktop) { void openHook(next, false); return }
+        if (!hookSources[next]?.length) showTextPicker({ channels: [], startAfterConfirm: false })
+      }} />
+  const software = <Field className="nola-settings-field">
+    <FieldLabel htmlFor="game-software">{softwareLabel}</FieldLabel>
+    {source === 'hook' ? <div className="nola-inline-field-controls game-hook-process">
+      {softwareSelect}
+      <Button ref={textPickerTrigger} variant="secondary" className="shrink-0" aria-haspopup="dialog" disabled={!selected || gameBusy}
+        onClick={() => {
+          if (desktop && !gameSnapshot?.sessionId) { void openHook(hookProcess, false); return }
+          setTextPicker({ startAfterConfirm: false })
+        }}>
+        {label('selectText')}
+      </Button>
+    </div> : softwareSelect}
   </Field>
   async function openHook(sourceId: string, startAfterConfirm: boolean) {
     const result = await runGame({ action: 'openHook', sourceId, sourceLanguage: from, targetLanguage: to,
@@ -392,7 +422,7 @@ export default function GameTranslationDemoPage({ capability = 'ready' }: { capa
     setCapture({ id: ++captureId.current, kind: 'ocr', startAfterConfirm })
   }
 
-  function start() {
+  function toggleInterface() {
     if (desktop && source !== 'unity' && typeof gameApi?.command !== 'function') { notifyError(t('suite.actionFailed')); return }
     if (running) {
       if (desktop && source === 'unity') { void unity.control({ action: 'stop' }); return }
@@ -405,7 +435,7 @@ export default function GameTranslationDemoPage({ capability = 'ready' }: { capa
     if (source === 'unity' && !unity.ready) return
     if (desktop && source === 'unity') { void unity.control({ action: 'start' }); return }
     if ((source === 'hook' || source === 'ocr' && captureMode === 'window') && !selected) {
-      notifyError(label('selectSoftware'))
+      notifyError(source === 'hook' ? t('session.selectProcess') : t('suite.selectWindow'))
       softwareTrigger.current?.focus()
       return
     }
@@ -437,6 +467,19 @@ export default function GameTranslationDemoPage({ capability = 'ready' }: { capa
     setStep(-1)
     setPublishedStep(-1)
     setSession('waiting')
+  }
+
+  const active = running || voice.canStop
+  const voiceBusy = voiceCommandPending || voice.pending && voiceEnabled && !voice.occupied
+  const launchBusy = !!capture || gameBusy || voiceBusy || voiceEnabled && voice.installing
+    || interfaceEnabled && source === 'unity' && (unity.busy || !active && !unity.ready)
+
+  function toggleTranslation() {
+    if (active ? running : interfaceEnabled) toggleInterface()
+    if (active ? voice.canStop : voiceEnabled && voice.available) {
+      setVoiceCommandPending(true)
+      void voice.run().finally(() => setVoiceCommandPending(false))
+    }
   }
 
   const dialogue = sampleLine(Math.max(0, step), from, to)
@@ -474,9 +517,9 @@ export default function GameTranslationDemoPage({ capability = 'ready' }: { capa
           {currentSession === 'paused' ? <Play data-icon="inline-start" /> : <Pause data-icon="inline-start" />}
           {t(currentSession === 'paused' ? 'suite.resume' : 'suite.pause')}
         </Button>}
-        <Button ref={startTrigger} variant={running ? 'danger' : 'default'}
-          disabled={!!capture || gameBusy || source === 'unity' && (unity.busy || !running && !unity.ready)} onClick={start}>
-          {running ? <Square data-icon="inline-start" /> : <Play data-icon="inline-start" />}{t(running ? 'screen.stop' : 'screen.start')}
+        <Button ref={startTrigger} variant={active ? 'danger' : 'default'}
+          disabled={launchBusy || !active && !interfaceEnabled && !voiceEnabled} onClick={toggleTranslation}>
+          {active ? <Square data-icon="inline-start" /> : <Play data-icon="inline-start" />}{t(active ? 'screen.stop' : 'screen.start')}
         </Button>
       </>
     } />
@@ -502,93 +545,96 @@ export default function GameTranslationDemoPage({ capability = 'ready' }: { capa
         setPublishedStep(-1)
         if (capture?.startAfterConfirm) setSession('waiting')
       }} onCapture={() => {}} captureRequest={capture} />
-    <Card className="nola-section-card nola-settings-card" data-slot="game-settings"><CardContent className="nola-settings-content">
-      <Group title={t('screen.translationSettings')}>
-        <Field className="nola-settings-field nola-game-modes">
-          <FieldHeading title={label('source')} hint={label('sourceHelp')} />
-          <ToggleGroup aria-labelledby="game-source-label" value={[source]} disabled={fieldsDisabled || source === 'unity' && unity.busy}
-            onValueChange={([value]) => { if (value === 'hook' || value === 'ocr' || value === 'unity') changeSettings({ source: value }) }}>
-            {(['hook', 'ocr', 'unity'] as const).map(mode => <ToggleGroupItem key={mode} value={mode}>{unityText(language, mode)}</ToggleGroupItem>)}
-          </ToggleGroup>
-        </Field>
-        <Field className="nola-settings-field nola-language-pair-field"><FieldLabel>{t('shellUi.languageDirection')}</FieldLabel>
-          <LanguageDirectionSelect source={from} target={to} sourceCodes={['auto', ...sampleLanguages]} targetCodes={sampleLanguages} disabled={fieldsDisabled}
-            sourceLabel={t('screen.sourceLanguage')} targetLabel={t('screen.targetLanguage')}
-            onSourceChange={value => changeSettings({ from: value as PreviewSettings['from'] })} onTargetChange={value => changeSettings({ to: value as PreviewSettings['to'] })}
-            onSwap={from === 'auto' ? undefined : () => changeSettings({ from: to, to: from })} />
-        </Field>
-        <TextProcessingSceneField scene="game:translation" disabled={fieldsDisabled}
-          renderLabel={id => <FieldHeading id={id} title={t('suite.textProcessing')} hint={t('suite.textSceneSupport')} />} />
-      </Group>
-      {source === 'hook' && <Group title={label('hookSettings')}>
-        {software}
-        <Field className="nola-settings-field">
-          <span className="type-body font-medium">{label('hookGameText')}</span>
-          <div className="nola-inline-field-controls">
-            <Button ref={textPickerTrigger} variant="secondary" aria-haspopup="dialog" disabled={!hookProcess || gameBusy}
-              onClick={() => {
-                if (desktop && !gameSnapshot?.sessionId) { void openHook(hookProcess, false); return }
-                setTextPicker({ startAfterConfirm: false })
-              }}>
-              {label('selectText')}
-            </Button>
-          </div>
-        </Field>
-        <NumberSetting id="game-hook-delay" title={label('hookDelay')} value={hookDelay} min={0} max={5000} unit="ms" hint={label('hookDelayHint')}
-          disabled={fieldsDisabled} onChange={value => changeSettings({ hookDelay: value })} />
-        {choose('game-code-page', label('hookCodePage'), hookEncodingAvailable ? hookCodePage : 'auto',
-          (hookEncodingAvailable ? codePages : codePages.slice(0, 1)).map((value, index) => ({ value, label: index === 0 ? label('hookAuto') : codePageNames[index - 1] })),
-          value => changeSettings({ hookCodePage: value as PreviewSettings['hookCodePage'] }), label('hookCodePageHint'))}
-        <NumberSetting id="game-hook-max-length" title={label('hookMaxLength')} value={hookMaxLength} min={1} max={10000} hint={label('hookMaxLengthHint')}
-          disabled={fieldsDisabled} onChange={value => changeSettings({ hookMaxLength: value })} />
-      </Group>}
-      {source === 'unity' && <Group title={label('unitySettings')}>
-        <UnitySettings unity={unity} running={running} original={desktop ? !!unity.snapshot?.showOriginal : unityOriginal}
-          onOriginalChange={value => { if (desktop) void unity.control({ action: 'showOriginal', enabled: value }); else setUnityOriginal(value) }}
-          onSwitchToOcr={() => changeSettings({ source: 'ocr' })} />
-      </Group>}
-      {source === 'ocr' && <Group title={t('screen.ocrSettings')}>
-          {choose('game-capture-mode', t('suite.captureMode'), captureMode, ['cursor', 'regions', 'window'].map(value => ({ value, label: t(`suite.${value as PreviewSettings['captureMode']}`) })), value => changeSettings({ captureMode: value as PreviewSettings['captureMode'] }))}
-          {captureMode === 'window' && software}
-          {captureMode === 'regions' && desktop && <Field className="nola-settings-field">
-            <FieldLabel htmlFor="game-real-regions">{t('screen.regions')}</FieldLabel>
-            <Button id="game-real-regions" variant="secondary" className="game-region-button"
-              disabled={gameBusy || running && currentSession !== 'paused'} tooltip={fixedArea.regions.length ? t('screen.edit') : undefined}
-              ref={regionTrigger} onClick={() => editRegions()}>
-              <span>{fixedArea.regions.length ? label('regionCount').replace('{count}', String(fixedArea.regions.length)) : t('screen.edit')}</span>
-              <Crop data-icon="inline-end" aria-hidden="true" />
-            </Button>
-          </Field>}
-          {captureMode === 'regions' && !desktop && <Field className="nola-settings-field"><FieldLabel htmlFor="game-preset">{t('screen.regions')}</FieldLabel>
-            <div className="nola-inline-field-controls screen-region-controls">
-              <Select value={presetId} disabled={running || !!capture} onValueChange={id => {
-                if (!id) return
-                changeSettings({ presetId: id })
-                setRegions(presets.find(item => item.id === id)?.regions ?? [])
-              }}>
-                <SelectTrigger id="game-preset"><SelectValue>{selectedPreset ? selectedPreset.name + (dirty ? ` · ${t('screen.presetModified')}` : '') : t('screen.presetDraft')}</SelectValue></SelectTrigger>
-                <SelectContent><SelectGroup><SelectItem value="draft">{t('screen.presetDraft')}</SelectItem>{presets.map(item => <SelectItem key={item.id} value={item.id}>{item.name}</SelectItem>)}</SelectGroup></SelectContent>
-              </Select>
-              <Button variant="bare" size="icon-sm" disabled={!!capture || running && session !== 'paused'} aria-label={t('screen.edit')} tooltip={t('screen.edit')} ref={regionTrigger} onClick={() => editRegions()}><Crop /></Button>
-              <Menu.Root>
-                <Menu.Trigger render={<Button variant="bare" size="icon-sm" disabled={running || !!capture} aria-label={t('screen.presetManage')} tooltip={t('screen.presetManage')}><MoreHorizontal /></Button>} />
-                <Menu.Portal><Menu.Positioner className="z-dropdown" align="end" sideOffset={4}>
-                  <Menu.Popup data-slot="dropdown-menu-content" className="min-w-40 rounded-nola-ui-xl bg-overlay p-1 text-overlay-foreground shadow-overlay">
-                    <Menu.Item className="nola-menu-item" disabled={!regions.length} onClick={() => openPreset('save')}>{t('screen.presetSave')}</Menu.Item>
-                    {selectedPreset && <><Menu.Item className="nola-menu-item" onClick={() => openPreset('rename')}>{t('screen.presetRename')}</Menu.Item>
-                      <Menu.Item className="nola-menu-item" onClick={() => openPreset('delete')}>{t('screen.presetDelete')}</Menu.Item></>}
-                  </Menu.Popup>
-                </Menu.Positioner></Menu.Portal>
-              </Menu.Root>
-            </div>
-          </Field>}
-        {choose('game-ocr-mode', t('screen.ocrMode'), method, [{ value: 'period', label: t('screen.ocrPeriod') }, { value: 'analysis', label: t('screen.ocrAnalysis') }, { value: 'trigger', label: t('screen.ocrTrigger') }], value => changeSettings({ method: value as PreviewSettings['method'] }))}
-        {method === 'period' && <NumberSetting id="game-interval" title={label('interval')} value={interval} min={100} max={100000} unit="ms"
-          disabled={fieldsDisabled} onChange={value => changeSettings({ interval: value })} />}
-        <NumberSetting id="game-threshold" title={t('screen.textChangeThreshold')} value={threshold} min={0} max={100000} hint={t('screen.textChangeHint')}
-          disabled={fieldsDisabled} onChange={value => changeSettings({ threshold: value })} />
-      </Group>}
-    </CardContent></Card>
+    <Card className="nola-section-card nola-settings-card" data-slot="game-settings">
+      <Tabs render={<CardContent className="nola-settings-content" />} value={source}
+        onValueChange={value => { if (value === 'hook' || value === 'ocr' || value === 'unity') changeSettings({ source: value }) }}>
+        <Group title={t('suite.gameInterfaceTranslation')} actions={<Switch aria-label={t('suite.gameInterfaceTranslation')}
+          checked={interfaceEnabled} disabled={active || launchBusy} onCheckedChange={value => changeSettings({ interfaceEnabled: value })}><SwitchThumb /></Switch>}>
+          {interfaceEnabled && <>
+            <Field className="nola-settings-field nola-game-modes">
+              <FieldHeading title={label('source')} hint={label('sourceHelp')} />
+              <TabsList aria-labelledby="game-source-label">
+                {(['hook', 'ocr', 'unity'] as const).map(mode => <TabsTrigger key={mode} value={mode} disabled={fieldsDisabled}>
+                  {unityText(language, mode)}
+                </TabsTrigger>)}
+              </TabsList>
+            </Field>
+            <Field className="nola-settings-field nola-language-pair-field"><FieldLabel>{t('shellUi.languageDirection')}</FieldLabel>
+              <LanguageDirectionSelect source={from} target={to} sourceCodes={['auto', ...sampleLanguages]} targetCodes={sampleLanguages} disabled={fieldsDisabled}
+                sourceLabel={t('screen.sourceLanguage')} targetLabel={t('screen.targetLanguage')}
+                onSourceChange={value => changeSettings({ from: value as PreviewSettings['from'] })} onTargetChange={value => changeSettings({ to: value as PreviewSettings['to'] })}
+                onSwap={from === 'auto' ? undefined : () => changeSettings({ from: to, to: from })} />
+            </Field>
+            <TabsContent value="hook" className="contents">
+              {software}
+              <NumberSetting id="game-hook-delay" title={label('hookDelay')} value={hookDelay} min={0} max={5000} unit="ms" hint={label('hookDelayHint')}
+                disabled={fieldsDisabled} onChange={value => changeSettings({ hookDelay: value })} />
+              {choose('game-code-page', label('hookCodePage'), hookEncodingAvailable ? hookCodePage : 'auto',
+                (hookEncodingAvailable ? codePages : codePages.slice(0, 1)).map((value, index) => ({ value, label: index === 0 ? label('hookAuto') : codePageNames[index - 1] })),
+                value => changeSettings({ hookCodePage: value as PreviewSettings['hookCodePage'] }), label('hookCodePageHint'))}
+              <NumberSetting id="game-hook-max-length" title={label('hookMaxLength')} value={hookMaxLength} min={1} max={10000} hint={label('hookMaxLengthHint')}
+                disabled={fieldsDisabled} onChange={value => changeSettings({ hookMaxLength: value })} />
+            </TabsContent>
+            <TabsContent value="unity" className="contents">
+              <UnitySettings unity={unity} running={running} original={desktop ? !!unity.snapshot?.showOriginal : unityOriginal}
+                onOriginalChange={value => { if (desktop) void unity.control({ action: 'showOriginal', enabled: value }); else setUnityOriginal(value) }}
+                onSwitchToOcr={() => changeSettings({ source: 'ocr' })} />
+            </TabsContent>
+            <TabsContent value="ocr" className="contents">
+              {choose('game-capture-mode', t('suite.captureMode'), captureMode, ['cursor', 'regions', 'window'].map(value => ({ value, label: t(`suite.${value as PreviewSettings['captureMode']}`) })), value => changeSettings({ captureMode: value as PreviewSettings['captureMode'] }))}
+              {captureMode === 'window' && software}
+              {captureMode === 'regions' && desktop && <Field className="nola-settings-field">
+                <FieldLabel htmlFor="game-real-regions">{t('screen.regions')}</FieldLabel>
+                <Button id="game-real-regions" variant="secondary" className="game-region-button"
+                  disabled={gameBusy || running && currentSession !== 'paused'} tooltip={fixedArea.regions.length ? t('screen.edit') : undefined}
+                  ref={regionTrigger} onClick={() => editRegions()}>
+                  <span>{fixedArea.regions.length ? label('regionCount').replace('{count}', String(fixedArea.regions.length)) : t('screen.edit')}</span>
+                  <Crop data-icon="inline-end" aria-hidden="true" />
+                </Button>
+              </Field>}
+              {captureMode === 'regions' && !desktop && <Field className="nola-settings-field"><FieldLabel htmlFor="game-preset">{t('screen.regions')}</FieldLabel>
+                <div className="nola-inline-field-controls screen-region-controls">
+                  <Select value={presetId} disabled={running || !!capture} onValueChange={id => {
+                    if (!id) return
+                    changeSettings({ presetId: id })
+                    setRegions(presets.find(item => item.id === id)?.regions ?? [])
+                  }}>
+                    <SelectTrigger id="game-preset"><SelectValue>{selectedPreset ? selectedPreset.name + (dirty ? ` · ${t('screen.presetModified')}` : '') : t('screen.presetDraft')}</SelectValue></SelectTrigger>
+                    <SelectContent><SelectGroup><SelectItem value="draft">{t('screen.presetDraft')}</SelectItem>{presets.map(item => <SelectItem key={item.id} value={item.id}>{item.name}</SelectItem>)}</SelectGroup></SelectContent>
+                  </Select>
+                  <Button variant="bare" size="icon-sm" disabled={!!capture || running && session !== 'paused'} aria-label={t('screen.edit')} tooltip={t('screen.edit')} ref={regionTrigger} onClick={() => editRegions()}><Crop /></Button>
+                  <Menu.Root>
+                    <Menu.Trigger render={<Button variant="bare" size="icon-sm" disabled={running || !!capture} aria-label={t('screen.presetManage')} tooltip={t('screen.presetManage')}><MoreHorizontal /></Button>} />
+                    <Menu.Portal><Menu.Positioner className="z-dropdown" align="end" sideOffset={4}>
+                      <Menu.Popup data-slot="dropdown-menu-content" className="min-w-40 rounded-nola-ui-xl bg-overlay p-1 text-overlay-foreground shadow-overlay">
+                        <Menu.Item className="nola-menu-item" disabled={!regions.length} onClick={() => openPreset('save')}>{t('screen.presetSave')}</Menu.Item>
+                        {selectedPreset && <><Menu.Item className="nola-menu-item" onClick={() => openPreset('rename')}>{t('screen.presetRename')}</Menu.Item>
+                          <Menu.Item className="nola-menu-item" onClick={() => openPreset('delete')}>{t('screen.presetDelete')}</Menu.Item></>}
+                      </Menu.Popup>
+                    </Menu.Positioner></Menu.Portal>
+                  </Menu.Root>
+                </div>
+              </Field>}
+              {choose('game-ocr-mode', t('screen.ocrMode'), method, [{ value: 'period', label: t('screen.ocrPeriod') }, { value: 'analysis', label: t('screen.ocrAnalysis') }, { value: 'trigger', label: t('screen.ocrTrigger') }], value => changeSettings({ method: value as PreviewSettings['method'] }))}
+              {method === 'period' && <NumberSetting id="game-interval" title={label('interval')} value={interval} min={100} max={100000} unit="ms"
+                disabled={fieldsDisabled} onChange={value => changeSettings({ interval: value })} />}
+              <NumberSetting id="game-threshold" title={t('screen.textChangeThreshold')} value={threshold} min={0} max={100000} hint={t('screen.textChangeHint')}
+                disabled={fieldsDisabled} onChange={value => changeSettings({ threshold: value })} />
+            </TabsContent>
+            <TextProcessingSceneField scene="game:translation" disabled={fieldsDisabled}
+              renderLabel={id => <FieldHeading id={id} title={t('suite.textProcessing')} hint={t('suite.textSceneSupport')} />} />
+          </>}
+        </Group>
+      </Tabs>
+    </Card>
+    {desktop && voice.available && <Card className="nola-section-card nola-settings-card nola-meeting-settings" data-slot="game-voice-settings">
+      <CardContent className="nola-settings-content">
+        <Group title={t('suite.gameVoiceTranslation')} actions={<Switch aria-label={t('suite.gameVoiceTranslation')} checked={voiceEnabled}
+          disabled={active || voiceCommandPending || voice.installing} onCheckedChange={value => changeSettings({ voiceEnabled: value })}><SwitchThumb /></Switch>}>
+          {voiceEnabled && voice.fields}
+        </Group>
+      </CardContent>
+    </Card>}
     <Dialog open={!!textPicker} onOpenChange={open => { if (!open) closeTextPicker() }}>
       <DialogContent className="game-text-picker" finalFocus={() => textPickerTrigger.current?.disabled ? softwareTrigger.current : textPickerTrigger.current}>
         <DialogHeader><DialogTitle>{label('selectText')}</DialogTitle><DialogCloseButton disabled={gameBusy} /></DialogHeader>

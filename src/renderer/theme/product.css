@@ -48,6 +48,8 @@
   --color-popover-foreground: var(--popover-foreground);
   --color-primary: var(--primary);
   --color-primary-foreground: var(--primary-foreground);
+  --color-primary-action: var(--primary-action);
+  --color-primary-action-foreground: var(--primary-action-foreground);
   --color-secondary: var(--secondary);
   --color-secondary-foreground: var(--secondary-foreground);
   --color-muted: var(--muted);
@@ -508,6 +510,9 @@
 }
 
 .nola-dialog-content :is([data-slot="dialog-footer"], .nola-dialog-footer) .button {
+  align-items: center;
+  justify-content: center;
+  padding-block: 0;
   padding-inline: var(--space-2);
   border-radius: var(--nola-ui-radius-xl);
   @apply type-body font-medium;
@@ -2556,7 +2561,7 @@ html[data-reduce-motion="true"] .nola-caption-track-sentence .nola-caption-entry
 }
 
 *::-webkit-scrollbar {
-  display: none;
+  display: none !important;
 }
 
 /* ===== 产品主题 ===== */
@@ -2625,6 +2630,14 @@ html[data-reduce-motion="true"] .nola-caption-track-sentence .nola-caption-entry
   --filled-control-foreground: var(--palette-white);
   --primary: var(--palette-blue);
   --primary-foreground: var(--filled-control-foreground);
+  --primary-action-foreground: #fff;
+  --primary-action-srgb: color(from var(--primary) srgb-linear clamp(0, r, 1) clamp(0, g, 1) clamp(0, b, 1));
+  /* A luminance ceiling of 0.18 keeps white labels above 4.5:1 across palettes. */
+  --primary-action: color(from var(--primary-action-srgb) srgb-linear
+    calc(r * min(1, 0.18 / max(0.001, 0.2126 * r + 0.7152 * g + 0.0722 * b)))
+    calc(g * min(1, 0.18 / max(0.001, 0.2126 * r + 0.7152 * g + 0.0722 * b)))
+    calc(b * min(1, 0.18 / max(0.001, 0.2126 * r + 0.7152 * g + 0.0722 * b))));
+  --primary-action-hover: color-mix(in srgb, var(--primary-action) 92%, black);
   --accent: oklch(0.9209 calc(var(--palette-blue-c) * 0.155) var(--palette-blue-h));
   --accent-foreground: oklch(0.3232 calc(var(--palette-blue-c) * 0.72) var(--palette-blue-h));
   --destructive: var(--palette-red);
@@ -2827,8 +2840,8 @@ body {
 }
 
 [data-slot="button"][data-variant="default"] {
-  color: var(--primary-foreground);
-  background: var(--primary);
+  color: var(--primary-action-foreground);
+  background: var(--primary-action);
 }
 
 [data-slot="button"][data-variant="secondary"]:not([data-size^="icon"]) {
@@ -3248,11 +3261,11 @@ svg[class~="text-danger-soft-foreground"],
     outline-offset: 2px;
   }
   [data-aui="button"][data-aui-style="primary"], [data-aui="card-confirm"] {
-    background-color: var(--primary);
-    color: var(--primary-foreground);
+    background-color: var(--primary-action);
+    color: var(--primary-action-foreground);
   }
   [data-aui="button"][data-aui-style="primary"]:hover, [data-aui="card-confirm"]:hover {
-    background-color: var(--primary-hover);
+    background-color: var(--primary-action-hover);
   }
   [data-aui="button"][data-aui-style="secondary"] {
     background-color: var(--surface);

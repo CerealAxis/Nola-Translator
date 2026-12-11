@@ -8,7 +8,8 @@ import type { ModelKind } from './demo-runtime'
 import { configurationOf, recognitionLanguages } from '../../../shared/model-capabilities'
 import { LANGUAGE_CODES } from '../../../shared/languages'
 import { remoteSourceLanguages } from '../../../shared/cloud-config'
-import { localChatSettingsOf, type LocalChatSettings } from '../../../shared/language-model'
+import { localChatSettingsOf } from '../../../shared/language-model'
+import { workspaceChatConnection } from '../../../shared/model-workspace'
 import { QWEN35_MODEL_IDS } from '../../../shared/qwen35'
 import type { AvailableModels } from '@/available-models'
 
@@ -19,18 +20,24 @@ export interface PlaygroundModel {
   name: string
   kind: ModelKind
   contextWindow?: number
-  reasoningLevels?: LocalChatSettings['reasoningLevels']
+  reasoningLevels?: readonly string[]
   images?: boolean
   batchSpeech?: boolean
   sourceLanguages?: readonly string[]
   targetLanguages?: readonly string[]
 }
 
-/**
- * What the workbench may run: the model the gateway loaded for each capability, plus every cloud
- * interface the user configured enough to call. An installed but unloaded local model stays out,
- * because selecting one would start a model the user never asked the gateway to load.
- */
+export function playgroundReasoningLevels(model: PlaygroundModel | undefined): readonly string[] {
+  return model?.kind === 'llm' ? model.reasoningLevels ?? ['auto', 'low', 'medium', 'high'] : []
+}
+
+export function playgroundReasoningEffort(model: PlaygroundModel, requested: string): string {
+  const levels = playgroundReasoningLevels(model)
+  if (levels.includes(requested)) return requested
+  if (model.id.startsWith('resource:') && ['medium', 'high'].includes(requested) && levels.includes('enabled')) return 'enabled'
+  return levels[0] ?? 'auto'
+}
+
 export function callableModels(catalog: AvailableModels, playground: readonly PlaygroundModel[]): PlaygroundModel[] {
   return (['llm', 'asr', 'mt', 'tts'] as const).flatMap(kind => {
     const configured = catalog[kind].map(model => {
@@ -81,9 +88,13 @@ export function installedPlaygroundModels(
     minimax: t('settings.providerMiniMax'), recognition: t('settings.providerRecognitionTranslation'),
   }
   for (const model of cloudModelsOf(settings, credentials).filter(model => model.id !== 'recognition' && (model.ready || model.profile))) {
-    if (model.profile) {
-      models.push({ id: model.id, name: model.profile.name, kind: 'llm' })
-      models.push({ id: `mt-custom:${model.profile.id}`, name: model.profile.name, kind: 'mt',
+    const { profile } = model
+    if (profile) {
+      const workspace = workspaceChatConnection(settings?.modelWorkspace, profile.id)
+      const levels = workspace?.models.find(entry => entry.profileId === profile.id)?.llm?.reasoningLevels
+      models.push({ id: model.id, name: profile.name, kind: 'llm',
+        reasoningLevels: levels && [...new Set(levels.map(level => level.trim()).filter(Boolean))] })
+      models.push({ id: `mt-custom:${profile.id}`, name: profile.name, kind: 'mt',
         sourceLanguages: ['auto', ...LANGUAGE_CODES], targetLanguages: LANGUAGE_CODES })
     } else if (model.id in names) {
       models.push({ id: `cloud:${model.id}`, name: names[model.id as keyof typeof names],

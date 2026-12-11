@@ -2,7 +2,7 @@ import { astrBotSpeechBinding, astrBotSpeechPreset } from './astrbot-speech-pres
 import { customCredentialSlot } from './custom-models'
 import { cloudModelsOf } from './cloud-models'
 import { recognitionLabel, remoteSourceLanguages } from './cloud-config'
-import { INDEX_TRANSLATE_LANGUAGES } from './index-translate'
+import { INDEX_TRANSLATE_LANGUAGES, INDEX_TRANSLATE_MODEL_IDS, INDEX_TRANSLATE_TRANSFORMERS_MODEL_IDS } from './index-translate'
 import { LANGUAGE_CODES } from './languages'
 import type { AvailableGatewayModel, GatewayCapability } from './model-gateway'
 import { MIMO_TTS_BINDING, MIMO_TTS_LANGUAGES, MIMO_TTS_NAME, type AppSettings, type CredentialProvider } from './settings'
@@ -10,6 +10,24 @@ import { isCloudModelDisabled, isModelEnabled } from './model-policy'
 import { ttsCatalogCapabilities } from './tts/catalog'
 import { ttsLanguageCompatibility } from './tts/compatibility'
 import { mergeTtsCapabilities } from './tts/capability-overrides'
+import type { ResourceRecord } from './contracts'
+import { configurationOf, recognitionLanguages } from './model-capabilities'
+import { QWEN35_MODEL_IDS } from './qwen35'
+
+export function onDemandLocalModels(settings: AppSettings, resources: readonly ResourceRecord[], kind: GatewayCapability): AvailableGatewayModel[] {
+  if (settings.modelGateway.loadMode === 'direct') return []
+  const resourceKind = { asr: 'recognitionModel', mt: 'translationModel', tts: 'ttsModel', llm: 'translationModel', ocr: 'ocrModel' }[kind]
+  return resources.flatMap(record => {
+    const binding = `resource:${record.resourceId}`
+    if (!record.installed || record.kind !== resourceKind || !isModelEnabled(settings, kind, binding)) return []
+    if (kind === 'llm' && !QWEN35_MODEL_IDS.some(id => id === record.resourceId)) return []
+    const capability = configurationOf(record)
+    return [{ binding, name: record.name, kind, origin: 'gateway', free: true,
+      sourceLanguages: kind === 'asr' ? recognitionLanguages(record) : kind === 'ocr' ? ['auto', ...record.languages] : capability?.sourceLanguages,
+      targetLanguages: kind === 'tts' ? record.resourceId.includes('kokoro') ? ['en'] : record.languages : capability?.targetLanguages,
+      images: [...INDEX_TRANSLATE_MODEL_IDS, ...INDEX_TRANSLATE_TRANSFORMERS_MODEL_IDS].some(id => id === record.resourceId) }]
+  })
+}
 
 /** The main process supplies credential presence; this catalog never reads or returns secrets. */
 export function buildConfiguredCloudModels(settings: AppSettings, credentials: Readonly<Record<CredentialProvider, boolean>>): Record<GatewayCapability, AvailableGatewayModel[]> {

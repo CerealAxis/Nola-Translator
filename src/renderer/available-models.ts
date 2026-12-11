@@ -3,7 +3,7 @@ import { getBridge, sessionStore, stores, updateSettings, useStore } from '@/sto
 import { createStore } from '@/store/createStore'
 import { useI18n } from '@/i18n'
 import { installedPlaygroundModels } from './features/workbench/installed-models'
-import { bindingIsLocal, normalizeModelBinding, type GatewayCapability, type ModelGatewaySnapshot } from '../shared/model-gateway'
+import { bindingIsLocal, needsPreloadedModel, normalizeModelBinding, type GatewayCapability, type ModelGatewaySnapshot } from '../shared/model-gateway'
 import { ALIYUN_LANGUAGES, recognitionLabel, remoteSourceLanguages, supportsRecognitionNativeTranslation } from '../shared/cloud-config'
 import { customModelPatch, customModelsOf } from '../shared/custom-models'
 import { DEFAULT_SETTINGS, MIMO_TTS_BINDING, MIMO_TTS_LANGUAGES, MIMO_TTS_NAME, NO_TRANSLATION_LANGUAGE, type AppSettings, type AppSettingsPatch, type CredentialProvider, type RecognitionModelId, type TranslationProvider } from '../shared/settings'
@@ -12,9 +12,9 @@ import { configurationOf, recognitionLanguages } from '../shared/model-capabilit
 import { INDEX_TRANSLATE_LANGUAGES, INDEX_TRANSLATE_MODEL_IDS, INDEX_TRANSLATE_TRANSFORMERS_MODEL_IDS } from '../shared/index-translate'
 import { LANGUAGE_CODES } from '../shared/languages'
 import { defaultModelBinding, isCloudModelDisabled, isModelEnabled, modelEnablePatch, modelPolicyOf, quickGatewayBinding, sceneModelBinding, sceneModelPatch } from '../shared/model-policy'
-import { notifyError, notifyGatewayStartIssue, notifyWarning } from '@/components/primitives/notify'
+import { notifyError, notifyWarning } from '@/components/primitives/notify'
 import { cloudModelsOf } from '../shared/cloud-models'
-import { configuredBatchSpeechModels } from '../shared/model-availability'
+import { configuredBatchSpeechModels, onDemandLocalModels } from '../shared/model-availability'
 
 const imageTranslationIds = new Set<string>([...INDEX_TRANSLATE_MODEL_IDS, ...INDEX_TRANSLATE_TRANSFORMERS_MODEL_IDS])
 
@@ -33,6 +33,40 @@ export interface AvailableModel {
 }
 
 export type AvailableModels = Record<GatewayCapability, AvailableModel[]>
+
+export function gatewayAvailabilityIssue(snapshot: ModelGatewaySnapshot | null) {
+  switch (snapshot?.state) {
+    case 'running': return undefined
+    case 'stopped': return 'gateway' as const
+    case 'starting': return 'gatewayStarting' as const
+    case 'stopping': return 'gatewayStopping' as const
+    case 'failed': return 'gatewayFailed' as const
+    default: return 'gatewayUnknown' as const
+  }
+}
+
+export function modelAvailabilityLabel(kind: GatewayCapability, binding: string, settings: AppSettings | null,
+  resources: readonly ResourceRecord[], snapshot: ModelGatewaySnapshot | null, available: boolean) {
+  if (!bindingIsLocal(binding)) return settings && isCloudModelDisabled(settings, kind, binding) ? 'gateway.modelDisabled' as const
+    : available ? 'gateway.cloudConfigured' as const : 'gateway.modelNotReady' as const
+  const resource = resources.find(item => `resource:${item.resourceId}` === binding)
+  if (resource && !resource.installed) return 'models.notInstalled' as const
+  if (settings && !isModelEnabled(settings, kind, binding)) return 'gateway.modelDisabled' as const
+  const service = snapshot?.services?.[kind]
+  const state = service?.model === binding ? service.state : undefined
+  if (available) return state === 'pending' ? 'gateway.pending' as const
+    : state === 'loading' ? 'gateway.loading' as const : 'workbench.modelAvailable' as const
+  if (settings && !needsPreloadedModel(settings.modelGateway, binding)) return 'gateway.modelNotReady' as const
+  switch (snapshot?.state) {
+    case 'stopped': return 'gateway.modelStopped' as const
+    case 'starting': return 'gateway.starting' as const
+    case 'stopping': return 'gateway.stopping' as const
+    case 'failed': return 'gateway.startupFailed' as const
+    case 'running': return state === 'failed'
+      ? 'gateway.modelLoadFailed' as const : 'gateway.modelNotLoaded' as const
+    default: return 'gateway.statusUnconfirmed' as const
+  }
+}
 
 const gatewayStore = createStore<{ snapshot: ModelGatewaySnapshot | null }>({ snapshot: null })
 let tracking = 0
@@ -87,7 +121,6 @@ const readyService = (snapshot: ModelGatewaySnapshot | null, kind: GatewayCapabi
 
 /** Gateway selections remain callable while awaiting their first load; failed services are excluded. */
 export function buildAvailableModels({ settings, resources, credentials, snapshot, names = {} }: CatalogInput): AvailableModels {
-  const empty: AvailableModels = { asr: [], mt: [], tts: [], llm: [], ocr: [] }
   const displayName = (binding: string, fallback: string) => names[binding] || fallback || binding
   const loaded = (kind: GatewayCapability): AvailableModel | undefined => {
     const service = readyService(snapshot, kind)
@@ -103,24 +136,8 @@ export function buildAvailableModels({ settings, resources, credentials, snapsho
       images: record ? imageTranslationIds.has(record.resourceId) : false }
   }
   const asrLoaded = loaded('asr')
-  const realtime = (kind: GatewayCapability): AvailableModel[] => {
-    if (snapshot?.state !== 'running') return []
-    const operation = { asr: 'transcribe', mt: 'translate', tts: 'synthesize', llm: 'generate', ocr: 'recognize_image' }[kind]
-    return (snapshot?.realtime?.models ?? []).flatMap(model => {
-      if (!model.enabled || !model.operations.includes(operation)) return []
-      const id = kind === 'llm' ? model.model_id.replace(/^llm:/, '') : model.model_id
-      const binding = `resource:${id}`
-      const record = resources.find(resource => resource.resourceId === id && resource.installed)
-      if (!record || !isModelEnabled(settings, kind, binding)) return []
-      const capability = configurationOf(record)
-      return [{
-        binding, name: displayName(binding, record.name), kind, origin: 'gateway' as const, free: true,
-        sourceLanguages: kind === 'asr' ? recognitionLanguages(record) : kind === 'ocr' ? ['auto', ...record.languages] : capability?.sourceLanguages,
-        targetLanguages: kind === 'tts' ? record.resourceId.includes('kokoro') ? ['en'] : record.languages : capability?.targetLanguages,
-        images: imageTranslationIds.has(id),
-      }]
-    })
-  }
+  const onDemand = (kind: GatewayCapability) => onDemandLocalModels(settings, resources, kind)
+    .map(model => ({ ...model, name: displayName(model.binding, model.name) }))
   const clouds = cloudModelsOf(settings, credentials).filter(model => model.ready)
   const cloudAsr = clouds.filter(model => model.kind === 'recognitionModel').map(model => {
     const binding = `cloud:${model.id}`
@@ -131,7 +148,7 @@ export function buildAvailableModels({ settings, resources, credentials, snapsho
     }
   })
   const available = (model: AvailableModel) => bindingIsLocal(model.binding) || !isCloudModelDisabled(settings, model.kind, model.binding)
-  const asrOptions = [...(asrLoaded ? [asrLoaded] : []), ...realtime('asr'), ...cloudAsr].filter(available)
+  const asrOptions = [...(asrLoaded ? [asrLoaded] : []), ...onDemand('asr'), ...cloudAsr].filter(available)
   const effectiveAsr = resolveModelBinding('asr', sceneModelBinding(settings, 'asr'), asrOptions)
   const nativeTranslation = !effectiveAsr.unavailable && (effectiveAsr.binding === 'cloud:aliyun'
     ? supportsRecognitionNativeTranslation({ ...settings.recognition, provider: 'aliyun' })
@@ -159,12 +176,12 @@ export function buildAvailableModels({ settings, resources, credentials, snapsho
   }
   return {
     asr: merge('asr', asrOptions),
-    mt: merge('mt', loaded('mt') ? [loaded('mt')!] : [], realtime('mt'), cloudMt),
-    tts: merge('tts', loaded('tts') ? [loaded('tts')!] : [], realtime('tts'), configuredBatchSpeechModels(settings, credentials).filter(model => model.kind === 'tts'), credentials['mimo-tts'] && isModelEnabled(settings, 'tts', MIMO_TTS_BINDING) ? [
+    mt: merge('mt', loaded('mt') ? [loaded('mt')!] : [], onDemand('mt'), cloudMt),
+    tts: merge('tts', loaded('tts') ? [loaded('tts')!] : [], onDemand('tts'), configuredBatchSpeechModels(settings, credentials).filter(model => model.kind === 'tts'), credentials['mimo-tts'] && isModelEnabled(settings, 'tts', MIMO_TTS_BINDING) ? [
       { binding: MIMO_TTS_BINDING, name: MIMO_TTS_NAME, kind: 'tts', origin: 'cloud', free: false, targetLanguages: MIMO_TTS_LANGUAGES },
     ] : []),
-    llm: merge('llm', loaded('llm') ? [loaded('llm')!] : [], realtime('llm'), llmClouds),
-    ocr: loaded('ocr') ? [loaded('ocr')!] : [],
+    llm: merge('llm', loaded('llm') ? [loaded('llm')!] : [], onDemand('llm'), llmClouds),
+    ocr: merge('ocr', loaded('ocr') ? [loaded('ocr')!] : [], onDemand('ocr')),
   }
 }
 
@@ -329,24 +346,13 @@ export interface ModelSelection {
  */
 export function useModelSelection(kind: GatewayCapability, options: readonly AvailableModel[],
   settings: AppSettings, onSwitch?: (replaced: AvailableModel) => void, off = false, inherit = ''): ModelSelection {
-  const { t } = useI18n()
-  const gatewaySnapshot = useGatewaySnapshot()
   const resources = useStore(stores.models, state => state.resources)
-  const active = useStore(sessionStore, state => !['idle', 'error'].includes(state.status))
-  const browserActive = useStore(stores.settings, state => state.browser?.captionServiceActive === true || state.captionServiceBusy || state.captionService === 'loading')
-  const locked = active || browserActive
+  const locked = useStore(sessionStore, state => !['idle', 'error'].includes(state.status))
   const reported = useRef('')
-  const hadAvailable = useRef(false)
   const saved = savedBindingOf(kind, settings)
   const resolution = off ? { binding: '', replaced: null, unavailable: false } : resolveModelBinding(kind, saved || defaultModelBinding(settings, kind), options, inherit)
   const replaced = resolution.replaced
-  useEffect(() => {
-    if (locked || off) return
-    if (!resolution.unavailable) { hadAvailable.current = true; return }
-    if (!hadAvailable.current || gatewaySnapshot?.state !== 'running' || gatewaySnapshot.services?.[kind]?.state !== 'failed') return
-    hadAvailable.current = false
-    void notifyGatewayStartIssue(t, kind)
-  }, [resolution.unavailable, locked, off, kind, t, gatewaySnapshot])
+  const { t } = useI18n()
   // Do not leak a stale saved binding into the UI when nothing can serve it.
   const binding = locked ? inherit || saved : resolution.unavailable ? '' : resolution.binding
   useEffect(() => {

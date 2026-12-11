@@ -78,7 +78,7 @@ export function setupModelItems(configuration: SetupConfiguration) {
   return [...models].map(([id, name]) => ({ id, name }))
 }
 
-export function resolveSetupConfiguration(plan: SetupPlan, selections: ModelSelections, chosenDefaults: ModelDefaults = {}): SetupConfiguration {
+export function resolveSetupConfiguration(plan: SetupPlan, selections: ModelSelections): SetupConfiguration {
   const models = { ...plan.models }
   for (const slot of MODEL_SLOTS) {
     models[slot] = [...new Set(selections[slot] ?? models[slot])].filter(id => Object.hasOwn(MODEL_OPTIONS[slot], id))
@@ -89,11 +89,9 @@ export function resolveSetupConfiguration(plan: SetupPlan, selections: ModelSele
   }
   const defaults: ModelDefaults = {}
   for (const slot of MODEL_SLOTS) {
-    const chosen = chosenDefaults[slot]
     const recommended = plan.defaults[slot]
-    const active = chosen && models[slot].includes(chosen) ? chosen
-      : recommended && models[slot].includes(recommended) ? recommended
-        : Object.keys(MODEL_OPTIONS[slot]).find(id => models[slot].includes(id))
+    const active = recommended && models[slot].includes(recommended) ? recommended
+      : Object.keys(MODEL_OPTIONS[slot]).find(id => models[slot].includes(id))
     if (active) defaults[slot] = active
   }
   return { models, defaults, targetLanguage: plan.targetLanguage, speechOutputLanguages: plan.speechOutputLanguages }

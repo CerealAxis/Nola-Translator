@@ -8,6 +8,7 @@ import { languageModelAudioResultSchema, type LanguageModelStreamRequest } from 
 import { nativeAgentTools } from './agent-tools'
 import { logDiagnostic } from './session-log'
 import type { GatewayLanguageModel } from './gateway-language-model'
+import { reasoningLevelPattern } from '../shared/model-workspace'
 
 const DIRECT_WORKFLOW_TOOLS = new Set(['nola_extract_audio', 'nola_prepare_audio', 'nola_transcribe_audio', 'nola_translate_text', 'nola_translate_image', 'nola_synthesize_speech'])
 
@@ -102,9 +103,15 @@ async function streamGatewayLanguageModel(services: LanguageModelServices, sende
   }
   const providerOptions: Record<string, unknown> = {}
   if (profile.apiFormat === 'anthropic' && /^MiniMax-M3/i.test(profile.model)) providerOptions.anthropic = { thinking: { type: 'adaptive' } }
-  if (!local && (request.effort === 'low' || request.effort === 'medium' || request.effort === 'high')) {
-    if (profile.apiFormat === 'anthropic') providerOptions.anthropic = { ...(providerOptions.anthropic as object), effort: request.effort }
-    else providerOptions.openai = { reasoningEffort: request.effort }
+  const effort = request.effort ?? 'auto'
+  if (!local && profile.apiFormat === 'anthropic' && ['low', 'medium', 'high', 'xhigh', 'max'].includes(effort)) {
+    providerOptions.anthropic = { ...(providerOptions.anthropic as object), effort }
+  } else if (!local && (profile.apiFormat === 'chat-responses' || profile.apiFormat === 'chat-completions')) {
+    const value = effort === 'disabled' ? 'none' : effort
+    if (reasoningLevelPattern.test(value) && !/^(auto|default|provider-default|enabled)$/i.test(value)
+      && (profile.apiFormat === 'chat-responses' || ['none', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max'].includes(value))) {
+      providerOptions.openai = { reasoningEffort: value }
+    }
   }
   const frontend = frontendTools(request.body.tools as Parameters<typeof frontendTools>[0])
   const artifacts: string[] = []
