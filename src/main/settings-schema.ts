@@ -132,6 +132,9 @@ export const settingsPatchSchema = z.object({
     keepAudio: z.boolean().optional(),
   }).partial().optional(),
   appearance: desktopAppearanceSchema.partial().optional(),
+  videoShortcuts: z.object({
+    lineBreak: z.string().max(100), splitCue: z.string().max(100), mergeCue: z.string().max(100),
+  }).partial().optional(),
   comicShortcuts: z.object({
     previous: z.string().max(100).optional(),
     next: z.string().max(100).optional(),

@@ -1,3 +1,5 @@
+import { ruleTableSchema } from '../../../../shared/text-processing'
+import { ExportTable, ImportTable, TableVersion } from './TableTransfer'
 import { lazy, Suspense, useId, useState } from 'react'
 import { CircleHelp, ClipboardPaste, Copy, Download, GripVertical, Pencil, Plus, Search, Trash2, Upload } from 'lucide-react'
 import { notifyError } from '@/components/primitives/notify'
@@ -119,7 +121,7 @@ function RuleTables({
   const { t } = useI18n()
   const base = textProcessingPath + '/config/' + feature.id
   const [tables, save] = usePreviewSetting<RuleTable[]>('tables:' + feature.id, [])
-  const [nameDraft, setNameDraft] = useState<{ id?: string; name: string }>()
+  const [nameDraft, setNameDraft] = useState<{ id?: string; name: string; version?: string; rules?: Rule[] }>()
   const [deleting, setDeleting] = useState<RuleTable>()
   const table = tables.find(item => item.id === tableId)
 
@@ -141,16 +143,17 @@ function RuleTables({
     ) : <ProcessingNotFound back={base} />
   }
 
-  function saveName() {
+  async function saveName() {
     if (!nameDraft?.name.trim()) return
     const name = nameDraft.name.trim()
+    const version = nameDraft.version?.trim() || '1.0.0'
     if (nameDraft.id) {
-      save(tables.map(item => item.id === nameDraft.id ? { ...item, name } : item))
+      if (!await save(tables.map(item => item.id === nameDraft.id ? { ...item, name, version } : item))) return
       setNameDraft(undefined)
       return
     }
     const id = crypto.randomUUID()
-    save([...tables, { id, name, rules: [] }])
+    if (!await save([...tables, { id, name, version, rules: nameDraft.rules ?? [] }])) return
     setNameDraft(undefined)
     location.hash = base + '/' + id
   }
@@ -161,9 +164,15 @@ function RuleTables({
         title={t(feature.label)}
         breadcrumbs={breadcrumbs}
         actions={
-          <Button size="sm" onClick={() => setNameDraft({ name: '' })}>
-            <Plus data-icon="inline-start" />{t('suite.textNewTable')}
-          </Button>
+          <div className="flex gap-2">
+            <ImportTable onImport={value => {
+              const table = ruleTableSchema.parse(value)
+              setNameDraft({ name: table.name, version: table.version, rules: table.rules.map(rule => ({ ...rule, id: crypto.randomUUID() })) })
+            }} />
+            <Button size="sm" onClick={() => setNameDraft({ name: '' })}>
+              <Plus data-icon="inline-start" />{t('suite.textNewTable')}
+            </Button>
+          </div>
         }
       />
       <Card>
@@ -173,6 +182,7 @@ function RuleTables({
               <TableHeader>
                 <TableRow>
                   <TableHead scope="col">{t('suite.textTableName')}</TableHead>
+                  <TableHead scope="col">{t('suite.tableVersion')}</TableHead>
                   <TableHead scope="col" className="processing-fit">{t('suite.textRuleCount')}</TableHead>
                   <TableHead scope="col" className="processing-fit text-right">{t('suite.textActions')}</TableHead>
                 </TableRow>
@@ -183,15 +193,17 @@ function RuleTables({
                     <TableCell className="processing-text-cell">
                       <ProcessingRowLink href={base + '/' + encodeURIComponent(item.id)}>{item.name}</ProcessingRowLink>
                     </TableCell>
+                    <TableCell>{item.version ?? '1.0.0'}</TableCell>
                     <TableCell>
                       <Badge variant="secondary">{item.rules.length}</Badge>
                     </TableCell>
                     <TableCell>
                       <div className="text-processing-actions">
+                        <ExportTable table={item} />
                         <Tooltip>
                           <TooltipTrigger render={
                             <ProcessingIconButton className="relative z-10" label={t('suite.edit') + ' ' + item.name}
-                              onClick={() => setNameDraft({ id: item.id, name: item.name })}>
+                              onClick={() => setNameDraft({ id: item.id, name: item.name, version: item.version })}>
                               <Pencil />
                             </ProcessingIconButton>
                           } />
@@ -229,7 +241,7 @@ function RuleTables({
             <DialogCloseButton />
           </DialogHeader>
           <form onSubmit={event => { event.preventDefault(); saveName() }}>
-            <CardContent className="px-0 pb-4">
+            <CardContent className="grid gap-3 px-0 pb-4">
               <Field>
                 <FieldLabel htmlFor="rule-table-name">{t('suite.textTableName')}</FieldLabel>
                 <Input
@@ -241,6 +253,7 @@ function RuleTables({
                   onChange={event => nameDraft && setNameDraft({ ...nameDraft, name: event.target.value })}
                 />
               </Field>
+              {nameDraft && <TableVersion value={nameDraft.version} onChange={version => setNameDraft({ ...nameDraft, version })} />}
             </CardContent>
             <div className="flex justify-end gap-2">
               <Button type="button" variant="secondary" onClick={() => setNameDraft(undefined)}>

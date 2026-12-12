@@ -1,3 +1,4 @@
+import { RunActionLabel } from '@/components/primitives/RunActionLabel'
 import {
   useEffect,
   useRef,
@@ -1698,8 +1699,7 @@ export function ComicTranslationWorkspace({
               {p('applyAll')}
             </Button>
             <Button disabled={!targetPages.length} onClick={() => run()}>
-              <Play data-icon="inline-start" />
-              {range === 'failed' ? p('retryFailed') : modeTitle(workflow)}
+              {range === 'failed' ? <><Play data-icon="inline-start" />{p('retryFailed')}</> : <RunActionLabel />}
             </Button>
           </aside>
         )}

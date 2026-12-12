@@ -73,7 +73,7 @@ export function createEngineLaunchSpec(options: {
   managedEngineDirectory?: string
   managedCrispDirectory?: string
   managedOnnxDirectory?: string
-  module?: 'nola_translator_engine.offline_models' | 'nola_translator_engine.local_call' | 'nola_translator_engine.backend'
+  module?: 'nola_translator_engine.offline_models' | 'nola_translator_engine.local_call' | 'nola_translator_engine.backend' | 'nola_translator_engine.recognition.speaker'
 }): EngineLaunchSpec {
   const pythonDirectory = options.isPackaged ? join(options.resourcesPath, 'engine')
     : join(options.appPath, 'engine', 'dist', 'NolaPythonEngine')

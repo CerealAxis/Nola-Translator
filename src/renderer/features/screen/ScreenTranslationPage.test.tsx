@@ -52,7 +52,7 @@ it('starts a continuous cloud translation session with on-demand OCR and the pub
   fixture.gateway = 'stopped'
   fixture.ocr = [{ binding: 'resource:pp-ocrv5-mobile-onnx', name: 'PP-OCRv5 mobile', kind: 'ocr', origin: 'gateway', free: true, sourceLanguages: ['auto', 'en', 'zh'] }]
   render(<ScreenTranslationPage />)
-  const start = await screen.findByRole('button', { name: '开始翻译' })
+  const start = await screen.findByRole('button', { name: '启动' })
   await waitFor(() => expect(start).toBeEnabled())
   fireEvent.click(start)
   await waitFor(() => expect(command).toHaveBeenCalledWith({ action: 'start' }))

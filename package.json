@@ -131,6 +131,7 @@
     "electron": "43.1.1",
     "electron-builder": "26.15.3",
     "electron-vite": "5.0.0",
+    "ffmpeg-static": "5.3.0",
     "jsdom": "29.1.1",
     "resedit": "1.7.2",
     "tailwindcss": "^4.1.11",
@@ -144,6 +145,7 @@
     "npm": ">=11 <12"
   },
   "allowScripts": {
+    "ffmpeg-static@5.3.0": true,
     "electron@43.1.1": true,
     "esbuild@0.25.12": true,
     "esbuild@0.28.1": true
@@ -165,6 +167,15 @@
       "!**/node_modules/{mermaid,@mermaid-js/parser,@lobehub/icons,lucide-react,prettier}/**"
     ],
     "extraResources": [
+      {
+        "from": "node_modules/ffmpeg-static",
+        "to": "media",
+        "filter": [
+          "ffmpeg.exe",
+          "ffmpeg.exe.LICENSE",
+          "ffmpeg.exe.README"
+        ]
+      },
       {
         "from": "build/game-hook",
         "to": "game-hook"

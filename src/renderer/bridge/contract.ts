@@ -1,7 +1,7 @@
 import type { RuntimeKind } from '../../shared/compute'
 import type { ModelConfiguration } from '../../shared/model-capabilities'
 import type { BrowserConnectionAction, BrowserConnectionStatus, BrowserKind } from '../../shared/browser'
-import type { AppUpdateCheckResult, ReleaseAnnouncement } from '../../shared/app-updates'
+import type { AppUpdateCheckResult, RecentReleaseFeed } from '../../shared/app-updates'
 /**
  * The renderer's data-access interface: the method and type surface every
  * component reads through. The production implementation is `createIpcBridge()`,
@@ -48,7 +48,7 @@ export type { HubCompatibility, HubInspectResult, HubModelSummary, HubSearchResu
 export type { PrewarmErrorCode, PrewarmResult } from '../../shared/contracts'
 
 /** Route id for this app's multi-window UI; `routes.tsx` holds the hash mapping. */
-export type RouteId = 'onboarding' | 'voices' | 'workbench' | 'home' | 'workspace' | 'overlay' | 'meeting' | 'screen-translation' | 'game-translation' | 'game-translation-demo' | 'comic-translation' | 'model-gateway' | 'records' | 'record' | 'models' | 'settings' | 'downloads'
+export type RouteId = 'onboarding' | 'voices' | 'workbench' | 'home' | 'workspace' | 'overlay' | 'meeting' | 'screen-translation' | 'video-translation' | 'game-translation' | 'game-translation-demo' | 'comic-translation' | 'model-gateway' | 'records' | 'record' | 'models' | 'settings' | 'downloads'
 
 export interface NolaBridge {
   voices?: import('../../shared/tts/voice-library-api').VoiceLibraryApi
@@ -59,6 +59,7 @@ export interface NolaBridge {
   glossary?: import('../../shared/glossary').GlossaryBridge
   comic?: import('../../shared/comic').ComicBridge
   gameTranslation?: import('../../shared/game-translation').GameTranslationBridge
+  video?: import('../../shared/video-translation').VideoBridge
   screenTranslation?: import('../../shared/screen-translation').ScreenTranslationBridge
   gateway?: import('../../shared/model-gateway').ModelGatewayApi
   activity?: import('../../shared/feature-activity').FeatureActivityApi
@@ -181,7 +182,7 @@ export interface NolaBridge {
     dismissOverlayToast?(): void
     triggerOverlayToastAction?(actionId: MainErrorNotification['actionId']): void
     checkLatestRelease(force?: boolean): Promise<AppUpdateCheckResult>
-    listRecentReleases?(): Promise<ReleaseAnnouncement[]>
+    listRecentReleases?(): Promise<RecentReleaseFeed>
     openReleasePage(url: string): Promise<void>
   }
   translation: { hasCredential(p: CredentialProvider): Promise<boolean>; setCredential(p: CredentialProvider, v: string): Promise<void> }

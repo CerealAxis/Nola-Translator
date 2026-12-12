@@ -16,6 +16,7 @@ export interface Rule {
 }
 
 export interface RuleTable {
+  version?: string
   id: string
   name: string
   rules: Rule[]

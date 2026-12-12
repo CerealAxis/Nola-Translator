@@ -24,13 +24,13 @@ export interface BreadcrumbEntry {
 type ScopeTarget = Extract<GlossaryScope, { mode: 'selected' }>['targets'][number]
 export const scopeLabels = {
   realtime: 'nav.workspace', meeting: 'meeting.navTitle', game: 'suite.gameTitle',
-  comic: 'suite.comicTitle', screen: 'screen.navTitle', tool: 'workbench.title',
+  video: 'suite.videoTitle', comic: 'suite.comicTitle', screen: 'screen.navTitle', tool: 'workbench.title',
 } as const
 type ScopeOption = keyof typeof scopeLabels
 export const scopeOptions = Object.keys(scopeLabels) as ScopeOption[]
 
 function newTarget(kind: ScopeOption): ScopeTarget {
-  if (kind === 'realtime' || kind === 'meeting' || kind === 'tool') return { kind }
+  if (kind === 'realtime' || kind === 'meeting' || kind === 'video' || kind === 'tool') return { kind }
   return { kind, ids: '*' }
 }
 
@@ -44,7 +44,7 @@ export function ProcessingScopeSelect({ id, name, kind, scope, disabled, onChang
 }) {
   const { t } = useI18n()
   const targets = scope.mode === 'selected' ? scope.targets : []
-  const options: ScopeOption[] = kind === 'mask' ? ['realtime', 'meeting', 'game'] : scopeOptions
+  const options: ScopeOption[] = kind === 'mask' ? ['realtime', 'meeting', 'game', 'video'] : scopeOptions
   const selected = options.filter(value => scope.mode === 'global' || targets.some(target => target.kind === value))
   const labels = selected.length === options.length ? [t('homeRecent.all')]
     : selected.length ? selected.map(value => t(scopeLabels[value])) : [t('screen.select')]

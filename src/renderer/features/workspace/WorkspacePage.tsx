@@ -1,10 +1,10 @@
+import { RunActionLabel } from '@/components/primitives/RunActionLabel'
 import { useSubtitleSegments } from '../settings/word-rules/useSubtitleSegments'
 /** The quick-speak workspace: driven by the session store. */
 
 import { useCallback, useEffect, useRef, useState } from 'react'
 
 import { Button } from '@/components/ui/button'
-import { Spinner } from '@/components/ui/spinner'
 import { Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from '@/components/ui/empty'
 import { Card } from '@/components/ui/card'
 import { Captions } from 'lucide-react'
@@ -297,7 +297,7 @@ function IdleGuide({
           aria-busy={starting}
           disabled={starting}
         >
-          {starting ? <Spinner /> : null}{starting ? t('workspace.starting') : t('workspace.start')}
+          <RunActionLabel busy={starting} />
         </Button>
       </EmptyContent>
     </Empty>

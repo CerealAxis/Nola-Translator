@@ -660,10 +660,11 @@ async def infer(request, runtime, *, prepare_only=False):
 
 
 async def translate_with_glossary(provider, request):
-    from .backend.glossary import GlossaryTerm, active_glossary, glossary_prompt, terminology_prompt
+    from dataclasses import replace
+    from .backend.glossary import GlossaryTerm, active_glossary, glossary_prompt, protect_keep_terms, terminology_prompt
     from .translation.hymt2 import HyMt2TranslationProvider
     from .translation.index_translate import IndexTranslateLocalProvider
-    from .translation.network import _BudgetedChatProvider
+    from .translation.network import LocalQwenTranslationProvider, _BudgetedChatProvider
 
     terms = [GlossaryTerm.model_validate(term) for term in request.get('glossary', [])]
     if terms and not isinstance(provider, _BudgetedChatProvider) and getattr(provider, 'name', '') not in (
@@ -679,6 +680,15 @@ async def translate_with_glossary(provider, request):
         context_size = getattr(provider, 'context_window', None) or getattr(getattr(provider, 'runtime', None), 'context_size', None) or getattr(getattr(manager, '_compute', None), 'contextSize', None)
         if context_size and _estimate_tokens(instructions) > context_size // 5:
             raise ValueError('glossaryBudgetExceeded')
+    if terms and isinstance(provider, LocalQwenTranslationProvider):
+        protected, restore = protect_keep_terms(request['text'], terms, include_fixed=True)
+        if protected != request['text']:
+            result = await provider.translate(protected, request['source'], request['target'])
+            try:
+                return replace(result, text=restore(result.text))
+            except ValueError:
+                # Retry the original sentence with the glossary if Qwen changed a marker.
+                pass
     token = active_glossary.set(instructions)
     try:
         options = {}

@@ -114,7 +114,7 @@ it('supports receive-only application audio without a cable or microphone', asyn
   expect(screen.getByRole('combobox', { name: '发送音色' })).toBeDisabled()
   expect(screen.getByRole('combobox', { name: '麦克风' })).toBeDisabled()
   expect(screen.getByRole('combobox', { name: '接收音色' })).toBeEnabled()
-  expect(screen.getByRole('button', { name: '开始口译' })).toBeEnabled()
+  expect(screen.getByRole('button', { name: '启动' })).toBeEnabled()
 })
 
 it('disables the selected direction in place and restores its controls when re-enabled', async () => {
@@ -164,7 +164,7 @@ it.each([
     { deviceId: 'process:call', kind: 'processAudio', name: 'Teams', isDefault: false },
   ] })
   await ready()
-  fireEvent.click(screen.getByRole('button', { name: '开始口译' }))
+  fireEvent.click(screen.getByRole('button', { name: '启动' }))
   expect(notifyError).toHaveBeenCalledWith(message)
   expect(start).not.toHaveBeenCalled()
 })
@@ -228,6 +228,6 @@ it.each([
   const output = screen.getByRole('combobox', { name: '输出设备' })
   expect(output).toHaveTextContent('Headphones')
   expect(output).not.toHaveTextContent('CABLE')
-  fireEvent.click(screen.getByRole('button', { name: '开始口译' }))
+  fireEvent.click(screen.getByRole('button', { name: '启动' }))
   await waitFor(() => expect(start).toHaveBeenCalledWith(expect.objectContaining({ uplinkOutputId: playback, applicationId: 'process:call' })))
 })

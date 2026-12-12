@@ -176,3 +176,27 @@ class BufferedSpeakerTracker:
                 self.frames.clear()
                 logging.getLogger(__name__).warning("Local speaker identification unavailable for this session", exc_info=True)
                 return None
+
+
+async def _identify_video_segments() -> None:
+    import json
+    import sys
+
+    directory = Path(sys.argv[1])
+    spans = json.loads((directory / "spans.json").read_text(encoding="utf-8"))
+    tracker = SpeakerTracker(lambda *_: None)
+    numbers: dict[str, int] = {}
+    labels = []
+    with (directory / "source.pcm").open("rb") as audio:
+        for index, span in enumerate(spans):
+            start = round(span["start"] * TARGET_SAMPLE_RATE)
+            end = round(span["end"] * TARGET_SAMPLE_RATE)
+            audio.seek(start * 2)
+            samples = np.fromfile(audio, dtype="<i2", count=end - start).astype(np.float32) / 32768
+            speaker = await tracker.identify(samples, span, str(index))
+            labels.append(numbers.setdefault(speaker, len(numbers) + 1) if speaker else None)
+    print(json.dumps(labels))
+
+
+if __name__ == "__main__":
+    asyncio.run(_identify_video_segments())

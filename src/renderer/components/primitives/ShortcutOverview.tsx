@@ -8,7 +8,7 @@ import { getBridge, settingsStore, useStore } from '@/store'
 import { useComicPrototypeText } from '@/features/comic/comic-prototype-copy'
 import { DEFAULT_MEETING_MODE } from '../../../shared/meeting-mode'
 import { EDITOR_SHORTCUT_DEFAULTS, type EditorShortcut } from '../../../shared/keyboard-shortcuts'
-import { DEFAULT_SETTINGS } from '../../../shared/settings'
+import { DEFAULT_SETTINGS, VIDEO_SHORTCUT_COMMANDS } from '../../../shared/settings'
 import { screenConfigSchema, type ScreenSnapshot } from '../../../shared/screen-translation'
 
 const defaults = screenConfigSchema.parse({})
@@ -38,6 +38,9 @@ export function ShortcutOverview({ open, onOpenChange }: { open: boolean; onOpen
     { title: t('shortcuts.global'), rows: (['toggleShortcut', 'editShortcut', 'stopShortcut', 'showRegionsShortcut'] as const).map(id => ({ label: t(`screen.${id}`), key: config[id] })) },
     { title: t('meeting.title'), rows: [{ label: t('meeting.passthroughKey'), key: settings?.meetingMode?.passthroughKey ?? DEFAULT_MEETING_MODE.passthroughKey }] },
     { title: t('shortcuts.editor'), rows: Object.entries(EDITOR_SHORTCUT_DEFAULTS).map(([id, value]) => ({ label: id === 'cancel' ? t('screen.cancel') : id === 'remove' ? t('screen.remove') : t(`shortcuts.actions.${id as Exclude<EditorShortcut, 'cancel' | 'remove'>}`), key: config.editorShortcuts?.[id as EditorShortcut] ?? value })) },
+    { title: t('suite.videoTitle'), rows: VIDEO_SHORTCUT_COMMANDS.map(id => ({
+      label: t(`videoTranslation.${id}`), key: (settings?.videoShortcuts ?? DEFAULT_SETTINGS.videoShortcuts)[id],
+    })) },
     { title: t('suite.comicTitle'), rows: [
       { label: t('suite.previous'), key: comicShortcuts.previous }, { label: t('suite.next'), key: comicShortcuts.next },
       { label: p('next'), key: comicShortcuts.applyNext }, { label: t('suite.delete'), key: comicShortcuts.delete },

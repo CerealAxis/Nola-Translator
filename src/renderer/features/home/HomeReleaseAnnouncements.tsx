@@ -11,7 +11,7 @@ import { dismissNotice, notifyError } from '@/components/primitives/notify'
 import { useI18n } from '@/i18n'
 import { ONBOARDING_PATH, useRoute } from '@/routes'
 import { getBridge } from '@/store'
-import type { ReleaseAnnouncement } from '../../../shared/app-updates'
+import type { RecentReleaseFeed, ReleaseAnnouncement } from '../../../shared/app-updates'
 import { ReleaseNotesMarkdown } from '../settings/AppUpdateNotice'
 import { HomeListRow } from './HomeListRow'
 import { HomeAnimatedList } from './HomeAnimatedList'
@@ -19,7 +19,13 @@ import { HomeAnimatedList } from './HomeAnimatedList'
 type ReleaseFeed =
   | { status: 'loading' }
   | { status: 'error'; cause: unknown }
-  | { status: 'ready'; releases: readonly ReleaseAnnouncement[] }
+  | ({ status: 'ready' } & RecentReleaseFeed)
+
+let cachedFeed: Extract<ReleaseFeed, { status: 'ready' }> | undefined
+
+function initialFeed(): ReleaseFeed {
+  return cachedFeed && Date.now() < cachedFeed.expiresAt ? cachedFeed : { status: 'loading' }
+}
 
 function HomeReleaseRow({ release }: { release: ReleaseAnnouncement }) {
   const { language, t } = useI18n()
@@ -73,8 +79,7 @@ export function HomeReleaseAnnouncements() {
   const { t } = useI18n()
   const heading = t('homeRelease.heading')
   const empty = t('homeRelease.empty')
-  const [feed, setFeed] = useState<ReleaseFeed>({ status: 'loading' })
-  const [attempt, setAttempt] = useState(0)
+  const [feed, setFeed] = useState<ReleaseFeed>(initialFeed)
   const reportedFailure = useRef<unknown>(null)
   const failureNotice = useRef<string | null>(null)
 
@@ -82,10 +87,14 @@ export function HomeReleaseAnnouncements() {
     if (failureNotice.current) dismissNotice(failureNotice.current)
     failureNotice.current = null
     setFeed({ status: 'loading' })
-    setAttempt(value => value + 1)
   }, [])
 
   useEffect(() => {
+    if (feed.status === 'ready') {
+      const timer = window.setTimeout(retry, Math.max(0, feed.expiresAt - Date.now()))
+      return () => window.clearTimeout(timer)
+    }
+    if (feed.status !== 'loading') return
     let active = true
     const request = getBridge()?.app.listRecentReleases?.()
     if (!request) {
@@ -93,11 +102,14 @@ export function HomeReleaseAnnouncements() {
       return
     }
     void request.then(
-      releases => { if (active) setFeed({ status: 'ready', releases }) },
+      result => {
+        cachedFeed = { status: 'ready', ...result }
+        if (active) setFeed(cachedFeed)
+      },
       cause => { if (active) setFeed({ status: 'error', cause }) },
     )
     return () => { active = false }
-  }, [attempt])
+  }, [feed, retry])
 
   useEffect(() => {
     if (feed.status === 'error' && reportedFailure.current !== feed.cause) {

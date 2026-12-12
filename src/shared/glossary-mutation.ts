@@ -1,18 +1,24 @@
 import { glossaryDocumentSchema, type GlossaryDocument, type GlossaryMutation } from './glossary'
-import { glossaryEntryKey } from './glossary-match'
+import { glossaryDirections, glossaryEntryKey } from './glossary-match'
 
 function matchingContent(document: GlossaryDocument): string {
-  return JSON.stringify({ enabled: document.enabled, libraries: document.libraries.map(({ name: _name, description: _description, ...library }) => library) })
+  return JSON.stringify({ enabled: document.enabled, libraries: document.libraries.map(({ name: _name, version: _version, description: _description, ...library }) => library) })
 }
 export function validateGlossaryIdentities(document: GlossaryDocument): void {
   if (new Set(document.libraries.map(library => library.id)).size !== document.libraries.length) throw new Error('duplicate')
   const ids = new Set<string>()
+  let directions = 0
   for (const library of document.libraries) {
     const keys = new Set<string>()
     for (const entry of library.entries) {
-      const key = glossaryEntryKey(entry)
-      if (ids.has(entry.id) || keys.has(key)) throw new Error('duplicate')
-      ids.add(entry.id); keys.add(key)
+      if (ids.has(entry.id)) throw new Error('duplicate')
+      ids.add(entry.id)
+      for (const pair of glossaryDirections(entry)) {
+        if (++directions > 20000) throw new Error('capReached')
+        const key = glossaryEntryKey(pair)
+        if (keys.has(key)) throw new Error('duplicate')
+        keys.add(key)
+      }
     }
   }
 }
@@ -28,7 +34,7 @@ export function applyGlossaryMutation(current: GlossaryDocument, request: Glossa
       if (document.libraries.length >= 50) throw new Error('capReached')
       document.libraries.push(command.action === 'mergeLibrary' ? command.library : { ...command.library, entries: [] })
     } else if (command.action === 'mergeLibrary') {
-      const existing = new Set(library.entries.map(glossaryEntryKey))
+      const existing = new Set(library.entries.flatMap(entry => glossaryDirections(entry)).map(glossaryEntryKey))
       library.entries.push(...command.library.entries.filter(entry => !existing.has(glossaryEntryKey(entry))))
     } else {
       Object.assign(library, command.library)

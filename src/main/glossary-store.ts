@@ -4,13 +4,13 @@ import { randomUUID } from 'node:crypto'
 import { z } from 'zod'
 import { emptyGlossary, expandLegacyRealtimeScopes, glossaryDocumentSchema, glossaryMutationSchema, type GlossaryContext, type GlossaryDocument, type GlossaryMutation } from '../shared/glossary'
 import { applyGlossaryMutation, validateGlossaryIdentities } from '../shared/glossary-mutation'
-import { glossaryScopeMatches } from '../shared/glossary-match'
+import { glossaryDirections, glossaryScopeMatches } from '../shared/glossary-match'
 export { applyGlossaryMutation } from '../shared/glossary-mutation'
 
 export function realtimeGlossarySnapshot(document: GlossaryDocument, context: GlossaryContext = { scenario: 'realtime' }) {
   const libraries = document.enabled ? document.libraries
     .filter(library => library.enabled && glossaryScopeMatches(library.scope, context))
-    .map(library => library.entries.filter(entry => entry.enabled).map(({ source, target, caseSensitive, targetLanguage }) =>
+    .map(library => library.entries.filter(entry => entry.enabled).flatMap(entry => glossaryDirections(entry)).map(({ source, target, caseSensitive, targetLanguage }) =>
       ({ source, target, caseSensitive, targetLanguage, mode: target ? 'fixed' : 'keep' })))
     .filter(entries => entries.length > 0) : []
   return { revision: document.matchingRevision, libraries }

@@ -5,6 +5,21 @@ export const foldGlossarySource = (value: string) => value.toLowerCase().replace
 export const glossaryEntryKey = (entry: Pick<GlossaryEntry, 'source' | 'targetLanguage' | 'caseSensitive'>) => JSON.stringify([
   entry.targetLanguage, entry.caseSensitive, entry.caseSensitive ? normalizeGlossarySource(entry.source) : foldGlossarySource(normalizeGlossarySource(entry.source)),
 ])
+export function glossaryDirections(entry: GlossaryEntry, targetLanguage?: string): GlossaryEntry[] {
+  if (!entry.forms) return [entry]
+  const { forms, ...base } = entry
+  const directions = new Map<string, GlossaryEntry>()
+  for (const to of forms) {
+    if (targetLanguage && to.language !== targetLanguage) continue
+    for (const from of forms) {
+      if (from.language === to.language) continue
+      const pair = { ...base, source: from.text, target: to.text, targetLanguage: to.language }
+      directions.set(glossaryEntryKey(pair), pair)
+    }
+  }
+  return Array.from(directions.values())
+}
+
 const blocksWord = (char: string | undefined) => !!char && /[\p{L}\p{N}\p{M}\p{Pc}]/u.test(char)
   && !/[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}\p{Script=Thai}\p{Script=Lao}\p{Script=Khmer}\p{Script=Myanmar}]/u.test(char)
 
@@ -56,7 +71,7 @@ export function resolveGlossaryTerms(document: GlossaryDocument, request: Glossa
   for (const [libraryOrder, library] of document.libraries.entries()) {
     if (!library.enabled || !glossaryScopeMatches(library.scope, request.context)
       || (request.selection.mode === 'selected' && !request.selection.libraryIds.includes(library.id))) continue
-    for (const [entryOrder, entry] of library.entries.entries()) {
+    for (const [entryOrder, entry] of library.entries.flatMap(row => glossaryDirections(row, request.targetLanguage)).entries()) {
       if (!entry.enabled || (entry.targetLanguage !== '*' && entry.targetLanguage !== request.targetLanguage)) continue
       let branch = trie
       for (const char of foldGlossarySource(normalizeGlossarySource(entry.source))) {

@@ -8,7 +8,7 @@ export const glossaryScopeSchema = z.discriminatedUnion('mode', [
   z.object({ mode: z.literal('global') }).strict(),
   z.object({ mode: z.literal('selected'), targets: z.array(z.union([
     z.object({ kind: z.enum(['screen', 'game', 'comic']), ids: z.union([z.literal('*'), z.array(id).min(1).max(1000)]) }).strict(),
-    z.object({ kind: z.enum(['realtime', 'meeting', 'tool']) }).strict(),
+    z.object({ kind: z.enum(['realtime', 'meeting', 'video', 'tool']) }).strict(),
     z.object({ kind: z.literal('website'), patterns: z.array(z.string().max(2048).refine(value => /^(\*\.)?[a-z0-9.-]+(?::\d+)?(?:\/[^?#]*)?$/i.test(value), 'invalidScope')).max(100) }).strict(),
   ])).min(1).max(100) }).strict(),
 ])
@@ -16,12 +16,20 @@ export const glossarySelectionSchema = z.discriminatedUnion('mode', [
   z.object({ mode: z.literal('auto') }).strict(), z.object({ mode: z.literal('off') }).strict(),
   z.object({ mode: z.literal('selected'), libraryIds: z.array(id).max(1000) }).strict(),
 ])
+const localizedTerm = z.object({
+  language: glossaryLanguageSchema.refine(code => code !== '*'),
+  text: boundedText(200).refine(text => !!text.trim()),
+}).strict()
 export const glossaryEntrySchema = z.object({
   id, source: boundedText(200).refine(value => value.trim().length > 0, 'emptySource'), target: boundedText(200),
   targetLanguage: glossaryLanguageSchema, caseSensitive: z.boolean(), enabled: z.boolean(),
-}).strict()
+  forms: z.array(localizedTerm).min(1).max(LANGUAGE_CODES.length).optional(),
+}).strict().refine(({ forms, source, target, targetLanguage }) => !forms || (
+  new Set(forms.map(form => form.language)).size === forms.length &&
+  forms[0]?.text === source && (forms[1]?.text ?? '') === target && (forms[1]?.language ?? forms[0]?.language) === targetLanguage
+), 'invalidForms')
 export const glossaryLibrarySchema = z.object({
-  id, name: boundedText(100).refine(value => value.trim().length > 0, 'emptyName'), description: boundedText(500),
+  id, version: boundedText(40).optional(), name: boundedText(100).refine(value => value.trim().length > 0, 'emptyName'), description: boundedText(500),
   enabled: z.boolean(), scope: glossaryScopeSchema, entries: z.array(glossaryEntrySchema).max(20000),
 }).strict()
 export const glossaryDocumentSchema = z.object({
@@ -42,7 +50,7 @@ export function expandLegacyRealtimeScopes(libraries: { scope: GlossaryScope }[]
 
 export type GlossarySelection = z.infer<typeof glossarySelectionSchema>
 export const glossaryContextSchema = z.object({
-  scenario: z.enum(['screen', 'game', 'comic', 'realtime', 'meeting', 'tool']), projectId: id.optional(), pageUrl: z.string().url().max(4096).optional(),
+  scenario: z.enum(['screen', 'game', 'comic', 'realtime', 'meeting', 'video', 'tool']), projectId: id.optional(), pageUrl: z.string().url().max(4096).optional(),
 }).strict()
 export type GlossaryContext = z.infer<typeof glossaryContextSchema>
 export const glossaryCommandSchema = z.discriminatedUnion('action', [

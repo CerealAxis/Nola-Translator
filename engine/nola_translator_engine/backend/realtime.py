@@ -194,7 +194,7 @@ class RealtimePipelines:
                         glossary=self.desktop_glossary if session.owner in ("quick_interpret", "meeting") else None,
                         text_processing_scene={
                             "quick_interpret": "quick-interpret",
-                            "meeting": "game:translation" if session.meeting_surface == "game" else "meeting",
+                            "meeting": "game:voice" if session.meeting_surface == "game" else "meeting",
                         }.get(session.owner),
                     )
                 stage = "asr"

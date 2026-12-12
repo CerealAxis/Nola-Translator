@@ -119,6 +119,7 @@ export type AppSettings = {
   recording: RecordingSettings
   storagePolicy: StoragePolicy
   appearance: AppearancePrefs
+  videoShortcuts: Record<VideoShortcutCommand, string>
   comicShortcuts: ComicShortcutSettings
   overlay: OverlaySettings
   videoCaptions: VideoCaptionSettings
@@ -294,6 +295,9 @@ export function mergeAppearance(base: AppearancePrefs, patch?: Partial<Appearanc
   return themeId === 'custom' ? saveCustomTheme(appearance, baseThemeId) : appearance
 }
 
+export const VIDEO_SHORTCUT_COMMANDS = ['lineBreak', 'splitCue', 'mergeCue'] as const
+export type VideoShortcutCommand = typeof VIDEO_SHORTCUT_COMMANDS[number]
+
 export const COMIC_SHORTCUT_COMMANDS = ['previous', 'next', 'applyNext', 'delete', 'undo', 'redo', 'selection'] as const
 export type ComicShortcutCommand = typeof COMIC_SHORTCUT_COMMANDS[number]
 export type ComicShortcutSettings = Record<ComicShortcutCommand, string>
@@ -433,7 +437,7 @@ export type CloudFormatDefaults = {
   cloudModel: string
 }
 
-export type AppSettingsPatch = Omit<Partial<AppSettings>, 'recognition' | 'recording' | 'storagePolicy' | 'appearance' | 'comicShortcuts' | 'overlay' | 'videoCaptions' | 'browserCaptions' | 'translation' | 'compute' | 'network' | 'modelStoragePath' | 'version' | 'browserConnection' | 'synthesis' | 'modelGateway' | 'realtime'> & {
+export type AppSettingsPatch = Omit<Partial<AppSettings>, 'recognition' | 'recording' | 'storagePolicy' | 'appearance' | 'videoShortcuts' | 'comicShortcuts' | 'overlay' | 'videoCaptions' | 'browserCaptions' | 'translation' | 'compute' | 'network' | 'modelStoragePath' | 'version' | 'browserConnection' | 'synthesis' | 'modelGateway' | 'realtime'> & {
   synthesis?: Partial<AppSettings['synthesis']>
   realtime?: Partial<RealtimeSettings>
   modelGateway?: Partial<ModelGatewaySettings>
@@ -443,6 +447,7 @@ export type AppSettingsPatch = Omit<Partial<AppSettings>, 'recognition' | 'recor
   recording?: Partial<RecordingSettings>
   storagePolicy?: Partial<StoragePolicy>
   appearance?: Partial<AppearancePrefs>
+  videoShortcuts?: Partial<AppSettings['videoShortcuts']>
   comicShortcuts?: Partial<ComicShortcutSettings>
   overlay?: Partial<OverlaySettings>
   videoCaptions?: Partial<VideoCaptionSettings>
@@ -538,6 +543,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   },
   storagePolicy: { ...DEFAULT_STORAGE_POLICY },
   appearance: { ...DEFAULT_APPEARANCE },
+  videoShortcuts: { lineBreak: 'Shift+Enter', splitCue: 'Enter', mergeCue: 'Backspace' },
   comicShortcuts: {
     previous: 'A',
     next: 'D',

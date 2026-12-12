@@ -16,11 +16,11 @@ import { actions, getBridge, stores } from '@/store'
 import { useComicPrototypeText } from '@/features/comic/comic-prototype-copy'
 import { DEFAULT_MEETING_MODE } from '../../../../shared/meeting-mode'
 import { EDITOR_SHORTCUT_DEFAULTS, normalizeShortcut, shortcutFromEvent, type EditorShortcut } from '../../../../shared/keyboard-shortcuts'
-import { COMIC_SHORTCUT_COMMANDS, DEFAULT_SETTINGS, type ComicShortcutCommand } from '../../../../shared/settings'
+import { VIDEO_SHORTCUT_COMMANDS, COMIC_SHORTCUT_COMMANDS, DEFAULT_SETTINGS, type ComicShortcutCommand } from '../../../../shared/settings'
 import { screenConfigSchema, type ScreenShortcuts, type ScreenSnapshot } from '../../../../shared/screen-translation'
 import type { SettingsPanelProps } from '../SettingsPage'
 
-type Row = { id: string; label: string; scope: 'global' | 'meeting' | 'editor' | 'comic'; value: string; defaultValue: string }
+type Row = { id: string; label: string; scope: 'global' | 'meeting' | 'editor' | 'comic' | 'video'; value: string; defaultValue: string }
 const DEFAULTS = screenConfigSchema.parse({})
 const mac = typeof navigator !== 'undefined' && /Mac/i.test(navigator.platform)
 
@@ -63,10 +63,12 @@ export function ShortcutsTab({ settings, headingActionTarget }: SettingsPanelPro
     { id: 'meeting', label: t('meeting.passthroughKey'), scope: 'meeting', value: settings.meetingMode?.passthroughKey ?? DEFAULT_MEETING_MODE.passthroughKey, defaultValue: DEFAULT_MEETING_MODE.passthroughKey },
     ...Object.entries(EDITOR_SHORTCUT_DEFAULTS).map(([id, defaultValue]) => ({ id: `editor:${id}`, label: id === 'cancel' ? t('screen.cancel') : id === 'remove' ? t('screen.remove') : t(`shortcuts.actions.${id as Exclude<EditorShortcut, 'cancel' | 'remove'>}`),
       scope: 'editor' as const, value: config.editorShortcuts?.[id as EditorShortcut] ?? defaultValue, defaultValue })),
+    ...VIDEO_SHORTCUT_COMMANDS.map(id => ({ id: `video:${id}`, label: t(`videoTranslation.${id}`),
+      scope: 'video' as const, value: settings.videoShortcuts[id], defaultValue: DEFAULT_SETTINGS.videoShortcuts[id] })),
     ...COMIC_SHORTCUT_COMMANDS.map(id => ({ id: `comic:${id}`, label: id === 'applyNext' ? p('next') : id === 'selection' ? p('selection') : t(`suite.${id}`),
       scope: 'comic' as const, value: settings.comicShortcuts[id], defaultValue: DEFAULT_SETTINGS.comicShortcuts[id] })),
   ]
-  const scopeName = (scope: Row['scope']) => t(scope === 'global' ? 'shortcuts.global' : scope === 'meeting' ? 'meeting.title' : scope === 'comic' ? 'suite.comicTitle' : 'shortcuts.editor')
+  const scopeName = (scope: Row['scope']) => t(scope === 'global' ? 'shortcuts.global' : scope === 'meeting' ? 'meeting.title' : scope === 'video' ? 'suite.videoTitle' : scope === 'comic' ? 'suite.comicTitle' : 'shortcuts.editor')
   const equal = (left: string, right: string) => normalizeShortcut(left, mac) === normalizeShortcut(right, mac)
   const visible = rows.filter(row => query.trim().toLowerCase().split(/[\s+]+/).every(term => `${row.label} ${scopeName(row.scope)} ${row.value} ${shortcutLabel(row.value)} ${normalizeShortcut(row.value, mac)}`.toLowerCase().includes(term)))
   const stopRecording = async () => { captured.current = null; if (api) await api.command({ action: 'shortcutRecording', active: false }) }
@@ -99,7 +101,9 @@ export function ShortcutsTab({ settings, headingActionTarget }: SettingsPanelPro
     saving.current = true; setBusy(true); setError('')
     try {
       await stopRecording()
-      if (row.id.startsWith('comic:')) {
+      if (row.scope === 'video') {
+        await actions.settings.updateSettings({ videoShortcuts: { [row.id.slice(6)]: value } })
+      } else if (row.id.startsWith('comic:')) {
         const key = row.id.slice(6) as ComicShortcutCommand
         await actions.settings.updateSettings({ comicShortcuts: { [key]: value } })
       } else if (row.id === 'meeting') {
@@ -134,7 +138,7 @@ export function ShortcutsTab({ settings, headingActionTarget }: SettingsPanelPro
       accept(result)
       if (result.shortcutError) throw new Error('shortcutConflict')
       applied = true
-      await actions.settings.updateSettings({ meetingMode: { ...(stores.settings.getState().settings?.meetingMode ?? DEFAULT_MEETING_MODE), passthroughKey: DEFAULT_MEETING_MODE.passthroughKey }, comicShortcuts: DEFAULT_SETTINGS.comicShortcuts })
+      await actions.settings.updateSettings({ meetingMode: { ...(stores.settings.getState().settings?.meetingMode ?? DEFAULT_MEETING_MODE), passthroughKey: DEFAULT_MEETING_MODE.passthroughKey }, videoShortcuts: DEFAULT_SETTINGS.videoShortcuts, comicShortcuts: DEFAULT_SETTINGS.comicShortcuts })
     } catch (cause) {
       if (applied) { try { accept(await api.command({ action: 'shortcuts', shortcuts: previous })) } catch {} }
       setError(failure(cause))
@@ -144,7 +148,7 @@ export function ShortcutsTab({ settings, headingActionTarget }: SettingsPanelPro
     event.preventDefault(); event.stopPropagation()
     if (event.repeat || saving.current) return
     if (event.key === 'Escape' && !event.ctrlKey && !event.altKey && !event.metaKey && !event.shiftKey) { cancel(); return }
-    if (event.key === 'Backspace' && !event.ctrlKey && !event.altKey && !event.metaKey && !event.shiftKey) { void save(row, row.defaultValue); return }
+    if (row.scope !== 'video' && event.key === 'Backspace' && !event.ctrlKey && !event.altKey && !event.metaKey && !event.shiftKey) { void save(row, row.defaultValue); return }
     const value = shortcutFromEvent(event.nativeEvent)
     if (value) { captured.current = value; setDraft(value); setError('') }
   }

@@ -16,6 +16,7 @@ export const directModelRequestSchema = z.object({
   controls: ttsControlsSchema.optional(), output: ttsOutputSchema.optional(),
   image: z.string().max(16000000).optional(),
   glossary: translationGlossarySchema.optional(),
+  scenario: z.literal('video').optional(),
   skipUnsupportedGlossary: z.boolean().optional(),
 })
 export type DirectModelRequest = z.input<typeof directModelRequestSchema>

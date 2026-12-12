@@ -37,7 +37,7 @@ it('submits an explicitly selected enabled cloud translation binding and provide
   const settings = stores.settings.getState().settings!
   stores.settings.setState({ settings: { ...settings, translation: { ...settings.translation, provider: 'mymemory', targetLanguage: 'zh' } } })
   const { onSubmit: submit } = renderDialog()
-  fireEvent.click(screen.getByRole('button', { name: '开始' }))
+  fireEvent.click(screen.getByRole('button', { name: '启动' }))
   expect(submit).toHaveBeenCalledWith(expect.objectContaining({ translationBinding: 'cloud:mymemory', translationProvider: 'mymemory', targetLanguages: ['zh'] }))
 })
 
@@ -52,7 +52,7 @@ it('submits speech settings only for the speech output mode', () => {
     synthesis: { modelId: 'tts-model', voice: 'voice-a' },
   } })
   const { onSubmit: submit } = renderDialog()
-  fireEvent.click(screen.getByRole('button', { name: '开始' }))
+  fireEvent.click(screen.getByRole('button', { name: '启动' }))
   expect(submit).toHaveBeenCalledWith(expect.objectContaining({
     outputMode: 'speech', speechModelId: 'tts-model', speechVoiceRef: { kind: 'preset', modelBinding: 'resource:tts-model', voiceId: 'voice-a' },
     speechOutputDeviceId: 'web-audio-device', targetLanguages: ['zh'],
@@ -71,7 +71,7 @@ it('uses explicitly selected LiveTranslate speech without separate ASR, MT, or T
   } })
   stores.models.setState({ credentials: { ...initialModels.credentials, 'aliyun-asr': true } })
   const { onSubmit: submit } = renderDialog()
-  fireEvent.click(screen.getByRole('button', { name: '开始' }))
+  fireEvent.click(screen.getByRole('button', { name: '启动' }))
   expect(submit).toHaveBeenCalledWith(expect.objectContaining({
     outputMode: 'speech', targetLanguages: ['zh'], sourceLanguage: 'en',
     recognitionOptions: expect.objectContaining({ model: 'qwen3.5-livetranslate-flash-realtime' }),

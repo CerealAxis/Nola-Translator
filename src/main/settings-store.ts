@@ -306,6 +306,10 @@ export class SettingsStore {
             return result.success ? [[key, result.data]] : []
           })),
         }),
+        videoShortcuts: {
+          ...DEFAULT_SETTINGS.videoShortcuts,
+          ...settingsPatchSchema.safeParse({ videoShortcuts: raw.videoShortcuts }).data?.videoShortcuts,
+        },
         comicShortcuts: {
           ...DEFAULT_SETTINGS.comicShortcuts,
           ...(settingsPatchSchema.safeParse({ comicShortcuts: raw.comicShortcuts }).data?.comicShortcuts ?? {}),
@@ -392,6 +396,7 @@ export class SettingsStore {
       recording: { ...this.settings.recording, ...(patch.recording ?? {}) },
       storagePolicy: { ...this.settings.storagePolicy, ...patch.storagePolicy },
       appearance: mergeAppearance(this.settings.appearance, patch.appearance),
+      videoShortcuts: { ...this.settings.videoShortcuts, ...patch.videoShortcuts },
       comicShortcuts: { ...this.settings.comicShortcuts, ...(patch.comicShortcuts ?? {}) },
       overlay: { ...this.settings.overlay, ...(patch.overlay ?? {}) },
       videoCaptions: { ...this.settings.videoCaptions, ...(patch.videoCaptions ?? {}) },

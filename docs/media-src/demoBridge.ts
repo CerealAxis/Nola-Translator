@@ -178,7 +178,7 @@ export function connectDemo(initial: AppSettings, onOverlay: (open: boolean) => 
     gateway: { snapshot: async () => gatewaySnapshot(), start: async () => gatewaySnapshot(), stop: async () => gatewaySnapshot(), onChanged: () => noop, revealKey: async () => 'demo-only', rotateKey: async () => 'demo-only' },
     app: {
       openDefaultBrowser: async () => { location.hash = '#/video-captions' },
-      listRecentReleases: async () => [],
+      listRecentReleases: async () => ({ releases: [], expiresAt: Date.now() + 60_000 }),
       checkLatestRelease: async () => ({ currentVersion: 'Demo', latestVersion: null, updateAvailable: false, releaseName: null, releaseNotes: '', releaseUrl: null }),
       openReleasePage: done,
     },

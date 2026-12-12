@@ -39,12 +39,12 @@ export interface AppShellProps {
 }
 
 const pinnedFeaturesKey = 'nola.sidebar.pinned-features'
-const defaultUnpinnedFeatures = new Set(['records', 'browser', 'workbench'])
+const pinnableFeatures = new Set(['records', 'browser', 'workbench'])
 
 function readPinnedFeatures(): string[] | null {
   try {
     const saved: unknown = JSON.parse(localStorage.getItem(pinnedFeaturesKey) ?? 'null')
-    return Array.isArray(saved) ? [...new Set(saved.filter((id): id is string => typeof id === 'string'))] : null
+    return Array.isArray(saved) ? [...new Set(saved.filter((id): id is string => typeof id === 'string' && pinnableFeatures.has(id)))] : null
   } catch {
     return null
   }
@@ -54,10 +54,11 @@ function FeatureNavigation({ items }: { items: AppShellNavigationItem[] }) {
   const { t } = useI18n()
   const [open, setOpen] = useState(false)
   const [saved, setSaved] = useState(readPinnedFeatures)
-  const byId = new Map(items.map(item => [item.id, item]))
-  const pinned = saved?.flatMap(id => byId.get(id) ?? []) ?? items.filter(item => !defaultUnpinnedFeatures.has(item.id))
-  const pinnedIds = pinned.map(item => item.id)
-  const hidden = items.filter(item => !pinnedIds.includes(item.id))
+  const fixed = items.filter(item => !pinnableFeatures.has(item.id))
+  const optional = items.filter(item => pinnableFeatures.has(item.id))
+  const pinnedIds = saved ?? []
+  const pinned = pinnedIds.flatMap(id => optional.find(item => item.id === id) ?? [])
+  const hidden = optional.filter(item => !pinnedIds.includes(item.id))
   const more = t('shellUi.moreFeatures')
 
   useEffect(() => {
@@ -66,8 +67,8 @@ function FeatureNavigation({ items }: { items: AppShellNavigationItem[] }) {
   }, [saved])
 
   return <>
-    {pinned.map(item => <SidebarMenuItem key={item.id}><NavigationItem {...item} animateSelection /></SidebarMenuItem>)}
-    <SidebarMenuItem>
+    {[...fixed, ...pinned].map(item => <SidebarMenuItem key={item.id}><NavigationItem {...item} animateSelection /></SidebarMenuItem>)}
+    {optional.length > 0 && <SidebarMenuItem>
       <Popover open={open} onOpenChange={setOpen}>
         <PopoverTrigger render={<SidebarMenuButton render={<Button variant="nav" size="icon" />}
           tooltip={more} isActive={hidden.some(item => item.active)} className="nola-nav-button" aria-label={more} />}>
@@ -76,7 +77,7 @@ function FeatureNavigation({ items }: { items: AppShellNavigationItem[] }) {
         </PopoverTrigger>
         <PopoverContent side="inline-end" align="start" sideOffset={8} aria-label={more}
           className="max-h-[var(--available-height)] w-56 max-w-[var(--available-width)] gap-0.5 overflow-y-auto p-1.5">
-          {items.map(item => {
+          {optional.map(item => {
             const isPinned = pinnedIds.includes(item.id)
             const pinLabel = t(isPinned ? 'shellUi.moveFeatureToMore' : 'shellUi.pinFeature')
             return <div key={item.id} className="group/feature flex min-w-0 items-center gap-0.5">
@@ -94,7 +95,7 @@ function FeatureNavigation({ items }: { items: AppShellNavigationItem[] }) {
           })}
         </PopoverContent>
       </Popover>
-    </SidebarMenuItem>
+    </SidebarMenuItem>}
   </>
 }
 

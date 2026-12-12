@@ -9,8 +9,9 @@
  * would make the digits jump size) and not a colour change (harsh on a dark bar).
  */
 
+import { RunActionLabel } from '@/components/primitives/RunActionLabel'
 import { Button } from '@/components/ui/button'
-import { CircleStop, Mic, Pause, Play } from 'lucide-react'
+import { Mic, Pause, Play } from 'lucide-react'
 
 import type { SessionStatus } from '@/bridge'
 import { useI18n } from '@/i18n'
@@ -123,8 +124,7 @@ export function SessionBar({ status, pausePending, elapsedMs, onPause, onResume,
           disabled={busy}
           tooltip={t('workspace.endConfirm')}
         >
-          <CircleStop data-icon="inline-start" aria-hidden="true" />
-          {status === 'stopping' ? t('workspace.stopping') : t('workspace.stop')}
+          <RunActionLabel active busy={status === 'stopping'} />
         </Button>
       </div>
     </footer>

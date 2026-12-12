@@ -14,6 +14,7 @@ export interface ColorPickerProps {
   container?: HTMLElement | null
   inline?: boolean
   showValue?: boolean
+  opacity?: { value: number; control: React.ReactNode }
   reset?: { label: string; onClick: () => void }
 }
 
@@ -45,7 +46,7 @@ function toHex({ h, s, v }: Hsv): string {
 }
 
 /** Retains hue for achromatic colours so moving through black or white does not reset the hue. */
-export function ColorPicker({ label, value, presets, onChange, container, inline = false, showValue, reset }: ColorPickerProps) {
+export function ColorPicker({ label, value, presets, onChange, container, inline = false, showValue, opacity, reset }: ColorPickerProps) {
   const [hsv, setHsv] = useState(() => fromHex(value))
   const [draft, setDraft] = useState<string | null>(null)
   const emitted = useRef(value)
@@ -97,12 +98,16 @@ export function ColorPicker({ label, value, presets, onChange, container, inline
   return <Popover.Root>
     <Popover.Trigger render={<Button variant="secondary" />} className="nola-color-picker__trigger"
       aria-label={showValue ? `${label} · ${value}` : label}>
-      <span className="nola-color-picker__swatch" style={{ backgroundColor: value }} aria-hidden="true" />
+      <span className="nola-color-picker__swatch" style={{
+        backgroundColor: opacity ? value + Math.round(opacity.value * 255 / 100).toString(16).padStart(2, '0') : value,
+        backgroundImage: opacity?.value === 0 ? 'linear-gradient(135deg, transparent 46%, var(--muted-foreground) 46% 54%, transparent 54%)' : undefined,
+      }} aria-hidden="true" />
       {showValue && <span className="nola-color-picker__value tabular">{value}</span>}
     </Popover.Trigger>
     <Popover.Portal container={container}><Popover.Positioner className="z-dropdown" sideOffset={8}><Popover.Popup className="nola-color-picker" aria-label={label} initialFocus={false}>
       <Popover.Title className="sr-only">{label}</Popover.Title>
       {controls}
+      {opacity?.control}
       {reset && <Popover.Close render={<Button variant="secondary" size="sm" />} onClick={reset.onClick}>{reset.label}</Popover.Close>}
     </Popover.Popup></Popover.Positioner></Popover.Portal>
   </Popover.Root>

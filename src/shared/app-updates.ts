@@ -15,3 +15,8 @@ export interface ReleaseAnnouncement {
   notes: string
   url: string
 }
+
+export interface RecentReleaseFeed {
+  releases: ReleaseAnnouncement[]
+  expiresAt: number
+}

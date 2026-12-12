@@ -199,6 +199,14 @@ const api: NolaTranslatorApi = {
     return path.slice(0, path.length - (relative.length - rootEnd))
   },
   listComics: () => invoke('language-model:comics'),
+  video: {
+    processVideo: (request, file) => invoke('video:process', request, file ? webUtils.getPathForFile(file) : ''),
+    onVideoProgress: callback => {
+      const listener = (_event: Electron.IpcRendererEvent, data: import('../shared/video-translation').VideoProgress) => callback(data)
+      ipcRenderer.on('video:progress', listener)
+      return () => ipcRenderer.removeListener('video:progress', listener)
+    },
+  },
   gameTranslation: {
     snapshot: () => invoke('game:snapshot'),
     sources: () => invoke('game:sources'),

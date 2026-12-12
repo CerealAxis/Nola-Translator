@@ -1,5 +1,6 @@
+import { ExportTable, ImportTable, TableVersion } from '../text-processing/TableTransfer'
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { Braces, Check, Download, FlaskConical, Pencil, Plus, Search, Trash2, Upload, X } from 'lucide-react'
+import { Braces, Download, FlaskConical, Pencil, Plus, Search, Trash2, Upload, X } from 'lucide-react'
 import { useI18n } from '@/i18n'
 import { getBridge } from '@/store'
 import { dismissNotice, notifyError, notifySuccess } from '@/components/primitives/notify'
@@ -36,9 +37,9 @@ import { Textarea } from '@/components/ui/textarea'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { ProcessingBackButton, ProcessingIconButton, ProcessingNotFound, ProcessingPageHeading, ProcessingRowLink, ProcessingScopeSelect, scopeLabels, scopeOptions, textProcessingPath, type BreadcrumbEntry } from '../text-processing/ProcessingPage'
 import { LANGUAGE_CODES, LANGUAGE_LABELS } from '../../../../shared/languages'
-import { glossaryEntrySchema, type GlossaryCommand, type GlossaryContext, type GlossaryDocument, type GlossaryEntry, type GlossaryLibrary, type GlossaryMatch } from '../../../../shared/glossary'
+import { glossaryLibrarySchema, glossaryEntrySchema, type GlossaryCommand, type GlossaryContext, type GlossaryDocument, type GlossaryEntry, type GlossaryLibrary, type GlossaryMatch } from '../../../../shared/glossary'
 import { exportGlossaryCsv, parseGlossaryCsv, planGlossaryImport, type GlossaryCsvResult } from '../../../../shared/glossary-csv'
-import { glossaryEntryKey } from '../../../../shared/glossary-match'
+import { glossaryDirections, glossaryEntryKey } from '../../../../shared/glossary-match'
 
 export function GlossaryTab({ libraryId }: { libraryId?: string }) {
   const { t, language } = useI18n()
@@ -51,8 +52,8 @@ export function GlossaryTab({ libraryId }: { libraryId?: string }) {
   const pending = useRef(false)
   const [query, setQuery] = useState('')
   const [page, setPage] = useState(0)
-  const [libraryDraft, setLibraryDraft] = useState<Omit<GlossaryLibrary, 'entries'>>()
-  const [addingEntry, setAddingEntry] = useState<GlossaryEntry>()
+  const [libraryDraft, setLibraryDraft] = useState<Omit<GlossaryLibrary, 'entries'> & { entries?: GlossaryEntry[] }>()
+  const [concept, setConcept] = useState<GlossaryEntry>()
   const [editingDrafts, setEditingDrafts] = useState<Record<string, { source: string; target: string }>>({})
   const [formRevision, setFormRevision] = useState(0)
   const [deleting, setDeleting] = useState<{ name: string; command: GlossaryCommand }>()
@@ -67,7 +68,7 @@ export function GlossaryTab({ libraryId }: { libraryId?: string }) {
   const [testResult, setTestResult] = useState<GlossaryMatch>()
   const library = document?.libraries.find(item => item.id === libraryId)
   const csvPlan = useMemo(() => csv && library ? planGlossaryImport(library.entries, csv.entries, csvPolicy) : undefined, [csv, library, csvPolicy])
-  const csvExisting = useMemo(() => new Map(library?.entries.map(entry => [glossaryEntryKey(entry), entry]) ?? []), [library])
+  const csvExisting = useMemo(() => new Map(library?.entries.flatMap(entry => glossaryDirections(entry)).map(entry => [glossaryEntryKey(entry), entry]) ?? []), [library])
   const scopedTargets = library?.scope.mode === 'selected' ? library.scope.targets.filter(target => target.kind === testScenario && 'ids' in target) : []
   const restrictedProjects = scopedTargets.length > 0 && scopedTargets.every(target => 'ids' in target && target.ids !== '*')
   const scopedIds = scopedTargets.flatMap(target => 'ids' in target && target.ids !== '*' ? target.ids : [])
@@ -105,7 +106,7 @@ export function GlossaryTab({ libraryId }: { libraryId?: string }) {
   }
   useEffect(() => { void load(); return api?.onChanged(() => { void load() }) }, [api])
   useEffect(() => () => clearLoadFailure(), [])
-  useEffect(() => { setQuery(''); setPage(0); setTestResult(undefined); setAddingEntry(undefined); setEditingDrafts({}) }, [libraryId])
+  useEffect(() => { setQuery(''); setPage(0); setTestResult(undefined); setConcept(undefined); setEditingDrafts({}) }, [libraryId])
   useEffect(() => {
     const target = library?.scope.mode === 'selected' ? library.scope.targets.find(item => item.kind !== 'website') : undefined
     setTestScenario(target?.kind ?? 'tool'); setTestProjectId(''); setTestResult(undefined)
@@ -133,13 +134,16 @@ export function GlossaryTab({ libraryId }: { libraryId?: string }) {
     }
     finally { pending.current = false; setBusy(false) }
   }
-  const entries = useMemo(() => (library?.entries ?? []).filter(entry => `${entry.source}\n${entry.target}`.toLocaleLowerCase().includes(query.toLocaleLowerCase())), [library, query])
+  const entries = useMemo(() => (library?.entries ?? []).filter(entry =>
+    (entry.forms?.map(form => form.text) ?? [entry.source, entry.target])
+      .some(text => text.toLocaleLowerCase().includes(query.toLocaleLowerCase()))), [library, query])
   const shown = entries.slice(page * 50, (page + 1) * 50)
+  const onlyConcepts = shown.length > 0 && shown.every(row => row.forms)
   const label = (code: string) => code === '*' ? t('suite.allLanguages') : LANGUAGE_LABELS[code]?.[language === 'zh-CN' ? 'zh' : language === 'zh-TW' ? 'zhTW' : language === 'zh-HK' ? 'zhHK' : language] ?? code
-  const newLibrary = () => { setFormRevision(document!.revision); setLibraryDraft({ id: crypto.randomUUID(), name: '', description: '', enabled: true, scope: { mode: 'global' } }) }
+  const newLibrary = () => { setFormRevision(document!.revision); setLibraryDraft({ id: crypto.randomUUID(), name: '', version: '1.0.0', description: '', enabled: true, scope: { mode: 'global' } }) }
   const download = (kind: 'csv' | 'json') => {
     if (!library) return
-    const url = URL.createObjectURL(new Blob([kind === 'csv' ? exportGlossaryCsv(library.entries) : JSON.stringify(library, null, 2)], { type: kind === 'csv' ? 'text/csv;charset=utf-8' : 'application/json' }))
+    const url = URL.createObjectURL(new Blob([kind === 'csv' ? exportGlossaryCsv(library.entries) : JSON.stringify({ ...library, version: library.version ?? '1.0.0' }, null, 2)], { type: kind === 'csv' ? 'text/csv;charset=utf-8' : 'application/json' }))
     const link = window.document.createElement('a'); link.href = url; link.download = `${library.name}.${kind}`; link.click(); setTimeout(() => URL.revokeObjectURL(url), 1000)
   }
   const base = textProcessingPath + '/glossary'
@@ -158,10 +162,21 @@ export function GlossaryTab({ libraryId }: { libraryId?: string }) {
       }} />
   )
 
-  function startNewEntry() {
+  function editConcept(entry?: GlossaryEntry) {
     setFormRevision(document!.revision)
-    setAddingEntry({ id: crypto.randomUUID(), source: '', target: '', targetLanguage: '*', caseSensitive: false, enabled: true })
+    setConcept(entry ?? {
+      id: crypto.randomUUID(), enabled: true, caseSensitive: false, source: '', target: '', targetLanguage: 'en',
+      forms: ['zh', 'en', 'ja'].map(language => ({ language, text: '' })),
+    })
   }
+
+  const forms = concept?.forms ?? []
+  const filled = forms.map(row => ({ ...row, text: row.text.trim() })).filter(row => row.text)
+  const conceptEntry = concept && filled.length ? {
+    ...concept, forms: filled, source: filled[0].text, target: filled[1]?.text ?? '',
+    targetLanguage: filled[1]?.language ?? filled[0].language,
+  } : undefined
+  const availableLanguages = LANGUAGE_CODES.filter(code => !forms.some(form => form.language === code))
 
   function commitExisting(entry: GlossaryEntry) {
     const draft = editingDrafts[entry.id]
@@ -197,9 +212,17 @@ export function GlossaryTab({ libraryId }: { libraryId?: string }) {
             title={t('suite.glossaryTitle')}
             breadcrumbs={breadcrumbs}
             actions={
-              <Button size="sm" disabled={busy} onClick={newLibrary}>
-                <Plus data-icon="inline-start" />{t('suite.newLibrary')}
-              </Button>
+              <div className="flex gap-2">
+                <ImportTable disabled={busy || !api} onImport={value => {
+                  const table = glossaryLibrarySchema.parse(value)
+                  table.version ??= '1.0.0'
+                  setFormRevision(document.revision)
+                  setLibraryDraft({ ...table, id: crypto.randomUUID(), entries: table.entries.map(row => ({ ...row, id: crypto.randomUUID() })) })
+                }} />
+                <Button size="sm" disabled={busy} onClick={newLibrary}>
+                  <Plus data-icon="inline-start" />{t('suite.newLibrary')}
+                </Button>
+              </div>
             }
           />
           <Card>
@@ -209,9 +232,11 @@ export function GlossaryTab({ libraryId }: { libraryId?: string }) {
                   <TableHeader>
                     <TableRow>
                       <TableHead scope="col">{t('suite.title')}</TableHead>
+                      <TableHead scope="col">{t('suite.tableVersion')}</TableHead>
                       <TableHead scope="col">{t('suite.scope')}</TableHead>
                       <TableHead scope="col" className="processing-fit">{t('suite.textRuleCount')}</TableHead>
                       <TableHead scope="col" className="processing-fit">{t('suite.active')}</TableHead>
+                      <TableHead scope="col" className="processing-fit">{t('suite.textActions')}</TableHead>
                     </TableRow>
                   </TableHeader>
                   <TableBody>
@@ -220,6 +245,7 @@ export function GlossaryTab({ libraryId }: { libraryId?: string }) {
                         <TableCell className="processing-text-cell">
                           <ProcessingRowLink href={base + '/' + encodeURIComponent(item.id)}>{item.name}</ProcessingRowLink>
                         </TableCell>
+                        <TableCell>{item.version ?? '1.0.0'}</TableCell>
                         <TableCell className="processing-text-cell">
                           {scopeSelect(item)}
                         </TableCell>
@@ -233,6 +259,14 @@ export function GlossaryTab({ libraryId }: { libraryId?: string }) {
                               }}><SwitchThumb /></Switch>
                           </span>
                         </TableCell>
+                        <TableCell><div className="relative z-10 flex">
+                          <ExportTable table={item} />
+                          <ProcessingIconButton label={t('suite.edit') + ' ' + item.name} disabled={busy} onClick={() => {
+                            const { entries: _, ...metadata } = item
+                            setFormRevision(document.revision)
+                            setLibraryDraft(metadata)
+                          }}><Pencil /></ProcessingIconButton>
+                        </div></TableCell>
                       </TableRow>
                     ))}
                   </TableBody>
@@ -275,7 +309,6 @@ export function GlossaryTab({ libraryId }: { libraryId?: string }) {
               </>
             }
           />
-          {library.description && <p className="type-muted">{library.description}</p>}
           <div className="flex w-full flex-wrap items-center justify-between gap-2">
             <div className="flex min-w-0 items-center gap-2">
               <ProcessingBackButton back={base} />
@@ -317,7 +350,7 @@ export function GlossaryTab({ libraryId }: { libraryId?: string }) {
                 } />
                 <TooltipContent>{t('suite.importCsv')}</TooltipContent>
               </Tooltip>
-              <Button size="sm" disabled={busy || Boolean(addingEntry)} onClick={startNewEntry}>
+              <Button size="sm" disabled={busy} onClick={() => editConcept()}>
                 <Plus data-icon="inline-start" />{t('suite.addTerm')}
               </Button>
             </div>
@@ -325,128 +358,74 @@ export function GlossaryTab({ libraryId }: { libraryId?: string }) {
 
           <Card>
             <CardContent className="flex flex-col gap-3">
-              {(shown.length > 0 || addingEntry) ? (
+              {shown.length > 0 ? (
                 <Table aria-label={library.name}>
                   <TableHeader>
                     <TableRow>
-                      <TableHead scope="col">{t('suite.source')}</TableHead>
-                      <TableHead scope="col">{t('suite.translation')}</TableHead>
-                      <TableHead scope="col" className="processing-fit">{t('suite.targetLanguage')}</TableHead>
+                      {onlyConcepts ? <TableHead scope="col" colSpan={3}>{t('suite.glossaryTerm')}</TableHead> : <>
+                        <TableHead scope="col">{t('suite.source')}</TableHead>
+                        <TableHead scope="col">{t('suite.translation')}</TableHead>
+                        <TableHead scope="col" className="processing-fit">{t('suite.targetLanguage')}</TableHead>
+                      </>}
                       <TableHead scope="col" className="processing-fit text-center">{t('suite.caseSensitive')}</TableHead>
                       <TableHead scope="col" className="processing-fit">{t('suite.active')}</TableHead>
                       <TableHead scope="col" className="processing-fit text-right">{t('suite.textActions')}</TableHead>
                     </TableRow>
                   </TableHeader>
                   <TableBody>
-                    {addingEntry && (
-                      <TableRow>
-                        <TableCell className="min-w-36">
-                          <Input
-                            aria-label={t('suite.source')}
-                            placeholder={t('suite.source')}
-                            autoFocus
-                            maxLength={200}
-                            disabled={busy}
-                            value={addingEntry.source}
-                            onChange={event => setAddingEntry({ ...addingEntry, source: event.target.value })}
-                          />
-                        </TableCell>
-                        <TableCell className="min-w-36">
-                          <Input
-                            aria-label={t('suite.translation')}
-                            placeholder={t('suite.keep')}
-                            maxLength={200}
-                            disabled={busy}
-                            value={addingEntry.target}
-                            onChange={event => setAddingEntry({ ...addingEntry, target: event.target.value })}
-                          />
-                        </TableCell>
-                        <TableCell className="processing-fit">
-                          <Select value={addingEntry.targetLanguage} disabled={busy}
-                            onValueChange={value => { if (value) setAddingEntry({ ...addingEntry, targetLanguage: value }) }}>
-                            <SelectTrigger size="sm" aria-label={t('suite.targetLanguage')}>
-                              <SelectValue>{label(addingEntry.targetLanguage)}</SelectValue>
-                            </SelectTrigger>
-                            <SelectContent>
-                              <SelectGroup>{['*', ...LANGUAGE_CODES].map(code => <SelectItem key={code} value={code}>{label(code)}</SelectItem>)}</SelectGroup>
-                            </SelectContent>
-                          </Select>
-                        </TableCell>
-                        <TableCell className="processing-fit">
-                          <div className="flex justify-center">
-                            <Checkbox
-                              aria-label={t('suite.caseSensitive')}
-                              checked={addingEntry.caseSensitive}
-                              disabled={busy}
-                              onCheckedChange={checked => setAddingEntry({ ...addingEntry, caseSensitive: Boolean(checked) })}
-                            />
-                          </div>
-                        </TableCell>
-                        <TableCell className="processing-fit">
-                          <Switch checked={addingEntry.enabled} disabled={busy} aria-label={t('suite.active')}
-                            onCheckedChange={enabled => setAddingEntry({ ...addingEntry, enabled })}><SwitchThumb /></Switch>
-                        </TableCell>
-                        <TableCell className="processing-fit">
-                          <div className="text-processing-actions">
-                            <ProcessingIconButton label={t('suite.save')} disabled={busy || !glossaryEntrySchema.safeParse(addingEntry).success}
-                              onClick={() => {
-                                if (glossaryEntrySchema.safeParse(addingEntry).success) {
-                                  void mutate({ action: 'saveTerm', libraryId: library.id, entry: addingEntry }, formRevision).then(ok => {
-                                    if (ok) setAddingEntry(undefined)
-                                  })
-                                }
-                              }}><Check /></ProcessingIconButton>
-                            <ProcessingIconButton label={t('common.cancel')} disabled={busy} onClick={() => setAddingEntry(undefined)}>
-                              <X />
-                            </ProcessingIconButton>
-                          </div>
-                        </TableCell>
-                      </TableRow>
-                    )}
                     {shown.map(entry => {
                       const draft = editingDrafts[entry.id]
                       const sourceVal = draft?.source ?? entry.source
                       const targetVal = draft?.target ?? entry.target
                       return (
                         <TableRow key={entry.id}>
-                          <TableCell className="min-w-36">
-                            <Input
-                              aria-label={`${t('suite.source')} ${entry.source}`}
-                              maxLength={200}
-                              disabled={busy}
-                              value={sourceVal}
-                              onChange={event => setEditingDrafts(prev => ({
-                                ...prev, [entry.id]: { source: event.target.value, target: targetVal },
-                              }))}
-                              onBlur={() => commitExisting(entry)}
-                            />
-                          </TableCell>
-                          <TableCell className="min-w-36">
-                            <Input
-                              aria-label={`${t('suite.translation')} ${entry.source}`}
-                              placeholder={t('suite.keep')}
-                              maxLength={200}
-                              disabled={busy}
-                              value={targetVal}
-                              onChange={event => setEditingDrafts(prev => ({
-                                ...prev, [entry.id]: { source: sourceVal, target: event.target.value },
-                              }))}
-                              onBlur={() => commitExisting(entry)}
-                            />
-                          </TableCell>
-                          <TableCell className="processing-fit">
-                            <Select value={entry.targetLanguage} disabled={busy}
-                              onValueChange={value => {
-                                if (value) void mutate({ action: 'saveTerm', libraryId: library.id, entry: { ...entry, targetLanguage: value } })
-                              }}>
-                              <SelectTrigger size="sm" aria-label={`${t('suite.targetLanguage')} ${entry.source}`}>
-                                <SelectValue>{label(entry.targetLanguage)}</SelectValue>
-                              </SelectTrigger>
-                              <SelectContent>
-                                <SelectGroup>{['*', ...LANGUAGE_CODES].map(code => <SelectItem key={code} value={code}>{label(code)}</SelectItem>)}</SelectGroup>
-                              </SelectContent>
-                            </Select>
-                          </TableCell>
+                          {entry.forms ? <TableCell colSpan={3}>
+                            <div className="flex flex-wrap gap-x-5 gap-y-2">
+                              {entry.forms.map(form => <div key={form.language} className="min-w-0">
+                                <div className="type-muted text-muted">{label(form.language)}</div>
+                                <div className="break-words">{form.text}</div>
+                              </div>)}
+                            </div>
+                          </TableCell> : <>
+                            <TableCell className="min-w-36">
+                              <Input
+                                aria-label={`${t('suite.source')} ${entry.source}`}
+                                maxLength={200}
+                                disabled={busy}
+                                value={sourceVal}
+                                onChange={event => setEditingDrafts(prev => ({
+                                  ...prev, [entry.id]: { source: event.target.value, target: targetVal },
+                                }))}
+                                onBlur={() => commitExisting(entry)}
+                              />
+                            </TableCell>
+                            <TableCell className="min-w-36">
+                              <Input
+                                aria-label={`${t('suite.translation')} ${entry.source}`}
+                                placeholder={t('suite.keep')}
+                                maxLength={200}
+                                disabled={busy}
+                                value={targetVal}
+                                onChange={event => setEditingDrafts(prev => ({
+                                  ...prev, [entry.id]: { source: sourceVal, target: event.target.value },
+                                }))}
+                                onBlur={() => commitExisting(entry)}
+                              />
+                            </TableCell>
+                            <TableCell className="processing-fit">
+                              <Select value={entry.targetLanguage} disabled={busy}
+                                onValueChange={value => {
+                                  if (value) void mutate({ action: 'saveTerm', libraryId: library.id, entry: { ...entry, targetLanguage: value } })
+                                }}>
+                                <SelectTrigger size="sm" aria-label={`${t('suite.targetLanguage')} ${entry.source}`}>
+                                  <SelectValue>{label(entry.targetLanguage)}</SelectValue>
+                                </SelectTrigger>
+                                <SelectContent>
+                                  <SelectGroup>{['*', ...LANGUAGE_CODES].map(code => <SelectItem key={code} value={code}>{label(code)}</SelectItem>)}</SelectGroup>
+                                </SelectContent>
+                              </Select>
+                            </TableCell>
+                          </>}
                           <TableCell className="processing-fit">
                             <div className="flex justify-center">
                               <Checkbox
@@ -467,6 +446,7 @@ export function GlossaryTab({ libraryId }: { libraryId?: string }) {
                           </TableCell>
                           <TableCell>
                             <div className="text-processing-actions">
+                              {entry.forms && <ProcessingIconButton label={t('suite.edit')} disabled={busy} onClick={() => editConcept(entry)}><Pencil /></ProcessingIconButton>}
                               <Tooltip>
                                 <TooltipTrigger render={
                                   <ProcessingIconButton label={t('suite.delete') + ' ' + entry.source} disabled={busy} onClick={() => setDeleting({
@@ -504,6 +484,45 @@ export function GlossaryTab({ libraryId }: { libraryId?: string }) {
         </>
       )}
 
+      <Dialog open={!!concept} onOpenChange={open => { if (!open && !busy) setConcept(undefined) }}>
+        <DialogContent>
+          <DialogHeader><DialogTitle>{library?.entries.some(row => row.id === concept?.id) ? t('suite.edit') : t('suite.addTerm')}</DialogTitle><DialogCloseButton /></DialogHeader>
+          {concept && library && <form className="flex min-h-0 flex-col gap-4" onSubmit={event => {
+            event.preventDefault()
+            if (!conceptEntry || !glossaryEntrySchema.safeParse(conceptEntry).success) return
+            void mutate({ action: 'saveTerm', libraryId: library.id, entry: conceptEntry }, formRevision).then(ok => {
+              if (ok) setConcept(undefined)
+            })
+          }}>
+            <div className="grid max-h-[50vh] gap-2 overflow-y-auto">
+              {forms.map((form, index) => <div key={index} className="grid grid-cols-[2fr_3fr_auto] items-center gap-2">
+                <Select value={form.language} disabled={busy} onValueChange={language => {
+                  if (language) setConcept({ ...concept, forms: forms.map(row => row === form ? { ...form, language } : row) })
+                }}>
+                  <SelectTrigger aria-label={t('suite.termLanguage')}><SelectValue>{label(form.language)}</SelectValue></SelectTrigger>
+                  <SelectContent><SelectGroup>
+                    {[form.language, ...availableLanguages].map(code => <SelectItem key={code} value={code}>{label(code)}</SelectItem>)}
+                  </SelectGroup></SelectContent>
+                </Select>
+                <Input maxLength={200} disabled={busy} aria-label={label(form.language)} value={form.text}
+                  onChange={event => setConcept({ ...concept, forms: forms.map(row => row === form ? { ...form, text: event.target.value } : row) })} />
+                <ProcessingIconButton label={t('suite.delete') + ' ' + label(form.language)} disabled={busy || forms.length <= 1}
+                  onClick={() => setConcept({ ...concept, forms: forms.filter(row => row !== form) })}><X /></ProcessingIconButton>
+              </div>)}
+            </div>
+            <Button type="button" variant="secondary" disabled={busy || !availableLanguages.length}
+              onClick={() => setConcept({ ...concept, forms: [...forms, { language: availableLanguages[0], text: '' }] })}>
+              <Plus />{t('suite.addLanguage')}
+            </Button>
+            <FieldLabel className="flex items-center gap-2"><Checkbox checked={concept.caseSensitive}
+              onCheckedChange={checked => setConcept({ ...concept, caseSensitive: !!checked })} />{t('suite.caseSensitive')}</FieldLabel>
+            <div className="flex justify-end gap-2">
+              <Button type="button" variant="secondary" disabled={busy} onClick={() => setConcept(undefined)}>{t('common.cancel')}</Button>
+              <Button type="submit" disabled={busy || !glossaryEntrySchema.safeParse(conceptEntry).success}>{t('suite.save')}</Button>
+            </div>
+          </form>}
+        </DialogContent>
+      </Dialog>
       <Dialog open={Boolean(libraryDraft)} onOpenChange={open => { if (!open && !busy) setLibraryDraft(undefined) }}>
         <DialogContent>
           <DialogHeader>
@@ -513,7 +532,9 @@ export function GlossaryTab({ libraryId }: { libraryId?: string }) {
           {libraryDraft && (
             <form onSubmit={event => {
               event.preventDefault()
-              void mutate({ action: 'saveLibrary', library: libraryDraft }, formRevision).then(ok => { if (ok) setLibraryDraft(undefined) })
+              void mutate(libraryDraft.entries
+                ? { action: 'mergeLibrary', library: { ...libraryDraft, entries: libraryDraft.entries } }
+                : { action: 'saveLibrary', library: libraryDraft }, formRevision).then(ok => { if (ok) setLibraryDraft(undefined) })
             }}>
               <CardContent className="px-0 pb-4">
                 <FieldGroup>
@@ -522,6 +543,7 @@ export function GlossaryTab({ libraryId }: { libraryId?: string }) {
                     <Input id="glossary-name" required maxLength={100} value={libraryDraft.name} disabled={busy}
                       onChange={event => setLibraryDraft({ ...libraryDraft, name: event.target.value })} />
                   </Field>
+                  <TableVersion value={libraryDraft.version} onChange={version => setLibraryDraft({ ...libraryDraft, version })} />
                   <Field>
                     <FieldLabel htmlFor="glossary-description">{t('suite.description')}</FieldLabel>
                     <Textarea id="glossary-description" maxLength={500} value={libraryDraft.description} disabled={busy}

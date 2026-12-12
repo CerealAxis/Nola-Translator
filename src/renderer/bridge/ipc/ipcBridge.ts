@@ -129,6 +129,7 @@ export function createIpcBridge(): NolaBridge {
     wordRules: adaptFeature(injectedApi()?.wordRules),
     textProcessing: adaptFeature(injectedApi()?.textProcessing),
     gameTranslation: adaptFeature(injectedApi()?.gameTranslation),
+    video: adaptFeature(injectedApi()?.video),
     requestQuit: () => call('requestQuit', api => api.requestQuit?.() ?? Promise.reject(new MissingIpcApiError('requestQuit'))),
     confirmQuit: () => call('confirmQuit', api => api.confirmQuit?.() ?? Promise.reject(new MissingIpcApiError('confirmQuit'))),
     onQuitRequested: cb => injectedApi()?.onQuitRequested?.(cb) ?? (() => undefined),

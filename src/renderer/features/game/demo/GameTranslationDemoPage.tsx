@@ -1,5 +1,6 @@
+import { RunActionLabel } from '@/components/primitives/RunActionLabel'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
-import { CircleHelp, Crop, MoreHorizontal, Pause, Play, Square } from 'lucide-react'
+import { CircleHelp, Crop, MoreHorizontal, Pause, Play } from 'lucide-react'
 import { PageHeader } from '@/components/primitives'
 import { PageLoading } from '@/components/primitives/PageLoading'
 import { LanguageDirectionSelect } from '@/components/primitives/LanguageDirectionSelect'
@@ -24,7 +25,6 @@ import { useI18n } from '@/i18n'
 import { getBridge } from '@/store'
 import type { GameCommand, GameSnapshot } from '../../../../shared/game-translation'
 import { stores, useStore } from '@/store'
-import { supportsTranslationOptimization } from '../../../../shared/text-processing'
 import { DEFAULT_SETTINGS } from '../../../../shared/settings'
 import { screenTranslationModel, screenConfigSchema, screenRegionSetSchema, type ScreenConfig, type ScreenSource } from '../../../../shared/screen-translation'
 import { TextProcessingSceneField } from '../../settings/text-processing/TextProcessingSceneField'
@@ -160,7 +160,6 @@ export default function GameTranslationDemoPage({ capability = 'ready' }: { capa
   const voice = useMeetingTranslation('game', desktop && voiceEnabled)
   const interfaceModel = screenTranslationModel(screenConfigSchema.parse({}), appSettings)
   const voiceRules = voiceEnabled && voice.available && !voice.directSpeech
-  const rulesModel = voiceRules && !supportsTranslationOptimization(interfaceModel) ? voice.translationModel : interfaceModel
   const [voiceCommandPending, setVoiceCommandPending] = useState(false)
   const unity = useUnitySetup(source === 'unity', from, to)
   const [unityOriginal, setUnityOriginal] = useState(false)
@@ -526,7 +525,7 @@ export default function GameTranslationDemoPage({ capability = 'ready' }: { capa
         </Button>}
         <Button ref={startTrigger} variant={active ? 'danger' : 'default'}
           disabled={launchBusy || !active && !interfaceEnabled && !voiceEnabled} onClick={toggleTranslation}>
-          {active ? <Square data-icon="inline-start" /> : <Play data-icon="inline-start" />}{t(active ? 'screen.stop' : 'screen.start')}
+          <RunActionLabel active={active} />
         </Button>
       </>
     } />
@@ -628,7 +627,7 @@ export default function GameTranslationDemoPage({ capability = 'ready' }: { capa
               <NumberSetting id="game-threshold" title={t('screen.textChangeThreshold')} value={threshold} min={0} max={100000} hint={t('screen.textChangeHint')}
                 disabled={fieldsDisabled} onChange={value => changeSettings({ threshold: value })} />
             </TabsContent>
-            <TextProcessingSceneField scene="game:translation" model={rulesModel} disabled={fieldsDisabled} />
+            <TextProcessingSceneField scene="game:translation" model={interfaceModel} disabled={fieldsDisabled} />
           </>}
         </Group>
       </Tabs>
@@ -638,8 +637,8 @@ export default function GameTranslationDemoPage({ capability = 'ready' }: { capa
         <Group title={t('suite.gameVoiceTranslation')} actions={<Switch aria-label={t('suite.gameVoiceTranslation')} checked={voiceEnabled}
           disabled={active || voiceCommandPending || voice.installing} onCheckedChange={value => changeSettings({ voiceEnabled: value })}><SwitchThumb /></Switch>}>
           {voiceEnabled && voice.fields}
-          {voiceRules && !interfaceEnabled &&
-            <TextProcessingSceneField scene="game:translation" model={voice.translationModel} disabled={fieldsDisabled} />}
+          {voiceRules &&
+            <TextProcessingSceneField scene="game:voice" model={voice.translationModel} disabled={fieldsDisabled} />}
         </Group>
       </CardContent>
     </Card>}

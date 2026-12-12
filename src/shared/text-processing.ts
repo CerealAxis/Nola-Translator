@@ -14,7 +14,7 @@ const rule = z.object({
   regex: z.boolean().default(false), escape: z.boolean().default(false),
   caseSensitive: z.boolean().default(false), wholeWord: z.boolean().default(false),
 })
-const table = z.object({ id: z.string().max(128), name: z.string().max(256), rules: z.array(rule).max(10000) })
+export const ruleTableSchema = z.object({ version: z.string().max(40).optional(), id: z.string().max(128), name: z.string().max(256), rules: z.array(rule).max(10000) })
 const options = z.object({
   form: z.enum(['NFC', 'NFD', 'NFKC', 'NFKD']).optional(),
   count: z.string().regex(/^\d{1,8}$/).optional(),
@@ -24,7 +24,7 @@ const options = z.object({
   vndbTargets: z.object({ replace: z.boolean(), glossary: z.boolean() }).optional(),
 })
 const script = z.string().max(262144).nullable()
-export const textScene = /^(?:quick-interpret|meeting|screen|tool|game:[\w-]{1,128}|comic:[\w-]{1,128})$/
+export const textScene = /^(?:quick-interpret|meeting|video|screen|tool|game:[\w-]{1,128}|comic:[\w-]{1,128})$/
 
 export function supportsTranslationOptimization(model = '') {
   return !/^(?:cloud:|resource:)?(?:google|microsoft|mymemory|recognition|nllb|opus|m2m100|marian|madlad|wmt21|crisp)(?:[-_]|$)/i.test(model)
@@ -39,7 +39,7 @@ export function parseTextSetting(key: string, value: unknown): unknown {
     featureId.parse(key.slice(8))
     return options.parse(value)
   }
-  if (new RegExp('^tables:' + replacementId + '$').test(key)) return z.array(table).max(200).parse(value)
+  if (new RegExp('^tables:' + replacementId + '$').test(key)) return z.array(ruleTableSchema).max(200).parse(value)
   if (key === 'script:python-pre' || key === 'script:python-optimize') return script.parse(value)
   throw new Error('invalidTextProcessingSetting')
 }
@@ -49,7 +49,7 @@ export interface TextProcessingConfig {
   values: Record<string, unknown>
 }
 
-export type TextReplacementTable = z.infer<typeof table>
+export type TextReplacementTable = z.infer<typeof ruleTableSchema>
 
 export interface TextProcessingRequest {
   text: string

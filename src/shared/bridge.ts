@@ -18,7 +18,7 @@ import type {
 import type { AppSettings, AppSettingsPatch, CredentialProvider } from './settings'
 import type { ComputeSnapshot, RuntimeSnapshot } from './compute'
 import type { BrowserConnectionAction, BrowserConnectionStatus, BrowserKind } from './browser'
-import type { AppUpdateCheckResult, ReleaseAnnouncement } from './app-updates'
+import type { AppUpdateCheckResult, RecentReleaseFeed } from './app-updates'
 import type { SupportErrorCode } from './error-catalog'
 
 export const DESKTOP_APPEARANCE_BOOT = 'app:appearance-boot'
@@ -92,6 +92,7 @@ export type NolaTranslatorApi = {
   glossary?: import('./glossary').GlossaryBridge
   comic?: import('./comic').ComicBridge
   gameTranslation?: import('./game-translation').GameTranslationBridge
+  video?: import('./video-translation').VideoBridge
   getPathForSelectedDirectory?(file: File, relativePath: string): string
   listComics?(): Promise<import('./comic').ComicProjectSummary[]>
   gateway?: import('./model-gateway').ModelGatewayApi
@@ -245,6 +246,6 @@ export type NolaTranslatorApi = {
   triggerOverlayToastAction?(actionId: MainErrorNotification['actionId']): void
   onOverlayToastAction?(listener: (actionId: NonNullable<MainErrorNotification['actionId']>) => void): () => void
   checkLatestRelease(force?: boolean): Promise<AppUpdateCheckResult>
-  listRecentReleases?(): Promise<ReleaseAnnouncement[]>
+  listRecentReleases?(): Promise<RecentReleaseFeed>
   openReleasePage(url: string): Promise<void>
 }

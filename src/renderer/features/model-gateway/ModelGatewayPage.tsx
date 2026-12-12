@@ -1,3 +1,4 @@
+import { RunActionLabel } from '@/components/primitives/RunActionLabel'
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import { ArrowLeft, CircleHelp, Copy, Eye, EyeOff, RotateCcw, Settings2 } from 'lucide-react'
 import { useI18n } from '@/i18n'
@@ -492,7 +493,7 @@ socket.on('open', async () => {
             if (result) setSnapshot(result)
           }, 'runtime')}
         >
-          {t(running ? 'gateway.stop' : 'gateway.start')}
+          <RunActionLabel active={running} />
         </Button>
       </>} />
 

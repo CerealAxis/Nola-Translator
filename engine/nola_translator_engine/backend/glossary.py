@@ -172,10 +172,10 @@ class RealtimeGlossary:
         return list({term.model_dump_json(): term for term in terms}.values())
 
 
-def _keep_spans(text: str, terms: list[GlossaryTerm]):
+def _term_spans(text: str, terms: list[GlossaryTerm], include_fixed: bool = False):
     spans = []
     for term in terms:
-        if term.mode != "keep":
+        if term.mode != "keep" and not include_fixed:
             continue
         flags = 0 if term.caseSensitive else re.IGNORECASE
         for match in re.finditer(re.escape(term.source), text, flags):
@@ -184,18 +184,18 @@ def _keep_spans(text: str, terms: list[GlossaryTerm]):
                 continue
             if end < len(text) and _blocking(text[end - 1]) and _blocking(text[end]):
                 continue
-            spans.append((start, end))
+            spans.append((start, end, term.target or match.group()))
     accepted, end = [], 0
-    for start, stop in sorted(set(spans), key=lambda item: (item[0], -item[1])):
+    for start, stop, replacement in sorted(spans, key=lambda item: (item[0], -item[1])):
         if start >= end:
-            accepted.append((start, stop))
+            accepted.append((start, stop, replacement))
             end = stop
     return accepted
 
 
 def _without_kept_text(text, terms):
     parts, cursor = [], 0
-    for start, end in _keep_spans(text, terms):
+    for start, end, _ in _term_spans(text, terms):
         parts.extend((text[cursor:start], "\uFFFC"))
         cursor = end
     return "".join(parts) + text[cursor:]
@@ -211,16 +211,16 @@ def resolve_conflicts(text: str, terms: list[GlossaryTerm]) -> list[GlossaryTerm
     )]
 
 
-def protect_keep_terms(text: str, terms: list[GlossaryTerm]):
+def protect_keep_terms(text: str, terms: list[GlossaryTerm], *, include_fixed: bool = False):
     """Keep spans use verifiable markers; provider instructions alone are not a guarantee."""
-    accepted = _keep_spans(text, terms)
+    accepted = _term_spans(text, terms, include_fixed)
     prefix = "[0"
     while prefix in text:
         prefix = f"[NOLA_{uuid4().hex[:6]}_"
     tokens, parts, cursor = [], [], 0
-    for index, (start, end) in enumerate(accepted):
+    for index, (start, end, replacement) in enumerate(accepted):
         marker = f"{prefix}{index}]"
-        tokens.append((marker, text[start:end]))
+        tokens.append((marker, replacement))
         parts.extend((text[cursor:start], marker))
         cursor = end
     parts.append(text[cursor:])

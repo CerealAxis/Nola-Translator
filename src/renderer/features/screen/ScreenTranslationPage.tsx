@@ -1,7 +1,8 @@
+import { RunActionLabel } from '@/components/primitives/RunActionLabel'
 import { TextProcessingSceneField } from '../settings/text-processing/TextProcessingSceneField'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { Menu } from '@base-ui/react/menu'
-import { Crop, Gamepad2, Play, Save, Square, MoreHorizontal, Pencil, Trash2 } from 'lucide-react'
+import { Crop, Gamepad2, Save, MoreHorizontal, Pencil, Trash2 } from 'lucide-react'
 import { useI18n } from '@/i18n'
 import { getBridge, stores, updateSettings, useStore } from '@/store'
 import { useAvailableModels } from '@/available-models'
@@ -225,8 +226,7 @@ export function ScreenTranslationPage() {
       <Button variant={canStop ? 'danger' : 'default'}
         disabled={!snapshot || busy || !api || !canStop && (incompatible || ocrSaving)}
         onClick={() => void run({ action: canStop ? 'stop' : 'start' }, !canStop)}>
-        {busy ? <Spinner data-icon="inline-start" /> : canStop ? <Square data-icon="inline-start" /> : <Play data-icon="inline-start" />}
-        {t(canStop ? 'screen.stop' : 'screen.start')}
+        <RunActionLabel active={canStop} busy={busy} />
       </Button></>
     } />
     <Card data-slot="screen-stage">

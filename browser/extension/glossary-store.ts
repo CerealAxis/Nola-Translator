@@ -15,7 +15,9 @@ const journalSchema = z.object({ id: z.string().uuid(), preferences: z.record(z.
 
 export function hasApplicableGlossary(document: GlossaryDocument, targetLanguage: string, pageUrl: string): boolean {
   return document.enabled && document.libraries.some(library => library.enabled && glossaryScopeMatches(library.scope, { scenario: 'tool', pageUrl })
-    && library.entries.some(entry => entry.enabled && (entry.targetLanguage === '*' || entry.targetLanguage === normalizeLanguage(targetLanguage))))
+    && library.entries.some(entry => entry.enabled && (entry.forms
+      ? entry.forms.length > 1 && entry.forms.some(form => form.language === normalizeLanguage(targetLanguage))
+      : entry.targetLanguage === '*' || entry.targetLanguage === normalizeLanguage(targetLanguage))))
 }
 
 async function recoverConfiguration(): Promise<void> {

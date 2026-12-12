@@ -1,3 +1,4 @@
+import { ExportTable, ImportTable, TableVersion } from '../text-processing/TableTransfer'
 import { useEffect, useMemo, useState } from 'react'
 import { Braces, Check, Download, FlaskConical, Pencil, Plus, Search, Trash2, Upload, X } from 'lucide-react'
 import { useI18n } from '@/i18n'
@@ -151,6 +152,7 @@ export function WordRulesTab({ kind, libraryId }: { kind: WordRuleKind; libraryI
         : {
             id: crypto.randomUUID(),
             kind,
+            version: '1.0.0',
             name: '',
             enabled: true,
             scope: { mode: 'global' },
@@ -179,7 +181,7 @@ export function WordRulesTab({ kind, libraryId }: { kind: WordRuleKind; libraryI
     if (!library) return
     const url = URL.createObjectURL(
       new Blob(
-        [format === 'csv' ? exportWordRulesCsv(library.entries) : JSON.stringify(library, null, 2)],
+        [format === 'csv' ? exportWordRulesCsv(library.entries) : JSON.stringify({ ...library, version: library.version ?? '1.0.0' }, null, 2)],
         { type: format === 'csv' ? 'text/csv;charset=utf-8' : 'application/json' },
       ),
     )
@@ -236,9 +238,17 @@ export function WordRulesTab({ kind, libraryId }: { kind: WordRuleKind; libraryI
             title={p(kind)}
             breadcrumbs={breadcrumbs}
             actions={
-              <Button size="sm" disabled={busy || !api} onClick={() => editLibrary()}>
-                <Plus data-icon="inline-start" />{p('newLibrary')}
-              </Button>
+              <div className="flex gap-2">
+                <ImportTable disabled={busy || !api} onImport={value => {
+                  const table = wordRuleLibrarySchema.parse(value)
+                  table.version ??= '1.0.0'
+                  if (table.kind !== kind) throw new Error('invalidKind')
+                  editLibrary({ ...table, id: crypto.randomUUID(), entries: table.entries.map(row => ({ ...row, id: crypto.randomUUID() })) })
+                }} />
+                <Button size="sm" disabled={busy || !api} onClick={() => editLibrary()}>
+                  <Plus data-icon="inline-start" />{p('newLibrary')}
+                </Button>
+              </div>
             }
           />
           <Card>
@@ -248,9 +258,11 @@ export function WordRulesTab({ kind, libraryId }: { kind: WordRuleKind; libraryI
                   <TableHeader>
                     <TableRow>
                       <TableHead scope="col">{t('suite.title')}</TableHead>
+                      <TableHead scope="col">{t('suite.tableVersion')}</TableHead>
                       <TableHead scope="col">{t('suite.scope')}</TableHead>
                       <TableHead scope="col" className="processing-fit">{p('entries')}</TableHead>
                       <TableHead scope="col" className="processing-fit">{t('suite.active')}</TableHead>
+                      <TableHead scope="col" className="processing-fit">{t('suite.textActions')}</TableHead>
                     </TableRow>
                   </TableHeader>
                   <TableBody>
@@ -259,6 +271,7 @@ export function WordRulesTab({ kind, libraryId }: { kind: WordRuleKind; libraryI
                         <TableCell className="processing-text-cell">
                           <ProcessingRowLink href={base + '/' + encodeURIComponent(item.id)}>{item.name}</ProcessingRowLink>
                         </TableCell>
+                        <TableCell>{item.version ?? '1.0.0'}</TableCell>
                         <TableCell className="processing-text-cell">
                           {scopeSelect(item)}
                         </TableCell>
@@ -271,6 +284,10 @@ export function WordRulesTab({ kind, libraryId }: { kind: WordRuleKind; libraryI
                             </Switch>
                           </span>
                         </TableCell>
+                        <TableCell><div className="relative z-10 flex">
+                          <ExportTable table={item} />
+                          <ProcessingIconButton label={t('suite.edit') + ' ' + item.name} disabled={busy} onClick={() => editLibrary(item)}><Pencil /></ProcessingIconButton>
+                        </div></TableCell>
                       </TableRow>
                     ))}
                   </TableBody>
@@ -639,6 +656,7 @@ export function WordRulesTab({ kind, libraryId }: { kind: WordRuleKind; libraryI
                       }
                     />
                   </Field>
+                  <TableVersion value={libraryDraft.version} onChange={version => setLibraryDraft({ ...libraryDraft, version })} />
                   <Field>
                     <FieldLabel htmlFor="word-library-scope">{t('suite.scope')}</FieldLabel>
                     <ProcessingScopeSelect id="word-library-scope" name={libraryDraft.name} kind={kind} scope={libraryDraft.scope}

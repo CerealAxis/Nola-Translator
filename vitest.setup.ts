@@ -18,6 +18,7 @@ function settingsWith(patch: AppSettingsPatch = {}): AppSettings {
     recognition: { ...DEFAULT_SETTINGS.recognition, ...(patch.recognition ?? {}) },
     recording: { ...DEFAULT_SETTINGS.recording, ...(patch.recording ?? {}) },
     appearance: { ...DEFAULT_SETTINGS.appearance, ...(patch.appearance ?? {}) },
+    videoShortcuts: { ...DEFAULT_SETTINGS.videoShortcuts, ...patch.videoShortcuts },
     comicShortcuts: { ...DEFAULT_SETTINGS.comicShortcuts, ...(patch.comicShortcuts ?? {}) },
     storagePolicy: { ...DEFAULT_SETTINGS.storagePolicy, ...(patch.storagePolicy ?? {}) },
     overlay: { ...DEFAULT_SETTINGS.overlay, ...(patch.overlay ?? {}) },

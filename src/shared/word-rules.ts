@@ -34,6 +34,7 @@ export const wordRuleLibrarySchema = z
   .object({
     id: z.string().uuid(),
     kind: wordRuleKindSchema,
+    version: text(40).optional(),
     name: text(100).refine((value) => value.trim().length > 0, 'emptyName'),
     enabled: z.boolean(),
     scope: glossaryScopeSchema,
@@ -45,7 +46,7 @@ export const wordRuleLibrarySchema = z
       value.scope.mode === 'global' ||
       value.scope.targets.every((target) =>
         value.kind === 'mask'
-          ? target.kind === 'realtime' || target.kind === 'meeting' || target.kind === 'game'
+          ? target.kind === 'realtime' || target.kind === 'meeting' || target.kind === 'game' || target.kind === 'video'
           : target.kind !== 'website',
       ),
     'invalidScope',
@@ -210,7 +211,7 @@ export function applyWordRuleMutation(
     JSON.stringify({
       preserveEnabled: value.preserveEnabled,
       maskEnabled: value.maskEnabled,
-      libraries: value.libraries.map(({ name: _name, ...library }) => library),
+      libraries: value.libraries.map(({ name: _name, version: _version, ...library }) => library),
     })
   next.revision++
   if (matching(current) !== matching(next)) next.matchingRevision++
@@ -223,7 +224,7 @@ export function resolveWordRules(
   raw: WordRuleTestRequest,
 ): WordRuleMatch {
   const request = wordRuleTestSchema.parse(raw)
-  if (request.kind === 'mask' && !['realtime', 'meeting', 'game'].includes(request.context.scenario))
+  if (request.kind === 'mask' && !['realtime', 'meeting', 'game', 'video'].includes(request.context.scenario))
     return { hits: [], signature: '' }
   const glossary: GlossaryDocument = {
     schemaVersion: 1,
@@ -311,7 +312,7 @@ export function maskSubtitle(
   document: WordRulesDocument,
   value: string,
   language = '*',
-  scenario: 'realtime' | 'meeting' | 'game' = 'realtime',
+  scenario: 'realtime' | 'meeting' | 'game' | 'video' = 'realtime',
   projectId?: string,
 ) {
   if (

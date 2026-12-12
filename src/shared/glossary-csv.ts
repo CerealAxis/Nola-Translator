@@ -1,5 +1,5 @@
 import { glossaryEntrySchema, type GlossaryEntry } from './glossary'
-import { glossaryEntryKey } from './glossary-match'
+import { glossaryDirections, glossaryEntryKey } from './glossary-match'
 import { normalizeLanguage } from './languages'
 
 export interface GlossaryCsvResult { entries: GlossaryEntry[]; errors: Array<{ line: number; reason: string }> }
@@ -8,7 +8,10 @@ const header = ['source', 'target', 'targetLanguage', 'caseSensitive', 'enabled'
 
 export function planGlossaryImport(existing: readonly GlossaryEntry[], incoming: readonly GlossaryEntry[], policy: 'skip' | 'replace'): { entries: GlossaryEntry[]; conflicts: number } {
   const entries = existing.map(entry => ({ ...entry }))
-  const indices = new Map(entries.map((entry, index) => [glossaryEntryKey(entry), index]))
+  const indices = new Map<string, number>()
+  entries.forEach((entry, index) => {
+    for (const pair of glossaryDirections(entry)) indices.set(glossaryEntryKey(pair), index)
+  })
   let conflicts = 0
   for (const entry of incoming) {
     const key = glossaryEntryKey(entry)
@@ -18,7 +21,7 @@ export function planGlossaryImport(existing: readonly GlossaryEntry[], incoming:
       entries.push({ ...entry })
     } else {
       conflicts++
-      if (policy === 'replace') entries[index] = { ...entry, id: entries[index].id }
+      if (policy === 'replace' && !entries[index].forms) entries[index] = { ...entry, id: entries[index].id }
     }
   }
   return { entries, conflicts }
@@ -73,5 +76,5 @@ export function parseGlossaryCsv(content: string, makeId: () => string = () => c
 
 export function exportGlossaryCsv(entries: readonly GlossaryEntry[]): string {
   const escape = (value: string) => `"${value.replaceAll('"', '""')}"`
-  return '\ufeff' + [header.join(','), ...entries.map(entry => [entry.source, entry.target, entry.targetLanguage, String(entry.caseSensitive), String(entry.enabled)].map(escape).join(','))].join('\r\n')
+  return '\ufeff' + [header.join(','), ...entries.flatMap(entry => glossaryDirections(entry)).map(entry => [entry.source, entry.target, entry.targetLanguage, String(entry.caseSensitive), String(entry.enabled)].map(escape).join(','))].join('\r\n')
 }

@@ -54,6 +54,7 @@ import type { SessionConfig } from '../shared/contracts'
 import type { MainErrorNotification } from '../shared/bridge'
 import { randomUUID, createHash } from 'node:crypto'
 import { handleMeetingAudio, MEETING_AUDIO_SCHEME, registerMeetingAudioScheme } from './audio-protocol'
+import { listRecentReleases } from './github-updates'
 import { registerAppIpc, resetOverlayLock } from './app-ipc'
 import { createEngineLaunchSpec, EngineProcess } from './engine-process'
 import { BackendSupervisor, backendLaunchSpec } from './backend-supervisor'
@@ -1844,6 +1845,8 @@ if (!hasSingleInstanceLock) {
       assertFeatureSender(event, true)
       return gameUnity!.control(unityControlSchema.parse(command))
     })
+    // Warm the home feed without blocking startup. The home page handles errors and retries.
+    void listRecentReleases().catch(() => {})
     createMainWindow(initialSettings)
     desktopData = new DesktopDataManager(dataRoot, safeStorage, app.getVersion(), () => activeModelRoot)
     flushDesktopData = async () => { await Promise.all([settings.flush(), credentials.flush(), glossary.flush(), wordRules.flush(), textProcessing.flush(), meetings.flush()]) }
@@ -1924,6 +1927,13 @@ if (!hasSingleInstanceLock) {
       }
     })
     const workbench = registerWorkbench(() => mainWindow, __dirname, {
+      videoWordRules: () => wordRules.snapshot(),
+      videoSpeaker: () => createEngineLaunchSpec({
+        isPackaged: app.isPackaged, appPath: app.getAppPath(), resourcesPath: process.resourcesPath,
+        managedOnnxDirectory: runtimes.selectedDirectories(settings.current().compute).onnx,
+        managedEngineDirectory: runtimes.selectedDirectories(settings.current().compute).engine,
+        module: 'nola_translator_engine.recognition.speaker',
+      }),
       comicReader: comicTranslation,
 
       supportsComicImages: profileId => settings.current().translation.customModels?.some(profile => profile.id === profileId && profile.images === true) === true,
@@ -1936,19 +1946,20 @@ if (!hasSingleInstanceLock) {
         return [...available.values()]
       },
       inferModel: async (request, signal, inspect) => {
+        const scenario = request.scenario ?? 'tool'
         const prepared = request.kind === 'mt' && !request.image && request.text && !inspect
-          ? await textProcessing.prepare('tool', { model: request.model, text: request.text, source: request.source, target: request.target }, signal)
+          ? await textProcessing.prepare(scenario, { model: request.model, text: request.text, source: request.source, target: request.target }, signal)
           : undefined
         if (prepared?.skip) return { text: prepared.text }
         if (prepared) request = { ...request, text: prepared.text }
         const protectedText = request.kind === 'mt' && request.text && !inspect && prepared?.protect !== false
-          ? protectTranslation(await wordRules.snapshot(), request.text, request.source ?? 'auto', { scenario: 'tool' })
+          ? protectTranslation(await wordRules.snapshot(), request.text, request.source ?? 'auto', { scenario })
           : undefined
         if (request.kind === 'mt' && !request.image && request.glossary === undefined) {
           const library = await glossary.snapshot()
           const { terms } = resolveGlossaryTerms(library, {
             text: protectedText?.matchText ?? request.text ?? '', targetLanguage: request.target ?? 'zh',
-            context: { scenario: 'tool' }, selection: { mode: prepared?.glossary === false ? 'off' : 'auto' },
+            context: { scenario }, selection: { mode: prepared?.glossary === false ? 'off' : 'auto' },
           })
           request = { ...request, glossary: terms }
         }

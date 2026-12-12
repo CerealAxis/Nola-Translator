@@ -14,6 +14,7 @@ import {
   Search,
   Trash2,
 } from 'lucide-react'
+import { RunActionLabel } from '@/components/primitives/RunActionLabel'
 import { useI18n } from '@/i18n'
 import { PageHeader } from '@/components/primitives'
 import { Button } from '@/components/ui/button'
@@ -502,6 +503,7 @@ function ComicReader({
           <div className="comic-toolbar-group comic-toolbar-end">
             <Button
               size="sm"
+              tooltip={p('startTranslation')}
               disabled={!page}
               onClick={() => {
                 if (page)
@@ -512,8 +514,7 @@ function ComicReader({
                 location.hash = `/comic-translation/${project.id}`
               }}
             >
-              <BookOpen data-icon="inline-start" />
-              {p('startTranslation')}
+              <RunActionLabel />
             </Button>
           </div>
         </div>

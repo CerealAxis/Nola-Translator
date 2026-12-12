@@ -2,7 +2,7 @@ import { lazy, Suspense, useEffect, useLayoutEffect, useRef, useState, type Reac
 import { AppShell } from './components/primitives/AppShell'
 import { ErrorBoundary } from './components/primitives/ErrorBoundary'
 import { PageLoading } from './components/primitives/PageLoading'
-import { ArrowLeft, AudioLines, Download, LayoutDashboard, Settings, MessagesSquare, Network, Headphones, ScanText, BookOpen, Gamepad2, History } from 'lucide-react'
+import { ArrowLeft, AudioLines, Download, LayoutDashboard, Settings, MessagesSquare, Network, Headphones, ScanText, Clapperboard, BookOpen, Gamepad2, History } from 'lucide-react'
 import { useI18n } from './i18n'
 import { DEFAULT_SETTINGS_TAB, MEETING_READER_PATH, SETTINGS_TABS, ROUTE_TITLES, Routes, pathOf, settingsPath, useRoute } from './routes'
 import { observeRouteSurface } from './route-motion'
@@ -24,6 +24,7 @@ const OverlayPage = lazy(() => import('./features/overlay/OverlayPage').then(mod
 const WorkspacePage = lazy(() => import('./features/workspace/WorkspacePage').then(module => ({ default: module.WorkspacePage })))
 const MeetingModePage = lazy(() => import('./features/meeting/MeetingModePage').then(module => ({ default: module.MeetingModePage })))
 const MeetingReader = lazy(() => import('./features/meeting/MeetingReader').then(module => ({ default: module.MeetingReader })))
+const VideoTranslationPage = lazy(() => import('./features/video/VideoTranslationPage'))
 const ScreenTranslationPage = lazy(() => import('./features/screen/ScreenTranslationPage').then(module => ({ default: module.ScreenTranslationPage })))
 const ComicTranslationPage = lazy(() => import('./features/comic/ComicFrontendPage').then(module => ({ default: module.ComicFrontendPage })))
 const GameTranslationPage = lazy(() => import('./features/game/GameTranslationPage').then(module => ({ default: module.GameTranslationPage })))
@@ -87,6 +88,7 @@ export const APPLICATION_PAGES = {
   workspace: () => <WorkspacePage />,
   overlay: () => <OverlayPage />,
   meeting: () => <MeetingRoutePage />,
+  'video-translation': () => <VideoTranslationPage />,
   'screen-translation': () => <ScreenTranslationPage />,
   'comic-translation': () => <ComicRoutePage />,
   'game-translation': () => <GameRoutePage />,
@@ -159,9 +161,10 @@ export function useApplicationNavigation(): AppShellNavigationItem[] {
     ['features', 'workspace', t('nav.workspace'), AudioLines, pathOf('overlay')],
     ['features', 'meeting', t('meeting.navTitle'), Headphones, meetingOpen ? MEETING_READER_PATH : pathOf('meeting')],
     ['features', 'records', t('nav.records'), History, '#/records'],
-    ['features', 'screen-translation', t('screen.navTitle'), ScanText, '#/screen-translation'],
     ['features', 'game-translation', t('suite.gameTitle'), Gamepad2, '#/game-translation'],
+    ['features', 'video-translation', t('suite.videoTitle'), Clapperboard, '#/video-translation'],
     ['features', 'comic-translation', t('suite.comicTitle'), BookOpen, '#/comic-translation'],
+    ['features', 'screen-translation', t('screen.navTitle'), ScanText, '#/screen-translation'],
   ] as const
   return [
     ...entries.map(([section, id, label, icon, path]) => ({

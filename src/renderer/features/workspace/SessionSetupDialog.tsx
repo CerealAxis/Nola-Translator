@@ -1,3 +1,4 @@
+import { RunActionLabel } from '@/components/primitives/RunActionLabel'
 import { modelBindingPatch, resolveModelBinding, savedBindingOf, useAvailableModels } from '@/available-models'
 import { TextProcessingSceneField } from '../settings/text-processing/TextProcessingSceneField'
 import { quickGatewayBinding } from '../../../shared/model-policy'
@@ -176,7 +177,7 @@ export function SessionSetupDialog({
         </div>
         <DialogFooter>
           <Button variant="secondary" size="sm" onClick={() => onOpenChange(false)}>{t('session.cancel')}</Button>
-          <Button size="sm" onClick={submit}>{t('session.start')}</Button>
+          <Button size="sm" onClick={submit}><RunActionLabel /></Button>
         </DialogFooter>
       </DialogContent>
     </Dialog>

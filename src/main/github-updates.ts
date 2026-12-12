@@ -1,7 +1,7 @@
 import { mkdir, readFile, rename, writeFile } from 'node:fs/promises'
 import { dirname } from 'node:path'
 
-import type { AppUpdateCheckResult, ReleaseAnnouncement } from '../shared/app-updates'
+import type { AppUpdateCheckResult, RecentReleaseFeed, ReleaseAnnouncement } from '../shared/app-updates'
 
 const RELEASES_ENDPOINT = 'https://api.github.com/repos/CerealAxis/Nola-Translator/releases'
 const RELEASE_HEADERS = {
@@ -14,7 +14,7 @@ const COMMUNITY_CHANGELOG = 'https://community.nolax.org/changelog/'
 const CACHE_TTL_MS = 24 * 60 * 60 * 1000
 const RELEASE_CACHE_FORMAT = 2
 const RECENT_RELEASE_LIMIT = 3
-const RECENT_RELEASE_TTL_MS = 5 * 60 * 1000
+const RECENT_RELEASE_TTL_MS = 24 * 60 * 60 * 1000
 
 interface ReleaseMetadata {
   tag: string
@@ -331,18 +331,18 @@ async function githubReleaseAnnouncements(fetcher: typeof fetch): Promise<Releas
     .sort((left, right) => compareVersions(right.tag, left.tag) || Date.parse(right.publishedAt) - Date.parse(left.publishedAt))
 }
 
-let recentReleasesRequest: Promise<ReleaseAnnouncement[]> | undefined
-let recentReleasesCache: { checkedAt: number; releases: ReleaseAnnouncement[] } | undefined
+let recentReleasesRequest: Promise<RecentReleaseFeed> | undefined
+let recentReleasesCache: RecentReleaseFeed | undefined
 
 /** 切换桌面页面时复用近期公告。 */
-export function listRecentReleases(): Promise<ReleaseAnnouncement[]> {
-  if (recentReleasesCache && Date.now() - recentReleasesCache.checkedAt < RECENT_RELEASE_TTL_MS) {
-    return Promise.resolve(recentReleasesCache.releases)
+export function listRecentReleases(): Promise<RecentReleaseFeed> {
+  if (recentReleasesCache && Date.now() < recentReleasesCache.expiresAt) {
+    return Promise.resolve(recentReleasesCache)
   }
   if (recentReleasesRequest) return recentReleasesRequest
   recentReleasesRequest = fetchRecentReleases().then(releases => {
-    recentReleasesCache = { checkedAt: Date.now(), releases }
-    return releases
+    recentReleasesCache = { expiresAt: Date.now() + RECENT_RELEASE_TTL_MS, releases }
+    return recentReleasesCache
   }).finally(() => { recentReleasesRequest = undefined })
   return recentReleasesRequest
 }
