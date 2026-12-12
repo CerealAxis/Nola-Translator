@@ -1,6 +1,12 @@
 import type { BrowserDictionary } from '../types'
 
 export const ja = {
+  "toastCsvLimit": "CSV ファイルは 40 MB 以下にしてください。",
+  "toastProviderLoad": "サービス一覧異常",
+  "toastSave": "保存失敗",
+  "toastLoad": "読み込み失敗",
+  "toastImportFailed": "インポート失敗",
+  "toastExportFailed": "エクスポート失敗",
   "aboveOriginal": "原文の上",
   "actionTitle": "Nola Translator",
   "add": "追加",

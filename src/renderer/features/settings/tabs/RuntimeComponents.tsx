@@ -103,7 +103,7 @@ export function RuntimeComponents() {
     try {
       await actions.settings.installRuntimeComponent(kind, id, reinstall)
       const error = stores.settings.getState().runtimeError
-      if (error) notifyRetryableFailure(t('runtime.operationFailed', { action: t('runtime.install') }), {
+      if (error) notifyRetryableFailure(t('notice.install'), {
         cause: error,
         description: error.startsWith('PYTORCH_DEPENDENCY_TIMEOUT:') ? t('runtime.pipDependencyTimeout') : t('runtime.operationFailedDescription'),
         action: { label: t('runtime.retryOperation'), onPress: () => { void installOne(kind, id, reinstall) } },
@@ -118,7 +118,7 @@ export function RuntimeComponents() {
     try {
       await actions.settings.uninstallRuntimeComponent(kind)
       const error = stores.settings.getState().runtimeError
-      if (error) notifyRetryableFailure(t('runtime.operationFailed', { action: t('runtime.uninstall') }), {
+      if (error) notifyRetryableFailure(t('notice.uninstall'), {
         cause: error,
         description: t('runtime.operationFailedDescription'),
         action: { label: t('runtime.retryOperation'), onPress: () => { void uninstall(kind) } },

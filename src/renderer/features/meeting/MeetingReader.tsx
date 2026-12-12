@@ -37,7 +37,7 @@ export function MeetingReader() {
     try {
       await getBridge()?.meetingMode?.setPaused(paused)
     } catch (cause) {
-      notifyError(t('meeting.pauseFailed'), { cause })
+      notifyError(t(paused ? 'notice.pause' : 'notice.resume'), { cause })
     } finally {
       setPausePending(false)
     }

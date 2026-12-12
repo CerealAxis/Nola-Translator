@@ -10,7 +10,7 @@ import { EDITOR_SHORTCUT_DEFAULTS, matchesShortcut, shortcutFromEvent } from '..
 import { cn } from '@/lib/utils'
 import { MAX_SCREEN_REGIONS, type ScreenRegion, type ScreenSnapshot, type ScreenTranslationBridge, type ScreenWindowBootstrap } from '../../../shared/screen-translation'
 import { drawnRegion, movedRegion, resizeRegionEdge } from './region-geometry'
-import { measureScreenOverlay, type OverlayLayout } from './overlay-layout'
+import { measureScreenOverlay, screenFontFamily, type OverlayLayout } from './overlay-layout'
 import { ScreenToolbar } from './ScreenToolbar'
 import type { GameTranslationBridge } from '../../../shared/game-translation'
 import { GameOverlay } from '../game/GameOverlay'
@@ -50,7 +50,7 @@ export function ScreenRegionEditor({ api, snapshot }: { api: ScreenTranslationBr
     if (busy || save && !regions.length) return
     setBusy(true)
     void api.command(save ? { action: 'regions', regions } : { action: 'cancelEdit' }).catch(error => {
-      notifyError(t('suite.actionFailed'), { cause: error })
+      notifyError(t(save ? 'notice.save' : 'notice.failed'), { cause: error })
       setBusy(false)
     })
   }
@@ -128,21 +128,22 @@ function ScreenOverlay({ snapshot }: { snapshot: ScreenSnapshot }) {
   const [layout, setLayout] = useState<OverlayLayout[]>([])
   useLayoutEffect(() => {
     const update = () => setLayout(measureScreenOverlay(blocks, { width: window.innerWidth, height: window.innerHeight },
-      config.fontSize, config.showSource, config.targetLanguage, snapshot.captureRegions ?? config.regions).filter(block => !block.overflow))
+      config.fontFamily, config.targetLanguage, snapshot.captureRegions ?? config.regions).filter(block => !block.overflow))
     update(); window.addEventListener('resize', update)
     return () => window.removeEventListener('resize', update)
-  }, [blocks, config.fontSize, config.showSource, config.targetLanguage, snapshot.captureRegions, config.regions])
+  }, [blocks, config.fontFamily, config.targetLanguage, snapshot.captureRegions, config.regions])
   return <div className="screen-overlay" data-slot="screen-overlay" aria-hidden="true">
     {snapshot.status === 'running' && <>
       {layout.flatMap(block => block.patches?.map((patch, index) => <img key={`${block.id}:${index}`}
         className="screen-overlay__patch" alt="" src={patch.image} style={{
           left: `${patch.x * 100}%`, top: `${patch.y * 100}%`, width: `${patch.width * 100}%`,
-          height: `${patch.height * 100}%`, opacity: config.opacity,
+          height: `${patch.height * 100}%`,
         }} />) ?? [])}
       {layout.map(block => <p key={block.id} className="screen-overlay__paragraph screen-overlay__block"
         data-fallback={!block.patches?.length || undefined} lang={config.targetLanguage} dir="auto"
         style={{ left: block.x, top: block.y, width: block.width, height: block.height,
           transform: block.angle ? `rotate(${block.angle}deg)` : undefined,
+          fontFamily: screenFontFamily(config.fontFamily),
           color: block.patches?.length ? block.ink : undefined, '--screen-font-size': `${block.fontSize}px`,
         } as CSSProperties}>{block.text}</p>)}
     </>}

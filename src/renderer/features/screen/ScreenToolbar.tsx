@@ -51,14 +51,14 @@ export function ScreenToolbar({ api, snapshot }: { api: ScreenTranslationBridge;
     if (pending.current) return
     pending.current = true; setBusy(true)
     try { acknowledge(command.action, await api.command(command)) }
-    catch (error) { notifyOverlayError(t('suite.actionFailed'), { cause: error }) }
+    catch (error) { notifyOverlayError(t(command.action === 'pause' ? 'notice.pause' : command.action === 'resume' ? 'notice.resume' : 'notice.failed'), { cause: error }) }
     finally { pending.current = false; setBusy(false) }
   }
   const configure = async (next: ScreenConfig) => {
     if (pending.current) return
     pending.current = true; setBusy(true)
     try { await api.command({ action: 'configure', config: next }); acknowledge('start', await api.command({ action: 'start' })) }
-    catch (error) { notifyOverlayError(t('suite.actionFailed'), { cause: error }) }
+    catch (error) { notifyOverlayError(t('notice.start'), { cause: error }) }
     finally { pending.current = false; setBusy(false) }
   }
   const toggleSettings = async () => {
@@ -66,7 +66,7 @@ export function ScreenToolbar({ api, snapshot }: { api: ScreenTranslationBridge;
     setExpanded(next)
     try {
       if (next) setSources((await api.sources()).filter(source => source.kind === 'window'))
-    } catch (error) { notifyOverlayError(t('suite.actionFailed'), { cause: error }) }
+    } catch (error) { notifyOverlayError(t('notice.windows'), { cause: error }) }
   }
   return <section ref={surface} className="screen-toolbar nola-glass-surface" aria-label={t('suite.toolbar')}>
     <GlassBackdrop refract={false} />
@@ -75,7 +75,7 @@ export function ScreenToolbar({ api, snapshot }: { api: ScreenTranslationBridge;
       <Button variant="secondary" size="sm" disabled={busy} onClick={() => void toggleSettings()}>{t(`suite.${config.captureMode}`)}</Button>
       <Button variant="secondary" size="sm" tooltip={t('suite.readOnce')} disabled={busy || status === 'editing' || status === 'starting'} onClick={() => void run({ action: 'readOnce' })}><ScanText data-icon="inline-start" />{t('suite.readOnceAction')}</Button>
       <Button variant="secondary" size="sm" tooltip={t(paused || !reading ? 'suite.resume' : 'suite.pause')} disabled={busy || status === 'editing'} onClick={() => void run({ action: paused ? 'resume' : reading ? 'pause' : 'start' })}>{paused || !reading ? <Play data-icon="inline-start" /> : <Pause data-icon="inline-start" />}{t(paused || !reading ? 'suite.resumeAction' : 'suite.pauseAction')}</Button>
-      <Button variant="danger" size="sm" onClick={() => void api.command({ action: 'stop' }).catch(error => notifyOverlayError(t('suite.actionFailed'), { cause: error }))}><Square data-icon="inline-start" />{t('screen.stop')}</Button>
+      <Button variant="danger" size="sm" onClick={() => void api.command({ action: 'stop' }).catch(error => notifyOverlayError(t('notice.stop'), { cause: error }))}><Square data-icon="inline-start" />{t('screen.stop')}</Button>
       <Button variant="secondary" size="icon-sm" aria-label={t('suite.display')} aria-expanded={expanded} onClick={() => void toggleSettings()}><Settings2 /></Button>
       <Button variant="secondary" size="icon-sm" aria-label={t('suite.hideToolbar')} onClick={() => void run({ action: 'hideToolbar' })}><X /></Button>
     </div>

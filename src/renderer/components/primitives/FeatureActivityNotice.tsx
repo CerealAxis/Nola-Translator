@@ -36,10 +36,12 @@ export function FeatureActivityNotice() {
             console.error(`[gateway.${kind}]`, service.error)
             const code = supportErrorCodeForCause(service.errorCode)
             const outOfMemory = code === 'ERR-999' && /out of memory|\boom\b|cuda.*alloc/i.test(service.error ?? '')
-            notifyError(t('gateway.startupFailedService', { service: t(`gateway.${kind}`) }), {
+            const detail = t(code !== 'ERR-999' ? SUPPORT_ERROR_CATALOG[code].messageKey
+              : outOfMemory ? 'gateway.memoryFailed' : 'gateway.serviceFailed')
+            notifyError(t('notice.start'), {
+              description: [t('gateway.startupFailedService', { service: t(`gateway.${kind}`) }),
+                /\{\w+\}/.test(detail) ? t('gateway.serviceFailed') : detail].join('\n'),
               supportCode: outOfMemory ? 'MDL-020' : code,
-              description: t(code !== 'ERR-999' ? SUPPORT_ERROR_CATALOG[code].messageKey
-                : outOfMemory ? 'gateway.memoryFailed' : 'gateway.serviceFailed'),
             })
           }
         }
@@ -59,7 +61,7 @@ export function FeatureActivityNotice() {
     setBusy(true)
     try {
       await getBridge()?.confirmQuit?.(); setQuit(false)
-    } catch (error) { console.error('[feature-activity]', error); if (quit) notifyError(t('gateway.actionFailed')) }
+    } catch (error) { console.error('[feature-activity]', error); if (quit) notifyError(t('notice.quit'), { cause: error }) }
     finally { setBusy(false) }
   }
   return <Dialog open={quit} onOpenChange={open => { if (!open && !busy) setQuit(false) }}>

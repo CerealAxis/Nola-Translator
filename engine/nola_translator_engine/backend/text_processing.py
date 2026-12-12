@@ -60,6 +60,22 @@ def current_document():
     return {}
 
 
+def supports_optimization(model):
+    return not re.match(r"^(?:cloud:|resource:)?(?:google|microsoft|mymemory|recognition|nllb|opus|m2m100|marian|madlad|wmt21|crisp)(?:[-_]|$)", model, re.I)
+
+
+def scene_document(scene, model):
+    if not scene:
+        return {}
+    document = current_document()
+    values = document.get("values", {})
+    preprocess = values.get(f"preprocess:{scene}", False)
+    optimize = scene_enabled(document, scene) and supports_optimization(model)
+    enabled = {key: True for key, on in values.get("enabled", {}).items()
+               if on and (preprocess if key in PREPROCESSING else optimize)}
+    return {**document, "values": {**values, "enabled": enabled, f"scene:{scene}": optimize}}
+
+
 def scene_enabled(document, scene):
     return document.get("values", {}).get(f"scene:{scene}", True)
 

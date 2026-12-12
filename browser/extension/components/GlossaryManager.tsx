@@ -40,7 +40,7 @@ export function GlossaryManager({ actionContainer, libraryId, locale, t }: { act
   const [testPageUrl, setTestPageUrl] = useState('')
   const [matches, setMatches] = useState<GlossaryMatch>()
   const accept = (value: GlossaryDocument) => setDocument(previous => !previous || value.revision >= previous.revision ? value : previous)
-  const load = async () => { try { accept(await extensionGlossary.snapshot()); setLoadFailed(false) } catch { setLoadFailed(true); showToast({ type: 'error', description: t('suite.actionFailed') }) } }
+  const load = async () => { try { accept(await extensionGlossary.snapshot()); setLoadFailed(false) } catch { setLoadFailed(true); showToast({ type: 'error', description: t('toastLoad') }) } }
   useEffect(() => { void load(); return extensionGlossary.onChanged(() => { void load() }) }, [])
   useEffect(() => { setPage(0); setQuery(''); setMatches(undefined) }, [libraryId])
   const library = document?.libraries.find(item => item.id === libraryId)
@@ -65,9 +65,16 @@ export function GlossaryManager({ actionContainer, libraryId, locale, t }: { act
     const anchor = window.document.createElement('a'); anchor.href = url; anchor.download = `${library.name}.${kind}`; anchor.click(); setTimeout(() => URL.revokeObjectURL(url), 1000)
   }
   async function readCsv(file: File) {
+    setCsv({ entries: [], errors: [] })
+    if (file.size > 40 * 1024 * 1024) {
+      showToast({ type: 'error', description: t('toastCsvLimit') })
+      return
+    }
+    let content: string
+    try { content = await file.text() }
+    catch { showToast({ type: 'error', description: t('toastLoad') }); return }
     try {
-      if (file.size > 40 * 1024 * 1024) throw new Error()
-      const parsed = parseGlossaryCsv(await file.text())
+      const parsed = parseGlossaryCsv(content)
       setCsv(parsed)
       if (parsed.errors.length) showToast({ type: 'warning', description: t('suite.csvErrors', { count: parsed.errors.length }) })
     } catch {

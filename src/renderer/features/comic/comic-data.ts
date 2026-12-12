@@ -592,7 +592,8 @@ export function useComicImage(
       .catch((error) => {
         if (!active) return
         setValue({ key, failed: true })
-        notice = notifyError(`${page.name} · ${t('suite.actionFailed')}`, {
+        notice = notifyError(t('notice.image'), {
+          description: page.name,
           cause: error,
           action: {
             label: t('suite.retry'),

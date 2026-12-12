@@ -58,7 +58,7 @@ function install(): void {
     recordDiagnostic('content', code)
     showToast({ type: 'error', description: browserErrorDescription(browserText(preferences.uiLanguage), code) })
   }
-  const save = (patch: Parameters<typeof savePreferences>[0]) => { void savePreferences(patch).catch(() => notifyError('internalError')) }
+  const save = (patch: Parameters<typeof savePreferences>[0]) => { void savePreferences(patch).catch(() => notifyError('toastSave')) }
   let webConcurrency = 0
   let webBatchSize = 1
   let subtitleConcurrency = 1

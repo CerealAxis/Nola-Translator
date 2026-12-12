@@ -98,16 +98,7 @@ class HyMt2TranslationProvider:
         # Hy-MT2's official examples place the instruction and text in one user message.
         # The official Chinese template keeps Cantonese distinct from Standard Written Chinese
         # more reliably than the English template in local Q4_K_M inference checks.
-        prompt = (
-            f"将以下文本翻译为粤语，注意只需要输出翻译后的结果，不要额外解释：\n{text}"
-            if normalize(target_key) == "yue"
-            else (
-                f"Translate the following text into {self.languages[target_key]}. "
-                "Note that you should only output the translated result "
-                f"without any additional explanation:\n{text}"
-            )
-        )
-        return [{"role": "user", "content": active_glossary.get() + '\n' + prompt if active_glossary.get() else prompt}]
+        return [{"role": "user", "content": translation_prompt(text, normalize(target_key), self.languages[target_key])}]
 
     async def translate_batch(
         self, texts: list[str], source: str, target: str, *, timeout_s: float | None = 120,
@@ -124,3 +115,13 @@ class HyMt2TranslationProvider:
             self.manager.chat_sync, self._messages(text, source, target), timeout_s=timeout_s, max_tokens=max_tokens,
         )
         return ProviderTranslation(content, (source, target))
+
+
+def translation_prompt(text: str, code: str, target_name: str) -> str:
+    terms = active_glossary.get()
+    if code == "yue" or terms.startswith("参考下面的翻译"):
+        language = {"yue": "粤语", "zh": "中文", "en": "英语"}.get(code, target_name)
+        return f"{terms}将以下文本翻译为{language}，注意只需要输出翻译后的结果，不要额外解释：\n{text}"
+    return (f"{terms}Translate the following text into {target_name}. "
+            "Note that you should only output the translated result "
+            f"without any additional explanation:\n{text}")

@@ -1,3 +1,4 @@
+import { TextProcessingSceneField } from '../settings/text-processing/TextProcessingSceneField'
 import { ModelAvailabilityLabel } from '@/features/workspace/ModelAvailabilityLabel'
 import { modelAvailabilityLabel, useGatewaySnapshot } from '@/available-models'
 import { createContext, useContext, useEffect, useMemo, useRef, useState } from 'react'
@@ -694,6 +695,7 @@ function NativeComposer(props: NativeAgentSurfaceProps) {
         {props.config.kind === 'llm' && <NativeComicSelector active={props.active} value={props.config.comicProjectId ?? null} disabled={preparing || running} onChange={comicProjectId => { cancelComicReads(); if (comicProjectId === null) props.onChange({ ...props.config, comicProjectId }); else pick({ comicProjectId }) }} />}
         {props.config.kind === 'mt' && languageTrigger('source', props.config.source === 'auto' ? t('workbench.auto') : languageName(props.config.source, language), sourceCodes)}
         {(props.config.kind === 'asr' || props.config.kind === 'mt') && languageTrigger('language', languageName(props.config.kind === 'mt' ? props.config.target : props.config.source, language), languageMenuCodes)}
+        {props.config.kind === 'mt' && <TextProcessingSceneField scene="tool" model={props.config.model} compact disabled={running || preparing} />}
         {props.config.kind === 'tts' && <TtsVoiceSelector modelBinding={props.config.model} targetLanguage={props.config.target}
           value={props.config.voiceRef ?? (settings ? synthesisVoiceRef(settings) : { kind: 'engine-default' })}
           renderTrigger={(label, open) => <ComposerModelTrigger model={label} open={open} />}

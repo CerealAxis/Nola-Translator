@@ -16,7 +16,7 @@ from .gateway.adapters import _decode_wav_data_url
 from .gateway.capabilities import CallContext, GatewayError, GatewayErrorCode, Operation, VoiceDescriptor
 from .gateway.gateway import MatchRequest, ModelGateway
 from .gateway.operations import SynthesisResult
-from .glossary import GlossaryTerm, glossary_prompt
+from .glossary import GlossaryTerm, glossary_prompt, resolve_conflicts
 from .tts_contracts import SynthesisRequest, ResolvedVoiceConditioning, TtsControls, TtsOutput
 
 Language = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=32)]
@@ -171,9 +171,9 @@ async def run_direct_inference(
                 raise GatewayError(GatewayErrorCode.CAPABILITY_MISMATCH, stage="mt", message="glossaryUnsupported")
             ctx.translation_context["image"] = request.image
         if request.glossary:
-            glossary_prompt(request.glossary)
-            ctx.translation_context["glossary"] = request.glossary
-            ctx.translation_context["skip_unsupported_glossary"] = request.skip_unsupported_glossary
+            terms = resolve_conflicts(request.text, request.glossary)
+            glossary_prompt(terms)
+            ctx.translation_context["glossary"] = terms
         if translation_history:
             ctx.translation_context["history"] = translation_history
     match = MatchRequest(operation=operation, model_id=request.model)

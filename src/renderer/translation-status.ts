@@ -35,6 +35,9 @@ const ERROR_KEYS: Record<string, TranslationKey> = {
   RuntimeError: 'shellUi.error.RuntimeError',
   ValueError: 'shellUi.error.ValueError',
   ConnectionError: 'shellUi.error.ConnectionError',
+  glossaryUnsupported: 'suite.unsupportedMtTerms',
+  glossaryBudgetExceeded: 'suite.glossaryBudget',
+  translationFailed: 'errors.translateFailed',
   translationProviderUnavailable: 'errors.translationProviderUnavailable',
   translationNetworkUnavailable: 'errors.translationNetworkUnavailable',
   translationInvalidResponse: 'errors.translationInvalidResponse',
@@ -57,7 +60,7 @@ export function translationErrorLabel(t: Translate, translation: Translation): s
 
 export function translationErrorReason(t: Translate, translation: Translation): string {
   const code = translation.errorCode ?? ''
-  const key = ERROR_KEYS[code]
+  const key = Object.hasOwn(ERROR_KEYS, code) ? ERROR_KEYS[code] : undefined
   return key ? t(key) : t('shellUi.unknownReason')
 }
 

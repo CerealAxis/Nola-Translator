@@ -330,6 +330,8 @@ def build_router() -> APIRouter:
                     sessions = await ctx.session_manager.reserve_meeting(body.uplink, body.downlink)
                     meeting = ctx.meetings[body.command_id] = Meeting(ctx, body, sessions, read_key)
                     for session in sessions:
+                        if request.headers.get("x-nola-meeting-surface") == "game":
+                            session.meeting_surface = "game"
                         _configure_realtime_provider(ctx.pipeline_registry, session, request.headers)
                     while len(ctx.meetings) > 32:
                         expired_id = next(

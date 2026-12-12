@@ -26,7 +26,7 @@ export function ScreenTranslationNotice() {
               localStorage.setItem(GAME_OCR_AREA_KEY, JSON.stringify(screenRegionSetSchema.parse(value.config)))
             }
             notifySuccess(pageText(language, 'regionsSelected'))
-          } catch (error) { notifyError(pageText(language, 'settingsSaveFailed'), { cause: error }) }
+          } catch (error) { notifyError(t('notice.save'), { cause: error }) }
         }
       }
       if (value.toolbarStopConfirmationId && value.toolbarStopConfirmationId !== lastIssue.current.stop) {
@@ -53,7 +53,7 @@ export function ScreenTranslationNotice() {
           serviceFailure: failure?.serviceFailed ? code : undefined, supportCode: code })
         return
       }
-      const message = reason === 'startFailed' ? t('errors.startFailed') : t(`screen.errors.${reason}`)
+      const message = reason === 'startFailed' ? t('notice.start') : t(`screen.errors.${reason}`)
       const catalogMessage = SUPPORT_ERROR_CATALOG[code]?.messageKey
       const detail = catalogMessage && code !== supportErrorCodeForCause(reason) ? t(catalogMessage) : undefined
       notifyError(message, { description: detail && !/\{\w+\}/.test(detail) ? detail : undefined, supportCode: code })

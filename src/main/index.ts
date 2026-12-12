@@ -957,19 +957,21 @@ if (!hasSingleInstanceLock) {
     const nativeRealtimeModel = (config: SessionConfig, current: AppSettings) =>
       config.translationProvider === 'recognition' && config.recognitionProvider === 'aliyun' && config.targetLanguages.length
         ? REALTIME_S2S_MODELS.find(model => model === current.recognition.aliyunModel) : undefined
-    let glossaryAck: { instanceId: string; revision: number } | undefined
+    let glossaryRevision = 0
     async function syncRealtimeGlossary(host: BackendSupervisor, document: Awaited<ReturnType<GlossaryStore['snapshot']>>) {
-      const instanceId = host.instanceId
+      // Allocate before awaiting snapshots so late responses cannot supersede newer scopes.
+      const revision = ++glossaryRevision
       const rules = await wordRules.snapshot()
-      const revision = document.matchingRevision + rules.matchingRevision
-      if (glossaryAck?.instanceId === instanceId && glossaryAck.revision >= revision) return
-      const original = realtimeGlossarySnapshot(document)
+      const meeting = activity.has('meeting')
+      const context = meeting && meetingMode.snapshot().surface === 'game'
+        ? { scenario: 'game' as const, projectId: (await gameTranslation?.snapshot())?.activeGameId }
+        : { scenario: meeting ? 'meeting' as const : 'realtime' as const }
+      const original = realtimeGlossarySnapshot(document, context)
       const response = await fetch(new URL('/api/v2/realtime/glossary', host.baseUrl), {
         method: 'PUT', headers: { ...host.authorizationHeader(), 'Content-Type': 'application/json' },
-        body: JSON.stringify({ revision, libraries: [...original.libraries, ...realtimeWordRulesSnapshot(rules)] }), signal: AbortSignal.timeout(10000),
+        body: JSON.stringify({ revision, libraries: [...original.libraries, ...realtimeWordRulesSnapshot(rules, context)] }), signal: AbortSignal.timeout(10000),
       }).catch((cause: unknown) => { throw new Error('realtimeGlossarySyncFailed', { cause }) })
       if (!response.ok) throw new Error('realtimeGlossarySyncFailed')
-      if (host.instanceId === instanceId) glossaryAck = { instanceId, revision }
 
     }
     const sessions: SessionController = new SessionController({
@@ -1935,20 +1937,22 @@ if (!hasSingleInstanceLock) {
       },
       inferModel: async (request, signal, inspect) => {
         const prepared = request.kind === 'mt' && !request.image && request.text && !inspect
-          ? await textProcessing.prepare('tool', { text: request.text, source: request.source, target: request.target }, signal)
+          ? await textProcessing.prepare('tool', { model: request.model, text: request.text, source: request.source, target: request.target }, signal)
           : undefined
         if (prepared?.skip) return { text: prepared.text }
-        if (prepared) request = { ...request, text: prepared.text, skipUnsupportedGlossary: true }
+        if (prepared) request = { ...request, text: prepared.text }
+        const protectedText = request.kind === 'mt' && request.text && !inspect && prepared?.protect !== false
+          ? protectTranslation(await wordRules.snapshot(), request.text, request.source ?? 'auto', { scenario: 'tool' })
+          : undefined
         if (request.kind === 'mt' && !request.image && request.glossary === undefined) {
           const library = await glossary.snapshot()
           const { terms } = resolveGlossaryTerms(library, {
-            text: request.text ?? '', targetLanguage: request.target ?? 'zh',
+            text: protectedText?.matchText ?? request.text ?? '', targetLanguage: request.target ?? 'zh',
             context: { scenario: 'tool' }, selection: { mode: prepared?.glossary === false ? 'off' : 'auto' },
           })
           request = { ...request, glossary: terms }
         }
-        if (request.kind === 'mt' && request.text && !inspect && prepared?.protect !== false) {
-          const protectedText = protectTranslation(await wordRules.snapshot(), request.text, request.source ?? 'auto', { scenario: 'tool' })
+        if (protectedText) {
           const result = await gateway!.infer({ ...request, text: protectedText.text }, signal, inspect)
           const output = protectedText.restore(result.text ?? '')
           return { ...result, text: prepared ? await prepared.finish(output) : output }

@@ -14,7 +14,6 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from '@/components/ui/alert-dialog'
-import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent } from '@/components/ui/card'
 import { Checkbox } from '@/components/ui/checkbox'
@@ -35,7 +34,7 @@ import { Switch, SwitchThumb } from '@/components/ui/switch'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { Textarea } from '@/components/ui/textarea'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
-import { ProcessingBackButton, ProcessingIconButton, ProcessingNotFound, ProcessingPageHeading, ProcessingRowLink, textProcessingPath, type BreadcrumbEntry } from '../text-processing/ProcessingPage'
+import { ProcessingBackButton, ProcessingIconButton, ProcessingNotFound, ProcessingPageHeading, ProcessingRowLink, ProcessingScopeSelect, scopeLabels, scopeOptions, textProcessingPath, type BreadcrumbEntry } from '../text-processing/ProcessingPage'
 import { LANGUAGE_CODES, LANGUAGE_LABELS } from '../../../../shared/languages'
 import { glossaryEntrySchema, type GlossaryCommand, type GlossaryContext, type GlossaryDocument, type GlossaryEntry, type GlossaryLibrary, type GlossaryMatch } from '../../../../shared/glossary'
 import { exportGlossaryCsv, parseGlossaryCsv, planGlossaryImport, type GlossaryCsvResult } from '../../../../shared/glossary-csv'
@@ -62,15 +61,13 @@ export function GlossaryTab({ libraryId }: { libraryId?: string }) {
   const [testing, setTesting] = useState(false)
   const [testText, setTestText] = useState('')
   const [testLanguage, setTestLanguage] = useState('zh')
-  const [testScenario, setTestScenario] = useState<GlossaryContext['scenario'] | 'website'>('tool')
+  const [testScenario, setTestScenario] = useState<GlossaryContext['scenario']>('tool')
   const [testProjectId, setTestProjectId] = useState('')
   const [testProjects, setTestProjects] = useState<Array<{ id: string; name: string }>>([])
-  const [testPageUrl, setTestPageUrl] = useState('')
   const [testResult, setTestResult] = useState<GlossaryMatch>()
   const library = document?.libraries.find(item => item.id === libraryId)
   const csvPlan = useMemo(() => csv && library ? planGlossaryImport(library.entries, csv.entries, csvPolicy) : undefined, [csv, library, csvPolicy])
   const csvExisting = useMemo(() => new Map(library?.entries.map(entry => [glossaryEntryKey(entry), entry]) ?? []), [library])
-  const scopeLabel = (kind: GlossaryContext['scenario'] | 'website') => t(kind === 'game' ? 'suite.gameTitle' : kind === 'comic' ? 'suite.comicTitle' : kind === 'screen' ? 'screen.title' : kind === 'website' ? 'browser.title' : kind === 'realtime' ? 'suite.realtimeScope' : 'suite.translationTools')
   const scopedTargets = library?.scope.mode === 'selected' ? library.scope.targets.filter(target => target.kind === testScenario && 'ids' in target) : []
   const restrictedProjects = scopedTargets.length > 0 && scopedTargets.every(target => 'ids' in target && target.ids !== '*')
   const scopedIds = scopedTargets.flatMap(target => 'ids' in target && target.ids !== '*' ? target.ids : [])
@@ -88,7 +85,7 @@ export function GlossaryTab({ libraryId }: { libraryId?: string }) {
       if (reportedLoadFailure.current === signature) return
       clearLoadFailure()
       reportedLoadFailure.current = signature
-      loadNotice.current = notifyError(t('suite.actionFailed'), {
+      loadNotice.current = notifyError(t('notice.load'), {
         cause,
         action: {
           label: t('suite.retry'),
@@ -110,9 +107,8 @@ export function GlossaryTab({ libraryId }: { libraryId?: string }) {
   useEffect(() => () => clearLoadFailure(), [])
   useEffect(() => { setQuery(''); setPage(0); setTestResult(undefined); setAddingEntry(undefined); setEditingDrafts({}) }, [libraryId])
   useEffect(() => {
-    const target = library?.scope.mode === 'selected' ? library.scope.targets[0] : undefined
+    const target = library?.scope.mode === 'selected' ? library.scope.targets.find(item => item.kind !== 'website') : undefined
     setTestScenario(target?.kind ?? 'tool'); setTestProjectId(''); setTestResult(undefined)
-    setTestPageUrl(target?.kind === 'website' && target.patterns[0] ? `https://${target.patterns[0].replace(/^\*\./, '').replace(/\/\*$/, '/')}` : '')
   }, [libraryId, JSON.stringify(library?.scope)])
   useEffect(() => {
     let live = true
@@ -154,8 +150,13 @@ export function GlossaryTab({ libraryId }: { libraryId?: string }) {
     { label: t('suite.glossaryTitle'), href: library ? base : undefined },
     ...(library ? [{ label: library.name }] : []),
   ]
-  const scopeName = (item: GlossaryLibrary) => item.scope.mode === 'global'
-    ? t('suite.global') : item.scope.targets.map(target => scopeLabel(target.kind)).join(', ')
+  const scopeSelect = (item: GlossaryLibrary) => (
+    <ProcessingScopeSelect name={item.name} kind="glossary" scope={item.scope} disabled={busy}
+      onChange={scope => {
+        const { entries: _, ...metadata } = item
+        void mutate({ action: 'saveLibrary', library: { ...metadata, scope } })
+      }} />
+  )
 
   function startNewEntry() {
     setFormRevision(document!.revision)
@@ -220,7 +221,7 @@ export function GlossaryTab({ libraryId }: { libraryId?: string }) {
                           <ProcessingRowLink href={base + '/' + encodeURIComponent(item.id)}>{item.name}</ProcessingRowLink>
                         </TableCell>
                         <TableCell className="processing-text-cell">
-                          <Badge variant="secondary">{scopeName(item)}</Badge>
+                          {scopeSelect(item)}
                         </TableCell>
                         <TableCell>{item.entries.length}</TableCell>
                         <TableCell>
@@ -253,7 +254,7 @@ export function GlossaryTab({ libraryId }: { libraryId?: string }) {
             breadcrumbs={breadcrumbs}
             actions={
               <>
-                <Badge variant="secondary">{scopeName(library)}</Badge>
+                {scopeSelect(library)}
                 <Tooltip>
                   <TooltipTrigger render={
                     <ProcessingIconButton label={t('suite.edit')} disabled={busy} onClick={() => {
@@ -528,26 +529,8 @@ export function GlossaryTab({ libraryId }: { libraryId?: string }) {
                   </Field>
                   <Field>
                     <FieldLabel htmlFor="glossary-scope">{t('suite.scope')}</FieldLabel>
-                    <Select value={libraryDraft.scope.mode === 'global' ? 'global' : libraryDraft.scope.targets.length === 1 ? libraryDraft.scope.targets[0].kind : 'selected'}
-                      disabled={busy} onValueChange={value => {
-                        if (value === 'global') setLibraryDraft({ ...libraryDraft, scope: { mode: 'global' } })
-                        else if (value === 'screen' || value === 'game' || value === 'comic') setLibraryDraft({ ...libraryDraft, scope: { mode: 'selected', targets: [{ kind: value, ids: '*' }] } })
-                        else if (value === 'realtime' || value === 'tool') setLibraryDraft({ ...libraryDraft, scope: { mode: 'selected', targets: [{ kind: value }] } })
-                      }}>
-                      <SelectTrigger id="glossary-scope">
-                        <SelectValue>{libraryDraft.scope.mode === 'global' ? t('suite.global') : libraryDraft.scope.targets.map(target => scopeLabel(target.kind)).join(', ')}</SelectValue>
-                      </SelectTrigger>
-                      <SelectContent>
-                        <SelectGroup>
-                          <SelectItem value="global">{t('suite.global')}</SelectItem>
-                          <SelectItem value="screen">{t('screen.title')}</SelectItem>
-                          <SelectItem value="game">{t('suite.gameTitle')}</SelectItem>
-                          <SelectItem value="comic">{t('suite.comicTitle')}</SelectItem>
-                          <SelectItem value="realtime">{t('suite.realtimeScope')}</SelectItem>
-                          <SelectItem value="tool">{t('suite.translationTools')}</SelectItem>
-                        </SelectGroup>
-                      </SelectContent>
-                    </Select>
+                    <ProcessingScopeSelect id="glossary-scope" name={libraryDraft.name} kind="glossary" scope={libraryDraft.scope}
+                      disabled={busy} onChange={scope => setLibraryDraft({ ...libraryDraft, scope })} />
                   </Field>
                 </FieldGroup>
               </CardContent>
@@ -593,11 +576,12 @@ export function GlossaryTab({ libraryId }: { libraryId?: string }) {
                   <FieldLabel htmlFor="glossary-csv">{t('suite.importCsv')}</FieldLabel>
                   <Input id="glossary-csv" type="file" accept=".csv,text/csv" disabled={busy} onChange={event => {
                     const file = event.target.files?.[0]; if (!file) return
-                    if (file.size > 40 * 1024 * 1024) { notifyError(t('suite.csvInvalid')); return }
+                    setCsv({ entries: [], errors: [] })
+                    if (file.size > 40 * 1024 * 1024) { notifyError(t('notice.csvLimit')); return }
                     void file.text().then(text => {
                       try { setCsv(parseGlossaryCsv(text)) }
                       catch { setCsv({ entries: [], errors: [{ line: 0, reason: 'invalidCsv' }] }); notifyError(t('suite.csvInvalid')) }
-                    }).catch(error => notifyError(t('suite.actionFailed'), { cause: error }))
+                    }).catch(error => notifyError(t('notice.load'), { cause: error }))
                   }} />
                 </Field>
                 <p>{t('suite.terms', { count: csv.entries.length })}</p>
@@ -660,8 +644,8 @@ export function GlossaryTab({ libraryId }: { libraryId?: string }) {
                   <Field>
                     <FieldLabel htmlFor="glossary-test-scenario">{t('suite.testScenario')}</FieldLabel>
                     <Select value={testScenario} onValueChange={value => { if (value) { setTestScenario(value as typeof testScenario); setTestResult(undefined) } }}>
-                      <SelectTrigger id="glossary-test-scenario"><SelectValue>{scopeLabel(testScenario)}</SelectValue></SelectTrigger>
-                      <SelectContent><SelectGroup>{(['screen', 'game', 'comic', 'realtime', 'tool', 'website'] as const).map(scenario => <SelectItem key={scenario} value={scenario}>{scopeLabel(scenario)}</SelectItem>)}</SelectGroup></SelectContent>
+                      <SelectTrigger id="glossary-test-scenario"><SelectValue>{t(scopeLabels[testScenario])}</SelectValue></SelectTrigger>
+                      <SelectContent><SelectGroup>{scopeOptions.map(scenario => <SelectItem key={scenario} value={scenario}>{t(scopeLabels[scenario])}</SelectItem>)}</SelectGroup></SelectContent>
                     </Select>
                   </Field>
                   {(!!projectOptions.length || restrictedProjects) && (
@@ -671,12 +655,6 @@ export function GlossaryTab({ libraryId }: { libraryId?: string }) {
                         <SelectTrigger id="glossary-test-project"><SelectValue placeholder={t('suite.testProject')}>{projectOptions.find(project => project.id === testProjectId)?.name}</SelectValue></SelectTrigger>
                         <SelectContent><SelectGroup>{projectOptions.map(project => <SelectItem key={project.id} value={project.id}>{project.name}</SelectItem>)}</SelectGroup></SelectContent>
                       </Select>
-                    </Field>
-                  )}
-                  {testScenario === 'website' && (
-                    <Field>
-                      <FieldLabel htmlFor="glossary-test-url">{t('suite.testPageUrl')}</FieldLabel>
-                      <Input id="glossary-test-url" type="url" maxLength={4096} value={testPageUrl} onChange={event => { setTestPageUrl(event.target.value); setTestResult(undefined) }} />
                     </Field>
                   )}
                   <Field>
@@ -703,11 +681,11 @@ export function GlossaryTab({ libraryId }: { libraryId?: string }) {
               </CardContent>
               <div className="flex justify-end gap-2">
                 <Button type="button" variant="secondary" onClick={() => setTesting(false)}>{t('common.close')}</Button>
-                <Button disabled={!testText.trim() || busy || restrictedProjects && !testProjectId || testScenario === 'website' && !testPageUrl.trim()}
+                <Button disabled={!testText.trim() || busy || restrictedProjects && !testProjectId}
                   onClick={() => {
                     if (api) void api.testMatch({
                       text: testText, targetLanguage: testLanguage,
-                      context: { scenario: testScenario === 'website' ? 'tool' : testScenario, ...(testProjectId ? { projectId: testProjectId } : {}), ...(testScenario === 'website' ? { pageUrl: testPageUrl } : {}) },
+                      context: { scenario: testScenario, ...(testProjectId ? { projectId: testProjectId } : {}) },
                       selection: { mode: 'selected', libraryIds: [library.id] },
                     }).then(setTestResult).catch(error => notifyError(t('suite.actionFailed'), { cause: error }))
                   }}>{t('suite.matchTest')}</Button>

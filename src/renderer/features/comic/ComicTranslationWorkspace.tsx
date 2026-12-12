@@ -532,10 +532,9 @@ export function ComicTranslationWorkspace({
       let notice: string
       if (job.status === 'completed') notice = notifySuccess(message, options)
       else if (job.status === 'failed')
-        notice = notifyError(
-          `${modeTitle(job.kind)} · ${comicErrorMessage(job.error, p) || t('suite.actionFailed')}`,
-          options,
-        )
+        notice = notifyError(modeTitle(job.kind), {
+          ...options, description: comicErrorMessage(job.error, p) || t('suite.actionFailed'),
+        })
       else
         notice = active
           ? notifyLoading(message, options)
@@ -1517,7 +1516,7 @@ export function ComicTranslationWorkspace({
                   />
                 </Field>
               )}
-              <TextProcessingSceneField key={projectId} scene={`comic:${projectId}`} />
+              <TextProcessingSceneField key={projectId} model={translationBinding} scene={`comic:${projectId}`} />
             </FieldGroup>
             <Separator />
             <p className="type-body font-semibold">{p('style')}</p>

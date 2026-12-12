@@ -36,14 +36,29 @@ export function toastTimeoutFor(payload: ToastPayload): number {
     : DEFAULT_DURATION[payload.type]
 }
 
+function toastContent({ duration: _duration, title, description, ...props }: ToastPayload) {
+  const heading = title?.trim()
+  const body = description.trim()
+  if (!heading || heading === body) return { ...props, title: undefined, description: body }
+  // Keep dynamic names and full sentences readable without truncating the diagnostic.
+  const eastAsian = /[\p{Script=Han}\p{Script=Hangul}\p{Script=Hiragana}\p{Script=Katakana}]/u.test(heading)
+  const tooLong = eastAsian
+    ? Array.from(heading.replace(/\s/gu, '')).length > 8
+    : heading.length > 24 || heading.split(/\s+/u).length > 3
+  if (tooLong || /[\r\n。！？；]|[.!?](?:\s|$)/u.test(heading)) {
+    return { ...props, title: undefined, description: [heading, body].filter(Boolean).join('\n') }
+  }
+  return { ...props, title: heading, description: body }
+}
+
 export function showToast(payload: ToastPayload): string {
-  const { duration: _duration, ...content } = payload
+  const content = toastContent(payload)
   return manager.add({ ...content, timeout: toastTimeoutFor(payload), data: {}, priority: payload.type === 'error' ? 'high' : 'low' })
 }
 
 export function updateToast(id: string, payload: ToastPayload): string {
-  const { duration: _duration, ...content } = payload
-  manager.update(id, { ...content, title: payload.title, actionProps: payload.actionProps, timeout: toastTimeoutFor(payload), data: {}, priority: payload.type === 'error' ? 'high' : 'low' })
+  const content = toastContent(payload)
+  manager.update(id, { ...content, actionProps: payload.actionProps, timeout: toastTimeoutFor(payload), data: {}, priority: payload.type === 'error' ? 'high' : 'low' })
   return id
 }
 

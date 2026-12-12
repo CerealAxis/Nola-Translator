@@ -1,3 +1,7 @@
+import { Select as SelectPrimitive } from '@base-ui/react/select'
+import { Badge } from '@/components/ui/badge'
+import { Select, SelectContent, SelectGroup, SelectItem } from '@/components/ui/select'
+import type { GlossaryScope } from '../../../../shared/glossary'
 import { ArrowLeft } from 'lucide-react'
 import { Fragment, useEffect, useRef, type ComponentProps, type ReactNode } from 'react'
 import {
@@ -15,6 +19,58 @@ export const textProcessingPath = '#/settings/text-processing'
 export interface BreadcrumbEntry {
   label: string
   href?: string
+}
+
+type ScopeTarget = Extract<GlossaryScope, { mode: 'selected' }>['targets'][number]
+export const scopeLabels = {
+  realtime: 'nav.workspace', meeting: 'meeting.navTitle', game: 'suite.gameTitle',
+  comic: 'suite.comicTitle', screen: 'screen.navTitle', tool: 'workbench.title',
+} as const
+type ScopeOption = keyof typeof scopeLabels
+export const scopeOptions = Object.keys(scopeLabels) as ScopeOption[]
+
+function newTarget(kind: ScopeOption): ScopeTarget {
+  if (kind === 'realtime' || kind === 'meeting' || kind === 'tool') return { kind }
+  return { kind, ids: '*' }
+}
+
+export function ProcessingScopeSelect({ id, name, kind, scope, disabled, onChange }: {
+  id?: string
+  name: string
+  kind: 'glossary' | 'preserve' | 'mask'
+  scope: GlossaryScope
+  disabled: boolean
+  onChange: (scope: GlossaryScope) => void
+}) {
+  const { t } = useI18n()
+  const targets = scope.mode === 'selected' ? scope.targets : []
+  const options: ScopeOption[] = kind === 'mask' ? ['realtime', 'meeting', 'game'] : scopeOptions
+  const selected = options.filter(value => scope.mode === 'global' || targets.some(target => target.kind === value))
+  const labels = selected.length === options.length ? [t('homeRecent.all')]
+    : selected.length ? selected.map(value => t(scopeLabels[value])) : [t('screen.select')]
+  function change(values: ScopeOption[]) {
+    if (!values.length) return
+    const next = values.flatMap<ScopeTarget>(value => {
+      const existing = targets.filter(target => target.kind === value)
+      return existing.length ? existing : [newTarget(value)]
+    })
+    const all = values.length === options.length && next.every(target => !('ids' in target) || target.ids === '*')
+    onChange(all ? { mode: 'global' } : { mode: 'selected', targets: next })
+  }
+  return (
+    <Select multiple value={selected} onValueChange={change} disabled={disabled}>
+      <SelectPrimitive.Trigger id={id} type="button"
+        aria-label={[t('suite.scope'), name, ...labels].join(' ')}
+        className="relative z-10 inline-flex w-fit max-w-full cursor-pointer flex-wrap items-center gap-1 rounded-xl border-0 bg-transparent p-0 text-start focus-visible:outline-2 focus-visible:outline-ring disabled:cursor-default">
+        {labels.map(label => <Badge key={label} variant="secondary">{label}</Badge>)}
+      </SelectPrimitive.Trigger>
+      <SelectContent className="w-max!">
+        <SelectGroup>
+          {options.map(value => <SelectItem key={value} value={value}>{t(scopeLabels[value])}</SelectItem>)}
+        </SelectGroup>
+      </SelectContent>
+    </Select>
+  )
 }
 
 export function ProcessingRowLink({ href, children }: { href: string; children: ReactNode }) {

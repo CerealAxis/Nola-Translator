@@ -11,7 +11,6 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from '@/components/ui/alert-dialog'
-import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent } from '@/components/ui/card'
 import { Checkbox } from '@/components/ui/checkbox'
@@ -46,7 +45,7 @@ import {
 import { Textarea } from '@/components/ui/textarea'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { notifyError } from '@/components/primitives/notify'
-import { ProcessingBackButton, ProcessingIconButton, ProcessingPageHeading, ProcessingRowLink, textProcessingPath, type BreadcrumbEntry } from '../text-processing/ProcessingPage'
+import { ProcessingBackButton, ProcessingIconButton, ProcessingPageHeading, ProcessingRowLink, ProcessingScopeSelect, textProcessingPath, type BreadcrumbEntry } from '../text-processing/ProcessingPage'
 import { LANGUAGE_CODES, LANGUAGE_LABELS } from '../../../../shared/languages'
 import {
   exportWordRulesCsv,
@@ -104,18 +103,6 @@ export function WordRulesTab({ kind, libraryId }: { kind: WordRuleKind; libraryI
     [library, query],
   )
   const visible = shownEntries.slice(page * 50, (page + 1) * 50)
-  const scopeLabel = (scope: string) =>
-    scope === 'global'
-      ? t('suite.global')
-      : scope === 'realtime'
-        ? t('suite.realtimeScope')
-        : scope === 'game'
-          ? t('suite.gameTitle')
-          : scope === 'comic'
-            ? t('suite.comicTitle')
-            : scope === 'screen'
-              ? t('screen.title')
-              : t('suite.translationTools')
   const languageLabel = (code: string) =>
     code === '*'
       ? t('suite.allLanguages')
@@ -226,8 +213,12 @@ export function WordRulesTab({ kind, libraryId }: { kind: WordRuleKind; libraryI
       </Select>
     </Field>
   )
-  const scopeName = (item: WordRuleLibrary) => item.scope.mode === 'global'
-    ? scopeLabel('global') : item.scope.targets.map(target => scopeLabel(target.kind)).join(', ')
+  const scopeSelect = (item: WordRuleLibrary) => (
+    <ProcessingScopeSelect name={item.name} kind={kind} scope={item.scope} disabled={busy}
+      onChange={scope => {
+        void mutate({ action: 'saveLibrary', library: { ...item, scope } })
+      }} />
+  )
   const breadcrumbs: BreadcrumbEntry[] = [
     { label: t('modelsSettingsUi.textRules'), href: textProcessingPath },
     { label: t('suite.textOptimize'), href: overview },
@@ -269,7 +260,7 @@ export function WordRulesTab({ kind, libraryId }: { kind: WordRuleKind; libraryI
                           <ProcessingRowLink href={base + '/' + encodeURIComponent(item.id)}>{item.name}</ProcessingRowLink>
                         </TableCell>
                         <TableCell className="processing-text-cell">
-                          <Badge variant="secondary">{scopeName(item)}</Badge>
+                          {scopeSelect(item)}
                         </TableCell>
                         <TableCell>{item.entries.length}</TableCell>
                         <TableCell>
@@ -301,7 +292,7 @@ export function WordRulesTab({ kind, libraryId }: { kind: WordRuleKind; libraryI
             breadcrumbs={breadcrumbs}
             actions={
               <>
-                <Badge variant="secondary">{scopeName(library)}</Badge>
+                {scopeSelect(library)}
                 <Tooltip>
                   <TooltipTrigger render={
                     <ProcessingIconButton label={t('suite.edit')} disabled={busy} onClick={() => editLibrary(library)}><Pencil /></ProcessingIconButton>
@@ -650,49 +641,8 @@ export function WordRulesTab({ kind, libraryId }: { kind: WordRuleKind; libraryI
                   </Field>
                   <Field>
                     <FieldLabel htmlFor="word-library-scope">{t('suite.scope')}</FieldLabel>
-                    <Select
-                      value={
-                        libraryDraft.scope.mode === 'global'
-                          ? 'global'
-                          : libraryDraft.scope.targets[0]?.kind
-                      }
-                      onValueChange={(value) => {
-                        if (value === 'global')
-                          setLibraryDraft({ ...libraryDraft, scope: { mode: 'global' } })
-                        else if (value === 'game' || value === 'screen' || value === 'comic')
-                          setLibraryDraft({
-                            ...libraryDraft,
-                            scope: { mode: 'selected', targets: [{ kind: value, ids: '*' }] },
-                          })
-                        else if (value === 'realtime' || value === 'tool')
-                          setLibraryDraft({
-                            ...libraryDraft,
-                            scope: { mode: 'selected', targets: [{ kind: value }] },
-                          })
-                      }}
-                    >
-                      <SelectTrigger id="word-library-scope">
-                        <SelectValue>
-                          {scopeLabel(
-                            libraryDraft.scope.mode === 'global'
-                              ? 'global'
-                              : (libraryDraft.scope.targets[0]?.kind ?? 'global'),
-                          )}
-                        </SelectValue>
-                      </SelectTrigger>
-                      <SelectContent>
-                        <SelectGroup>
-                          {(kind === 'mask'
-                            ? ['global', 'realtime', 'game']
-                            : ['global', 'screen', 'game', 'comic', 'realtime', 'tool']
-                          ).map((scope) => (
-                            <SelectItem key={scope} value={scope}>
-                              {scopeLabel(scope)}
-                            </SelectItem>
-                          ))}
-                        </SelectGroup>
-                      </SelectContent>
-                    </Select>
+                    <ProcessingScopeSelect id="word-library-scope" name={libraryDraft.name} kind={kind} scope={libraryDraft.scope}
+                      disabled={busy} onChange={scope => setLibraryDraft({ ...libraryDraft, scope })} />
                   </Field>
                 </FieldGroup>
               </CardContent>
@@ -751,14 +701,17 @@ export function WordRulesTab({ kind, libraryId }: { kind: WordRuleKind; libraryI
                   onChange={(event) => {
                     const file = event.target.files?.[0]
                     if (!file) return
+                    setCsv(undefined)
                     if (file.size > 40 * 1024 * 1024) {
-                      notifyError(t('suite.csvInvalid'))
+                      notifyError(t('notice.csvLimit'))
                       return
                     }
                     void file
                       .text()
-                      .then((content) => setCsv(parseWordRulesCsv(content)))
-                      .catch((error) => notifyError(t('suite.csvInvalid'), { cause: error }))
+                      .then(content => {
+                        try { setCsv(parseWordRulesCsv(content)) }
+                        catch (error) { notifyError(t('suite.csvInvalid'), { cause: error }) }
+                      }, error => notifyError(t('notice.load'), { cause: error }))
                   }}
                 />
               </Field>

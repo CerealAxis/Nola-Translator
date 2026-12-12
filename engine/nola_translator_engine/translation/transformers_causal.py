@@ -136,8 +136,8 @@ class CausalTranslationRuntime(TransformersTranslationRuntime):
         self.load()
         bundle = self._bundle
         target_name = HYMT3_LANGUAGE_NAMES.get(normalize(target)) or LANGUAGE_NAMES.get(normalize(target), target)
-        from ..backend.glossary import active_glossary
-        prompts = [f"Translate the following text into {target_name}. Only output the translation:{active_glossary.get()}\n{text}" for text in texts]
+        from .hymt2 import translation_prompt
+        prompts = [translation_prompt(text, normalize(target), target_name) for text in texts]
         rendered = [bundle.tokenizer.apply_chat_template([{"role": "user", "content": prompt}], tokenize=False,
             add_generation_prompt=True, enable_thinking=False) if bundle.tokenizer.chat_template else prompt + '\n' for prompt in prompts]
         previous_padding = bundle.tokenizer.padding_side
@@ -170,8 +170,8 @@ class CausalTranslationRuntime(TransformersTranslationRuntime):
         self.load()
         bundle = self._bundle
         target_name = HYMT3_LANGUAGE_NAMES.get(normalize(target)) or LANGUAGE_NAMES.get(normalize(target), target)
-        from ..backend.glossary import active_glossary
-        prompt = f"Translate the following text into {target_name}. Only output the translation:{active_glossary.get()}\n{text}"
+        from .hymt2 import translation_prompt
+        prompt = translation_prompt(text, normalize(target), target_name)
         rendered = (bundle.tokenizer.apply_chat_template([{"role": "user", "content": prompt}],
             tokenize=False, add_generation_prompt=True, enable_thinking=False)
             if bundle.tokenizer.chat_template else prompt + '\n')

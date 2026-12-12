@@ -1,4 +1,10 @@
 export const en = {
+  "toastCsvLimit": "CSV files must be 40 MB or smaller.",
+  "toastProviderLoad": "Service list error",
+  "toastSave": "Save failed",
+  "toastLoad": "Load failed",
+  "toastImportFailed": "Import failed",
+  "toastExportFailed": "Export failed",
   "aboveOriginal": "Above original",
   "actionTitle": "Nola Translator",
   "add": "Add",

@@ -4813,39 +4813,6 @@ html[data-screen-window="true"]:has([data-slot="screen-region-editor"]) .nola-to
   background: var(--background);
 }
 
-[data-slot="screen-page"] .nola-settings-content {
-  gap: var(--space-2);
-}
-
-[data-slot="screen-page"] .nola-settings-content > [data-slot="field-group"] + [data-slot="field-group"] {
-  padding-top: var(--space-2);
-}
-
-[data-slot="screen-page"] .nola-settings-fields {
-  row-gap: var(--space-1);
-}
-
-[data-slot="screen-settings"] .nola-settings-content {
-  gap: var(--panel-gap);
-}
-
-[data-slot="screen-settings"] .nola-settings-content > .nola-settings-fields + .nola-settings-fields {
-  padding-block-start: var(--panel-gap);
-}
-
-[data-slot="screen-settings"] .nola-settings-fields {
-  gap: var(--field-gap);
-}
-
-[data-slot="screen-settings"] .nola-settings-heading {
-  margin-block-end: calc(var(--section-heading-gap) - var(--field-gap));
-}
-
-[data-slot="screen-settings"] .nola-settings-field,
-[data-slot="screen-settings"] .nola-meeting-volume-control {
-  gap: var(--label-gap);
-}
-
 .screen-preset-dialog {
   display: flex;
   flex-direction: column;

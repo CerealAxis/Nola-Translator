@@ -1,3 +1,4 @@
+import { expandLegacyRealtimeScopes } from '../shared/glossary'
 import { mkdir, open, readFile, rename, rm } from 'node:fs/promises'
 import { dirname } from 'node:path'
 import { randomUUID } from 'node:crypto'
@@ -14,6 +15,7 @@ import {
 
 const savedSchema = z
   .object({
+    separateMeetingScope: z.boolean().optional(),
     document: wordRulesDocumentSchema,
     operations: z.array(z.object({ id: z.string().uuid(), request: z.string() })).max(100),
   })
@@ -31,6 +33,7 @@ export class WordRulesStore {
       const raw = await readFile(this.path, 'utf8')
       if (Buffer.byteLength(raw) > 40 * 1024 * 1024) throw new Error('capReached')
       const state = savedSchema.parse(JSON.parse(raw))
+      if (!state.separateMeetingScope) expandLegacyRealtimeScopes(state.document.libraries)
       validateWordRuleIdentities(state.document)
       this.state = state
     } catch (error) {
@@ -60,6 +63,7 @@ export class WordRulesStore {
         }
         const document = applyWordRuleMutation(state.document, request)
         const next = {
+          separateMeetingScope: true,
           document,
           operations: [
             ...state.operations.slice(-99),

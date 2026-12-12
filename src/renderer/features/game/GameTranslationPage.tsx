@@ -71,7 +71,7 @@ export function GameTranslationPage({ gameId }: { gameId?: string }) {
     let live = true
     setRecords([])
     const meetings = getBridge()?.meetings
-    if (gameId && meetings) void meetings.list().then(items => { if (live) setRecords(items.filter(item => item.sourceKind === 'game' && item.gameId === gameId)) }).catch(error => notifyError(t('suite.actionFailed'), { cause: error }))
+    if (gameId && meetings) void meetings.list().then(items => { if (live) setRecords(items.filter(item => item.sourceKind === 'game' && item.gameId === gameId)) }).catch(error => notifyError(t('notice.load'), { cause: error }))
     return () => { live = false }
   }, [gameId, snapshot?.recordRevision])
   const [embedId, setEmbedId] = useState('')
@@ -92,7 +92,7 @@ export function GameTranslationPage({ gameId }: { gameId?: string }) {
       setFailed(true)
       if (loadFailureReported.current) return
       loadFailureReported.current = true
-      notifyError(t('suite.actionFailed'), {
+      notifyError(t('notice.load'), {
         cause: error,
         action: {
           label: t('suite.retry'),
@@ -134,7 +134,7 @@ export function GameTranslationPage({ gameId }: { gameId?: string }) {
   useEffect(() => {
     if (!api || !gameId) return
     let live = true
-    void api.sources().then(value => { if (live) setSources(value.filter(source => source.kind === 'window')) }).catch(error => notifyError(t('suite.actionFailed'), { cause: error }))
+    void api.sources().then(value => { if (live) setSources(value.filter(source => source.kind === 'window')) }).catch(error => notifyError(t('notice.windows'), { cause: error }))
     return () => { live = false }
   }, [api, gameId])
   const run = async (command: GameCommand) => {
@@ -168,7 +168,7 @@ export function GameTranslationPage({ gameId }: { gameId?: string }) {
   const modes = { translation: t('suite.translation'), original: t('suite.source'), bilingual: t('suite.embedBoth') }
   const charsets = { game: t('suite.auto'), shiftJis: 'Shift JIS', gbk: 'GBK', big5: 'Big5', hangul: 'Hangul' }
   const save = async () => { if (await run({ action: 'saveProfile', profile: draft, expectedRevision: draftRevision })) notifySuccess(t('suite.saved')) }
-  return <div className="game-page"><PageHeader title={profile.name} actions={<div className="flex flex-wrap gap-2"><Button nativeButton={false} variant="secondary" render={<a href="#/game-translation" />}><ArrowLeft data-icon="inline-start" />{t('suite.gameLibrary')}</Button>{profile.executable && <Button variant="secondary" disabled={busy} onClick={() => void run({ action: 'launch', id: profile.id })}><Play data-icon="inline-start" />{t('suite.launch')}</Button>}{active ? <><Button variant="secondary" disabled={busy} onClick={() => void run({ action: snapshot.status === 'paused' ? 'resume' : 'pause' })}>{snapshot.status === 'paused' ? <Play data-icon="inline-start" /> : <Pause data-icon="inline-start" />}{t(snapshot.status === 'paused' ? 'suite.resume' : 'suite.pause')}</Button><Button variant="danger" onClick={() => void api?.command({ action: 'stop' }).then(accept).catch(error => notifyError(t('suite.actionFailed'), { cause: error }))}><Square data-icon="inline-start" />{t('screen.stop')}</Button></> : <Button disabled={busy || draft.source !== 'clipboard' && !sourceId || draft.source === 'hook' && !snapshot.hookAvailable} onClick={() => { void (async () => { if (await run({ action: 'saveProfile', profile: draft, expectedRevision: draftRevision })) await run({ action: 'connect', id: profile.id, sourceId: sourceId || undefined }) })() }}>{t('suite.connect')}</Button>}</div>} />
+  return <div className="game-page"><PageHeader title={profile.name} actions={<div className="flex flex-wrap gap-2"><Button nativeButton={false} variant="secondary" render={<a href="#/game-translation" />}><ArrowLeft data-icon="inline-start" />{t('suite.gameLibrary')}</Button>{profile.executable && <Button variant="secondary" disabled={busy} onClick={() => void run({ action: 'launch', id: profile.id })}><Play data-icon="inline-start" />{t('suite.launch')}</Button>}{active ? <><Button variant="secondary" disabled={busy} onClick={() => void run({ action: snapshot.status === 'paused' ? 'resume' : 'pause' })}>{snapshot.status === 'paused' ? <Play data-icon="inline-start" /> : <Pause data-icon="inline-start" />}{t(snapshot.status === 'paused' ? 'suite.resume' : 'suite.pause')}</Button><Button variant="danger" onClick={() => void api?.command({ action: 'stop' }).then(accept).catch(error => notifyError(t('notice.stop'), { cause: error }))}><Square data-icon="inline-start" />{t('screen.stop')}</Button></> : <Button disabled={busy || draft.source !== 'clipboard' && !sourceId || draft.source === 'hook' && !snapshot.hookAvailable} onClick={() => { void (async () => { if (await run({ action: 'saveProfile', profile: draft, expectedRevision: draftRevision })) await run({ action: 'connect', id: profile.id, sourceId: sourceId || undefined }) })() }}>{t('suite.connect')}</Button>}</div>} />
     <Card className="nola-settings-card"><CardContent className="nola-settings-content"><section className="nola-settings-section"><FieldGroup className="nola-settings-fields">
       <Field className="nola-settings-field"><FieldLabel htmlFor="game-name">{t('suite.gameName')}</FieldLabel><Input id="game-name" maxLength={80} value={draft.name} disabled={active || busy} onChange={event => patch({ name: event.target.value })} /></Field>
       <Field className="nola-settings-field"><FieldLabel htmlFor="game-source">{t('suite.textSource')}</FieldLabel><Select value={draft.source} disabled={active || busy} onValueChange={value => { if (value) patch({ source: value as GameProfile['source'] }) }}><SelectTrigger id="game-source"><SelectValue>{draft.source === 'ocr' ? 'OCR' : t(`suite.${draft.source}`)}</SelectValue></SelectTrigger><SelectContent><SelectGroup>{(['auto', 'ocr', 'clipboard', 'hook'] as const).map(source => <SelectItem key={source} value={source} disabled={source === 'hook' && !snapshot.hookAvailable}>{source === 'ocr' ? 'OCR' : t(`suite.${source}`)}</SelectItem>)}</SelectGroup></SelectContent></Select></Field>
@@ -188,7 +188,7 @@ export function GameTranslationPage({ gameId }: { gameId?: string }) {
         <label className="flex items-center gap-2"><Switch checked={embedStyle.clear ?? false} disabled={active || busy} onCheckedChange={clear => patchStyle({ clear })}><SwitchThumb /></Switch>{t('suite.embedClear')}</label>
       </FieldGroup></details>}
       {!!draft.hookCodes?.length && <Field><FieldLabel>{t('suite.hookCode')}</FieldLabel>{draft.hookCodes.map(code => <div key={code} className="flex items-center justify-between gap-2"><code className="break-all">{code}</code><Button variant="secondary" disabled={busy || active} onClick={() => patch({ hookCodes: draft.hookCodes?.filter(item => item !== code) })}>{t('suite.delete')}</Button></div>)}</Field>}
-      <TextProcessingSceneField key={draft.id} scene={`game:${draft.id}`} disabled={active || busy} />
+      <TextProcessingSceneField key={draft.id} model={languages.mtBinding} scene={`game:${draft.id}`} disabled={active || busy} />
       </FieldGroup></section><div className="screen-settings__footer flex flex-wrap justify-end gap-2"><Button variant="secondary" disabled={active || busy} onClick={() => setDeleting(true)}><Trash2 data-icon="inline-start" />{t('suite.delete')}</Button><Button disabled={active || busy || !draft.name.trim()} onClick={() => void save()}><Save data-icon="inline-start" />{t('suite.save')}</Button></div></CardContent></Card>
     {snapshot.activeGameId === gameId && snapshot.source === 'hook' && snapshot.sessionId && <Card><CardHeader><CardTitle>{t('suite.hookThreads')}</CardTitle></CardHeader><CardContent className="flex flex-col gap-4">
       {!snapshot.threads?.length && <p role="status">{t('suite.hookWaiting')}</p>}

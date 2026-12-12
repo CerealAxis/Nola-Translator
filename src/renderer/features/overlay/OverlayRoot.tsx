@@ -34,6 +34,7 @@ import { Card } from '@/components/ui/card'
 import { Lock, Minus, Monitor, Pin, PinOff, SlidersHorizontal, Unlock, X } from 'lucide-react'
 
 import { DEFAULT_SETTINGS, NO_TRANSLATION_LANGUAGE } from '@/bridge'
+import { quickGatewayBinding, sceneModelBinding } from '../../../shared/model-policy'
 import { DEFAULT_MEETING_MODE } from '../../../shared/meeting-mode'
 import { formatChineseCaption } from '@/chinese-script'
 import { actions, getBridge, sessionStore, stores, useStore } from '@/store'
@@ -66,7 +67,12 @@ export function OverlayRoot() {
   const meeting = quick.meeting
   const meetingActive = !!meeting && ['running', 'starting', 'stopping', 'unknown'].includes(meeting.state)
   const gameVoice = meetingActive && meeting.surface === 'game'
-  const processingActive = useTextProcessingEnabled(gameVoice ? 'game:translation' : meetingActive ? 'meeting' : 'quick-interpret')
+  const subtitleScenario = gameVoice ? 'game' : meetingActive ? 'meeting' : 'realtime'
+  const model = useStore(stores.settings, ({ settings }) => {
+    if (!settings) return undefined
+    return (!meetingActive && quickGatewayBinding(settings, 'mt')) || sceneModelBinding(settings, 'mt')
+  })
+  const processingActive = useTextProcessingEnabled(gameVoice ? 'game:translation' : meetingActive ? 'meeting' : 'quick-interpret', model)
   const wordRules = processingActive ? words : { ...words, maskEnabled: false }
   const meetingRows = meeting?.segments?.filter(segment => gameVoice || meetingSettings.captionScope === 'both' || segment.direction === meetingSettings.captionScope) ?? []
   const session = meetingActive ? { ...quick, status: 'running' as const, sessionId: meeting.meetingId ?? null, segments: meetingRows, interim: null } : quick
@@ -184,7 +190,7 @@ export function OverlayRoot() {
       const previous = reportedTranslationErrors.current.at.get(code) ?? 0
       if (now - previous < 15000) continue
       reportedTranslationErrors.current.at.set(code, now)
-      notifyError(t('shellUi.translationFailed', { reason: translationErrorReason(t, translation) }))
+      notifyError(t('notice.translation'), { description: translationErrorReason(t, translation) })
     }
   }, [failedSignature, session.sessionId, t])
   const sourceTrackLines = orderedSegments.flatMap((segment): TrackLine[] =>
@@ -354,7 +360,7 @@ export function OverlayRoot() {
                 <CaptionTrack
                   key={`source-${session.sessionId ?? 'idle'}-${config.layout}`}
                   kind="source"
-                  lines={maskSubtitleTracks(wordRules, sourceTrackLines, sourceLanguage)}
+                  lines={maskSubtitleTracks(wordRules, sourceTrackLines, sourceLanguage, subtitleScenario)}
                   maxLines={sourceLines}
                   layout={config.layout}
                 />
@@ -365,7 +371,7 @@ export function OverlayRoot() {
                   <CaptionTrack
                     key={`translation-${session.sessionId ?? 'idle'}-${config.layout}`}
                     kind="translation"
-                    lines={maskSubtitleTracks(wordRules, effectiveTranslationTrackLines)}
+                    lines={maskSubtitleTracks(wordRules, effectiveTranslationTrackLines, '*', subtitleScenario)}
                     maxLines={translationLines}
                     layout={config.layout}
                   />
@@ -467,7 +473,7 @@ export function OverlayRoot() {
           </GhostButton>
         </div>
 
-        {!meetingActive ? <OverlayControls active={active} locked={locked} /> : !locked ? <div className="nola-caption-controls"><Button variant="secondary" size="sm" onClick={() => void getBridge()?.meetingMode?.setPaused(!meeting?.paused).catch(error => notifyError(t('meeting.pauseFailed'), { cause: error }))}>{t(meeting?.paused ? 'workspace.resume' : 'workspace.pause')}</Button></div> : null}
+        {!meetingActive ? <OverlayControls active={active} locked={locked} /> : !locked ? <div className="nola-caption-controls"><Button variant="secondary" size="sm" onClick={() => void getBridge()?.meetingMode?.setPaused(!meeting?.paused).catch(error => notifyError(t(meeting?.paused ? 'notice.resume' : 'notice.pause'), { cause: error }))}>{t(meeting?.paused ? 'workspace.resume' : 'workspace.pause')}</Button></div> : null}
 
       </section>
     </main>

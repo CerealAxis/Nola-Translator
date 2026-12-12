@@ -5,7 +5,7 @@ import { z } from 'zod'
 import type { GlossaryLibrary } from '../shared/glossary'
 import { glossaryEntryKey } from '../shared/glossary-match'
 import {
-  parseTextSetting, preprocessingIds, type TextProcessingConfig,
+  parseTextSetting, preprocessingIds, supportsTranslationOptimization, type TextProcessingConfig,
   type TextProcessingRequest, type TextProcessingResult, type TextReplacementTable,
 } from '../shared/text-processing'
 import type { BackendSupervisor } from './backend-supervisor'
@@ -160,12 +160,12 @@ export class TextProcessing {
 
   snapshot() { return this.document }
 
-  separatesEmbedded(scene: string) {
+  separatesEmbedded(scene: string, model: string) {
     const values = this.document.values
-    if (values['scene:' + scene] === false) return false
+    const optimize = values['scene:' + scene] !== false && supportsTranslationOptimization(model)
     const enabled = values.enabled as Record<string, boolean> | undefined
-    return Boolean(enabled && (enabled['replace-before'] || enabled['python-optimize'] ||
-      preprocessingIds.some(id => enabled[id] && !embeddedPreprocessing.has(id))))
+    return Boolean(enabled && (optimize && (enabled['replace-before'] || enabled['python-optimize']) ||
+      values['preprocess:' + scene] === true && preprocessingIds.some(id => enabled[id] && !embeddedPreprocessing.has(id))))
   }
 
   report(issue: TextProcessingResult['issues'][number]) {
@@ -209,12 +209,16 @@ export class TextProcessing {
     return this.apply({ ...this.document, values }, 'preview', { text, kind: 'preview' })
   }
 
-  async prepare(scene: string, input: TextProcessingRequest, signal?: AbortSignal, document?: TextProcessingConfig) {
+  async prepare(scene: string, { model, ...input }: TextProcessingRequest & { model?: string }, signal?: AbortSignal, document?: TextProcessingConfig) {
     await this.ready.catch(() => {})
-    const config = document ?? this.document
-    const enabled = config.values.enabled as Record<string, boolean> | undefined
-    const choice = config.values['scene:' + scene]
-    const active = choice !== false
+    const original = document ?? this.document
+    const { values } = original
+    const choice = values['scene:' + scene]
+    const active = choice !== false && supportsTranslationOptimization(model)
+    const preprocess = values['preprocess:' + scene] === true
+    const enabled = Object.fromEntries(Object.entries(values.enabled ?? {}).filter(([id, on]) =>
+      on && (preprocessingIds.some(name => name === id) ? preprocess : active)))
+    const config = { ...original, values: { ...values, enabled } }
     const run = async (phase: 'input' | 'output', data: TextProcessingRequest, context?: unknown) => {
       try {
         return await this.apply(config, phase, data, context, signal)
@@ -224,8 +228,8 @@ export class TextProcessing {
         return { text: data.text, skip: false, context: undefined, issues: [] }
       }
     }
-    const processInput = active && (preprocessingIds.some(id => enabled?.[id]) ||
-      optimizationIds.slice(0, 3).some(id => enabled?.[id]))
+    const processInput = preprocessingIds.some(id => enabled[id]) ||
+      optimizationIds.slice(0, 3).some(id => enabled[id])
     const processed = processInput ? await run('input', input) : { text: input.text, skip: false, context: undefined }
     return {
       text: processed.text, skip: processed.skip, glossary: active, protect: active,

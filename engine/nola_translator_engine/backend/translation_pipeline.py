@@ -336,7 +336,7 @@ class TranslationScheduler:
             glossary = task.glossary
             optimization_context = None
             if document:
-                if processing_active:
+                if text_processing.has_input_filters(document, source, task.key[3]):
                     prepared = await text_processing.apply(document, "input", text, source, task.key[3])
                     text_processing.report_realtime(document, prepared["issues"])
                     if not self._current(task, state):
@@ -355,7 +355,6 @@ class TranslationScheduler:
                 provider_options=self.provider_options,
                 translation_context={
                     **task.context, "glossary": glossary,
-                    **({"skip_unsupported_glossary": True} if self.text_processing_scene else {}),
                 } if glossary else task.context,
             )
             arguments = {
@@ -381,6 +380,9 @@ class TranslationScheduler:
                 if not final or not self.fallback_model_id or not self._current(task, state):
                     raise
                 arguments["request"] = replace(request, model_id=self.fallback_model_id)
+                if not text_processing.supports_optimization(self.fallback_model_id):
+                    processing_active = False
+                    ctx = replace(ctx, translation_context=task.context)
                 started = unix_ms() if self.latency_detection else None
                 result = await self.gateway.translate(replace(
                     ctx, cloud_deadline=time.monotonic() + self.final_deadline_s, provider_options=self.fallback_provider_options,
@@ -479,7 +481,7 @@ class TranslationScheduler:
         state.committed.add(language)
 
     def _make_task(self, base_key: tuple[str, int, str], state: _Segment, language: str, task_class: str, matched: Any) -> _Task:
-        document = text_processing.current_document() if self.text_processing_scene else {}
+        document = text_processing.scene_document(self.text_processing_scene, self.model_id)
         terms, term_key = self._glossary_terms(state.source["text"], language, state.source.get("language", "auto"), document)
         state.glossary_keys[language] = term_key
         if terms is None:
@@ -525,7 +527,7 @@ class TranslationScheduler:
             return None, str(error)
 
     async def refresh_glossary(self):
-        document = text_processing.current_document() if self.text_processing_scene else {}
+        document = text_processing.scene_document(self.text_processing_scene, self.model_id)
         for key, state in tuple(self._segments.items()):
             for lang in state.glossary_keys.keys() - state.committed:
                 _, signature = self._glossary_terms(state.source["text"], lang, state.source.get("language", "auto"), document)

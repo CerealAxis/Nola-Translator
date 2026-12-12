@@ -1,4 +1,9 @@
+import { fontFamilyCss } from '../../../shared/desktop-appearance'
 import type { ScreenBlurPatch, ScreenRegion, ScreenTextBlock } from '../../../shared/screen-translation'
+
+export function screenFontFamily(font?: string) {
+  return !font || font === 'system' ? 'var(--font-ui)' : fontFamilyCss(font) + ', var(--font-ui)'
+}
 
 export interface OverlayLayout {
   id: string; x: number; y: number; width: number; height: number; angle: number
@@ -20,20 +25,20 @@ export function visibleScreenBlocks(blocks: ScreenTextBlock[]): ScreenTextBlock[
   return visible
 }
 
-export function layoutScreenOverlay(blocks: ScreenTextBlock[], viewport: Viewport, preferredSize: number,
-  showSource: boolean, measure: MeasureScreenText, regions: ScreenRegion[] = []): OverlayLayout[] {
+export function layoutScreenOverlay(blocks: ScreenTextBlock[], viewport: Viewport,
+  measure: MeasureScreenText, regions: ScreenRegion[] = []): OverlayLayout[] {
   const { width: viewportWidth, height: viewportHeight } = viewport
   const boxes = blocks.filter(block => !block.hidden).map(block => ({
     id: block.id, left: block.x * viewportWidth, right: (block.x + block.width) * viewportWidth,
     top: block.y * viewportHeight, bottom: (block.y + block.height) * viewportHeight,
   }))
-  return visibleScreenBlocks(blocks).filter(block => showSource || block.text.trim() !== block.translation!.trim()).map(block => {
+  return visibleScreenBlocks(blocks).filter(block => block.text.trim() !== block.translation!.trim()).map(block => {
     const region = regions.find(item => item.id === block.regionId)
     const left = Math.max(0, (region?.x ?? 0) * viewportWidth)
     const top = Math.max(0, (region?.y ?? 0) * viewportHeight)
     const right = Math.min(viewportWidth, region ? (region.x + region.width) * viewportWidth : viewportWidth)
     const bottom = Math.min(viewportHeight, region ? (region.y + region.height) * viewportHeight : viewportHeight)
-    const text = showSource ? `${block.text}\n${block.translation}` : block.translation!
+    const text = block.translation!
     const quad = block.quad?.map(([x, y]) => [x * viewportWidth, y * viewportHeight])
     const angle = quad ? Math.atan2(quad[1][1] - quad[0][1], quad[1][0] - quad[0][0]) * 180 / Math.PI : block.angle
     const rotate = !!quad && Math.abs(angle) >= 0.6
@@ -59,7 +64,7 @@ export function layoutScreenOverlay(blocks: ScreenTextBlock[], viewport: Viewpor
         }
       }
     }
-    const largest = preferredSize || Math.max(8, Math.min(160, Math.round(lineHeight * 0.96)))
+    const largest = Math.max(8, Math.min(160, Math.round(lineHeight * 0.96)))
     const smallest = Math.min(largest, 9)
     const fittedHeight = (size: number) => {
       if (width <= 0 || availableHeight <= 0) return 0
@@ -89,18 +94,19 @@ export function layoutScreenOverlay(blocks: ScreenTextBlock[], viewport: Viewpor
   })
 }
 
-export function measureScreenOverlay(blocks: ScreenTextBlock[], viewport: Viewport, preferredSize: number,
-  showSource: boolean, language: string, regions?: ScreenRegion[]): OverlayLayout[] {
+export function measureScreenOverlay(blocks: ScreenTextBlock[], viewport: Viewport, fontFamily: string,
+  language: string, regions?: ScreenRegion[]): OverlayLayout[] {
   if (!blocks.some(block => block.status === 'ready' && block.translation)) return []
   const paragraph = document.createElement('p')
   paragraph.className = 'screen-overlay__paragraph'
+  paragraph.style.fontFamily = screenFontFamily(fontFamily)
   paragraph.lang = language
   paragraph.dir = 'auto'
   paragraph.setAttribute('aria-hidden', 'true')
   Object.assign(paragraph.style, { position: 'fixed', inset: '0 auto auto 0', visibility: 'hidden', contain: 'layout style' })
   document.body.append(paragraph)
   try {
-    return layoutScreenOverlay(blocks, viewport, preferredSize, showSource, (text, width, fontSize) => {
+    return layoutScreenOverlay(blocks, viewport, (text, width, fontSize) => {
       if (paragraph.textContent !== text) paragraph.textContent = text
       paragraph.style.width = `${width}px`
       paragraph.style.setProperty('--screen-font-size', `${fontSize}px`)

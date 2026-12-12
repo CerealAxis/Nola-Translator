@@ -660,17 +660,19 @@ async def infer(request, runtime, *, prepare_only=False):
 
 
 async def translate_with_glossary(provider, request):
-    from .backend.glossary import GlossaryTerm, active_glossary, glossary_prompt
+    from .backend.glossary import GlossaryTerm, active_glossary, glossary_prompt, terminology_prompt
     from .translation.hymt2 import HyMt2TranslationProvider
     from .translation.index_translate import IndexTranslateLocalProvider
     from .translation.network import _BudgetedChatProvider
 
     terms = [GlossaryTerm.model_validate(term) for term in request.get('glossary', [])]
     if terms and not isinstance(provider, _BudgetedChatProvider) and getattr(provider, 'name', '') not in (
-        'hymt2', 'hymt3', 'index-translate-local', 'index-translate-transformers', 'transformers-causal',
+        'hymt2', 'hymt3', 'index-translate-local', 'index-translate-transformers', 'transformers-causal', 'onnx-causal',
     ):
         raise ValueError('glossaryUnsupported')
     instructions = glossary_prompt(terms)
+    if terms and getattr(provider, 'name', '') in ('hymt2', 'hymt3', 'transformers-causal', 'onnx-causal'):
+        instructions = terminology_prompt(terms, any(request[key].split('-')[0] in ('zh', 'yue') for key in ('source', 'target')))
     if instructions:
         from .translation.network import _estimate_tokens
         manager = getattr(provider, 'manager', None)
@@ -684,7 +686,16 @@ async def translate_with_glossary(provider, request):
             options['timeout_s'] = None
             if request.get('warmup'):
                 options['max_tokens'] = 64
-        return await provider.translate(request['text'], request['source'], request['target'], **options)
+        result = await provider.translate(request['text'], request['source'], request['target'], **options)
+        if instructions or isinstance(provider, HyMt2TranslationProvider):
+            output = result.text.casefold()
+            source = request['text'].casefold()
+            markers = ("translation glossary (data", "reference the following translations", "参考下面的翻译",
+                       "only output the translated result", "只需要输出翻译后的结果", "translate the following text into",
+                       "将以下文本翻译为", "apply fixed translations exactly")
+            if any(marker in output and marker not in source for marker in markers):
+                raise ValueError("translationPromptEcho")
+        return result
     finally:
         active_glossary.reset(token)
 

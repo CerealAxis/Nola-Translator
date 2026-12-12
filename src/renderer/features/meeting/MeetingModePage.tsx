@@ -194,9 +194,11 @@ export function useMeetingTranslation(surface: MeetingSurface = 'meeting', enabl
         return
       }
       setSnapshot({ state: 'starting', passthroughActive: false, surface })
+      let saving = true
       try {
         if (game) localStorage.setItem(gameSettingsKey, JSON.stringify(route))
         else await actions.settings.updateSettings({ meetingMode: route })
+        saving = false
         const started = await (game ? api.start(route, surface) : api.start(route))
         setSnapshot(started)
         if (game && started.state === 'running' && started.surface === 'game') {
@@ -206,20 +208,19 @@ export function useMeetingTranslation(surface: MeetingSurface = 'meeting', enabl
         }
         return started
       } catch (error) {
-        notifyError(t('meeting.startFailed'), { cause: error })
+        notifyError(t(saving ? 'notice.save' : 'notice.start'), { cause: error })
         setSnapshot({ state: 'failed', passthroughActive: false })
       }
     } else if (canStop) {
       try { setSnapshot(await api.stop()) }
       catch (error) {
-        notifyError(t('meeting.stopFailed'), { cause: error })
+        notifyError(t(game ? 'notice.voice' : 'notice.meeting'), { cause: error, description: t(game ? 'notice.gameStopFailed' : 'meeting.stopFailed') })
       }
     }
   }
-  useMeetingErrorNotice(ownsSession ? snapshot.error : undefined)
+  useMeetingErrorNotice(ownsSession ? snapshot.error : undefined, game)
 
   const processingFields = <>
-    <RealtimeProcessingField id={game ? "game-voice-pipeline" : "meeting-pipeline"} className="nola-settings-field" disabled={locked} value={mode.pipeline === 'auto' ? 'default' : mode.pipeline} onChange={value => change('pipeline', value === 'default' ? 'auto' : value)} />
     <Field className="nola-settings-field nola-language-pair-field">
       <ModelAvailabilityLabel label={t('shellUi.languageDirection')} hint={t('meeting.languageDirectionHint')} />
       <LanguageDirectionSelect source={mode.localLanguage} target={mode.remoteLanguage} sourceCodes={localCodes} targetCodes={remoteCodes}
@@ -228,6 +229,9 @@ export function useMeetingTranslation(surface: MeetingSurface = 'meeting', enabl
         onSourceChange={value => change('localLanguage', value)} onTargetChange={value => change('remoteLanguage', value)}
         onSwap={localCodes.includes(mode.remoteLanguage) && remoteCodes.includes(mode.localLanguage) ? () => setDraft(previous => ({ ...(previous ?? mode), localLanguage: mode.remoteLanguage, remoteLanguage: mode.localLanguage })) : undefined} />
     </Field>
+    <RealtimeProcessingField id={game ? "game-voice-pipeline" : "meeting-pipeline"} className="nola-settings-field" disabled={locked} value={mode.pipeline === 'auto' ? 'default' : mode.pipeline} onChange={value => change('pipeline', value === 'default' ? 'auto' : value)} />
+  </>
+  const voiceFields = <>
     {!directSpeech && ([
       { enabled: mode.uplinkEnabled, key: 'uplinkVoiceRef', target: mode.remoteLanguage, label: 'meeting.uplinkVoice' },
       { enabled: mode.downlinkEnabled, key: 'downlinkVoiceRef', target: mode.localLanguage, label: 'meeting.downlinkVoice' },
@@ -267,23 +271,25 @@ export function useMeetingTranslation(surface: MeetingSurface = 'meeting', enabl
       {t('session.virtualCableInstall')}
     </Button> : null}
   </>
-  const fields = game ? <>{processingFields}{deviceFields}</> : <>
+  const translationModel = sceneModelBinding(settings, 'mt')
+  const fields = game ? <>{processingFields}{voiceFields}{deviceFields}</> : <>
     <FieldGroup className="nola-settings-fields">
       <h4 className="nola-settings-heading">{t('session.processingGroup')}</h4>
       {processingFields}
-      <TextProcessingSceneField scene="meeting" disabled={locked} />
-      <Field className="nola-settings-field"><FieldLabel htmlFor="meeting-speakers">{t('meeting.showSpeaker')}</FieldLabel><Switch id="meeting-speakers" checked={mode.showSpeaker} onCheckedChange={value => change('showSpeaker', value)}><SwitchThumb /></Switch></Field>
-      <Field className="nola-settings-field"><FieldLabel htmlFor="meeting-captionScope">{t('meeting.captionScope')}</FieldLabel><SettingSelect id="meeting-captionScope" value={mode.captionScope} ariaLabel={t('meeting.captionScope')} options={[{ value: 'uplink', label: t('meeting.me') }, { value: 'downlink', label: t('meeting.remote') }, { value: 'both', label: t('meeting.both') }]} onChange={value => { if (value === 'uplink' || value === 'downlink' || value === 'both') change('captionScope', value) }} /></Field>
+      {!directSpeech && <TextProcessingSceneField scene="meeting" model={translationModel} disabled={locked} />}
     </FieldGroup>
     <FieldGroup className="nola-settings-fields">
-      <h4 className="nola-settings-heading">{t('meeting.routing')}</h4>
+      <h4 className="nola-settings-heading">{t('session.audioCaptionGroup')}</h4>
       <Field className="nola-settings-field"><FieldLabel htmlFor="meeting-send">{t('meeting.sendDirection')}</FieldLabel><Switch id="meeting-send" checked={mode.uplinkEnabled} onCheckedChange={value => change('uplinkEnabled', value)} disabled={locked}><SwitchThumb /></Switch></Field>
       <Field className="nola-settings-field"><FieldLabel htmlFor="meeting-receive">{t('meeting.receiveDirection')}</FieldLabel><Switch id="meeting-receive" checked={mode.downlinkEnabled} onCheckedChange={value => change('downlinkEnabled', value)} disabled={locked}><SwitchThumb /></Switch></Field>
       {deviceFields}
       {deviceSelect('headphonesId', !mode.downlinkEnabled)}
+      {voiceFields}
+      <Field className="nola-settings-field"><FieldLabel htmlFor="meeting-captionScope">{t('meeting.captionScope')}</FieldLabel><SettingSelect id="meeting-captionScope" value={mode.captionScope} ariaLabel={t('meeting.captionScope')} options={[{ value: 'uplink', label: t('meeting.me') }, { value: 'downlink', label: t('meeting.remote') }, { value: 'both', label: t('meeting.both') }]} onChange={value => { if (value === 'uplink' || value === 'downlink' || value === 'both') change('captionScope', value) }} /></Field>
+      <Field className="nola-settings-field"><FieldLabel htmlFor="meeting-speakers">{t('meeting.showSpeaker')}</FieldLabel><Switch id="meeting-speakers" checked={mode.showSpeaker} onCheckedChange={value => change('showSpeaker', value)}><SwitchThumb /></Switch></Field>
     </FieldGroup>
   </>
-  return { fields, run, mode, snapshot, running, canStop, pending, occupied, installing, loading: !!api && (statusLoading || !initialDevicesReady), available: !!api }
+  return { fields, translationModel, directSpeech, run, mode, snapshot, running, canStop, pending, occupied, installing, loading: !!api && (statusLoading || !initialDevicesReady), available: !!api }
 }
 
 export function MeetingModePage() {

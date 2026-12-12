@@ -273,11 +273,11 @@ export function OverlayControls({ active, locked }: OverlayControlsProps) {
    */
   const toggleMic = async (): Promise<void> => {
     if (status === 'running') {
-      await actions.session.pauseSession().catch(error => notifyError(t('session.pauseFailed'), { cause: error }))
+      await actions.session.pauseSession().catch(error => notifyError(t('notice.pause'), { cause: error }))
       return
     }
     if (status === 'paused') {
-      await actions.session.resumeSession().catch(error => notifyError(t('session.pauseFailed'), { cause: error }))
+      await actions.session.resumeSession().catch(error => notifyError(t('notice.resume'), { cause: error }))
       return
     }
     if (status === 'idle' || status === 'error') {

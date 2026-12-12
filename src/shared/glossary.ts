@@ -8,7 +8,7 @@ export const glossaryScopeSchema = z.discriminatedUnion('mode', [
   z.object({ mode: z.literal('global') }).strict(),
   z.object({ mode: z.literal('selected'), targets: z.array(z.union([
     z.object({ kind: z.enum(['screen', 'game', 'comic']), ids: z.union([z.literal('*'), z.array(id).min(1).max(1000)]) }).strict(),
-    z.object({ kind: z.enum(['realtime', 'tool']) }).strict(),
+    z.object({ kind: z.enum(['realtime', 'meeting', 'tool']) }).strict(),
     z.object({ kind: z.literal('website'), patterns: z.array(z.string().max(2048).refine(value => /^(\*\.)?[a-z0-9.-]+(?::\d+)?(?:\/[^?#]*)?$/i.test(value), 'invalidScope')).max(100) }).strict(),
   ])).min(1).max(100) }).strict(),
 ])
@@ -32,9 +32,17 @@ export type GlossaryEntry = z.infer<typeof glossaryEntrySchema>
 export type GlossaryLibrary = z.infer<typeof glossaryLibrarySchema>
 export type GlossaryDocument = z.infer<typeof glossaryDocumentSchema>
 export type GlossaryScope = z.infer<typeof glossaryScopeSchema>
+// Older desktop libraries used one scope for both live translation and meetings.
+export function expandLegacyRealtimeScopes(libraries: { scope: GlossaryScope }[]) {
+  for (const { scope } of libraries) {
+    if (scope.mode !== 'selected' || !scope.targets.some(target => target.kind === 'realtime')) continue
+    if (!scope.targets.some(target => target.kind === 'meeting')) scope.targets.push({ kind: 'meeting' })
+  }
+}
+
 export type GlossarySelection = z.infer<typeof glossarySelectionSchema>
 export const glossaryContextSchema = z.object({
-  scenario: z.enum(['screen', 'game', 'comic', 'realtime', 'tool']), projectId: id.optional(), pageUrl: z.string().url().max(4096).optional(),
+  scenario: z.enum(['screen', 'game', 'comic', 'realtime', 'meeting', 'tool']), projectId: id.optional(), pageUrl: z.string().url().max(4096).optional(),
 }).strict()
 export type GlossaryContext = z.infer<typeof glossaryContextSchema>
 export const glossaryCommandSchema = z.discriminatedUnion('action', [

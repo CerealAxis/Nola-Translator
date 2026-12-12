@@ -309,14 +309,14 @@ class OnnxCausalTranslationRuntime:
         return bundle.tokenizer.decode(generated, skip_special_tokens=True).strip()
 
     def _prompt(self, text: str, target: str) -> str:
-        from ..backend.glossary import active_glossary
+        from .hymt2 import translation_prompt
         from ..model_capabilities import normalize
         from ..models.hymt3_catalog import HYMT3_LANGUAGE_NAMES
         from .index_translate_languages import LANGUAGE_NAMES
 
         code = normalize(target)
         target_name = HYMT3_LANGUAGE_NAMES.get(code) or LANGUAGE_NAMES.get(code, target)
-        return f"Translate the following text into {target_name}. Only output the translation:{active_glossary.get()}\n{text}"
+        return translation_prompt(text, code, target_name)
 
     def translate_sync(self, text: str, source: str, target: str) -> str:
         del source

@@ -149,7 +149,7 @@ export function PrismTextSelection(props: HTMLAttributes<HTMLDivElement>) {
       await navigator.clipboard.writeText(selected)
       touch.current = false
       setBounds(undefined)
-    } catch (cause) { notifyError(t('suite.actionFailed'), { cause }) }
+    } catch (cause) { notifyError(t('notice.copy'), { cause }) }
   }
   return <>
     <div {...props} ref={root} onContextMenu={event => { if (touch.current) event.preventDefault() }} />

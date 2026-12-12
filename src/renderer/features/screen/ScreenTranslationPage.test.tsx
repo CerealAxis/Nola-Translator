@@ -14,7 +14,7 @@ vi.mock('@/available-models', () => ({ useGatewaySnapshot: () => ({ state: fixtu
 }) }))
 const initial = store.stores.settings.getState()
 const initialModels = store.stores.models.getState()
-const snapshot: ScreenSnapshot = { status: 'ready', config: screenConfigSchema.parse({ sourceId: 'screen:1:0', sourceName: 'Display', model: 'cloud:mymemory', processingMode: 'cascade', captureMode: 'regions',
+const snapshot: ScreenSnapshot = { status: 'ready', config: screenConfigSchema.parse({ fontSize: 18, showSource: true, opacity: 0.92, sourceId: 'screen:1:0', sourceName: 'Display', model: 'cloud:mymemory', processingMode: 'cascade', captureMode: 'regions',
   regions: [{ id: '8ddba01d-f7dd-4ea2-b24e-0a3220212420', x: 0, y: 0, width: 1, height: 1 }] }),
   sessionId: 'session', epoch: 0, shortcutError: false, frames: 0, ocrMs: 0, translationMs: 0,
   blocks: [{ id: 'block', regionId: 'region', text: 'Foreign screen text', translation: 'Translated screen text', revision: 1,
@@ -34,12 +34,14 @@ beforeEach(() => {
   fixture.mt = [{ binding: 'cloud:mymemory', name: 'MyMemory', kind: 'mt', origin: 'cloud', free: true, sourceLanguages: ['en', 'zh'], targetLanguages: ['zh', 'en'] }]
   store.stores.models.setState({ resources: [] })
   store.stores.settings.setState({ settings: { ...DEFAULT_SETTINGS, uiLanguage: 'zh-CN' } })
-  let current = snapshot
+  let current = structuredClone(snapshot)
+  // A running Electron main process can still send the previous config after a renderer reload.
+  Reflect.deleteProperty(current.config, 'fontFamily')
   command = vi.fn(async value => {
     if (value.action === 'configure') current = { ...current, config: value.config }
     return current
   })
-  vi.spyOn(store, 'getBridge').mockReturnValue({ screenTranslation: { snapshot: async () => current,
+  vi.spyOn(store, 'getBridge').mockReturnValue({ settings: { listInstalledFonts: async () => ['Arial'] }, screenTranslation: { snapshot: async () => current,
     sources: async () => [{ id: 'screen:1:0', name: 'Display', kind: 'screen', preview: '' }],
     command, onChanged,
   } } as unknown as NolaBridge)
@@ -57,23 +59,31 @@ it('starts a continuous cloud translation session with on-demand OCR and the pub
   expect(command.mock.calls.map(([value]) => value.action)).toEqual(['configure', 'start'])
 })
 
-it('edits OCR interval and mask opacity as numbers with separate units', async () => {
+it('saves the OCR interval and translation font with automatic styling', async () => {
   render(<ScreenTranslationPage />)
   const interval = await screen.findByRole('spinbutton', { name: '识别间隔' })
-  const opacity = screen.getByRole('spinbutton', { name: '遮罩不透明度' })
+  const font = screen.getByRole('combobox', { name: '译文字体' })
+  expect(font).toHaveTextContent('系统默认')
+  expect(snapshot.config).not.toHaveProperty('fontSize')
+  expect(snapshot.config).not.toHaveProperty('showSource')
+  expect(snapshot.config).not.toHaveProperty('opacity')
+  expect(screen.queryByText('字号')).toBeNull()
+  expect(screen.queryByText('显示原文')).toBeNull()
+  expect(screen.queryByText('遮罩不透明度')).toBeNull()
   await waitFor(() => expect(interval).toBeEnabled())
   expect(interval).toHaveAccessibleDescription('ms')
-  expect(opacity).toHaveAccessibleDescription('%')
 
   fireEvent.change(interval, { target: { value: '900' } })
   await waitFor(() => expect(command).toHaveBeenCalledWith(expect.objectContaining({
     action: 'configure',
     config: expect.objectContaining({ intervalMs: 900 }),
   })))
-  fireEvent.change(opacity, { target: { value: '75' } })
+  const user = userEvent.setup()
+  await user.click(font)
+  await user.click(await screen.findByRole('option', { name: 'Arial' }))
   await waitFor(() => expect(command).toHaveBeenCalledWith(expect.objectContaining({
     action: 'configure',
-    config: expect.objectContaining({ opacity: 0.75 }),
+    config: expect.objectContaining({ fontFamily: 'Arial' }),
   })))
 })
 

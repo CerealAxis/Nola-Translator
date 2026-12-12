@@ -77,7 +77,7 @@ export function Popup({ store }: PopupProps) {
   const canTranslate = Boolean(state.origin) && state.availability !== 'restricted' && !siteDisabled && !state.pending && !acting
   const pageEnabled = settings.pageProvider !== DISABLED_PROVIDER
   const subtitlesEnabled = settings.subtitleProvider !== DISABLED_PROVIDER
-  const save = (patch: Parameters<typeof savePreferences>[0]) => { void savePreferences(patch).then(() => setLocalError(undefined)).catch(() => setLocalError('internalError')) }
+  const save = (patch: Parameters<typeof savePreferences>[0]) => { void savePreferences(patch).then(() => setLocalError(undefined)).catch(() => setLocalError('toastSave')) }
   const act = (type: Parameters<typeof store.send>[0]) => {
     setActing(true); setLocalError(undefined)
     void store.send(type).catch(() => setLocalError('internalError')).finally(() => setActing(false))

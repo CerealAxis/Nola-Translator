@@ -67,7 +67,7 @@ export function useScreenLanguageModels({ source, binding, needsOcr = true }: { 
     ...(!translator && (!mtBinding || bindingIsLocal(mtBinding)) ? ['MT'] : []),
     ...(needsOcr && !ocrCodes.length ? ['OCR'] : []),
   ]
-  return { sourceLanguages, targetLanguages: targetsFor(source), targetsFor, unavailable, requiredModels } as const
+  return { mtBinding, sourceLanguages, targetLanguages: targetsFor(source), targetsFor, unavailable, requiredModels } as const
 }
 
 export function useModelOptions(recognitionId?: string, translationId?: string, source?: string, target?: string, internalRealtime = false) {

@@ -22,7 +22,7 @@ function SignScan({ x, y, width, height, surface, original, children }: {
   </g>
 }
 
-export function HarborScene() {
+export function HarborScene({ fontFamily }: { fontFamily?: string }) {
   const { t } = useI18n()
 
   return <svg className="screen-scene-game" viewBox="0 0 460 208" role="img" aria-label={t('screen.sceneDescription')}>
@@ -94,13 +94,13 @@ export function HarborScene() {
         <text x="63.5" y="15" fontSize="14" letterSpacing="1.35">TIDEGLASS</text>
         <text x="63.5" y="29" fontSize="11" letterSpacing=".85">FERRY TERMINAL</text>
       </g>}>
-        <text x="63.5" y="15" fontSize="14">{t('screen.sceneHarbor')}</text>
-        <text x="63.5" y="30" fontSize="13">{t('screen.sceneTerminal')}</text>
+        <text x="63.5" y="15" fontSize="14" style={{ fontFamily }}>{t('screen.sceneHarbor')}</text>
+        <text x="63.5" y="30" fontSize="13" style={{ fontFamily }}>{t('screen.sceneTerminal')}</text>
       </SignScan>
       <SignScan x={290} y={106} width={68} height={18} surface="#f7eccf" original={
         <text x="34" y="12" fontSize="10">NEXT FERRY</text>
       }>
-        <text x="34" y="13" fontSize="11">{t('screen.sceneDeparture')}</text>
+        <text x="34" y="13" fontSize="11" style={{ fontFamily }}>{t('screen.sceneDeparture')}</text>
       </SignScan>
       <text x="324" y="141" fontSize="15" letterSpacing="1">08:40</text>
     </g>

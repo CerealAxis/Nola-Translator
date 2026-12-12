@@ -18,18 +18,15 @@ import { Field, FieldGroup, FieldLabel } from '@/components/ui/field'
 import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Input } from '@/components/ui/input'
 import { InputGroup, InputGroupAddon, UnitNumberInput } from '@/components/ui/input-group'
-import { SliderRoot, SliderControl, SliderTrack, SliderIndicator, SliderThumb } from '@/components/ui/slider'
-import { Switch, SwitchThumb } from '@/components/ui/switch'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Spinner } from '@/components/ui/spinner'
 import { ModelAvailabilityLabel } from '../workspace/ModelAvailabilityLabel'
 import { normalizeLanguage } from '../../../shared/languages'
 import { DEFAULT_SETTINGS } from '../../../shared/settings'
 import { defaultModelBinding, isModelEnabled } from '../../../shared/model-policy'
-import { SUPPORT_ERROR_CATALOG, type SupportErrorCode } from '../../../shared/error-catalog'
-import { normalizeThrownError, stripIpcErrorMessage } from '../../../shared/ipc-error'
+import { normalizeThrownError, restoreIpcError } from '../../../shared/ipc-error'
 import { screenConfigSchema, screenProcessingMode, screenTranslationModel, type ScreenCommand, type ScreenConfig, type ScreenSource, type ScreenSnapshot } from '../../../shared/screen-translation'
-import { measureScreenOverlay } from './overlay-layout'
+import { measureScreenOverlay, screenFontFamily } from './overlay-layout'
 import { HarborScene } from './HarborScene'
 
 const presetMenuItem = 'nola-menu-item flex cursor-pointer items-center gap-2 rounded-nola-ui-md px-3 py-2 type-body data-disabled:opacity-50'
@@ -56,9 +53,9 @@ export function ScreenTranslationPage() {
   const draft = useRef(config)
   const pendingConfig = useRef<ScreenConfig | undefined>(undefined)
   const processingMode = screenProcessingMode(config)
-  const modelBinding = screenTranslationModel(config, settings)
+  const modelBinding = screenTranslationModel(config, settings) || (processingMode === 'cascade' ? models[0]?.binding : undefined)
   const { sourceLanguages, targetLanguages, targetsFor, unavailable, requiredModels } = useScreenLanguageModels({
-    source: config.sourceLanguage, binding: modelBinding || (processingMode === 'cascade' ? models[0]?.binding : undefined),
+    source: config.sourceLanguage, binding: modelBinding,
   })
   const incompatible = unavailable === 'pair' || !unavailable && (!sourceLanguages.includes(normalizeLanguage(config.sourceLanguage))
     || !targetLanguages.includes(normalizeLanguage(config.targetLanguage)))
@@ -69,13 +66,21 @@ export function ScreenTranslationPage() {
   const [ocrSaving, setOcrSaving] = useState(false)
   const [intervalInput, setIntervalInput] = useState<string>()
   const [thresholdInput, setThresholdInput] = useState<string>()
-  const [opacityInput, setOpacityInput] = useState<string>()
-  const [opacityPreview, setOpacityPreview] = useState<number>()
+  const [fonts, setFonts] = useState<string[]>([])
+  useEffect(() => {
+    let active = true
+    getBridge()?.settings?.listInstalledFonts?.().then(names => {
+      if (active) setFonts(names)
+    }).catch(cause => {
+      if (active) notifyError(t('settings.fontUnavailable'), { cause })
+    })
+    return () => { active = false }
+  }, [t])
   const [sources, setSources] = useState<ScreenSource[]>([])
   useEffect(() => {
     if (!api || config.captureMode !== 'window') return
     let live = true
-    void api.sources().then(value => { if (live) setSources(value.filter(source => source.kind === 'window')) }).catch(error => notifyError(t('suite.actionFailed'), { cause: error }))
+    void api.sources().then(value => { if (live) setSources(value.filter(source => source.kind === 'window')) }).catch(error => notifyError(t('notice.windows'), { cause: error }))
     return () => { live = false }
   }, [api, config.captureMode])
   const savedConfig = useRef<ScreenConfig | undefined>(undefined)
@@ -88,7 +93,7 @@ export function ScreenTranslationPage() {
     setSnapshot(value)
     const changed = JSON.stringify(value.config) !== JSON.stringify(savedConfig.current)
     savedConfig.current = value.config
-    if ((changed || syncDraft) && !pendingConfig.current) setDraft(value.config)
+    if ((changed || syncDraft) && !pendingConfig.current) setDraft(screenConfigSchema.parse(value.config))
   }
   useEffect(() => {
     if (!api) return
@@ -116,12 +121,12 @@ export function ScreenTranslationPage() {
       setDraft({ ...draft.current, sourceLanguage: source ?? draft.current.sourceLanguage, targetLanguage: target ?? draft.current.targetLanguage })
     }
   }, [sourceLanguages.join('|'), targetLanguages.join('|'), config.sourceLanguage, config.targetLanguage, snapshot?.status, unavailable])
-  const reportCommandError = (error: unknown, preset = false) => {
-    const failure = normalizeThrownError({ message: stripIpcErrorMessage(error instanceof Error ? error.message : '') })
-    const title = failure.code === 'presetNameExists' ? t('screen.presetNameExists') : t(preset ? 'screen.presetFailed' : 'suite.actionFailed')
-    const code = failure.supportCode as SupportErrorCode
-    const detail = t(SUPPORT_ERROR_CATALOG[code].messageKey)
-    notifyError(title, { description: detail !== title && !/\{\w+\}/.test(detail) ? detail : undefined, supportCode: code })
+  const reportCommandError = (error: unknown, action: ScreenCommand['action']) => {
+    const failure = normalizeThrownError(restoreIpcError(error))
+    const title = action.includes('Preset') ? 'notice.preset' : action === 'configure' ? 'notice.save'
+      : action === 'start' ? 'notice.start' : action === 'stop' ? 'notice.stop' : 'notice.failed'
+    notifyError(t(title), { cause: error,
+      description: failure.code === 'presetNameExists' ? t('screen.presetNameExists') : undefined })
   }
   const updatedConfig = (value: ScreenConfig) => ({
     ...value, model: value.model || (screenProcessingMode(value) === 'cascade' ? models[0]?.binding : '') || '',
@@ -149,7 +154,7 @@ export function ScreenTranslationPage() {
         if (pendingConfig.current === next) {
           pendingConfig.current = undefined
           if (savedConfig.current) setDraft(savedConfig.current)
-          reportCommandError(error)
+          reportCommandError(error, 'configure')
         }
         return false
       }
@@ -159,23 +164,26 @@ export function ScreenTranslationPage() {
   const run = async (command: ScreenCommand, save = false) => {
     if (!api || busy || commandPending.current || command.action === 'start' && (incompatible || ocrSaving)) return
     commandPending.current = true
+    let action = command.action
     setBusy(true)
     try {
       if (pendingConfig.current && !await configurationWrites) return false
       const next = updatedConfig(draft.current)
       if (save && JSON.stringify(next) !== JSON.stringify(savedConfig.current)) {
-        accept(await api.command({ action: 'configure', config: next }))
+        action = 'configure'
+        accept(await api.command({ action, config: next }))
+        action = command.action
       }
       accept(await api.command(command))
       return true
-    } catch (error) { reportCommandError(error, command.action.includes('Preset')); return false }
+    } catch (error) { reportCommandError(error, action); return false }
     finally { commandPending.current = false; setBusy(false) }
   }
   const selectOcr = async (binding: string) => {
     if (busy || ocrSaving || !ocrModels.some(model => model.value === binding)) return
     setOcrSaving(true)
     try { await updateSettings({ modelGateway: { ocrModel: binding, ocr: true } }) }
-    catch (error) { notifyError(t('gateway.actionFailed'), { cause: error }) }
+    catch (error) { notifyError(t('notice.save'), { cause: error }) }
     finally { setOcrSaving(false) }
   }
   const running = snapshot?.status === 'running' || snapshot?.status === 'waiting'
@@ -195,9 +203,9 @@ export function ScreenTranslationPage() {
   const [textOverflow, setTextOverflow] = useState(false)
   useEffect(() => {
     const size = snapshot?.captureSize ?? snapshot?.config.display
-    setTextOverflow(!!size && !!snapshot && measureScreenOverlay(snapshot.blocks, size, config.fontSize,
-      config.showSource, config.targetLanguage, snapshot.captureRegions ?? config.regions).some(block => block.overflow))
-  }, [snapshot, config.fontSize, config.showSource, config.targetLanguage, config.regions])
+    setTextOverflow(!!size && !!snapshot && measureScreenOverlay(snapshot.blocks, size, config.fontFamily,
+      config.targetLanguage, snapshot.captureRegions ?? config.regions).some(block => block.overflow))
+  }, [snapshot, config.fontFamily, config.targetLanguage, config.regions])
   const select = (id: string, label: string, value: string, options: Array<{ value: string; label: string }>, onChange: (value: string) => void, action?: ReactNode) => (
     <Field className="nola-settings-field"><FieldLabel htmlFor={id}>{label}</FieldLabel><div className="nola-inline-field-controls"><Select value={value || null} onValueChange={value => { if (value) onChange(value) }} disabled={settingsDisabled || id === 'screen-ocr-model' && ocrSaving || !options.length}>
       <SelectTrigger id={id}><SelectValue placeholder={t('screen.select')}>{options.find(option => option.value === value)?.label}</SelectValue></SelectTrigger>
@@ -227,7 +235,7 @@ export function ScreenTranslationPage() {
           <div className="screen-scene-titlebar">
             <Gamepad2 aria-hidden="true" /><span>Tideglass Harbor</span>
           </div>
-          <HarborScene />
+          <HarborScene fontFamily={screenFontFamily(config.fontFamily)} />
         </div>
       </CardContent>
     </Card>
@@ -235,8 +243,7 @@ export function ScreenTranslationPage() {
     <Card data-slot="screen-settings" className="nola-section-card nola-settings-card">
       <CardContent className="nola-settings-content">
         <FieldGroup className="nola-settings-fields" role="region" aria-labelledby="screen-translation-heading">
-          <h4 id="screen-translation-heading" className="nola-settings-heading">{t('screen.translationSettings')}</h4>
-          {select('screen-processing', t('session.pipeline'), processingMode, [{ value: 'default', label: t('session.followDefault') }, { value: 'cascade', label: t('screen.cascade') }], value => patch('processingMode', value as 'default' | 'cascade'))}
+          <h4 id="screen-translation-heading" className="nola-settings-heading">{t('session.processingGroup')}</h4>
           <Field className="nola-settings-field nola-language-pair-field">
             <ModelAvailabilityLabel label={t('shellUi.languageDirection')} hint={t('shellUi.languageDirectionHint')} />
             <LanguageDirectionSelect source={config.sourceLanguage} target={config.targetLanguage} sourceCodes={sourceLanguages} targetCodes={targetLanguages} unavailable={unavailable} requiredModels={requiredModels} disabled={settingsDisabled}
@@ -248,8 +255,14 @@ export function ScreenTranslationPage() {
               }} onTargetChange={value => patch('targetLanguage', value)}
               onSwap={canSwap ? () => saveChanges({ sourceLanguage: config.targetLanguage, targetLanguage: config.sourceLanguage }) : undefined} />
           </Field>
+          {select('screen-processing', t('session.pipeline'), processingMode, [{ value: 'default', label: t('session.followDefault') }, { value: 'cascade', label: t('screen.cascade') }], value => patch('processingMode', value as 'default' | 'cascade'))}
+          <TextProcessingSceneField scene="screen" model={modelBinding ?? ''} disabled={settingsDisabled} />
+          {select('screen-font', t('screen.fontFamily'), fonts.includes(config.fontFamily) ? config.fontFamily : 'system', [
+            { value: 'system', label: t('screen.systemFont') },
+            ...fonts.map(value => ({ value, label: value })),
+          ], value => patch('fontFamily', value))}
+          {processingMode === 'cascade' && select('screen-ocr-model', t('screen.ocrTitle'), ocrBinding, ocrModels, value => void selectOcr(value))}
           {processingMode === 'cascade' && select('screen-model', t('screen.model'), config.model || models[0]?.binding || '', models.map(model => ({ value: model.binding, label: model.name })), value => patch('model', value))}
-          <TextProcessingSceneField scene="screen" disabled={settingsDisabled} />
         </FieldGroup>
         <FieldGroup className="nola-settings-fields" role="region" aria-labelledby="screen-ocr-heading">
           <h4 id="screen-ocr-heading" className="nola-settings-heading">{t('screen.ocrSettings')}</h4>
@@ -290,7 +303,6 @@ export function ScreenTranslationPage() {
             { value: 'analysis', label: t('screen.ocrAnalysis') },
             { value: 'trigger', label: t('screen.ocrTrigger') },
           ], value => patch('ocrMode', value as ScreenConfig['ocrMode']))}
-          {processingMode === 'cascade' && select('screen-ocr-model', t('screen.ocrTitle'), ocrBinding, ocrModels, value => void selectOcr(value))}
           {config.ocrMode === 'period' && <Field className="nola-settings-field">
             <FieldLabel htmlFor="screen-intervalMs">{t('screen.ocrInterval')}</FieldLabel>
             <UnitNumberInput id="screen-intervalMs" unit="ms" min={100} max={100000} step={100}
@@ -309,37 +321,6 @@ export function ScreenTranslationPage() {
                 setThresholdInput(event.currentTarget.value)
                 if (event.currentTarget.validity.valid && Number.isFinite(event.currentTarget.valueAsNumber)) patch('textChangeThreshold', event.currentTarget.valueAsNumber)
               }} />
-          </Field>
-        </FieldGroup>
-        <FieldGroup className="nola-settings-fields" role="region" aria-labelledby="screen-style-heading">
-          <h4 id="screen-style-heading" className="nola-settings-heading">{t('screen.translationDisplay')}</h4>
-          {select('screen-fontSize', t('screen.fontSize'), String(config.fontSize), [{ value: '0', label: t('screen.fontAuto') }, ...[12, 14, 16, 18, 20, 24, 28, 32, 36].map(value => ({ value: String(value), label: String(value) }))], value => patch('fontSize', Number(value)))}
-          <Field className="nola-settings-field">
-            <FieldLabel id="screen-opacity-label" htmlFor="screen-opacity">{t('screen.blurOpacity')}</FieldLabel>
-            <div className="nola-meeting-volume-control">
-              <SliderRoot min={0.35} max={1} step={0.01} value={opacityPreview ?? config.opacity}
-                disabled={settingsDisabled}
-                locale={language} format={{ style: 'percent' }}
-                onValueChange={setOpacityPreview} onValueCommitted={value => {
-                  setOpacityPreview(undefined)
-                  patch('opacity', value)
-                }}>
-                <SliderControl><SliderTrack><SliderIndicator /><SliderThumb aria-labelledby="screen-opacity-label" /></SliderTrack></SliderControl>
-              </SliderRoot>
-              <div className="w-20 shrink-0">
-                <UnitNumberInput id="screen-opacity" unit="%" min={35} max={100}
-                  value={opacityInput ?? Math.round((opacityPreview ?? config.opacity) * 100)} disabled={settingsDisabled}
-                  onBlur={() => setOpacityInput(undefined)} onChange={event => {
-                    setOpacityInput(event.currentTarget.value)
-                    const value = event.currentTarget.valueAsNumber
-                    if (event.currentTarget.validity.valid && Number.isInteger(value)) patch('opacity', value / 100)
-                  }} />
-              </div>
-            </div>
-          </Field>
-          <Field className="nola-settings-field">
-            <FieldLabel htmlFor="screen-show-source">{t('screen.showSource')}</FieldLabel>
-            <Switch id="screen-show-source" checked={config.showSource} disabled={settingsDisabled} onCheckedChange={value => patch('showSource', value)}><SwitchThumb /></Switch>
           </Field>
         </FieldGroup>
       </CardContent>

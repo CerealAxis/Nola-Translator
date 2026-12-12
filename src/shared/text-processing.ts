@@ -26,9 +26,14 @@ const options = z.object({
 const script = z.string().max(262144).nullable()
 export const textScene = /^(?:quick-interpret|meeting|screen|tool|game:[\w-]{1,128}|comic:[\w-]{1,128})$/
 
+export function supportsTranslationOptimization(model = '') {
+  return !/^(?:cloud:|resource:)?(?:google|microsoft|mymemory|recognition|nllb|opus|m2m100|marian|madlad|wmt21|crisp)(?:[-_]|$)/i.test(model)
+}
+
 export function parseTextSetting(key: string, value: unknown): unknown {
   if (key === 'enabled') return z.partialRecord(featureId, z.boolean()).parse(value)
   if (key === 'rank') return z.array(z.enum(preprocessingIds)).max(preprocessingIds.length).parse(value)
+  if (key.startsWith('preprocess:') && textScene.test(key.slice(11))) return z.boolean().parse(value)
   if (key.startsWith('scene:') && textScene.test(key.slice(6))) return z.boolean().parse(value)
   if (key.startsWith('options:')) {
     featureId.parse(key.slice(8))

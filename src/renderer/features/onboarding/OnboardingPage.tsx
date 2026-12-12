@@ -192,7 +192,7 @@ export default function OnboardingPage() {
     else if (failed || done === null) scan()
     else if (reviewing && configuration && install) {
       if (install.unavailable.length) {
-        notifyError(t('onboarding.setupFailed'), { description: install.unavailable.join(', ') })
+        notifyError(t('notice.failed'), { description: [t('onboarding.setupFailed'), install.unavailable.join(', ')].join('\n') })
         return
       }
       setConfirmed({ configuration, install, installCable: needsCable && !cable && installCable })

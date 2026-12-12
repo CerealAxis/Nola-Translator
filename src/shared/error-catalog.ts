@@ -30,7 +30,7 @@ export const SUPPORT_ERROR_CATALOG = {
   'MT-023': { messageKey: 'suite.unsupportedMtTerms', retryable: false, causes: ['GLOSSARYUNSUPPORTED'] },
   'MT-024': { messageKey: 'suite.glossaryBudget', retryable: false, causes: ['GLOSSARYBUDGETEXCEEDED'] },
   'MT-025': { messageKey: 'suite.syncGlossaryFailed', retryable: true, causes: ['REALTIMEGLOSSARYSYNCFAILED'] },
-  'MT-026': { messageKey: 'suite.savedSyncFailed', retryable: true, causes: ['REALTIMEGLOSSARYSAVEDSYNCFAILED'] },
+  'MT-026': { messageKey: 'suite.savedSyncFailed', retryable: true, causes: ['REALTIMEGLOSSARYSAVEDSYNCFAILED', 'WORDRULESSAVEDSYNCFAILED'] },
   'MT-027': { messageKey: 'suite.legacyTermsUnavailable', retryable: false, causes: ['REALTIMEGLOSSARYLEGACYUNSUPPORTED'] },
   'STO-032': { messageKey: 'desktopData.writers', retryable: false, causes: ['DATA_WRITERS_NOT_CLOSED'] },
   'STO-031': { messageKey: 'desktopData.changed', retryable: false, causes: ['DATA_BACKUP_CHANGED'] },

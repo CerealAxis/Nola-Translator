@@ -23,6 +23,7 @@ export function parseComicModelOutput(raw: string, ids: string[]) {
 export async function translateComicPage(services: ComicModelServices, input: ComicModelInput, signal: AbortSignal) {
   if (input.modelConfigSignature && input.modelConfigSignature !== services.modelConfigSignature?.()) throw new Error('modelConfigChanged')
   const { config } = input
+  const binding = input.kind === 'visual' ? config.visualModel : input.kind === 'proof' ? config.proofModel : config.normalModel
   const candidates = input.page.regions.filter(region => !region.ignored && !region.locked && region.sourceText.trim() && (!input.regionIds || input.regionIds.includes(region.id)))
   const skipped: { id: string; text: string }[] = []
   const prepared = new Map<string, Awaited<ReturnType<TextProcessing['prepare']>>>()
@@ -31,7 +32,7 @@ export async function translateComicPage(services: ComicModelServices, input: Co
   for (const region of candidates) {
     signal.throwIfAborted()
     const processing = await services.textProcessing?.prepare('comic:' + input.bookId,
-      { text: region.sourceText, source, target }, signal, input.textProcessingDocument)
+      { model: binding, text: region.sourceText, source, target }, signal, input.textProcessingDocument)
     if (processing?.skip) {
       skipped.push({ id: region.id, text: processing.text })
     } else {
@@ -40,7 +41,6 @@ export async function translateComicPage(services: ComicModelServices, input: Co
     }
   }
   if (!regions.length) return skipped
-  const binding = input.kind === 'visual' ? config.visualModel : input.kind === 'proof' ? config.proofModel : config.normalModel
   if (!binding) throw new Error('modelUnavailable')
   const catalog = (await services.gateway.snapshotWithCatalog()).availableModels
   const usesLlm = input.kind === 'visual' || input.kind === 'proof'
@@ -74,7 +74,6 @@ export async function translateComicPage(services: ComicModelServices, input: Co
       signal.throwIfAborted()
       const translated = await services.gateway.infer({ id: randomUUID(), kind: 'mt', model: binding, text: protectedTexts[index].text,
         source: config.sourceLanguage, target: config.targetLanguage, glossary: uniqueTerms(protectedTexts[index].terms),
-        skipUnsupportedGlossary: prepared.has(region.id) ? true : undefined,
       }, signal)
       result.push({ id: region.id, text: await protectedTexts[index].finish(translated.text ?? '') })
     }

@@ -88,6 +88,7 @@ class Session:
     updated_at_unix_ms: int = field(default_factory=lambda: int(time.time() * 1000))
     #: Pipeline handle owned by the orchestrator (M01 fake, real from M04+).
     pipeline_handle: object | None = None
+    meeting_surface: str = "meeting"
 
     _log: SessionEventLog = field(default=None)  # type: ignore[assignment]
     _lock: asyncio.Lock = field(default_factory=asyncio.Lock)

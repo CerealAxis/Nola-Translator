@@ -2,14 +2,14 @@ import { mkdir, open, readFile, rename, rm } from 'node:fs/promises'
 import { dirname } from 'node:path'
 import { randomUUID } from 'node:crypto'
 import { z } from 'zod'
-import { emptyGlossary, glossaryDocumentSchema, glossaryMutationSchema, type GlossaryDocument, type GlossaryMutation } from '../shared/glossary'
+import { emptyGlossary, expandLegacyRealtimeScopes, glossaryDocumentSchema, glossaryMutationSchema, type GlossaryContext, type GlossaryDocument, type GlossaryMutation } from '../shared/glossary'
 import { applyGlossaryMutation, validateGlossaryIdentities } from '../shared/glossary-mutation'
 import { glossaryScopeMatches } from '../shared/glossary-match'
 export { applyGlossaryMutation } from '../shared/glossary-mutation'
 
-export function realtimeGlossarySnapshot(document: GlossaryDocument) {
+export function realtimeGlossarySnapshot(document: GlossaryDocument, context: GlossaryContext = { scenario: 'realtime' }) {
   const libraries = document.enabled ? document.libraries
-    .filter(library => library.enabled && glossaryScopeMatches(library.scope, { scenario: 'realtime' }))
+    .filter(library => library.enabled && glossaryScopeMatches(library.scope, context))
     .map(library => library.entries.filter(entry => entry.enabled).map(({ source, target, caseSensitive, targetLanguage }) =>
       ({ source, target, caseSensitive, targetLanguage, mode: target ? 'fixed' : 'keep' })))
     .filter(entries => entries.length > 0) : []
@@ -26,7 +26,7 @@ export function assertLegacyRealtimeGlossary(document: GlossaryDocument, targets
   }
 }
 
-const savedSchema = z.object({ document: glossaryDocumentSchema, operations: z.array(z.object({ id: z.string().uuid(), request: z.string() })).max(100) }).strict()
+const savedSchema = z.object({ separateMeetingScope: z.boolean().optional(), document: glossaryDocumentSchema, operations: z.array(z.object({ id: z.string().uuid(), request: z.string() })).max(100) }).strict()
 
 export class GlossaryStore {
   private queue: Promise<unknown> = Promise.resolve()
@@ -39,6 +39,7 @@ export class GlossaryStore {
       const raw = await readFile(this.path, 'utf8')
       if (Buffer.byteLength(raw) > 40 * 1024 * 1024) throw new Error('capReached')
       const state = savedSchema.parse(JSON.parse(raw))
+      if (!state.separateMeetingScope) expandLegacyRealtimeScopes(state.document.libraries)
       validateGlossaryIdentities(state.document)
       this.state ??= state
     } catch (error) {
@@ -65,7 +66,7 @@ export class GlossaryStore {
       }
       const document = applyGlossaryMutation(state.document, request)
       beforeSave?.(document, state.document)
-      const next = { document, operations: [...state.operations.slice(-99), { id: request.operationId, request: serialized }] }
+      const next = { separateMeetingScope: true, document, operations: [...state.operations.slice(-99), { id: request.operationId, request: serialized }] }
       await mkdir(dirname(this.path), { recursive: true })
       const temporary = `${this.path}.${randomUUID()}.tmp`
       try {

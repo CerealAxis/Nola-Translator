@@ -23,7 +23,10 @@ import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip
 import { useI18n } from '@/i18n'
 import { getBridge } from '@/store'
 import type { GameCommand, GameSnapshot } from '../../../../shared/game-translation'
-import { screenConfigSchema, screenRegionSetSchema, type ScreenConfig, type ScreenSource } from '../../../../shared/screen-translation'
+import { stores, useStore } from '@/store'
+import { supportsTranslationOptimization } from '../../../../shared/text-processing'
+import { DEFAULT_SETTINGS } from '../../../../shared/settings'
+import { screenTranslationModel, screenConfigSchema, screenRegionSetSchema, type ScreenConfig, type ScreenSource } from '../../../../shared/screen-translation'
 import { TextProcessingSceneField } from '../../settings/text-processing/TextProcessingSceneField'
 import { SettingSelect } from '../../settings/SettingsPage'
 import { loadGameOcrArea } from '../game-ocr-area'
@@ -153,7 +156,11 @@ export default function GameTranslationDemoPage({ capability = 'ready' }: { capa
   const [settings, setSettings] = useState(loadSettings)
   const { source, from, to, captureMode, method, interval, threshold, hookDelay, hookCodePage, hookMaxLength, hookSources,
     interfaceEnabled, voiceEnabled } = settings
+  const appSettings = useStore(stores.settings, state => state.settings) ?? DEFAULT_SETTINGS
   const voice = useMeetingTranslation('game', desktop && voiceEnabled)
+  const interfaceModel = screenTranslationModel(screenConfigSchema.parse({}), appSettings)
+  const voiceRules = voiceEnabled && voice.available && !voice.directSpeech
+  const rulesModel = voiceRules && !supportsTranslationOptimization(interfaceModel) ? voice.translationModel : interfaceModel
   const [voiceCommandPending, setVoiceCommandPending] = useState(false)
   const unity = useUnitySetup(source === 'unity', from, to)
   const [unityOriginal, setUnityOriginal] = useState(false)
@@ -205,7 +212,7 @@ export default function GameTranslationDemoPage({ capability = 'ready' }: { capa
     void gameApi.snapshot().then(value => { if (live && !changed) setGameSnapshot(value) }).catch(error => {
       if (!live || changed) return
       setGameSnapshotFailed(true)
-      notifyError(t('suite.actionFailed'), { cause: error })
+      notifyError(t('notice.load'), { cause: error })
     })
     return () => { live = false; unsubscribe() }
   }, [desktop, gameApi])
@@ -213,7 +220,7 @@ export default function GameTranslationDemoPage({ capability = 'ready' }: { capa
     if (!desktop || typeof gameApi?.sources !== 'function' || source === 'unity') return
     let live = true
     const request = ++sourceRequest.current
-    void gameApi.sources().then(value => { if (live && request === sourceRequest.current) setTargets(value.filter(item => item.kind === 'window')) }).catch(error => { if (live && request === sourceRequest.current) notifyError(t('suite.actionFailed'), { cause: error }) })
+    void gameApi.sources().then(value => { if (live && request === sourceRequest.current) setTargets(value.filter(item => item.kind === 'window')) }).catch(error => { if (live && request === sourceRequest.current) notifyError(t('notice.windows'), { cause: error }) })
     return () => { live = false; sourceRequest.current++ }
   }, [desktop, gameApi, source])
   useEffect(() => {
@@ -345,7 +352,7 @@ export default function GameTranslationDemoPage({ capability = 'ready' }: { capa
         if (!open || !desktop || typeof gameApi?.sources !== 'function') return
         const request = ++sourceRequest.current
         void gameApi.sources().then(value => { if (request === sourceRequest.current) setTargets(value.filter(item => item.kind === 'window')) })
-          .catch(error => { if (request === sourceRequest.current) notifyError(t('suite.actionFailed'), { cause: error }) })
+          .catch(error => { if (request === sourceRequest.current) notifyError(t('notice.windows'), { cause: error }) })
       }}
       onOpenChangeComplete={open => {
         if (open) return
@@ -621,8 +628,7 @@ export default function GameTranslationDemoPage({ capability = 'ready' }: { capa
               <NumberSetting id="game-threshold" title={t('screen.textChangeThreshold')} value={threshold} min={0} max={100000} hint={t('screen.textChangeHint')}
                 disabled={fieldsDisabled} onChange={value => changeSettings({ threshold: value })} />
             </TabsContent>
-            <TextProcessingSceneField scene="game:translation" disabled={fieldsDisabled}
-              renderLabel={id => <FieldHeading id={id} title={t('suite.textProcessing')} hint={t('suite.textSceneSupport')} />} />
+            <TextProcessingSceneField scene="game:translation" model={rulesModel} disabled={fieldsDisabled} />
           </>}
         </Group>
       </Tabs>
@@ -632,6 +638,8 @@ export default function GameTranslationDemoPage({ capability = 'ready' }: { capa
         <Group title={t('suite.gameVoiceTranslation')} actions={<Switch aria-label={t('suite.gameVoiceTranslation')} checked={voiceEnabled}
           disabled={active || voiceCommandPending || voice.installing} onCheckedChange={value => changeSettings({ voiceEnabled: value })}><SwitchThumb /></Switch>}>
           {voiceEnabled && voice.fields}
+          {voiceRules && !interfaceEnabled &&
+            <TextProcessingSceneField scene="game:translation" model={voice.translationModel} disabled={fieldsDisabled} />}
         </Group>
       </CardContent>
     </Card>}

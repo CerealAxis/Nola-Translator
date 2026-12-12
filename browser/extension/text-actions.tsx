@@ -139,7 +139,7 @@ export function TextActions({ selection, preferences, dismiss }: { selection: Te
     } catch (error) { if (!controller.current.signal.aborted) setError(browserErrorDescription(t, error instanceof Error ? error.message : '', 'internalError')) } finally { setBusy(false) }
   }
   useEffect(() => { if (selection.autoSpeak) void speak() }, [])
-  const copy = async () => { try { await navigator.clipboard.writeText(result || selection.text); showToast({ type: 'success', description: t('copied') }) } catch { setError(t('internalError')) } }
+  const copy = async () => { try { await navigator.clipboard.writeText(result || selection.text); showToast({ type: 'success', description: t('copied') }) } catch { setError(t('suite.copyFailed')) } }
   const restore = () => {
     if (selection.target && editableText(selection.target) === restorable) {
       if (originalNodes.current) { selection.target.replaceChildren(...originalNodes.current); selection.target.dispatchEvent(new Event('input', { bubbles: true })) }

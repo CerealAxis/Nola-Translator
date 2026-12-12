@@ -122,7 +122,7 @@ export function ModelGatewayPage() {
   const reportLoadFailure = useCallback((error: unknown) => {
     if (reportedLoadFailure.current) return
     reportedLoadFailure.current = true
-    notifyError(t('gateway.actionFailed'), {
+    notifyError(t('notice.load'), { description: t('gateway.startupStatusUnavailable'),
       cause: error,
       action: {
         label: t('gateway.refresh'),
@@ -174,7 +174,7 @@ export function ModelGatewayPage() {
     return () => { alive = false; unsubscribe() }
   }, [api, reportLoadFailure, t])
   const performanceMonitorButton = api?.openPerformanceMonitor && <Button variant="secondary" onClick={() => {
-    void api.openPerformanceMonitor?.().catch(error => notifyError(t('gateway.actionFailed'), { cause: error }))
+    void api.openPerformanceMonitor?.().catch(error => notifyError(t('notice.window'), { cause: error }))
   }}>
     {t('windows.performanceMonitor')}
   </Button>
@@ -290,7 +290,7 @@ export function ModelGatewayPage() {
         return
       }
       if (operation === 'settings') {
-        reportSettingsFailure(t('gateway.actionFailed'), error)
+        reportSettingsFailure(t('notice.save'), error)
         return
       }
       const current = operation === 'runtime' ? await api.snapshot().catch(() => null) : null

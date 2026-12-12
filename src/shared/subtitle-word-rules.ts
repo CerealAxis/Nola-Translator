@@ -16,7 +16,7 @@ export function maskSubtitleTracks<T extends SubtitleLine>(
   document: WordRulesDocument,
   lines: readonly T[],
   language = '*',
-  scenario: 'realtime' | 'game' = 'realtime',
+  scenario: 'realtime' | 'meeting' | 'game' = 'realtime',
   projectId?: string,
 ): Array<T & SubtitleCopyMetadata> {
   if (

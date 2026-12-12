@@ -8,7 +8,7 @@ import {
   type GlossarySelection,
   type GlossaryTerm,
 } from './glossary'
-import { foldGlossarySource, normalizeGlossarySource, resolveGlossaryTerms } from './glossary-match'
+import { foldGlossarySource, glossaryScopeMatches, normalizeGlossarySource, resolveGlossaryTerms } from './glossary-match'
 import { exportGlossaryCsv, parseGlossaryCsv } from './glossary-csv'
 
 export const wordRuleKindSchema = z.enum(['preserve', 'mask'])
@@ -45,7 +45,7 @@ export const wordRuleLibrarySchema = z
       value.scope.mode === 'global' ||
       value.scope.targets.every((target) =>
         value.kind === 'mask'
-          ? target.kind === 'realtime' || target.kind === 'game'
+          ? target.kind === 'realtime' || target.kind === 'meeting' || target.kind === 'game'
           : target.kind !== 'website',
       ),
     'invalidScope',
@@ -223,7 +223,7 @@ export function resolveWordRules(
   raw: WordRuleTestRequest,
 ): WordRuleMatch {
   const request = wordRuleTestSchema.parse(raw)
-  if (request.kind === 'mask' && !['realtime', 'game'].includes(request.context.scenario))
+  if (request.kind === 'mask' && !['realtime', 'meeting', 'game'].includes(request.context.scenario))
     return { hits: [], signature: '' }
   const glossary: GlossaryDocument = {
     schemaVersion: 1,
@@ -279,27 +279,30 @@ export function protectTranslation(
     context,
     selection,
   })
-  const nonce = crypto.randomUUID().replaceAll('-', ''),
-    prefix = `⟪NOLA_${nonce}_`
-  const protectedTerms = match.hits.map((hit, index) => ({ ...hit, marker: `${prefix}${index}⟫` }))
-  let masked = '',
+  // Short numeric placeholders survive small translation models more reliably.
+  let prefix = '[0'
+  while (value.includes(prefix)) prefix = '[NOLA_' + crypto.randomUUID().slice(0, 6) + '_'
+  const protectedTerms = match.hits.map((hit, index) => ({ ...hit, marker: prefix + index + ']' }))
+  let matchText = '', masked = '',
     offset = 0
   for (const hit of protectedTerms) {
+    matchText += value.slice(offset, hit.start) + '\uFFFC'
     masked += value.slice(offset, hit.start) + hit.marker
     offset = hit.end
   }
   masked += value.slice(offset)
   return {
     text: masked,
+    matchText: matchText + value.slice(offset),
     signature: match.signature,
     hits: match.hits,
     restore(output: string) {
       let result = output
       for (const hit of protectedTerms) {
         if (result.split(hit.marker).length !== 2) throw new Error('preserveTermsChanged')
-        result = result.replace(hit.marker, hit.actual)
+        result = result.replace(hit.marker, () => hit.actual)
       }
-      if (result.includes(prefix)) throw new Error('preserveTermsChanged')
+      if (protectedTerms.length && result.includes(prefix)) throw new Error('preserveTermsChanged')
       return result
     },
   }
@@ -308,7 +311,7 @@ export function maskSubtitle(
   document: WordRulesDocument,
   value: string,
   language = '*',
-  scenario: 'realtime' | 'game' = 'realtime',
+  scenario: 'realtime' | 'meeting' | 'game' = 'realtime',
   projectId?: string,
 ) {
   if (
@@ -352,15 +355,14 @@ export function preservedGlossaryTerms(
     ),
   ].map((actual) => ({ source: actual, target: '', caseSensitive: true, mode: 'keep' }))
 }
-export function realtimeWordRulesSnapshot(document: WordRulesDocument) {
+export function realtimeWordRulesSnapshot(document: WordRulesDocument, context: z.infer<typeof glossaryContextSchema> = { scenario: 'realtime' }) {
   return document.preserveEnabled
     ? document.libraries
         .filter(
           (library) =>
             library.kind === 'preserve' &&
             library.enabled &&
-            (library.scope.mode === 'global' ||
-              library.scope.targets.some((target) => target.kind === 'realtime')),
+            glossaryScopeMatches(library.scope, context),
         )
         .map((library) =>
           library.entries

@@ -47,7 +47,7 @@ function failureOptions(message: string, options: NotifyOptions): NotifyOptions 
   const explicitCode = 'supportCode' in source && typeof source.supportCode === 'string' ? source.supportCode : undefined
   const code = options.supportCode ?? (explicitCode && Object.hasOwn(SUPPORT_ERROR_CATALOG, explicitCode) ? explicitCode : normalized.supportCode)
   const result = { ...options, supportCode: code }
-  if (options.description !== undefined || !code || code === 'ERR-999' || !Object.hasOwn(SUPPORT_ERROR_CATALOG, code)) return result
+  if (options.description?.trim() || !code || code === 'ERR-999' || !Object.hasOwn(SUPPORT_ERROR_CATALOG, code)) return result
   const language = resolveUiLanguage('auto', document.documentElement.lang || navigator.language)
   const description = translate(SUPPORT_ERROR_CATALOG[code as keyof typeof SUPPORT_ERROR_CATALOG].messageKey, language)
   return description === message || /\{\w+\}/.test(description) ? result : { ...result, description }
@@ -68,11 +68,12 @@ function toastType(variant: NotifyVariant): ToastType {
 
 function payload(message: string, variant: NotifyVariant, options: NotifyOptions): ToastPayload {
   const details = options.description?.trim()
-  const hasTitle = !!details && details !== message.trim()
-  const body = hasTitle ? details : message
+  const heading = message.trim()
+  const hasTitle = !!details && details !== heading
+  const body = hasTitle ? details : heading
   return {
     type: toastType(variant), duration: options.duration,
-    ...(hasTitle ? { title: message } : {}),
+    ...(hasTitle ? { title: heading } : {}),
     description: appendSupportCode(body, options.supportCode),
     ...(options.action ? { actionProps: { children: options.action.label, onClick: options.action.onPress } } : {}),
   }
@@ -137,28 +138,29 @@ export function notifyGatewayIssue(t: I18nContextValue['t'], issue: {
         : state ? `gateway.${state}` : 'gateway.startupStatusUnavailable'
     const hint = state === 'stopped' ? 'gateway.notStartedHint'
       : state === 'starting' || state === 'stopping' ? 'gateway.startupWaitHint' : gatewayStartupHint(startupFailureCode)
-    notifyGatewayModelUnavailable(t(title), t(hint), t('gateway.title'), supportCode ?? (state === 'stopped' ? 'GTW-001' : undefined))
+    notifyGatewayModelUnavailable(t('notice.gateway'), [t(title), t(hint)].join('\n'), t('gateway.title'), supportCode ?? (state === 'stopped' ? 'GTW-001' : undefined))
     return true
   }
   if (!missing) return false
   const name = t(`gateway.${missing}`)
+  const modelIssue = t('gateway.selectedModelUnavailable', { name })
   if (serviceFailure) {
     const code = serviceFailure as keyof typeof SUPPORT_ERROR_CATALOG
     const hint = code === 'ERR-999' || !Object.hasOwn(SUPPORT_ERROR_CATALOG, code)
       ? 'gateway.serviceFailed' : SUPPORT_ERROR_CATALOG[code].messageKey
     const description = t(hint)
-    notifyGatewayModelUnavailable(t('gateway.selectedModelUnavailable', { name }), /\{\w+\}/.test(description) ? t('gateway.serviceFailed') : description, t('gateway.title'), supportCode ?? serviceFailure)
+    notifyGatewayModelUnavailable(t('notice.model'), [modelIssue, /\{\w+\}/.test(description) ? t('gateway.serviceFailed') : description].join('\n'), t('gateway.title'), supportCode ?? serviceFailure)
     return true
   }
   if (!requiresGateway) {
-    notifyError(t('gateway.selectedModelUnavailable', { name }), { description: t('gateway.languageModelsHint'), supportCode,
+    notifyError(t('notice.model'), { description: [modelIssue, t('gateway.languageModelsHint')].join('\n'), supportCode,
       action: { label: t('nav.models'), onPress: () => {
         const bridge = getBridge()
         if (bridge?.app.openMainPage) void bridge.app.openMainPage('#/models').catch(error => console.error('[models.navigation]', error))
         else window.location.hash = '#/models'
       } },
     })
-  } else notifyGatewayModelUnavailable(t('gateway.modelNone', { name }), t(missing === 'ocr' ? 'gateway.ocrLoadHint' : 'gateway.modelNoneHint'), t('gateway.title'), supportCode)
+  } else notifyGatewayModelUnavailable(t('notice.model'), [t('gateway.modelNone', { name }), t(missing === 'ocr' ? 'gateway.ocrLoadHint' : 'gateway.modelNoneHint')].join('\n'), t('gateway.title'), supportCode)
   return true
 }
 

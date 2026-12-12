@@ -516,7 +516,7 @@ export class GameTranslation {
 
   private translate(text: string, profile: GameProfile, signal: AbortSignal, embedded = false) {
     const scene = this.transientProfile?.id === profile.id ? 'game:translation' : 'game:' + profile.id
-    const separate = embedded && this.options.textProcessing?.separatesEmbedded(scene) === true
+    const separate = embedded && this.options.textProcessing?.separatesEmbedded(scene, screenTranslationModel(screenConfigSchema.parse({}), this.options.settings())) === true
     const key = JSON.stringify([this.epoch, separate, text])
     const inferences = this.inferences
     const existing = inferences.get(key)
@@ -529,21 +529,21 @@ export class GameTranslation {
   private async infer(text: string, profile: GameProfile, signal: AbortSignal, embedded: boolean, independent = false) {
     const processing = this.options.textProcessing
     const scene = independent || this.transientProfile?.id === profile.id ? 'game:translation' : 'game:' + profile.id
+    const model = screenTranslationModel(screenConfigSchema.parse({}), this.options.settings())
     const prepared = await processing?.prepare(scene, {
-      text, source: profile.sourceLanguage, target: profile.targetLanguage,
+      model, text, source: profile.sourceLanguage, target: profile.targetLanguage,
       kind: embedded ? 'embedded' : !independent && this.state.source === 'hook' ? 'hook' : 'text',
     }, signal)
     if (prepared?.skip) return { text: prepared.text || text }
-    const model = screenTranslationModel(screenConfigSchema.parse({}), this.options.settings())
     if (!model) throw new Error('translationModelNotReady')
     const inferences = this.inferences
     const input = prepared?.text ?? text
     const library = await this.options.glossary?.() ?? emptyGlossary()
     const words = await this.options.wordRules?.() ?? emptyWordRules()
-    const glossary = resolveGlossaryTerms(prepared?.glossary === false ? emptyGlossary() : library, { text: input, targetLanguage: profile.targetLanguage,
-      context: { scenario: 'game', projectId: profile.id }, selection: prepared?.selection ?? profile.glossarySelection })
     const protection = protectTranslation(prepared?.protect === false ? emptyWordRules() : words, input, profile.sourceLanguage,
       { scenario: 'game', projectId: profile.id }, prepared?.selection ?? profile.excludedSelection)
+    const glossary = resolveGlossaryTerms(prepared?.glossary === false ? emptyGlossary() : library, { text: protection.matchText, targetLanguage: profile.targetLanguage,
+      context: { scenario: 'game', projectId: profile.id }, selection: prepared?.selection ?? profile.glossarySelection })
     signal.throwIfAborted()
     if (!independent && !embedded && inferences === this.inferences && text === this.lastText) {
       const originalGlossary = resolveGlossaryTerms(library, { text, targetLanguage: profile.targetLanguage,
@@ -554,8 +554,7 @@ export class GameTranslation {
     }
     const inferenceSignal = bindingIsLocal(model) ? signal : AbortSignal.any([signal, AbortSignal.timeout(25_000)])
     const result = await this.options.inferModel({ id: randomUUID(), kind: 'mt', model, text: protection.text, source: profile.sourceLanguage, target: profile.targetLanguage,
-      taskMode: 'realtime', glossary: glossary.terms,
-      skipUnsupportedGlossary: prepared ? true : undefined }, inferenceSignal)
+      taskMode: 'realtime', glossary: glossary.terms }, inferenceSignal)
     const output = protection.restore(result.text)
     return { ...result, text: prepared ? await prepared.finish(output) : output }
   }

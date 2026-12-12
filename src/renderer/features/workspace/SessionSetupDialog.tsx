@@ -1,4 +1,5 @@
 import { modelBindingPatch, resolveModelBinding, savedBindingOf, useAvailableModels } from '@/available-models'
+import { TextProcessingSceneField } from '../settings/text-processing/TextProcessingSceneField'
 import { quickGatewayBinding } from '../../../shared/model-policy'
 import { synthesisVoiceRef } from '../../../shared/tts/settings-migration'
 import { TtsVoiceSelector } from '@/components/tts/TtsVoiceSelector'
@@ -169,6 +170,7 @@ export function SessionSetupDialog({
           <SettingRow label={t('session.keepAudio')} desc={t('session.keepAudioHint')} descriptionTooltip className="px-0 py-0">
             <SettingSwitch isSelected={draft.keepAudio} ariaLabel={t('session.keepAudio')} onChange={keepAudio => onDraftChange({ ...draft, keepAudio })} />
           </SettingRow>
+          {needsMt && <TextProcessingSceneField scene="quick-interpret" model={mt.binding} />}
           {outputMode === 'speech' && !s2sModel && <TtsVoiceSelector usage="realtime" modelBinding={tts.binding} targetLanguage={targetLanguage}
             value={voiceRef} onChange={setVoiceRef} />}
         </div>

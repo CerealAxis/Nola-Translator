@@ -1,6 +1,12 @@
 import type { BrowserDictionary } from '../types'
 
 export const zhCN = {
+  "toastCsvLimit": "CSV 文件不能超过 40 MB。",
+  "toastProviderLoad": "服务列表异常",
+  "toastSave": "保存失败",
+  "toastLoad": "加载失败",
+  "toastImportFailed": "导入失败",
+  "toastExportFailed": "导出失败",
   "aboveOriginal": "原文上方",
   "actionTitle": "Nola Translator",
   "add": "添加",

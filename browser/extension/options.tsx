@@ -219,7 +219,7 @@ function ProviderEditor({ providers, settings, onChange, t }: { providers: Provi
     setTesting(true)
     try {
       const result = await testProvider(provider)
-      if (currentDraft.current === provider) showToast({ type: 'success', title: provider.name, description: `${t('connectionPassed')} · ${t('connectionLatency').replace('{ms}', String(result.elapsedMs))}` })
+      if (currentDraft.current === provider) showToast({ type: 'success', title: t('connectionPassed'), description: `${provider.name} · ${t('connectionLatency').replace('{ms}', String(result.elapsedMs))}` })
     } catch (error) { if (currentDraft.current === provider) showToast({ type: 'error', description: browserErrorDescription(t, error instanceof Error ? error.message : '', 'providerRequestFailed') }) } finally { setPending(false); setTesting(false) }
   }
   async function save() {
@@ -243,7 +243,7 @@ function ProviderEditor({ providers, settings, onChange, t }: { providers: Provi
         if (existing) { setSelected(existing.id); setAdding(false); setAddSearch(''); return }
         const created = createProvider(p.id)
         if (created.capabilities.includes('mt')) created.translationConcurrency = DEFAULT_PREFERENCES.webConcurrency
-        setPending(true); void onChange([...providers, created]).then(() => { setSelected(created.id); setAdding(false); setAddSearch('') }).catch(() => showToast({ type: 'error', description: t('invalidConfig') })).finally(() => setPending(false))
+        setPending(true); void onChange([...providers, created]).then(() => { setSelected(created.id); setAdding(false); setAddSearch('') }).catch(() => showToast({ type: 'error', description: t('toastSave') })).finally(() => setPending(false))
       }}><ProviderAvatar provider={{ preset: p.id, name: p.name }} />{p.name}</Button>)}</div></PopoverContent></Popover>
       {visibleProviderConnections(providers, selected).map(p => {
         const count = ['pageProvider', 'selectionProvider', 'inputProvider', 'subtitleProvider', 'asrProvider', 'ttsProvider', 's2sProvider', 'llmProvider'].filter(key => settings[key as keyof Preferences] === p.id).length
@@ -460,7 +460,7 @@ function TranslationCenter({ actionContainer, settings, providers, locale, t }: 
               {!unsupported && <>
                 <Button variant="bare" size="icon-sm" disabled={!hasInput || result?.pending} aria-label={t('refresh')} tooltip={t('refresh')} onClick={() => void run([id])}><RefreshCw /></Button>
                 {ttsEnabled && <Button variant="bare" size="icon-sm" disabled={!result?.text || speaking} aria-label={t('readAloud')} tooltip={t('readAloud')} onClick={() => void speak(result!.text!, target)}><Volume2 /></Button>}
-                <Button variant="bare" size="icon-sm" disabled={!result?.text} aria-label={t('copyTranslation')} tooltip={t('copyTranslation')} onClick={() => { void Promise.resolve().then(() => navigator.clipboard.writeText(result!.text!)).then(() => showToast({ type: 'success', description: t('copied') })).catch(() => showToast({ type: 'error', description: t('internalError') })) }}><Copy /></Button>
+                <Button variant="bare" size="icon-sm" disabled={!result?.text} aria-label={t('copyTranslation')} tooltip={t('copyTranslation')} onClick={() => { void Promise.resolve().then(() => navigator.clipboard.writeText(result!.text!)).then(() => showToast({ type: 'success', description: t('copied') })).catch(() => showToast({ type: 'error', description: t('suite.copyFailed') })) }}><Copy /></Button>
               </>}
               <Button variant="bare" size="icon-sm" aria-label={t(expanded ? 'collapse' : 'expand')} aria-expanded={expanded} tooltip={t(expanded ? 'collapse' : 'expand')} onClick={() => setCollapsed(current => expanded ? [...current, id] : current.filter(value => value !== id))}>{expanded ? <ChevronUp /> : <ChevronDown />}</Button>
               {!(image && id === imageProvider) && <Button variant="bare" size="icon-sm" aria-label={t('close')} tooltip={t('close')} onClick={() => selectProvider(id, false)}><X /></Button>}
@@ -490,7 +490,7 @@ function Backup({ settings, t }: { settings: Preferences; t: T }) {
   const [logs, setLogs] = useState<DiagnosticEntry[]>([])
   const logId = useId()
   const refreshLogs = async () => setLogs(await readDiagnostics())
-  useEffect(() => { void refreshLogs().catch(() => showToast({ type: 'error', description: t('internalError') })) }, [])
+  useEffect(() => { void refreshLogs().catch(() => showToast({ type: 'error', description: t('toastLoad') })) }, [])
   async function exportLogs() {
     try {
       const entries = await readDiagnostics()
@@ -501,18 +501,19 @@ function Backup({ settings, t }: { settings: Preferences; t: T }) {
       link.download = 'nola-diagnostics.json'
       link.click()
       setTimeout(() => URL.revokeObjectURL(url), 1000)
-    } catch { showToast({ type: 'error', description: t('internalError') }) }
+    } catch { showToast({ type: 'error', description: t('toastExportFailed') }) }
   }
   async function exportConfig() {
     try {
       const data = { version: 2, preferences: settings, providers: await exportProviderConfig(secrets), glossary: await extensionGlossary.snapshot() }
       const url = URL.createObjectURL(new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' }))
       const link = document.createElement('a'); link.href = url; link.download = 'nola-extension.json'; link.click(); setTimeout(() => URL.revokeObjectURL(url), 1000)
-    } catch { showToast({ type: 'error', description: t('internalError') }) }
+    } catch { showToast({ type: 'error', description: t('toastExportFailed') }) }
   }
   async function importConfig(file?: File) {
     if (!file) return
     setImporting(true)
+    let restoring = false
     try {
       if (file.size > 10_000_000) throw new Error()
       const data: unknown = JSON.parse(await file.text())
@@ -520,9 +521,14 @@ function Backup({ settings, t }: { settings: Preferences; t: T }) {
       const imported = readPreferences(data.preferences as Record<string, unknown>)
       const currentGlossary = await extensionGlossary.snapshot()
       const glossary = glossaryDocumentSchema.parse('glossary' in data ? data.glossary : undefined)
+      restoring = true
       await restoreExtensionConfiguration({ glossary, preferences: imported, ...('providers' in data ? { providers: data.providers } : {}) }, currentGlossary.revision)
       showToast({ type: 'success', description: t('saved') })
-    } catch { showToast({ type: 'error', description: t('invalidConfig') }) } finally { setImporting(false) }
+    } catch (error) {
+      const reason = error instanceof Error && error.message === 'conflict' ? 'suite.revisionConflict'
+        : restoring ? 'toastImportFailed' : 'invalidConfig'
+      showToast({ type: 'error', description: t(reason) })
+    } finally { setImporting(false) }
   }
   return <>
     <Group title={t('exportConfig')}><p className="nola-muted">{t('exportHelp')}</p><Toggle label={t('includeKeys')} checked={secrets} onChange={setSecrets} /><div className="nola-form-actions"><Button variant="secondary" onClick={() => void exportConfig()}><Download data-icon="inline-start" />{t('exportConfig')}</Button><FileAction label={t('importConfig')} accept="application/json,.json" disabled={importing} onFile={file => void importConfig(file)} /></div></Group>
@@ -536,7 +542,7 @@ function Backup({ settings, t }: { settings: Preferences; t: T }) {
         <Textarea id={logId} readOnly rows={8} className="nola-list-field" value={logs.length ? logs.slice().reverse().map(entry => `${entry.time}  ${entry.context}  ${entry.event}  ${entry.code}  v${entry.version}  ${entry.browser || ''}`).join('\n') : t('logEmpty')} />
       </Field>
       <div className="nola-form-actions">
-        <Button variant="secondary" onClick={() => { void refreshLogs().catch(() => showToast({ type: 'error', description: t('internalError') })) }}><RefreshCw data-icon="inline-start" />{t('refresh')}</Button>
+        <Button variant="secondary" onClick={() => { void refreshLogs().catch(() => showToast({ type: 'error', description: t('toastLoad') })) }}><RefreshCw data-icon="inline-start" />{t('refresh')}</Button>
         <Button variant="secondary" onClick={() => void exportLogs()}><Download data-icon="inline-start" />{t('logExport')}</Button>
         <ConfirmAction label={t('logClear')} description={t('logClearConfirm')} t={t} onConfirm={async () => { await clearDiagnostics(); setLogs([]) }} />
       </div>
@@ -578,17 +584,17 @@ export function Options() {
   }, [])
   useEffect(() => {
     let alive = true
-    const refresh = () => { void loadProviders().then(values => { if (alive) setProviders(values) }).catch(() => { if (alive) showToast({ type: 'error', description: t('invalidConfig') }) }) }
+    const refresh = () => { void loadProviders().then(values => { if (alive) setProviders(values) }).catch(() => { if (alive) showToast({ type: 'error', description: t('toastProviderLoad') }) }) }
     const changed = (changes: Record<string, unknown>) => { if (changes.providerRevision) refresh() }
     refresh(); chrome.storage.onChanged.addListener(changed)
     return () => { alive = false; chrome.storage.onChanged.removeListener(changed) }
   }, [locale])
-  const save: Save = (key, value) => { void savePreferences({ [key]: value }).catch(() => showToast({ type: 'error', description: t('internalError') })) }
+  const save: Save = (key, value) => { void savePreferences({ [key]: value }).catch(() => showToast({ type: 'error', description: t('toastSave') })) }
   const updateProviders = async (values: ProviderConnection[]) => { await saveProviders(values); setProviders(values) }
   const modes = [{ value: 'bilingual', label: t('bilingual') }, { value: 'translation', label: t('translationOnly') }]
   const bind = (key: keyof Preferences, label: BrowserKey, capability: Capability = 'mt') => <ProviderField label={t(label)} value={String(settings[key])} providers={providers} onChange={value => {
     if (key === 'selectionProvider' || key === 'inputProvider') {
-      void savePreferences({ [key]: value, [key === 'selectionProvider' ? 'selectionTranslation' : 'inputTranslation']: value !== 'disabled' }).catch(() => showToast({ type: 'error', description: t('internalError') }))
+      void savePreferences({ [key]: value, [key === 'selectionProvider' ? 'selectionTranslation' : 'inputTranslation']: value !== 'disabled' }).catch(() => showToast({ type: 'error', description: t('toastSave') }))
     } else save(key, value as never)
   }} capability={capability} t={t} />
   const toggle = (key: keyof Preferences, label: BrowserKey, disabled = false) => <Toggle label={t(label)} checked={!disabled && Boolean(settings[key])} disabled={disabled} onChange={value => save(key, value as never)} />

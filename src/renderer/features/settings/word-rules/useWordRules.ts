@@ -25,7 +25,7 @@ export function useWordRules() {
     if (wordRulesFailure === signature) return
     clearWordRulesFailure()
     wordRulesFailure = signature
-    wordRulesNotice = notifyError(t('suite.actionFailed'), {
+    wordRulesNotice = notifyError(t('notice.load'), {
       cause,
       action: {
         label: t('suite.retry'),

@@ -761,17 +761,16 @@ export class ScreenTranslation {
       const started = Date.now()
       const source = this.state.config.sourceLanguage, target = this.state.config.targetLanguage
       const prepared = await this.options.textProcessing?.prepare(this.state.gameId ? 'game:' + this.state.gameId : 'screen', {
-        text, source, target,
+        model, text, source, target,
       }, signal)
       if (prepared?.skip) return prepared.text || text
       const input = prepared?.text ?? text
       const protection = protectTranslation(prepared?.protect === false ? emptyWordRules() : this.wordRulesDocument,
         input, source, context, prepared?.selection ?? this.state.config.excludedSelection)
-      const terms = prepared?.glossary === false ? [] : this.glossaryMatch(context, input, prepared?.selection).terms
+      const terms = prepared?.glossary === false ? [] : this.glossaryMatch(context, protection.matchText, prepared?.selection).terms
       const inferenceSignal = bindingIsLocal(model) ? signal : AbortSignal.any([signal, AbortSignal.timeout(25_000)])
       const result = await this.options.inferModel({ id: randomUUID(), kind: 'mt', model, taskMode: 'realtime',
-        text: protection.text, source, target, glossary: terms,
-        skipUnsupportedGlossary: prepared ? true : undefined }, inferenceSignal)
+        text: protection.text, source, target, glossary: terms }, inferenceSignal)
       if (epoch === this.state.epoch) this.state.translationMs = Date.now() - started
       const output = protection.restore(result.text)
       return prepared ? prepared.finish(output) : output

@@ -2,7 +2,7 @@ import { useEffect, useState, useSyncExternalStore } from 'react'
 import { notifyError } from '@/components/primitives/notify'
 import { resolveUiLanguage, translate } from '@/i18n'
 import { getBridge } from '@/store'
-import { textProcessingErrorKey, type TextProcessingConfig, type TextProcessingResult } from '../../../../shared/text-processing'
+import { supportsTranslationOptimization, textProcessingErrorKey, type TextProcessingConfig, type TextProcessingResult } from '../../../../shared/text-processing'
 import { optimization, preprocessing } from './text-processing-features'
 
 export interface Rule {
@@ -53,7 +53,11 @@ function toast(issue: TextProcessingResult['issues'][number]) {
   const language = resolveUiLanguage('auto', document.documentElement.lang || navigator.language)
   const label = [...preprocessing, ...optimization].find(feature => feature.id === issue.feature)?.label
   const reason = `suite.${textProcessingErrorKey(issue.reason)}` as const
-  notifyError(translate(reason, language), { description: label ? translate(label, language) : undefined })
+  if (issue.reason === 'save') return notifyError(translate('errors.settingsSaveFailed', language))
+  const detail = issue.feature === 'glossary' ? 'suite.syncGlossaryFailed' : reason
+  notifyError(translate('notice.text', language), {
+    description: [label && translate(label, language), translate(detail, language)].filter(Boolean).join('\n'),
+  })
 }
 
 function connect() {
@@ -126,9 +130,9 @@ export function usePreviewSetting<T>(name: string, fallback: T) {
   return [readPreviewSetting(name, fallback), (value: T) => writePreviewSetting(name, value)] as const
 }
 
-export function useTextProcessingEnabled(scene: string | undefined) {
+export function useTextProcessingEnabled(scene: string | undefined, model?: string) {
   const [active] = usePreviewSetting('scene:' + scene, true)
-  return active
+  return active && supportsTranslationOptimization(model)
 }
 
 export function useProcessingPreview(input: string, fallback: () => string, feature?: string, options?: FeatureOptions) {

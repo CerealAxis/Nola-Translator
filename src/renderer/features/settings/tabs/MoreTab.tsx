@@ -95,7 +95,7 @@ export function MoreTab() {
       await navigator.clipboard.writeText(url)
       notifySuccess(t('common.copied'))
     } catch (error) {
-      notifyError(t('errors.copyDiagnosticsFailed'), { cause: error })
+      notifyError(t('notice.copy'), { cause: error })
     }
   }
 

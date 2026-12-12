@@ -1,6 +1,12 @@
 import type { BrowserDictionary } from '../types'
 
 export const ko = {
+  "toastCsvLimit": "CSV 파일은 40MB 이하여야 합니다.",
+  "toastProviderLoad": "서비스 목록 오류",
+  "toastSave": "저장 실패",
+  "toastLoad": "로드 실패",
+  "toastImportFailed": "가져오기 실패",
+  "toastExportFailed": "내보내기 실패",
   "aboveOriginal": "원문 위",
   "actionTitle": "Nola Translator",
   "add": "추가",

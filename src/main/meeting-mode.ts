@@ -124,7 +124,7 @@ export class MeetingMode {
         command_id: id, uplink: uplink?.config, downlink: downlink?.config,
         uplink_output_id: settings.uplinkOutputId, downlink_output_id: surface === 'meeting' ? settings.headphonesId : '',
         passthrough_key: settings.passthroughKey,
-      }, uplink?.headers ?? downlink?.headers)
+      }, { ...(uplink?.headers ?? downlink?.headers), 'x-nola-meeting-surface': surface })
       if (this.stopping) return this.current
       if (this.active?.id !== id) throw new MeetingModeError({ key: 'meeting.backendUnavailable' })
       if (result.state !== 'running') throw new MeetingModeError(result.last_error ?? { key: 'meeting.startFailed' })
