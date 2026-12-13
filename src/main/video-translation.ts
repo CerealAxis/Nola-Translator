@@ -198,10 +198,11 @@ export async function processVideo(request: VideoRequest, input: string, destina
     let scale = 1
     for (const [i, line] of lines.entries()) {
       report('tts', i, lines.length)
-      const { audio } = await infer('tts', { text: line.target, voiceRef: options.voice, controls: { speed: options.rate } })
+      const { audio } = await infer('tts', { text: line.target, voiceRef: options.voice })
       if (!audio) throw new Error('VIDEO_NO_AUDIO')
       await writeFile(local('speech'), Buffer.from(audio.slice(audio.indexOf(',') + 1), 'base64'))
-      await ffmpeg(['-i', 'speech', ...pcm(voiceRate), i + '.pcm'])
+      const tempo = options.rate === 1 ? [] : ['-af', 'atempo=' + options.rate]
+      await ffmpeg(['-i', 'speech', ...tempo, ...pcm(voiceRate), i + '.pcm'])
       const duration = (await stat(local(i + '.pcm'))).size / (voiceRate * 2)
       durations.push(duration)
       if (options.slow) scale = Math.max(scale, Math.min(2, duration / (line.end - line.start) / (options.speed ? 1.2 : 1)))

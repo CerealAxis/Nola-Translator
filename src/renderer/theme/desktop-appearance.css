@@ -52,11 +52,11 @@ html[data-bottom-bar="floating"] .nola-workbench-dock {
   isolation: isolate;
 }
 
-.nola-glass-surface:is([data-slot="dropdown-menu-content"], .screen-toolbar, .comic-workflow__editor-bar, .comic-workflow__tool-rail) {
+.nola-glass-surface:is([data-slot="dropdown-menu-content"], [data-slot="popover-content"], .screen-toolbar, .comic-workflow__editor-bar, .comic-workflow__tool-rail) {
   position: relative;
 }
 
-.nola-glass-surface[data-slot="dropdown-menu-content"] {
+.nola-glass-surface:is([data-slot="dropdown-menu-content"], [data-slot="popover-content"]) {
   --nola-glass-color: var(--overlay);
   --nola-glass-standard-opacity: 94%;
   --nola-glass-ultra-opacity: 86%;

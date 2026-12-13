@@ -72,6 +72,19 @@
   object-fit: contain;
 }
 
+.video-canvas .video-close {
+  position: absolute;
+  inset-block-start: var(--space-2);
+  inset-inline-end: var(--space-2);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .video-canvas:not(:hover, :focus-within) .video-close {
+    opacity: 0;
+    pointer-events: none;
+  }
+}
+
 .video-frame {
   position: absolute;
   overflow: hidden;

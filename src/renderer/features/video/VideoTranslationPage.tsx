@@ -26,7 +26,7 @@ import { captionText, editCaption, parseTime, readCaptions, saveCaptions, timest
 import './video.css'
 
 const sources = ['auto', ...LANGUAGE_CODES]
-const initial = { source: 'auto', target: 'zh', options: defaults, cues: [] as Cue[], file: null as File | null, name: '' }
+const initial = { source: 'auto', target: 'zh', options: defaults, completed: false, cues: [] as Cue[], file: null as File | null, name: '' }
 type Task = typeof initial
 let session: { draft: Task; queue: Task[] } | undefined
 
@@ -74,7 +74,7 @@ export default function VideoTranslationPage() {
   function closeTask() {
     player.current?.pause()
     speech.current?.pause()
-    patch({ file: null, name: '', cues: [] })
+    patch({ file: null, name: '', cues: [], completed: false })
     setClosing(false)
   }
 
@@ -104,8 +104,12 @@ export default function VideoTranslationPage() {
         id = crypto.randomUUID()
         if (batch) position = (index + 1) + '/' + tasks.length
         const opts = task.options
+        let inputCues = task.cues
+        if (action === 'translate' && task.completed) {
+          inputCues = task.file ? [] : task.cues.map(row => ({ ...row, target: '' }))
+        }
         const result = await video.processVideo({
-          id, action, cues: task.cues, source: task.source, target: task.target,
+          id, action, cues: inputCues, source: task.source, target: task.target,
           options: { ...opts, splitModel: opts.splitModel || sceneModelBinding(settings, 'llm'), asr: opts.asr || sceneModelBinding(settings, 'asr'),
             mt: opts.mt || sceneModelBinding(settings, 'mt'), tts: opts.tts || sceneModelBinding(settings, 'tts'),
             voice: opts.voice ?? synthesisVoiceRef(settings) },
@@ -113,7 +117,7 @@ export default function VideoTranslationPage() {
         if (result.cancelled || controller.signal.aborted) break
         if (batch) setQueue(current => current.filter(item => item !== task))
         else {
-          patch({ cues: result.cues })
+          patch({ cues: result.cues, completed: action === 'translate' || task.completed || (!task.cues.length && result.cues.length > 0) })
           setSubsCollapsed(false)
         }
         if (!result.path) notifySuccess(t('videoTranslation.done'))
@@ -152,14 +156,15 @@ export default function VideoTranslationPage() {
       const cue = cues[index]
       const text = kind === 'mt' ? cue.source : cue.target
       const result = await api.app.directModel({ id, kind, scenario: 'video', model, source, target, text,
-        glossary: options.glossary ? undefined : [], skipUnsupportedGlossary: true,
-        ...(kind === 'tts' && { voiceRef: voice, controls: { speed: options.rate } }),
+        ...(kind === 'tts' ? { voiceRef: voice }
+          : { glossary: options.glossary ? undefined : [], skipUnsupportedGlossary: true }),
       })
       signal.throwIfAborted()
       if (kind === 'tts') {
         if (!result.audio) return notifyError(t('workbench.noAudioResult'))
         player.current?.pause()
         speech.current = new Audio(result.audio)
+        speech.current.playbackRate = options.rate
         await speech.current.play()
       } else {
         if (!result.text.trim()) return notifyError(t('workbench.emptyResult'))
@@ -209,7 +214,7 @@ export default function VideoTranslationPage() {
     try {
       const rows = readCaptions(await input.text())
       if (!rows.length) return notifyError(t('videoTranslation.invalid'))
-      patch({ cues: rows, name: file?.name ?? input.name })
+      patch({ cues: rows, name: file?.name ?? input.name, completed: false })
       setSubsCollapsed(false)
     } catch {
       notifyError(t('videoTranslation.invalid'))
@@ -218,7 +223,7 @@ export default function VideoTranslationPage() {
 
   function loadVideo(input: File) {
     if (/\.(vtt|srt)$/i.test(input.name)) return void loadSubs(input)
-    patch({ file: input, name: input.name, cues: file ? [] : cues })
+    patch({ file: input, name: input.name, cues: file ? [] : cues, completed: false })
   }
 
   function edit(index: number, change: Partial<Cue>) {
@@ -275,7 +280,7 @@ export default function VideoTranslationPage() {
 
   function enqueue() {
     setQueue([...queue, draft])
-    patch({ file: null, name: '', cues: [] })
+    patch({ file: null, name: '', cues: [], completed: false })
     notifySuccess(t('videoTranslation.added'))
   }
 
@@ -299,8 +304,6 @@ export default function VideoTranslationPage() {
       {busy ? <>
         <Button variant="danger" onClick={() => { pendingEdits.current.clear(); request.current?.abort() }}>{t('common.cancel')}</Button>
       </> : <>
-        {(file || cues.length > 0) && <Button variant="bare" size="icon" tooltip={t('videoTranslation.close')}
-          aria-label={t('videoTranslation.close')} onClick={() => cues.length ? setClosing(true) : closeTask()}><X /></Button>}
         {file && <Button variant="secondary" onClick={enqueue}><Plus />{t('videoTranslation.add')}</Button>}
         {file && <Button variant="secondary" onClick={() => void processTasks('export')}>
           <Download />{t('videoTranslation.export')}
@@ -365,6 +368,9 @@ export default function VideoTranslationPage() {
                 <span className="type-body text-muted">{t('videoTranslation.drop')}</span>
                 <span className="type-muted text-muted">MP4 · MKV · MOV · WebM</span>
               </>}
+              {!busy && (file || cues.length > 0) && <Button variant="secondary" size="icon-sm"
+                className="video-close" tooltip={t('videoTranslation.close')} aria-label={t('videoTranslation.close')}
+                onClick={() => cues.length ? setClosing(true) : closeTask()}><X /></Button>}
             </div>
           </CardContent>
         </Card>
