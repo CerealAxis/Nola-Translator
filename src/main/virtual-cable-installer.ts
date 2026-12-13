@@ -1,3 +1,4 @@
+import { shell } from 'electron'
 import { execFile } from 'node:child_process'
 import { promisify } from 'node:util'
 import { mkdtemp, rm } from 'node:fs/promises'
@@ -59,7 +60,47 @@ export async function readVirtualCableDriverVersion(): Promise<string | null> {
   }
 }
 
+const ownedModules: { id: string; argument: string }[] = []
+
+async function pulse(...args: string[]): Promise<string> {
+  const { stdout } = await run('pactl', args, { timeout: 5000 })
+  return stdout.trim()
+}
+
+async function createVirtualMicrophone() {
+  for (const [kind, name, module, args] of [
+    ['sinks', 'nola_virtual_output', 'module-null-sink', ['sink_properties=device.description=Nola_Virtual_Output']],
+    ['sources', 'nola_virtual_microphone', 'module-remap-source', ['master=nola_virtual_output.monitor', 'source_properties=device.description=Nola_Virtual_Microphone']],
+  ] as const) {
+    const devices = await pulse('list', 'short', kind)
+    if (devices.split('\n').some(row => row.split('\t')[1] === name)) continue
+    const argument = (kind === 'sinks' ? 'sink_name=' : 'source_name=') + name
+    const id = await pulse('load-module', module, argument, ...args)
+    if (!/^\d+$/.test(id)) throw new Error('Invalid PulseAudio module ID')
+    ownedModules.push({ id, argument })
+  }
+  return 'closed' as const
+}
+
+export async function releaseVirtualCable(): Promise<void> {
+  if (process.platform !== 'linux' || !pending && !ownedModules.length) return
+  await pending?.catch(() => undefined)
+  const modules = (await pulse('list', 'short', 'modules')).split('\n')
+  for (const { id, argument } of [...ownedModules].reverse()) {
+    if (modules.some(row => row.split('\t')[0] === id && row.includes(argument))) {
+      await pulse('unload-module', id)
+    }
+    ownedModules.pop()
+  }
+}
+
 export function installVirtualCable(): Promise<'closed' | 'cancelled'> {
+  if (process.platform === 'darwin') {
+    return shell.openExternal('https://existential.audio/blackhole/').then(() => 'cancelled' as const)
+  }
+  if (process.platform === 'linux') {
+    return pending ??= createVirtualMicrophone().finally(() => { pending = undefined })
+  }
   if (process.platform !== 'win32' || process.arch !== 'x64') return Promise.reject(new Error('VB-CABLE setup requires Windows x64'))
   return pending ??= (async () => {
     const directory = await mkdtemp(join(tmpdir(), 'nola-vbcable-'))

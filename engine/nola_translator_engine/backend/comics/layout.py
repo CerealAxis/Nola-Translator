@@ -8,6 +8,7 @@ import os
 import re
 from pathlib import Path
 import unicodedata
+import sys
 
 import numpy as np
 from PIL import Image, ImageColor, ImageDraw, ImageFont
@@ -18,7 +19,9 @@ class Fonts:
     self.roots = [Path(os.environ.get('WINDIR', 'C:/Windows')) / 'Fonts']
     if os.environ.get('LOCALAPPDATA'):
       self.roots.append(Path(os.environ['LOCALAPPDATA']) / 'Microsoft/Windows/Fonts')
-    if os.name != 'nt':
+    if sys.platform == 'darwin':
+      self.roots = [Path('/System/Library/Fonts'), Path('/Library/Fonts'), Path.home() / 'Library/Fonts']
+    elif os.name != 'nt':
       self.roots = [Path('/usr/share/fonts'), Path('/usr/local/share/fonts'),
         Path.home() / '.local/share/fonts', Path.home() / '.fonts']
 

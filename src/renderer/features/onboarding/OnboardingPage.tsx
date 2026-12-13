@@ -41,7 +41,7 @@ export default function OnboardingPage() {
   const [inventory, setInventory] = useState<SetupInventory>()
   const [confirmed, setConfirmed] = useState<{ configuration: SetupConfiguration; install: SetupInstallPlan; installCable: boolean }>()
   const [installCable, setInstallCable] = useState(true)
-  const { canInstall: canInstallCable, install: installVirtualCable } = useVirtualCableInstaller()
+  const { installLabel, cableName, canInstall: canInstallCable, install: installVirtualCable } = useVirtualCableInstaller()
   const needsCable = canInstallCable && preferences.selectedFeatures.includes('bidirectional')
   const devices = useStore(stores.models, state => state.devices)
   const cable = needsCable ? meetingCable(devices) : undefined
@@ -131,7 +131,7 @@ export default function OnboardingPage() {
       await applySetupModels(bridge, confirmed.configuration, signal)
       signal.throwIfAborted()
       if (confirmed.installCable) {
-        setProgress({ name: t('session.virtualCableInstall') })
+        setProgress({ name: installLabel })
         await installVirtualCable(signal)
         signal.throwIfAborted()
       }
@@ -247,7 +247,7 @@ export default function OnboardingPage() {
           {isFeatures && <div className="nola-onboarding__stack">
             <FeatureSelection selected={preferences.selectedFeatures}
               toggle={feature => setPreferences(current => ({ ...current, selectedFeatures: toggleSelection(current.selectedFeatures, feature) }))} />
-            {preferences.selectedFeatures.includes('game') && <Field className="flex-row items-center justify-between">
+            {window.nolaTranslator?.isWindows !== false && preferences.selectedFeatures.includes('game') && <Field className="flex-row items-center justify-between">
               <FieldLabel htmlFor="onboarding-game-hook">{t('onboarding.gameHookOnly')}</FieldLabel>
               <Switch id="onboarding-game-hook" checked={preferences.gameHookOnly ?? false}
                 onCheckedChange={gameHookOnly => setPreferences(current => ({ ...current, gameHookOnly }))}><SwitchThumb /></Switch>
@@ -269,7 +269,7 @@ export default function OnboardingPage() {
               <EnvironmentSetup plan={plan} configuration={configuration} onModelsChange={selectModels} />
               <EnvironmentInstallList plan={install} driver={needsCable && !cable ? <Field className="flex-row items-center">
                 <Checkbox id="onboarding-vb-cable" checked={installCable} onCheckedChange={setInstallCable} />
-                <FieldLabel htmlFor="onboarding-vb-cable">VB-CABLE</FieldLabel>
+                <FieldLabel htmlFor="onboarding-vb-cable">{cableName}</FieldLabel>
               </Field> : undefined} />
             </> : undefined} />}
         </OnboardingLayout>

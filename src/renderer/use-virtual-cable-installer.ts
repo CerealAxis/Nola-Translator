@@ -6,6 +6,13 @@ import { actions, getBridge } from '@/store'
 
 export function useVirtualCableInstaller() {
   const { t } = useI18n()
+  const target = window.nolaTranslator?.runtimeTarget
+  const mac = target?.startsWith('darwin')
+  const linux = target === 'linux-x64'
+  const cableName = mac ? 'BlackHole 2ch' : linux ? 'Nola Virtual Microphone' : 'VB-CABLE'
+  const installLabel = linux ? t('session.createVirtualMicrophone') : t('session.virtualCableInstall').replace('VB-CABLE', cableName)
+  const guide = mac ? 'https://existential.audio/blackhole/' : linux
+    ? 'https://docs.pipewire.org/page_pulse_module_virtual_source.html' : 'https://vb-audio.com/Cable/'
   const installCable = getBridge()?.app.installVirtualCable
   const [installing, setInstalling] = useState(false)
 
@@ -24,11 +31,11 @@ export function useVirtualCableInstaller() {
       }
       if (!signal?.aborted) notifyError(t('session.virtualCableNotDetected'))
     } catch (cause) {
-      if (!signal?.aborted) notifyError(t('session.virtualCableSetupFailed'), { cause })
+      if (!signal?.aborted) notifyError(linux ? t('session.virtualMicrophoneFailed') : t('session.virtualCableSetupFailed').replace('VB-CABLE', cableName), { cause })
     } finally {
       setInstalling(false)
     }
   }
 
-  return { canInstall: Boolean(installCable), installing, install }
+  return { installLabel, cableName, guide, canInstall: Boolean(installCable), installing, install }
 }

@@ -16,20 +16,20 @@ def crisp_acceleration_library() -> tuple[str, Path] | None:
     if not package or not package.origin:
         return None
     root = Path(package.origin).parent
-    for backend in ("cuda", "vulkan"):
-        library = root / backend / "crispasr.dll"
+    if (root / "libggml-metal.dylib").is_file() and (root / "libcrispasr.dylib").is_file():
+        return "metal", root / "libcrispasr.dylib"
+    for backend in ("cuda", "vulkan", "hip"):
+        library = root / backend / ("crispasr.dll" if os.name == "nt" else "crispasr/libcrispasr.so")
         if library.is_file():
             return backend, library
     return None
 
 
 def cuda_device_count() -> int:
-    if os.name != "nt":
-        return 0
     import ctypes
 
     try:
-        driver = ctypes.WinDLL("nvcuda.dll", winmode=0x800)
+        driver = ctypes.WinDLL("nvcuda.dll", winmode=0x800) if os.name == "nt" else ctypes.CDLL("libcuda.so.1")
         count = ctypes.c_int()
         if driver.cuInit(0) == 0 and driver.cuDeviceGetCount(ctypes.byref(count)) == 0:
             return count.value

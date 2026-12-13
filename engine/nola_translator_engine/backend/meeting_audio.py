@@ -5,10 +5,12 @@ from __future__ import annotations
 import asyncio
 from collections import deque
 from math import gcd
+import sys
 from threading import Lock
 
 import numpy as np
-import pyaudiowpatch as pyaudio
+if sys.platform == "win32":
+    import pyaudiowpatch as pyaudio
 from scipy.signal import resample_poly
 
 from ..audio.devices import AudioDeviceUnavailableError, _stable_device_id
@@ -34,6 +36,19 @@ class MeetingOutput:
         self.enabled = False
         self.passthrough = False
         self.stream = None
+        if sys.platform != "win32":
+            from ..audio.devices import AudioDeviceRegistry
+            from ..audio.unix_audio import output_stream
+            self.backend = None
+            device = AudioDeviceRegistry().resolve("systemOutput", device_id)
+            self.name, self.rate, self.channels = device.name, device.sample_rate, device.channels
+            self.stream = output_stream(device, self._render)
+            try:
+                self.stream.start_stream()
+            except Exception:
+                self.stream.close()
+                raise
+            return
         self.backend = pyaudio.PyAudio()
         try:
             host = self.backend.get_host_api_info_by_type(pyaudio.paWASAPI)
@@ -132,7 +147,7 @@ class MeetingOutput:
                     delay = max(0, timing["output_buffer_dac_time"] - timing["current_time"]) + offset / self.rate
                     self.loop.call_soon_threadsafe(self.loop.call_later, delay, self._finish, done, True)
         samples = np.clip(original + translated, -1.0, 1.0)
-        return np.repeat(samples, self.channels).tobytes(), pyaudio.paContinue
+        return np.repeat(samples, self.channels).tobytes(), pyaudio.paContinue if sys.platform == "win32" else 0
 
     def active(self) -> bool:
         return self.stream is not None and self.stream.is_active()
@@ -144,4 +159,5 @@ class MeetingOutput:
                 self.stream.close()
         finally:
             self.stream = None
-            self.backend.terminate()
+            if self.backend is not None:
+                self.backend.terminate()

@@ -1,0 +1,70 @@
+{
+  "opencv_python_headless": {
+    "darwin-arm64": [
+      "dc/53/2c50afa0b1e05ecdb4603818e85f7d174e683d874ef63a6abe3ac92220c8/opencv_python_headless-4.11.0.86-cp37-abi3-macosx_13_0_arm64.whl",
+      37326460,
+      "48128188ade4a7e517237c8e1e11a9cdf5c282761473383e77beb875bb1e61ca"
+    ],
+    "darwin-x64": [
+      "3b/43/68555327df94bb9b59a1fd645f63fafb0762515344d2046698762fc19d58/opencv_python_headless-4.11.0.86-cp37-abi3-macosx_13_0_x86_64.whl",
+      56723330,
+      "a66c1b286a9de872c343ee7c3553b084244299714ebb50fbdcd76f07ebbe6c81"
+    ],
+    "linux-x64": [
+      "dd/5c/c139a7876099916879609372bfa513b7f1257f7f1a908b0bdc1c2328241b/opencv_python_headless-4.11.0.86-cp37-abi3-manylinux_2_17_x86_64.manylinux2014_x86_64.whl",
+      49969856,
+      "0e0a27c19dd1f40ddff94976cfe43066fbbe9dfbb2ec1907d66c19caef42a57b"
+    ]
+  },
+  "piper_tts": {
+    "darwin-x64": [
+      "a7/2f/ad6db2adc635f85e9d2abd8e59bed3f04062c7b33817d519347fd79ad19f/piper_tts-1.8.0-cp39-abi3-macosx_10_9_x86_64.whl",
+      34111822,
+      "98c7dd791b2be0f8732e5c9cefd86c54200ac0360e43c643c937bf18ac0e941a"
+    ],
+    "darwin-arm64": [
+      "0a/f9/90e75adb55b3470a73030598c36f9969fe568e8458c066fa9b4fbc78a4c1/piper_tts-1.8.0-cp39-abi3-macosx_11_0_arm64.whl",
+      34119781,
+      "33e7425933e9290fe651ae127916ed1ca6104cfa3d94e9049295dd3a5c449382"
+    ],
+    "linux-x64": [
+      "84/81/0112a7d510911f33018dc24023d1655bb772f84a4e95fe7f0180f66bbd17/piper_tts-1.8.0-cp39-abi3-manylinux_2_17_x86_64.manylinux2014_x86_64.manylinux_2_28_x86_64.whl",
+      34131442,
+      "25b4d3f31ff70c8fa7151908e00aaa5650cbdf16bca8fcf21299f3941b89a7d3"
+    ]
+  },
+  "pyopenjtalk_plus": {
+    "darwin-x64": [
+      "24/4d/feb3ec5543ff87677cbcee132580bb5a7613beda87422970ee572f3e3fa5/pyopenjtalk_plus-0.4.1.post10-cp312-cp312-macosx_10_13_universal2.whl",
+      26340167,
+      "86dc600d96a2c558e7e5d4cf9e5f3bbb58d3da082e16442955f84bfff588f930"
+    ],
+    "darwin-arm64": [
+      "24/4d/feb3ec5543ff87677cbcee132580bb5a7613beda87422970ee572f3e3fa5/pyopenjtalk_plus-0.4.1.post10-cp312-cp312-macosx_10_13_universal2.whl",
+      26340167,
+      "86dc600d96a2c558e7e5d4cf9e5f3bbb58d3da082e16442955f84bfff588f930"
+    ],
+    "linux-x64": [
+      "61/e3/ed0c245ce3498790e93557763c4c25c833ffdf76d1e1dc7b49a67544c57c/pyopenjtalk_plus-0.4.1.post10-cp312-cp312-manylinux_2_24_x86_64.manylinux_2_28_x86_64.whl",
+      32524741,
+      "d5ad80a032b9bb8cbc2c8e89f6022a1b1ed27edfb4eeb61ec66ece0d4df417cb"
+    ]
+  },
+  "sudachipy": {
+    "darwin-x64": [
+      "d7/b3/2117420a05b2785ce561912baff01dd7872f5bca6b60dce49dc592a9f600/sudachipy-0.7.0-cp310-abi3-macosx_10_12_x86_64.whl",
+      1622350,
+      "907eadc1db305f9bc6e502a9acf9ff1ac871cd8d4ac3a2e0aaba3ddc60e93b2a"
+    ],
+    "darwin-arm64": [
+      "88/11/3b740eea1796d1ce6f7bdaa1f5470685dbcbfcacf751f3aa06d9da72856f/sudachipy-0.7.0-cp310-abi3-macosx_11_0_arm64.whl",
+      1561984,
+      "0e60cefd3a7a9680206ae160bf86d266d0d60e434adac2384f8c7a6dfb0f3ba7"
+    ],
+    "linux-x64": [
+      "1d/2d/b2c2511b3627032e81ef1626d6bce4506efacc7b698ca0e70cf6b4345e86/sudachipy-0.7.0-cp310-abi3-manylinux_2_28_x86_64.whl",
+      1758941,
+      "dfc90631aa2276d2165e1995bc94b56c9f5bc27b875f43fb7d67e4a3b7346d4f"
+    ]
+  }
+}

@@ -175,6 +175,7 @@ export interface NolaBridge {
     onLanguageModelStream?(callback: (event: import('../../shared/language-model').LanguageModelStreamEvent) => void): () => void
     openMainPage?(path: string): Promise<void>
     openDefaultBrowser(): Promise<void>
+    removeVirtualCable?(): Promise<void>
     installVirtualCable?(): Promise<'closed' | 'cancelled'>
     getVirtualCableDriverVersion?(): Promise<string | null>
     notifyMainError?(notification: MainErrorNotification): void
@@ -291,6 +292,7 @@ export const BRIDGE_TIERS: Record<string, 'ipc' | 'ipc-new'> = {
   'events.onDataMigrationProgress': 'ipc',
   'app.openDefaultBrowser': 'ipc',
   'app.installVirtualCable': 'ipc',
+  'app.removeVirtualCable': 'ipc',
   'app.getVirtualCableDriverVersion': 'ipc',
   'app.notifyMainError': 'ipc',
   'app.previewOverlayToast': 'ipc',

@@ -37,7 +37,15 @@ const textFrameworks = [
 ] as const
 const storageKey = 'nola:game-unity-preview:v1'
 
+function pathKey(path?: string) {
+  return window.nolaTranslator?.isWindows === false ? path : path?.toLowerCase()
+}
+
 function normalizePath(value: string): string | undefined {
+  if (window.nolaTranslator?.isWindows === false) {
+    const path = value.trim().replace(/^"(.*)"$/, '$1').replace(/\/+$/, '')
+    return path.startsWith('/') && !/[\x00-\x1f]/.test(path) ? path : undefined
+  }
   const path = value.trim().replace(/^"(.*)"$/, '$1').replaceAll('/', '\\')
   if (!/^(?:[a-z]:\\|\\\\[^\\]+\\[^\\]+(?:\\|$))/i.test(path) || /[<>"|?*\x00-\x1f]/.test(path)) return
   const trimmed = path.replace(/\\+$/, '')
@@ -165,12 +173,12 @@ export function useUnitySetup(active = true, sourceLanguage = 'auto', targetLang
         : value.connection === 'connected' ? 'connected' : value.connection === 'waiting' ? 'waitingConnection' : 'needsRestart'
   }
   function applySnapshot(value: GameUnitySnapshot) {
-    if (!selectedPathRef.current || selectedPathRef.current.toLowerCase() !== value.path.toLowerCase()) return
+    if (!selectedPathRef.current || pathKey(selectedPathRef.current) !== pathKey(value.path)) return
     latestSnapshot.current = value
     setSnapshot(value)
     setSetup(current => {
       if (!current || !('path' in current.directory) || !current.directory.path ||
-        current.directory.path.toLowerCase() !== value.path.toLowerCase()) return current
+        pathKey(current.directory.path) !== pathKey(value.path)) return current
       return current.stage === 'checking' ? current : { ...current, stage: stageFor(value) }
     })
   }
@@ -188,7 +196,7 @@ export function useUnitySetup(active = true, sourceLanguage = 'auto', targetLang
     const path = selectedPathRef.current
     try {
       const result = await action()
-      if (selectedPathRef.current?.toLowerCase() !== result.path.toLowerCase()) return
+      if (pathKey(selectedPathRef.current) !== pathKey(result.path)) return
       if (request === revision.current) applySnapshot(result)
       notifyUnitySnapshotFailure(result, language, t)
       return result
@@ -210,7 +218,7 @@ export function useUnitySetup(active = true, sourceLanguage = 'auto', targetLang
     return result
   }
   const selectedPath = setup && 'path' in setup.directory ? setup.directory.path : undefined
-  const optionsKey = JSON.stringify({ path: selectedPath?.toLowerCase(), sourceLanguage, targetLanguage, ...progress.translationOptions })
+  const optionsKey = JSON.stringify({ path: pathKey(selectedPath), sourceLanguage, targetLanguage, ...progress.translationOptions })
   function connect() {
     if (!api || !setup || !('path' in setup.directory) || !setup.directory.path || requestPending.current) return
     if (!progress.translationOptions.ugui && !progress.translationOptions.textMeshPro) {
@@ -268,7 +276,7 @@ export function useUnitySetup(active = true, sourceLanguage = 'auto', targetLang
             const state = await unityApi.snapshot(directory.path!)
             if (cancelled) return
             const next = request === revision.current ? state : latestSnapshot.current
-            if (!next || next.path.toLowerCase() !== directory.path!.toLowerCase()) return
+            if (!next || pathKey(next.path) !== pathKey(directory.path!)) return
             latestSnapshot.current = next
             setSnapshot(next)
             setSetup(current => current?.directory === directory && current.stage === 'checking' ? { directory, inspection, stage: stageFor(next) } : current)
@@ -320,7 +328,7 @@ export function useUnitySetup(active = true, sourceLanguage = 'auto', targetLang
     if (!desktop || !api || !active || !selectedPath) return
     let live = true
     const unsubscribe = api.onChanged(value => {
-      if (!live || value.path.toLowerCase() !== selectedPath.toLowerCase() || selectedPathRef.current?.toLowerCase() !== selectedPath.toLowerCase()) return
+      if (!live || pathKey(value.path) !== pathKey(selectedPath) || pathKey(selectedPathRef.current) !== pathKey(selectedPath)) return
       revision.current++
       applySnapshot(value)
       reportConnected(value)
@@ -394,7 +402,7 @@ export function UnitySettings({ unity, running, original, onOriginalChange, onSw
     if (value === directory?.name) return
     const path = normalizePath(value)
     if (!path) { notifyError(label('absolutePathRequired'), { supportCode: 'ARG-001' }); return }
-    if (!directory || 'id' in directory || directory.origin !== 'typed' || directory.name.toLowerCase() !== path.toLowerCase()) {
+    if (!directory || 'id' in directory || directory.origin !== 'typed' || pathKey(directory.name) !== pathKey(path)) {
       select({ name: path, path, origin: 'typed' })
     }
   }
@@ -407,7 +415,7 @@ export function UnitySettings({ unity, running, original, onOriginalChange, onSw
       </div>
       <InputGroup>
         <InputGroupInput id="game-unity-directory" value={directoryDraft ?? directory?.name ?? ''} disabled={disabled}
-          placeholder={label('directoryPlaceholder')} autoComplete="off" spellCheck={false} maxLength={4096}
+          placeholder={window.nolaTranslator?.isWindows === false ? '/…' : label('directoryPlaceholder')} autoComplete="off" spellCheck={false} maxLength={4096}
           onChange={event => { chooseRequest.current++; setDirectoryDraft(event.currentTarget.value); setDirectoryEditing(true) }}
           onBlur={event => commitDirectory(event.currentTarget.value)}
           onKeyDown={event => {

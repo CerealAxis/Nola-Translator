@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import os
+import sys
 from collections.abc import Callable
 from contextlib import suppress
 from uuid import uuid4
@@ -28,8 +29,22 @@ def _desktop_backend(config: InputConfig) -> CaptureBackend | None:
     if route.input_mode == "browser_tab":
         return None
     if route.input_mode == "process_include":
+        if sys.platform != "win32":
+            def process_capture():
+                from ..audio.capture import PortAudioCapture
+                from ..audio.unix_audio import application_device
+                from .process_sources import open_selection
+
+                with open_selection(config.process_selection_id) as (pid, _):
+                    return PortAudioCapture(application_device(pid))
+
+            return DeviceCaptureBackend(process_capture)
         return ProcessIncludeCaptureBackend(config.process_selection_id)
     if route.input_mode == "process_exclude":
+        if sys.platform != "win32":
+            # A system mix cannot guarantee exclusion of Electron's audio subprocesses.
+            from .capture_process_loopback import ProcessLoopbackError
+            raise ProcessLoopbackError("platform", "process exclusion requires Windows")
         if not route.excluded_process_tree:
             raise ValueError("process exclusion requires the Electron main PID")
         pid = route.excluded_process_tree[0]

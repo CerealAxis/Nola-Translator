@@ -100,7 +100,10 @@ def _local_placement(entry: RegistryEntry, devices: list[ComputeDevice], overrid
         selected = "cpu"
         accelerator = crisp_acceleration_library()
         cuda = [device for device in devices if device.backend == "cuda" and device.totalMemoryMb > 0]
-        if accelerator and accelerator[0] == "cuda" and len(cuda) == 1 and cuda_device_count() == 1:
+        if accelerator and os.name != "nt" and compute.get(device_field) != "cpu":
+            # CrispASR selects the native device independently of PyTorch and llama.cpp.
+            selected = "auto"
+        elif accelerator and accelerator[0] == "cuda" and len(cuda) == 1 and cuda_device_count() == 1:
             candidates = [device for device in devices if device.id == "cpu"] + cuda
             if adapter == "crisp-mt":
                 _, translation, _ = choose_devices(

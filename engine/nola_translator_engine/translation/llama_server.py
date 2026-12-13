@@ -4,7 +4,7 @@ from __future__ import annotations
 from collections import deque
 import re
 import threading
-from ..compute import ComputeDevice, ComputeOptions, cpu_threads
+from ..compute import LLAMA_EXECUTABLE, ComputeDevice, ComputeOptions, cpu_threads
 from ..debug_log import log_exception, write as write_debug
 
 import asyncio
@@ -307,9 +307,9 @@ class LlamaServerManager:
         llama_dir = self._llama_dir_explicit or resolve_llama_dir()
         if llama_dir is None:
             raise LlamaServerError(f"未找到 llama.cpp 运行目录（{LLAMA_DIR_ENV} 未设置且开发/打包目录不存在）")
-        exe = Path(llama_dir) / "llama-server.exe"
+        exe = Path(llama_dir) / LLAMA_EXECUTABLE
         if not exe.is_file():
-            raise LlamaServerError(f"未找到 llama-server.exe：{exe}")
+            raise LlamaServerError(f"未找到 {LLAMA_EXECUTABLE}：{exe}")
         gguf = self._gguf_path_explicit or default_gguf_path()
         if not gguf.is_file():
             raise LlamaServerError(f"未找到 GGUF 模型：{gguf}")
@@ -339,7 +339,6 @@ class LlamaServerManager:
                 "-t", str(thread_count),
                 "-tb", str(thread_count),
                 "--split-mode", "none",
-                "--device", "none" if ngl == 0 else (self._selected_device.llamaDevice if self._selected_device else "CUDA0"),
                 "--main-gpu", "0",
                 "--fit", "on",
                 "--fit-target", str(self._compute.reservedVramMb),
@@ -348,6 +347,10 @@ class LlamaServerManager:
                 # llama.cpp server README: skip its default empty inference run.
                 "--no-warmup",
             ]
+            if ngl == 0:
+                args.extend(["--device", "none"])
+            elif self._selected_device and self._selected_device.llamaDevice:
+                args.extend(["--device", self._selected_device.llamaDevice])
             child_env = dict(os.environ)
             if self.mmproj_path is not None:
                 if not self.mmproj_path.is_file():
@@ -619,7 +622,7 @@ class LlamaServerManager:
             return "cpu"
         if self._offloaded_layers is None:
             return "unknown"
-        return self._selected_device.name if self._selected_device else "cuda"
+        return self._selected_device.name if self._selected_device else "GPU"
 
     def _terminate(self, process: Any) -> None:
         """Terminate the process: on Windows taskkill the whole child tree, otherwise terminate+wait."""

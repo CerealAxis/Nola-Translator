@@ -11,7 +11,7 @@ from .audio.devices import (
     AudioDeviceRecord,
     AudioDeviceRegistry,
     AudioDeviceUnavailableError,
-    enumerate_wasapi_devices,
+    enumerate_audio_devices,
 )
 from .protocol import (
     AudioDevice,
@@ -38,7 +38,7 @@ class EngineService:
 
     def __init__(
         self,
-        device_enumerator: Callable[[], list[AudioDeviceRecord]] = enumerate_wasapi_devices,
+        device_enumerator: Callable[[], list[AudioDeviceRecord]] = enumerate_audio_devices,
     ) -> None:
         self.session_id: str | None = None
         self.should_exit = False

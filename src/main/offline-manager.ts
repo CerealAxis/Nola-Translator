@@ -1,3 +1,4 @@
+import { runtimeTarget } from '../shared/compute'
 import { randomUUID } from 'node:crypto'
 import { lstat, mkdir, mkdtemp, readFile, readdir, rename, rm, rmdir, statfs, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
@@ -11,7 +12,7 @@ import { resolveModelNetwork } from './network-region'
 
 const prepareDestinationSchema = z.object({ kind: z.enum(['package', 'model']).default('package'), token: z.string().min(1).max(128).optional() }).strict()
 const manifestSchema = z.object({
-  format: z.literal('nola-offline'), version: z.literal(1), platform: z.literal('win32-x64'),
+  format: z.literal('nola-offline'), version: z.literal(1), platform: z.literal(runtimeTarget),
   appVersion: z.string().min(1).max(64),
   modelIds: z.array(z.string().min(1).max(256)).max(16),
   runtimeIds: z.array(z.string().regex(/^[a-z0-9][a-z0-9-]{0,79}$/)).max(4),
@@ -299,7 +300,7 @@ export class OfflineManager {
           this.task.detail = modelEntry
         }
         if (destination !== 'model') await writeFile(join(staging, 'manifest.json'), JSON.stringify({ format: 'nola-offline', version: 1,
-          platform: 'win32-x64', appVersion: this.options.appVersion, modelIds: request.modelIds, runtimeIds: request.runtimeIds }, null, 2), { flag: 'wx' })
+          platform: runtimeTarget, appVersion: this.options.appVersion, modelIds: request.modelIds, runtimeIds: request.runtimeIds }, null, 2), { flag: 'wx' })
         signal.throwIfAborted()
         if (destination === 'model') await this.publishStaging(staging, async () => { await rename(staging, output) })
         else {

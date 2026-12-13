@@ -10,7 +10,7 @@ import { Label } from '@/components/ui/label'
 import { Select, SelectContent, SelectGroup, SelectItem, SelectFieldLabel, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { SettingGroup, SettingSelect } from '../settings/SettingsPage'
 import { SettingsRow } from '../settings/SettingsRow'
-import { BUNDLED_CRISP_RUNTIME, CRISP_RUNTIME_ID, CRISP_RUNTIME_FILES } from '../../../shared/compute'
+import { CRISP_RUNTIME_VERSIONS, ONNX_RUNTIME_VERSIONS } from '../../../shared/compute'
 import type { ResourceRecord } from '../../../shared/contracts'
 import { modelEngines } from '../../../shared/model-engines'
 import { ImportHelp, ModelImportPanel } from './ModelImportPanel'
@@ -61,6 +61,7 @@ export function OfflineDialog({ scope }: OfflineDialogProps) {
   const [translation, setTranslation] = useState('')
   const [engine, setEngine] = useState('')
   const [llama, setLlama] = useState('')
+  const [onnx, setOnnx] = useState('')
   const [crisp, setCrisp] = useState('')
   const popupRef = useRef<HTMLDivElement>(null)
   const visible = state.mode !== null && (scope === 'model' ? state.mode === 'model' : state.mode !== 'model')
@@ -70,24 +71,28 @@ export function OfflineDialog({ scope }: OfflineDialogProps) {
     setEngine('')
     setLlama('')
     setCrisp('')
+    setOnnx('')
     setRecognition('')
     setTranslation('')
   }, [visible])
   const engineOptions = runtimes?.recipes ?? []
   const llamaOptions = runtimes?.packages ?? []
-  const runtimeIds = [engine, llama, crisp].filter(Boolean)
+  const runtimeIds = [engine, llama, crisp, onnx].filter(Boolean)
   const supportsModel = (resource: ResourceRecord) => modelEngines(resource).some(loader => loader === 'onnx' || ({ pytorch: engine, llama, crisp })[loader])
   const modelIds = [recognition, translation].filter(id => id && resources.some(resource => resource.resourceId === id && supportsModel(resource)))
   const selected = resources.filter(resource => modelIds.includes(resource.resourceId))
   const runtimeNames = new Map([
     ...engineOptions.map(item => [item.id, item.name] as const),
     ...llamaOptions.map(item => [item.id, item.name] as const),
-    [CRISP_RUNTIME_ID, BUNDLED_CRISP_RUNTIME.name] as const,
+    ...[...CRISP_RUNTIME_VERSIONS, ...ONNX_RUNTIME_VERSIONS].map(item => [item.id, item.name] as const),
   ])
   const runtimeBytes = runtimeIds.reduce((sum, id) => {
     const recipe = engineOptions.find(item => item.id === id)
     if (recipe) return sum + recipe.wheel.bytes + recipe.companions.reduce((total, file) => total + file.bytes, 0)
-    if (id === CRISP_RUNTIME_ID) return sum + CRISP_RUNTIME_FILES.reduce((total, file) => total + file.bytes, 0)
+    const ort = ONNX_RUNTIME_VERSIONS.find(item => item.id === id)
+    if (ort) return sum + ort.bytes
+    const speech = CRISP_RUNTIME_VERSIONS.find(item => item.id === id)
+    if (speech) return sum + speech.files.reduce((total, file) => total + file.bytes, 0)
     const archive = llamaOptions.find(item => item.id === id)
     return sum + (archive?.bytes ?? 0) + (archive?.companions ?? []).reduce((total, file) => total + file.bytes, 0)
   }, 0)
@@ -154,7 +159,10 @@ export function OfflineDialog({ scope }: OfflineDialogProps) {
         {step === 0 ? <div className="offline-loader-fields">
           <SettingsRow label="PyTorch"><SettingSelect value={engine} onChange={value => updateLoader(setEngine, value)} ariaLabel="PyTorch" options={[{ value: '', label: t('offline.none') }, ...engineOptions.map(item => ({ value: item.id, label: item.name }))]} /></SettingsRow>
           <SettingsRow label="llama.cpp"><SettingSelect value={llama} onChange={value => updateLoader(setLlama, value)} ariaLabel="llama.cpp" options={[{ value: '', label: t('offline.none') }, ...llamaOptions.map(item => ({ value: item.id, label: item.name }))]} /></SettingsRow>
-          <SettingsRow label="CrispASR"><SettingSelect value={crisp} onChange={value => updateLoader(setCrisp, value)} ariaLabel="CrispASR" options={[{ value: '', label: t('offline.none') }, { value: CRISP_RUNTIME_ID, label: BUNDLED_CRISP_RUNTIME.version + ' (Vulkan)' }]} /></SettingsRow>
+          <SettingsRow label="ONNX Runtime"><SettingSelect value={onnx} onChange={value => updateLoader(setOnnx, value)}
+            ariaLabel="ONNX Runtime" options={[{ value: '', label: t('offline.none') },
+              ...ONNX_RUNTIME_VERSIONS.filter(item => !item.legacy).map(item => ({ value: item.id, label: item.name }))]} /></SettingsRow>
+          {CRISP_RUNTIME_VERSIONS.length > 0 && <SettingsRow label="CrispASR"><SettingSelect value={crisp} onChange={value => updateLoader(setCrisp, value)} ariaLabel="CrispASR" options={[{ value: '', label: t('offline.none') }, ...CRISP_RUNTIME_VERSIONS.map(item => ({ value: item.id, label: item.name }))]} /></SettingsRow>}
         </div> : null}
         {step === 1 ? <div className="offline-model-fields"><div className="model-import-section-heading"><Label className="type-body">{t('offline.modelChoice')}</Label><ImportHelp label={t('offline.modelChoice')}>{t('offline.loaderRequired')}</ImportHelp></div>
           {modelPicker('recognitionModel', recognition, setRecognition, t('offline.recognition'))}

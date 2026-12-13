@@ -48,7 +48,16 @@ export const APP_IPC_CHANNELS = channels
 const run = promisify(execFile)
 
 async function listInstalledFonts(): Promise<string[]> {
-  if (process.platform !== 'win32') return []
+  if (process.platform === 'linux') {
+    const { stdout } = await run('fc-list', ['--format=%{family[0]}\\n'], { timeout: 5000 })
+    return [...new Set(stdout.split('\n').filter(Boolean))].sort()
+  }
+  if (process.platform === 'darwin') {
+    const { stdout } = await run('/usr/bin/osascript', ['-l', 'JavaScript', '-e',
+      'ObjC.import("AppKit"); JSON.stringify(ObjC.deepUnwrap($.NSFontManager.sharedFontManager.availableFontFamilies))'],
+    { timeout: 5000 })
+    return JSON.parse(stdout)
+  }
   const powershell = join(process.env.SystemRoot ?? 'C:\\Windows', 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe')
   const command = '[Console]::OutputEncoding = [Text.Encoding]::UTF8; Add-Type -AssemblyName System.Drawing; ' +
     '$fonts = [System.Drawing.Text.InstalledFontCollection]::new(); try { $fonts.Families | ForEach-Object Name } finally { $fonts.Dispose() }'
@@ -265,7 +274,7 @@ export function registerAppIpc(options: {
     // media queries (prefers-color-scheme) keep describing the *user's* system. Other platforms
     // still use native overlay symbols and need their colour to follow the painted title bar.
     const dark = current.theme === 'dark' || (current.theme === 'system' && nativeTheme.shouldUseDarkColors)
-    if (process.platform === 'win32') return
+    if (process.platform !== 'linux') return
     options.getMainWindow()?.setTitleBarOverlay({
       color: '#00000000',
       symbolColor: dark ? '#ffffff' : '#1f1f1f',

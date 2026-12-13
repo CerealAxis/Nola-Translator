@@ -7,11 +7,12 @@ import { finished } from 'node:stream/promises'
 import { isAbsolute, join, relative, resolve } from 'node:path'
 import { execFile } from 'node:child_process'
 import { z } from 'zod'
-import { runtimeRecipeSchema, type RuntimeRecipe, type RuntimeRecipeState, type RuntimeSnapshot } from '../shared/compute'
+import { compatibleRuntimeWheel, platformRuntimes, runtimeRecipeSchema, type RuntimeRecipe, type RuntimeRecipeState, type RuntimeSnapshot } from '../shared/compute'
 import type { NetworkSettings } from '../shared/settings'
 import { pypiIndexUrls, pytorchWheelUrls, PYPI_MIRROR_OFF, PYTORCH_WHEEL_MIRROR_OFF } from '../shared/pypi-mirrors'
 import { isMainlandChina } from './network-region'
-import { probeLocalEngine } from './local-runtimes'
+import { probeLocalEngine, pythonModules } from './local-runtimes'
+import { pythonExecutable } from './python-runtime-paths'
 import { offlinePipArguments } from './offline-runtimes'
 
 const PYPI_INDEX = 'https://pypi.org/simple/'
@@ -98,7 +99,10 @@ export class PythonEnvironments {
     return target
   }
   async initialize(): Promise<void> {
-    this.recipes = recipesSchema.parse(JSON.parse((await readFile(this.recipesPath, 'utf8')).replace(/^\uFEFF/, ''))).recipes
+    const source = platformRuntimes ? { version: 1, recipes: platformRuntimes.recipes }
+      : JSON.parse((await readFile(this.recipesPath, 'utf8')).replace(/^\uFEFF/, ''))
+    this.recipes = recipesSchema.parse(source).recipes.filter(recipe =>
+      [recipe.wheel, ...recipe.companions].every(item => compatibleRuntimeWheel(item.filename)))
     const names = await readdir(this.directory).catch(() => [] as string[])
     for (const recipe of this.recipes) {
       const destination = this.inside(recipe.id)
@@ -200,10 +204,10 @@ export class PythonEnvironments {
         let childClosed: Promise<void> | undefined
         try {
           await new Promise<void>((resolveInstall, reject) => {
-            const child = execFile(join(this.baseDirectory, 'python.exe'), [...offlinePipArguments('install', offline.wheelhouse, offline.requirements, staging),
+            const child = execFile(pythonExecutable(this.baseDirectory), [...offlinePipArguments('install', offline.wheelhouse, offline.requirements, staging),
               ...(requirementsOnly ? ['--upgrade'] : [])],
               { windowsHide: true, signal: controller.signal, timeout: 30 * 60_000, maxBuffer: 4 * 1024 * 1024,
-                env: { ...process.env, PYTHONUTF8: '1', PIP_CONFIG_FILE: 'nul' } }, error => error ? reject(error) : resolveInstall())
+                env: { ...process.env, PYTHONUTF8: '1', PIP_CONFIG_FILE: process.platform === 'win32' ? 'nul' : '/dev/null' } }, error => error ? reject(error) : resolveInstall())
             childClosed = new Promise<void>(resolveClosed => { child.once('close', () => resolveClosed()) })
             if (onOutput) {
               for (const stream of [child.stdout, child.stderr]) stream?.setEncoding('utf8').on('data', onOutput)
@@ -214,13 +218,13 @@ export class PythonEnvironments {
         }
       } else await this.installLibraries(state, artifacts, staging, controller.signal, requirementsOnly, onOutput)
       this.operation.phase = 'check'
-      const actual = await probeLocalEngine(join(this.baseDirectory, 'python.exe'), staging)
+      const actual = await probeLocalEngine(pythonExecutable(this.baseDirectory), staging)
       if (actual.status !== 'ready' || actual.backend !== state.backend || actual.version.split('+')[0] !== state.torchVersion ||
         (state.xformersVersion && actual.xformersVersion !== state.xformersVersion) ||
         (indexVisionDigest(state) && actual.indexTranslateCompatible !== true)) {
         throw new Error(actual.reason || '安装后的组件版本或后端与所选组合不一致')
       }
-      if (requirementsOnly && (actual.qwenTtsCompatible !== true || state.requirements.includes('compressed-tensors==0.19.0')
+      if (requirementsOnly && process.platform === 'win32' && (actual.qwenTtsCompatible !== true || state.requirements.includes('compressed-tensors==0.19.0')
         && actual.compressedTensorsCompatible !== true)) throw new Error('升级后的组件依赖验证失败')
       controller.signal.throwIfAborted()
       await writeFile(join(staging, 'runtime-installed.json'), JSON.stringify({ id, kind: 'python', backend: state.backend,
@@ -263,7 +267,7 @@ export class PythonEnvironments {
     try {
       const marker = JSON.parse(await readFile(join(destination, 'runtime-installed.json'), 'utf8'))
       if (marker.id !== state.id || marker.kind !== 'python' || marker.requirementsFingerprint === requirementsFingerprint(state)) return false
-      const actual = await probeLocalEngine(join(this.baseDirectory, 'python.exe'), destination)
+      const actual = await probeLocalEngine(pythonExecutable(this.baseDirectory), destination)
       return actual.status === 'ready' && actual.backend === state.backend && actual.version.split('+')[0] === state.torchVersion
         && (!state.xformersVersion || actual.xformersVersion === state.xformersVersion)
         && (!indexVisionDigest(state) || actual.indexTranslateCompatible === true)
@@ -276,7 +280,7 @@ export class PythonEnvironments {
     await mkdir(temporary, { recursive: true })
     const log = createWriteStream(this.inside(`install-${state.id}.log`))
     const logDone = finished(log).catch((error: unknown) => error)
-    // `--isolated` together with PIP_CONFIG_FILE=nul discards whatever pip.conf the machine
+    // `--isolated` together with PIP_CONFIG_FILE set to the null device discards whatever pip.conf the machine
     // carries, so the flag below is the only route a configured proxy can take into pip.
     const network = this.network?.()
     const pypiMirror = network?.pypiMirrorUrl ?? PYPI_MIRROR_OFF
@@ -289,7 +293,7 @@ export class PythonEnvironments {
     const runPip = (pipIndex: string, packages: string[], includeArtifacts: boolean): Promise<void> => new Promise((resolveInstall, reject) => {
         // Same-volume temporary files avoid copying the whole CUDA package a second time.
         // Compile only imported modules at runtime, rather than every dependency during installation.
-        const child = execFile(join(this.baseDirectory, 'python.exe'), ['-I', '-u', '-m', 'pip', '--isolated', 'install',
+        const child = execFile(pythonExecutable(this.baseDirectory), ['-I', '-u', '-m', 'pip', '--isolated', 'install',
           '--disable-pip-version-check', '--no-warn-script-location', '--no-cache-dir', '--no-compile', '--progress-bar', 'off', '--retries', '10', '--timeout', '120', '--target', staging,
           ...(requirementsOnly ? ['--no-deps', '--upgrade'] : []),
           '--index-url', pipIndex,
@@ -298,7 +302,7 @@ export class PythonEnvironments {
           // Dependency wheels can take hours on a slow but active connection; the old 30-minute
           // wall clock killed pip regardless of its own retry behavior.
           cwd: this.baseDirectory, windowsHide: true, signal, timeout: Math.max(1, installDeadline - Date.now()), maxBuffer: 4 * 1024 * 1024,
-          env: { ...process.env, PYTHONUTF8: '1', PIP_CONFIG_FILE: 'nul', TEMP: temporary, TMP: temporary },
+          env: { ...process.env, PYTHONUTF8: '1', PIP_CONFIG_FILE: process.platform === 'win32' ? 'nul' : '/dev/null', TEMP: temporary, TMP: temporary, TMPDIR: temporary },
         }, error => error ? reject(error) : resolveInstall())
         childClosed = new Promise<void>(resolveClosed => { child.once('close', () => resolveClosed()) })
         for (const stream of [child.stdout, child.stderr]) {
@@ -358,11 +362,11 @@ export class PythonEnvironments {
   }
 
   private async dependencyAudit(state: RuntimeRecipe, target: string, signal: AbortSignal): Promise<z.infer<typeof dependencyAuditSchema>> {
-    const paths = [target, join(this.baseDirectory, 'Lib', 'site-packages')]
+    const paths = [target, pythonModules(this.baseDirectory)]
     const stdout = await new Promise<string>((resolveAudit, reject) => {
-      execFile(join(this.baseDirectory, 'python.exe'), ['-I', '-c', DEPENDENCY_AUDIT, JSON.stringify(paths), JSON.stringify(state.requirements)],
+      execFile(pythonExecutable(this.baseDirectory), ['-I', '-c', DEPENDENCY_AUDIT, JSON.stringify(paths), JSON.stringify(state.requirements)],
         { windowsHide: true, signal, timeout: 60_000, maxBuffer: 1024 * 1024, encoding: 'utf8',
-          env: { ...process.env, PYTHONUTF8: '1', PIP_CONFIG_FILE: 'nul' } },
+          env: { ...process.env, PYTHONUTF8: '1', PIP_CONFIG_FILE: process.platform === 'win32' ? 'nul' : '/dev/null' } },
         (error, output) => error ? reject(error) : resolveAudit(output))
     })
     return dependencyAuditSchema.parse(JSON.parse(stdout))

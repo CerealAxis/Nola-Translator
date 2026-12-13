@@ -36,7 +36,7 @@ export function ShortcutOverview({ open, onOpenChange }: { open: boolean; onOpen
   const comicShortcuts = settings?.comicShortcuts ?? DEFAULT_SETTINGS.comicShortcuts
   const sections = [
     { title: t('shortcuts.global'), rows: (['toggleShortcut', 'editShortcut', 'stopShortcut', 'showRegionsShortcut'] as const).map(id => ({ label: t(`screen.${id}`), key: config[id] })) },
-    { title: t('meeting.title'), rows: [{ label: t('meeting.passthroughKey'), key: settings?.meetingMode?.passthroughKey ?? DEFAULT_MEETING_MODE.passthroughKey }] },
+    ...(window.nolaTranslator?.isWindows === false ? [] : [{ title: t('meeting.title'), rows: [{ label: t('meeting.passthroughKey'), key: settings?.meetingMode?.passthroughKey ?? DEFAULT_MEETING_MODE.passthroughKey }] }]),
     { title: t('shortcuts.editor'), rows: Object.entries(EDITOR_SHORTCUT_DEFAULTS).map(([id, value]) => ({ label: id === 'cancel' ? t('screen.cancel') : id === 'remove' ? t('screen.remove') : t(`shortcuts.actions.${id as Exclude<EditorShortcut, 'cancel' | 'remove'>}`), key: config.editorShortcuts?.[id as EditorShortcut] ?? value })) },
     { title: t('suite.videoTitle'), rows: VIDEO_SHORTCUT_COMMANDS.map(id => ({
       label: t(`videoTranslation.${id}`), key: (settings?.videoShortcuts ?? DEFAULT_SETTINGS.videoShortcuts)[id],

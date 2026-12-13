@@ -1,4 +1,4 @@
-"""WASAPI device enumeration via PyAudioWPatch, with stable in-app device id mapping."""
+"""Audio device discovery and stable application endpoint identifiers."""
 
 from __future__ import annotations
 
@@ -7,10 +7,12 @@ from collections.abc import Callable, Iterable
 from dataclasses import dataclass
 from hashlib import blake2s
 import re
+import sys
 import unicodedata
 from typing import Any, Literal, Protocol
 
-import pyaudiowpatch as pyaudio
+if sys.platform == "win32":
+    import pyaudiowpatch as pyaudio
 
 from ..debug_log import exception_fields, write as write_debug
 
@@ -35,10 +37,18 @@ class AudioDeviceRecord:
     is_default: bool
     sample_rate: int
     channels: int
+    endpoint: str = ""
 
 
 class AudioDeviceUnavailableError(RuntimeError):
     """The user's selected device doesn't exist right now."""
+
+
+def enumerate_audio_devices() -> list[AudioDeviceRecord]:
+    if sys.platform == "win32":
+        return enumerate_wasapi_devices()
+    from .unix_audio import list_devices
+    return list_devices()
 
 
 class AudioDeviceRegistry:
@@ -46,7 +56,7 @@ class AudioDeviceRegistry:
 
     def __init__(
         self,
-        enumerator: Callable[[], list[AudioDeviceRecord]] = lambda: enumerate_wasapi_devices(),
+        enumerator: Callable[[], list[AudioDeviceRecord]] = enumerate_audio_devices,
     ) -> None:
         self.enumerator = enumerator
         self.devices: list[AudioDeviceRecord] = []
@@ -175,14 +185,14 @@ def resolve_capture_device(backend: PyAudioBackend, device: AudioDeviceRecord) -
 
 
 def enumerate_wasapi_devices(
-    backend_factory: Callable[[], PyAudioBackend] = pyaudio.PyAudio,
+    backend_factory: Callable[[], PyAudioBackend] | None = None,
 ) -> list[AudioDeviceRecord]:
     """List WASAPI loopback and real input devices, releasing PortAudio before returning."""
 
     backend = None
     stage = "initialize"
     try:
-        backend = backend_factory()
+        backend = (backend_factory or pyaudio.PyAudio)()
         stage = "hostApi"
         host = backend.get_host_api_info_by_type(pyaudio.paWASAPI)
         host_index = int(host["index"])

@@ -1,5 +1,5 @@
 import { createHash, randomUUID } from 'node:crypto'
-import { readFile, mkdir, writeFile, rename, stat } from 'node:fs/promises'
+import { readFile, mkdir, writeFile, rename, stat, open } from 'node:fs/promises'
 import { basename, dirname, extname, resolve } from 'node:path'
 import { spawn } from 'node:child_process'
 import { clipboard, dialog, type BrowserWindow } from 'electron'
@@ -21,6 +21,21 @@ import { windowProcessLabels } from './screen-target'
 import type { MeetingStore } from './meeting-store'
 import type { TextProcessing } from './text-processing'
 import type { GameTextLine } from '../shared/game-translation'
+
+async function validateGameExecutable(path: string) {
+  if (process.platform === 'darwin') {
+    if (extname(path).toLowerCase() !== '.app' || !(await stat(path)).isDirectory()) throw new Error('invalidExecutable')
+  } else if (process.platform === 'linux') {
+    const file = await stat(path)
+    if (!file.isFile() || !(file.mode & 0o111)) throw new Error('invalidExecutable')
+    const handle = await open(path, 'r')
+    try {
+      const magic = Buffer.alloc(4)
+      await handle.read(magic, 0, magic.length, 0)
+      if (magic.readUInt32BE() !== 0x7f454c46) throw new Error('invalidExecutable')
+    } finally { await handle.close() }
+  } else if (extname(path).toLowerCase() !== '.exe') throw new Error('invalidExecutable')
+}
 
 interface GameTranslationOptions {
   mainDir: string; configPath: string; screen: ScreenTranslation; settings(): AppSettings
@@ -178,14 +193,17 @@ export class GameTranslation {
     const command = gameCommandSchema.parse(raw)
     if (command.action === 'add') {
       const parent = this.options.getMainWindow?.()
-      const options: Electron.OpenDialogOptions = { properties: ['openFile'], filters: [{ name: 'Windows executable', extensions: ['exe'] }] }
+      const options: Electron.OpenDialogOptions = { properties: ['openFile'] }
+      if (process.platform === 'win32') options.filters = [{ name: 'Windows executable', extensions: ['exe'] }]
+      if (process.platform === 'darwin') options.filters = [{ name: 'macOS', extensions: ['app'] }]
       const result = parent ? await dialog.showOpenDialog(parent, options) : await dialog.showOpenDialog(options)
       if (this.disposed) throw new Error('staleSession')
       if (!result.canceled && result.filePaths[0]) {
         const executable = result.filePaths[0]
-        if (extname(executable).toLowerCase() !== '.exe') throw new Error('invalidExecutable')
+        await validateGameExecutable(executable)
         await this.mutate(document => {
-          if (document.profiles.some(profile => profile.executable?.toLowerCase() === executable.toLowerCase())) throw new Error('gameExists')
+          if (document.profiles.some(profile => process.platform === 'linux' ? profile.executable === executable
+            : profile.executable?.toLowerCase() === executable.toLowerCase())) throw new Error('gameExists')
           document.profiles.push(gameProfileSchema.parse({ id: randomUUID(), name: basename(executable, extname(executable)).slice(0, 80), executable }))
         })
       }
@@ -281,8 +299,12 @@ export class GameTranslation {
     } else if (command.action === 'launch') {
       const profile = this.profile(command.id)
       if (!profile.executable) throw new Error('invalidExecutable')
+      const executable = profile.executable
+      await validateGameExecutable(executable)
       await new Promise<void>((resolve, reject) => {
-        const child = spawn(profile.executable!, [], { cwd: dirname(profile.executable!), detached: true, stdio: 'ignore', shell: false })
+        const mac = process.platform === 'darwin'
+        const child = spawn(mac ? '/usr/bin/open' : executable, mac ? [executable] : [],
+          { cwd: dirname(executable), detached: true, stdio: 'ignore', shell: false })
         child.once('error', reject); child.once('spawn', () => { child.unref(); resolve() })
       })
     } else if (command.action === 'pause') {

@@ -1,7 +1,8 @@
 import { execFile } from 'node:child_process'
 import { createHash, randomUUID } from 'node:crypto'
 import { createReadStream, createWriteStream } from 'node:fs'
-import { link, lstat, mkdir, open, readFile, readdir, realpath, rename, rmdir, unlink } from 'node:fs/promises'
+import { link, lstat, mkdir, open, readFile, readdir, readlink, realpath, rename, rmdir, unlink } from 'node:fs/promises'
+import { promisify } from 'node:util'
 import path from 'node:path'
 import { pipeline } from 'node:stream/promises'
 import { z } from 'zod'
@@ -49,8 +50,9 @@ interface Options {
 }
 
 const operations = new Map<string, Promise<unknown>>()
+const pathKey = (value: string) => process.platform === 'win32' ? value.toLowerCase() : value
 function serialize<T>(directory: string, work: () => Promise<T>): Promise<T> {
-  const key = path.resolve(directory).toLowerCase()
+  const key = pathKey(path.resolve(directory))
   const prior = operations.get(key) ?? Promise.resolve()
   const next = prior.catch(() => {}).then(work)
   operations.set(key, next)
@@ -92,6 +94,13 @@ function windowsCheck(script: string, payload: unknown): Promise<string> {
 async function linkedPaths(files: string[]) {
   if (!files.length) return new Set<string>()
   const all = [...new Set(files.flatMap(parents))]
+  if (process.platform !== 'win32') {
+    const links = new Set<string>()
+    for (const item of all) {
+      if (links.has(path.dirname(item)) || (await info(item))?.isSymbolicLink()) links.add(item)
+    }
+    return links
+  }
   const result = await windowsCheck(
     '$links = for ($i = 0; $i -lt $data.paths.Count; $i++) { $p = $data.paths[$i];' +
     ' if ([IO.File]::Exists($p) -or [IO.Directory]::Exists($p)) {' +
@@ -102,8 +111,26 @@ async function checkPaths(files: string[]) {
   if ((await linkedPaths(files)).size) throw new Error('unityDirectoryLinked')
 }
 
+async function unixRunning(executable: string) {
+  if (process.platform === 'darwin') {
+    const { stdout } = await promisify(execFile)('/bin/ps', ['-Aww', '-o', 'comm='], { timeout: 5000 })
+    return stdout.split('\n').some(name => name.trim() === executable)
+  }
+  for (const pid of await readdir('/proc')) {
+    if (!/^\d+$/.test(pid)) continue
+    try {
+      if (await readlink('/proc/' + pid + '/exe') === executable) return true
+    } catch (error) {
+      // Other users' processes and processes that exited during enumeration.
+      if (!missing(error) && (error as NodeJS.ErrnoException).code !== 'EACCES') throw error
+    }
+  }
+  return false
+}
+
 async function assertStopped(executable: string, options: Options) {
-  const running = options.isRunning ? await options.isRunning(executable) : (await windowsCheck(
+  const running = options.isRunning ? await options.isRunning(executable)
+    : process.platform !== 'win32' ? await unixRunning(executable) : (await windowsCheck(
     '$name = [IO.Path]::GetFileNameWithoutExtension($data.exe); foreach ($p in [Diagnostics.Process]::GetProcessesByName($name)) {' +
     ' try { $actual = $p.MainModule.FileName; if (!$actual -or $actual -eq $data.exe) { "busy"; return } } catch { "busy"; return }' +
     ' finally { $p.Dispose() } }; "idle"', { exe: executable })) !== 'idle'
@@ -115,10 +142,11 @@ async function context(directory: string, options: Options) {
   const root = path.resolve(directory)
   const checked = await inspectUnityDirectory(root)
   if (checked.status !== 'recognized') return
+  if (process.platform !== 'win32' && (checked.runtime !== 'mono' || checked.architecture !== 'x64')) return
   const parsed = variantSchema.safeParse(checked.runtime + '-' + checked.architecture)
   if (!parsed.success) return
   const dir = options.receiptsDirectory ?? path.join((await import('electron')).app.getPath('userData'), 'unity-installations')
-  const receipt = path.join(dir, hash((await realpath(root)).toLowerCase()) + '.json')
+  const receipt = path.join(dir, hash(pathKey(await realpath(root))) + '.json')
   const rootId = identity(await lstat(root, { bigint: true }))
   return { root, rootId, receipt, variant: parsed.data, checked }
 }
@@ -129,7 +157,7 @@ async function readJournal(ctx: Context): Promise<Journal | undefined> {
   try { raw = await readFile(ctx.receipt, 'utf8') } catch (error) { if (missing(error)) return; throw error }
   const journal = journalSchema.parse(JSON.parse(raw))
   if (journal.rootId !== ctx.rootId ||
-    journal.executable.toLowerCase() !== ctx.checked.executable.toLowerCase()) throw new Error('unityInstallationIdentityChanged')
+    pathKey(journal.executable) !== pathKey(ctx.checked.executable)) throw new Error('unityInstallationIdentityChanged')
   return journal
 }
 
@@ -152,8 +180,10 @@ async function readBundle(bundleRoot: string, variant: Variant) {
   if (stat.isSymbolicLink() || !stat.isFile() || stat.size > 8_000_000n) throw new Error('unityBundleInvalid')
   const data = manifest.parse(JSON.parse(await readFile(file, 'utf8')))
   const names = new Set(data.files.map(item => item.path.toLowerCase()))
+  const loader = process.platform === 'win32' ? ['winhttp.dll', 'doorstop_config.ini']
+    : ['run_bepinex.sh', process.platform === 'darwin' ? 'libdoorstop.dylib' : 'libdoorstop.so']
   if (data.variant !== variant || names.size !== data.files.length || !names.has('bepinex/plugins/nola.gameunity.dll') ||
-      !names.has('winhttp.dll') || !names.has('doorstop_config.ini')) throw new Error('unityBundleInvalid')
+      !loader.every(name => names.has(name))) throw new Error('unityBundleInvalid')
   return { directory, files: data.files }
 }
 
@@ -353,7 +383,7 @@ export async function prepareUnityInstallation(directory: string, bundleRoot: st
       }
       for (let i = 0; i < journal.files.length; i++) {
         const temporary = stage(ctx, journal, i)
-        const handle = await open(temporary, 'wx')
+        const handle = await open(temporary, 'wx', journal.files[i].path === 'run_bepinex.sh' ? 0o755 : 0o644)
         try { journal.files[i].id = identity(await handle.stat({ bigint: true })) } finally { await handle.close() }
       }
       await writeJournal(ctx, journal)

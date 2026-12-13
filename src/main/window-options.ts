@@ -59,9 +59,10 @@ export function resolvePreloadPath(mainDirectory: string): string {
  * Packaged builds place the same icon in the resources directory as an extra resource.
  */
 export function resolveWindowIconPath(mainDirectory: string): string | undefined {
+  const name = process.platform === 'win32' ? 'icon.ico' : 'tray.png'
   const icon = app.isPackaged
-    ? join(process.resourcesPath, 'icon.ico')
-    : join(mainDirectory, '..', '..', 'build', 'icon.ico')
+    ? join(process.resourcesPath, name)
+    : join(mainDirectory, '..', '..', 'build', name)
   return existsSync(icon) ? icon : undefined
 }
 
@@ -88,7 +89,7 @@ export function createMainWindowOptions(
     backgroundColor: theme === 'light' || theme === 'dark' ? SURFACE[theme] : '#00000000',
     backgroundMaterial: 'mica',
     titleBarStyle: 'hidden',
-    ...(process.platform === 'win32' ? {} : {
+    ...(process.platform !== 'linux' ? {} : {
       titleBarOverlay: {
         color: '#00000000',
         symbolColor: '#1f1f1f',

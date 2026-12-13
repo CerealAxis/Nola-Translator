@@ -1,3 +1,4 @@
+import { homedir } from 'node:os'
 import { once } from 'node:events'
 import { loggedHandle } from './logged-ipc'
 import { isModelEnabled, sceneModelBinding } from '../shared/model-policy'
@@ -31,7 +32,7 @@ const AUDIO_LOG_INTERVAL_MS = 1000
 
 async function publishNativeFile(path: string, data: object): Promise<void> {
   const temporary = `${path}.${process.pid}.tmp`
-  await writeFile(temporary, JSON.stringify(data))
+  await writeFile(temporary, JSON.stringify(data), { mode: 0o600 })
   await rename(temporary, path)
 }
 
@@ -169,8 +170,12 @@ export class BrowserConnection {
   private readonly clients = new Set<Client>()
   private readonly appearanceSubscribers = new Map<Client, string>()
   private readonly token = randomBytes(32).toString('hex')
-  private readonly pipe = `\\\\.\\pipe\\nola-browser-${process.pid}-${randomBytes(16).toString('hex')}`
-  private readonly directory = join(process.env.LOCALAPPDATA ?? app.getPath('userData'), 'Nola', 'Browser')
+  private readonly directory = process.platform === 'win32'
+    ? join(process.env.LOCALAPPDATA ?? app.getPath('userData'), 'Nola', 'Browser')
+    : join(homedir(), '.nola', 'browser')
+  private readonly pipe = process.platform === 'win32'
+    ? `\\\\.\\pipe\\nola-browser-${process.pid}-${randomBytes(16).toString('hex')}`
+    : join(this.directory, randomBytes(12).toString('hex') + '.sock')
   private registered = false
   private enabled = false
   /**
@@ -350,10 +355,33 @@ export class BrowserConnection {
     return this.registration ??= this.registerHost().finally(() => { this.registration = null })
   }
   private async registerHost(): Promise<void> {
-    if (process.platform !== 'win32') throw new Error('Windows is required')
+    if (process.platform !== 'win32') {
+      const executable = app.isPackaged ? join(process.resourcesPath, 'browser', 'NolaBrowserHost')
+        : resolve('artifacts/browser-host/NolaBrowserHost')
+      await access(executable)
+      const home = homedir()
+      const config = process.env.XDG_CONFIG_HOME || join(home, '.config')
+      const directories = process.platform === 'darwin'
+        ? ['Google/Chrome', 'Microsoft Edge', 'Mozilla'].map(name =>
+          join(home, 'Library/Application Support', name, 'NativeMessagingHosts'))
+        : [join(config, 'google-chrome/NativeMessagingHosts'), join(config, 'microsoft-edge/NativeMessagingHosts'),
+          join(config, 'chromium/NativeMessagingHosts'), join(home, '.mozilla/native-messaging-hosts')]
+      for (const directory of directories) {
+        await mkdir(directory, { recursive: true, mode: 0o700 })
+        const firefox = directory === directories.at(-1)
+        await publishNativeFile(join(directory, BROWSER_HOST_NAME + '.json'), {
+          name: BROWSER_HOST_NAME, description: 'Nola browser captions connection', path: executable, type: 'stdio',
+          ...(firefox ? { allowed_extensions: [FIREFOX_EXTENSION_ID] }
+            : { allowed_origins: [BROWSER_EXTENSION_ID, EDGE_STORE_EXTENSION_ID].map(id => 'chrome-extension://' + id + '/') }),
+        })
+      }
+      this.registered = true
+      this.error = undefined
+      return
+    }
     const executable = app.isPackaged ? join(process.resourcesPath, 'browser', 'NolaBrowserHost.exe') : resolve('artifacts/browser-host/NolaBrowserHost.exe')
     await access(executable)
-    await mkdir(this.directory, { recursive: true })
+    await mkdir(this.directory, { recursive: true, mode: 0o700 })
     // A host descriptor carries the pipe secret. Remove inherited permissions before publishing it.
     const { stdout } = await run('whoami.exe', ['/user', '/fo', 'csv', '/nh'], { windowsHide: true })
     const sid = stdout.match(/S-1-5-[0-9-]+/)?.[0]
@@ -396,7 +424,7 @@ export class BrowserConnection {
       return
     }
     if (!this.server) {
-      await mkdir(this.directory, { recursive: true })
+      await mkdir(this.directory, { recursive: true, mode: 0o700 })
       if (operation !== this.operation || this.disposing) return
       const server = createServer(socket => this.accept(socket))
       await new Promise<void>((resolveListen, reject) => { server.once('error', reject); server.listen(this.pipe, () => { server.off('error', reject); resolveListen() }) })

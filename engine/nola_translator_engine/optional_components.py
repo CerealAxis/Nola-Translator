@@ -1,9 +1,11 @@
-"""Pinned Windows Python wheels shared by the features that download them."""
+"""Pinned platform Python wheels shared by the features that download them."""
 
 from __future__ import annotations
 
 from contextlib import closing
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
+import json
+import platform
 from functools import cache
 from importlib import import_module, invalidate_caches
 from importlib.machinery import PathFinder
@@ -61,6 +63,16 @@ COMPONENTS = {
          "8d0429db2d02d408daa7dccd062a6d8c2984a07f8e448b49a3ea694377617658"),
     ), "import pyopenjtalk; from sudachipy import Dictionary; Dictionary().create(); assert pyopenjtalk.g2p('こんにちは')"),
 }
+
+
+if sys.platform in ("darwin", "linux"):
+    _target = sys.platform + ("-arm64" if platform.machine() == "arm64" else "-x64")
+    _wheels = json.loads(Path(__file__).with_name("component-wheels.json").read_text(encoding="utf-8"))
+    for _key, _component in COMPONENTS.items():
+        COMPONENTS[_key] = replace(_component, wheels=tuple(
+            tuple(_wheels[Path(path).name.split("-")[0]][_target]) if path.endswith("win_amd64.whl")
+            else (path, size, sha) for path, size, sha in _component.wheels
+        ))
 
 
 def piper_components(resource_id: str) -> tuple[str, ...]:

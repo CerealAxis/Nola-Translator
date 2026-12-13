@@ -12,7 +12,8 @@ from queue import Empty, Full, Queue
 from time import monotonic
 from typing import AsyncIterator, Callable, Literal, Protocol
 
-import pyaudiowpatch as pyaudio
+if sys.platform == "win32":
+    import pyaudiowpatch as pyaudio
 import numpy as np
 from numpy.typing import NDArray
 
@@ -192,16 +193,19 @@ class BrowserAudioCapture:
 
 
 class PortAudioCapture:
-    """Capture one resolved WASAPI device and produce standard AudioFrames asynchronously."""
+    """Normalize native desktop input to the engine's standard AudioFrame stream."""
 
     def __init__(
         self,
         device: AudioDeviceRecord,
-        backend_factory: Callable[[], object] = pyaudio.PyAudio,
+        backend_factory: Callable[[], object] | None = None,
         queue_capacity: int = 100,
         *,
         request_id: str | None = None,
     ) -> None:
+        if sys.platform == "darwin":
+            from .unix_audio import capture_device
+            device = capture_device(device)
         self.device = device
         self.backend_factory = backend_factory
         self.queue = RawAudioQueue(queue_capacity)
@@ -212,7 +216,7 @@ class PortAudioCapture:
         self.paused = False
         self._finishing = False
         self.request_id = request_id
-        self._sample_format = pyaudio.paFloat32
+        self._int16 = False
         self.recording_sink: RawAudioSink | None = None
 
     @property
@@ -230,8 +234,23 @@ class PortAudioCapture:
         return (None, pyaudio.paContinue)
 
     def start(self) -> None:
+        if self.running:
+            return
         if sys.platform != "win32":
-            return self._start()
+            from .unix_audio import input_stream
+
+            def receive(data: bytes, overflow: bool) -> None:
+                self.queue.put_from_callback(RawAudioChunk(data, monotonic() * 1000, overflow))
+
+            self.stream = input_stream(self.device, receive)
+            try:
+                self.stream.start_stream()
+                self.running = True
+                self.paused = False
+            except Exception:
+                self.stop()
+                raise
+            return
         # PortAudio may already be initialized by playback on another thread.
         ole32 = ctypes.WinDLL("ole32")
         result = ole32.CoInitializeEx(None, 0)
@@ -254,7 +273,7 @@ class PortAudioCapture:
         started_at = monotonic()
         stage = "initialize"
         try:
-            backend = self.backend_factory()
+            backend = (self.backend_factory or pyaudio.PyAudio)()
             self.backend = backend
             stage = "resolve"
             # Registry discovery uses a different PortAudio lifetime; its numeric index can move.
@@ -293,7 +312,7 @@ class PortAudioCapture:
                     write_debug("engine", "audio.capture.open.retry", {**context, "attempt": attempt + 1,
                         **exception_fields(error)})
             self.device = replace(self.device, channels=count)
-            self._sample_format = sample_format
+            self._int16 = sample_format == pyaudio.paInt16
             self.normalizer = StreamingAudioNormalizer(self.device.sample_rate, count)
             stage = "start"
             write_debug("engine", "audio.capture.open.ready", context)
@@ -386,17 +405,17 @@ class PortAudioCapture:
             last_seen_ms = monotonic() * 1000
             drops = self.queue.dropped_bytes
             if drops != seen_drops or chunk.discontinuity:
-                width = 2 if self._sample_format == pyaudio.paInt16 else 4
+                width = 2 if self._int16 else 4
                 pending_gap += max(1, round((drops - seen_drops) * TARGET_SAMPLE_RATE / (width * self.device.channels * self.device.sample_rate)))
                 seen_drops = drops
                 self.normalizer = StreamingAudioNormalizer(self.device.sample_rate, self.device.channels)
             if self.recording_sink is not None and not self.paused:
                 sample_format: Literal["int16", "float32"] = (
-                    "int16" if self._sample_format == pyaudio.paInt16 else "float32"
+                    "int16" if self._int16 else "float32"
                 )
                 self.recording_sink.write_capture(chunk.data, sample_format)
             samples = (self.normalizer.accept_int16(chunk.data, chunk.captured_at_ms)
-                       if self._sample_format == pyaudio.paInt16 else
+                       if self._int16 else
                        self.normalizer.accept_float32(np.frombuffer(chunk.data, dtype="<f4"), chunk.captured_at_ms))
             for frame in samples:
                 if pending_gap:

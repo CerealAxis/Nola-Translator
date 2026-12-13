@@ -145,6 +145,7 @@ const channels = {
   setCaptionService: 'browser:caption-service',
   openDefaultBrowser: 'app:open-default-browser',
   installVirtualCable: 'app:install-virtual-cable',
+  removeVirtualCable: 'app:remove-virtual-cable',
   getVirtualCableDriverVersion: 'app:get-virtual-cable-driver-version',
   notifyMainError: 'app:overlay-error', mainErrorNotification: 'app:main-error-notification',
   previewOverlayToast: 'app:overlay-toast-preview',
@@ -378,6 +379,10 @@ const api: NolaTranslatorApi = {
     ipcRenderer.on(channels.overlayMenuChanged, wrapped)
     return () => ipcRenderer.off(channels.overlayMenuChanged, wrapped)
   },
+  requiresPortal: process.platform === 'linux' && (process.env.XDG_SESSION_TYPE === 'wayland'
+    || !!process.env.WAYLAND_DISPLAY && process.env.XDG_SESSION_TYPE !== 'x11'),
+  runtimeTarget: process.platform + '-' + process.arch,
+  macOSMajor: process.platform === 'darwin' ? ipcRenderer.sendSync('platform:macos-major') : 0,
   isWindows: process.platform === 'win32',
   minimizeMainWindow: () => invoke<void>(channels.minimizeMainWindow),
   toggleMainWindowMaximize: () => invoke<boolean>(channels.toggleMainWindowMaximize),
@@ -499,7 +504,8 @@ const api: NolaTranslatorApi = {
   hasTranslationCredential: (provider) => invoke(channels.hasTranslationCredential, provider),
   setTranslationCredential: (provider, value) => invoke(channels.setTranslationCredential, provider, value),
   setCaptionService: (active) => invoke(channels.setCaptionService, active),
-  ...(process.platform === 'win32' && process.arch === 'x64' ? { installVirtualCable: () => invoke<'closed' | 'cancelled'>(channels.installVirtualCable) } : {}),
+  ...(process.platform === 'linux' ? { removeVirtualCable: () => invoke<void>(channels.removeVirtualCable) } : {}),
+  installVirtualCable: () => invoke<'closed' | 'cancelled'>(channels.installVirtualCable),
   ...(process.platform === 'win32' && process.arch === 'x64' ? { getVirtualCableDriverVersion: () => invoke<string | null>(channels.getVirtualCableDriverVersion) } : {}),
   openDefaultBrowser: () => invoke(channels.openDefaultBrowser),
   notifyMainError: notification => ipcRenderer.send(channels.notifyMainError, notification),

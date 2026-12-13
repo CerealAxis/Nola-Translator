@@ -300,6 +300,7 @@ export function createIpcBridge(): NolaBridge {
       isMainlandChina: () => call('isMainlandChina', injected => injected.isMainlandChina?.() ?? Promise.resolve(false)),
       // No payload and no translation: the main process resolves the user's default browser
       // itself, so nothing about *which* browser crosses this boundary.
+      ...(injectedApi()?.removeVirtualCable ? { removeVirtualCable: () => call('removeVirtualCable', api => api.removeVirtualCable!()) } : {}),
       ...(injectedApi()?.installVirtualCable ? { installVirtualCable: () => call('installVirtualCable', api => api.installVirtualCable!()) } : {}),
       ...(injectedApi()?.getVirtualCableDriverVersion ? { getVirtualCableDriverVersion: () => call('getVirtualCableDriverVersion', api => api.getVirtualCableDriverVersion!()) } : {}),
       openDefaultBrowser: () => call('openDefaultBrowser', (injected) => injected.openDefaultBrowser()),

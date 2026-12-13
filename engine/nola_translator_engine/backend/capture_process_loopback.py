@@ -512,8 +512,16 @@ class ProcessLoopbackCapture:
         """Structured support probe: OS build gate, activation, render mix
         format and a real Initialize with the LOOPBACK flag. Safe to call
         repeatedly; performs no capture and changes no system setting."""
+        if sys.platform in ("linux", "darwin") and mode == "include" and target_pid:
+            from ..audio.unix_audio import application_device
+            try:
+                application_device(target_pid)
+            except (OSError, RuntimeError):
+                return ProcessLoopbackCapability(False, "process_exited", "selection")
+            return ProcessLoopbackCapability(True, "ok", format=ProcessLoopbackFormat(48000, 1, "pcm_f32le"))
         if sys.platform != "win32":
-            return ProcessLoopbackCapability(False, "unsupported_platform", "platform", "not windows")
+            return ProcessLoopbackCapability(False, "unsupported_platform", "platform",
+                                             f"process {mode} capture unavailable on {sys.platform}")
         build = _windows_build()
         if build and build < MIN_OS_BUILD:
             return ProcessLoopbackCapability(

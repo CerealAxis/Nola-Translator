@@ -43,7 +43,7 @@ function supportsGpu(device: ComputeSnapshot['devices'][number], engine: ModelFi
   if (engine === 'pytorch') return device.torchDevice !== null
   if (engine === 'crisp') {
     const backend = runtimeBackend === 'cuda11' || runtimeBackend === 'cuda12' ? 'cuda' : runtimeBackend
-    return Boolean(backend) && device.backend === backend
+    return Boolean(backend) && (device.backend === backend || backend === 'hip' && device.backend === 'rocm')
   }
   return false
 }
@@ -246,6 +246,7 @@ function onnxModelFit(record: FitRecord, compute: ComputeSettings, snapshot: Com
   // Match execution_provider_candidates in the engine. TensorRT and CUDA use the same memory.
   const backends = ([
     ['cuda', 'CUDAExecutionProvider'],
+    ['coreml', 'CoreMLExecutionProvider'],
     ['webgpu', 'WebGpuExecutionProvider', 'WebGPUExecutionProvider'],
     ['directml', 'DmlExecutionProvider'],
     ['openvino', 'OpenVINOExecutionProvider'],

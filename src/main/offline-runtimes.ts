@@ -6,7 +6,7 @@ import { lstat, mkdir, mkdtemp, readFile, readdir, realpath, rm, stat, writeFile
 import { tmpdir } from 'node:os'
 import { isAbsolute, join, relative } from 'node:path'
 import { z } from 'zod'
-import { CRISP_RUNTIME_VERSIONS, type RuntimePackage, type RuntimeRecipe } from '../shared/compute'
+import { ONNX_RUNTIME_VERSIONS, runtimeTarget, CRISP_RUNTIME_VERSIONS, type RuntimePackage, type RuntimeRecipe } from '../shared/compute'
 import type { NetworkSettings } from '../shared/settings'
 import type { OfflineItem, OfflineTask } from '../shared/offline'
 import { pypiIndexUrls, PYPI_MIRROR_OFF } from '../shared/pypi-mirrors'
@@ -15,7 +15,10 @@ import { isMainlandChina } from './network-region'
 const run = promisify(execFile)
 export type OfflineRuntimeProgress = (phase: OfflineTask['phase'], current: number, total: number, detail?: string) => void
 const fileSchema = z.object({ name: z.string().max(256), bytes: z.number().int().positive(), sha256: z.string().regex(/^[a-f0-9]{64}$/) })
-const manifestSchema = z.object({ version: z.literal(1), platform: z.literal('win32-x64-cp312'), resources: z.array(z.object({ id: z.string().regex(/^[a-z0-9][a-z0-9-]{0,79}$/), kind: z.enum(['python', 'llama', 'crisp']), files: z.array(fileSchema).min(1).max(512) })).max(32) }).refine(value => new Set(value.resources.map(item => item.id)).size === value.resources.length)
+const platform = runtimeTarget + '-cp312'
+const archiveSuffix = process.platform === 'win32' ? '.zip' : '.tar.gz'
+const pipTarget = process.platform === 'win32' ? ['--platform', 'win_amd64', '--python-version', '312', '--implementation', 'cp', '--abi', 'cp312'] : []
+const manifestSchema = z.object({ version: z.literal(1), platform: z.literal(platform), resources: z.array(z.object({ id: z.string().regex(/^[a-z0-9][a-z0-9-]{0,79}$/), kind: z.enum(['python', 'llama', 'crisp', 'onnx']), files: z.array(fileSchema).min(1).max(512) })).max(32) }).refine(value => new Set(value.resources.map(item => item.id)).size === value.resources.length)
 type Resource = z.infer<typeof manifestSchema>['resources'][number]
 type Artifact = Pick<RuntimePackage, 'url' | 'bytes' | 'sha256'>
 type NamedArtifact = Artifact & { name: string }
@@ -25,7 +28,8 @@ function archiveName(artifact: Artifact, index: number): string {
   return safeResourceName(`${String(index).padStart(2, '0')}-${leaf}`, 'archive')
 }
 
-function pinnedFiles(recipe: RuntimeRecipe | undefined, pkg: RuntimePackage | undefined, crisp?: typeof CRISP_RUNTIME_VERSIONS[number]): NamedArtifact[] {
+function pinnedFiles(recipe: RuntimeRecipe | undefined, pkg: RuntimePackage | undefined, crisp?: typeof CRISP_RUNTIME_VERSIONS[number], onnx?: typeof ONNX_RUNTIME_VERSIONS[number]): NamedArtifact[] {
+  if (onnx) return [{ ...onnx, name: onnx.filename }]
   if (crisp) return [...crisp.files]
   if (recipe) return [recipe.wheel, ...recipe.companions].map(item => ({ ...item, name: item.filename }))
   if (!pkg) throw new Error('Unsupported runtime combination')
@@ -40,16 +44,17 @@ interface Options {
   download: (artifact: Artifact, path: string, signal: AbortSignal, progress: (bytes: number) => void) => Promise<void>
   installPython: (id: string, wheelhouse: string, requirements: string, signal: AbortSignal) => Promise<void>
   installCrisp?: (id: string, files: string[], signal: AbortSignal) => Promise<void>
+  installOnnx?: (id: string, wheel: string, signal: AbortSignal) => Promise<void>
   installLlama: (id: string, files: string[], signal: AbortSignal) => Promise<void>
 }
 
 export function safeResourceName(name: string, kind: 'wheel' | 'archive'): string {
-  if (!/^[a-zA-Z0-9+_.-]+$/.test(name) || name.startsWith('.') || !name.endsWith(kind === 'wheel' ? '.whl' : '.zip')) throw new Error('Invalid runtime resource name')
+  if (!/^[a-zA-Z0-9+_.-]+$/.test(name) || name.startsWith('.') || !name.endsWith(kind === 'wheel' ? '.whl' : archiveSuffix)) throw new Error('Invalid runtime resource name')
   return name
 }
 export function offlinePipArguments(action: 'download' | 'install', wheelhouse: string, requirements: string, target?: string): string[] {
   return ['-I', '-u', '-m', 'pip', '--isolated', action, '--disable-pip-version-check', '--no-cache-dir', '--no-index', '--find-links', wheelhouse,
-    '--require-hashes', '--only-binary=:all:', ...(action === 'download' ? ['--platform', 'win_amd64', '--python-version', '312', '--implementation', 'cp', '--abi', 'cp312', '--dest', target ?? join(wheelhouse, 'verified')] : ['--no-compile', '--target', target!]), '-r', requirements]
+    '--require-hashes', '--only-binary=:all:', ...(action === 'download' ? [...pipTarget, '--dest', target ?? join(wheelhouse, 'verified')] : ['--no-compile', '--target', target!]), '-r', requirements]
 }
 async function digest(path: string, signal?: AbortSignal): Promise<string> {
   const hash = createHash('sha256')
@@ -94,7 +99,7 @@ export class OfflineRuntimes {
   }
   private async pip(args: string[], signal: AbortSignal): Promise<void> {
     await run(this.options.python, args, { windowsHide: true, signal, timeout: 30 * 60_000, maxBuffer: 4 * 1024 * 1024,
-      env: { ...process.env, PYTHONUTF8: '1', PIP_CONFIG_FILE: 'nul' } })
+      env: { ...process.env, PYTHONUTF8: '1', PIP_CONFIG_FILE: process.platform === 'win32' ? 'nul' : '/dev/null' } })
   }
   private async lock(folder: string, files: Resource['files'], signal: AbortSignal): Promise<string> {
     const result = await run(this.options.python, ['-I', '-c', METADATA_SCRIPT, folder], { windowsHide: true, signal, timeout: 30_000 })
@@ -114,7 +119,8 @@ export class OfflineRuntimes {
     const recipe = this.options.recipes.find(item => item.id === resource.id)
     const pkg = this.options.packages.find(item => item.id === resource.id)
     const crisp = resource.kind === 'crisp' ? CRISP_RUNTIME_VERSIONS.find(item => item.id === resource.id) : undefined
-    if (resource.kind === 'crisp' ? !crisp : resource.kind === 'python' ? !recipe : !pkg) throw new Error('Unsupported runtime combination')
+    const onnx = resource.kind === 'onnx' ? ONNX_RUNTIME_VERSIONS.find(item => item.id === resource.id) : undefined
+    if (resource.kind === 'onnx' ? !onnx : resource.kind === 'crisp' ? !crisp : resource.kind === 'python' ? !recipe : !pkg) throw new Error('Unsupported runtime combination')
     const folder = join(root, resource.id)
     if (new Set(resource.files.map(file => file.name)).size !== resource.files.length) throw new Error('Duplicate runtime files')
     for (const file of resource.files) {
@@ -122,7 +128,7 @@ export class OfflineRuntimes {
       await containedFile(root, path)
       if ((await stat(path)).size !== file.bytes || await digest(path, signal) !== file.sha256) throw new Error('Runtime checksum mismatch')
     }
-    const pinned = pinnedFiles(recipe, pkg, crisp)
+    const pinned = pinnedFiles(recipe, pkg, crisp, onnx)
     for (const item of pinned) if (!resource.files.some(file => file.name === item.name && file.sha256 === item.sha256 && file.bytes === item.bytes)) throw new Error('Pinned runtime resource missing')
     if (!recipe && resource.files.length !== pinned.length) throw new Error('Unexpected runtime archive')
     if (recipe) {
@@ -138,7 +144,7 @@ export class OfflineRuntimes {
     try { manifest = await this.manifest(root) }
     catch (error) { if ((error as NodeJS.ErrnoException).code === 'ENOENT') return []; throw error }
     return Promise.all(manifest.resources.map(async resource => {
-      const name = this.options.recipes.find(item => item.id === resource.id)?.name ?? this.options.packages.find(item => item.id === resource.id)?.name ?? CRISP_RUNTIME_VERSIONS.find(item => item.id === resource.id)?.name ?? resource.id
+      const name = this.options.recipes.find(item => item.id === resource.id)?.name ?? this.options.packages.find(item => item.id === resource.id)?.name ?? CRISP_RUNTIME_VERSIONS.find(item => item.id === resource.id)?.name ?? ONNX_RUNTIME_VERSIONS.find(item => item.id === resource.id)?.name ?? resource.id
       try {
         const lock = await this.validate(root, resource, signal)
         if (lock) await this.verifyClosure(join(root, resource.id), lock, signal, this.options.recipes.find(item => item.id === resource.id))
@@ -152,7 +158,7 @@ export class OfflineRuntimes {
   async prepare(ids: string[], bundleDirectory: string, signal: AbortSignal, progress: OfflineRuntimeProgress): Promise<void> {
     if (ids.some(id => this.options.recipes.some(recipe => recipe.id === id))) {
       // Source distributions build wheels for the preparing interpreter, so its ABI must match the target.
-      await run(this.options.python, ['-I', '-c', 'import sys,struct; assert sys.platform == "win32" and sys.version_info[:2] == (3,12) and struct.calcsize("P") == 8, "Preparing runtime wheels requires Windows x64 Python 3.12"'], { windowsHide: true, signal, timeout: 10_000 })
+      await run(this.options.python, ['-I', '-c', `import sys,struct,platform; assert sys.platform == "${process.platform}" and sys.version_info[:2] == (3,12) and struct.calcsize("P") == 8 and platform.machine().lower() in ${process.arch === 'arm64' ? '["arm64", "aarch64"]' : '["amd64", "x86_64"]'}, "Runtime wheels require matching Python 3.12"`], { windowsHide: true, signal, timeout: 10_000 })
     }
     const root = join(bundleDirectory, 'runtimes')
     await mkdir(root, { recursive: true })
@@ -162,10 +168,11 @@ export class OfflineRuntimes {
       const recipe = this.options.recipes.find(item => item.id === id)
       const pkg = this.options.packages.find(item => item.id === id)
       const crisp = CRISP_RUNTIME_VERSIONS.find(item => item.id === id)
-      if (!recipe && !pkg && !crisp) throw new Error('Unknown runtime combination')
+      const onnx = ONNX_RUNTIME_VERSIONS.find(item => item.id === id)
+      if (!recipe && !pkg && !crisp && !onnx) throw new Error('Unknown runtime combination')
       const folder = join(root, id)
       await mkdir(folder, { recursive: true })
-      const parts = pinnedFiles(recipe, pkg, crisp)
+      const parts = pinnedFiles(recipe, pkg, crisp, onnx)
       for (const part of parts) {
         const path = join(folder, part.name)
         await this.options.download(part, path, signal, bytes => progress('download', bytes, part.bytes, id))
@@ -195,16 +202,16 @@ export class OfflineRuntimes {
           throw new Error(`Runtime dependency wheel preparation failed: ${detail.slice(-4096)}`, { cause: failure })
         }
       }
-      const names = (await readdir(folder)).filter(name => name.endsWith(recipe || crisp ? '.whl' : '.zip')).sort()
+      const names = (await readdir(folder)).filter(name => name.endsWith(recipe || crisp || onnx ? '.whl' : archiveSuffix)).sort()
       const files = await Promise.all(names.map(async name => ({ name, bytes: (await stat(join(folder, name))).size, sha256: await digest(join(folder, name), signal) })))
-      const resource: Resource = { id, kind: crisp ? 'crisp' : recipe ? 'python' : 'llama', files }
+      const resource: Resource = { id, kind: onnx ? 'onnx' : crisp ? 'crisp' : recipe ? 'python' : 'llama', files }
       const lock = await this.validate(root, resource, signal)
       if (lock) await this.verifyClosure(folder, lock, signal, recipe)
       resources.push(resource)
       progress('pack', position + 1, ids.length, id)
     }
     signal.throwIfAborted()
-    await writeFile(join(root, 'runtime-resources.json'), JSON.stringify({ version: 1, platform: 'win32-x64-cp312', resources }), 'utf8')
+    await writeFile(join(root, 'runtime-resources.json'), JSON.stringify({ version: 1, platform, resources }), 'utf8')
   }
   private async verifyClosure(folder: string, lock: string, signal: AbortSignal, recipe?: RuntimeRecipe): Promise<void> {
     const temporary = await this.temporary()
@@ -212,7 +219,7 @@ export class OfflineRuntimes {
     try {
       await writeFile(requirements, lock, 'utf8')
       // Dry resolution verifies closure without copying multi-gigabyte wheels or modifying the source.
-      const args = [...offlinePipArguments('install', folder, requirements, join(temporary, 'target')), '--dry-run', '--ignore-installed', '--platform', 'win_amd64', '--python-version', '312', '--implementation', 'cp', '--abi', 'cp312']
+      const args = [...offlinePipArguments('install', folder, requirements, join(temporary, 'target')), '--dry-run', '--ignore-installed', ...pipTarget]
       await this.pip(args, signal)
       if (recipe) {
         const catalogRequirements = join(temporary, 'catalog.txt')
@@ -243,6 +250,9 @@ export class OfflineRuntimes {
           await writeFile(requirements, lock, 'utf8')
           await this.options.installPython(id, folder, requirements, signal)
         } finally { await rm(temporary, { recursive: true, force: true }) }
+      } else if (resource.kind === 'onnx') {
+        if (!this.options.installOnnx) throw new Error('ONNX installer unavailable')
+        await this.options.installOnnx(id, join(folder, resource.files[0].name), signal)
       } else if (resource.kind === 'crisp') {
         if (!this.options.installCrisp) throw new Error('CrispASR installer unavailable')
         const release = CRISP_RUNTIME_VERSIONS.find(item => item.id === id)!

@@ -49,6 +49,7 @@ def execution_provider_candidates(
             else None,
         ),
         ("cuda", "CUDAExecutionProvider" if "CUDAExecutionProvider" in present else None),
+        ("coreml", "CoreMLExecutionProvider" if "CoreMLExecutionProvider" in present else None),
         ("webgpu", webgpu),
         ("dml", "DmlExecutionProvider" if "DmlExecutionProvider" in present else None),
         ("openvino", "OpenVINOExecutionProvider" if "OpenVINOExecutionProvider" in present else None),
@@ -59,6 +60,8 @@ def execution_provider_candidates(
     if normalized not in ("", "auto"):
         if "cuda" in normalized or "tensorrt" in normalized:
             order = [item for item in order if item[0] == "cuda"]
+        elif any(name in normalized for name in ("coreml", "metal", "mps")):
+            order = [item for item in order if item[0] == "coreml"]
         elif "dml" in normalized or "directml" in normalized:
             order = [item for item in order if item[0] == "dml"]
         elif "openvino" in normalized:

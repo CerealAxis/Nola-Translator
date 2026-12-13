@@ -1283,7 +1283,8 @@ class EngineRuntime:
             return CrispTranslationProvider(
                 self.resources.translation_gguf_path(model_id),
                 threads=self._torch_threads,
-                use_acceleration=self._translation_device.id != "cpu",
+                use_acceleration=(config.compute.translationDevice != "cpu" if os.name != "nt"
+                                  else self._translation_device.id != "cpu"),
                 allow_cpu_fallback=config.compute.allowCpuFallback,
             )
         if adapter == "llama.cpp":

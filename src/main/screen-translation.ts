@@ -14,6 +14,7 @@ import type { FeatureActivity, FeatureLease } from './feature-activity'
 import { isTrustedRendererUrl, resolvePreloadPath } from './window-options'
 import { ScreenPipeline } from './screen-pipeline'
 import { observeScreenWindow } from './screen-target'
+import { DesktopCapture } from './screen-desktop-capture'
 import type { ScreenRegion } from '../shared/screen-translation'
 import { emptyGlossary, glossaryContextSchema, type GlossaryContext, type GlossaryDocument } from '../shared/glossary'
 import { resolveGlossaryTerms } from '../shared/glossary-match'
@@ -23,6 +24,10 @@ import { normalizeThrownError } from '../shared/ipc-error'
 import { featureConflictOwner } from '../shared/feature-activity'
 import { loggedHandle } from './logged-ipc'
 import { logDiagnostic } from './session-log'
+
+// A Wayland portal grants a live stream, not a new screenshot permission on each poll.
+const requiresPortal = process.platform === 'linux'
+  && (process.env.XDG_SESSION_TYPE === 'wayland' || !!process.env.WAYLAND_DISPLAY && process.env.XDG_SESSION_TYPE !== 'x11')
 
 type GatewaySnapshot = Pick<ModelGatewaySnapshot, 'state' | 'availableModels'> & Partial<Pick<ModelGatewaySnapshot, 'services'>>
 type ScreenOperation = 'start' | 'resume' | 'capture' | 'ocr' | 'translate' | 'window' | 'shortcut'
@@ -66,6 +71,7 @@ export class ScreenTranslation {
   private sampling = false
   private captureTimer?: ReturnType<typeof setTimeout>
   private hiddenForCapture?: BrowserWindow
+  private readonly desktopCapture = new DesktopCapture()
   private readonly lastOcr = new Map<string, number>()
   private captureRegions: ScreenRegion[] = []
   private cursorTimer?: ReturnType<typeof setInterval>
@@ -219,6 +225,7 @@ export class ScreenTranslation {
   }
 
   async sources(): Promise<ScreenSource[]> {
+    if (requiresPortal) return []
     const own = new Set(BrowserWindow.getAllWindows().map(window => window.getMediaSourceId()))
     return (await desktopCapturer.getSources({ types: ['screen', 'window'], thumbnailSize: { width: 0, height: 0 } }))
       .filter(source => !own.has(source.id))
@@ -421,6 +428,7 @@ export class ScreenTranslation {
   }
 
   private async desktopSource(): Promise<boolean> {
+    if (requiresPortal) throw new Error('targetUnavailable')
     const lifecycle = this.lifecycle
     if (this.state.config.captureMode === 'window') {
       const selected = (await desktopCapturer.getSources({ types: ['window'], thumbnailSize: { width: 0, height: 0 } })).find(item => item.id === this.state.config.sourceId)
@@ -463,7 +471,9 @@ export class ScreenTranslation {
     const displays = screen.getAllDisplays()
     const stored = displays.find(item => String(item.id) === this.state.config.display?.id)
     const display = this.state.config.captureMode === 'cursor' ? screen.getDisplayNearestPoint(screen.getCursorScreenPoint()) : stored ?? screen.getDisplayNearestPoint(screen.getCursorScreenPoint())
-    const selected = (await desktopCapturer.getSources({ types: ['screen'], thumbnailSize: { width: 0, height: 0 } })).find(item => item.display_id === String(display.id))
+    const sources = await desktopCapturer.getSources({ types: ['screen'], thumbnailSize: { width: 0, height: 0 } })
+    const selected = sources.find(item => item.display_id === String(display.id))
+      ?? (displays.length === 1 && sources.length === 1 && !sources[0].display_id ? sources[0] : undefined)
     if (lifecycle !== this.lifecycle || this.disposed) return false
     if (!selected) throw new Error('targetUnavailable')
     const previous = this.state.config.display
@@ -678,7 +688,7 @@ export class ScreenTranslation {
       : config.ocrMode !== 'period' || now - (this.lastOcr.get(region.id) ?? -Infinity) > config.intervalMs)
     const delay = config.ocrMode === 'trigger' && !manual ? 15 : 100
     if (!regions.length) { this.scheduleCapture(delay); return }
-    const physical = this.targetPixels ?? screen.dipToScreenRect(null, bounds)
+    const physical = process.platform === 'win32' ? this.targetPixels ?? screen.dipToScreenRect(null, bounds) : bounds
     const request: ScreenCaptureRequest = {
       session_id: sessionId, epoch, mode: config.ocrMode, manual,
       target: config.captureMode === 'window' ? /^window:(\d+):\d+$/.exec(config.sourceId)?.[1] ?? '' : '',
@@ -694,7 +704,7 @@ export class ScreenTranslation {
     this.sampling = true
     let errorStage: ScreenSnapshot['error'] = 'captureFailed'
     try {
-      const captured = await this.captureExcludingOverlay(request, signal)
+      const captured = await this.captureExcludingOverlay(request, signal, bounds)
       if (signal.aborted || readRevision !== this.readRevision
           || this.bounds?.x !== bounds.x || this.bounds?.y !== bounds.y) return
       if (captured.unavailable) {
@@ -729,8 +739,26 @@ export class ScreenTranslation {
     }
   }
 
-  private async captureExcludingOverlay(request: ScreenCaptureRequest, signal: AbortSignal): Promise<ScreenCaptureResult> {
+  private async captureExcludingOverlay(request: ScreenCaptureRequest, signal: AbortSignal, bounds: Rectangle): Promise<ScreenCaptureResult> {
     const overlay = this.overlay
+    if (process.platform !== 'win32') {
+      if (request.mode === 'trigger' && !request.manual) throw new Error('captureUnavailable')
+      const sourceId = this.state.config.sourceId
+      const scale = screen.getDisplayMatching(bounds).scaleFactor
+      if (request.target || !overlay?.isVisible()) return this.desktopCapture.capture(request, sourceId, bounds, scale, signal)
+      this.hiddenForCapture = overlay
+      overlay.hide()
+      try {
+        await new Promise(resolve => setTimeout(resolve, 32))
+        if (signal.aborted) return { frames: [] }
+        return await this.desktopCapture.capture(request, sourceId, bounds, scale, signal)
+      } finally {
+        if (this.hiddenForCapture === overlay) {
+          this.hiddenForCapture = undefined
+          this.updateOverlayVisibility()
+        }
+      }
+    }
     if (!overlay?.isVisible()) return this.options.captureScreen(request, signal)
     const native = overlay.getNativeWindowHandle()
     const handle = (native.length === 8 ? native.readBigUInt64LE() : native.readUInt32LE()).toString()
@@ -793,6 +821,7 @@ export class ScreenTranslation {
     this.captureTimer = undefined
     this.pipeline?.stop(); this.pipeline = undefined
     this.lastOcr.clear()
+    this.desktopCapture.clear()
     this.state.blocks = []
     this.overlay?.hide()
   }
@@ -882,7 +911,7 @@ export class ScreenTranslation {
     this.overlay = undefined
     this.targetPixels = undefined
     this.bounds = undefined
-    if (active) await this.options.releaseScreenCapture?.(sessionId).catch(error => {
+    if (active && process.platform === 'win32') await this.options.releaseScreenCapture?.(sessionId).catch(error => {
       logDiagnostic('screen.release.failed', { sessionId, classification: normalizeThrownError(error), error })
     })
   }
@@ -893,7 +922,8 @@ export class ScreenTranslation {
       webPreferences: { preload: resolvePreloadPath(this.options.mainDir), contextIsolation: true, sandbox: true, nodeIntegration: false,
         backgroundThrottling: false },
     })
-    if (role !== 'overlay') window.setContentProtection(true)
+    if (role !== 'overlay' && process.platform !== 'linux') window.setContentProtection(true)
+    if (process.platform === 'darwin') window.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true })
     // Windows constrains initial bounds to the work area; OCR coordinates cover the entire display.
     if (role !== 'toolbar') {
       window.setBounds(bounds)

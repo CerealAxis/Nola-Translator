@@ -193,10 +193,14 @@ def main() -> int:
         try:
             import torch
             import transformers
-            import pyaudiowpatch
+            if sys.platform == "win32":
+                import pyaudiowpatch
+            elif sys.platform == "darwin":
+                import sounddevice
             from . import runtime
             xpu_compiled = getattr(getattr(torch, "xpu", None), "_is_compiled", lambda: False)()
-            backend = "rocm" if torch.version.hip else "cuda" if torch.version.cuda else "xpu" if xpu_compiled else "cpu"
+            mps = getattr(torch.backends, "mps", None)
+            backend = "rocm" if torch.version.hip else "cuda" if torch.version.cuda else "xpu" if xpu_compiled else "mps" if mps and mps.is_available() else "cpu"
             print(json.dumps({"torch": torch.__version__, "transformers": transformers.__version__, "backend": backend,
                               "cudaAvailable": torch.cuda.is_available()}), file=protocol_out, flush=True)
             return 0
@@ -209,7 +213,8 @@ def main() -> int:
         try:
             import torch
 
-            import bitsandbytes
+            if sys.platform == "win32":
+                import bitsandbytes
             import transformers
 
             from .audio.devices import AudioDeviceRegistry
@@ -220,7 +225,8 @@ def main() -> int:
             checks["cudaDevices"] = torch.cuda.device_count()
             checks["torch"] = torch.__version__
             checks["transformers"] = transformers.__version__
-            checks["bitsandbytes"] = getattr(bitsandbytes, "__version__", "loaded")
+            if sys.platform == "win32":
+                checks["bitsandbytes"] = getattr(bitsandbytes, "__version__", "loaded")
         except Exception as error:
             checks["stage"] = stage
             checks["error"] = type(error).__name__

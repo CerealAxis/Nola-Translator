@@ -136,7 +136,7 @@ def retry_tts_on_cpu(request, model_dir=None):
     bootstrap = (
         'import os,sys,runpy; '
         f'sys.path[:0]={json.dumps(import_paths)}; '
-        f'_nola_dll_handles=[os.add_dll_directory(p) for p in {json.dumps(list(dict.fromkeys(native_paths)))} if os.path.isdir(p)]; '
+        f'_nola_dll_handles=[os.add_dll_directory(p) for p in {json.dumps(list(dict.fromkeys(native_paths)))} if os.name == "nt" and os.path.isdir(p)]; '
         'runpy.run_module("nola_translator_engine.local_call", run_name="__main__")'
     )
     env = {key: os.environ[key] for key in (

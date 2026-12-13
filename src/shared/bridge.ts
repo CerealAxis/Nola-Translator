@@ -117,6 +117,9 @@ export type NolaTranslatorApi = {
   presentOverlayMenu(id: number): Promise<void>
   closeOverlayMenu(id: number): Promise<void>
   onOverlayMenuChanged(listener: (menu: import('./overlay-menu').OverlayMenuPresentation | null) => void): () => void
+  requiresPortal?: boolean
+  runtimeTarget?: string
+  macOSMajor?: number
   isWindows: boolean
   minimizeMainWindow(): Promise<void>
   toggleMainWindowMaximize(): Promise<boolean>
@@ -238,6 +241,7 @@ export type NolaTranslatorApi = {
    * main process resolves the registered handler itself; see `open-default-browser.ts`.
    */
   openDefaultBrowser(): Promise<void>
+  removeVirtualCable?(): Promise<void>
   installVirtualCable?(): Promise<'closed' | 'cancelled'>
   getVirtualCableDriverVersion?(): Promise<string | null>
   notifyMainError?(notification: MainErrorNotification): void

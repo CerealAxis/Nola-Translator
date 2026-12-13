@@ -56,8 +56,32 @@ def flatten_license_paths(site_packages: Path) -> None:
                 csv.writer(stream).writerows(rows)
 
 
+def prepare_unix(root: Path, staging: Path) -> tuple[Path, Path, str]:
+    import platform
+    import tarfile
+    from tempfile import TemporaryDirectory
+
+    arch = {"arm64": "arm64", "x86_64": "x64"}[platform.machine()]
+    target = f"{sys.platform}-{arch}"
+    release = json.loads((root / "scripts/python-standalone.json").read_text())[target]
+    with TemporaryDirectory(dir=staging.parent) as temporary:
+        archive = Path(temporary) / "python.tar.gz"
+        subprocess.run(["curl", "-fLsS", "--retry", "2", "-o", str(archive), release["url"]], check=True)
+        if hashlib.sha256(archive.read_bytes()).hexdigest() != release["sha256"]:
+            raise RuntimeError("Python standalone digest mismatch")
+        with tarfile.open(archive) as bundle:
+            bundle.extractall(temporary, filter="data")
+        (Path(temporary) / "python").rename(staging)
+    python = staging / "bin/python3"
+    install = [str(python), "-I", "-m", "pip", "--isolated", "install",
+               "--disable-pip-version-check", "--no-compile", "--only-binary=:all:"]
+    subprocess.run([*install, "-r", str(root / "engine/requirements-base.txt")], check=True)
+    subprocess.run([*install, "--no-deps", "kokoro==0.9.4", "qwen-tts==0.1.1"], check=True)
+    return python, staging / "lib/python3.12/site-packages", "cp312-" + target
+
+
 def main() -> None:
-    if sys.platform != "win32" or sys.version_info[:2] != (3, 12):
+    if sys.platform == "win32" and sys.version_info[:2] != (3, 12):
         raise RuntimeError("The release runtime requires Windows x64 CPython 3.12")
     import struct
     if struct.calcsize("P") != 8:
@@ -79,52 +103,62 @@ def main() -> None:
     dependencies = Path(sys.prefix) / "Lib" / "site-packages"
     moved_old = False
     try:
-        staging.mkdir()
-        for pattern in ("python*.exe", "python*.dll", "vcruntime*.dll", "LICENSE*"):
-            for source in base.glob(pattern):
-                if source.is_file():
+        if sys.platform == "win32":
+            staging.mkdir()
+            for pattern in ("python*.exe", "python*.dll", "vcruntime*.dll", "LICENSE*"):
+                for source in base.glob(pattern):
+                    if source.is_file():
+                        shutil.copy2(source, staging / source.name)
+            if not (staging / "python.exe").exists() or not (staging / "python312.dll").exists():
+                raise RuntimeError("The base Python installation is incomplete")
+            shutil.copytree(base / "DLLs", staging / "DLLs", ignore=shutil.ignore_patterns("__pycache__"))
+            for pattern in ("ffi-*.dll", "libssl-*.dll", "libcrypto-*.dll", "libexpat*.dll", "sqlite3.dll"):
+                for source in (base / "Library" / "bin").glob(pattern):
                     shutil.copy2(source, staging / source.name)
-        if not (staging / "python.exe").exists() or not (staging / "python312.dll").exists():
-            raise RuntimeError("The base Python installation is incomplete")
-        shutil.copytree(base / "DLLs", staging / "DLLs", ignore=shutil.ignore_patterns("__pycache__"))
-        for pattern in ("ffi-*.dll", "libssl-*.dll", "libcrypto-*.dll", "libexpat*.dll", "sqlite3.dll"):
-            for source in (base / "Library" / "bin").glob(pattern):
-                shutil.copy2(source, staging / source.name)
-        shutil.copytree(base / "Lib", staging / "Lib",
-                        ignore=shutil.ignore_patterns("site-packages", "__pycache__", "test", "tests"))
-        site_packages = staging / "Lib" / "site-packages"
-        shutil.copytree(dependencies, site_packages,
-                        ignore=shutil.ignore_patterns("__pycache__", "__editable__*", "torch", "torchgen", "functorch",
-                                                     "torch-*.dist-info", "torch_directml*", "xformers*", "torchaudio*", "torchvision*",
-                                                     "crispasr*", "onnxruntime*", "cv2", "opencv_python*",
-                                                     "piper", "piper_tts*.dist-info", "g2pw*",
-                                                     "pyopenjtalk*", "sudachipy*", "sudachidict_core*"))
-        flatten_license_paths(site_packages)
+            shutil.copytree(base / "Lib", staging / "Lib",
+                            ignore=shutil.ignore_patterns("site-packages", "__pycache__", "test", "tests"))
+            site_packages = staging / "Lib" / "site-packages"
+            shutil.copytree(dependencies, site_packages,
+                            ignore=shutil.ignore_patterns("__pycache__", "__editable__*", "torch", "torchgen", "functorch",
+                                                         "torch-*.dist-info", "torch_directml*", "xformers*", "torchaudio*", "torchvision*",
+                                                         "crispasr*", "onnxruntime*", "cv2", "opencv_python*",
+                                                         "piper", "piper_tts*.dist-info", "g2pw*",
+                                                         "pyopenjtalk*", "sudachipy*", "sudachidict_core*"))
+            flatten_license_paths(site_packages)
+            python, abi = staging / "python.exe", "cp312-win_amd64"
+        else:
+            python, site_packages, abi = prepare_unix(root, staging)
         engine = site_packages / "nola_translator_engine"
         if engine.exists():
             shutil.rmtree(engine)  # Inside the new, uniquely named staging tree.
         shutil.copytree(root / "engine" / "nola_translator_engine", engine,
                         ignore=shutil.ignore_patterns("__pycache__"))
-        system = Path(os.environ["SystemRoot"]) / "System32"
-        for name in ("concrt140.dll", "msvcp140.dll", "msvcp140_1.dll", "msvcp140_2.dll",
-                     "msvcp140_atomic_wait.dll", "msvcp140_codecvt_ids.dll", "vcruntime140.dll",
-                     "vcruntime140_1.dll", "vcruntime140_threads.dll", "vcomp140.dll"):
-            source = system / name
-            if source.exists():
-                shutil.copy2(source, staging / name)
-        # CPU/DirectML Torch 2.3.1 links to VCOMP140; a developer's system DLL can mask a broken release.
-        # Source: official torch-2.3.1+cpu Windows wheel's torch_cpu.dll import table.
-        required_vc = ("msvcp140.dll", "vcruntime140.dll", "vcruntime140_1.dll", "vcomp140.dll")
-        missing_vc = [name for name in required_vc if not (staging / name).is_file()]
-        if missing_vc:
-            raise RuntimeError(f"Microsoft VC++ x64 runtime is incomplete: {', '.join(missing_vc)}")
+        if sys.platform == "win32":
+            system = Path(os.environ["SystemRoot"]) / "System32"
+            for name in ("concrt140.dll", "msvcp140.dll", "msvcp140_1.dll", "msvcp140_2.dll",
+                         "msvcp140_atomic_wait.dll", "msvcp140_codecvt_ids.dll", "vcruntime140.dll",
+                         "vcruntime140_1.dll", "vcruntime140_threads.dll", "vcomp140.dll"):
+                source = system / name
+                if source.exists():
+                    shutil.copy2(source, staging / name)
+            # CPU/DirectML Torch 2.3.1 links to VCOMP140; a developer's system DLL can mask a broken release.
+            # Source: official torch-2.3.1+cpu Windows wheel's torch_cpu.dll import table.
+            required_vc = ("msvcp140.dll", "vcruntime140.dll", "vcruntime140_1.dll", "vcomp140.dll")
+            missing_vc = [name for name in required_vc if not (staging / name).is_file()]
+            if missing_vc:
+                raise RuntimeError(f"Microsoft VC++ x64 runtime is incomplete: {', '.join(missing_vc)}")
+        if sys.platform == "darwin":
+            import platform
+            subprocess.run(["xcrun", "swiftc", "-parse-as-library", "-O", "-target",
+                            platform.machine() + "-apple-macos13.0", str(engine / "audio/MacCapture.swift"),
+                            "-o", str(engine / "audio/nola-mac-capture")], check=True)
         speaker_resources = engine / "recognition"
         speaker_manifest = json.loads((speaker_resources / "speaker_campplus.json").read_text(encoding="utf-8"))
         if not (speaker_resources / speaker_manifest["license_file"]).is_file():
             raise RuntimeError("Bundled CAM++ model license is missing")
         # Exercise the packaged interpreter, not the build venv: source-only imports
         # cannot catch missing native audio dependencies in the actual desktop environment.
-        subprocess.run([str(staging / "python.exe"), "-I", "-c",
+        subprocess.run([str(python), "-I", "-c",
             "import io, ssl, sqlite3, numpy as np, lameenc, soundfile as sf, tokenizers; "
             "from importlib.metadata import version; "
             "from importlib.util import find_spec; "
@@ -148,7 +182,7 @@ def main() -> None:
             digest.update(source.relative_to(engine).as_posix().encode())
             digest.update(source.read_bytes())
         (staging / "runtime-base.json").write_text(json.dumps({
-            "fingerprint": digest.hexdigest(), "pythonAbi": "cp312-win_amd64",
+            "fingerprint": digest.hexdigest(), "pythonAbi": abi,
             "dependencies": versions,
         }, indent=2), encoding="utf-8")
         if destination.exists():

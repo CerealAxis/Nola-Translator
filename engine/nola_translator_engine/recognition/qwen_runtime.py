@@ -13,7 +13,7 @@ import numpy as np
 from numpy.typing import NDArray
 
 from .base import ModelUnavailable
-from ..compute import cpu_threads, release_device_cache, resolve_dtype, resource_failure, release_failed_load
+from ..compute import cpu_threads, default_torch_device, release_device_cache, resolve_dtype, resource_failure, release_failed_load
 
 SAMPLE_RATE = 16_000
 MAX_NEW_TOKENS = 512
@@ -238,7 +238,7 @@ class QwenRuntime:
     def _resolve_quant(self) -> str:
         import torch
         if self._auto_device:
-            self.device = "cuda:0" if torch.cuda.is_available() else "cpu"
+            self.device = default_torch_device()
         if self.device == "cpu" or not self.device.startswith("cuda") or torch.version.hip:
             if self._quant_param not in (None, "none"):
                 raise ValueError("当前设备的 Qwen 基线仅支持不量化，请选择自动或不量化")

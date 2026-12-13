@@ -63,7 +63,20 @@ function parseOpenCommand(command: string): { executable: string; args: string[]
  * would keep this process alive behind it.
  */
 export async function openDefaultBrowser(): Promise<void> {
-  if (process.platform !== 'win32') throw new Error('opening the default browser without a URL is implemented for Windows only')
+  if (process.platform === 'darwin') {
+    const { stdout } = await run('/usr/bin/osascript', ['-l', 'JavaScript', '-e',
+      'ObjC.import("AppKit"); ObjC.unwrap($.NSWorkspace.sharedWorkspace.URLForApplicationToOpenURL($.NSURL.URLWithString("https://example.org")).path)'])
+    if (!stdout.trim().endsWith('.app')) throw new Error('Default browser not found')
+    await run('/usr/bin/open', ['-a', stdout.trim()])
+    return
+  }
+  if (process.platform === 'linux') {
+    const { stdout } = await run('xdg-settings', ['get', 'default-web-browser'])
+    const desktop = stdout.trim()
+    if (!/^[\w][\w.-]*\.desktop$/.test(desktop)) throw new Error('Default browser not found')
+    await run('gtk-launch', [desktop])
+    return
+  }
   const progId = await defaultBrowserProgId()
   const { stdout } = await run('reg.exe', ['query', `${OPEN_COMMAND_KEY}\\${progId}\\shell\\open\\command`, '/ve'], { windowsHide: true })
   const line = stdout.split(/\r?\n/).find((row) => row.includes('REG_SZ'))

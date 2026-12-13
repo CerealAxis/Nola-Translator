@@ -39,7 +39,8 @@ const DEFAULT_OUTPUT = 'defaultOutput'
 
 export function AudioTab({ settings }: SettingsPanelProps) {
   const { t } = useI18n()
-  const { canInstall, installing, install } = useVirtualCableInstaller()
+  const { installLabel, guide, canInstall, installing, install } = useVirtualCableInstaller()
+  const removeCable = getBridge()?.app.removeVirtualCable
   const readCableDriverVersion = getBridge()?.app.getVirtualCableDriverVersion
   const [cableDriverVersion, setCableDriverVersion] = useState<string | null>(null)
   const [checkingCableDriver, setCheckingCableDriver] = useState(Boolean(readCableDriverVersion))
@@ -96,19 +97,27 @@ export function AudioTab({ settings }: SettingsPanelProps) {
       </SettingGroup>
 
       <SettingGroup legend={t('session.virtualCable')}>
-        {canInstall && !cable ? <SettingsRow label={t('session.virtualCableInstall')}>
+        {canInstall && !cable ? <SettingsRow label={installLabel}>
           <Button size="sm" disabled={installing || realtimeActive || checkingCableDriver} onClick={() => void install().then(refreshCableStatus)}>
             {installing ? <LoaderCircle className="animate-spin" aria-hidden="true" /> : null}
-            {t('session.virtualCableInstall')}
+            {installLabel}
           </Button>
         </SettingsRow> : null}
+        {removeCable && cable?.playback.name === 'Nola Virtual Output' && <SettingsRow label={cable.microphone.name}>
+          <Button variant="secondary" size="sm" disabled={installing || realtimeActive || checkingCableDriver}
+            onClick={() => {
+              setCheckingCableDriver(true)
+              void removeCable().then(refreshCableStatus).catch(cause => notifyError(t('session.removeVirtualFailed'), { cause }))
+                .finally(() => setCheckingCableDriver(false))
+            }}>{t('session.removeVirtualMicrophone')}</Button>
+        </SettingsRow>}
         <SettingsRow label={t('session.virtualCableRouting')}>
           <Button nativeButton={false} role="link" variant="secondary" size="sm"
-            render={<a href="https://vb-audio.com/Cable/" target="_blank" rel="noreferrer" />}>
+            render={<a href={guide} target="_blank" rel="noreferrer" />}>
             {t('session.virtualCableGuide')}
           </Button>
         </SettingsRow>
-        <SettingsRow label={t('session.virtualCableDriverVersion')}>
+        <SettingsRow label={t(readCableDriverVersion ? 'session.virtualCableDriverVersion' : 'session.virtualCable')}>
           <div className="flex flex-wrap items-center justify-end gap-[var(--label-gap)]">
             <span className="type-body text-muted">{checkingCableDriver ? t('gateway.loading') : cableDriverVersion || (cable ? t('session.virtualCableReady') : t('session.virtualCableMissing'))}</span>
             <Tooltip>

@@ -8,13 +8,14 @@ import { execFile } from 'node:child_process'
 import { promisify } from 'node:util'
 import { net, session } from 'electron'
 import { z } from 'zod'
-import { BUNDLED_CRISP_RUNTIME as BUNDLED_CRISP, CRISP_RUNTIME_VERSIONS, ONNX_RUNTIME_PROVIDERS, ONNX_RUNTIME_VERSIONS, RUNTIME_KINDS, runtimePackageSchema, type ComputeSettings, type LocalRuntime, type RuntimeKind, type RuntimePackage, type RuntimeSnapshot, type HardwareInventory } from '../shared/compute'
+import { runtimeTarget, platformRuntimes, BUNDLED_CRISP_RUNTIME as BUNDLED_CRISP, CRISP_RUNTIME_VERSIONS, ONNX_RUNTIME_PROVIDERS, ONNX_RUNTIME_VERSIONS, RUNTIME_KINDS, runtimePackageSchema, type ComputeSettings, type LocalRuntime, type RuntimeKind, type RuntimePackage, type RuntimeSnapshot, type HardwareInventory } from '../shared/compute'
 import type { NetworkSettings } from '../shared/settings'
+import { pythonExecutable } from './python-runtime-paths'
 import { probeHardware } from './hardware-inventory'
 import { PythonEnvironments } from './python-environments'
 import { pytorchWheelUrls, PYTORCH_WHEEL_MIRROR_OFF } from '../shared/pypi-mirrors'
 import { GITHUB_PROXY_OFF } from '../shared/github-proxies'
-import { localCandidates, missingLocalRuntime, probeLocalCrisp, probeLocalEngine, probeLocalLlama } from './local-runtimes'
+import { llamaExecutable, pythonModules, localCandidates, missingLocalRuntime, probeLocalCrisp, probeLocalEngine, probeLocalLlama } from './local-runtimes'
 import { resolveGithubProxyNode } from './github-proxy-probe'
 import { isMainlandChina } from './network-region'
 import { OfflineRuntimes, type OfflineRuntimeProgress } from './offline-runtimes'
@@ -27,6 +28,20 @@ const GITHUB_ASSET_HOSTS = new Set(['github.com', 'objects.githubusercontent.com
 const PROBE_TIMEOUT_MS = 10_000
 type OnnxVersion = typeof ONNX_RUNTIME_VERSIONS[number]
 const ONNX_PROBE = 'import sys; sys.path.insert(0,sys.argv[1]); import onnxruntime as ort'
+// Upstream tarballs put the server and its relative .so / .dylib links under one build directory.
+const EXTRACT_LLAMA = `import pathlib,sys,tarfile
+with tarfile.open(sys.argv[1], "r:gz") as archive:
+    members = archive.getmembers()
+    files = [m for m in members if not m.isdir()]
+    prefix = {pathlib.PurePosixPath(m.name).parts[0] for m in files}
+    strip = len(prefix) == 1 and all("/" in m.name for m in files)
+    def normalize(member, destination):
+        if strip:
+            if "/" not in member.name:
+                return None
+            member = member.replace(name=member.name.split("/", 1)[1])
+        return tarfile.data_filter(member, destination)
+    archive.extractall(sys.argv[2], members=members, filter=normalize)`
 // ONNX IR 9, opset 17: a single float32 Add node with one input and one output.
 const ONNX_PROBE_MODEL = '08093a390a0e0a01780a017812017922034164641205736d6f6b655a0f0a0178120a0a08080112040a020801620f0a0179120a0a08080112040a02080142021011'
 
@@ -70,12 +85,17 @@ export class RuntimeManager {
   private pythonState: NonNullable<RuntimeSnapshot['python']> = { path: '', version: '', ready: false, reason: '' }
   private checking: Promise<void> | null = null
   constructor(readonly directory: string, private readonly catalogPath: string, private readonly extractScript: string,
-    private readonly options: Options) {}
+    private readonly options: Options) {
+    if (runtimeTarget !== 'win32-x64') this.directory = join(directory, runtimeTarget)
+  }
 
   async initialize(): Promise<void> {
     this.hardware = await probeHardware()
     logDiagnostic('runtime.hardware', this.hardware)
-    this.packages = catalogSchema.parse(JSON.parse((await readFile(this.catalogPath, 'utf8')).replace(/^\uFEFF/, ''))).packages
+    if (runtimeTarget !== 'win32-x64' && !platformRuntimes) throw new Error('Unsupported platform: ' + runtimeTarget)
+    const source = platformRuntimes ? { version: 1, packages: platformRuntimes.packages }
+      : JSON.parse((await readFile(this.catalogPath, 'utf8')).replace(/^\uFEFF/, ''))
+    this.packages = catalogSchema.parse(source).packages
     this.python = new PythonEnvironments(this.directory, this.options.baseDirectory, this.options.recipesPath,
       (item, path, signal, progress) => this.download(item, path, signal, progress), (path, signal) => this.digest(path, signal),
       this.options.network, (url, bytes, signal) => this.probeUrl(url, bytes, signal))
@@ -131,11 +151,11 @@ export class RuntimeManager {
     return this.checking
   }
   private async checkComponents(components: readonly RuntimeKind[], saved?: Partial<RuntimeSnapshot['local']>): Promise<void> {
-    const python = join(this.options.baseDirectory, 'python.exe')
+    const python = pythonExecutable(this.options.baseDirectory)
     this.pythonState = { ...this.pythonState, path: python }
     const needsTorch = components.includes('engine')
     try {
-      const result = await run(python, ['-I', '-c', 'import sys,struct; assert sys.version_info[:2] == (3,12) and struct.calcsize("P") == 8, "Windows x64 Python 3.12 required"; print(sys.version.split()[0])'],
+      const result = await run(python, ['-I', '-c', 'import sys,struct; assert sys.version_info[:2] == (3,12) and struct.calcsize("P") == 8, "64-bit Python 3.12 required"; print(sys.version.split()[0])'],
         { windowsHide: true, timeout: 10_000 })
       this.pythonState = { path: python, version: result.stdout.trim(), ready: true, reason: '' }
     } catch (error) {
@@ -187,10 +207,10 @@ export class RuntimeManager {
       components.includes('llama') ? inspect('llama', candidates.llama) : this.local.llama,
     ])
     let crisp = this.local.crisp ?? missingLocalRuntime()
-    if (components.includes('crisp')) {
+    if (components.includes('crisp') && BUNDLED_CRISP) {
       const selected = CRISP_RUNTIME_VERSIONS.find(item => item.id === crisp.id && resolve(crisp.path) === this.inside(item.id)) ?? BUNDLED_CRISP
       const managed = this.inside(selected.id)
-      const base = join(this.options.baseDirectory, 'Lib', 'site-packages')
+      const base = pythonModules(this.options.baseDirectory)
       const managedProbe = this.pythonState.ready ? await probeLocalCrisp(python, managed) : missingLocalRuntime(managed)
       const baseProbe = this.pythonState.ready ? await probeLocalCrisp(python, base) : missingLocalRuntime(base)
       const bundledRelease = CRISP_RUNTIME_VERSIONS.find(item => item.version === baseProbe.version && item.backend === baseProbe.backend)
@@ -217,7 +237,7 @@ export class RuntimeManager {
     const handled = new Map<BundledKind, string | undefined>()
     let complete = true
     const kinds = ['llama', 'crisp', 'onnx'] as const
-    const modules = join(this.options.baseDirectory, 'Lib', 'site-packages')
+    const modules = pythonModules(this.options.baseDirectory)
     const oldPaths = { llama: join(dirname(this.options.baseDirectory), 'llama'), crisp: modules, onnx: modules }
     for (const kind of kinds) {
       const source = join(root, kind)
@@ -305,7 +325,7 @@ export class RuntimeManager {
     const needsCrisp = (localRecognition && compute.recognitionEngine === 'crisp') || translation === 'crisp'
     const needsOnnx = localRecognition || translation === 'onnx'
     const files = [this.pythonState.path, ...(needsTorch ? [join(this.local.engine.path, 'torch', '__init__.py')] : []),
-      ...(needsLlama ? [join(this.local.llama.path, 'llama-server.exe')] : []),
+      ...(needsLlama ? [llamaExecutable(this.local.llama.path)] : []),
       ...(needsCrisp && this.local.crisp?.path ? [join(this.local.crisp.path, 'crispasr', '__init__.py')] : []),
       ...(needsOnnx && this.local.onnx?.path ? [join(this.local.onnx.path, 'onnxruntime', '__init__.py')] : [])]
     if (!(await Promise.all(files.map(path => path ? access(path).then(() => true, () => false) : false))).every(Boolean)) {
@@ -340,7 +360,7 @@ export class RuntimeManager {
     if (kind === 'crisp') {
       const release = CRISP_RUNTIME_VERSIONS.find(item => item.id === id)
       if (!release || !this.pythonState.ready) return false
-      const base = join(dirname(this.pythonState.path), 'Lib', 'site-packages')
+      const base = pythonModules(this.options.baseDirectory)
       const actual = await probeLocalCrisp(this.pythonState.path, base)
       return actual.status === 'ready' && actual.version === release.version && actual.backend === release.backend
     }
@@ -372,7 +392,6 @@ export class RuntimeManager {
   async install(id: string, repair = false): Promise<void> {
     logDiagnostic('runtime.install.request', { id, repair })
     if (this.activeDownload || this.operation || this.python?.operation || this.checking) throw new Error('已有组件检查或安装任务')
-    if (process.platform !== 'win32' || process.arch !== 'x64') throw new Error('这些组合仅支持 Windows x64')
     if (!this.pythonState.ready) throw new Error(this.pythonState.reason || '内置 Python 3.12 无法运行')
     await this.trackDownload(id, () => this.installPackage(id, repair))
   }
@@ -518,7 +537,7 @@ export class RuntimeManager {
         }
       }
     }
-    const base = await this.probeOnnx(join(this.options.baseDirectory, 'Lib', 'site-packages'))
+    const base = await this.probeOnnx(pythonModules(this.options.baseDirectory))
     const bundled = ONNX_RUNTIME_VERSIONS.find(item => item.version === base.version && item.backend === base.backend)
     return { ...base, id: bundled?.id, bundled: base.status === 'ready' }
   }
@@ -529,14 +548,14 @@ export class RuntimeManager {
     const installation = run(this.pythonState.path, ['-I', '-u', '-m', 'pip', '--isolated', 'install', '--no-deps', '--no-index',
       '--ignore-installed', '--no-compile', '--target', toNamespacedPath(staging), wheel],
     { windowsHide: true, timeout: 120_000, signal,
-      env: { ...process.env, PIP_CONFIG_FILE: 'nul', TEMP: temp, TMP: temp, TMPDIR: temp } })
+      env: { ...process.env, PIP_CONFIG_FILE: process.platform === 'win32' ? 'nul' : '/dev/null', TEMP: temp, TMP: temp, TMPDIR: temp } })
     for (const stream of [installation.child.stdout, installation.child.stderr]) {
       stream?.setEncoding('utf8').on('data', (chunk: string) => this.appendInstallOutput(chunk))
     }
     await installation
   }
 
-  private async installOnnx(version: OnnxVersion, repair: boolean): Promise<void> {
+  private async installOnnx(version: OnnxVersion, repair: boolean, offline?: { wheel: string; signal: AbortSignal }): Promise<void> {
     const current = this.local.onnx
     if (!repair && current?.status === 'ready' && current.id === version.id) return
 
@@ -548,8 +567,9 @@ export class RuntimeManager {
     const staging = this.inside(`staging-${id}-${randomUUID()}`)
     const downloadDirectory = this.inside(`staging-${id}-${randomUUID()}`)
     const backup = this.inside(`backup-${id}-${randomUUID()}`)
-    const signal = controller.signal
+    const signal = offline ? AbortSignal.any([controller.signal, offline.signal]) : controller.signal
     try {
+      signal.throwIfAborted()
       const existed = await access(destination).then(() => true, () => false)
       if (existed && !await this.ownsOnnx(version, destination)) throw new Error('ONNX Runtime 安装目录已被占用')
       const installed = existed && !repair ? await this.probeOnnx(destination) : null
@@ -558,9 +578,9 @@ export class RuntimeManager {
         this.local.onnx = { ...installed, backend: version.backend, id, managed: true }
       } else {
         await mkdir(downloadDirectory, { recursive: true })
-        const wheel = join(downloadDirectory, version.filename)
+        const wheel = offline?.wheel ?? join(downloadDirectory, version.filename)
         this.operation.phase = 'download'
-        await this.download(version, wheel, signal, bytes => { this.operation!.bytes = bytes })
+        if (!offline) await this.download(version, wheel, signal, bytes => { this.operation!.bytes = bytes })
         this.operation.phase = 'verify'
         if (await this.digest(wheel, signal) !== version.sha256) throw new Error('ONNX Runtime wheel 校验失败')
         this.operation.phase = 'extract'
@@ -592,13 +612,13 @@ export class RuntimeManager {
       this.cancellation = null
     }
   }
-  private async installCrisp(repair: boolean, offline?: { files: string[]; signal: AbortSignal }, release = BUNDLED_CRISP): Promise<void> {
+  private async installCrisp(repair: boolean, offline: { files: string[]; signal: AbortSignal } | undefined, release: typeof CRISP_RUNTIME_VERSIONS[number]): Promise<void> {
     const { id, version, backend, files } = release
     const previous = this.local.crisp
     if (!repair && this.local.crisp?.status === 'ready' && this.local.crisp.id === id
       && (this.local.crisp.managed || this.local.crisp.bundled)) return
     offline?.signal.throwIfAborted()
-    const base = join(dirname(this.pythonState.path), 'Lib', 'site-packages')
+    const base = pythonModules(this.options.baseDirectory)
     const bundled = this.pythonState.ready ? await probeLocalCrisp(this.pythonState.path, base) : missingLocalRuntime(base)
     if (bundled.status === 'ready' && bundled.version === version && bundled.backend === backend
       && (!this.local.crisp?.managed || !repair)) {
@@ -639,7 +659,9 @@ export class RuntimeManager {
       this.operation!.phase = 'extract'
       const python = this.pythonState.path
       await this.extractWheel(wheels[0], staging, wheelDirectory, controller.signal)
-      if (backend !== 'cpu') {
+      if (process.platform === 'linux' && wheels.length > 1) {
+        await this.extractWheel(wheels[1], join(staging, 'crispasr', backend), wheelDirectory, controller.signal)
+      } else if (process.platform === 'win32' && backend !== 'cpu') {
         const extract = [
           'import pathlib, shutil, sys, zipfile',
           'backend = sys.argv[3]',
@@ -693,7 +715,7 @@ export class RuntimeManager {
   }
   async importArchive(_path: string): Promise<void> { throw new Error('请在设置页选择组合安装') }
   private offlineService(): OfflineRuntimes {
-    return new OfflineRuntimes({ python: join(this.options.baseDirectory, 'python.exe'), temporaryDirectory: this.directory, recipes: this.python?.recipes ?? [], packages: this.packages,
+    return new OfflineRuntimes({ python: pythonExecutable(this.options.baseDirectory), temporaryDirectory: this.directory, recipes: this.python?.recipes ?? [], packages: this.packages,
       network: this.options.network,
       download: async (item, path, signal, progress) => {
         await this.download({ ...item, url: await this.resolveWheelUrl(item, signal) }, path, signal, progress)
@@ -702,6 +724,11 @@ export class RuntimeManager {
         const release = CRISP_RUNTIME_VERSIONS.find(item => item.id === id)
         if (!release) throw new Error('Unknown CrispASR version')
         return this.installCrisp(true, { files, signal }, release)
+      },
+      installOnnx: (id, wheel, signal) => {
+        const release = ONNX_RUNTIME_VERSIONS.find(item => item.id === id)
+        if (!release) throw new Error('Unknown ONNX version')
+        return this.installOnnx(release, true, { wheel, signal })
       },
       installPython: (id, wheelhouse, requirements, signal) => this.trackDownload(id, async () => {
         if (!this.python) throw new Error('Runtime manager is not initialized')
@@ -725,6 +752,12 @@ export class RuntimeManager {
     const recipe = this.python?.recipes.find(item => item.id === id)
     const pkg = this.packages.find(item => item.id === id)
     const crisp = CRISP_RUNTIME_VERSIONS.find(item => item.id === id)
+    const onnx = ONNX_RUNTIME_VERSIONS.find(item => item.id === id)
+    if (onnx) {
+      const path = this.inside(id)
+      return this.local.onnx?.id === id && await this.ownsOnnx(onnx, path)
+        && matchesOnnxVersion(await this.probeOnnx(path), onnx)
+    }
     if (!recipe && !pkg && !crisp) return false
     if (recipe && !this.python?.isInstalled(id)) return false
     const kind = crisp ? 'crisp' : recipe ? 'engine' : 'llama'
@@ -757,7 +790,6 @@ export class RuntimeManager {
   }
   async installOffline(ids: string[], directory: string, signal: AbortSignal, progress: OfflineRuntimeProgress): Promise<void> {
     if (this.activeDownload || this.operation || this.python?.operation || this.checking) throw new Error('已有组件检查或安装任务')
-    if (process.platform !== 'win32' || process.arch !== 'x64') throw new Error('这些组合仅支持 Windows x64')
     if (!this.pythonState.ready) throw new Error(this.pythonState.reason || '内置 Python 3.12 无法运行')
     const items = await this.inspectOffline(directory, signal)
     const pending = ids.filter(id => !items.some(item => item.id === id && item.status === 'installed'))
@@ -795,6 +827,12 @@ export class RuntimeManager {
         }
         this.operation.phase = 'extract'
         logDiagnostic('runtime.llama-install.extract', { id: item.id, part: index })
+        if (process.platform !== 'win32') {
+          await run(this.pythonState.path, ['-I', '-c', EXTRACT_LLAMA, archive, staging],
+            { signal: controller.signal, timeout: 10 * 60_000 })
+          completed += part.bytes
+          continue
+        }
         const extracted = index === 0 ? staging : this.inside(`staging-${item.id}-dll-${randomUUID()}`)
         try {
           await run('powershell.exe', ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-File', this.extractScript, '-Archive', archive, '-Destination', extracted],
@@ -810,13 +848,20 @@ export class RuntimeManager {
       // Import/version checks do not require a matching GPU or load a model.
       const actual = await probeLocalLlama(staging)
       if (actual.status !== 'ready') throw new Error(actual.reason)
-      const binary = await open(join(staging, 'llama-server.exe'), 'r')
+      const binary = await open(llamaExecutable(staging), 'r')
       try {
         const header = Buffer.alloc(64)
         await binary.read(header, 0, header.length, 0)
-        const signature = Buffer.alloc(6)
-        await binary.read(signature, 0, signature.length, header.readUInt32LE(60))
-        if (signature.readUInt32LE(0) !== 0x4550 || signature.readUInt16LE(4) !== 0x8664) throw new Error('下载的 llama-server 不是 Windows x64 程序')
+        if (process.platform === 'win32') {
+          const signature = Buffer.alloc(6)
+          await binary.read(signature, 0, signature.length, header.readUInt32LE(60))
+          if (signature.readUInt32LE(0) !== 0x4550 || signature.readUInt16LE(4) !== 0x8664) throw new Error('下载的 llama-server 不是 Windows x64 程序')
+        } else if (process.platform === 'linux') {
+          if (header.readUInt32BE(0) !== 0x7f454c46 || header.readUInt16LE(18) !== 62) throw new Error('Expected x86-64 ELF')
+        } else if (header.readUInt32LE(0) !== 0xfeedfacf ||
+          header.readUInt32LE(4) !== (process.arch === 'arm64' ? 0x100000c : 0x1000007)) {
+          throw new Error('Incompatible Mach-O executable')
+        }
       } finally { await binary.close() }
       controller.signal.throwIfAborted()
       await writeFile(join(staging, 'runtime-installed.json'), JSON.stringify({ id: item.id, kind: 'llama', backend: item.backend, version: item.version, sha256: item.sha256 }), 'utf8')

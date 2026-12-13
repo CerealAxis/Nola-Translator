@@ -1,0 +1,527 @@
+{
+  "linux-x64": {
+    "packages": [
+      {
+        "id": "llama-b12650-cpu",
+        "name": "llama.cpp b12650 (CPU)",
+        "architecture": "x64",
+        "kind": "llama",
+        "backend": "cpu",
+        "version": "b12650",
+        "url": "https://github.com/ggml-org/llama.cpp/releases/download/b12650/llama-b12650-bin-ubuntu-x64.tar.gz",
+        "bytes": 23298826,
+        "sha256": "d0ec3b1cd99cabf7ae52382404599816b9db6a0c009f955c9b3e1ec908c5aac0"
+      },
+      {
+        "id": "llama-b12650-vulkan",
+        "name": "llama.cpp b12650 (VULKAN)",
+        "architecture": "x64",
+        "kind": "llama",
+        "backend": "vulkan",
+        "version": "b12650",
+        "url": "https://github.com/ggml-org/llama.cpp/releases/download/b12650/llama-b12650-bin-ubuntu-vulkan-x64.tar.gz",
+        "bytes": 36976701,
+        "sha256": "7383f673fdf88d3f09be7a1b7fe2f1af68ef22397a9ec6fe8497fc52458405ec"
+      },
+      {
+        "id": "llama-b12650-cuda-12-8",
+        "name": "llama.cpp b12650 (CUDA-12.8)",
+        "architecture": "x64",
+        "kind": "llama",
+        "backend": "cuda",
+        "version": "b12650",
+        "url": "https://github.com/ggml-org/llama.cpp/releases/download/b12650/llama-b12650-bin-ubuntu-cuda-12.8-x64.tar.gz",
+        "bytes": 220189589,
+        "sha256": "ce7151b9288758d9366492cbc6a4aaf53f4904ab3eb3f9fc4cc2c977f9e86a44",
+        "companions": [
+          {
+            "url": "https://github.com/ggml-org/llama.cpp/releases/download/b12650/cudart-llama-b12650-bin-ubuntu-cuda-12.8-x64.tar.gz",
+            "bytes": 594376979,
+            "sha256": "ce476659290120d202377466e2b525acbac157ba7dd51ebf52892f5701b89af4"
+          }
+        ]
+      },
+      {
+        "id": "llama-b12650-cuda-13-5",
+        "name": "llama.cpp b12650 (CUDA-13.5)",
+        "architecture": "x64",
+        "kind": "llama",
+        "backend": "cuda",
+        "version": "b12650",
+        "url": "https://github.com/ggml-org/llama.cpp/releases/download/b12650/llama-b12650-bin-ubuntu-cuda-13.5-x64.tar.gz",
+        "bytes": 224478418,
+        "sha256": "637e18be0263dedab6c1a7c1594e00679692bd8997edaa5886dff81cab1d8f45",
+        "companions": [
+          {
+            "url": "https://github.com/ggml-org/llama.cpp/releases/download/b12650/cudart-llama-b12650-bin-ubuntu-cuda-13.5-x64.tar.gz",
+            "bytes": 444077861,
+            "sha256": "9b3f14a95cbbe58253cc5e797a5d9c0df678e1e410f51fa69722254a223703e1"
+          }
+        ]
+      },
+      {
+        "id": "llama-b12650-openvino-2026-4-1",
+        "name": "llama.cpp b12650 (OPENVINO-2026.4.1)",
+        "architecture": "x64",
+        "kind": "llama",
+        "backend": "openvino",
+        "version": "b12650",
+        "url": "https://github.com/ggml-org/llama.cpp/releases/download/b12650/llama-b12650-bin-ubuntu-openvino-2026.4.1-x64.tar.gz",
+        "bytes": 123157195,
+        "sha256": "3a2e643bf91919fafa8c708a7d4b98ce1ce805f3a96897a57041c1c99ac9ba83"
+      },
+      {
+        "id": "llama-b12650-sycl-fp16",
+        "name": "llama.cpp b12650 (SYCL-FP16)",
+        "architecture": "x64",
+        "kind": "llama",
+        "backend": "sycl",
+        "version": "b12650",
+        "url": "https://github.com/ggml-org/llama.cpp/releases/download/b12650/llama-b12650-bin-ubuntu-sycl-fp16-x64.tar.gz",
+        "bytes": 68805753,
+        "sha256": "f23dcdaddc74563065658f1221a05e6af44118f3d65ebb9a2d14ec25658ca3de"
+      },
+      {
+        "id": "llama-b12650-rocm-10-0",
+        "name": "llama.cpp b12650 (ROCM-10.0)",
+        "architecture": "x64",
+        "kind": "llama",
+        "backend": "rocm",
+        "version": "b12650",
+        "url": "https://github.com/ggml-org/llama.cpp/releases/download/b12650/llama-b12650-bin-ubuntu-rocm-10.0-x64.tar.gz",
+        "bytes": 275567870,
+        "sha256": "7b0fc50380820d9988ff1c364124d2d5f2aeb67e97610c5c00f426898ed84caf"
+      }
+    ],
+    "onnx": [
+      {
+        "backend": "cpu",
+        "version": "1.32.0",
+        "url": "https://files.pythonhosted.org/packages/a3/81/55845186c20cba59f614991f4065dea148e48eeb9749893768c85ce64327/onnxruntime-1.32.0-cp312-cp312-manylinux_2_28_x86_64.whl",
+        "filename": "onnxruntime-1.32.0-cp312-cp312-manylinux_2_28_x86_64.whl",
+        "bytes": 27780211,
+        "sha256": "99e1074c4b2197accd5073052a465361be17b89c093b8ffb6e6bd8f986c52df8"
+      },
+      {
+        "backend": "cuda",
+        "version": "1.32.0",
+        "url": "https://files.pythonhosted.org/packages/ce/8b/c48e90baf9b9389c4c709dae202938e03a01c7ffc792888bafcf60e9a6b6/onnxruntime_gpu-1.32.0-cp312-cp312-manylinux_2_28_x86_64.whl",
+        "filename": "onnxruntime_gpu-1.32.0-cp312-cp312-manylinux_2_28_x86_64.whl",
+        "bytes": 251396935,
+        "sha256": "09637f3e38a1addc308dec5ef825a36eeb786e9615f45ec76aa29909df5cdd36"
+      },
+      {
+        "backend": "openvino",
+        "version": "1.24.1",
+        "url": "https://files.pythonhosted.org/packages/50/cf/17ba72de2df0fcba349937d2788f154397bbc2d1a2d67772a97e26f6bc5f/onnxruntime_openvino-1.24.1-cp312-cp312-manylinux_2_28_x86_64.whl",
+        "filename": "onnxruntime_openvino-1.24.1-cp312-cp312-manylinux_2_28_x86_64.whl",
+        "bytes": 84433207,
+        "sha256": "d617fac2f59a6ab5ea59a788c3e1592240a129642519aaeaa774761dfe35150e"
+      }
+    ],
+    "crisp": [
+      {
+        "id": "crispasr-0-8-55-vulkan",
+        "name": "CrispASR 0.8.55 (VULKAN)",
+        "version": "0.8.55",
+        "backend": "vulkan",
+        "files": [
+          {
+            "url": "https://files.pythonhosted.org/packages/e4/19/cb44dce382ef884907d3e9c381a5e3c4e6e14fd80ee5fb295ddfce655682/crispasr-0.8.55-py3-none-manylinux_2_35_x86_64.whl",
+            "bytes": 58074079,
+            "sha256": "34484d6d8238321137c580a1a7e40e69314a34120a80c5b1b5fdf6970991fd22",
+            "name": "crispasr-0.8.55-py3-none-manylinux_2_35_x86_64.whl"
+          },
+          {
+            "name": "crispasr-0.8.55+vulkan-py3-none-manylinux_2_35_x86_64.whl",
+            "url": "https://github.com/CrispStrobe/CrispASR/releases/download/v0.8.55/crispasr-0.8.55%2Bvulkan-py3-none-manylinux_2_35_x86_64.whl",
+            "bytes": 88372487,
+            "sha256": "1646ddc4c7b85b6335a28732f031f92d1e847af729eb82923baa8ebdf2f04ed4"
+          }
+        ]
+      },
+      {
+        "id": "crispasr-0-8-55-cuda",
+        "name": "CrispASR 0.8.55 (CUDA)",
+        "version": "0.8.55",
+        "backend": "cuda",
+        "files": [
+          {
+            "url": "https://files.pythonhosted.org/packages/e4/19/cb44dce382ef884907d3e9c381a5e3c4e6e14fd80ee5fb295ddfce655682/crispasr-0.8.55-py3-none-manylinux_2_35_x86_64.whl",
+            "bytes": 58074079,
+            "sha256": "34484d6d8238321137c580a1a7e40e69314a34120a80c5b1b5fdf6970991fd22",
+            "name": "crispasr-0.8.55-py3-none-manylinux_2_35_x86_64.whl"
+          },
+          {
+            "name": "crispasr-0.8.55+cuda-py3-none-manylinux_2_35_x86_64.whl",
+            "url": "https://github.com/CrispStrobe/CrispASR/releases/download/v0.8.55/crispasr-0.8.55%2Bcuda-py3-none-manylinux_2_35_x86_64.whl",
+            "bytes": 602742423,
+            "sha256": "3ffd563d777f7ae3adec0c6c08b25b6f1dbe86e42c55fc765c08e91bfa9eaa4a"
+          }
+        ]
+      },
+      {
+        "id": "crispasr-0-8-55-hip",
+        "name": "CrispASR 0.8.55 (HIP)",
+        "version": "0.8.55",
+        "backend": "hip",
+        "files": [
+          {
+            "url": "https://files.pythonhosted.org/packages/e4/19/cb44dce382ef884907d3e9c381a5e3c4e6e14fd80ee5fb295ddfce655682/crispasr-0.8.55-py3-none-manylinux_2_35_x86_64.whl",
+            "bytes": 58074079,
+            "sha256": "34484d6d8238321137c580a1a7e40e69314a34120a80c5b1b5fdf6970991fd22",
+            "name": "crispasr-0.8.55-py3-none-manylinux_2_35_x86_64.whl"
+          },
+          {
+            "name": "crispasr-0.8.55+hip-py3-none-manylinux_2_35_x86_64.whl",
+            "url": "https://github.com/CrispStrobe/CrispASR/releases/download/v0.8.55/crispasr-0.8.55%2Bhip-py3-none-manylinux_2_35_x86_64.whl",
+            "bytes": 333270093,
+            "sha256": "e993fac1eef6d594711261fc88dd964852681f304973e0d736c3c7d7e182acd8"
+          }
+        ]
+      },
+      {
+        "id": "crispasr-0-8-55-cpu",
+        "name": "CrispASR 0.8.55 (CPU)",
+        "version": "0.8.55",
+        "backend": "cpu",
+        "files": [
+          {
+            "url": "https://files.pythonhosted.org/packages/e4/19/cb44dce382ef884907d3e9c381a5e3c4e6e14fd80ee5fb295ddfce655682/crispasr-0.8.55-py3-none-manylinux_2_35_x86_64.whl",
+            "bytes": 58074079,
+            "sha256": "34484d6d8238321137c580a1a7e40e69314a34120a80c5b1b5fdf6970991fd22",
+            "name": "crispasr-0.8.55-py3-none-manylinux_2_35_x86_64.whl"
+          }
+        ]
+      }
+    ],
+    "recipes": [
+      {
+        "id": "torch-2-14-1-cpu",
+        "name": "Torch 2.14.1 (CPU)",
+        "backend": "cpu",
+        "pythonAbi": "cp312-linux-x64",
+        "torchVersion": "2.14.1",
+        "indexUrl": "https://download.pytorch.org/whl/cpu",
+        "wheel": {
+          "url": "https://download-r2.pytorch.org/whl/cpu/torch-2.14.1%2Bcpu-cp312-cp312-manylinux_2_28_x86_64.whl",
+          "filename": "torch-2.14.1+cpu-cp312-cp312-manylinux_2_28_x86_64.whl",
+          "sha256": "5a6363570c753812540a05eb82380e329469cbe668643e88111414c12627711f",
+          "bytes": 196253677
+        },
+        "companions": [
+          {
+            "url": "https://download-r2.pytorch.org/whl/cpu/torchvision-0.29.1%2Bcpu-cp312-cp312-manylinux_2_28_x86_64.whl",
+            "filename": "torchvision-0.29.1+cpu-cp312-cp312-manylinux_2_28_x86_64.whl",
+            "sha256": "ef220d4b21878c58947851beb7337382897159105f012f0c9c07bf7e84174d7e",
+            "bytes": 1708098
+          }
+        ],
+        "requirements": [
+          "numpy==1.26.4",
+          "sentencepiece==0.2.1",
+          "librosa==1.0.0",
+          "transformers==5.17.0",
+          "accelerate==1.15.0",
+          "funasr==1.4.16",
+          "compressed-tensors==0.19.0"
+        ]
+      },
+      {
+        "id": "torch-2-14-1-cu132",
+        "name": "Torch 2.14.1 (CUDA 13.2)",
+        "backend": "cuda",
+        "pythonAbi": "cp312-linux-x64",
+        "torchVersion": "2.14.1",
+        "indexUrl": "https://download.pytorch.org/whl/cu132",
+        "wheel": {
+          "url": "https://download-r2.pytorch.org/whl/cu132/torch-2.14.1%2Bcu132-cp312-cp312-manylinux_2_28_x86_64.whl",
+          "filename": "torch-2.14.1+cu132-cp312-cp312-manylinux_2_28_x86_64.whl",
+          "sha256": "1a04331546dcd9d30c7d6ac10fd3e6d2be9ca2ed31de488a1d079af846488865",
+          "bytes": 559165413
+        },
+        "companions": [
+          {
+            "url": "https://download-r2.pytorch.org/whl/cu132/torchvision-0.29.1%2Bcu132-cp312-cp312-manylinux_2_28_x86_64.whl",
+            "filename": "torchvision-0.29.1+cu132-cp312-cp312-manylinux_2_28_x86_64.whl",
+            "sha256": "fe6499909524d17e70a9a46012bc9dedc305004ce915918da224c85b4e6aae2e",
+            "bytes": 7575740
+          }
+        ],
+        "requirements": [
+          "numpy==1.26.4",
+          "sentencepiece==0.2.1",
+          "librosa==1.0.0",
+          "transformers==5.17.0",
+          "accelerate==1.15.0",
+          "funasr==1.4.16",
+          "compressed-tensors==0.19.0",
+          "bitsandbytes==0.50.2"
+        ]
+      },
+      {
+        "id": "torch-2-14-1-cu126",
+        "name": "Torch 2.14.1 (CUDA 12.6)",
+        "backend": "cuda",
+        "pythonAbi": "cp312-linux-x64",
+        "torchVersion": "2.14.1",
+        "indexUrl": "https://download.pytorch.org/whl/cu126",
+        "wheel": {
+          "url": "https://download-r2.pytorch.org/whl/cu126/torch-2.14.1%2Bcu126-cp312-cp312-manylinux_2_28_x86_64.whl",
+          "filename": "torch-2.14.1+cu126-cp312-cp312-manylinux_2_28_x86_64.whl",
+          "sha256": "75727245346d8f92224a860bf40c56bd681edcfa0456d01d7dfcb0bf6f0cf86c",
+          "bytes": 869173899
+        },
+        "companions": [
+          {
+            "url": "https://download-r2.pytorch.org/whl/cu126/torchvision-0.29.1%2Bcu126-cp312-cp312-manylinux_2_28_x86_64.whl",
+            "filename": "torchvision-0.29.1+cu126-cp312-cp312-manylinux_2_28_x86_64.whl",
+            "sha256": "f846900988cbd64b055886c9ad7e7a44606c5710e8272921062c647f237eae34",
+            "bytes": 7194734
+          }
+        ],
+        "requirements": [
+          "numpy==1.26.4",
+          "sentencepiece==0.2.1",
+          "librosa==1.0.0",
+          "transformers==5.17.0",
+          "accelerate==1.15.0",
+          "funasr==1.4.16",
+          "compressed-tensors==0.19.0",
+          "bitsandbytes==0.50.2"
+        ]
+      },
+      {
+        "id": "torch-2-14-1-xpu",
+        "name": "Torch 2.14.1 (XPU)",
+        "backend": "xpu",
+        "pythonAbi": "cp312-linux-x64",
+        "torchVersion": "2.14.1",
+        "indexUrl": "https://download.pytorch.org/whl/xpu",
+        "wheel": {
+          "url": "https://download-r2.pytorch.org/whl/xpu/torch-2.14.1%2Bxpu-cp312-cp312-manylinux_2_28_x86_64.whl",
+          "filename": "torch-2.14.1+xpu-cp312-cp312-manylinux_2_28_x86_64.whl",
+          "sha256": "a9fe5a5bffca6d6430028c532c010b9eae045489c069f77e6db3dc9f7d0cc59b",
+          "bytes": 860492180
+        },
+        "companions": [
+          {
+            "url": "https://download-r2.pytorch.org/whl/xpu/torchvision-0.29.1%2Bxpu-cp312-cp312-manylinux_2_28_x86_64.whl",
+            "filename": "torchvision-0.29.1+xpu-cp312-cp312-manylinux_2_28_x86_64.whl",
+            "sha256": "25c8cbd25528a04f8929333634d293868f1e4e826c6456a19e854e2a54081d72",
+            "bytes": 1708057
+          }
+        ],
+        "requirements": [
+          "numpy==1.26.4",
+          "sentencepiece==0.2.1",
+          "librosa==1.0.0",
+          "transformers==5.17.0",
+          "accelerate==1.15.0",
+          "funasr==1.4.16",
+          "compressed-tensors==0.19.0"
+        ]
+      },
+      {
+        "id": "torch-2-14-1-rocm7-2",
+        "name": "Torch 2.14.1 (ROCm 7.2)",
+        "backend": "rocm",
+        "pythonAbi": "cp312-linux-x64",
+        "torchVersion": "2.14.1",
+        "indexUrl": "https://download.pytorch.org/whl/rocm7.2",
+        "wheel": {
+          "url": "https://download-r2.pytorch.org/whl/rocm7.2/torch-2.14.1%2Brocm7.2-cp312-cp312-manylinux_2_28_x86_64.whl",
+          "filename": "torch-2.14.1+rocm7.2-cp312-cp312-manylinux_2_28_x86_64.whl",
+          "sha256": "fc35e48fd83329f5d60ab925951d138edb5a6fce84323600703637fbc693541c",
+          "bytes": 6224872823
+        },
+        "companions": [
+          {
+            "url": "https://download-r2.pytorch.org/whl/rocm7.2/torchvision-0.29.1%2Brocm7.2-cp312-cp312-manylinux_2_28_x86_64.whl",
+            "filename": "torchvision-0.29.1+rocm7.2-cp312-cp312-manylinux_2_28_x86_64.whl",
+            "sha256": "c087dd2da541ea44064d955d993cbe8e8b52db436747cc690d7c6a05ff0cb94b",
+            "bytes": 3721808
+          }
+        ],
+        "requirements": [
+          "numpy==1.26.4",
+          "sentencepiece==0.2.1",
+          "librosa==1.0.0",
+          "transformers==5.17.0",
+          "accelerate==1.15.0",
+          "funasr==1.4.16",
+          "compressed-tensors==0.19.0"
+        ]
+      }
+    ]
+  },
+  "darwin-x64": {
+    "packages": [
+      {
+        "id": "llama-b12650-cpu",
+        "name": "llama.cpp b12650 (CPU)",
+        "architecture": "x64",
+        "kind": "llama",
+        "backend": "cpu",
+        "version": "b12650",
+        "url": "https://github.com/ggml-org/llama.cpp/releases/download/b12650/llama-b12650-bin-macos-x64.tar.gz",
+        "bytes": 12434954,
+        "sha256": "39e7bdbb9da731a61b17bf2ffe75b23c72cd425f0f94d4dcace7865962601a69"
+      }
+    ],
+    "onnx": [
+      {
+        "backend": "coreml",
+        "version": "1.23.2",
+        "url": "https://files.pythonhosted.org/packages/91/9d/a81aafd899b900101988ead7fb14974c8a58695338ab6a0f3d6b0100f30b/onnxruntime-1.23.2-cp312-cp312-macosx_13_0_x86_64.whl",
+        "filename": "onnxruntime-1.23.2-cp312-cp312-macosx_13_0_x86_64.whl",
+        "bytes": 19157705,
+        "sha256": "218295a8acae83905f6f1aed8cacb8e3eb3bd7513a13fe4ba3b2664a19fc4a6b"
+      }
+    ],
+    "crisp": [],
+    "recipes": [
+      {
+        "id": "torch-2-2-2-cpu",
+        "name": "Torch 2.2.2 (CPU)",
+        "backend": "cpu",
+        "pythonAbi": "cp312-darwin-x64",
+        "torchVersion": "2.2.2",
+        "indexUrl": "https://pypi.org/simple/",
+        "wheel": {
+          "url": "https://files.pythonhosted.org/packages/79/78/29dcab24a344ffd9ee9549ec0ab2c7885c13df61cde4c65836ee275efaeb/torch-2.2.2-cp312-none-macosx_10_9_x86_64.whl",
+          "filename": "torch-2.2.2-cp312-none-macosx_10_9_x86_64.whl",
+          "bytes": 150797270,
+          "sha256": "eb4d6e9d3663e26cd27dc3ad266b34445a16b54908e74725adb241aa56987533"
+        },
+        "companions": [
+          {
+            "url": "https://files.pythonhosted.org/packages/ff/b6/a056fb68cae15e8aec4f854f78d4787086d77efa5468a29d5b744eee2a2b/torchvision-0.17.2-cp312-cp312-macosx_10_13_x86_64.whl",
+            "filename": "torchvision-0.17.2-cp312-cp312-macosx_10_13_x86_64.whl",
+            "bytes": 1666430,
+            "sha256": "14fd1d4a033c325bdba2d03a69c3450cab6d3a625f85cc375781d9237ca5d04d"
+          }
+        ],
+        "requirements": [
+          "numpy==1.26.4",
+          "sentencepiece==0.2.1",
+          "librosa==1.0.0",
+          "transformers==4.46.3",
+          "accelerate==1.1.1"
+        ]
+      }
+    ]
+  },
+  "darwin-arm64": {
+    "packages": [
+      {
+        "id": "llama-b12650-metal",
+        "name": "llama.cpp b12650 (METAL)",
+        "architecture": "arm64",
+        "kind": "llama",
+        "backend": "metal",
+        "version": "b12650",
+        "url": "https://github.com/ggml-org/llama.cpp/releases/download/b12650/llama-b12650-bin-macos-arm64.tar.gz",
+        "bytes": 16644431,
+        "sha256": "cb1f51535cf786e7112c3020236b50561e019720d48c0c0a9c9333190298f8ba"
+      }
+    ],
+    "onnx": [
+      {
+        "backend": "coreml",
+        "version": "1.32.0",
+        "url": "https://files.pythonhosted.org/packages/6f/a4/480cd367bc135dd9951c89d461cc6af6be9302cd2ce91e231f6cb0e7ee1b/onnxruntime-1.32.0-cp312-cp312-macosx_14_0_arm64.whl",
+        "filename": "onnxruntime-1.32.0-cp312-cp312-macosx_14_0_arm64.whl",
+        "bytes": 22519308,
+        "sha256": "d52510bbbcc880c13b826f7d75cdf33ac5cf0bb864d960000fc29ce73f0cb83e"
+      },
+      {
+        "backend": "coreml",
+        "version": "1.23.2",
+        "url": "https://files.pythonhosted.org/packages/1b/9e/f748cd64161213adeef83d0cb16cb8ace1e62fa501033acdd9f9341fff57/onnxruntime-1.23.2-cp312-cp312-macosx_13_0_arm64.whl",
+        "filename": "onnxruntime-1.23.2-cp312-cp312-macosx_13_0_arm64.whl",
+        "bytes": 17195929,
+        "sha256": "b8f029a6b98d3cf5be564d52802bb50a8489ab73409fa9db0bf583eabb7c2321"
+      }
+    ],
+    "crisp": [
+      {
+        "id": "crispasr-0-8-55-metal",
+        "name": "CrispASR 0.8.55 (METAL)",
+        "version": "0.8.55",
+        "backend": "metal",
+        "files": [
+          {
+            "url": "https://files.pythonhosted.org/packages/6b/84/68b361398764143c306a1b57e1ad89231a26d38b93e46ed0e9f3380a9be6/crispasr-0.8.55-py3-none-macosx_11_0_arm64.whl",
+            "bytes": 38786570,
+            "sha256": "b5564bd587c9c0d231838f10b209c97bd7048cbcc8581d15f2495ecb94f3b9a2",
+            "name": "crispasr-0.8.55-py3-none-macosx_11_0_arm64.whl"
+          }
+        ]
+      }
+    ],
+    "recipes": [
+      {
+        "id": "torch-2-15-0-mps",
+        "name": "Torch 2.15.0 (MPS)",
+        "backend": "mps",
+        "pythonAbi": "cp312-darwin-arm64",
+        "torchVersion": "2.15.0",
+        "indexUrl": "https://pypi.org/simple/",
+        "wheel": {
+          "url": "https://files.pythonhosted.org/packages/17/24/7b9b755e8c4dd2395c6a94bab6a4ed8aded1735ff2538bc63cbba8abeddd/torch-2.15.0-cp312-cp312-macosx_14_0_arm64.whl",
+          "filename": "torch-2.15.0-cp312-cp312-macosx_14_0_arm64.whl",
+          "bytes": 138558517,
+          "sha256": "593e5fd0c204284890d1c3dff643be34e549e1d24523e13402510f960d4da438"
+        },
+        "companions": [
+          {
+            "url": "https://files.pythonhosted.org/packages/60/ec/ce97c46e5322b588b95be388f2c21878d014ca20838478e7aab59edd128a/torchvision-0.29.2-py3-none-macosx_14_0_arm64.whl",
+            "filename": "torchvision-0.29.2-py3-none-macosx_14_0_arm64.whl",
+            "bytes": 1823414,
+            "sha256": "d412494ff011f24c884a3cffd33eba1cb45a0299d4e26c1e175113f9d3b3ebc7"
+          }
+        ],
+        "requirements": [
+          "numpy==1.26.4",
+          "sentencepiece==0.2.1",
+          "librosa==1.0.0",
+          "transformers==5.17.0",
+          "accelerate==1.15.0",
+          "funasr==1.4.16",
+          "compressed-tensors==0.19.0"
+        ]
+      },
+      {
+        "id": "torch-2-9-1-mps",
+        "name": "Torch 2.9.1 (MPS)",
+        "backend": "mps",
+        "pythonAbi": "cp312-darwin-arm64",
+        "torchVersion": "2.9.1",
+        "indexUrl": "https://pypi.org/simple/",
+        "wheel": {
+          "url": "https://files.pythonhosted.org/packages/6e/ab/07739fd776618e5882661d04c43f5b5586323e2f6a2d7d84aac20d8f20bd/torch-2.9.1-cp312-none-macosx_11_0_arm64.whl",
+          "filename": "torch-2.9.1-cp312-none-macosx_11_0_arm64.whl",
+          "bytes": 74479191,
+          "sha256": "c0d25d1d8e531b8343bea0ed811d5d528958f1dcbd37e7245bc686273177ad7e"
+        },
+        "companions": [
+          {
+            "url": "https://files.pythonhosted.org/packages/f0/af/18e2c6b9538a045f60718a0c5a058908ccb24f88fde8e6f0fc12d5ff7bd3/torchvision-0.24.1-cp312-cp312-macosx_11_0_arm64.whl",
+            "filename": "torchvision-0.24.1-cp312-cp312-macosx_11_0_arm64.whl",
+            "bytes": 1891433,
+            "sha256": "e48bf6a8ec95872eb45763f06499f87bd2fb246b9b96cb00aae260fda2f96193"
+          }
+        ],
+        "requirements": [
+          "numpy==1.26.4",
+          "sentencepiece==0.2.1",
+          "librosa==1.0.0",
+          "transformers==5.17.0",
+          "accelerate==1.15.0",
+          "funasr==1.4.16"
+        ]
+      }
+    ]
+  }
+}

@@ -60,7 +60,7 @@ export function ShortcutsTab({ settings, headingActionTarget }: SettingsPanelPro
   const config = snapshot?.config ?? DEFAULTS
   const rows: Row[] = [
     ...(['toggleShortcut', 'editShortcut', 'stopShortcut', 'showRegionsShortcut'] as const).map(id => ({ id, label: t(`screen.${id}`), scope: 'global' as const, value: config[id], defaultValue: DEFAULTS[id] })),
-    { id: 'meeting', label: t('meeting.passthroughKey'), scope: 'meeting', value: settings.meetingMode?.passthroughKey ?? DEFAULT_MEETING_MODE.passthroughKey, defaultValue: DEFAULT_MEETING_MODE.passthroughKey },
+    ...(window.nolaTranslator?.isWindows === false ? [] : [{ id: 'meeting', label: t('meeting.passthroughKey'), scope: 'meeting' as const, value: settings.meetingMode?.passthroughKey ?? DEFAULT_MEETING_MODE.passthroughKey, defaultValue: DEFAULT_MEETING_MODE.passthroughKey }]),
     ...Object.entries(EDITOR_SHORTCUT_DEFAULTS).map(([id, defaultValue]) => ({ id: `editor:${id}`, label: id === 'cancel' ? t('screen.cancel') : id === 'remove' ? t('screen.remove') : t(`shortcuts.actions.${id as Exclude<EditorShortcut, 'cancel' | 'remove'>}`),
       scope: 'editor' as const, value: config.editorShortcuts?.[id as EditorShortcut] ?? defaultValue, defaultValue })),
     ...VIDEO_SHORTCUT_COMMANDS.map(id => ({ id: `video:${id}`, label: t(`videoTranslation.${id}`),

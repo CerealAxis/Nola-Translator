@@ -10,15 +10,17 @@ import { notifyRetryableFailure, notifySuccess } from '@/components/primitives/n
 import { useI18n } from '@/i18n'
 import { pathOf } from '@/routes'
 import { actions, stores, useStore } from '@/store'
-import { CRISP_RUNTIME_VERSIONS, DEFAULT_ONNX_RUNTIME_ID, isRuntimeKind, ONNX_RUNTIME_BACKENDS, ONNX_RUNTIME_VERSIONS, RUNTIME_KINDS as KINDS, type LocalRuntime, type OnnxBackend, type RuntimeKind, type RuntimeSnapshot } from '../../../../shared/compute'
+import { CRISP_RUNTIME_VERSIONS, DEFAULT_ONNX_RUNTIME_ID, isRuntimeKind, ONNX_RUNTIME_BACKENDS, ONNX_RUNTIME_VERSIONS, RUNTIME_KINDS, type LocalRuntime, type OnnxBackend, type RuntimeKind, type RuntimeSnapshot } from '../../../../shared/compute'
 import { claimRuntimeFailure, releaseRuntimeFailure } from '../settingsErrorChannel'
 import { SettingsRow } from '../SettingsRow'
 import { SettingGroup, SettingSelect, SettingSwitch } from '../SettingsPage'
 
+const KINDS = RUNTIME_KINDS.filter(kind => kind !== 'crisp' || CRISP_RUNTIME_VERSIONS.length > 0)
 const BRANDS: Record<RuntimeKind, string> = { engine: 'PyTorch', llama: 'llama.cpp', crisp: 'CrispASR', onnx: 'ONNX Runtime' }
 const ONNX_INSTALL_CHOICES = ONNX_RUNTIME_VERSIONS.filter(item => !item.legacy)
 const BACKEND_LABELS: Record<string, string> = {
   ...ONNX_RUNTIME_BACKENDS, vulkan: 'Vulkan', sycl: 'SYCL', rocm: 'ROCm', xpu: 'Intel XPU',
+  metal: 'Metal', mps: 'MPS', hip: 'HIP',
 }
 
 function backendLabel(backend: string): string {
@@ -58,7 +60,7 @@ export function RuntimeComponents() {
   useEffect(() => {
     const focus = () => {
       const component = new URLSearchParams(window.location.hash.split('?')[1]).get('component')
-      if (!isRuntimeKind(component)) return
+      if (!isRuntimeKind(component) || !KINDS.includes(component)) return
       setActive(component)
       requestAnimationFrame(() => {
         const section = document.getElementById('runtime-engines-section')

@@ -7,7 +7,7 @@ const { build } = JSON.parse(fs.readFileSync('package.json', 'utf8'))
  * packs the application without it, so a missing runtime would reach the installer unnoticed.
  * The sources are checked here, where a missing one still stops the build.
  */
-const missingSources = (build.extraResources ?? [])
+const missingSources = [...build.extraResources, ...build.win.extraResources]
   .filter(resource => typeof resource.from === 'string' && !fs.existsSync(resource.from))
 if (missingSources.length > 0) {
   for (const resource of missingSources) console.error(`Missing extraResources source: ${resource.from} -> ${resource.to}`)

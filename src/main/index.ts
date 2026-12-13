@@ -41,6 +41,7 @@ import { join, normalize } from 'node:path'
 import { mkdir } from 'node:fs/promises'
 import { existsSync, mkdirSync } from 'node:fs'
 
+import { releaseVirtualCable } from './virtual-cable-installer'
 import { app, BrowserWindow, dialog, ipcMain, safeStorage, screen, session, shell, type IpcMainInvokeEvent } from 'electron'
 
 import type { AppSettings, CredentialProvider, OverlaySettings } from '../shared/settings'
@@ -98,7 +99,9 @@ import { prepareOverlayMenu } from './overlay-menu'
 import { isMainlandChina, resolveModelNetwork } from './network-region'
 
 const sameDirectory = (left: string, right: string): boolean =>
-  left.replace(/[\\/]+$/, '').toLowerCase() === right.replace(/[\\/]+$/, '').toLowerCase()
+  process.platform === 'win32'
+    ? left.replace(/[\\/]+$/, '').toLowerCase() === right.replace(/[\\/]+$/, '').toLowerCase()
+    : left.replace(/\/+$/, '') === right.replace(/\/+$/, '')
 
 let mainWindow: BrowserWindow | null = null
 let migrationWindow: BrowserWindow | null = null
@@ -434,6 +437,9 @@ if (!hasSingleInstanceLock) {
     })
     app.on('child-process-gone', (_event, details) => logDiagnostic('app.child-process-gone', details))
     app.on('render-process-gone', (_event, contents, details) => logDiagnostic('app.renderer-gone', { id: contents.id, ...details }))
+    if (process.platform === 'darwin') {
+      ipcMain.on('platform:macos-major', event => { event.returnValue = Number(process.getSystemVersion().split('.')[0]) })
+    }
     ipcMain.on('diagnostics:ui-activity', (event, activity: unknown) => {
       if (!BrowserWindow.fromWebContents(event.sender) || !activity || typeof activity !== 'object') return
       const item = activity as Record<string, unknown>
@@ -597,10 +603,15 @@ if (!hasSingleInstanceLock) {
     await pruneManagedCache(dataRoot, activeModelRoot, initialSettings.storagePolicy)
       .catch(error => console.warn('storage cache retention failed', error))
     const meetings = new MeetingStore(join(dataRoot, 'meetings'))
-    const credentials = new SecureCredentialStore(join(dataRoot, 'credentials.json'), safeStorage)
-    const chatGptPlan = new ChatGptPlan(new SecureCredentialStore(join(dataRoot, 'chatgpt-plan.json'), safeStorage), url => shell.openExternal(url))
+    const encryption = process.platform === 'linux' ? {
+      isEncryptionAvailable: () => safeStorage.isEncryptionAvailable() && safeStorage.getSelectedStorageBackend() !== 'basic_text',
+      encryptString: (value: string) => safeStorage.encryptString(value),
+      decryptString: (value: Buffer) => safeStorage.decryptString(value),
+    } : safeStorage
+    const credentials = new SecureCredentialStore(join(dataRoot, 'credentials.json'), encryption)
+    const chatGptPlan = new ChatGptPlan(new SecureCredentialStore(join(dataRoot, 'chatgpt-plan.json'), encryption), url => shell.openExternal(url))
     const nolaAccount = new NolaAccount(
-      new SecureCredentialStore(join(app.getPath('userData'), 'nola-account.json'), safeStorage),
+      new SecureCredentialStore(join(app.getPath('userData'), 'nola-account.json'), encryption),
       url => shell.openExternal(url),
       snapshot => {
         if (mainWindow) sendToRenderer(mainWindow, 'nola-account:changed', snapshot)
@@ -623,9 +634,10 @@ if (!hasSingleInstanceLock) {
     const resourceEnvironment = modelStorageEnvironment(dataRoot, initialSettings.modelStoragePath)
     const pythonBaseDirectory = app.isPackaged ? join(process.resourcesPath, 'engine')
       : join(app.getAppPath(), 'engine', 'dist', 'NolaPythonEngine')
+    const llamaExecutable = process.platform === 'win32' ? 'llama-server.exe' : 'llama-server'
     const devLlamaDirectory = app.isPackaged ? undefined
-      : join(app.getAppPath(), 'vendor', existsSync(join(app.getAppPath(), 'vendor', 'llama', 'llama-server.exe')) ? 'llama'
-        : existsSync(join(app.getAppPath(), 'vendor', 'llama-vulkan', 'llama-server.exe')) ? 'llama-vulkan' : 'llama-cpu')
+      : join(app.getAppPath(), 'vendor', existsSync(join(app.getAppPath(), 'vendor', 'llama', llamaExecutable)) ? 'llama'
+        : existsSync(join(app.getAppPath(), 'vendor', 'llama-vulkan', llamaExecutable)) ? 'llama-vulkan' : 'llama-cpu')
     const runtimes = new RuntimeManager(join(initialSettings.modelStoragePath || dataRoot, 'runtimes'),
       app.isPackaged ? join(process.resourcesPath, 'runtime-catalog.json') : join(app.getAppPath(), 'build', 'runtime-catalog.json'),
       app.isPackaged ? join(process.resourcesPath, 'runtime', 'extract-runtime.ps1') : join(app.getAppPath(), 'scripts', 'extract-runtime.ps1'),
@@ -1848,7 +1860,7 @@ if (!hasSingleInstanceLock) {
     // Warm the home feed without blocking startup. The home page handles errors and retries.
     void listRecentReleases().catch(() => {})
     createMainWindow(initialSettings)
-    desktopData = new DesktopDataManager(dataRoot, safeStorage, app.getVersion(), () => activeModelRoot)
+    desktopData = new DesktopDataManager(dataRoot, encryption, app.getVersion(), () => activeModelRoot)
     flushDesktopData = async () => { await Promise.all([settings.flush(), credentials.flush(), glossary.flush(), wordRules.flush(), textProcessing.flush(), meetings.flush()]) }
     disposeDesktopDataIpc = registerDesktopDataIpc(desktopData, {
       getWindow: () => mainWindow,
@@ -2045,6 +2057,7 @@ app.on('before-quit', (event) => {
     .finally(() => screenOcr?.dispose())
     .finally(async () => { await backendInitialization?.catch(() => {}); await backend?.stop() })
     .finally(() => engine!.stop())
+    .finally(() => releaseVirtualCable().catch(error => logDiagnostic('audio.virtualCable.cleanup', { error })))
     .then(async () => { await flushDesktopData?.(); await desktopData?.execute() })
     .catch(async (error) => { console.error('engine shutdown failed', error); await desktopData?.failPending() })
     .finally(() => app.quit())

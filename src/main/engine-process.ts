@@ -8,7 +8,7 @@ import { PREWARM_ERROR_CODES } from '../shared/contracts'
 import type { EngineCommand, EngineEvent, EngineProcessState, PrewarmConfig, PrewarmErrorCode, PrewarmResult } from '../shared/contracts'
 import { engineCommandSchema, parseEventLine } from '../shared/schemas'
 import { supportErrorCodeForCause } from '../shared/error-catalog'
-import { pythonRuntimePaths } from './python-runtime-paths'
+import { pythonExecutable, pythonRuntimePaths } from './python-runtime-paths'
 import { logActivity, logDiagnostic, logPythonStderr } from './session-log'
 
 /** Re-exported so a caller can read the state union without importing a main-process module. */
@@ -77,12 +77,13 @@ export function createEngineLaunchSpec(options: {
 }): EngineLaunchSpec {
   const pythonDirectory = options.isPackaged ? join(options.resourcesPath, 'engine')
     : join(options.appPath, 'engine', 'dist', 'NolaPythonEngine')
-  const sourceDirectory = options.isPackaged ? join(pythonDirectory, 'Lib', 'site-packages') : join(options.appPath, 'engine')
-  const paths = [options.managedOnnxDirectory, options.managedCrispDirectory, sourceDirectory, options.managedEngineDirectory].filter((path): path is string => !!path)
+  const sourceDirectory = options.isPackaged ? join(pythonDirectory, process.platform === 'win32' ? 'Lib' : 'lib/python3.12', 'site-packages') : join(options.appPath, 'engine')
+  const paths = [options.managedOnnxDirectory, options.managedCrispDirectory, ...(process.platform === 'win32'
+    ? [sourceDirectory, options.managedEngineDirectory] : [options.managedEngineDirectory, sourceDirectory])].filter((path): path is string => !!path)
   // Python is fixed; only component search paths change. App code always comes from this release.
-  const bootstrap = `${pythonRuntimePaths(paths, pythonDirectory, options.managedEngineDirectory)}; _nola_dll_handles += [os.add_dll_directory(p) for p in ${JSON.stringify(options.managedCrispDirectory ? [options.managedCrispDirectory, join(options.managedCrispDirectory, 'crispasr', 'vulkan')] : [])} if os.path.isdir(p)]; import runpy; assert sys.version_info[:2] == (3,12), "Python 3.12 required"; runpy.run_module(${JSON.stringify(options.module ?? 'nola_translator_engine')}, run_name="__main__")`
+  const bootstrap = `${pythonRuntimePaths(paths, pythonDirectory, options.managedEngineDirectory)}; _nola_dll_handles += [os.add_dll_directory(p) for p in ${JSON.stringify(options.managedCrispDirectory ? [options.managedCrispDirectory, join(options.managedCrispDirectory, 'crispasr', 'vulkan')] : [])} if os.name == "nt" and os.path.isdir(p)]; import runpy; assert sys.version_info[:2] == (3,12), "Python 3.12 required"; runpy.run_module(${JSON.stringify(options.module ?? 'nola_translator_engine')}, run_name="__main__")`
   // `-I` ignores PYTHON* environment variables, so select UTF-8 on the command line for pipes.
-  return { command: join(pythonDirectory, 'python.exe'), args: ['-I', '-X', 'utf8', '-c', bootstrap], cwd: pythonDirectory }
+  return { command: pythonExecutable(pythonDirectory), args: ['-I', '-X', 'utf8', '-c', bootstrap], cwd: pythonDirectory }
 }
 
 export class CaptionEventCoalescer {

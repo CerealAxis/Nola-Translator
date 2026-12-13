@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto'
+import { resolve } from 'node:path'
 import type { GameUnitySnapshot, UnityConnection, UnityControl, UnityInstallation } from '../shared/game-unity'
 import type { FeatureActivity, FeatureLease } from './feature-activity'
 import { getUnityInstallation, prepareUnityInstallation, restoreUnityInstallation, writeUnitySessionConfig } from './game-unity-installation'
@@ -28,6 +29,7 @@ interface GameUnityOptions {
 }
 
 function sameDirectory(left: string, right: string) {
+  if (process.platform !== 'win32') return resolve(left) === resolve(right)
   return left.replaceAll('/', '\\').replace(/\\+$/, '').toLowerCase() === right.replaceAll('/', '\\').replace(/\\+$/, '').toLowerCase()
 }
 

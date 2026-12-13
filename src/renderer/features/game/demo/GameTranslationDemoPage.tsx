@@ -154,7 +154,13 @@ export default function GameTranslationDemoPage({ capability = 'ready' }: { capa
   const [gameSnapshotFailed, setGameSnapshotFailed] = useState(false)
   const label = (key: Parameters<typeof pageText>[1]) => pageText(language, key)
   const [settings, setSettings] = useState(loadSettings)
-  const { source, from, to, captureMode, method, interval, threshold, hookDelay, hookCodePage, hookMaxLength, hookSources,
+  const windows = window.nolaTranslator?.isWindows !== false
+  const requiresPortal = window.nolaTranslator?.requiresPortal
+  const unsupportedMode = (mode: PreviewSettings['source']) =>
+    mode === 'hook' && !windows || mode === 'ocr' && requiresPortal
+  const source = unsupportedMode(settings.source) ? (requiresPortal ? 'unity' : 'ocr') : settings.source
+  const method = !windows && settings.method === 'trigger' ? 'period' : settings.method
+  const { from, to, captureMode, interval, threshold, hookDelay, hookCodePage, hookMaxLength, hookSources,
     interfaceEnabled, voiceEnabled } = settings
   const appSettings = useStore(stores.settings, state => state.settings) ?? DEFAULT_SETTINGS
   const voice = useMeetingTranslation('game', desktop && voiceEnabled)
@@ -167,7 +173,7 @@ export default function GameTranslationDemoPage({ capability = 'ready' }: { capa
     if (desktop && gameSnapshot?.discovery && (patch.source || patch.from || patch.to || patch.hookDelay !== undefined || patch.hookMaxLength !== undefined || patch.hookCodePage)) {
       void runGame({ action: 'stop' })
     }
-    const next = { ...settings, ...patch }
+    const next = { ...settings, source, method, ...patch }
     setSettings(next)
     try { localStorage.setItem(settingsKey, JSON.stringify(next)) }
     catch { notifyError(label('settingsSaveFailed')) }
@@ -332,11 +338,11 @@ export default function GameTranslationDemoPage({ capability = 'ready' }: { capa
     setSession('translating')
   }
 
-  const choose = (id: string, title: string, value: string, items: { value: string; label: string }[], change: (value: string) => void, hint?: string) => <Field className="nola-settings-field">
+  const choose = (id: string, title: string, value: string, items: { value: string; label: string; isDisabled?: boolean }[], change: (value: string) => void, hint?: string) => <Field className="nola-settings-field">
     <FieldHeading id={id} title={title} hint={hint} />
     <Select value={value} items={items} disabled={fieldsDisabled} onValueChange={next => { if (next) change(next) }}>
       <SelectTrigger id={id}><SelectValue /></SelectTrigger>
-      <SelectContent><SelectGroup>{items.map(item => <SelectItem key={item.value} value={item.value}>{item.label}</SelectItem>)}</SelectGroup></SelectContent>
+      <SelectContent><SelectGroup>{items.map(item => <SelectItem key={item.value} value={item.value} disabled={item.isDisabled}>{item.label}</SelectItem>)}</SelectGroup></SelectContent>
     </Select>
   </Field>
   const softwareLabel = t(source === 'hook' ? 'session.processSelection' : 'suite.selectWindow')
@@ -560,7 +566,9 @@ export default function GameTranslationDemoPage({ capability = 'ready' }: { capa
             <Field className="nola-settings-field nola-game-modes">
               <FieldHeading title={label('source')} hint={label('sourceHelp')} />
               <TabsList aria-labelledby="game-source-label">
-                {(['hook', 'ocr', 'unity'] as const).map(mode => <TabsTrigger key={mode} value={mode} disabled={fieldsDisabled}>
+                {(['hook', 'ocr', 'unity'] as const).map(mode => <TabsTrigger key={mode} value={mode}
+                  disabled={fieldsDisabled || unsupportedMode(mode)}
+                  title={unsupportedMode(mode) ? t(mode === 'ocr' ? 'session.x11Required' : 'session.platformUnavailable') : undefined}>
                   {unityText(language, mode)}
                 </TabsTrigger>)}
               </TabsList>
@@ -582,6 +590,7 @@ export default function GameTranslationDemoPage({ capability = 'ready' }: { capa
                 disabled={fieldsDisabled} onChange={value => changeSettings({ hookMaxLength: value })} />
             </TabsContent>
             <TabsContent value="unity" className="contents">
+              {!windows && <p className="type-muted">{t('session.unixUnity')}</p>}
               <UnitySettings unity={unity} running={running} original={desktop ? !!unity.snapshot?.showOriginal : unityOriginal}
                 onOriginalChange={value => { if (desktop) void unity.control({ action: 'showOriginal', enabled: value }); else setUnityOriginal(value) }}
                 onSwitchToOcr={() => changeSettings({ source: 'ocr' })} />
@@ -621,7 +630,7 @@ export default function GameTranslationDemoPage({ capability = 'ready' }: { capa
                   </Menu.Root>
                 </div>
               </Field>}
-              {choose('game-ocr-mode', t('screen.ocrMode'), method, [{ value: 'period', label: t('screen.ocrPeriod') }, { value: 'analysis', label: t('screen.ocrAnalysis') }, { value: 'trigger', label: t('screen.ocrTrigger') }], value => changeSettings({ method: value as PreviewSettings['method'] }))}
+              {choose('game-ocr-mode', t('screen.ocrMode'), method, [{ value: 'period', label: t('screen.ocrPeriod') }, { value: 'analysis', label: t('screen.ocrAnalysis') }, { value: 'trigger', label: t('screen.ocrTrigger'), isDisabled: !windows }], value => changeSettings({ method: value as PreviewSettings['method'] }))}
               {method === 'period' && <NumberSetting id="game-interval" title={label('interval')} value={interval} min={100} max={100000} unit="ms"
                 disabled={fieldsDisabled} onChange={value => changeSettings({ interval: value })} />}
               <NumberSetting id="game-threshold" title={t('screen.textChangeThreshold')} value={threshold} min={0} max={100000} hint={t('screen.textChangeHint')}

@@ -5,6 +5,7 @@ from __future__ import annotations
 import asyncio
 import ctypes
 import re
+import sys
 from contextlib import suppress
 from time import monotonic, time
 from uuid import UUID, uuid4
@@ -58,10 +59,19 @@ def _unexpected(exc: Exception, key: str):
 
 
 def _is_vb_cable_endpoint(name: str) -> bool:
+    if sys.platform == "linux":
+        return name in {"Nola Virtual Output", "Nola Virtual Microphone"}
+    if sys.platform == "darwin":
+        return name.casefold().startswith("blackhole")
     return bool(re.search(r"\bVB[- ]?Audio\b", name, re.IGNORECASE) and re.search(r"\bCABLE\b", name, re.IGNORECASE))
 
 
 def _vb_pair(name: str, end: str) -> str | None:
+    if sys.platform == "linux":
+        expected = "Nola Virtual Output" if end == "Input" else "Nola Virtual Microphone"
+        return "standard" if name == expected else None
+    if sys.platform == "darwin":
+        return "standard" if name.casefold() == "blackhole 2ch" else None
     if _is_vb_cable_endpoint(name):
         match = re.search(rf"\bCABLE(?:[- ]([A-D]))?\s+{end}\b", name, re.IGNORECASE)
         if match:
@@ -92,7 +102,7 @@ def _shortcut_keys(key: str):
 
 def _key_reader(key: str):
     virtual_key, required = _shortcut_keys(key)
-    if virtual_key is None:
+    if virtual_key is None or sys.platform != "win32":
         return lambda: False
     read = ctypes.windll.user32.GetAsyncKeyState
     read.argtypes = (ctypes.c_int,)

@@ -7,10 +7,13 @@ import os
 from pathlib import Path
 import re
 import subprocess
+import sys
 import traceback
 from typing import Literal
 
 from pydantic import BaseModel, Field
+
+LLAMA_EXECUTABLE = "llama-server.exe" if os.name == "nt" else "llama-server"
 
 
 class ComputeOptions(BaseModel):
@@ -65,6 +68,13 @@ def _system_memory_mb() -> tuple[float, float]:
         status.dwLength = ctypes.sizeof(status)
         if ctypes.windll.kernel32.GlobalMemoryStatusEx(ctypes.byref(status)):
             return status.ullTotalPhys / 2**20, status.ullAvailPhys / 2**20
+    if sys.platform == "darwin":
+        try:
+            import psutil
+            memory = psutil.virtual_memory()
+            return memory.total / 2**20, memory.available / 2**20
+        except (ImportError, OSError):
+            return 0, 0
     try:
         page_size = os.sysconf("SC_PAGE_SIZE")
         total_pages = os.sysconf("SC_PHYS_PAGES")
@@ -82,6 +92,12 @@ def _cpu_device() -> ComputeDevice:
     )
 
 
+def default_torch_device() -> str:
+    devices, _, _ = probe_devices(None)
+    selected = max((d for d in devices if d.recognition and d.torchDevice), key=lambda d: d.score)
+    return selected.torchDevice or "cpu"
+
+
 def probe_devices(llama_dir: Path | None) -> tuple[list[ComputeDevice], list[str], str]:
     devices = [_cpu_device()]
     notes: list[str] = []
@@ -95,7 +111,7 @@ def probe_devices(llama_dir: Path | None) -> tuple[list[ComputeDevice], list[str
                 free, total = torch.cuda.mem_get_info(index)
                 uuid = str(getattr(props, "uuid", "") or "")
                 backend = "rocm" if torch.version.hip else "cuda"
-                enabled = backend == "cuda" or backend in os.environ.get("NOLA_TRANSLATOR_COMPUTE_BACKENDS", "").split(",")
+                enabled = backend == "cuda" or sys.platform == "linux" or backend in os.environ.get("NOLA_TRANSLATOR_COMPUTE_BACKENDS", "").split(",")
                 devices.append(ComputeDevice(
                     id=f"{backend}:{uuid}" if uuid else f"{backend}:{props.name}:{index}",
                     name=props.name, backend=backend, torchDevice=f"cuda:{index}",
@@ -104,6 +120,16 @@ def probe_devices(llama_dir: Path | None) -> tuple[list[ComputeDevice], list[str
                     reason="" if enabled else "This runtime package does not declare model support for this backend",
                     score=float(getattr(props, "multi_processor_count", 1)) * 10 + props.major * 100,
                 ))
+        if sys.platform == "darwin" and torch.backends.mps.is_available():
+            if (torch.tensor([2], device="mps") * 2).item() != 4:
+                raise RuntimeError("MPS calculation failed")
+            budget = getattr(torch.mps, "recommended_max_memory", lambda: 0)()
+            allocated = getattr(torch.mps, "driver_allocated_memory", lambda: 0)()
+            devices.append(ComputeDevice(
+                id="mps", name="Apple MPS", backend="mps", torchDevice="mps",
+                totalMemoryMb=budget / 2**20, freeMemoryMb=max(0, budget - allocated) / 2**20,
+                integrated=True, recognition=True, translation=True, score=100,
+            ))
         if hasattr(torch, "xpu") and torch.xpu.is_available():
             enabled = True
             for index in range(torch.xpu.device_count()):
@@ -133,17 +159,17 @@ def probe_devices(llama_dir: Path | None) -> tuple[list[ComputeDevice], list[str
                 ))
     except Exception as error:
         notes.append(f"PyTorch device probe failed: {type(error).__name__}: {str(error)[:256]}")
-    if llama_dir and (llama_dir / "llama-server.exe").is_file():
+    if llama_dir and (llama_dir / LLAMA_EXECUTABLE).is_file():
         try:
             result = subprocess.run(
-                [str(llama_dir / "llama-server.exe"), "--list-devices"],
+                [str(llama_dir / LLAMA_EXECUTABLE), "--list-devices"],
                 capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=15,
                 creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
             )
             if result.returncode:
                 notes.append(f"llama.cpp device probe exited ({result.returncode}): {result.stderr[-256:].strip()}")
             matches = [match for line in (result.stdout + result.stderr).splitlines()
-                       if (match := re.match(r"\s*((?:CUDA|Vulkan|SYCL|HIP|ROCm|OpenVINO)\d+):\s*(.*?)\s*\((\d+)\s*MiB,\s*(\d+)\s*MiB free\)", line, re.IGNORECASE))]
+                       if (match := re.match(r"\s*((?:CUDA|Vulkan|SYCL|HIP|ROCm|OpenVINO|MTL|Metal)\d+):\s*(.*?)\s*\((\d+)\s*MiB,\s*(\d+)\s*MiB free\)", line, re.IGNORECASE))]
             for match in matches:
                 identifier, name, total, free = match.groups()
                 native = re.search(r"GGML_OPENVINO_DEVICE=([A-Za-z0-9_.]+)", name)
@@ -166,8 +192,10 @@ def probe_devices(llama_dir: Path | None) -> tuple[list[ComputeDevice], list[str
                 else:
                     # llama's backend index is not a stable physical ID; preserve it as a named choice,
                     # and refuse the choice if the name/index no longer exists on the next probe.
+                    backend = re.sub(r"\d+$", "", identifier).lower()
                     devices.append(ComputeDevice(
-                        id=f"llama:{identifier}:{name}", name=name, backend="rocm" if identifier.upper().startswith("HIP") else re.sub(r"\d+$", "", identifier).lower(),
+                        id=f"llama:{identifier}:{name}", name=name, backend={"hip": "rocm", "mtl": "metal"}.get(backend, backend),
+                        integrated=backend in ("mtl", "metal"),
                         llamaDevice=identifier, llamaDeviceNative=native_name, totalMemoryMb=float(total), freeMemoryMb=float(free),
                         stableId=False, recognition=True, translation=True, score=100,
                         reason="Used by llama.cpp for compatible speech recognition or translation GGUF models",
@@ -244,7 +272,7 @@ def choose_devices(devices: list[ComputeDevice], options: ComputeOptions,
             if translation_adapter in ("onnx-causal", "onnx-seq2seq"):
                 return d.id == "cpu" or (
                     d.translation
-                    and d.backend in ("cuda", "directml", "openvino", "qnn", "webgpu")
+                    and d.backend in ("cuda", "directml", "openvino", "qnn", "webgpu", "coreml", "mps", "metal")
                 )
             if translation_adapter == "crisp-mt-cuda":
                 return d.id == "cpu" or (
@@ -335,6 +363,8 @@ def resource_failure(error: BaseException) -> bool:
         seen.add(id(current))
         detail = str(current).lower()
         if any(word in detail for word in ("out of memory", "cuda driver", "cuda-capable device", "device has been lost",
+                                          "mps backend out of memory", "not implemented for the mps device",
+                                          "hip error", "mps device not found",
                                           "no kernel image is available", "invalid device function")):
             return True
         current = current.__cause__
@@ -353,7 +383,7 @@ def release_failed_load(error: BaseException) -> None:
 
 
 def release_device_cache(device: str | None) -> None:
-    if not device or not device.startswith(("cuda", "xpu")):
+    if not device or not device.startswith(("cuda", "xpu", "mps")):
         return
     try:
         import torch
@@ -362,6 +392,8 @@ def release_device_cache(device: str | None) -> None:
             with torch.cuda.device(device): torch.cuda.empty_cache()
         elif device and device.startswith("xpu") and torch.xpu.is_available():
             with torch.xpu.device(device): torch.xpu.empty_cache()
+        elif device.startswith("mps") and torch.backends.mps.is_available():
+            torch.mps.empty_cache()
     except (ImportError, RuntimeError):
         # A lost device must not prevent cleanup or the configured CPU recovery.
         pass

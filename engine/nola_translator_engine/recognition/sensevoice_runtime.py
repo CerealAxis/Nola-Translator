@@ -7,7 +7,7 @@ audio event, ITN flag, in that order.
 """
 
 from __future__ import annotations
-from ..compute import cpu_threads, release_device_cache
+from ..compute import cpu_threads, default_torch_device, release_device_cache
 
 import gc
 import os
@@ -92,7 +92,7 @@ class SenseVoiceRuntime:
                 raise SenseVoiceModelUnavailable(
                     f"无法导入 funasr：{type(error).__name__}: {error}"
                 ) from error
-            device = self._requested_device or ("cuda:0" if torch.cuda.is_available() else "cpu")
+            device = self._requested_device or default_torch_device()
             # funasr preprocessing still burns CPU, and the default thread pool can take the cores video playback needs.
             torch.set_num_threads(cpu_threads(self.threads))
             try:

@@ -13,7 +13,7 @@ import numpy as np
 
 from .base import ModelUnavailable
 from .llama_asr import LlamaAsrRuntime
-from ..compute import cpu_threads, release_device_cache, resolve_dtype
+from ..compute import cpu_threads, default_torch_device, release_device_cache, resolve_dtype
 
 
 INPUT_SAMPLE_RATE = 16_000
@@ -104,7 +104,7 @@ class VibeVoiceRuntime:
 
                 from ..translation.transformers_causal import load_verified_model
 
-                self.device = self.device or ("cuda:0" if torch.cuda.is_available() else "cpu")
+                self.device = self.device or default_torch_device()
                 torch.set_num_threads(cpu_threads(self.threads))
                 dtype = resolve_dtype(self.device, self.precision)
                 processor = AutoProcessor.from_pretrained(

@@ -1,10 +1,15 @@
 """System readings and per-adapter dedicated memory attribution."""
 
 from collections import defaultdict
+import csv
 import ctypes as ct
 import os
 from pathlib import Path
+import plistlib
 import re
+import shutil
+import subprocess
+import sys
 from uuid import UUID
 
 from ...debug_log import log_exception
@@ -229,6 +234,74 @@ def windows_gpu_readings(inventory, counters, owners):
     return list(devices.values())
 
 
+def _linux_gpu_readings(owners):
+    devices = {}
+    smi = shutil.which("nvidia-smi")
+    if smi:
+        def query(flag):
+            result = subprocess.run([smi, flag, "--format=csv,noheader,nounits"],
+                                    capture_output=True, text=True, timeout=2, check=True)
+            return csv.reader(result.stdout.splitlines(), skipinitialspace=True)
+
+        try:
+            for uuid, name, load, used, total in query("--query-gpu=uuid,name,utilization.gpu,memory.used,memory.total"):
+                device = {"id": uuid, "name": name}
+                if load.isdigit():
+                    device["load"] = min(100, int(load))
+                if used.isdigit() and total.isdigit():
+                    device.update(used=int(used) / 1024, capacity=int(total) / 1024)
+                devices[uuid] = device
+            if owners:
+                for uuid, pid, used in query("--query-compute-apps=gpu_uuid,pid,used_memory"):
+                    if uuid in devices and used.isdigit() and (models := owners.get(int(pid))):
+                        devices[uuid].setdefault("allocations", []).append(
+                            {"models": sorted(models), "used": int(used) / 1024})
+        except (OSError, ValueError, subprocess.SubprocessError):
+            pass
+    for card in Path("/sys/class/drm").glob("card[0-9]*"):
+        if not card.name[4:].isdigit():
+            continue
+        root = card / "device"
+        try:
+            vendor = (root / "vendor").read_text().strip()
+            if vendor not in ("0x1002", "0x8086"):
+                continue
+            key = root.resolve().name
+            name = "AMD" if vendor == "0x1002" else "Intel"
+            device = {"id": key, "name": f"{name} {key}"}
+            for field, filename in (("load", "gpu_busy_percent"), ("used", "mem_info_vram_used"),
+                                    ("capacity", "mem_info_vram_total")):
+                if (root / filename).is_file():
+                    value = int((root / filename).read_text())
+                    device[field] = min(100, value) if field == "load" else value / GIB
+            devices[key] = device
+        except (OSError, ValueError):
+            continue
+    return list(devices.values())
+
+
+def _mac_gpu_readings():
+    devices = []
+    try:
+        result = subprocess.run(["/usr/sbin/ioreg", "-a", "-r", "-c", "IOAccelerator", "-d", "1"],
+                                capture_output=True, timeout=2, check=True)
+        for row in plistlib.loads(result.stdout):
+            stats = row.get("PerformanceStatistics") or {}
+            name = str(row.get("IORegistryEntryName", "Metal"))
+            gpu = {"id": str(row.get("IORegistryEntryID", name)), "name": name}
+            usage = stats.get("Device Utilization %")
+            if isinstance(usage, (float, int)):
+                gpu["load"] = max(0, min(100, usage))
+            if "AGX" in name:
+                gpu["integrated"] = True
+                if isinstance(stats.get("In use system memory"), int):
+                    gpu["sharedUsed"] = stats["In use system memory"] / GIB
+            devices.append(gpu)
+    except (OSError, ValueError, plistlib.InvalidFileException, subprocess.SubprocessError):
+        pass
+    return devices
+
+
 class HardwareSampler:
     def __init__(self):
         self.cpu_times = None
@@ -251,6 +324,11 @@ class HardwareSampler:
             available = ct.windll.kernel32.GlobalMemoryStatusEx(ct.byref(memory))
             return ((kernel.value + user.value, idle.value) if times else None,
                     (memory.total, memory.available) if available else None)
+        if sys.platform == "darwin":
+            import psutil
+            cpu = psutil.cpu_times()
+            memory = psutil.virtual_memory()
+            return (sum(cpu), cpu.idle), (memory.total, memory.available)
         try:
             fields = list(map(int, Path("/proc/stat").read_text().splitlines()[0].split()[1:9]))
             values = dict(line.split(":", 1) for line in Path("/proc/meminfo").read_text().splitlines())
@@ -281,4 +359,8 @@ class HardwareSampler:
                 readings["gpus"] = windows_gpu_readings(inventory, counters, owners)
             except (OSError, ValueError) as error:
                 log_exception("backend", "gateway.performance.gpu_read_failed", error)
+        elif sys.platform == "linux":
+            readings["gpus"] = _linux_gpu_readings(owners)
+        elif sys.platform == "darwin":
+            readings["gpus"] = _mac_gpu_readings()
         return readings

@@ -1,4 +1,4 @@
-"""Discover Windows application audio and issue short-lived capture selections."""
+"""Discover application audio and issue short-lived capture selections."""
 
 from __future__ import annotations
 
@@ -63,13 +63,29 @@ def _alive(handle: int) -> bool:
 
 @contextmanager
 def open_selection(selection_id: str):
-    if sys.platform != "win32" or _windows_build() < MIN_OS_BUILD:
+    if sys.platform == "win32" and _windows_build() < MIN_OS_BUILD:
         raise ProcessSourceError("process_unsupported")
     with _lock:
         selection = _selections.get(selection_id)
     if selection is None or selection[2] < time.monotonic():
         raise ProcessSourceError("process_selection_expired")
     pid, created, _ = selection
+    if sys.platform != "win32":
+        from ..audio.unix_audio import applications
+
+        def alive():
+            try:
+                current = applications().get(pid)
+            except OSError:
+                return False
+            return current is not None and current[1] == created
+
+        if not alive():
+            raise ProcessSourceError("process_exited")
+        with _lock:
+            _selections[selection_id] = (pid, created, time.monotonic() + _SELECTION_SECONDS)
+        yield pid, alive
+        return
     with _process(pid) as handle:
         if _created(handle) != created or not _alive(handle):
             raise ProcessSourceError("process_exited")
@@ -194,7 +210,27 @@ def _audio_sessions() -> dict[int, bool]:
 
 
 def list_process_sources() -> dict:
-    if sys.platform != "win32" or _windows_build() < MIN_OS_BUILD:
+    if sys.platform != "win32":
+        from ..audio.unix_audio import applications
+        try:
+            entries = applications()
+        except OSError:
+            return {"available": False, "reason": "process_unsupported", "processes": []}
+        rows = []
+        now = time.monotonic()
+        with _lock:
+            for token in [token for token, value in _selections.items() if value[2] < now]:
+                del _selections[token]
+            existing = {(pid, created): token for token, (pid, created, _) in _selections.items()}
+            for pid, (name, created, active) in entries.items():
+                if pid in (os.getpid(), os.getppid()):
+                    continue
+                token = existing.get((pid, created)) or secrets.token_urlsafe(24)
+                _selections[token] = (pid, created, now + _SELECTION_SECONDS)
+                rows.append({"pid": pid, "name": name, "active": active, "selection_id": token, "reason": None})
+        rows.sort(key=lambda row: (not row["active"], row["name"].casefold(), row["pid"]))
+        return {"available": True, "reason": None, "processes": rows}
+    if _windows_build() < MIN_OS_BUILD:
         return {"available": False, "reason": "process_unsupported", "processes": []}
     processes, windows, sessions = _processes(), _windows(), _audio_sessions()
     selected: dict[int, bool] = {}

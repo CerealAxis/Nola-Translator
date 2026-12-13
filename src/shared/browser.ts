@@ -1,7 +1,6 @@
 import { z } from 'zod'
 import { desktopPaletteSchema, desktopTypographySchema } from './desktop-appearance'
 import { glossaryTermsSchema } from './glossary'
-import extensionRelease from '../../browser/version.json'
 import type { AudioDevice, EngineErrorCode, EngineEvent } from './contracts'
 import type { SupportErrorCode } from './error-catalog'
 import { REALTIME_S2S_MODELS } from './settings'
@@ -14,7 +13,7 @@ export const EDGE_STORE_EXTENSION_ID = 'lacemoffnafcfdjgjgphilmpfdljldgb'
 export const BROWSER_EXTENSION_KEY = 'MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAoiJ7hfz9nPxIe4Iax2PF+o4Dtq8w1y2X/HGa6aPZRTZWBOYzr13mdqzCC+UfJKpAzeGIPL2V0xNvkCXoxCjUBCOduL36uaXwmSSUpNcg1wcob05ZTDod6XIxAOXViMcJKd+wLronqx9gy6bDigQm7J1c5f6Z7Iw9xmOdPS7n01LTqCQINrpEzU/DzAzFTTv9JUKd6Oy/PyzQg6BHzhIAhyBYhYJOsuhGIMQTE+pd/1xL/NKYAmrbNWOOYvrUxlcgk7TwORkdx/NpeA4E5R8dB4CtX14GL/Ktc7R9gAVptQH524j2ZUszKA/WrQU1CmRneS2bIyjOE0idJt1Xd3O9iQIDAQAB'
 export const BROWSER_PROTOCOL_VERSION = 4
 /** Extension releases are independent; compatibility is negotiated by protocol version. */
-export const BROWSER_EXTENSION_VERSION = extensionRelease.version
+export const BROWSER_EXTENSION_VERSION = '2.0.4'
 
 export const browserAppearanceSchema = z.object({
   theme: z.enum(['light', 'dark']),

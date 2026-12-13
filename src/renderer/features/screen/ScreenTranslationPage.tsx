@@ -50,6 +50,7 @@ export function ScreenTranslationPage() {
   const ocrBinding = ocrModels.some(option => option.value === configuredOcr) ? configuredOcr : available.ocr[0]?.binding ?? ''
   const [snapshot, setSnapshot] = useState<ScreenSnapshot>()
   const [snapshotFailed, setSnapshotFailed] = useState(false)
+  const requiresPortal = window.nolaTranslator?.requiresPortal
   const [config, setConfig] = useState<ScreenConfig>(() => screenConfigSchema.parse({}))
   const draft = useRef(config)
   const pendingConfig = useRef<ScreenConfig | undefined>(undefined)
@@ -87,6 +88,9 @@ export function ScreenTranslationPage() {
   const savedConfig = useRef<ScreenConfig | undefined>(undefined)
   const commandPending = useRef(false)
   const setDraft = (value: ScreenConfig) => {
+    if (window.nolaTranslator?.isWindows === false && value.ocrMode === 'trigger') {
+      value = { ...value, ocrMode: 'period' }
+    }
     draft.current = value
     setConfig(value)
   }
@@ -207,13 +211,13 @@ export function ScreenTranslationPage() {
     setTextOverflow(!!size && !!snapshot && measureScreenOverlay(snapshot.blocks, size, config.fontFamily,
       config.targetLanguage, snapshot.captureRegions ?? config.regions).some(block => block.overflow))
   }, [snapshot, config.fontFamily, config.targetLanguage, config.regions])
-  const select = (id: string, label: string, value: string, options: Array<{ value: string; label: string }>, onChange: (value: string) => void, action?: ReactNode) => (
+  const select = (id: string, label: string, value: string, options: Array<{ value: string; label: string; isDisabled?: boolean }>, onChange: (value: string) => void, action?: ReactNode) => (
     <Field className="nola-settings-field"><FieldLabel htmlFor={id}>{label}</FieldLabel><div className="nola-inline-field-controls"><Select value={value || null} onValueChange={value => { if (value) onChange(value) }} disabled={settingsDisabled || id === 'screen-ocr-model' && ocrSaving || !options.length}>
       <SelectTrigger id={id}><SelectValue placeholder={t('screen.select')}>{options.find(option => option.value === value)?.label}</SelectValue></SelectTrigger>
-      <SelectContent><SelectGroup>{options.map(option => <SelectItem key={option.value} value={option.value}>{option.label}</SelectItem>)}</SelectGroup></SelectContent>
+      <SelectContent><SelectGroup>{options.map(option => <SelectItem key={option.value} value={option.value} disabled={option.isDisabled}>{option.label}</SelectItem>)}</SelectGroup></SelectContent>
     </Select>{action}</div></Field>
   )
-  const areaActionsDisabled = busy || !api || snapshot?.status === 'editing'
+  const areaActionsDisabled = !!requiresPortal || busy || !api || snapshot?.status === 'editing'
   const editArea = <Tooltip>
     <TooltipTrigger render={<Button variant="bare" size="icon-sm" aria-label={t('screen.edit')} disabled={areaActionsDisabled}
       onClick={() => void run({ action: 'edit' }, !canStop)}><Crop /></Button>} />
@@ -224,7 +228,8 @@ export function ScreenTranslationPage() {
     <PageHeader title={t('screen.title')} subtitle={t('screen.description')} actions={<>
       {canStop && <Button variant="secondary" disabled={busy || !api} onClick={() => void run({ action: 'showToolbar' })}>{t('suite.showToolbar')}</Button>}
       <Button variant={canStop ? 'danger' : 'default'}
-        disabled={!snapshot || busy || !api || !canStop && (incompatible || ocrSaving)}
+        tooltip={requiresPortal ? t('session.x11Required') : undefined}
+        disabled={!snapshot || busy || !api || !canStop && (requiresPortal || incompatible || ocrSaving)}
         onClick={() => void run({ action: canStop ? 'stop' : 'start' }, !canStop)}>
         <RunActionLabel active={canStop} busy={busy} />
       </Button></>
@@ -301,7 +306,7 @@ export function ScreenTranslationPage() {
           {select('screen-ocr-mode', t('screen.ocrMode'), config.ocrMode, [
             { value: 'period', label: t('screen.ocrPeriod') },
             { value: 'analysis', label: t('screen.ocrAnalysis') },
-            { value: 'trigger', label: t('screen.ocrTrigger') },
+            { value: 'trigger', label: t('screen.ocrTrigger'), isDisabled: window.nolaTranslator?.isWindows === false },
           ], value => patch('ocrMode', value as ScreenConfig['ocrMode']))}
           {config.ocrMode === 'period' && <Field className="nola-settings-field">
             <FieldLabel htmlFor="screen-intervalMs">{t('screen.ocrInterval')}</FieldLabel>

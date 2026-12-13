@@ -1,4 +1,4 @@
-import { installVirtualCable, readVirtualCableDriverVersion } from './virtual-cable-installer'
+import { installVirtualCable, releaseVirtualCable, readVirtualCableDriverVersion } from './virtual-cable-installer'
 import { loggedHandle } from './logged-ipc'
 import { sceneModelBinding } from '../shared/model-policy'
 import { modelConfigurationSchema } from '../shared/model-capabilities'
@@ -23,6 +23,7 @@ export const IPC_CHANNELS = {
   listComputeDevices: 'engine:list-compute-devices',
   listDevices: 'engine:list-devices',
   installVirtualCable: 'app:install-virtual-cable',
+  removeVirtualCable: 'app:remove-virtual-cable',
   getVirtualCableDriverVersion: 'app:get-virtual-cable-driver-version',
   listResources: 'engine:list-resources',
   manageResource: 'engine:manage-resource',
@@ -371,6 +372,7 @@ export function registerEngineIpc(
   loggedHandle(IPC_CHANNELS.closeOverlayMenu, (event, id: unknown) => closeOverlayMenu(BrowserWindow.fromWebContents(event.sender), id))
   // "Open the browser", with no URL. `shell.openExternal` cannot express it, so the main process
   // resolves the user's own handler instead; see open-default-browser.ts for why.
+  loggedHandle(IPC_CHANNELS.removeVirtualCable, () => releaseVirtualCable())
   loggedHandle(IPC_CHANNELS.installVirtualCable, () => installVirtualCable())
   loggedHandle(IPC_CHANNELS.getVirtualCableDriverVersion, () => readVirtualCableDriverVersion())
   loggedHandle(IPC_CHANNELS.openDefaultBrowser, () => launchDefaultBrowser())

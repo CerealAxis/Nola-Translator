@@ -1,5 +1,6 @@
 import { execFile, spawn } from 'node:child_process'
-import { screen } from 'electron'
+import { join } from 'node:path'
+import { app, screen } from 'electron'
 import type { Rectangle } from 'electron'
 
 export interface ScreenTargetState {
@@ -39,10 +40,10 @@ $names | ConvertTo-Json -Compress
   })
 }
 
-/** Query native window identity and geometry in one hidden, long-lived Windows helper. */
+/** Follow the selected window for the duration of the OCR session. */
 export function observeScreenWindow(sourceId: string, changed: (state: ScreenTargetState) => void, failed: () => void): () => void {
   const handle = /^window:(\d+):\d+$/.exec(sourceId)?.[1]
-  if (process.platform !== 'win32' || !handle) { failed(); return () => {} }
+  if (!handle) { failed(); return () => {} }
   const script = `
 Add-Type -TypeDefinition @'
 using System;
@@ -112,7 +113,9 @@ while ($true) {
   @{ available=($valid -and [NolaScreenTarget]::Watching); foreground=([NolaScreenTarget]::GetForegroundWindow() -eq $targetHandle); identity=$identity; x=$rect.Left; y=$rect.Top; width=($rect.Right-$rect.Left); height=($rect.Bottom-$rect.Top); clientX=$origin.X; clientY=$origin.Y; clientWidth=$client.Right; clientHeight=$client.Bottom } | ConvertTo-Json -Compress
   Start-Sleep -Milliseconds 100
 }`
-  const child = spawn('powershell.exe', ['-NoProfile', '-NonInteractive', '-EncodedCommand', Buffer.from(script, 'utf16le').toString('base64')], { windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'] })
+  const child = process.platform === 'win32'
+    ? spawn('powershell.exe', ['-NoProfile', '-NonInteractive', '-EncodedCommand', Buffer.from(script, 'utf16le').toString('base64')], { windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'] })
+    : spawn(join(app.isPackaged ? process.resourcesPath : join(app.getAppPath(), 'build'), 'screen-target', 'nola-screen-target'), [handle], { stdio: ['ignore', 'pipe', 'pipe'] })
   let buffer = '', disposed = false
   child.stdout.setEncoding('utf8').on('data', (chunk: string) => {
     buffer += chunk
@@ -122,8 +125,17 @@ while ($true) {
       const line = buffer.slice(0, newline).trim(); buffer = buffer.slice(newline + 1); newline = buffer.indexOf('\n')
       try {
         const value = JSON.parse(line)
-        if (![value.x, value.y, value.width, value.height, value.clientX, value.clientY, value.clientWidth, value.clientHeight].every(Number.isFinite) || typeof value.identity !== 'string') continue
+        if (![value.x, value.y, value.width, value.height].every(Number.isFinite) || typeof value.identity !== 'string') continue
         const physical = { x: value.x, y: value.y, width: Math.max(1, value.width), height: Math.max(1, value.height) }
+        if (process.platform !== 'win32') {
+          // Quartz uses points. X11 reports physical pixels on a shared desktop.
+          const scale = process.platform === 'darwin' ? 1 : screen.getPrimaryDisplay().scaleFactor
+          const bounds = { x: Math.round(physical.x / scale), y: Math.round(physical.y / scale),
+            width: Math.max(1, Math.round(physical.width / scale)), height: Math.max(1, Math.round(physical.height / scale)) }
+          changed({ available: value.available === true, foreground: value.foreground === true, identity: value.identity, bounds })
+          continue
+        }
+        if (![value.clientX, value.clientY, value.clientWidth, value.clientHeight].every(Number.isFinite)) continue
         const client = { x: value.clientX, y: value.clientY, width: Math.max(1, value.clientWidth), height: Math.max(1, value.clientHeight) }
         changed({ available: value.available === true && value.width > 0 && value.height > 0, foreground: value.foreground === true,
           identity: value.identity, bounds: screen.screenToDipRect(null, physical),

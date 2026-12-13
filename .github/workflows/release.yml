@@ -10,6 +10,11 @@ concurrency:
   group: release-${{ github.event.release.tag_name || github.ref_name }}
   cancel-in-progress: false
 jobs:
+  unix:
+    needs: windows
+    uses: ./.github/workflows/build-unix.yml
+    with:
+      release-tag: ${{ github.event.release.tag_name || github.ref_name }}
   windows:
     runs-on: windows-2022
     timeout-minutes: 90

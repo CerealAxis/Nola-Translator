@@ -1,6 +1,6 @@
 import { RECOMMENDED_CONFIGURATIONS, supportsTranslation } from '../../../shared/model-capabilities'
 import type { ResourceRecord } from '../../../shared/contracts'
-import type { ComputeSettings, ComputeSnapshot, RuntimeSnapshot } from '../../../shared/compute'
+import { runtimeTarget, CRISP_RUNTIME_VERSIONS, type ComputeSettings, type ComputeSnapshot, type RuntimeSnapshot } from '../../../shared/compute'
 import { INDEX_TRANSLATE_LANGUAGES } from '../../../shared/index-translate'
 import { normalizeLanguage } from '../../../shared/languages'
 import { modelEngines } from '../../../shared/model-engines'
@@ -147,7 +147,7 @@ function fitsModels(records: ReadonlyMap<string, ResourceRecord>, device: SetupD
     const translation = resource.kind === 'translationModel'
     const preferred = translation ? compute.translationDevice : compute.recognitionDevice
     const gpuBackend = engine === 'llama' && (runtime?.status !== 'ready'
-      ? runtimes.packages.find(item => item.kind === 'llama' && item.backend === 'vulkan')?.backend
+      ? runtimes.packages.find(item => item.kind === 'llama' && ['vulkan', 'metal'].includes(item.backend))?.backend
       : runtime.backend)
       || (engine === 'crisp' && runtime?.status === 'ready' && runtime.gpuAvailable ? runtime.backend : undefined)
     const usesGpu = preferred !== 'cpu' && compute.gpuLayers !== 0 && gpuBackend && gpuBackend !== 'cpu'
@@ -178,13 +178,17 @@ export function recommendSetup(
     if (ids[0]) defaults[slot] = ids[0]
   }
   const local = (candidates: readonly string[], alongside: string[] = []) => {
-    const supported = candidates.filter(id => fitsModels(records, device, [...alongside, id]))
+    const supported = candidates.filter(id => {
+      const record = records.get(id)
+      return record && (CRISP_RUNTIME_VERSIONS.length || modelEngines(record).some(engine => engine !== 'crisp'))
+        && fitsModels(records, device, [...alongside, id])
+    })
     return supported.find(id => records.get(id)?.installed) ?? supported[0]
   }
   const bidirectional = selectedFeatures.includes('bidirectional')
   const needsAsr = bidirectional || selectedFeatures.includes('realtime-video')
   const needsComic = selectedFeatures.includes('manga')
-  const needsScreenOcr = selectedFeatures.includes('screen') || (selectedFeatures.includes('game') && !gameHookOnly)
+  const needsScreenOcr = selectedFeatures.includes('screen') || (selectedFeatures.includes('game') && (!gameHookOnly || runtimeTarget !== 'win32-x64'))
   const sources = selectedLanguages.length ? selectedLanguages : ['auto']
   const speechOutputLanguages = bidirectional ? [...new Set([targetLanguage, ...selectedLanguages].map(speechLanguage))] : []
   const speechInputs = [...new Set((bidirectional ? [...selectedLanguages, targetLanguage] : selectedLanguages).map(speechLanguage))]

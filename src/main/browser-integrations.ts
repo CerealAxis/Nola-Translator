@@ -1,3 +1,4 @@
+import { homedir } from 'node:os'
 import { access, readFile, readdir, writeFile, mkdir } from 'node:fs/promises'
 import { isAbsolute, join } from 'node:path'
 import { spawn } from 'node:child_process'
@@ -46,11 +47,19 @@ export class BrowserIntegrations {
       for (const browser of browsers) if (typeof saved?.[browser] === 'boolean') this.enabled[browser] = saved[browser]
       this.initialized = true
     }
-    const executablePaths = this.options.executablePaths ?? {
+    const executablePaths = this.options.executablePaths ?? (process.platform === 'darwin' ? {
+      firefox: ['/Applications/Firefox.app/Contents/MacOS/firefox'],
+      chrome: ['/Applications/Google Chrome.app/Contents/MacOS/Google Chrome'],
+      edge: ['/Applications/Microsoft Edge.app/Contents/MacOS/Microsoft Edge'],
+    } : process.platform === 'linux' ? {
+      firefox: ['/usr/bin/firefox', '/snap/bin/firefox'],
+      chrome: ['/usr/bin/google-chrome', '/usr/bin/chromium', '/usr/bin/chromium-browser'],
+      edge: ['/usr/bin/microsoft-edge', '/usr/bin/microsoft-edge-stable'],
+    } : {
       firefox: [join(process.env.PROGRAMFILES ?? 'C:/Program Files', 'Mozilla Firefox/firefox.exe'), join(process.env['PROGRAMFILES(X86)'] ?? 'C:/Program Files (x86)', 'Mozilla Firefox/firefox.exe'), join(this.options.localAppData, 'Mozilla Firefox/firefox.exe')],
       chrome: [join(process.env.PROGRAMFILES ?? 'C:/Program Files', 'Google/Chrome/Application/chrome.exe'), join(process.env['PROGRAMFILES(X86)'] ?? 'C:/Program Files (x86)', 'Google/Chrome/Application/chrome.exe'), join(this.options.localAppData, 'Google/Chrome/Application/chrome.exe')],
       edge: [join(process.env['PROGRAMFILES(X86)'] ?? 'C:/Program Files (x86)', 'Microsoft/Edge/Application/msedge.exe'), join(process.env.PROGRAMFILES ?? 'C:/Program Files', 'Microsoft/Edge/Application/msedge.exe'), join(this.options.localAppData, 'Microsoft/Edge/Application/msedge.exe')],
-    }
+    })
     this.rows = await Promise.all(browsers.map(async browser => {
       const paths = await Promise.all((executablePaths[browser] ?? []).map(async path => await exists(path) ? path : null))
       const executable = paths.find(path => path !== null)
@@ -58,7 +67,12 @@ export class BrowserIntegrations {
       else delete this.executables[browser]
       // Firefox profile caches vary across channels; live handshakes provide authoritative state.
       if (browser === 'firefox') return { browser, available: !!executable, extensionStatus: 'unknown' as const, connected: false, enabled: this.enabled[browser] }
-      const root = join(this.options.localAppData, browser === 'chrome' ? 'Google/Chrome/User Data' : 'Microsoft/Edge/User Data')
+      const root = process.platform === 'darwin'
+        ? join(homedir(), 'Library/Application Support', browser === 'chrome' ? 'Google/Chrome' : 'Microsoft Edge')
+        : process.platform === 'linux'
+          ? join(process.env.XDG_CONFIG_HOME || join(homedir(), '.config'),
+            browser === 'edge' ? 'microsoft-edge' : executable?.includes('chromium') ? 'chromium' : 'google-chrome')
+          : join(this.options.localAppData, browser === 'chrome' ? 'Google/Chrome/User Data' : 'Microsoft/Edge/User Data')
       const [sideload, store] = await Promise.all([
         this.extensionState(root, BROWSER_EXTENSION_ID),
         browser === 'edge' ? this.extensionState(root, EDGE_STORE_EXTENSION_ID) : undefined,

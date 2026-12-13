@@ -1,8 +1,38 @@
 import { execFile } from 'node:child_process'
+import { readdir, readFile } from 'node:fs/promises'
 import { promisify } from 'node:util'
 import type { HardwareInventory } from '../shared/compute'
 
 const run = promisify(execFile)
+async function posixInventory(result: HardwareInventory): Promise<void> {
+  if (process.platform === 'darwin') {
+    const { stdout } = await run('/usr/sbin/system_profiler', ['SPDisplaysDataType', '-json'], { timeout: 10_000 })
+    for (const gpu of JSON.parse(stdout).SPDisplaysDataType) {
+      const name = String(gpu.sppci_model ?? gpu._name ?? '').slice(0, 256)
+      if (name) result.adapters.push({
+        name, vendor: /amd|radeon/i.test(name) ? 'amd' : /intel/i.test(name) ? 'intel' : 'other',
+        driver: String(gpu.spdisplays_metal ?? '').slice(0, 64),
+        hardwareId: String(gpu.spdisplays_deviceid ?? name),
+      })
+    }
+    return
+  }
+  const pci = '/sys/bus/pci/devices'
+  for (const hardwareId of await readdir(pci)) {
+    const device = pci + '/' + hardwareId
+    const category = await readFile(device + '/class', 'utf8').catch(() => '')
+    if (!category.startsWith('0x03')) continue
+    const id = (await readFile(device + '/vendor', 'utf8')).trim()
+    const vendor = id === '0x10de' ? 'nvidia' : id === '0x1002' ? 'amd' : id === '0x8086' ? 'intel' : 'other'
+    const name = await run('lspci', ['-s', hardwareId], { timeout: 2000 })
+      .then(({ stdout }) => stdout.trim().split(': ').slice(1).join(': ').slice(0, 256), () => '')
+    result.adapters.push({ name: name || vendor.toUpperCase() + ' ' + hardwareId, vendor, driver: '', hardwareId })
+  }
+  if (result.adapters.some(gpu => gpu.vendor === 'nvidia')) {
+    const { stdout } = await run('nvidia-smi', ['--query-gpu=driver_version', '--format=csv,noheader'], { timeout: 5000 })
+    result.nvidiaDriver = stdout.trim().split(/\r?\n/).filter(v => /^\d+(?:\.\d+)+$/.test(v)).sort(compareDriverVersions)[0] ?? null
+  }
+}
 export function compareDriverVersions(a: string, b: string): number {
   const left = a.split('.').map(Number), right = b.split('.').map(Number)
   for (let i = 0; i < Math.max(left.length, right.length); i++) {
@@ -15,6 +45,10 @@ export function compareDriverVersions(a: string, b: string): number {
 /** Detect installation prerequisites without importing torch or starting the engine. */
 export async function probeHardware(): Promise<HardwareInventory> {
   const result: HardwareInventory = { adapters: [], nvidiaDriver: null, notes: [] }
+  if (process.platform !== 'win32') {
+    await posixInventory(result).catch(() => result.notes.push('系统显卡信息暂时不可用；CPU 环境仍可使用'))
+    return result
+  }
   const reads = await Promise.allSettled([
     run('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command',
       '[Console]::OutputEncoding = [System.Text.Encoding]::UTF8; @(Get-CimInstance Win32_VideoController | Select-Object Name,PNPDeviceID,DriverVersion) | ConvertTo-Json -Compress'],

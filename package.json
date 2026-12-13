@@ -11,7 +11,7 @@
   "scripts": {
     "dev": "electron-vite dev",
     "build": "npm run typecheck && electron-vite build",
-    "build:python": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/build-python-base.ps1",
+    "build:python": "node scripts/build-python.mjs",
     "fetch:llama-vulkan": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/fetch-llama-vulkan.ps1",
     "dist:win": "npm run build && npm run build:browser-host && npm run build:game-hook && npm run build:game-unity && npm run build:python && electron-builder --win nsis --x64",
     "preview": "electron-vite preview",
@@ -21,9 +21,12 @@
     "test:watch": "vitest",
     "test:coverage": "vitest run --coverage",
     "typecheck": "tsc --noEmit",
-    "build:browser-host": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/build-browser-host.ps1",
+    "build:browser-host": "node scripts/build-browser-host.mjs",
     "build:game-hook": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/build-game-hook.ps1",
-    "build:game-unity": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/build-game-unity.ps1"
+    "build:game-unity": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/build-game-unity.ps1",
+    "build:screen-target": "node scripts/build-screen-target.mjs",
+    "dist:linux": "npm run build && npm run build:python && npm run build:browser-host && npm run build:screen-target && node scripts/build-game-unity.mjs && electron-builder --linux --publish never",
+    "dist:mac": "npm run build && npm run build:python && npm run build:browser-host && npm run build:screen-target && node scripts/build-game-unity.mjs && electron-builder --mac --publish never"
   },
   "dependencies": {
     "@ai-sdk/anthropic": "^4.0.87",
@@ -163,29 +166,8 @@
     ],
     "extraResources": [
       {
-        "from": "node_modules/ffmpeg-static",
-        "to": "media",
-        "filter": [
-          "ffmpeg.exe",
-          "ffmpeg.exe.LICENSE",
-          "ffmpeg.exe.README"
-        ]
-      },
-      {
-        "from": "build/game-hook",
-        "to": "game-hook"
-      },
-      {
-        "from": "build/game-unity",
-        "to": "game-unity"
-      },
-      {
         "from": "build/tray.png",
         "to": "tray.png"
-      },
-      {
-        "from": "build/icon.ico",
-        "to": "icon.ico"
       },
       {
         "from": "engine/dist/NolaPythonEngine",
@@ -198,14 +180,6 @@
       {
         "from": "build/runtime-recipes.json",
         "to": "runtime-recipes.json"
-      },
-      {
-        "from": "scripts/extract-runtime.ps1",
-        "to": "runtime/extract-runtime.ps1"
-      },
-      {
-        "from": "artifacts/browser-host/NolaBrowserHost.exe",
-        "to": "browser/NolaBrowserHost.exe"
       }
     ],
     "win": {
@@ -226,7 +200,38 @@
           ]
         }
       ],
-      "artifactName": "Nola-Translator-${version}-Setup-${arch}.${ext}"
+      "artifactName": "Nola-Translator-${version}-Setup-${arch}.${ext}",
+      "extraResources": [
+        {
+          "from": "node_modules/ffmpeg-static",
+          "to": "media",
+          "filter": [
+            "ffmpeg.exe",
+            "ffmpeg.exe.LICENSE",
+            "ffmpeg.exe.README"
+          ]
+        },
+        {
+          "from": "build/game-hook",
+          "to": "game-hook"
+        },
+        {
+          "from": "build/game-unity",
+          "to": "game-unity"
+        },
+        {
+          "from": "build/icon.ico",
+          "to": "icon.ico"
+        },
+        {
+          "from": "scripts/extract-runtime.ps1",
+          "to": "runtime/extract-runtime.ps1"
+        },
+        {
+          "from": "artifacts/browser-host/NolaBrowserHost.exe",
+          "to": "browser/NolaBrowserHost.exe"
+        }
+      ]
     },
     "nsis": {
       "installerLanguages": [
@@ -241,6 +246,123 @@
       "createDesktopShortcut": true,
       "createStartMenuShortcut": true,
       "include": "build/installer.nsh"
+    },
+    "linux": {
+      "target": [
+        "deb",
+        "rpm"
+      ],
+      "category": "Utility",
+      "maintainer": "CerealAxis <CerealAxis@users.noreply.github.com>",
+      "artifactName": "Nola-Translator-${version}-linux-${arch}.${ext}",
+      "extraResources": [
+        {
+          "from": "node_modules/ffmpeg-static",
+          "to": "media",
+          "filter": [
+            "ffmpeg",
+            "ffmpeg.LICENSE",
+            "ffmpeg.README"
+          ]
+        },
+        {
+          "from": "artifacts/browser-host",
+          "to": "browser",
+          "filter": [
+            "NolaBrowserHost",
+            "host.py"
+          ]
+        },
+        {
+          "from": "build/screen-target",
+          "to": "screen-target"
+        },
+        {
+          "from": "build/game-unity/mono-x64",
+          "to": "game-unity/mono-x64"
+        }
+      ]
+    },
+    "deb": {
+      "depends": [
+        "libgtk-3-0",
+        "libgtk-3-bin",
+        "libnotify4",
+        "libnss3",
+        "libxss1",
+        "libxtst6",
+        "xdg-utils",
+        "libatspi2.0-0",
+        "libuuid1",
+        "libsecret-1-0",
+        "pulseaudio-utils",
+        "libasound2 | libasound2t64",
+        "libgbm1",
+        "libx11-6",
+        "fontconfig"
+      ]
+    },
+    "rpm": {
+      "depends": [
+        "gtk3",
+        "mesa-libgbm",
+        "libXi",
+        "libsecret",
+        "libnotify",
+        "nss",
+        "libXScrnSaver",
+        "(libXtst or libXtst6)",
+        "xdg-utils",
+        "at-spi2-core",
+        "(libuuid or libuuid1)",
+        "pulseaudio-utils",
+        "alsa-lib",
+        "libX11",
+        "fontconfig"
+      ]
+    },
+    "mac": {
+      "target": [
+        "dmg"
+      ],
+      "artifactName": "Nola-Translator-${version}-mac-${arch}.${ext}",
+      "category": "public.app-category.productivity",
+      "identity": "-",
+      "hardenedRuntime": false,
+      "notarize": false,
+      "extraResources": [
+        {
+          "from": "node_modules/ffmpeg-static",
+          "to": "media",
+          "filter": [
+            "ffmpeg",
+            "ffmpeg.LICENSE",
+            "ffmpeg.README"
+          ]
+        },
+        {
+          "from": "artifacts/browser-host",
+          "to": "browser",
+          "filter": [
+            "NolaBrowserHost",
+            "host.py"
+          ]
+        },
+        {
+          "from": "build/screen-target",
+          "to": "screen-target"
+        },
+        {
+          "from": "build/game-unity/mono-x64",
+          "to": "game-unity/mono-x64"
+        }
+      ],
+      "extendInfo": {
+        "NSMicrophoneUsageDescription": "Nola uses the selected microphone for live translation.",
+        "NSScreenCaptureUsageDescription": "Nola captures the selected screen or window to translate its text.",
+        "NSAudioCaptureUsageDescription": "Nola transcribes audio from the selected application or system output."
+      }
     }
-  }
+  },
+  "homepage": "https://nolax.org"
 }
