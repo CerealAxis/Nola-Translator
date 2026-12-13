@@ -58,9 +58,14 @@ export function applyGlossaryMutation(current: GlossaryDocument, request: Glossa
     } else if (command.action === 'importTerms') {
       library.entries = command.mode === 'replace' ? command.entries : [...library.entries, ...command.entries]
     } else {
-      if (command.entryIds.some(id => !library.entries.some(entry => entry.id === id))) throw new Error('notFound')
-      if (command.action === 'deleteTerms') library.entries = library.entries.filter(entry => !command.entryIds.includes(entry.id))
-      else for (const entry of library.entries) if (command.entryIds.includes(entry.id)) entry.enabled = command.enabled
+      const ids = new Set(command.entryIds)
+      const selected = library.entries.filter(entry => ids.has(entry.id))
+      if (selected.length !== ids.size) throw new Error('notFound')
+      if (command.action === 'deleteTerms') library.entries = library.entries.filter(entry => !ids.has(entry.id))
+      else for (const entry of selected) {
+        if (command.action === 'setTermsEnabled') entry.enabled = command.enabled
+        else entry.caseSensitive = command.caseSensitive
+      }
     }
   }
   document.revision++

@@ -42,28 +42,41 @@ $replyPen.StartCap = [System.Drawing.Drawing2D.LineCap]::Round
 $replyPen.EndCap = [System.Drawing.Drawing2D.LineCap]::Round
 $graphics.DrawLine($replyPen, 172, 72, 172, 91.5)
 
-$png = [System.IO.MemoryStream]::new()
-$bitmap.Save($png, [System.Drawing.Imaging.ImageFormat]::Png)
-$bytes = $png.ToArray()
-$file = [System.IO.File]::Create($outputPath)
-$writer = [System.IO.BinaryWriter]::new($file)
-$writer.Write([uint16]0)
-$writer.Write([uint16]1)
-$writer.Write([uint16]1)
-$writer.Write([byte]0)
-$writer.Write([byte]0)
-$writer.Write([byte]0)
-$writer.Write([byte]0)
-$writer.Write([uint16]1)
-$writer.Write([uint16]32)
-$writer.Write([uint32]$bytes.Length)
-$writer.Write([uint32]22)
-$writer.Write($bytes)
-$writer.Dispose()
+$sizes = @(16, 20, 24, 32, 40, 48, 64, 128, 256)
+$images = foreach ($size in $sizes) {
+    $scaled = [System.Drawing.Bitmap]::new($size, $size)
+    $canvas = [System.Drawing.Graphics]::FromImage($scaled)
+    $canvas.InterpolationMode = [System.Drawing.Drawing2D.InterpolationMode]::HighQualityBicubic
+    $canvas.PixelOffsetMode = [System.Drawing.Drawing2D.PixelOffsetMode]::Half
+    $canvas.DrawImage($bitmap, 0, 0, $size, $size)
+    $png = [System.IO.MemoryStream]::new()
+    $scaled.Save($png, [System.Drawing.Imaging.ImageFormat]::Png)
+    ,$png.ToArray()
+    $png.Dispose()
+    $canvas.Dispose()
+    $scaled.Dispose()
+}
+$writer = [System.IO.BinaryWriter]::new([System.IO.File]::Create($outputPath))
+try {
+    $writer.Write([uint16]0)
+    $writer.Write([uint16]1)
+    $writer.Write([uint16]$sizes.Count)
+    $offset = 6 + 16 * $sizes.Count
+    for ($i = 0; $i -lt $sizes.Count; $i++) {
+        $writer.Write([byte]($sizes[$i] % 256))
+        $writer.Write([byte]($sizes[$i] % 256))
+        $writer.Write([uint16]0)
+        $writer.Write([uint16]1)
+        $writer.Write([uint16]32)
+        $writer.Write([uint32]$images[$i].Length)
+        $writer.Write([uint32]$offset)
+        $offset += $images[$i].Length
+    }
+    foreach ($image in $images) { $writer.Write($image) }
+} finally { $writer.Dispose() }
 $replyPen.Dispose()
 $nolaPen.Dispose()
 $background.Dispose()
 $path.Dispose()
 $graphics.Dispose()
 $bitmap.Dispose()
-$png.Dispose()

@@ -1,6 +1,5 @@
 @layer base {
   :root {
-    --nola-content-max: 1600px;
     --nola-page-padding: 24px;
   }
 }
@@ -11,8 +10,6 @@
     flex-direction: column;
     width: 100%;
     min-width: 0;
-    max-width: var(--nola-content-max);
-    margin: 0 auto;
     padding: var(--nola-page-padding);
     gap: var(--panel-gap);
   }

@@ -65,7 +65,7 @@ const settingsKey = 'nola:game-preview-settings:v1'
 const settingsSchema = z.object({
   source: z.enum(['hook', 'ocr', 'unity']).default('hook'),
   interfaceEnabled: z.boolean().default(true),
-  voiceEnabled: z.boolean().default(false),
+  voiceEnabled: z.boolean().default(true),
   from: z.enum(['auto', ...sampleLanguages]).default('auto'),
   to: z.enum(sampleLanguages).default('zh'),
   captureMode: z.enum(['regions', 'window', 'cursor']).default('regions'),

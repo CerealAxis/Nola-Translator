@@ -67,6 +67,8 @@ Assert-NativeSuccess 'Game hook build'
 Assert-NativeSuccess 'Generate packaging configuration'
 & npx --no-install electron-builder --config artifacts/ci-builder.json --win nsis --x64 --publish never
 Assert-NativeSuccess 'Installer packaging'
+& node "$PSScriptRoot/ci-package-config.cjs" --verify-icon "release/win-unpacked/Nola Translator.exe"
+Assert-NativeSuccess 'Verify Windows application icon'
 
 $buildVersion = (Get-Content -LiteralPath package.json -Raw | ConvertFrom-Json).version
 $distributionPrefix = "Nola-Translator-$buildVersion"

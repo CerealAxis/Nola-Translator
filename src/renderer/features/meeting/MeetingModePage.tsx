@@ -5,8 +5,8 @@ import { ALIYUN_LANGUAGES, ALIYUN_S2S_SPEECH_LANGUAGES } from '../../../shared/c
 import { normalizeLanguage } from '../../../shared/languages'
 import { internalRealtimeResource, intersectLanguages, useModelOptions } from '@/model-options'
 import { useAvailableModels, useGatewaySnapshot } from '@/available-models'
-import { bindingIsLocal, normalizeModelBinding } from '../../../shared/model-gateway'
-import { sceneModelBinding } from '../../../shared/model-policy'
+import { bindingIsLocal } from '../../../shared/model-gateway'
+import { meetingTtsBinding, sceneModelBinding } from '../../../shared/model-policy'
 import { TtsVoiceSelector } from '@/components/tts/TtsVoiceSelector'
 import { synthesisVoiceRef } from '../../../shared/tts/settings-migration'
 import { useTtsCapabilities } from '@/components/tts/use-tts-capabilities'
@@ -54,7 +54,7 @@ export function useMeetingTranslation(surface: MeetingSurface = 'meeting', enabl
   const resources = useStore(stores.models, state => state.resources)
   const catalog = useAvailableModels()
   const gateway = useGatewaySnapshot()
-  const ttsBinding = normalizeModelBinding('tts', sceneModelBinding(settings, 'tts') || settings.synthesis.modelId)
+  const ttsBinding = meetingTtsBinding(settings, surface)
   const [draft, setDraft] = useState<MeetingModeSettings | undefined>(() => {
     if (!game) return undefined
     try {
@@ -73,6 +73,9 @@ export function useMeetingTranslation(surface: MeetingSurface = 'meeting', enabl
     uplinkSourceLanguage: configured.uplinkSourceLanguage ?? configured.localLanguage,
     downlinkSourceLanguage: configured.downlinkSourceLanguage ?? configured.remoteLanguage,
     passthroughKey: settings.meetingMode?.passthroughKey ?? configured.passthroughKey } : configured
+  const sendVoice = mode.uplinkVoiceRef ?? mode.voiceRef ?? synthesisVoiceRef(settings)
+  const gameVoice = sendVoice.kind === 'preset' && sendVoice.modelBinding !== ttsBinding
+    ? { kind: 'engine-default' as const } : sendVoice
   const modelOptions = useModelOptions(undefined, undefined, mode.localLanguage, mode.remoteLanguage, true)
   const pending = statusLoading || snapshot.state === 'starting' || snapshot.state === 'stopping'
   const ownsSession = (snapshot.surface ?? 'meeting') === surface
@@ -206,7 +209,7 @@ export function useMeetingTranslation(surface: MeetingSurface = 'meeting', enabl
     if (!api) return
     if (!canStop) {
       if (occupied) { notifyError(t('meeting.busy')); return }
-      const route = { ...mode, uplinkOutputId: mode.uplinkEnabled ? cable?.playback.deviceId ?? '' : '' }
+      const route = { ...mode, ...(game && !directSpeech ? { uplinkVoiceRef: gameVoice } : {}), uplinkOutputId: mode.uplinkEnabled ? cable?.playback.deviceId ?? '' : '' }
       const audioIssue = meetingAudioIssue({ ...route,
         microphoneId: hasDevice('microphoneId') ? route.microphoneId : '',
         applicationId: applications.some(device => device.deviceId === route.applicationId) ? route.applicationId : '',
@@ -283,7 +286,7 @@ export function useMeetingTranslation(surface: MeetingSurface = 'meeting', enabl
     ] as const).filter(item => !game || item.key === 'uplinkVoiceRef').map(({ enabled, key, target, label }) => <Field key={key} className="nola-settings-field">
       <FieldLabel htmlFor={key}>{t(label)}</FieldLabel>
       <TtsVoiceSelector usage="realtime" id={key} label={t(label)} modelBinding={speechConfigured ? ttsBinding : ''} targetLanguage={target}
-        value={mode[key] ?? mode.voiceRef ?? synthesisVoiceRef(settings)} onChange={value => change(key, value)} disabled={locked || !enabled} />
+        value={game ? gameVoice : mode[key] ?? mode.voiceRef ?? synthesisVoiceRef(settings)} onChange={value => change(key, value)} disabled={locked || !enabled} />
     </Field>)}
   </>
   const deviceFields = <>

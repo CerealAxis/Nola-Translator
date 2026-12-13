@@ -650,7 +650,7 @@ html[data-overlay-toast="true"] #splash {
 }
 
 .nola-shell-content > .nola-titlebar {
-  padding-inline-start: calc(max(0px, (100% - var(--nola-content-max)) / 2) + var(--nola-page-padding));
+  padding-inline-start: var(--nola-page-padding);
   border-block-end: 1px solid var(--border);
 }
 

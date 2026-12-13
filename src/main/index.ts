@@ -47,7 +47,7 @@ import { app, BrowserWindow, dialog, ipcMain, safeStorage, screen, session, shel
 import type { AppSettings, CredentialProvider, OverlaySettings } from '../shared/settings'
 import { DEFAULT_APPEARANCE, defaultRealtimeS2s, MIMO_TTS_BINDING, NO_TRANSLATION_LANGUAGE, REALTIME_S2S_MODELS } from '../shared/settings'
 import { z } from 'zod'
-import { isModelEnabled, sceneModelBinding } from '../shared/model-policy'
+import { isModelEnabled, meetingTtsBinding, sceneModelBinding } from '../shared/model-policy'
 import { gatewayConcurrency, bindingIsLocal, needsPreloadedModel, resolveSessionModelBindings } from '../shared/model-gateway'
 import { meetingAudioIssue, meetingModeSettingsSchema } from '../shared/meeting-mode'
 import { audioSourceSchema } from '../shared/schemas'
@@ -1152,7 +1152,7 @@ if (!hasSingleInstanceLock) {
       try {
         const enabled = await client.models()
         if (s2sModel && !enabled.has(s2sModel)) throw new MeetingModeError({ key: 'meeting.s2sModelUnavailable' })
-        const speechModel = sceneModelBinding(current, 'tts') || current.synthesis.modelId
+        const speechModel = meetingTtsBinding(current, surface)
         const synthesis = { ...current.synthesis, modelId: speechModel.replace(/^resource:/, '') }
         const ttsApiKey = !s2sModel && synthesis.modelId.startsWith(MIMO_TTS_BINDING) ? await credentials.get('mimo-tts') : undefined
         const config = resolveSessionModelBindings({

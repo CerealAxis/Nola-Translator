@@ -41,6 +41,45 @@ import { glossaryLibrarySchema, glossaryEntrySchema, type GlossaryCommand, type 
 import { exportGlossaryCsv, parseGlossaryCsv, planGlossaryImport, type GlossaryCsvResult } from '../../../../shared/glossary-csv'
 import { glossaryDirections, glossaryEntryKey } from '../../../../shared/glossary-match'
 
+// Imported maps can omit individual directions on conflicts. Group for display only.
+function glossaryRows(entries: GlossaryEntry[]) {
+  const bySource = new Map<string, GlossaryEntry[]>()
+  const key = (entry: GlossaryEntry, text: string) => JSON.stringify([entry.enabled, entry.caseSensitive, text])
+  for (const entry of entries) {
+    if (entry.forms) continue
+    const id = key(entry, entry.source)
+    const group = bySource.get(id) ?? []
+    group.push(entry)
+    bySource.set(id, group)
+  }
+  const rows: GlossaryEntry[][] = []
+  for (const entry of entries) {
+    if (entry.forms) { rows.push([entry]); continue }
+    const group = bySource.get(key(entry, entry.source))
+    if (!group) continue
+    bySource.delete(key(entry, entry.source))
+    const targets = new Map(group.map(item => [item.targetLanguage, item.target]))
+    for (const { target } of [...group]) {
+      const reverse = bySource.get(key(entry, target))
+      if (!reverse?.some(item => item.target === entry.source)) continue
+      if (reverse.some(item => targets.has(item.targetLanguage) && targets.get(item.targetLanguage) !== item.target)) continue
+      for (const item of reverse) targets.set(item.targetLanguage, item.target)
+      group.push(...reverse)
+      bySource.delete(key(entry, target))
+    }
+    rows.push(group)
+  }
+  return rows
+}
+
+function rowForms(group: GlossaryEntry[]) {
+  if (group[0].forms) return group[0].forms
+  const targets = new Map(group.map(item => [item.targetLanguage, item.target]))
+  const forms = Array.from(targets, ([language, text]) => ({ language, text }))
+  if (!forms.some(form => form.text === group[0].source)) forms.unshift({ language: '', text: group[0].source })
+  return forms
+}
+
 export function GlossaryTab({ libraryId }: { libraryId?: string }) {
   const { t, language } = useI18n()
   const api = getBridge()?.glossary
@@ -49,12 +88,14 @@ export function GlossaryTab({ libraryId }: { libraryId?: string }) {
   const loadNotice = useRef<string | null>(null)
   const reportedLoadFailure = useRef<string | null>(null)
   const [busy, setBusy] = useState(false)
-  const pending = useRef(false)
+  const queue = useRef(Promise.resolve())
+  const latest = useRef<GlossaryDocument | undefined>(undefined)
+  const [changes, setChanges] = useState<Array<{ id: string; patch: Partial<Pick<GlossaryEntry, 'enabled' | 'caseSensitive'>> }>>([])
   const [query, setQuery] = useState('')
   const [page, setPage] = useState(0)
   const [libraryDraft, setLibraryDraft] = useState<Omit<GlossaryLibrary, 'entries'> & { entries?: GlossaryEntry[] }>()
   const [concept, setConcept] = useState<GlossaryEntry>()
-  const [editingDrafts, setEditingDrafts] = useState<Record<string, { source: string; target: string }>>({})
+  const [directions, setDirections] = useState<GlossaryEntry[]>()
   const [formRevision, setFormRevision] = useState(0)
   const [deleting, setDeleting] = useState<{ name: string; command: GlossaryCommand }>()
   const [csv, setCsv] = useState<GlossaryCsvResult>()
@@ -68,12 +109,15 @@ export function GlossaryTab({ libraryId }: { libraryId?: string }) {
   const [testResult, setTestResult] = useState<GlossaryMatch>()
   const library = document?.libraries.find(item => item.id === libraryId)
   const csvPlan = useMemo(() => csv && library ? planGlossaryImport(library.entries, csv.entries, csvPolicy) : undefined, [csv, library, csvPolicy])
-  const csvExisting = useMemo(() => new Map(library?.entries.flatMap(entry => glossaryDirections(entry)).map(entry => [glossaryEntryKey(entry), entry]) ?? []), [library])
+  const csvExisting = useMemo(() => new Map(csv && library ? library.entries.flatMap(entry => glossaryDirections(entry)).map(entry => [glossaryEntryKey(entry), entry]) : []), [csv, library])
   const scopedTargets = library?.scope.mode === 'selected' ? library.scope.targets.filter(target => target.kind === testScenario && 'ids' in target) : []
   const restrictedProjects = scopedTargets.length > 0 && scopedTargets.every(target => 'ids' in target && target.ids !== '*')
   const scopedIds = scopedTargets.flatMap(target => 'ids' in target && target.ids !== '*' ? target.ids : [])
   const projectOptions = testProjects.filter(project => !restrictedProjects || scopedIds.includes(project.id))
-  const accept = (value: GlossaryDocument) => setDocument(previous => !previous || value.revision >= previous.revision ? value : previous)
+  const accept = (value: GlossaryDocument) => {
+    if (!latest.current || value.revision > latest.current.revision) latest.current = value
+    setDocument(previous => !previous || value.revision > previous.revision ? value : previous)
+  }
   const clearLoadFailure = () => {
     reportedLoadFailure.current = null
     if (loadNotice.current) dismissNotice(loadNotice.current)
@@ -106,7 +150,7 @@ export function GlossaryTab({ libraryId }: { libraryId?: string }) {
   }
   useEffect(() => { void load(); return api?.onChanged(() => { void load() }) }, [api])
   useEffect(() => () => clearLoadFailure(), [])
-  useEffect(() => { setQuery(''); setPage(0); setTestResult(undefined); setConcept(undefined); setEditingDrafts({}) }, [libraryId])
+  useEffect(() => { setQuery(''); setPage(0); setTestResult(undefined); setConcept(undefined); setDirections(undefined) }, [libraryId])
   useEffect(() => {
     const target = library?.scope.mode === 'selected' ? library.scope.targets.find(item => item.kind !== 'website') : undefined
     setTestScenario(target?.kind ?? 'tool'); setTestProjectId(''); setTestResult(undefined)
@@ -121,24 +165,49 @@ export function GlossaryTab({ libraryId }: { libraryId?: string }) {
     void loadProjects?.then(value => { if (live) setTestProjects(value) }).catch(() => {})
     return () => { live = false }
   }, [testScenario, libraryId])
-  const mutate = async (command: GlossaryCommand, expectedRevision = document?.revision) => {
-    if (!api || !document || pending.current) return false
-    pending.current = true; setBusy(true)
-    try { accept(await api.command({ operationId: crypto.randomUUID(), expectedRevision: expectedRevision!, command })); return true }
-    catch (error) {
-      const message = error instanceof Error ? error.message : ''
-      const saved = message.toUpperCase().includes('REALTIMEGLOSSARYSAVEDSYNCFAILED')
-      notifyError(t(saved ? 'suite.savedSyncFailed' : message.includes('conflict') ? 'suite.revisionConflict' : 'suite.actionFailed'), { cause: error })
-      await load()
-      return saved
-    }
-    finally { pending.current = false; setBusy(false) }
+  const mutate = async (command: GlossaryCommand, expectedRevision?: number) => {
+    if (!api || !document) return false
+    const toggle = command.action === 'setTermsEnabled' || command.action === 'setTermsCaseSensitive'
+    if (!toggle) setBusy(true)
+    const run = queue.current.then(async () => {
+      try {
+        accept(await api.command({ operationId: crypto.randomUUID(), expectedRevision: expectedRevision ?? latest.current?.revision ?? document.revision, command }))
+        return true
+      } catch (error) {
+        const message = error instanceof Error ? error.message : ''
+        const saved = message.toUpperCase().includes('REALTIMEGLOSSARYSAVEDSYNCFAILED')
+        notifyError(t(saved ? 'suite.savedSyncFailed' : message.includes('conflict') ? 'suite.revisionConflict' : 'suite.actionFailed'), { cause: error })
+        await load()
+        return saved
+      } finally { if (!toggle) setBusy(false) }
+    })
+    queue.current = run.then(() => {})
+    return run
   }
-  const entries = useMemo(() => (library?.entries ?? []).filter(entry =>
-    (entry.forms?.map(form => form.text) ?? [entry.source, entry.target])
-      .some(text => text.toLocaleLowerCase().includes(query.toLocaleLowerCase()))), [library, query])
+  const editRow = async (group: GlossaryEntry[]) => {
+    await queue.current
+    const current = latest.current
+    const ids = new Set(group.map(item => item.id))
+    const saved = current?.libraries.find(item => item.id === libraryId)?.entries.filter(item => ids.has(item.id))
+    if (!current || !saved || saved.length !== group.length) return
+    setFormRevision(current.revision)
+    if (saved[0].forms) setConcept(saved[0])
+    else setDirections(saved)
+  }
+  const toggleRow = (group: GlossaryEntry[], patch: { enabled: boolean } | { caseSensitive: boolean }) => {
+    if (!library) return
+    const change = { id: group[0].id, patch }
+    setChanges(current => [...current, change])
+    const ids = { libraryId: library.id, entryIds: group.map(item => item.id) }
+    void mutate('enabled' in patch ? { ...ids, action: 'setTermsEnabled', enabled: patch.enabled }
+      : { ...ids, action: 'setTermsCaseSensitive', caseSensitive: patch.caseSensitive })
+      .finally(() => setChanges(current => current.filter(item => item !== change)))
+  }
+  const rows = useMemo(() => glossaryRows(library?.entries ?? []), [library])
+  const entries = useMemo(() => !query ? rows : rows.filter(group => rowForms(group)
+    .some(form => form.text.toLocaleLowerCase().includes(query.toLocaleLowerCase()))), [rows, query])
   const shown = entries.slice(page * 50, (page + 1) * 50)
-  const onlyConcepts = shown.length > 0 && shown.every(row => row.forms)
+  useEffect(() => { setPage(value => Math.min(value, Math.max(0, Math.ceil(entries.length / 50) - 1))) }, [entries.length])
   const label = (code: string) => code === '*' ? t('suite.allLanguages') : LANGUAGE_LABELS[code]?.[language === 'zh-CN' ? 'zh' : language === 'zh-TW' ? 'zhTW' : language === 'zh-HK' ? 'zhHK' : language] ?? code
   const newLibrary = () => { setFormRevision(document!.revision); setLibraryDraft({ id: crypto.randomUUID(), name: '', version: '1.0.0', description: '', enabled: true, scope: { mode: 'global' } }) }
   const download = (kind: 'csv' | 'json') => {
@@ -162,9 +231,9 @@ export function GlossaryTab({ libraryId }: { libraryId?: string }) {
       }} />
   )
 
-  function editConcept(entry?: GlossaryEntry) {
+  function editConcept() {
     setFormRevision(document!.revision)
-    setConcept(entry ?? {
+    setConcept({
       id: crypto.randomUUID(), enabled: true, caseSensitive: false, source: '', target: '', targetLanguage: 'en',
       forms: ['zh', 'en', 'ja'].map(language => ({ language, text: '' })),
     })
@@ -177,20 +246,6 @@ export function GlossaryTab({ libraryId }: { libraryId?: string }) {
     targetLanguage: filled[1]?.language ?? filled[0].language,
   } : undefined
   const availableLanguages = LANGUAGE_CODES.filter(code => !forms.some(form => form.language === code))
-
-  function commitExisting(entry: GlossaryEntry) {
-    const draft = editingDrafts[entry.id]
-    if (!draft || !library) return
-    setEditingDrafts(prev => {
-      const next = { ...prev }
-      delete next[entry.id]
-      return next
-    })
-    const updated = { ...entry, source: draft.source, target: draft.target }
-    if ((updated.source !== entry.source || updated.target !== entry.target) && glossaryEntrySchema.safeParse(updated).success) {
-      void mutate({ action: 'saveTerm', libraryId: library.id, entry: updated })
-    }
-  }
 
   if (!document) return (
     <div className="settings-panel">
@@ -249,7 +304,7 @@ export function GlossaryTab({ libraryId }: { libraryId?: string }) {
                         <TableCell className="processing-text-cell">
                           {scopeSelect(item)}
                         </TableCell>
-                        <TableCell>{item.entries.length}</TableCell>
+                        <TableCell>{glossaryRows(item.entries).length}</TableCell>
                         <TableCell>
                           <span className="relative z-10 inline-flex">
                             <Switch checked={item.enabled} disabled={busy} aria-label={t('suite.active') + ' ' + item.name}
@@ -362,95 +417,48 @@ export function GlossaryTab({ libraryId }: { libraryId?: string }) {
                 <Table aria-label={library.name}>
                   <TableHeader>
                     <TableRow>
-                      {onlyConcepts ? <TableHead scope="col" colSpan={3}>{t('suite.glossaryTerm')}</TableHead> : <>
-                        <TableHead scope="col">{t('suite.source')}</TableHead>
-                        <TableHead scope="col">{t('suite.translation')}</TableHead>
-                        <TableHead scope="col" className="processing-fit">{t('suite.targetLanguage')}</TableHead>
-                      </>}
+                      <TableHead scope="col">{t('suite.glossaryTerm')}</TableHead>
                       <TableHead scope="col" className="processing-fit text-center">{t('suite.caseSensitive')}</TableHead>
                       <TableHead scope="col" className="processing-fit">{t('suite.active')}</TableHead>
                       <TableHead scope="col" className="processing-fit text-right">{t('suite.textActions')}</TableHead>
                     </TableRow>
                   </TableHeader>
                   <TableBody>
-                    {shown.map(entry => {
-                      const draft = editingDrafts[entry.id]
-                      const sourceVal = draft?.source ?? entry.source
-                      const targetVal = draft?.target ?? entry.target
+                    {shown.map(group => {
+                      const entry = changes.reduce((row, change) => change.id === row.id ? { ...row, ...change.patch } : row, group[0])
                       return (
                         <TableRow key={entry.id}>
-                          {entry.forms ? <TableCell colSpan={3}>
-                            <div className="flex flex-wrap gap-x-5 gap-y-2">
-                              {entry.forms.map(form => <div key={form.language} className="min-w-0">
-                                <div className="type-muted text-muted">{label(form.language)}</div>
-                                <div className="break-words">{form.text}</div>
+                          <TableCell className="w-full max-w-0">
+                            <div className="flex items-center gap-5 overflow-x-auto whitespace-nowrap">
+                              {rowForms(group).map(form => <div key={form.language} className="flex shrink-0 items-baseline gap-2">
+                                <span className="type-muted text-muted">{form.language ? label(form.language) : t('suite.source')}</span>
+                                <span>{form.text || t('suite.keep')}</span>
                               </div>)}
                             </div>
-                          </TableCell> : <>
-                            <TableCell className="min-w-36">
-                              <Input
-                                aria-label={`${t('suite.source')} ${entry.source}`}
-                                maxLength={200}
-                                disabled={busy}
-                                value={sourceVal}
-                                onChange={event => setEditingDrafts(prev => ({
-                                  ...prev, [entry.id]: { source: event.target.value, target: targetVal },
-                                }))}
-                                onBlur={() => commitExisting(entry)}
-                              />
-                            </TableCell>
-                            <TableCell className="min-w-36">
-                              <Input
-                                aria-label={`${t('suite.translation')} ${entry.source}`}
-                                placeholder={t('suite.keep')}
-                                maxLength={200}
-                                disabled={busy}
-                                value={targetVal}
-                                onChange={event => setEditingDrafts(prev => ({
-                                  ...prev, [entry.id]: { source: sourceVal, target: event.target.value },
-                                }))}
-                                onBlur={() => commitExisting(entry)}
-                              />
-                            </TableCell>
-                            <TableCell className="processing-fit">
-                              <Select value={entry.targetLanguage} disabled={busy}
-                                onValueChange={value => {
-                                  if (value) void mutate({ action: 'saveTerm', libraryId: library.id, entry: { ...entry, targetLanguage: value } })
-                                }}>
-                                <SelectTrigger size="sm" aria-label={`${t('suite.targetLanguage')} ${entry.source}`}>
-                                  <SelectValue>{label(entry.targetLanguage)}</SelectValue>
-                                </SelectTrigger>
-                                <SelectContent>
-                                  <SelectGroup>{['*', ...LANGUAGE_CODES].map(code => <SelectItem key={code} value={code}>{label(code)}</SelectItem>)}</SelectGroup>
-                                </SelectContent>
-                              </Select>
-                            </TableCell>
-                          </>}
+                          </TableCell>
                           <TableCell className="processing-fit">
                             <div className="flex justify-center">
                               <Checkbox
                                 aria-label={`${t('suite.caseSensitive')} ${entry.source}`}
                                 checked={entry.caseSensitive}
                                 disabled={busy}
-                                onCheckedChange={checked => void mutate({
-                                  action: 'saveTerm', libraryId: library.id, entry: { ...entry, caseSensitive: Boolean(checked) },
-                                })}
+                                onCheckedChange={checked => toggleRow(group, { caseSensitive: Boolean(checked) })}
                               />
                             </div>
                           </TableCell>
                           <TableCell>
                             <Switch checked={entry.enabled} disabled={busy} aria-label={t('suite.active') + ' ' + entry.source}
-                              onCheckedChange={enabled => void mutate({ action: 'saveTerm', libraryId: library.id, entry: { ...entry, enabled } })}>
+                              onCheckedChange={enabled => toggleRow(group, { enabled })}>
                               <SwitchThumb />
                             </Switch>
                           </TableCell>
                           <TableCell>
                             <div className="text-processing-actions">
-                              {entry.forms && <ProcessingIconButton label={t('suite.edit')} disabled={busy} onClick={() => editConcept(entry)}><Pencil /></ProcessingIconButton>}
+                              <ProcessingIconButton label={t('suite.edit')} disabled={busy} onClick={() => void editRow(group)}><Pencil /></ProcessingIconButton>
                               <Tooltip>
                                 <TooltipTrigger render={
                                   <ProcessingIconButton label={t('suite.delete') + ' ' + entry.source} disabled={busy} onClick={() => setDeleting({
-                                    name: entry.source, command: { action: 'deleteTerms', libraryId: library.id, entryIds: [entry.id] },
+                                    name: entry.source, command: { action: 'deleteTerms', libraryId: library.id, entryIds: group.map(item => item.id) },
                                   })}><Trash2 /></ProcessingIconButton>
                                 } />
                                 <TooltipContent>{t('suite.delete')}</TooltipContent>
@@ -484,6 +492,40 @@ export function GlossaryTab({ libraryId }: { libraryId?: string }) {
         </>
       )}
 
+      <Dialog open={!!directions} onOpenChange={open => { if (!open && !busy) setDirections(undefined) }}>
+        <DialogContent>
+          <DialogHeader><DialogTitle>{t('suite.edit')}</DialogTitle><DialogCloseButton /></DialogHeader>
+          {directions && library && <form className="grid gap-4" onSubmit={event => {
+            event.preventDefault()
+            const replacements = new Map(directions.map(row => [row.id, row]))
+            const updated = library.entries.map(row => replacements.get(row.id) ?? row)
+            void mutate({ action: 'importTerms', libraryId: library.id, entries: updated, mode: 'replace' }, formRevision)
+              .then(ok => { if (ok) setDirections(undefined) })
+          }}>
+            <div className="grid max-h-[50vh] gap-2 overflow-y-auto">
+              {directions.map(row => {
+                const update = (patch: Partial<GlossaryEntry>) => setDirections(directions.map(item => item === row ? { ...item, ...patch } : item))
+                return <div key={row.id} className="grid grid-cols-[1fr_1fr_auto] items-center gap-2">
+                  <Input required maxLength={200} disabled={busy} aria-label={t('suite.source')} value={row.source}
+                    onChange={event => update({ source: event.target.value })} />
+                  <Input maxLength={200} disabled={busy} aria-label={t('suite.translation')} placeholder={t('suite.keep')}
+                    value={row.target} onChange={event => update({ target: event.target.value })} />
+                  <Select value={row.targetLanguage} disabled={busy} onValueChange={value => { if (value) update({ targetLanguage: value }) }}>
+                    <SelectTrigger aria-label={t('suite.targetLanguage')}><SelectValue>{label(row.targetLanguage)}</SelectValue></SelectTrigger>
+                    <SelectContent><SelectGroup>
+                      {['*', ...LANGUAGE_CODES].map(code => <SelectItem key={code} value={code}>{label(code)}</SelectItem>)}
+                    </SelectGroup></SelectContent>
+                  </Select>
+                </div>
+              })}
+            </div>
+            <div className="flex justify-end gap-2">
+              <Button type="button" variant="secondary" disabled={busy} onClick={() => setDirections(undefined)}>{t('common.cancel')}</Button>
+              <Button type="submit" disabled={busy || directions.some(row => !row.source.trim())}>{t('suite.save')}</Button>
+            </div>
+          </form>}
+        </DialogContent>
+      </Dialog>
       <Dialog open={!!concept} onOpenChange={open => { if (!open && !busy) setConcept(undefined) }}>
         <DialogContent>
           <DialogHeader><DialogTitle>{library?.entries.some(row => row.id === concept?.id) ? t('suite.edit') : t('suite.addTerm')}</DialogTitle><DialogCloseButton /></DialogHeader>

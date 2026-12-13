@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto'
-import type { AppSettings, CredentialProvider } from '../../shared/settings'
+import { MIMO_TTS_BINDING, MIMO_TTS_MODEL, type AppSettings, type CredentialProvider } from '../../shared/settings'
 import type { ResourceRecord } from '../../shared/contracts'
 import { workspaceSpeechConnection, workspaceSpeechModel } from '../../shared/model-workspace'
 import { customCredentialSlot } from '../../shared/custom-models'
@@ -54,6 +54,8 @@ export async function createTtsRuntime(root: string, dependencies: {
         createHash('sha256').update(key).digest('hex'), AbortSignal.timeout(15_000), refresh, cachedOnly)
       return catalog ? value : mergeTtsCapabilities(value, savedModel?.id === model.id ? savedModel.tts?.capabilityOverride : undefined, savedModel?.id === model.id ? savedModel.tts?.presetVoiceIds : undefined)
     }
+    // The gateway also supports MiMo via its original API key, without a workspace profile.
+    if (binding === MIMO_TTS_BINDING && !modelId) return ttsCatalogCapabilities('mimo', MIMO_TTS_MODEL, binding)
     const provider = astrBotSpeechPresetForBinding(binding)
     if (modelId && provider?.capability === 'TTS') return ttsCatalogCapabilities(provider.id, modelId, binding)
     const resource = (await dependencies.resources()).find(item => binding === `resource:${item.resourceId}`)

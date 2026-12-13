@@ -60,6 +60,7 @@ export const glossaryCommandSchema = z.discriminatedUnion('action', [
   z.object({ action: z.literal('deleteLibrary'), libraryId: id }).strict(),
   z.object({ action: z.literal('saveTerm'), libraryId: id, entry: glossaryEntrySchema }).strict(),
   z.object({ action: z.literal('deleteTerms'), libraryId: id, entryIds: z.array(id).max(20000) }).strict(),
+  z.object({ action: z.literal('setTermsCaseSensitive'), libraryId: id, entryIds: z.array(id).max(20000), caseSensitive: z.boolean() }).strict(),
   z.object({ action: z.literal('setTermsEnabled'), libraryId: id, entryIds: z.array(id).max(20000), enabled: z.boolean() }).strict(),
   z.object({ action: z.literal('importTerms'), libraryId: id, entries: z.array(glossaryEntrySchema).max(20000), mode: z.enum(['merge', 'replace']) }).strict(),
   z.object({ action: z.literal('reorderLibraries'), libraryIds: z.array(id).max(1000) }).strict(),
