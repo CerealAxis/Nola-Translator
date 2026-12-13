@@ -22,26 +22,20 @@ jobs:
     env:
       RELEASE_TAG: ${{ github.event.release.tag_name || github.ref_name }}
     steps:
-      - name: Download Windows installer and source ZIP intact
+      - name: Download all installers and source ZIP intact
         uses: actions/download-artifact@v8
         with:
           pattern: Nola-Translator-*
           path: release
           merge-multiple: true
           skip-decompress: true
-      - name: Extract Linux and macOS installers
-        uses: actions/download-artifact@v8
-        with:
-          pattern: desktop-*
-          path: release
-          merge-multiple: true
       - name: Publish release assets
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
         run: |
-          assets=(release/*-Setup.exe release/*-Source.zip release/*.deb release/*.rpm release/*-x64.dmg release/*-arm64.dmg)
+          assets=(release/Nola-Translator-*-{Windows-x64-Setup.exe,Linux-x64-Setup.deb,Linux-x64-Setup.rpm,macOS-x64-Setup.dmg,macOS-arm64-Setup.dmg,Source.zip})
           for file in "${assets[@]}"; do
             test -s "$file" || { echo "Missing release asset: $file"; exit 1; }
           done

@@ -22,7 +22,6 @@ const config = {
     target: [
       { target: 'nsis', arch: ['x64'] },
     ],
-    artifactName: 'Nola-Translator-${version}-Windows-${arch}-Setup.${ext}',
   },
   nsis: { ...build.nsis, buildUniversalInstaller: false },
 }

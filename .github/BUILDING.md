@@ -31,6 +31,9 @@ For development on a non-Windows host, run `npm run build:python`,
 
 `build.yml` runs one matrix for Windows x64, Linux x64, Intel Mac and Apple Silicon.
 Branch pushes, pull requests and manual runs produce development artifacts.
+Each installer is a direct download named `Nola-Translator-<version>-<OS>-<arch>-Setup.<ext>`.
+Linux offers separate DEB and RPM files. Each job lists its downloads and SHA-256
+checksums. The source archive is named `Nola-Translator-<version>-Source.zip`.
 `release.yml` calls the same matrix with the release tag as the package version.
 After all four builds succeed, one publish job checks the Windows installer, source ZIP,
 DEB, RPM and both DMGs before attaching them to the release. Only that job has write access.

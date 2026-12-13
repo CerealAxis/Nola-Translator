@@ -25,7 +25,7 @@
     "build:game-hook": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/build-game-hook.ps1",
     "build:game-unity": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/build-game-unity.ps1",
     "build:screen-target": "node scripts/build-screen-target.mjs",
-    "dist:linux": "npm run build && npm run build:python && npm run build:browser-host && npm run build:screen-target && node scripts/build-game-unity.mjs && electron-builder --linux --publish never",
+    "dist:linux": "npm run build && npm run build:python && npm run build:browser-host && npm run build:screen-target && node scripts/build-game-unity.mjs && electron-builder --linux --x64 --publish never",
     "dist:mac": "npm run build && npm run build:python && npm run build:browser-host && npm run build:screen-target && node scripts/build-game-unity.mjs && electron-builder --mac --publish never"
   },
   "dependencies": {
@@ -200,7 +200,7 @@
           ]
         }
       ],
-      "artifactName": "Nola-Translator-${version}-Setup-${arch}.${ext}",
+      "artifactName": "Nola-Translator-${version}-Windows-${arch}-Setup.${ext}",
       "extraResources": [
         {
           "from": "node_modules/ffmpeg-static",
@@ -255,7 +255,7 @@
       ],
       "category": "Utility",
       "maintainer": "CerealAxis <CerealAxis@users.noreply.github.com>",
-      "artifactName": "Nola-Translator-${version}-linux-${arch}.${ext}",
+      "artifactName": "Nola-Translator-${version}-Linux-x64-Setup.${ext}",
       "extraResources": [
         {
           "from": "node_modules/ffmpeg-static",
@@ -327,7 +327,7 @@
       "target": [
         "dmg"
       ],
-      "artifactName": "Nola-Translator-${version}-mac-${arch}.${ext}",
+      "artifactName": "Nola-Translator-${version}-macOS-${arch}-Setup.${ext}",
       "category": "public.app-category.productivity",
       "identity": "-",
       "hardenedRuntime": false,

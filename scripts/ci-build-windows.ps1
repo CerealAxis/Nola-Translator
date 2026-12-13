@@ -70,35 +70,13 @@ Assert-NativeSuccess 'Installer packaging'
 
 $buildVersion = (Get-Content -LiteralPath package.json -Raw | ConvertFrom-Json).version
 $distributionPrefix = "Nola-Translator-$buildVersion"
-$assets = @()
-foreach ($arch in @('x64')) {
-    foreach ($extension in @('exe')) {
-        $name = "$distributionPrefix-Windows-$arch-Setup.$extension"
-        if (-not (Test-Path -LiteralPath "release/$name")) { throw "Missing installer: $name" }
-        $assets += $name
-    }
-}
+$installerName = "$distributionPrefix-Windows-x64-Setup.exe"
+if (-not (Test-Path -LiteralPath "release/$installerName")) { throw "Missing installer: $installerName" }
 $sourceName = "$distributionPrefix-Source.zip"
 & git archive --format=zip "--prefix=$distributionPrefix-Source/" "--output=release/$sourceName" HEAD
 Assert-NativeSuccess 'Source archive'
-$assets += $sourceName
-$checksum = foreach ($name in $assets) {
+$checksum = foreach ($name in $installerName, $sourceName) {
     $file = Get-Item -LiteralPath "release/$name"
     "$(Get-Sha256Hex $file.FullName)  $($file.Name)"
 }
 Set-Content -LiteralPath 'release/SHA256SUMS.txt' -Value $checksum -Encoding ascii
-if ($env:GITHUB_OUTPUT) {
-    Add-Content -LiteralPath $env:GITHUB_OUTPUT -Encoding utf8 -Value @(
-        "exe-x64=release/$distributionPrefix-Windows-x64-Setup.exe",
-        "source=release/$sourceName"
-    )
-}
-if ($env:GITHUB_STEP_SUMMARY) {
-    Add-Content -LiteralPath $env:GITHUB_STEP_SUMMARY -Encoding utf8 -Value @(
-        '## Downloads', '', '| File | SHA-256 |', '| --- | --- |'
-    )
-    foreach ($line in $checksum) {
-        $parts = $line -split '  ', 2
-        Add-Content -LiteralPath $env:GITHUB_STEP_SUMMARY -Encoding utf8 -Value "| $($parts[1]) | $($parts[0]) |"
-    }
-}

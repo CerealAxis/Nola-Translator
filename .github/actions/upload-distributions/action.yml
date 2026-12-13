@@ -1,29 +1,52 @@
 name: Upload application downloads
-description: Upload the x64 installer and the source ZIP as separate files
+description: Upload native packages and source archives without wrapping them in ZIP files
 inputs:
-  exe-x64:
+  installer:
     required: true
-    description: exe-x64 file path
-  source:
-    required: true
-    description: source file path
+    description: Native installer path
+  extra:
+    default: ''
+    description: Additional RPM or source ZIP path
   retention-days:
     default: '14'
     description: Artifact retention period
 runs:
   using: composite
   steps:
-    - name: Upload exe-x64
+    - name: Upload installer
+      id: installer
       uses: actions/upload-artifact@v7
       with:
-        path: ${{ inputs.exe-x64 }}
+        path: ${{ inputs.installer }}
         archive: false
         if-no-files-found: error
         retention-days: ${{ inputs.retention-days }}
-    - name: Upload source
+    - name: Upload additional file
+      id: extra
+      if: inputs.extra != ''
       uses: actions/upload-artifact@v7
       with:
-        path: ${{ inputs.source }}
+        path: ${{ inputs.extra }}
         archive: false
         if-no-files-found: error
         retention-days: ${{ inputs.retention-days }}
+    - name: List downloads and checksums
+      shell: bash
+      env:
+        INSTALLER: ${{ inputs.installer }}
+        INSTALLER_URL: ${{ steps.installer.outputs.artifact-url }}
+        INSTALLER_SHA: ${{ steps.installer.outputs.artifact-digest }}
+        EXTRA: ${{ inputs.extra }}
+        EXTRA_URL: ${{ steps.extra.outputs.artifact-url }}
+        EXTRA_SHA: ${{ steps.extra.outputs.artifact-digest }}
+      run: |
+        {
+          echo '## Downloads'
+          echo
+          echo '| File | SHA-256 |'
+          echo '| --- | --- |'
+          echo "| [${INSTALLER##*/}]($INSTALLER_URL) | $INSTALLER_SHA |"
+          if [[ -n "$EXTRA" ]]; then
+            echo "| [${EXTRA##*/}]($EXTRA_URL) | $EXTRA_SHA |"
+          fi
+        } >> "$GITHUB_STEP_SUMMARY"

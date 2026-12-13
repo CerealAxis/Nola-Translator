@@ -21,10 +21,10 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { runner: windows-2022, target: windows, arch: x64 }
-          - { runner: ubuntu-24.04, target: linux, arch: x64 }
-          - { runner: macos-15-intel, target: mac, arch: x64 }
-          - { runner: macos-15, target: mac, arch: arm64 }
+          - { runner: windows-2022, target: windows, arch: x64, ext: exe, extra: Source.zip }
+          - { runner: ubuntu-24.04, target: linux, arch: x64, ext: deb, extra: Linux-x64-Setup.rpm }
+          - { runner: macos-15-intel, target: mac, arch: x64, ext: dmg }
+          - { runner: macos-15, target: mac, arch: arm64, ext: dmg }
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 90
     env:
@@ -51,6 +51,7 @@ jobs:
         if: runner.os == 'Linux'
         run: sudo apt-get update && sudo apt-get install -y rpm libx11-dev pulseaudio-utils
       - name: Set package version and install dependencies
+        id: version
         shell: bash
         run: |
           test "$(node -p process.arch)" = '${{ matrix.arch }}'
@@ -62,13 +63,13 @@ jobs:
             version="$(node -p 'require("./package.json").version.split(/[-+]/)[0]')-dev.${BUILD_COMMIT: -5}"
           fi
           npm version "$version" --no-git-tag-version --ignore-scripts --allow-same-version
+          node -p "'prefix=release/Nola-Translator-' + require('./package.json').version" >> "$GITHUB_OUTPUT"
           npm ci
       - name: Check JavaScript and Electron notices
         if: runner.os == 'Windows'
         run: node scripts/gen-third-party-notices.mjs --check-renderer
       - name: Build Windows installer and source archive
         if: runner.os == 'Windows'
-        id: windows
         shell: pwsh
         run: ./scripts/ci-build-windows.ps1
       - name: Build Linux or macOS installers
@@ -77,21 +78,9 @@ jobs:
         run: |
           node node_modules/electron/install.js
           npm run dist:${{ matrix.target }}
-      - name: Upload Windows installer and source archive
-        if: runner.os == 'Windows'
+      - name: Upload individual downloads
         uses: ./.github/actions/upload-distributions
         with:
-          exe-x64: ${{ steps.windows.outputs.exe-x64 }}
-          source: ${{ steps.windows.outputs.source }}
+          installer: ${{ steps.version.outputs.prefix }}-${{ runner.os }}-${{ matrix.arch }}-Setup.${{ matrix.ext }}
+          extra: ${{ matrix.extra && format('{0}-{1}', steps.version.outputs.prefix, matrix.extra) || '' }}
           retention-days: ${{ inputs.release-tag && 30 || 14 }}
-      - name: Upload Linux or macOS installers
-        if: runner.os != 'Windows'
-        uses: actions/upload-artifact@v7
-        with:
-          name: desktop-${{ matrix.target }}-${{ matrix.arch }}
-          path: |
-            release/*.deb
-            release/*.rpm
-            release/*.dmg
-          if-no-files-found: error
-          retention-days: 14
