@@ -26,7 +26,6 @@ __pycache__/
 /.notices-tmp/
 engine/build/
 engine/dist/
-browser/extension/dist-firefox/
 release/
 release-verify*/
 release-v[0-9]*/
@@ -38,9 +37,6 @@ release-v[0-9]*/
 !/build/installer.nsh
 
 # Documentation
-/docs/.vitepress/cache/
-/docs/.vitepress/.temp/
-/docs/.media-dist/
 /docs/PRD
 
 # Dependencies & models

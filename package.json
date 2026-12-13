@@ -10,9 +10,6 @@
   "main": "out/main/index.js",
   "scripts": {
     "dev": "electron-vite dev",
-    "docs:dev": "npm --prefix docs run dev",
-    "docs:build": "npm --prefix docs run build",
-    "docs:media": "npm --prefix docs run media",
     "build": "npm run typecheck && electron-vite build",
     "build:python": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/build-python-base.ps1",
     "fetch:llama-vulkan": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/fetch-llama-vulkan.ps1",
@@ -24,11 +21,9 @@
     "test:watch": "vitest",
     "test:coverage": "vitest run --coverage",
     "typecheck": "tsc --noEmit",
-    "build:browser": "node browser/extension/build.mjs && node browser/extension/build.mjs --firefox",
     "build:browser-host": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/build-browser-host.ps1",
     "build:game-hook": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/build-game-hook.ps1",
-    "build:game-unity": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/build-game-unity.ps1",
-    "package:browser": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/package-browser-extension.ps1"
+    "build:game-unity": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/build-game-unity.ps1"
   },
   "dependencies": {
     "@ai-sdk/anthropic": "^4.0.87",

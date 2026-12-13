@@ -1,7 +1,0 @@
-export function TypographyH4() {
-  return (
-    <h4 className="scroll-m-20 type-h4">
-      人们不再讲笑话
-    </h4>
-  )
-}

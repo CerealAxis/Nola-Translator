@@ -60,12 +60,10 @@ engine/nola_translator_engine/backend/   FastAPI 后端：gateway/、comics/、s
                            comic_inpaint.py、glossary.py、latency.py、meeting*.py
 engine/contracts/v2/       生成的 v2 协议
 engine/tests/backend/      后端与流水线测试
-browser/extension/         扩展：providers / provider-runtime、speech-runtime、offscreen 与 tab-audio、
-                           content*、popup 与 sidepanel、glossary-*、translation-cache、i18n/、floating/
-browser/native_host/       Native Messaging 主机
-browser/tests/             扩展测试
-docs/                      help-docs/（用户文档与 VitePress 文档首页）、design-system/（设计规范、组件与工程规约）、
-                           media-src/、scripts/、public/、PRD/
+native/browser-host/       随桌面端分发的 Native Messaging 主机
+docs/                      design-system/（设计规范、组件与工程规约）、PRD/
+../Nola-Extension/         独立浏览器扩展仓库，包含扩展构建、测试与商店发布流程
+../Nola-Docs/              独立 VitePress 文档站，包含用户文档、媒体资源与部署流程
 native/game-hook/          Windows Hook 辅助进程源码
 scripts/                   构建与运行时管理（含 build-game-hook.ps1）
 assets/brand/、skills/     品牌资源、项目 Skills

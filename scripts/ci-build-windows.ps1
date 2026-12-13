@@ -44,10 +44,6 @@ Assert-NativeSuccess 'Check Electron binary'
 
 & npm run build
 Assert-NativeSuccess 'Application build'
-& npm run build:browser
-Assert-NativeSuccess 'Browser extension build'
-& npm run package:browser
-Assert-NativeSuccess 'Browser extension archive'
 $basePython = (& python -c 'import sys; print(sys.executable)').Trim()
 Assert-NativeSuccess 'Locate Python'
 $hostEnvironment = Join-Path (Get-Location).Path 'artifacts/browser-host-environment'
@@ -86,24 +82,16 @@ $sourceName = "$distributionPrefix-Source.zip"
 & git archive --format=zip "--prefix=$distributionPrefix-Source/" "--output=release/$sourceName" HEAD
 Assert-NativeSuccess 'Source archive'
 $assets += $sourceName
-$browserVersion = (Get-Content -LiteralPath 'browser/version.json' -Raw | ConvertFrom-Json).version
-$extensionOutputs = @()
-foreach ($browser in @('Chrome', 'Edge', 'Firefox')) {
-    $name = "Nola-$browser-Extension-v$browserVersion.zip"
-    if (-not (Test-Path -LiteralPath "release/$name")) { throw "Missing browser extension: $name" }
-    $assets += $name
-    $extensionOutputs += "$($browser.ToLowerInvariant())-extension=release/$name"
-}
 $checksum = foreach ($name in $assets) {
     $file = Get-Item -LiteralPath "release/$name"
     "$(Get-Sha256Hex $file.FullName)  $($file.Name)"
 }
 Set-Content -LiteralPath 'release/SHA256SUMS.txt' -Value $checksum -Encoding ascii
 if ($env:GITHUB_OUTPUT) {
-    Add-Content -LiteralPath $env:GITHUB_OUTPUT -Encoding utf8 -Value (@(
+    Add-Content -LiteralPath $env:GITHUB_OUTPUT -Encoding utf8 -Value @(
         "exe-x64=release/$distributionPrefix-Windows-x64-Setup.exe",
         "source=release/$sourceName"
-    ) + $extensionOutputs)
+    )
 }
 if ($env:GITHUB_STEP_SUMMARY) {
     Add-Content -LiteralPath $env:GITHUB_STEP_SUMMARY -Encoding utf8 -Value @(
