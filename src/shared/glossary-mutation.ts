@@ -14,7 +14,8 @@ export function validateGlossaryIdentities(document: GlossaryDocument): void {
       if (ids.has(entry.id)) throw new Error('duplicate')
       ids.add(entry.id)
       for (const pair of glossaryDirections(entry)) {
-        if (++directions > 20000) throw new Error('capReached')
+        // The bundled five-language libraries expand to about 32,000 directions.
+        if (++directions > 60000) throw new Error('capReached')
         const key = glossaryEntryKey(pair)
         if (keys.has(key)) throw new Error('duplicate')
         keys.add(key)

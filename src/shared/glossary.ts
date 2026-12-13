@@ -35,7 +35,7 @@ export const glossaryLibrarySchema = z.object({
 export const glossaryDocumentSchema = z.object({
   schemaVersion: z.literal(1), revision: z.number().int().nonnegative(), matchingRevision: z.number().int().nonnegative(),
   enabled: z.boolean(), libraries: z.array(glossaryLibrarySchema).max(1000),
-}).strict().refine(value => value.libraries.reduce((total, library) => total + library.entries.length, 0) <= 20000, 'capReached')
+}).strict().refine(value => value.libraries.reduce((total, library) => total + library.entries.length, 0) <= 24000, 'capReached')
 export type GlossaryEntry = z.infer<typeof glossaryEntrySchema>
 export type GlossaryLibrary = z.infer<typeof glossaryLibrarySchema>
 export type GlossaryDocument = z.infer<typeof glossaryDocumentSchema>

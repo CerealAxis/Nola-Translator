@@ -689,6 +689,8 @@ export const zhTW = {
     "inpaintModels": "漫畫修復模型",
     "inpaintDescription": "安裝後可在漫畫專案中選擇神經修復。",
     "gameInterfaceTranslation": "介面翻譯",
+    "gameVoiceSend": "我說話",
+    "gameVoiceReceive": "隊友說話",
     "gameVoiceTranslation": "語音翻譯",
     "gameTitle": "遊戲翻譯",
     "gamePageDescription": "即時翻譯遊戲畫面",

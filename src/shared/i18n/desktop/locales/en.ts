@@ -689,6 +689,8 @@ export const en = {
     "inpaintModels": "Comic inpainting models",
     "inpaintDescription": "Install a model to use neural inpainting in comic projects.",
     "gameInterfaceTranslation": "On-screen translation",
+    "gameVoiceSend": "My speech",
+    "gameVoiceReceive": "Teammate speech",
     "gameVoiceTranslation": "Voice translation",
     "gameTitle": "Game translation",
     "gamePageDescription": "Translate game text in real time",

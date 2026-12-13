@@ -1113,15 +1113,22 @@ if (!hasSingleInstanceLock) {
     browserEngine.on('event', event => browserSessions.handleEvent(event))
     browserEngine.on('state', state => { if (state === 'failed' || state === 'recovering') browserSessions.releaseOnLoss() })
     const meetingMode = new MeetingMode(activity, async (mode, surface) => {
-      if (process.platform !== 'win32') throw new MeetingModeError({ key: 'meeting.windowsRequired' })
       if (sessions.busy || browserSessions.busy || componentInstalling) throw new MeetingModeError({ key: 'meeting.busy' })
       const audioIssue = meetingAudioIssue(mode, surface)
       if (audioIssue) throw new MeetingModeError({ key: audioIssue })
-      if (mode.localLanguage === mode.remoteLanguage) throw new MeetingModeError({ key: 'meeting.differentLanguagesRequired' })
+      const sendSource = surface === 'game' ? mode.uplinkSourceLanguage ?? mode.localLanguage : mode.localLanguage
+      const receiveSource = surface === 'game' ? mode.downlinkSourceLanguage ?? mode.remoteLanguage : mode.remoteLanguage
+      if ((mode.uplinkEnabled && sendSource === mode.remoteLanguage) || (mode.downlinkEnabled && receiveSource === mode.localLanguage)) {
+        throw new MeetingModeError({ key: 'meeting.differentLanguagesRequired' })
+      }
       const current = settings.current()
       const s2sModel = mode.pipeline === 's2s' || mode.pipeline === 'auto' && defaultRealtimeS2s(current)
         ? current.realtime?.s2sModel ?? REALTIME_S2S_MODELS[0] : undefined
-      if (s2sModel && ![mode.localLanguage, mode.remoteLanguage].every(code => ALIYUN_S2S_SPEECH_LANGUAGES.includes(code))) {
+      const speechTargets = [
+        ...(surface === 'meeting' || mode.uplinkEnabled ? [mode.remoteLanguage] : []),
+        ...(surface === 'meeting' || mode.downlinkEnabled ? [mode.localLanguage] : []),
+      ]
+      if (s2sModel && !speechTargets.every(code => ALIYUN_S2S_SPEECH_LANGUAGES.includes(code))) {
         throw new MeetingModeError({ key: 'meeting.languageUnsupported' })
       }
       if (s2sModel && !aliyunConnectionReady(current, await credentials.has('aliyun-asr'))) {
@@ -1152,7 +1159,7 @@ if (!hasSingleInstanceLock) {
           ...recognitionFieldsOf(current.recognition), ...fallbackTranslationFieldsOf(current.translation),
           audioSource: mode.uplinkEnabled ? { kind: 'microphone', deviceId: mode.microphoneId }
             : { kind: 'processAudio', deviceId: mode.applicationId },
-          sourceLanguage: sourceOf(mode.uplinkEnabled ? mode.localLanguage : mode.remoteLanguage),
+          sourceLanguage: sourceOf(mode.uplinkEnabled ? sendSource : receiveSource),
           targetLanguages: [mode.uplinkEnabled ? mode.remoteLanguage : mode.localLanguage], recognitionMode: 'realtime', compute: current.compute,
           recognitionModelId: current.recognition.modelId, recognitionBinding: sceneModelBinding(current, 'asr'),
           translationBinding: sceneModelBinding(current, 'mt'),
@@ -1170,7 +1177,7 @@ if (!hasSingleInstanceLock) {
         }
         const uplink = mode.uplinkEnabled ? await mapDirection(config, mode.uplinkVoiceRef) : undefined
         const downlink = mode.downlinkEnabled ? await mapDirection({ ...config, audioSource: { kind: 'processAudio', deviceId: mode.applicationId },
-          sourceLanguage: sourceOf(mode.remoteLanguage), targetLanguages: [mode.localLanguage] }, mode.downlinkVoiceRef, surface === 'game') : undefined
+          sourceLanguage: sourceOf(receiveSource), targetLanguages: [mode.localLanguage] }, mode.downlinkVoiceRef, surface === 'game') : undefined
         if (mode.uplinkEnabled && !uplink || mode.downlinkEnabled && !downlink) throw new MeetingModeError({ key: 'meeting.modelConfiguration' })
         if (downlink?.config.input.capture_backend === 'windows_process_include') await client.preflightProcess(downlink.config.input.process_selection_id!)
         if (!s2sModel) await syncRealtimeGlossary(backend, await glossary.snapshot())
@@ -1773,16 +1780,16 @@ if (!hasSingleInstanceLock) {
       activity, modelConfigSignature: comicModelConfigSignature,
       mainDir: __dirname, getMainWindow: () => mainWindow,
       backend: async () => { await ensureRealtimeBackend(); if (!backend?.ready) throw new Error('backendUnavailable'); return backend },
-      glossary: () => glossary.snapshot(), wordRules: () => wordRules.snapshot(),
+      glossary: () => glossary.snapshot('enabled'), wordRules: () => wordRules.snapshot(),
       textProcessingDocument: () => textProcessing.snapshot(),
-      translate: (input, signal) => translateComicPage({ gateway: gateway!, modelConfigSignature: comicModelConfigSignature, glossary: () => glossary.snapshot(), wordRules: () => wordRules.snapshot(), textProcessing }, input, signal),
+      translate: (input, signal) => translateComicPage({ gateway: gateway!, modelConfigSignature: comicModelConfigSignature, glossary: () => glossary.snapshot('enabled'), wordRules: () => wordRules.snapshot(), textProcessing }, input, signal),
       publish: event => { if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send('comic:changed', event) },
     })
     let lastScreenStatus = ''
     screenTranslation = new ScreenTranslation({
       textProcessing,
       wordRules: () => wordRules.snapshot(),
-      glossary: () => glossary.snapshot(),
+      glossary: () => glossary.snapshot('enabled'),
       mainDir: __dirname, configPath: join(dataRoot, 'screen-translation.json'),
       gatewaySnapshot: () => gateway!.snapshot(),
       refreshModels: () => gateway!.snapshotWithCatalog(),
@@ -1805,7 +1812,7 @@ if (!hasSingleInstanceLock) {
       configPath: join(dataRoot, 'game-translation.json'), screen: screenTranslation,
       settings: () => settings.current(), gatewaySnapshot: () => gateway!.snapshotWithCatalog(),
       inferModel: (request, signal) => gateway!.infer(request, signal),
-      glossary: () => glossary.snapshot(), getMainWindow: () => mainWindow, activity,
+      glossary: () => glossary.snapshot('enabled'), getMainWindow: () => mainWindow, activity,
       publish: snapshot => { if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send('game:changed', snapshot) },
     })
     gameUnity = new GameUnity({
@@ -1968,7 +1975,7 @@ if (!hasSingleInstanceLock) {
           ? protectTranslation(await wordRules.snapshot(), request.text, request.source ?? 'auto', { scenario })
           : undefined
         if (request.kind === 'mt' && !request.image && request.glossary === undefined) {
-          const library = await glossary.snapshot()
+          const library = await glossary.snapshot('enabled')
           const { terms } = resolveGlossaryTerms(library, {
             text: protectedText?.matchText ?? request.text ?? '', targetLanguage: request.target ?? 'zh',
             context: { scenario }, selection: { mode: prepared?.glossary === false ? 'off' : 'auto' },

@@ -687,6 +687,8 @@ export const zhCN = {
     "inpaintModels": "漫画修复模型",
     "inpaintDescription": "安装后可在漫画工程中选择神经修复。",
     "gameInterfaceTranslation": "界面翻译",
+    "gameVoiceSend": "我说话",
+    "gameVoiceReceive": "队友说话",
     "gameVoiceTranslation": "语音翻译",
     "gameTitle": "游戏翻译",
     "gamePageDescription": "实时翻译游戏界面",

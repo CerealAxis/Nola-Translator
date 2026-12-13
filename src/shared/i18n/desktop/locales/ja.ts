@@ -689,6 +689,8 @@ export const ja = {
     "inpaintModels": "漫画修復モデル",
     "inpaintDescription": "インストールすると漫画プロジェクトでニューラル修復を選べます。",
     "gameInterfaceTranslation": "画面翻訳",
+    "gameVoiceSend": "自分の音声",
+    "gameVoiceReceive": "チームメイトの音声",
     "gameVoiceTranslation": "音声翻訳",
     "gameTitle": "ゲーム翻訳",
     "gamePageDescription": "ゲーム画面をリアルタイム翻訳",

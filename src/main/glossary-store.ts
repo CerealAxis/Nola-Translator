@@ -2,6 +2,7 @@ import { mkdir, open, readFile, rename, rm } from 'node:fs/promises'
 import { dirname } from 'node:path'
 import { randomUUID } from 'node:crypto'
 import { z } from 'zod'
+import gameGlossaries from './game-glossaries.json'
 import { emptyGlossary, expandLegacyRealtimeScopes, glossaryDocumentSchema, glossaryMutationSchema, type GlossaryContext, type GlossaryDocument, type GlossaryMutation } from '../shared/glossary'
 import { applyGlossaryMutation, validateGlossaryIdentities } from '../shared/glossary-mutation'
 import { glossaryDirections, glossaryScopeMatches } from '../shared/glossary-match'
@@ -26,7 +27,12 @@ export function assertLegacyRealtimeGlossary(document: GlossaryDocument, targets
   }
 }
 
-const savedSchema = z.object({ separateMeetingScope: z.boolean().optional(), document: glossaryDocumentSchema, operations: z.array(z.object({ id: z.string().uuid(), request: z.string() })).max(100) }).strict()
+const savedSchema = z.object({
+  separateMeetingScope: z.boolean().optional(),
+  gameGlossariesAdded: z.boolean().optional(),
+  document: glossaryDocumentSchema,
+  operations: z.array(z.object({ id: z.string().uuid(), request: z.string() })).max(100),
+}).strict()
 
 export class GlossaryStore {
   private queue: Promise<unknown> = Promise.resolve()
@@ -35,24 +41,35 @@ export class GlossaryStore {
 
   private async load() {
     if (this.state) return this.state
+    let state: z.infer<typeof savedSchema>
     try {
       const raw = await readFile(this.path, 'utf8')
       if (Buffer.byteLength(raw) > 40 * 1024 * 1024) throw new Error('capReached')
-      const state = savedSchema.parse(JSON.parse(raw))
+      state = savedSchema.parse(JSON.parse(raw))
       if (!state.separateMeetingScope) expandLegacyRealtimeScopes(state.document.libraries)
-      validateGlossaryIdentities(state.document)
-      this.state ??= state
     } catch (error) {
       if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error
-      this.state ??= { document: emptyGlossary(), operations: [] }
+      state = { document: emptyGlossary(), operations: [] }
     }
+    // Seed once so edits and deletions survive a restart.
+    if (!state.gameGlossariesAdded) {
+      const existing = new Set(state.document.libraries.map(library => library.id))
+      state.document = glossaryDocumentSchema.parse({
+        ...state.document,
+        libraries: [...state.document.libraries, ...gameGlossaries.filter(library => !existing.has(library.id))],
+      })
+    }
+    validateGlossaryIdentities(state.document)
+    this.state ??= state
     return this.state
   }
   async flush(): Promise<void> { await this.queue.catch(() => {}) }
 
-  async snapshot(): Promise<GlossaryDocument> {
+  async snapshot(mode: 'all' | 'enabled' = 'all'): Promise<GlossaryDocument> {
     await this.queue.catch(() => {})
-    return structuredClone((await this.load()).document)
+    const { document } = await this.load()
+    if (mode === 'all') return structuredClone(document)
+    return structuredClone({ ...document, libraries: document.libraries.filter(library => library.enabled) })
   }
   command(input: GlossaryMutation, beforeSave?: (next: GlossaryDocument, current: GlossaryDocument) => void): Promise<GlossaryDocument> {
     const request = glossaryMutationSchema.parse(input)
@@ -66,7 +83,7 @@ export class GlossaryStore {
       }
       const document = applyGlossaryMutation(state.document, request)
       beforeSave?.(document, state.document)
-      const next = { separateMeetingScope: true, document, operations: [...state.operations.slice(-99), { id: request.operationId, request: serialized }] }
+      const next = { separateMeetingScope: true, gameGlossariesAdded: true, document, operations: [...state.operations.slice(-99), { id: request.operationId, request: serialized }] }
       await mkdir(dirname(this.path), { recursive: true })
       const temporary = `${this.path}.${randomUUID()}.tmp`
       try {

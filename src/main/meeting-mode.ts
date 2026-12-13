@@ -83,7 +83,8 @@ export class MeetingMode {
       const result = await this.stop()
       if (this.active) throw new MeetingModeError(result.error ?? { key: 'meeting.stopFailed' })
     })
-    this.publish({ state: 'starting', passthroughActive: false, surface })
+    this.publish({ state: 'starting', passthroughActive: false, surface,
+      captionScope: surface === 'game' ? settings.captionScope : undefined })
     const operation = this.startGroup(settings, surface).finally(() => { this.starting = undefined })
     this.starting = operation
     return operation
@@ -238,7 +239,7 @@ export class MeetingMode {
   }
 
   private publish(snapshot: MeetingModeSnapshot): MeetingModeSnapshot {
-    this.current = { surface: this.current.surface, ...snapshot }
+    this.current = { surface: this.current.surface, captionScope: this.current.captionScope, ...snapshot }
     this.changed(this.current)
     return this.current
   }

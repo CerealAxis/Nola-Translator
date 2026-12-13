@@ -20,6 +20,8 @@ export const meetingModeSettingsSchema = z.object({
   microphoneId: deviceId,
   uplinkOutputId: deviceId,
   headphonesId: deviceId,
+  uplinkSourceLanguage: z.union([z.literal('auto'), language]).optional(),
+  downlinkSourceLanguage: z.union([z.literal('auto'), language]).optional(),
   localLanguage: language,
   remoteLanguage: language,
   pipeline: z.enum(['auto', 'cascade', 's2s']).default('auto'),
@@ -51,6 +53,7 @@ export interface MeetingRouteTelemetry {
 }
 
 export interface MeetingModeSnapshot {
+  captionScope?: MeetingModeSettings['captionScope']
   surface?: MeetingSurface
   paused?: boolean
   meetingId?: string

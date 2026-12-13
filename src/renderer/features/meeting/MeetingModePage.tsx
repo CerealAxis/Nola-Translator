@@ -57,8 +57,10 @@ export function useMeetingTranslation(surface: MeetingSurface = 'meeting', enabl
   const ttsBinding = normalizeModelBinding('tts', sceneModelBinding(settings, 'tts') || settings.synthesis.modelId)
   const [draft, setDraft] = useState<MeetingModeSettings | undefined>(() => {
     if (!game) return undefined
-    try { return meetingModeSettingsSchema.parse(JSON.parse(localStorage.getItem(gameSettingsKey) ?? 'null')) }
-    catch { return undefined }
+    try {
+      const stored = meetingModeSettingsSchema.parse(JSON.parse(localStorage.getItem(gameSettingsKey) ?? 'null'))
+      return stored.uplinkSourceLanguage ? stored : { ...stored, captionScope: 'both' }
+    } catch { return { ...DEFAULT_MEETING_MODE, captionScope: 'both' } }
   })
   const preferenceRevision = useRef({ captionScope: 0, showSpeaker: 0 })
   const [snapshot, setSnapshot] = useState(IDLE)
@@ -66,7 +68,10 @@ export function useMeetingTranslation(surface: MeetingSurface = 'meeting', enabl
   const [deviceState, setDeviceState] = useState<'loading' | 'loaded' | 'failed'>('loading')
   const [initialDevicesReady, setInitialDevicesReady] = useState(false)
   const configured = draft ?? saved ?? DEFAULT_MEETING_MODE
-  const mode = game ? { ...configured, uplinkEnabled: true, downlinkEnabled: true,
+  const mode = game ? { ...configured,
+    uplinkEnabled: true, downlinkEnabled: true,
+    uplinkSourceLanguage: configured.uplinkSourceLanguage ?? configured.localLanguage,
+    downlinkSourceLanguage: configured.downlinkSourceLanguage ?? configured.remoteLanguage,
     passthroughKey: settings.meetingMode?.passthroughKey ?? configured.passthroughKey } : configured
   const modelOptions = useModelOptions(undefined, undefined, mode.localLanguage, mode.remoteLanguage, true)
   const pending = statusLoading || snapshot.state === 'starting' || snapshot.state === 'stopping'
@@ -102,7 +107,7 @@ export function useMeetingTranslation(surface: MeetingSurface = 'meeting', enabl
   useEffect(() => {
     if (api && enabled) void refresh()
   }, [api, enabled, refresh])
-  const { canInstall, installing, install } = useVirtualCableInstaller()
+  const { installLabel, canInstall, installing, install } = useVirtualCableInstaller()
   const activeOutput = canStop ? mode.uplinkOutputId : undefined
   const cable = meetingCable(activeOutput
     ? devices.filter(device => device.kind !== 'systemOutput' || device.deviceId === activeOutput)
@@ -122,25 +127,45 @@ export function useMeetingTranslation(surface: MeetingSurface = 'meeting', enabl
     ? modelOptions.translationTargetLanguages.filter(code => ttsLanguageCompatibility(speechCapabilities, code) !== 'incompatible')
     : speechModel?.targetLanguages ?? speechResource?.languages ?? []
   const recognitionSources = modelOptions.recognitionSourceLanguages.length === 1 && modelOptions.recognitionSourceLanguages[0] === 'auto' && modelOptions.recognitionProvider === 'aliyun'
-    ? ALIYUN_LANGUAGES : modelOptions.recognitionSourceLanguages
+    ? (game ? ['auto', ...ALIYUN_LANGUAGES] : ALIYUN_LANGUAGES) : modelOptions.recognitionSourceLanguages
   const sources = intersectLanguages(recognitionSources, modelOptions.translationSourceLanguages.length ? modelOptions.translationSourceLanguages : undefined)
   const targets = game ? modelOptions.translationTargetLanguages : intersectLanguages(modelOptions.translationTargetLanguages, speechLanguages)
   const codes = directSpeech ? ALIYUN_S2S_SPEECH_LANGUAGES : [...new Set([...sources, ...targets].map(normalizeLanguage))].filter(code => code !== 'auto' && code !== 'none')
   const canTranslate = (from: string, to: string) => sources.includes(from) && targets.includes(to) && modelOptions.supportsTranslation(from, to)
   const pairSupported = (local: string, remote: string) => local !== remote && (directSpeech
     ? codes.includes(local) && codes.includes(remote)
-    : (!mode.uplinkEnabled || canTranslate(local, remote) && (!game || speechLanguages.includes(remote))) && (!mode.downlinkEnabled || canTranslate(remote, local)))
-  const localWithCurrentRemote = codes.filter(code => pairSupported(code, mode.remoteLanguage))
-  const remoteWithCurrentLocal = codes.filter(code => pairSupported(mode.localLanguage, code))
-  const localCodes = localWithCurrentRemote.length ? localWithCurrentRemote : codes.filter(local => codes.some(remote => pairSupported(local, remote)))
-  const remoteCodes = remoteWithCurrentLocal.length ? remoteWithCurrentLocal : codes.filter(remote => codes.some(local => pairSupported(local, remote)))
+    : (!mode.uplinkEnabled || canTranslate(local, remote)) && (!mode.downlinkEnabled || canTranslate(remote, local)))
+  const meetingCodes = game ? [] : codes
+  const localWithCurrentRemote = meetingCodes.filter(code => pairSupported(code, mode.remoteLanguage))
+  const remoteWithCurrentLocal = meetingCodes.filter(code => pairSupported(mode.localLanguage, code))
+  const localCodes = localWithCurrentRemote.length ? localWithCurrentRemote : meetingCodes.filter(local => codes.some(remote => pairSupported(local, remote)))
+  const remoteCodes = remoteWithCurrentLocal.length ? remoteWithCurrentLocal : meetingCodes.filter(remote => codes.some(local => pairSupported(local, remote)))
   const languageIssue = directSpeech ? undefined
-    : (modelOptions.languageUnavailable === 'models' || (!game || mode.uplinkEnabled) && !speechLanguages.length) ? 'models'
+    : (modelOptions.languageUnavailable === 'models' || !speechLanguages.length) ? 'models'
       : !pairSupported(mode.localLanguage, mode.remoteLanguage) ? 'pair' : undefined
 
+  const gameDirections = game ? ([
+    { from: 'uplinkSourceLanguage', to: 'remoteLanguage', label: t('suite.gameVoiceSend') },
+    { from: 'downlinkSourceLanguage', to: 'localLanguage', label: t('suite.gameVoiceReceive') },
+  ] as const).map(({ from, to, label }) => {
+    const source = mode[from] ?? 'auto'
+    const target = mode[to]
+    const needsVoice = from === 'uplinkSourceLanguage' && !directSpeech
+    const sourceCodes = directSpeech ? ['auto', ...codes] : sources
+    const available = directSpeech ? codes : targets.filter(code => code !== 'none' && code !== 'auto' && (!needsVoice || speechLanguages.includes(code)))
+    const supports = (a: string, b: string) => a !== b && (directSpeech || modelOptions.supportsTranslation(a, b))
+    const targetCodes = available.filter(code => supports(source, code))
+    const missingVoice = needsVoice && !speechLanguages.length
+    const unavailable = !directSpeech && (modelOptions.languageUnavailable === 'models' || missingVoice) ? 'models' as const
+      : !sourceCodes.includes(source) || !targetCodes.includes(target) ? 'pair' as const : undefined
+    const swap = sourceCodes.includes(target) && available.includes(source) && supports(target, source)
+      ? () => setDraft({ ...mode, [from]: target, [to]: source }) : undefined
+    return { from, to, label, source, target, sourceCodes, targetCodes, missingVoice, unavailable, swap }
+  }) : []
+
   const change = <Key extends keyof MeetingModeSettings>(key: Key, value: MeetingModeSettings[Key]) => {
-    setDraft(previous => ({ ...(previous ?? mode), [key]: value }))
-    if (key === 'captionScope' || key === 'showSpeaker') {
+    setDraft(previous => ({ ...mode, ...previous, [key]: value }))
+    if (!game && (key === 'captionScope' || key === 'showSpeaker')) {
       const preference = key === 'captionScope' ? 'captionScope' : 'showSpeaker'
       const revision = ++preferenceRevision.current[preference]
       void actions.settings.updateSettings({ meetingMode: { ...mode, [key]: value } }).catch(error => {
@@ -187,9 +212,12 @@ export function useMeetingTranslation(surface: MeetingSurface = 'meeting', enabl
         applicationId: applications.some(device => device.deviceId === route.applicationId) ? route.applicationId : '',
         headphonesId: hasDevice('headphonesId') ? route.headphonesId : '',
       }, surface)
-      const issue = audioIssue ?? (mode.localLanguage === mode.remoteLanguage ? 'meeting.differentLanguagesRequired'
-        : languageIssue === 'models' ? 'meeting.modelConfiguration'
-        : !pairSupported(mode.localLanguage, mode.remoteLanguage) ? 'meeting.languageUnsupported' : undefined)
+      const invalid = gameDirections.find(item => item.unavailable)
+      const sameLanguage = game ? invalid && invalid.source === invalid.target : mode.localLanguage === mode.remoteLanguage
+      const unavailable = game ? invalid?.unavailable : languageIssue
+      const issue = audioIssue ?? (sameLanguage ? 'meeting.differentLanguagesRequired'
+        : unavailable === 'models' ? 'meeting.modelConfiguration'
+        : unavailable === 'pair' || (!game && !pairSupported(mode.localLanguage, mode.remoteLanguage)) ? 'meeting.languageUnsupported' : undefined)
       if (issue) {
         notifyError(t(issue))
         return
@@ -221,15 +249,31 @@ export function useMeetingTranslation(surface: MeetingSurface = 'meeting', enabl
   }
   useMeetingErrorNotice(ownsSession ? snapshot.error : undefined, game)
 
+  const captionField = <Field className="nola-settings-field">
+    <FieldLabel htmlFor="meeting-captionScope">{t('meeting.captionScope')}</FieldLabel>
+    <SettingSelect id="meeting-captionScope" value={mode.captionScope} isDisabled={game && locked}
+      ariaLabel={t('meeting.captionScope')} options={[
+        { value: 'uplink', label: t(game ? 'suite.gameVoiceSend' : 'meeting.me') },
+        { value: 'downlink', label: t(game ? 'suite.gameVoiceReceive' : 'meeting.remote') },
+        { value: 'both', label: t('meeting.both') },
+      ]} onChange={value => { if (value === 'uplink' || value === 'downlink' || value === 'both') change('captionScope', value) }} />
+  </Field>
   const processingFields = <>
-    <Field className="nola-settings-field nola-language-pair-field">
+    {game ? gameDirections.map(({ from, to, label, source, target, sourceCodes, targetCodes, missingVoice, unavailable, swap }) =>
+      <Field key={from} className="nola-settings-field nola-language-pair-field">
+        <FieldLabel>{label}</FieldLabel>
+        <LanguageDirectionSelect source={source} target={target} sourceCodes={sourceCodes} targetCodes={targetCodes}
+          sourceLabel={label + ' ' + t('session.sourceLanguage')} targetLabel={label + ' ' + t('session.targetLanguage')}
+          unavailable={unavailable} requiredModels={[...modelOptions.requiredModels, ...(missingVoice ? ['TTS'] : [])]}
+          disabled={locked} onSourceChange={value => change(from, value)} onTargetChange={value => change(to, value)} onSwap={swap} />
+      </Field>) : <Field className="nola-settings-field nola-language-pair-field">
       <ModelAvailabilityLabel label={t('shellUi.languageDirection')} hint={t('meeting.languageDirectionHint')} />
       <LanguageDirectionSelect source={mode.localLanguage} target={mode.remoteLanguage} sourceCodes={localCodes} targetCodes={remoteCodes}
         unavailable={languageIssue} requiredModels={[...modelOptions.requiredModels, ...(!speechLanguages.length ? ['TTS'] : [])]} disabled={locked}
         sourceLabel={t('meeting.localLanguage')} targetLabel={t('meeting.remoteLanguage')}
         onSourceChange={value => change('localLanguage', value)} onTargetChange={value => change('remoteLanguage', value)}
         onSwap={localCodes.includes(mode.remoteLanguage) && remoteCodes.includes(mode.localLanguage) ? () => setDraft(previous => ({ ...(previous ?? mode), localLanguage: mode.remoteLanguage, remoteLanguage: mode.localLanguage })) : undefined} />
-    </Field>
+    </Field>}
     <RealtimeProcessingField id={game ? "game-voice-pipeline" : "meeting-pipeline"} className="nola-settings-field" disabled={locked} value={mode.pipeline === 'auto' ? 'default' : mode.pipeline} onChange={value => change('pipeline', value === 'default' ? 'auto' : value)} />
   </>
   const voiceFields = <>
@@ -269,11 +313,11 @@ export function useMeetingTranslation(surface: MeetingSurface = 'meeting', enabl
     </Field> : canInstall && deviceState === 'loaded' ? <Button type="button" variant="secondary" size="sm"
       disabled={locked || installing || !mode.uplinkEnabled} onClick={() => void install()}>
       {installing && <Spinner data-icon="inline-start" />}
-      {t('session.virtualCableInstall')}
+      {installLabel}
     </Button> : null}
   </>
   const translationModel = sceneModelBinding(settings, 'mt')
-  const fields = game ? <>{processingFields}{voiceFields}{deviceFields}</> : <>
+  const fields = game ? <>{processingFields}{captionField}{voiceFields}{deviceFields}</> : <>
     <FieldGroup className="nola-settings-fields">
       <h4 className="nola-settings-heading">{t('session.processingGroup')}</h4>
       {processingFields}
@@ -286,7 +330,7 @@ export function useMeetingTranslation(surface: MeetingSurface = 'meeting', enabl
       {deviceFields}
       {deviceSelect('headphonesId', !mode.downlinkEnabled)}
       {voiceFields}
-      <Field className="nola-settings-field"><FieldLabel htmlFor="meeting-captionScope">{t('meeting.captionScope')}</FieldLabel><SettingSelect id="meeting-captionScope" value={mode.captionScope} ariaLabel={t('meeting.captionScope')} options={[{ value: 'uplink', label: t('meeting.me') }, { value: 'downlink', label: t('meeting.remote') }, { value: 'both', label: t('meeting.both') }]} onChange={value => { if (value === 'uplink' || value === 'downlink' || value === 'both') change('captionScope', value) }} /></Field>
+      {captionField}
       <Field className="nola-settings-field"><FieldLabel htmlFor="meeting-speakers">{t('meeting.showSpeaker')}</FieldLabel><Switch id="meeting-speakers" checked={mode.showSpeaker} onCheckedChange={value => change('showSpeaker', value)}><SwitchThumb /></Switch></Field>
     </FieldGroup>
   </>

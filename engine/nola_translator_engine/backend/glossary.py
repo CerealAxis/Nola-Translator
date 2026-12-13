@@ -140,7 +140,8 @@ class RealtimeGlossaryUpdate(BaseModel):
 
     @model_validator(mode="after")
     def check_size(self):
-        if sum(map(len, self.libraries)) > 20000:
+        # The desktop combines up to 60,000 glossary directions and 20,000 word rules.
+        if sum(map(len, self.libraries)) > 80000:
             raise ValueError("capReached")
         return self
 

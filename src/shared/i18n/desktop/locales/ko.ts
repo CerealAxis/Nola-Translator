@@ -689,6 +689,8 @@ export const ko = {
     "inpaintModels": "만화 복원 모델",
     "inpaintDescription": "모델을 설치하면 만화 프로젝트에서 신경망 복원을 선택할 수 있습니다.",
     "gameInterfaceTranslation": "화면 번역",
+    "gameVoiceSend": "내 음성",
+    "gameVoiceReceive": "팀원 음성",
     "gameVoiceTranslation": "음성 번역",
     "gameTitle": "게임 번역",
     "gamePageDescription": "게임 화면 실시간 번역",

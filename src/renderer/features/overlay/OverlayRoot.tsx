@@ -74,7 +74,8 @@ export function OverlayRoot() {
   })
   const processingActive = useTextProcessingEnabled(gameVoice ? 'game:translation' : meetingActive ? 'meeting' : 'quick-interpret', model)
   const wordRules = processingActive ? words : { ...words, maskEnabled: false }
-  const meetingRows = meeting?.segments?.filter(segment => gameVoice || meetingSettings.captionScope === 'both' || segment.direction === meetingSettings.captionScope) ?? []
+  const captionScope = gameVoice ? meeting.captionScope ?? 'both' : meetingSettings.captionScope
+  const meetingRows = meeting?.segments?.filter(segment => captionScope === 'both' || segment.direction === captionScope) ?? []
   const session = meetingActive ? { ...quick, status: 'running' as const, sessionId: meeting.meetingId ?? null, segments: meetingRows, interim: null } : quick
   const labelOf = (segment: typeof meetingRows[number]) => {
     const speakers = [...new Set(meetingRows.filter(item => item.direction === segment.direction).map(item => item.speakerId).filter(Boolean))]
