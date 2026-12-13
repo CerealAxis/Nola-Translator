@@ -1568,13 +1568,6 @@ function collectPythonTree() {
 
 await collectRendererTree()
 await collectPackagedNodeModules()
-const NOTO_CJK_REVISION = 'f8d157532fbfaeda587e826d4cd5b21a49186f7c'
-const notoCjkLicense = readText(join(ROOT, 'browser', 'extension', 'assets', 'fonts', 'OFL-Noto-CJK.txt'))
-if (notoCjkLicense === null) {
-  report('unresolved', 'Noto Sans CJK', 'browser/extension/assets/fonts/OFL-Noto-CJK.txt is missing')
-} else {
-  addEntry('Noto Sans CJK', NOTO_CJK_REVISION, notoCjkLicense, 'browser-extension')
-}
 const tweakcnLicense = readText(join(ROOT, 'assets', 'licenses', 'tweakcn-Apache-2.0.txt'))
 if (tweakcnLicense === null) {
   report('unresolved', 'tweakcn theme presets', 'assets/licenses/tweakcn-Apache-2.0.txt is missing')

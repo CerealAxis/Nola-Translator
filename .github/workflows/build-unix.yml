@@ -48,6 +48,8 @@ jobs:
           npm ci
           node node_modules/electron/install.js
       - run: npm run dist:${{ matrix.target }}
+        env:
+          NODE_OPTIONS: --max-old-space-size=6144
       - uses: actions/upload-artifact@v7
         with:
           name: desktop-${{ matrix.target }}-${{ matrix.arch }}

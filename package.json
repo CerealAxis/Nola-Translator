@@ -248,6 +248,7 @@
       "include": "build/installer.nsh"
     },
     "linux": {
+      "icon": "assets/brand/nola-logo.svg",
       "target": [
         "deb",
         "rpm"
@@ -322,6 +323,7 @@
       ]
     },
     "mac": {
+      "icon": "assets/brand/nola-logo.svg",
       "target": [
         "dmg"
       ],
