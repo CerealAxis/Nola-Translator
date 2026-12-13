@@ -4,34 +4,94 @@ on:
     branches: ['**']
   pull_request:
   workflow_dispatch:
+  workflow_call:
+    inputs:
+      release-tag:
+        type: string
+        required: true
 permissions:
   contents: read
 concurrency:
-  group: build-${{ github.event.pull_request.number || github.ref }}
-  cancel-in-progress: true
+  group: build-${{ inputs.release-tag && github.run_id || github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ !inputs.release-tag }}
 jobs:
-  unix:
-    uses: ./.github/workflows/build-unix.yml
-  windows:
-    runs-on: windows-2022
+  package:
+    name: ${{ matrix.target }} (${{ matrix.arch }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { runner: windows-2022, target: windows, arch: x64 }
+          - { runner: ubuntu-24.04, target: linux, arch: x64 }
+          - { runner: macos-15-intel, target: mac, arch: x64 }
+          - { runner: macos-15, target: mac, arch: arm64 }
+    runs-on: ${{ matrix.runner }}
     timeout-minutes: 90
+    env:
+      RELEASE_TAG: ${{ inputs.release-tag }}
+      BUILD_COMMIT: ${{ github.event.pull_request.head.sha || github.sha }}
+      CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+      NODE_OPTIONS: --max-old-space-size=6144
     steps:
       - uses: actions/checkout@v6
-      - name: Set development version
-        shell: pwsh
-        env:
-          BUILD_COMMIT: ${{ github.event.pull_request.head.sha || github.sha }}
+        with:
+          ref: ${{ inputs.release-tag || github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '24'
+          cache: npm
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+          architecture: ${{ matrix.arch }}
+          cache: ${{ runner.os == 'Windows' && 'pip' || '' }}
+          cache-dependency-path: engine/requirements-base.txt
+      - name: Install Linux packaging tools
+        if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y rpm libx11-dev pulseaudio-utils
+      - name: Set package version and install dependencies
+        shell: bash
         run: |
-          $version = (Get-Content package.json -Raw | ConvertFrom-Json).version.Split('-')[0].Split('+')[0]
-          if ($env:BUILD_COMMIT -notmatch '^[0-9a-fA-F]{40}$') { throw 'Expected a full Git commit SHA' }
-          $shaSuffix = $env:BUILD_COMMIT.Substring($env:BUILD_COMMIT.Length - 5).ToLowerInvariant()
-          npm version "$version-dev.$shaSuffix" --no-git-tag-version --ignore-scripts
-          if ($LASTEXITCODE -ne 0) { throw 'Setting development version failed' }
-      - id: package
-        uses: ./.github/actions/build-windows
-      - name: Upload downloads
+          test "$(node -p process.arch)" = '${{ matrix.arch }}'
+          if [[ -n "$RELEASE_TAG" ]]; then
+            [[ "$RELEASE_TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?(\+[0-9A-Za-z.-]+)?$ ]] || { echo 'Invalid release tag'; exit 1; }
+            version="${RELEASE_TAG#v}"
+          else
+            [[ "$BUILD_COMMIT" =~ ^[0-9a-fA-F]{40}$ ]] || { echo 'Expected a full Git commit SHA'; exit 1; }
+            version="$(node -p 'require("./package.json").version.split(/[-+]/)[0]')-dev.${BUILD_COMMIT: -5}"
+          fi
+          npm version "$version" --no-git-tag-version --ignore-scripts --allow-same-version
+          npm ci
+      - name: Check JavaScript and Electron notices
+        if: runner.os == 'Windows'
+        run: node scripts/gen-third-party-notices.mjs --check-renderer
+      - name: Build Windows installer and source archive
+        if: runner.os == 'Windows'
+        id: windows
+        shell: pwsh
+        run: ./scripts/ci-build-windows.ps1
+      - name: Build Linux or macOS installers
+        if: runner.os != 'Windows'
+        shell: bash
+        run: |
+          node node_modules/electron/install.js
+          npm run dist:${{ matrix.target }}
+      - name: Upload Windows installer and source archive
+        if: runner.os == 'Windows'
         uses: ./.github/actions/upload-distributions
         with:
-          exe-x64: ${{ steps.package.outputs.exe-x64 }}
-          source: ${{ steps.package.outputs.source }}
+          exe-x64: ${{ steps.windows.outputs.exe-x64 }}
+          source: ${{ steps.windows.outputs.source }}
+          retention-days: ${{ inputs.release-tag && 30 || 14 }}
+      - name: Upload Linux or macOS installers
+        if: runner.os != 'Windows'
+        uses: actions/upload-artifact@v7
+        with:
+          name: desktop-${{ matrix.target }}-${{ matrix.arch }}
+          path: |
+            release/*.deb
+            release/*.rpm
+            release/*.dmg
+          if-no-files-found: error
           retention-days: 14

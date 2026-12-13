@@ -29,11 +29,11 @@ For development on a non-Windows host, run `npm run build:python`,
 
 ## GitHub Actions
 
-`build.yml` builds development artifacts for pushes, pull requests and manual runs.
-`release.yml` uses the release tag for package versions. The Windows job creates the
-release and attaches the installer and source ZIP. The reusable `build-unix.yml`
-workflow builds Linux and both Mac architectures independently, then attaches the
-installers to the same release. Development builds never upload release assets.
+`build.yml` runs one matrix for Windows x64, Linux x64, Intel Mac and Apple Silicon.
+Branch pushes, pull requests and manual runs produce development artifacts.
+`release.yml` calls the same matrix with the release tag as the package version.
+After all four builds succeed, one publish job checks the Windows installer, source ZIP,
+DEB, RPM and both DMGs before attaching them to the release. Only that job has write access.
 
 Nola-Extension owns the extension ZIP files and Edge store submission. Nola-Docs owns
 the VitePress build and Pages deployment. The desktop app keeps the native messaging

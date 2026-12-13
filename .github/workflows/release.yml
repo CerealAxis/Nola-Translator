@@ -5,54 +5,49 @@ on:
   release:
     types: [published]
 permissions:
-  contents: write
+  contents: read
 concurrency:
   group: release-${{ github.event.release.tag_name || github.ref_name }}
   cancel-in-progress: false
 jobs:
-  unix:
-    needs: windows
-    uses: ./.github/workflows/build-unix.yml
+  build:
+    uses: ./.github/workflows/build.yml
     with:
       release-tag: ${{ github.event.release.tag_name || github.ref_name }}
-  windows:
-    runs-on: windows-2022
-    timeout-minutes: 90
+  publish:
+    needs: build
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
     env:
       RELEASE_TAG: ${{ github.event.release.tag_name || github.ref_name }}
     steps:
-      - uses: actions/checkout@v6
+      - name: Download Windows installer and source ZIP intact
+        uses: actions/download-artifact@v8
         with:
-          ref: ${{ github.event.release.tag_name || github.ref_name }}
-      - name: Set release version from tag
-        shell: pwsh
-        run: |
-          if ($env:RELEASE_TAG -notmatch '^v\d+\.\d+\.\d+(-[0-9A-Za-z.-]+)?(\+[0-9A-Za-z.-]+)?$') { throw 'Release tag must be vMAJOR.MINOR.PATCH, optionally with prerelease/build suffixes' }
-          npm version $env:RELEASE_TAG.Substring(1) --no-git-tag-version --ignore-scripts --allow-same-version
-          if ($LASTEXITCODE -ne 0) { throw 'Setting release version failed' }
-      - id: package
-        uses: ./.github/actions/build-windows
-      - name: Upload downloads
-        uses: ./.github/actions/upload-distributions
+          pattern: Nola-Translator-*
+          path: release
+          merge-multiple: true
+          skip-decompress: true
+      - name: Extract Linux and macOS installers
+        uses: actions/download-artifact@v8
         with:
-          exe-x64: ${{ steps.package.outputs.exe-x64 }}
-          source: ${{ steps.package.outputs.source }}
-          retention-days: 30
+          pattern: desktop-*
+          path: release
+          merge-multiple: true
       - name: Publish release assets
-        id: release
-        shell: pwsh
+        shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
         run: |
-          $tagPrerelease = $env:RELEASE_TAG.Split('+')[0].Contains('-')
-          gh release view $env:RELEASE_TAG --json tagName 2>$null
-          if ($LASTEXITCODE -ne 0) {
-            $options = @('--generate-notes', '--verify-tag')
-            if ($tagPrerelease) { $options += '--prerelease' }
-            gh release create $env:RELEASE_TAG @options
-            if ($LASTEXITCODE -ne 0) { throw 'Creating release failed' }
-          }
-          $assets = @(Get-ChildItem -LiteralPath release -File | Where-Object { $_.Name -like '*-Setup.exe' -or $_.Name -like '*-Source.zip' } | ForEach-Object FullName)
-          gh release upload $env:RELEASE_TAG @assets --clobber
-          if ($LASTEXITCODE -ne 0) { throw 'Uploading release assets failed' }
+          assets=(release/*-Setup.exe release/*-Source.zip release/*.deb release/*.rpm release/*-x64.dmg release/*-arm64.dmg)
+          for file in "${assets[@]}"; do
+            test -s "$file" || { echo "Missing release asset: $file"; exit 1; }
+          done
+          if ! gh release view "$RELEASE_TAG" --json tagName; then
+            options=(--generate-notes --verify-tag)
+            if [[ "${RELEASE_TAG%%+*}" == *-* ]]; then options+=(--prerelease); fi
+            gh release create "$RELEASE_TAG" "${options[@]}"
+          fi
+          gh release upload "$RELEASE_TAG" "${assets[@]}" --clobber
