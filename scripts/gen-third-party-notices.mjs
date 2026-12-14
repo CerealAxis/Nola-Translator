@@ -1182,6 +1182,12 @@ function addNodePackage(name, version, directory) {
     (file) => /^COPYING/i.test(file),
   ])
   let licenseText = found ? readText(found.path) : null
+  // Expo ships the font license separately from the package's MIT license.
+  if (name.startsWith('@expo-google-fonts/')) {
+    const fontLicense = readText(join(directory, 'LICENSE_FONT'))
+    if (!fontLicense) report('unresolved', name, 'Missing LICENSE_FONT')
+    else if (licenseText) licenseText = licenseText.trimEnd() + '\n\n' + fontLicense
+  }
   if (licenseText === null && (name === '@editorcn/editor' || name === '@editorcn/block-editor')) {
     // The editorcn npm bundles omit the license included by the upstream repository.
     licenseText = readText(join(ROOT, 'src', 'renderer', 'features', 'feedback', 'editorcn', 'LICENSE'))
