@@ -1,3 +1,4 @@
+import { supportsModelRuntime } from '../../shared/model-engines'
 import { astrBotSpeechPreset } from '../../shared/astrbot-speech-presets'
 import type { ModelConfiguration } from '../../shared/model-capabilities'
 /**
@@ -95,6 +96,7 @@ function setBusy(ids: Iterable<string>): void {
 
 /** Replaces one record in place, leaving list order and every other reference alone. */
 function patchResource(resource: ResourceRecord): void {
+  if (!supportsModelRuntime(resource)) return
   if (resource.resourceId.startsWith('hub:') && resource.phase === 'remove') {
     if (resource.state === 'idle' && !resource.installed) {
       removedResources.add(resource.resourceId)
@@ -180,7 +182,7 @@ export async function loadModels(options: { includeDevices?: boolean } = {}): Pr
     ])
     modelsStore.setState({
       storagePath: snapshot.storagePath,
-      resources: snapshot.resources,
+      resources: snapshot.resources.filter(supportsModelRuntime),
       devices,
       credentials: await credentials,
       loaded: true,
@@ -351,7 +353,7 @@ export function attachModelsStore(next: NolaBridge): void {
         // Whole-table snapshot; the 200ms download events take the branches below.
         modelsStore.setState({
           storagePath: event.storagePath,
-          resources: event.resources,
+          resources: event.resources.filter(supportsModelRuntime),
           loaded: true,
         })
         break

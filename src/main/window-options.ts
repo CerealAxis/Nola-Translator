@@ -1,7 +1,7 @@
 import { existsSync } from 'node:fs'
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
-import { app } from 'electron'
+import { app, screen } from 'electron'
 
 import type { BrowserWindow, BrowserWindowConstructorOptions } from 'electron'
 
@@ -75,11 +75,13 @@ export function createMainWindowOptions(
   mainDirectory?: string
 ): BrowserWindowConstructorOptions {
   const icon = mainDirectory ? resolveWindowIconPath(mainDirectory) : undefined
+  const area = screen.getPrimaryDisplay().workArea
+  const width = Math.min(1180, Math.floor(area.width * 0.9))
+  const height = Math.min(780, Math.floor(area.height * 0.9))
   return {
-    width: 1180,
-    height: 780,
-    minWidth: 760,
-    minHeight: 560,
+    width, height, center: true,
+    minWidth: Math.min(760, width),
+    minHeight: Math.min(560, height),
     resizable: true,
     show: false,
     autoHideMenuBar: true,

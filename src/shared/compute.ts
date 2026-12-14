@@ -200,5 +200,15 @@ export const CRISP_RUNTIME_VERSIONS = platformRuntimes?.crisp ?? [
   { id: 'crispasr-0-8-43-vulkan', version: '0.8.43', backend: 'vulkan', name: 'CrispASR 0.8.43 (Vulkan + CPU)', files: LEGACY_CRISP_RUNTIME_FILES },
 ]
 
+export const supportedRuntimeKinds = RUNTIME_KINDS.filter(kind => {
+  switch (kind) {
+    case 'engine': return !platformRuntimes || platformRuntimes.recipes.some(recipe =>
+      [recipe.wheel, ...recipe.companions].every(item => compatibleRuntimeWheel(item.filename)))
+    case 'llama': return !platformRuntimes || platformRuntimes.packages.some(pkg => pkg.kind === 'llama')
+    case 'crisp': return CRISP_RUNTIME_VERSIONS.length > 0
+    case 'onnx': return ONNX_RUNTIME_VERSIONS.length > 0
+  }
+})
+
 export const BUNDLED_CRISP_RUNTIME = platformRuntimes ? CRISP_RUNTIME_VERSIONS[0]
   : CRISP_RUNTIME_VERSIONS.find(item => item.id === 'crispasr-0-8-55-vulkan')

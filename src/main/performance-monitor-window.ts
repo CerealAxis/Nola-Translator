@@ -39,7 +39,6 @@ export class PerformanceMonitorWindow {
 
     const window = this.window = new BrowserWindow({
       ...createMainWindowOptions(resolvePreloadPath(this.mainDir), theme, this.mainDir),
-      width: 1280, height: 850, minWidth: 640, minHeight: 480,
       titleBarStyle: 'default', titleBarOverlay: false,
     })
     window.webContents.setWindowOpenHandler(() => ({ action: 'deny' }))
@@ -60,7 +59,6 @@ export class PerformanceMonitorWindow {
         : window.loadFile(join(this.mainDir, '../renderer/performance-monitor.html'), { query })
       await this.loading
       if (!window.isDestroyed() && this.available()) {
-        window.maximize()
         window.show()
       } else if (!window.isDestroyed()) window.destroy()
     } catch (error) {

@@ -10,12 +10,11 @@ import { notifyRetryableFailure, notifySuccess } from '@/components/primitives/n
 import { useI18n } from '@/i18n'
 import { pathOf } from '@/routes'
 import { actions, stores, useStore } from '@/store'
-import { CRISP_RUNTIME_VERSIONS, DEFAULT_ONNX_RUNTIME_ID, isRuntimeKind, ONNX_RUNTIME_BACKENDS, ONNX_RUNTIME_VERSIONS, RUNTIME_KINDS, type LocalRuntime, type OnnxBackend, type RuntimeKind, type RuntimeSnapshot } from '../../../../shared/compute'
+import { CRISP_RUNTIME_VERSIONS, DEFAULT_ONNX_RUNTIME_ID, isRuntimeKind, ONNX_RUNTIME_BACKENDS, ONNX_RUNTIME_VERSIONS, supportedRuntimeKinds as KINDS, type LocalRuntime, type OnnxBackend, type RuntimeKind, type RuntimeSnapshot } from '../../../../shared/compute'
 import { claimRuntimeFailure, releaseRuntimeFailure } from '../settingsErrorChannel'
 import { SettingsRow } from '../SettingsRow'
 import { SettingGroup, SettingSelect, SettingSwitch } from '../SettingsPage'
 
-const KINDS = RUNTIME_KINDS.filter(kind => kind !== 'crisp' || CRISP_RUNTIME_VERSIONS.length > 0)
 const BRANDS: Record<RuntimeKind, string> = { engine: 'PyTorch', llama: 'llama.cpp', crisp: 'CrispASR', onnx: 'ONNX Runtime' }
 const ONNX_INSTALL_CHOICES = ONNX_RUNTIME_VERSIONS.filter(item => !item.legacy)
 const BACKEND_LABELS: Record<string, string> = {
@@ -51,7 +50,7 @@ export function RuntimeComponents() {
   const state = useStore(stores.settings, s => s)
   const sessionBusy = useStore(stores.session, s => ['starting', 'running', 'paused', 'stopping'].includes(s.status))
   const runtimes = state.runtimes
-  const [active, setActive] = useState<RuntimeKind>('engine')
+  const [active, setActive] = useState<RuntimeKind>(KINDS[0] ?? 'engine')
   const [selected, setSelected] = useState<Record<RuntimeKind, string>>({ engine: '', llama: '', crisp: '', onnx: DEFAULT_ONNX_RUNTIME_ID })
   const [force, setForce] = useState({ engine: false, llama: false, crisp: false, onnx: false })
   const [confirmKind, setConfirmKind] = useState<RuntimeKind | null>(null)

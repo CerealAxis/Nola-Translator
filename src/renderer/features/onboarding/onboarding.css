@@ -99,6 +99,10 @@
   padding-block-start: var(--space-2);
 }
 
+[data-platform="darwin"] .nola-onboarding__nav {
+  padding-inline: var(--nola-traffic-lights);
+}
+
 .nola-onboarding__back { grid-column: 1; grid-row: 1; justify-self: start; }
 .nola-onboarding__exit { grid-column: 3; grid-row: 1; justify-self: end; }
 

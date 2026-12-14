@@ -1,4 +1,4 @@
-import type { ComputeSettings } from './compute'
+import { supportedRuntimeKinds, type ComputeSettings } from './compute'
 import type { ResourceRecord } from './contracts'
 
 export type InferenceEngine = 'pytorch' | 'llama' | 'crisp' | 'onnx'
@@ -17,6 +17,11 @@ export function modelEngines(model: Pick<ResourceRecord, 'provider'>): Inference
   if (['hymt2', 'hymt3', 'llama.cpp', 'llama-asr', 'index-translate'].includes(model.provider)) return ['llama']
   return []
 }
+export function supportsModelRuntime(model: Pick<ResourceRecord, 'provider'>): boolean {
+  const engines = modelEngines(model)
+  return !engines.length || engines.some(engine => supportedRuntimeKinds.includes(engine === 'pytorch' ? 'engine' : engine))
+}
+
 export function translationEngine(compute: ComputeSettings, provider?: string, modelId?: string): InferenceEngine {
   void compute
   const loader = provider ? modelEngines({ provider })[0] : undefined

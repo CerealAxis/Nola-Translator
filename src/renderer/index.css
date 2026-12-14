@@ -593,6 +593,27 @@ html[data-overlay-toast="true"] #splash {
   }
 }
 
+:root[data-platform="darwin"] {
+  --nola-traffic-lights: calc(var(--space-8) + var(--space-1));
+}
+
+[data-platform="darwin"] .nola-native-controls {
+  display: none;
+}
+
+[data-platform="darwin"] .nola-sidebar > [data-slot="sidebar-header"] {
+  height: var(--nola-titlebar-h);
+  -webkit-app-region: drag;
+}
+
+[data-platform="darwin"] .nola-sidebar-brand.button {
+  display: none;
+}
+
+[data-platform="darwin"] .nola-shell-layout:has(.nola-sidebar[data-state="collapsed"]) .nola-titlebar {
+  padding-inline-start: calc(var(--nola-traffic-lights) - var(--nola-sidebar-w));
+}
+
 /* The caption cluster is the last thing in the bar, so it runs flush against the
    window edge rather than leaving the bar's gutter as a strip past the close
    button. Declared after the narrow-window padding rule, which is otherwise the

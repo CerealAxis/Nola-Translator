@@ -159,7 +159,10 @@ function showMainWindow(): void {
 
 function createMainWindow({ theme, onboardingStatus, uiLanguage }: AppSettings): void {
   const preload = resolvePreloadPath(__dirname)
-  const window = new BrowserWindow(createMainWindowOptions(preload, theme, __dirname))
+  const window = new BrowserWindow({
+    ...createMainWindowOptions(preload, theme, __dirname),
+    ...(process.platform === 'darwin' ? { trafficLightPosition: { x: 12, y: 17 } } : {}),
+  })
   mainWindow = window
   window.webContents.on('did-start-navigation', (_event, _url, inPlace, mainFrame) => {
     if (mainFrame && !inPlace) comicTranslation?.rendererUnavailable()
@@ -195,7 +198,6 @@ function createMainWindow({ theme, onboardingStatus, uiLanguage }: AppSettings):
   window.webContents.on('destroyed', () => comicTranslation?.rendererUnavailable())
 
   window.once('ready-to-show', () => {
-    window.maximize()
     window.show()
   })
   window.on('close', event => {

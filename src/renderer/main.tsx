@@ -312,6 +312,8 @@ function Root() {
  * 那一刻文档已经画完了。同步渲染不引入额外工作，只是把这 310ms 从 load 之后挪到之前 ——
  * 没有输入需要响应、整棵树只渲染一次、这段时间里用户看到的仍然是启动画面。
  */
+if (window.nolaTranslator?.runtimeTarget?.startsWith('darwin-')) document.documentElement.dataset.platform = 'darwin'
+
 const rendererRoot = createRoot(document.getElementById('root')!)
 import.meta.hot?.dispose(() => rendererRoot.unmount())
 flushSync(() => {

@@ -1,9 +1,9 @@
 import { RECOMMENDED_CONFIGURATIONS, supportsTranslation } from '../../../shared/model-capabilities'
 import type { ResourceRecord } from '../../../shared/contracts'
-import { runtimeTarget, CRISP_RUNTIME_VERSIONS, type ComputeSettings, type ComputeSnapshot, type RuntimeSnapshot } from '../../../shared/compute'
+import { runtimeTarget, type ComputeSettings, type ComputeSnapshot, type RuntimeSnapshot } from '../../../shared/compute'
 import { INDEX_TRANSLATE_LANGUAGES } from '../../../shared/index-translate'
 import { normalizeLanguage } from '../../../shared/languages'
-import { modelEngines } from '../../../shared/model-engines'
+import { modelEngines, supportsModelRuntime } from '../../../shared/model-engines'
 import { estimatedVramMb } from '../models/model-fit'
 import { MODEL_SLOTS, type ModelSelections, type ModelSlot, type OnboardingPreferences } from './onboarding.store'
 
@@ -180,7 +180,7 @@ export function recommendSetup(
   const local = (candidates: readonly string[], alongside: string[] = []) => {
     const supported = candidates.filter(id => {
       const record = records.get(id)
-      return record && (CRISP_RUNTIME_VERSIONS.length || modelEngines(record).some(engine => engine !== 'crisp'))
+      return record && supportsModelRuntime(record)
         && fitsModels(records, device, [...alongside, id])
     })
     return supported.find(id => records.get(id)?.installed) ?? supported[0]
