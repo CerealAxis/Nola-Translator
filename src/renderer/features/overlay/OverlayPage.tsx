@@ -1,3 +1,4 @@
+import { ObsCaptions } from '../workspace/ObsCaptions'
 import { RunActionLabel } from '@/components/primitives/RunActionLabel'
 import { ModelAvailabilityLabel } from '@/features/workspace/ModelAvailabilityLabel'
 import { useModelOptions } from '@/model-options'
@@ -123,6 +124,7 @@ export function OverlayPage() {
         actions={<>
           <Button variant="secondary" onClick={() => navigate(settingsPath('appearance'))}>{t('shellUi.appearance')}</Button>
           <Button variant="secondary" onClick={() => void open()} disabled={opening} aria-busy={opening}>{t(overlayVisible ? 'overlay.close' : 'workspaceUi.openCaptions')}</Button>
+          <ObsCaptions />
           <Button onClick={() => navigate(WORKSPACE_START_PATH)}><RunActionLabel /></Button>
         </>} />
       <OverlayCaptionPreview config={config} translationDisabled={translationDisabled} sessionActive={sessionActive} />

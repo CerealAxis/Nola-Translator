@@ -48,7 +48,7 @@ export type { HubCompatibility, HubInspectResult, HubModelSummary, HubSearchResu
 export type { PrewarmErrorCode, PrewarmResult } from '../../shared/contracts'
 
 /** Route id for this app's multi-window UI; `routes.tsx` holds the hash mapping. */
-export type RouteId = 'onboarding' | 'voices' | 'workbench' | 'home' | 'workspace' | 'overlay' | 'meeting' | 'screen-translation' | 'video-translation' | 'game-translation' | 'game-translation-demo' | 'comic-translation' | 'model-gateway' | 'records' | 'record' | 'models' | 'settings' | 'downloads'
+export type RouteId = 'onboarding' | 'voices' | 'workbench' | 'home' | 'workspace' | 'overlay' | 'meeting' | 'screen-translation' | 'video-translation' | 'document-translation' | 'game-translation' | 'game-translation-demo' | 'comic-translation' | 'model-gateway' | 'records' | 'record' | 'models' | 'settings' | 'downloads'
 
 export interface NolaBridge {
   voices?: import('../../shared/tts/voice-library-api').VoiceLibraryApi
@@ -166,6 +166,8 @@ export interface NolaBridge {
     cancelLanguageModel?(id: string): Promise<void>
     releaseDirectModel?(): Promise<void>
     agentWorkspace?(action: import('../../shared/agent-workspace').WorkspaceAction): Promise<import('../../shared/agent-workspace').AgentWorkspaceSnapshot>
+    printDocumentText?: import('../../shared/document-pdf').PrintDocumentText
+    configureObs?: import('../../shared/obs-captions').ConfigureObs
     directModel?(request: import('../../shared/agent-workspace').DirectModelRequest, inspect?: boolean): Promise<import('../../shared/agent-workspace').DirectModelResult>
     listCloudModels?(request: import('../../shared/cloud-model-tools').CloudModelListRequest): Promise<import('../../shared/cloud-model-tools').RemoteChatModel[]>
     probeCloudModel?(request: import('../../shared/cloud-model-tools').CloudModelProbeRequest): Promise<{ audio?: string }>
@@ -246,6 +248,8 @@ export const BRIDGE_TIERS: Record<string, 'ipc' | 'ipc-new'> = {
   'app.cancelLanguageModel': 'ipc',
   'app.releaseDirectModel': 'ipc',
     'app.agentWorkspace': 'ipc',
+    'app.printDocumentText': 'ipc',
+    'app.configureObs': 'ipc',
     'app.directModel': 'ipc',
   'app.streamLanguageModel': 'ipc',
   'app.resolveLanguageModelAudio': 'ipc',

@@ -1,3 +1,4 @@
+import { ObsCaptions } from '../workspace/ObsCaptions'
 import { RunActionLabel } from '@/components/primitives/RunActionLabel'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Captions, CircleHelp, Copy, MessagesSquare } from 'lucide-react'
@@ -354,6 +355,7 @@ export function MeetingModePage() {
     <PageHeader title={t('meeting.title')} subtitle={t('meeting.pageDescription')} actions={<>
       <Button variant="secondary" onClick={() => navigate(MEETING_READER_PATH)}><MessagesSquare data-icon="inline-start" />{t('meeting.conversation')}</Button>
       <Button variant="secondary" onClick={() => void actions.settings.showOverlay('workspace').then(opened => { if (opened === false) notifyError(t('workspaceUi.overlayFailed')) }).catch(error => notifyError(t('workspaceUi.overlayFailed'), { cause: error }))}><Captions data-icon="inline-start" />{t('workspaceUi.openOverlay')}</Button>
+      <ObsCaptions meeting />
       <Button variant={canStop ? 'danger' : 'default'} disabled={!available || pending || occupied || installing || !canStop && cableRequired} onClick={() => void run().then(started => {
         if (started?.state === 'running' && window.location.hash === pathOf('meeting')) navigate(MEETING_READER_PATH)
       })}>

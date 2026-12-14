@@ -17,7 +17,7 @@ export interface SettingRowProps {
   descriptionTooltip?: boolean
 }
 const LABEL_CLASS = 'type-body font-medium text-foreground'
-const TOOLTIP_CLASS = 'z-popup max-w-96 whitespace-normal break-all rounded-nola-ui-xl bg-overlay p-2 type-body text-overlay-foreground shadow-overlay'
+const TOOLTIP_CLASS = 'z-popup max-w-96 whitespace-normal break-all rounded-nola-ui-xl bg-overlay p-2 text-overlay-foreground shadow-overlay'
 export function SettingRow({ label, desc, children, className = '', descriptionTooltip = false }: SettingRowProps) {
   const labelId = useId()
   return (

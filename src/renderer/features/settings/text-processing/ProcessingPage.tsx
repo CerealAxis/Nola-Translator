@@ -24,13 +24,13 @@ export interface BreadcrumbEntry {
 type ScopeTarget = Extract<GlossaryScope, { mode: 'selected' }>['targets'][number]
 export const scopeLabels = {
   realtime: 'nav.workspace', meeting: 'meeting.navTitle', game: 'suite.gameTitle',
-  video: 'suite.videoTitle', comic: 'suite.comicTitle', screen: 'screen.navTitle', tool: 'workbench.title',
+  video: 'suite.videoTitle', document: 'documents.title', comic: 'suite.comicTitle', screen: 'screen.navTitle', tool: 'workbench.title',
 } as const
 type ScopeOption = keyof typeof scopeLabels
 export const scopeOptions = Object.keys(scopeLabels) as ScopeOption[]
 
 function newTarget(kind: ScopeOption): ScopeTarget {
-  if (kind === 'realtime' || kind === 'meeting' || kind === 'video' || kind === 'tool') return { kind }
+  if (kind === 'realtime' || kind === 'meeting' || kind === 'video' || kind === 'document' || kind === 'tool') return { kind }
   return { kind, ids: '*' }
 }
 

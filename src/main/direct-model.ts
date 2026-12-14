@@ -1,3 +1,4 @@
+import { translateDocument } from './document-translation'
 import { directModelRequestSchema, type DirectModelRequest, type DirectModelResult } from '../shared/agent-workspace'
 import type { AppSettings, CredentialProvider } from '../shared/settings'
 
@@ -14,5 +15,9 @@ export interface DirectModelServices {
 export async function runDirectModel(services: DirectModelServices, raw: DirectModelRequest, signal: AbortSignal, inspect = false): Promise<DirectModelResult> {
   if (!services.inferModel) throw new Error('Model inference service unavailable')
   signal.throwIfAborted()
-  return services.inferModel(directModelRequestSchema.parse(raw), signal, inspect)
+  const request = directModelRequestSchema.parse(raw)
+  if (!inspect && request.scenario === 'document' && request.kind === 'mt' && !request.image) {
+    return translateDocument(request, services.inferModel.bind(services), signal)
+  }
+  return services.inferModel(request, signal, inspect)
 }

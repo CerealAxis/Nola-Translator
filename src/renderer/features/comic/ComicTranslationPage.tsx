@@ -4,13 +4,8 @@ import {
   ArrowLeft,
   BookOpen,
   Check,
-  ChevronLeft,
-  ChevronRight,
   FolderInput,
   Languages,
-  Minus,
-  PanelRight,
-  Plus,
   Search,
   Trash2,
 } from 'lucide-react'
@@ -51,11 +46,7 @@ import {
   TooltipContent,
   TooltipTrigger,
 } from '@/components/ui/tooltip'
-import {
-  Popover,
-  PopoverContent,
-  PopoverTrigger,
-} from '@/components/ui/popover'
+import { ReaderControls } from '@/components/reading/ReaderControls'
 import {
   dismissNotice,
   notifyError,
@@ -204,53 +195,6 @@ function LoadedReaderImage({
   )
 }
 
-function ComicToolbarValue({ label, value, suffix, onCommit }: {
-  label: string
-  value: number
-  suffix: string
-  onCommit: (value: number) => void
-}) {
-  const [draft, setDraft] = useState<string | null>(null)
-  const input = useRef<HTMLInputElement>(null)
-  const editing = draft !== null
-
-  useLayoutEffect(() => {
-    if (editing) input.current?.select()
-  }, [editing])
-
-  return <Input
-    ref={input}
-    className="comic-toolbar-edit"
-    aria-label={label}
-    type="text"
-    inputMode="numeric"
-    spellCheck={false}
-    value={draft ?? `${value}${suffix}`}
-    onMouseDown={event => {
-      if (event.button === 0 && !editing) {
-        event.preventDefault()
-        event.currentTarget.focus()
-      }
-    }}
-    onFocus={() => setDraft(String(value))}
-    onChange={event => setDraft(event.currentTarget.value)}
-    onBlur={event => {
-      const text = event.currentTarget.value.trim()
-      const number = Number(text)
-      if (editing && /^\d+$/.test(text) && Number.isSafeInteger(number)) onCommit(number)
-      setDraft(null)
-    }}
-    onKeyDown={event => {
-      if (event.key === 'Enter' || event.key === 'Escape') {
-        event.preventDefault()
-        event.stopPropagation()
-        if (event.key === 'Escape') event.currentTarget.value = ''
-        event.currentTarget.blur()
-      }
-    }}
-  />
-}
-
 function ComicReader({
   projectId,
   pageId,
@@ -270,7 +214,6 @@ function ComicReader({
   )
   const [kind, setKind] = useState<'source' | 'rendered'>('source')
   const [zoom, setZoom] = useState<number | 'page' | 'width'>('page')
-  const [zoomMenu, setZoomMenu] = useState(false)
   const [viewport, setViewport] = useState({ width: 0, height: 0 })
   const [visible, setVisible] = useState(new Set<string>())
   const host = useRef<HTMLDivElement>(null)
@@ -414,92 +357,7 @@ function ComicReader({
               </ToggleGroupItem>
             </ToggleGroup>
           </div>
-          <div className="comic-toolbar-center">
-            <div className="comic-toolbar-group comic-toolbar-controls">
-              <Button
-                variant="bare"
-                size="icon-sm"
-                aria-label={t('suite.comicZoomOut')}
-                onClick={() => setZoom(Math.max(0.1, scale / 1.2))}
-              >
-                <Minus />
-              </Button>
-              <ComicToolbarValue
-                label={t('suite.comicZoomValue')}
-                value={Math.max(10, Math.round(scale * 100))}
-                suffix="%"
-                onCommit={value => setZoom(Math.min(8, Math.max(0.1, value / 100)))}
-              />
-              <Button
-                variant="bare"
-                size="icon-sm"
-                aria-label={t('suite.comicZoomIn')}
-                onClick={() => setZoom(Math.min(8, scale * 1.2))}
-              >
-                <Plus />
-              </Button>
-              <Popover open={zoomMenu} onOpenChange={setZoomMenu}>
-                <PopoverTrigger
-                  render={
-                    <Button
-                      variant="bare"
-                      size="icon-sm"
-                      aria-label={t('suite.comicZoomMode')}
-                    />
-                  }
-                >
-                  <PanelRight />
-                </PopoverTrigger>
-                <PopoverContent className="comic-action-menu">
-                  {(['width', 'page', 1] as const).map((value) => (
-                    <Button
-                      key={value}
-                      variant="bare"
-                      size="sm"
-                      onClick={() => {
-                        setZoom(value)
-                        setZoomMenu(false)
-                      }}
-                    >
-                      {t(
-                        value === 'width'
-                          ? 'suite.comicFitWidth'
-                          : value === 'page'
-                            ? 'suite.comicFitPage'
-                            : 'suite.comicOriginalScale',
-                      )}
-                    </Button>
-                  ))}
-                </PopoverContent>
-              </Popover>
-            </div>
-            <div className="comic-toolbar-group comic-toolbar-controls">
-              <Button
-                variant="bare"
-                size="icon-sm"
-                aria-label={t('suite.previous')}
-                disabled={pageIndex === 0}
-                onClick={() => jump(pageIndex - 1)}
-              >
-                <ChevronLeft />
-              </Button>
-              <ComicToolbarValue
-                label={t('suite.comicJumpToPage')}
-                value={pageIndex + 1}
-                suffix={`/${project.pages.length}`}
-                onCommit={value => jump(value - 1)}
-              />
-              <Button
-                variant="bare"
-                size="icon-sm"
-                aria-label={t('suite.next')}
-                disabled={pageIndex >= project.pages.length - 1}
-                onClick={() => jump(pageIndex + 1)}
-              >
-                <ChevronRight />
-              </Button>
-            </div>
-          </div>
+          <ReaderControls scale={scale} setZoom={setZoom} pageIndex={pageIndex} pageCount={project.pages.length} jump={jump} />
           <div className="comic-toolbar-group comic-toolbar-end">
             <Button
               size="sm"

@@ -1,4 +1,4 @@
-import type { CSSProperties } from 'react'
+import { useEffect, useState, type CSSProperties } from 'react'
 
 import { Button } from '@/components/ui/button'
 import { ColorPicker } from '@/components/ui/color-picker'
@@ -10,7 +10,8 @@ import { DEFAULT_SETTINGS, LANGUAGE_LABELS, languageName } from '@/bridge'
 import { CAPTION_SCHEMES } from '@/features/overlay'
 import { captionScrimColor } from '@/features/overlay/scrimColor'
 import { useI18n } from '@/i18n'
-import { sessionStore, stores, updateSettings, useStore } from '@/store'
+import { ObsPreview, obsDefaults, readObsStyle, syncObs } from '../../workspace/ObsCaptions'
+import { getBridge, sessionStore, stores, updateSettings, useStore } from '@/store'
 import { reportSettingsFailure } from '../settingsErrorChannel'
 import { SettingsRow } from '../SettingsRow'
 import { SettingGroup, SettingSelect, SettingSwitch, SettingTabs } from '../SettingsPage'
@@ -126,6 +127,7 @@ export function AppearanceTab({ settings }: SettingsPanelProps) {
           <ColorControl label={t('settings.backgroundColor')} value={overlay.backgroundColor} onChange={(backgroundColor) => write({ backgroundColor })} />
         </div>
       </SettingGroup>
+      <ObsStyleSettings />
     </div>
   )
 }
@@ -140,4 +142,60 @@ export interface ColorControlProps { label: string; value: string; onChange: (va
 
 function ColorControl({ label, value, onChange }: ColorControlProps) {
   return <div className="settings-color"><span>{label}</span><ColorPicker label={label} value={value} presets={PRESET_COLORS} onChange={onChange} /></div>
+}
+
+function ObsStyleSettings() {
+  const { t } = useI18n()
+  const [style, setStyle] = useState(readObsStyle)
+  const [fonts, setFonts] = useState<string[]>(['Arial', 'Segoe UI'])
+  useEffect(() => {
+    void getBridge()?.settings.listInstalledFonts?.().then(names => {
+      setFonts(names.filter(name => /^[\p{L}\p{M}\p{N} ._()-]{1,128}$/u.test(name)))
+    }).catch(error => reportSettingsFailure(t('suite.actionFailed'), error))
+  }, [])
+  useEffect(() => {
+    void syncObs().catch(error => reportSettingsFailure(t('modelsSettingsUi.saveError'), error))
+  }, [style, t])
+  function write(change: Partial<typeof obsDefaults>) {
+    const next = { ...style, ...change }
+    try {
+      localStorage.setItem('obs.style', JSON.stringify(next))
+      setStyle(next)
+    } catch (error) {
+      reportSettingsFailure(t('modelsSettingsUi.saveError'), error)
+    }
+  }
+  function slider(key: 'sourceSize' | 'targetSize' | 'weight' | 'lineHeight' | 'opacity' | 'duration' | 'delay',
+    label: string, min: number, max: number, step: number, unit?: string) {
+    return <SliderRow label={label} min={min} max={max} step={step} unit={unit} value={style[key]} onChange={value => write({ [key]: value })} />
+  }
+  return <SettingGroup legend={t('obs.title')} headingAction={
+    <Button variant="secondary" size="sm" onClick={() => write(obsDefaults)}>{t('modelsSettingsUi.resetAppearance')}</Button>
+  }>
+    <ObsPreview style={style} />
+    <SettingsRow label={t('videoTranslation.display')}>
+      <SettingTabs label={t('videoTranslation.display')} value={style.display} onChange={display => write({ display })}
+        options={(['both', 'source', 'target'] as const).map(value => ({ value, label: t(`videoTranslation.${value}`) }))} />
+    </SettingsRow>
+    <SettingsRow label={t('videoTranslation.align')}>
+      <SettingTabs label={t('videoTranslation.align')} value={style.align} onChange={align => write({ align })}
+        options={(['left', 'center', 'right'] as const).map(value => ({ value, label: t(`videoTranslation.${value}`) }))} />
+    </SettingsRow>
+    <SettingsRow label={t('videoTranslation.font')}>
+      <SettingSelect ariaLabel={t('videoTranslation.font')} value={style.font} onChange={font => write({ font })}
+        options={Array.from(new Set([obsDefaults.font, ...fonts]), value => ({ value, label: value, fontFamily: value }))} />
+    </SettingsRow>
+    {slider('sourceSize', t('settings.sourceFontSize'), 10, 64, 1, 'px')}
+    {slider('targetSize', t('settings.translationFontSize'), 10, 64, 1, 'px')}
+    {slider('weight', t('obs.weight'), 100, 900, 100)}
+    {slider('lineHeight', t('settings.lineHeight'), 1, 2.5, 0.05)}
+    {slider('opacity', t('settings.backgroundOpacity'), 0, 100, 1, '%')}
+    <div className="settings-colors">
+      <ColorControl label={t('settings.sourceColor')} value={style.sourceColor} onChange={sourceColor => write({ sourceColor })} />
+      <ColorControl label={t('settings.translationColor')} value={style.targetColor} onChange={targetColor => write({ targetColor })} />
+      <ColorControl label={t('settings.backgroundColor')} value={style.background} onChange={background => write({ background })} />
+    </div>
+    {slider('duration', t('obs.duration'), 1, 15, 1, 's')}
+    {slider('delay', t('obs.delay'), 0, 5000, 100, 'ms')}
+  </SettingGroup>
 }

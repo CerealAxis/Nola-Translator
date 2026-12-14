@@ -45,7 +45,7 @@ export function MeetingReader() {
 
   return (
     <section className="nola-workspace" aria-label={t('meeting.conversation')}>
-      <WorkspaceToolbar
+      <WorkspaceToolbar meeting
         title={t('meeting.conversation')}
         settingsPath={pathOf('meeting')}
         overlay={overlay}

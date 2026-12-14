@@ -265,6 +265,14 @@ export function createIpcBridge(): NolaBridge {
           if (!injected.agentWorkspace) throw new Error('Agent workspace unavailable')
           return injected.agentWorkspace(action)
         }),
+        printDocumentText: pages => call('printDocumentText', injected => {
+          if (!injected.printDocumentText) throw new MissingIpcApiError('printDocumentText')
+          return injected.printDocumentText(pages)
+        }),
+        configureObs: options => call('configureObs', injected => {
+          if (!injected.configureObs) throw new MissingIpcApiError('configureObs')
+          return injected.configureObs(options)
+        }),
         directModel: (request, inspect) => call('directModel', injected => {
           if (!injected.directModel) throw new Error('Direct model runtime unavailable')
           return injected.directModel(request, inspect)

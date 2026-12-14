@@ -103,6 +103,8 @@ export function pathOf(route: RouteId, options?: { tab?: SettingsTab | TextProce
       return '#/meeting'
     case 'video-translation':
       return '#/video-translation'
+    case 'document-translation':
+      return '#/document-translation'
     case 'screen-translation':
       return '#/screen-translation'
     case 'game-translation':
@@ -148,6 +150,7 @@ const PARENT_ROUTES: Record<RouteId, RouteId | null> = {
   overlay: 'home',
   meeting: 'home',
   'video-translation': 'home',
+  'document-translation': 'home',
   'screen-translation': 'home',
   'game-translation': 'home',
   'game-translation-demo': 'home',
@@ -193,6 +196,8 @@ export function parseRoute(hash: string): Route {
       return segments[1] === 'live' ? { route: 'meeting', reader: true, path: MEETING_READER_PATH } : { route: 'meeting', path: '#/meeting' }
     case 'video-translation':
       return { route: 'video-translation', path: '#/video-translation' }
+    case 'document-translation':
+      return { route: 'document-translation', path: '#/document-translation' }
     case 'screen-translation':
       return { route: 'screen-translation', path: '#/screen-translation' }
     case 'game-translation':
@@ -360,6 +365,7 @@ export const ROUTE_TITLES = {
   overlay: 'nav.workspace',
   meeting: 'meeting.title',
   'video-translation': 'suite.videoTitle',
+  'document-translation': 'documents.title',
   'screen-translation': 'screen.title',
   'game-translation': 'suite.gameTitle',
   'game-translation-demo': 'suite.gameTitle',

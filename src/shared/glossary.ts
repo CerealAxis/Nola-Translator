@@ -8,7 +8,7 @@ export const glossaryScopeSchema = z.discriminatedUnion('mode', [
   z.object({ mode: z.literal('global') }).strict(),
   z.object({ mode: z.literal('selected'), targets: z.array(z.union([
     z.object({ kind: z.enum(['screen', 'game', 'comic']), ids: z.union([z.literal('*'), z.array(id).min(1).max(1000)]) }).strict(),
-    z.object({ kind: z.enum(['realtime', 'meeting', 'video', 'tool']) }).strict(),
+    z.object({ kind: z.enum(['realtime', 'meeting', 'video', 'document', 'tool']) }).strict(),
     z.object({ kind: z.literal('website'), patterns: z.array(z.string().max(2048).refine(value => /^(\*\.)?[a-z0-9.-]+(?::\d+)?(?:\/[^?#]*)?$/i.test(value), 'invalidScope')).max(100) }).strict(),
   ])).min(1).max(100) }).strict(),
 ])
@@ -53,7 +53,7 @@ export function expandLegacyRealtimeScopes(libraries: { scope: GlossaryScope }[]
 
 export type GlossarySelection = z.infer<typeof glossarySelectionSchema>
 export const glossaryContextSchema = z.object({
-  scenario: z.enum(['screen', 'game', 'comic', 'realtime', 'meeting', 'video', 'tool']), projectId: id.optional(), pageUrl: z.string().url().max(4096).optional(),
+  scenario: z.enum(['screen', 'game', 'comic', 'realtime', 'meeting', 'video', 'document', 'tool']), projectId: id.optional(), pageUrl: z.string().url().max(4096).optional(),
 }).strict()
 export type GlossaryContext = z.infer<typeof glossaryContextSchema>
 export const glossaryCommandSchema = z.discriminatedUnion('action', [

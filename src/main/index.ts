@@ -27,6 +27,8 @@ import { inspectUnityDirectory } from './game-unity-directory'
 import { diagnoseGameFailure } from './game-diagnostics'
 import { glossaryMutationSchema, glossaryTestSchema } from '../shared/glossary'
 import { resolveGlossaryTerms } from '../shared/glossary-match'
+import { printDocumentText } from './document-pdf'
+import { ObsCaptionsServer } from './obs-captions'
 import { configureIpcSenderValidation, loggedHandle } from './logged-ipc'
 import { modelEngines, supportsSelectedEngine, translationRuntimeKind, type TranslationRuntimeKind } from '../shared/model-engines'
 import { INDEX_TRANSLATE_MODEL_IDS } from '../shared/index-translate'
@@ -1112,6 +1114,16 @@ if (!hasSingleInstanceLock) {
     })
     browserEngine.on('event', event => browserSessions.handleEvent(event))
     browserEngine.on('state', state => { if (state === 'failed' || state === 'recovering') browserSessions.releaseOnLoss() })
+    const obs = new ObsCaptionsServer(join(app.getPath('userData'), 'obs-source.json'), () => wordRules.snapshot())
+    ipcMain.handle('document:print-text', (event, raw: unknown) => {
+      assertFeatureSender(event, true)
+      return printDocumentText(raw)
+    })
+    ipcMain.handle('obs:configure', (event, raw: unknown) => {
+      assertFeatureSender(event, true)
+      return obs.configure(raw)
+    })
+    app.once('will-quit', () => obs.stop())
     const meetingMode = new MeetingMode(activity, async (mode, surface) => {
       if (sessions.busy || browserSessions.busy || componentInstalling) throw new MeetingModeError({ key: 'meeting.busy' })
       const audioIssue = meetingAudioIssue(mode, surface)
@@ -1190,6 +1202,7 @@ if (!hasSingleInstanceLock) {
         return { backend, uplink, downlink, releaseTts: releaseProviders }
       } catch (error) { releaseProviders(); throw error } finally { client.close() }
     }, snapshot => {
+      obs.meeting(snapshot)
       for (const window of [mainWindow, overlayWindow]) {
         if (window && !window.isDestroyed()) window.webContents.send('meeting-mode:changed', snapshot)
       }
@@ -1925,6 +1938,9 @@ if (!hasSingleInstanceLock) {
       },
     })
     desktopEngine.on('event', (event) => {
+      if (event.type === 'caption' && !sessions.isBrowserEvent(event)) obs.workspace(event.sessionId, event.segment)
+      if (event.type === 'sessionStopped' || event.type === 'sessionStarted' ||
+        (event.type === 'status' && ['paused', 'stopping', 'idle'].includes(event.code))) obs.workspace()
       if (event.type === 'sessionStarted') {
         sessionActive = true
       }
@@ -1942,6 +1958,7 @@ if (!hasSingleInstanceLock) {
     // session that failed to stop leaves the flag set, and every later start is refused.
     desktopEngine.on('state', state => {
       if (state === 'failed' || state === 'recovering' || state === 'stopped') {
+        obs.workspace()
         sessionActive = false
       }
     })

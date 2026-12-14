@@ -5,6 +5,7 @@ import { Button } from '@/components/ui/button'
 import { useI18n } from '@/i18n'
 import { useRoute } from '@/routes'
 import { actions, getBridge } from '@/store'
+import { ObsCaptions } from './ObsCaptions'
 
 export function useWorkspaceOverlay() {
   const { t } = useI18n()
@@ -51,10 +52,11 @@ export function useWorkspaceOverlay() {
 interface WorkspaceToolbarProps {
   title: string
   settingsPath: string
+  meeting?: boolean
   overlay: ReturnType<typeof useWorkspaceOverlay>
 }
 
-export function WorkspaceToolbar({ title, settingsPath, overlay }: WorkspaceToolbarProps) {
+export function WorkspaceToolbar({ title, settingsPath, overlay, meeting }: WorkspaceToolbarProps) {
   const { t } = useI18n()
   const { navigate } = useRoute()
   return (
@@ -63,6 +65,7 @@ export function WorkspaceToolbar({ title, settingsPath, overlay }: WorkspaceTool
         <Button variant="secondary" aria-pressed={overlay.visible} aria-busy={overlay.busy} disabled={overlay.busy} onClick={() => void overlay.toggle()}>
           {t('workspaceUi.openOverlay')}
         </Button>
+        <ObsCaptions meeting={meeting} />
     </>} />
   )
 }

@@ -105,6 +105,8 @@ export type NolaTranslatorApi = {
   cancelLanguageModel?(id: string): Promise<void>
   releaseDirectModel?(): Promise<void>
   agentWorkspace?(action: import('./agent-workspace').WorkspaceAction): Promise<import('./agent-workspace').AgentWorkspaceSnapshot>
+  printDocumentText?: import('./document-pdf').PrintDocumentText
+  configureObs?: import('./obs-captions').ConfigureObs
   directModel?(request: import('./agent-workspace').DirectModelRequest, inspect?: boolean): Promise<import('./agent-workspace').DirectModelResult>
   listCloudModels?(request: import('./cloud-model-tools').CloudModelListRequest): Promise<import('./cloud-model-tools').RemoteChatModel[]>
   probeCloudModel?(request: import('./cloud-model-tools').CloudModelProbeRequest): Promise<{ audio?: string }>

@@ -24,7 +24,7 @@ const options = z.object({
   vndbTargets: z.object({ replace: z.boolean(), glossary: z.boolean() }).optional(),
 })
 const script = z.string().max(262144).nullable()
-export const textScene = /^(?:quick-interpret|meeting|video|screen|tool|game:[\w-]{1,128}|comic:[\w-]{1,128})$/
+export const textScene = /^(?:quick-interpret|meeting|video|document|screen|tool|game:[\w-]{1,128}|comic:[\w-]{1,128})$/
 
 export function supportsTranslationOptimization(model = '') {
   return !/^(?:cloud:|resource:)?(?:google|microsoft|mymemory|recognition|nllb|opus|m2m100|marian|madlad|wmt21|crisp)(?:[-_]|$)/i.test(model)

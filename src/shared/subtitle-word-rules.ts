@@ -98,11 +98,13 @@ export function projectSubtitleSegments<T extends CaptionSegment>(
   document: WordRulesDocument,
   segments: readonly T[],
   sourceLanguage = '*',
+  scenario: 'realtime' | 'meeting' = 'realtime',
 ): T[] {
   const sources = maskSubtitleTracks(
     document,
     segments.map((segment) => ({ key: segment.segmentId, text: segment.sourceText })),
     sourceLanguage,
+    scenario,
   )
   const languages = [
     ...new Set(
@@ -125,6 +127,7 @@ export function projectSubtitleSegments<T extends CaptionSegment>(
           }
         }),
         language,
+        scenario,
       ),
     ]),
   )
