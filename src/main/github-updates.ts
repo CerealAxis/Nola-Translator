@@ -75,7 +75,7 @@ function comparePrerelease(left: string | null, right: string | null): number {
   return 0
 }
 
-function compareVersions(candidate: string, current: string): number {
+export function compareVersions(candidate: string, current: string): number {
   const next = parseVersion(candidate)
   const installed = parseVersion(current)
   if (!next || !installed) return 0

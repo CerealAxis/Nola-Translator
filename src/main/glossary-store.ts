@@ -1,11 +1,12 @@
-import { mkdir, open, readFile, rename, rm } from 'node:fs/promises'
+import { constants, copyFile, mkdir, open, readFile, rename, rm } from 'node:fs/promises'
 import { dirname } from 'node:path'
 import { randomUUID } from 'node:crypto'
 import { z } from 'zod'
+import { compareVersions } from './github-updates'
 import gameGlossaries from './game-glossaries.json'
-import { emptyGlossary, expandLegacyRealtimeScopes, glossaryDocumentSchema, glossaryMutationSchema, type GlossaryContext, type GlossaryDocument, type GlossaryMutation } from '../shared/glossary'
+import { emptyGlossary, expandLegacyRealtimeScopes, glossaryDocumentSchema, glossaryLibrarySchema, glossaryMutationSchema, type GlossaryContext, type GlossaryDocument, type GlossaryMutation } from '../shared/glossary'
 import { applyGlossaryMutation, validateGlossaryIdentities } from '../shared/glossary-mutation'
-import { glossaryDirections, glossaryScopeMatches } from '../shared/glossary-match'
+import { glossaryDirections, glossaryEntryKey, glossaryScopeMatches } from '../shared/glossary-match'
 export { applyGlossaryMutation } from '../shared/glossary-mutation'
 
 export function realtimeGlossarySnapshot(document: GlossaryDocument, context: GlossaryContext = { scenario: 'realtime' }) {
@@ -30,9 +31,48 @@ export function assertLegacyRealtimeGlossary(document: GlossaryDocument, targets
 const savedSchema = z.object({
   separateMeetingScope: z.boolean().optional(),
   gameGlossariesAdded: z.boolean().optional(),
+  mapAliasesAdded: z.boolean().optional(),
+  deletedGameLibraries: z.array(z.string().uuid()).optional(),
   document: glossaryDocumentSchema,
   operations: z.array(z.object({ id: z.string().uuid(), request: z.string() })).max(100),
 }).strict()
+
+const bundles = gameGlossaries.map(item => glossaryLibrarySchema.parse(item))
+const originalGames = new Set(['Counter-Strike 2', 'VALORANT', 'Delta Force'])
+
+function syncGameLibraries(state: z.infer<typeof savedSchema>) {
+  const { libraries } = state.document
+  const deleted = new Set(state.deletedGameLibraries)
+  let count = libraries.reduce((sum, library) => sum + library.entries.length, 0)
+  for (const bundle of bundles) {
+    const library = libraries.find(item => item.id === bundle.id)
+    if (!library) {
+      if (state.gameGlossariesAdded && originalGames.has(bundle.name)) deleted.add(bundle.id)
+      if (deleted.has(bundle.id) || libraries.length >= 50 || count + bundle.entries.length > 24000) continue
+      libraries.push(structuredClone(bundle))
+      count += bundle.entries.length
+      continue
+    }
+    // Retire the old three-game seed format once, even though both betas use 1.0.0.
+    const legacy = state.gameGlossariesAdded && originalGames.has(bundle.name) && (!library.version || library.version === '1.0.0')
+    if (!legacy && compareVersions(bundle.version!, library.version ?? '0.0.0') <= 0) continue
+
+    // Built-in terms have namespace UUIDs. The editor and importer create random UUIDs.
+    const custom = library.entries.filter(entry => entry.id[14] !== '5')
+    const reserved = new Set(custom.flatMap(entry => glossaryDirections(entry).map(glossaryEntryKey)))
+    const disabled = new Set(library.entries.filter(entry => !entry.enabled).map(entry => entry.id))
+    const updated = bundle.entries.filter(entry =>
+      !reserved.size || !glossaryDirections(entry).some(pair => reserved.has(glossaryEntryKey(pair))))
+    const delta = updated.length + custom.length - library.entries.length
+    if (count + delta > 24000) continue
+    library.entries = [...structuredClone(updated), ...custom]
+    for (const entry of library.entries) if (disabled.has(entry.id)) entry.enabled = false
+    library.version = bundle.version
+    count += delta
+    if (library.enabled) state.document.matchingRevision++
+  }
+  state.deletedGameLibraries = [...deleted]
+}
 
 export class GlossaryStore {
   private queue: Promise<unknown> = Promise.resolve()
@@ -51,14 +91,7 @@ export class GlossaryStore {
       if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error
       state = { document: emptyGlossary(), operations: [] }
     }
-    // Seed once so edits and deletions survive a restart.
-    if (!state.gameGlossariesAdded) {
-      const existing = new Set(state.document.libraries.map(library => library.id))
-      state.document = glossaryDocumentSchema.parse({
-        ...state.document,
-        libraries: [...state.document.libraries, ...gameGlossaries.filter(library => !existing.has(library.id))],
-      })
-    }
+    syncGameLibraries(state)
     validateGlossaryIdentities(state.document)
     this.state ??= state
     return this.state
@@ -83,8 +116,20 @@ export class GlossaryStore {
       }
       const document = applyGlossaryMutation(state.document, request)
       beforeSave?.(document, state.document)
-      const next = { separateMeetingScope: true, gameGlossariesAdded: true, document, operations: [...state.operations.slice(-99), { id: request.operationId, request: serialized }] }
+      const deleted = new Set(state.deletedGameLibraries)
+      for (const bundle of bundles) {
+        if (document.libraries.some(item => item.id === bundle.id)) deleted.delete(bundle.id)
+        else if (state.document.libraries.some(item => item.id === bundle.id)) deleted.add(bundle.id)
+      }
+      const next = { separateMeetingScope: true, deletedGameLibraries: [...deleted], document,
+        operations: [...state.operations.slice(-99), { id: request.operationId, request: serialized }] }
       await mkdir(dirname(this.path), { recursive: true })
+      // The beta editor could modify a built-in term in place without changing its ID.
+      if (state.gameGlossariesAdded) {
+        await copyFile(this.path, this.path + '.pre-sync.bak', constants.COPYFILE_EXCL).catch(error => {
+          if (error.code !== 'EEXIST') throw error
+        })
+      }
       const temporary = `${this.path}.${randomUUID()}.tmp`
       try {
         const handle = await open(temporary, 'wx', 0o600)

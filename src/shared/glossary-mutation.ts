@@ -14,8 +14,7 @@ export function validateGlossaryIdentities(document: GlossaryDocument): void {
       if (ids.has(entry.id)) throw new Error('duplicate')
       ids.add(entry.id)
       for (const pair of glossaryDirections(entry)) {
-        // The bundled five-language libraries expand to about 32,000 directions.
-        if (++directions > 60000) throw new Error('capReached')
+        if (++directions > 90000) throw new Error('capReached')
         const key = glossaryEntryKey(pair)
         if (keys.has(key)) throw new Error('duplicate')
         keys.add(key)
@@ -61,11 +60,9 @@ export function applyGlossaryMutation(current: GlossaryDocument, request: Glossa
       const ids = new Set(command.entryIds)
       const selected = library.entries.filter(entry => ids.has(entry.id))
       if (selected.length !== ids.size) throw new Error('notFound')
-      if (command.action === 'deleteTerms') library.entries = library.entries.filter(entry => !ids.has(entry.id))
-      else for (const entry of selected) {
-        if (command.action === 'setTermsEnabled') entry.enabled = command.enabled
-        else entry.caseSensitive = command.caseSensitive
-      }
+      const replacement = command.action === 'replaceTerms' ? command.entries : []
+      library.entries = library.entries.flatMap(entry =>
+        entry === selected[0] ? replacement : ids.has(entry.id) ? [] : [entry])
     }
   }
   document.revision++

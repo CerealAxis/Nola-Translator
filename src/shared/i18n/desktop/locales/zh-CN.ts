@@ -951,6 +951,8 @@ export const zhCN = {
     "enabled": "使用术语表",
     "newLibrary": "新建术语库",
     "emptyGlossary": "还没有术语库",
+    "termOrder": "拖动标签排序，翻译时优先使用每种语言的第一个词。",
+    "addAlias": "添加别名",
     "addTerm": "添加术语",
     "keep": "保留原文",
     "targetLanguage": "目标语言",

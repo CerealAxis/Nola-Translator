@@ -5,16 +5,25 @@ export const foldGlossarySource = (value: string) => value.toLowerCase().replace
 export const glossaryEntryKey = (entry: Pick<GlossaryEntry, 'source' | 'targetLanguage' | 'caseSensitive'>) => JSON.stringify([
   entry.targetLanguage, entry.caseSensitive, entry.caseSensitive ? normalizeGlossarySource(entry.source) : foldGlossarySource(normalizeGlossarySource(entry.source)),
 ])
+export function glossaryNames(form: NonNullable<GlossaryEntry['forms']>[number]) {
+  return [form.text, ...(form.aliases ?? [])]
+}
+
 export function glossaryDirections(entry: GlossaryEntry, targetLanguage?: string): GlossaryEntry[] {
   if (!entry.forms) return [entry]
-  const { forms, ...base } = entry
+  const { forms, excluded, ...base } = entry
+  const skipped = excluded && new Set(excluded.map(pair => glossaryEntryKey({ ...pair, caseSensitive: entry.caseSensitive })))
   const directions = new Map<string, GlossaryEntry>()
   for (const to of forms) {
     if (targetLanguage && to.language !== targetLanguage) continue
+    const target = to.text
     for (const from of forms) {
       if (from.language === to.language) continue
-      const pair = { ...base, source: from.text, target: to.text, targetLanguage: to.language }
-      directions.set(glossaryEntryKey(pair), pair)
+      for (const source of glossaryNames(from)) {
+        const pair = { ...base, source, target, targetLanguage: to.language }
+        const key = glossaryEntryKey(pair)
+        if (!skipped?.has(key)) directions.set(key, pair)
+      }
     }
   }
   return Array.from(directions.values())

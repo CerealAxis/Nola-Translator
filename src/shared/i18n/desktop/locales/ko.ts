@@ -953,6 +953,8 @@ export const ko = {
     "enabled": "용어집 사용",
     "newLibrary": "용어집 만들기",
     "emptyGlossary": "용어집이 없습니다",
+    "termOrder": "태그를 드래그해 순서를 바꾸세요. 각 언어의 첫 번째 용어를 번역에 사용합니다.",
+    "addAlias": "별칭 추가",
     "addTerm": "용어 추가",
     "keep": "원문 유지",
     "targetLanguage": "대상 언어",

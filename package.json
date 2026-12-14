@@ -17,6 +17,7 @@
     "preview": "electron-vite preview",
     "test": "vitest run",
     "gen:notices": "node scripts/gen-third-party-notices.mjs",
+    "sync:glossaries": "node scripts/sync-game-glossaries.mjs",
     "check:notices": "node scripts/gen-third-party-notices.mjs --check",
     "test:watch": "vitest",
     "test:coverage": "vitest run --coverage",

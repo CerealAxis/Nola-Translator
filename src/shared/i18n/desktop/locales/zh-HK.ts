@@ -953,6 +953,8 @@ export const zhHK = {
     "enabled": "使用術語表",
     "newLibrary": "新增術語庫",
     "emptyGlossary": "還沒有術語庫",
+    "termOrder": "拖曳標籤排序，翻譯時優先使用各語言的第一個詞。",
+    "addAlias": "新增別名",
     "addTerm": "新增術語",
     "keep": "保留原文",
     "targetLanguage": "目標語言",

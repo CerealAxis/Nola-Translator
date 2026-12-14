@@ -953,6 +953,8 @@ export const ja = {
     "enabled": "用語集を使用",
     "newLibrary": "用語集を作成",
     "emptyGlossary": "用語集がありません",
+    "termOrder": "ドラッグして並べ替えます。各言語の先頭の語を訳語として使います。",
+    "addAlias": "別名を追加",
     "addTerm": "用語を追加",
     "keep": "原文を保持",
     "targetLanguage": "翻訳先の言語",

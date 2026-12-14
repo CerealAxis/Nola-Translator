@@ -953,6 +953,8 @@ export const en = {
     "enabled": "Use glossary",
     "newLibrary": "New glossary library",
     "emptyGlossary": "No glossary libraries yet",
+    "termOrder": "Drag to reorder. The first term in each language is used for translation.",
+    "addAlias": "Add alias",
     "addTerm": "Add term",
     "keep": "Keep source",
     "targetLanguage": "Target language",
