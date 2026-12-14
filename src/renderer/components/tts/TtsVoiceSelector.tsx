@@ -22,7 +22,7 @@ export function TtsVoiceSelector({ modelBinding, targetLanguage, label: fieldLab
   renderTrigger?: (label: string, open: boolean) => ReactElement;
   sessionSpeakers?: Array<{ name: string; voiceRef: Extract<TtsVoiceRef, { kind: 'session-speaker' }> }>;
 }) {
-  const { language } = useI18n()
+  const { language, t } = useI18n()
   const text = (key: Parameters<typeof ttsText>[1]) => ttsText(language, key)
   const { capabilities, error } = useTtsCapabilities(modelBinding)
   const [profiles, setProfiles] = useState<TtsVoiceProfile[]>([])
@@ -40,13 +40,13 @@ export function TtsVoiceSelector({ modelBinding, targetLanguage, label: fieldLab
   }, [modelBinding, refreshRevision, customVoices])
   useEffect(() => { if (error) notifyError(text('inventoryFailed'), { cause: error }) }, [error])
   const options = useMemo(() => {
-    const items: Array<{ ref: TtsVoiceRef; name: string }> = profilesOnly ? [] : [{ ref: { kind: 'engine-default' }, name: text('defaultVoice') }]
+    const items: Array<{ ref: TtsVoiceRef; name: string }> = profilesOnly ? [] : [{ ref: { kind: 'engine-default' }, name: usage === 'realtime' ? t('suite.auto') : text('defaultVoice') }]
     for (const speaker of sessionSpeakers) items.push({ ref: speaker.voiceRef, name: speaker.name })
     if (customVoices) for (const profile of profiles.filter(item => !item.deletedAt)) items.push({
       ref: value.kind === 'profile' && value.profileId === profile.id ? value : { kind: 'profile', profileId: profile.id }, name: profile.name })
     if (!profilesOnly) for (const voice of capabilities?.presetVoices ?? []) items.push({ ref: { kind: 'preset', modelBinding, voiceId: voice.id }, name: voice.name })
     return items
-  }, [capabilities, customVoices, profiles, value, profilesOnly, sessionSpeakers, modelBinding, language])
+  }, [capabilities, customVoices, profiles, value, profilesOnly, sessionSpeakers, modelBinding, language, usage])
   const key = voiceRefKey(value)
   const selected = options.find(item => voiceRefKey(item.ref) === key)
   const emptySelection = profilesOnly && value.kind === 'engine-default'

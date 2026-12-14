@@ -1,11 +1,11 @@
 import { randomUUID } from 'node:crypto'
 import { TtsCompatibilityError } from '../../shared/tts/errors'
-import { normalizeTtsLanguage } from '../../shared/tts/compatibility'
+import { normalizeTtsLanguage, ttsLanguageCompatibility } from '../../shared/tts/compatibility'
 import { ttsPreviewLanguage } from '../../shared/tts/preview-language'
 import type { TtsVoiceRef } from '../../shared/tts/voice-ref'
 import type { TtsUsage } from '../../shared/tts/voice-library-api'
 import type { DirectModelRequest, DirectModelResult } from '../../shared/agent-workspace'
-import type { TtsSynthesisRequest } from '../../shared/tts/synthesis'
+import type { ResolvedTtsRequest, TtsSynthesisRequest } from '../../shared/tts/synthesis'
 import { resolveTtsRequest, type TtsResolutionContext } from './tts-request-resolver'
 import type { VoiceLibrary } from './voice-library'
 import type { VoiceAssets } from './voice-assets'
@@ -20,7 +20,26 @@ export class TtsOrchestrator {
     return this.resolveForUsage(request, typeof this.context === 'function' ? await this.context(request.modelBinding) : this.context, usage)
   }
 
-  private async resolveForUsage(request: TtsSynthesisRequest, context: TtsResolutionContext, usage: TtsUsage) {
+  private async resolveForUsage(request: TtsSynthesisRequest, context: TtsResolutionContext, usage: TtsUsage): Promise<ResolvedTtsRequest> {
+    if (usage === 'realtime' && request.voiceRef.kind === 'engine-default') {
+      const caps = await context.capabilities(request.modelBinding)
+      // Prefer a language-specific voice over generic presets such as mimo_default.
+      const supportsTarget = (voice: typeof caps.presetVoices[number]) =>
+        (!voice.modelIds || voice.modelIds.includes(caps.modelId))
+        && ttsLanguageCompatibility(caps, request.targetLanguage, voice) === 'compatible'
+      const voice = caps.presetVoices.find(item => item.languages?.length && supportsTarget(item))
+        ?? caps.presetVoices.find(supportsTarget)
+      const auto = { ...context, defaultVoiceRef: undefined, capabilities: async () => ({ ...caps, defaultPresetVoiceId: undefined }) }
+      if (context.defaultVoiceRef?.kind === 'profile') {
+        try {
+          return await this.resolveForUsage({ ...request, voiceRef: context.defaultVoiceRef }, auto, usage)
+        } catch (error) {
+          if (!(error instanceof TtsCompatibilityError)) throw error
+        }
+      }
+      return resolveTtsRequest(voice ? { ...request, voiceRef: { kind: 'preset', modelBinding: request.modelBinding, voiceId: voice.id } }
+        : request, auto)
+    }
     const resolved = await resolveTtsRequest(request, context)
     if (usage === 'realtime' && resolved.conditioning.kind === 'design')
       throw new TtsCompatibilityError('VOICE_PREPARATION_REQUIRED', { reason: 'realtime-design-sample-required' })

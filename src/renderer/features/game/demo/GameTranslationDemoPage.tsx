@@ -483,10 +483,12 @@ export default function GameTranslationDemoPage({ capability = 'ready' }: { capa
 
   const active = running || voice.canStop
   const voiceBusy = voiceCommandPending || voice.pending && voiceEnabled && !voice.occupied
+  const missingCable = !active && voiceEnabled && voice.available && voice.cableRequired
   const launchBusy = !!capture || gameBusy || voiceBusy || voiceEnabled && voice.installing
     || interfaceEnabled && source === 'unity' && (unity.busy || !active && !unity.ready)
 
   function toggleTranslation() {
+    if (missingCable) return
     if (active ? running : interfaceEnabled) toggleInterface()
     if (active ? voice.canStop : voiceEnabled && voice.available) {
       setVoiceCommandPending(true)
@@ -530,7 +532,7 @@ export default function GameTranslationDemoPage({ capability = 'ready' }: { capa
           {t(currentSession === 'paused' ? 'suite.resume' : 'suite.pause')}
         </Button>}
         <Button ref={startTrigger} variant={active ? 'danger' : 'default'}
-          disabled={launchBusy || !active && !interfaceEnabled && !voiceEnabled} onClick={toggleTranslation}>
+          disabled={launchBusy || missingCable || !active && !interfaceEnabled && !voiceEnabled} onClick={toggleTranslation}>
           <RunActionLabel active={active} />
         </Button>
       </>

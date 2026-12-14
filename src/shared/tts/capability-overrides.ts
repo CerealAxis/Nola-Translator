@@ -16,5 +16,5 @@ export function mergeTtsCapabilities(base: TtsModelCapabilities, override?: Part
     : override?.languages ?? base.languages
   return { ...base, ...override, languages, schemaVersion: 1, modelBinding: base.modelBinding, providerId: base.providerId,
     modelId: base.modelId, defaultPresetVoiceId: presetVoiceIds === undefined || presetVoiceIds.includes(base.defaultPresetVoiceId ?? '') ? base.defaultPresetVoiceId : undefined,
-    conditioning: presetVoiceIds !== undefined && base.conditioning?.includes('preset') && !presetVoiceIds.includes(base.defaultPresetVoiceId ?? '') ? base.conditioning.filter(kind => kind !== 'engine-default') : base.conditioning, presetVoices: [...voices.values()].filter(voice => presetVoiceIds === undefined || presetVoiceIds.includes(voice.id)), source: 'user-override' }
+    conditioning: presetVoiceIds?.length && base.conditioning?.includes('preset') && !presetVoiceIds.includes(base.defaultPresetVoiceId ?? '') ? base.conditioning.filter(kind => kind !== 'engine-default') : base.conditioning, presetVoices: [...voices.values()].filter(voice => presetVoiceIds === undefined || presetVoiceIds.includes(voice.id)), source: 'user-override' }
 }

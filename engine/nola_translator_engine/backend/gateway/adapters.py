@@ -198,7 +198,8 @@ class MiMoTtsAdapter(Adapter):
                         raise ValueError("MiMo encoded reference exceeds 10 MB")
                     audio["voice"] = synthesis.reference_audio
                 elif model == MIMO_TTS_MODEL:
-                    audio["voice"] = synthesis.legacy_voice() or "mimo_default"
+                    if voice := synthesis.legacy_voice():
+                        audio["voice"] = voice
                 else:
                     raise ValueError("Unsupported MiMo TTS model")
                 if synthesis.controls.instruct:

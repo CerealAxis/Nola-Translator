@@ -8,7 +8,6 @@ import { useAvailableModels, useGatewaySnapshot } from '@/available-models'
 import { bindingIsLocal } from '../../../shared/model-gateway'
 import { meetingTtsBinding, sceneModelBinding } from '../../../shared/model-policy'
 import { TtsVoiceSelector } from '@/components/tts/TtsVoiceSelector'
-import { synthesisVoiceRef } from '../../../shared/tts/settings-migration'
 import { useTtsCapabilities } from '@/components/tts/use-tts-capabilities'
 import { ttsLanguageCompatibility } from '../../../shared/tts/compatibility'
 import { LanguageDirectionSelect } from '@/components/primitives/LanguageDirectionSelect'
@@ -73,9 +72,10 @@ export function useMeetingTranslation(surface: MeetingSurface = 'meeting', enabl
     uplinkSourceLanguage: configured.uplinkSourceLanguage ?? configured.localLanguage,
     downlinkSourceLanguage: configured.downlinkSourceLanguage ?? configured.remoteLanguage,
     passthroughKey: settings.meetingMode?.passthroughKey ?? configured.passthroughKey } : configured
-  const sendVoice = mode.uplinkVoiceRef ?? mode.voiceRef ?? synthesisVoiceRef(settings)
-  const gameVoice = sendVoice.kind === 'preset' && sendVoice.modelBinding !== ttsBinding
-    ? { kind: 'engine-default' as const } : sendVoice
+  const voiceFor = (key: 'uplinkVoiceRef' | 'downlinkVoiceRef') => {
+    const ref = mode[key] ?? mode.voiceRef
+    return !ref || ref.kind === 'preset' && ref.modelBinding !== ttsBinding ? { kind: 'engine-default' as const } : ref
+  }
   const modelOptions = useModelOptions(undefined, undefined, mode.localLanguage, mode.remoteLanguage, true)
   const pending = statusLoading || snapshot.state === 'starting' || snapshot.state === 'stopping'
   const ownsSession = (snapshot.surface ?? 'meeting') === surface
@@ -115,6 +115,7 @@ export function useMeetingTranslation(surface: MeetingSurface = 'meeting', enabl
   const cable = meetingCable(activeOutput
     ? devices.filter(device => device.kind !== 'systemOutput' || device.deviceId === activeOutput)
     : devices)
+  const cableRequired = mode.uplinkEnabled && !cable
   const routes = {
     microphoneId: devices.filter(device => device.kind === 'microphone' && !isVbCableEndpoint(device.name)),
     headphonesId: devices.filter(device => device.kind === 'systemOutput' && !isVbCableEndpoint(device.name)),
@@ -209,7 +210,10 @@ export function useMeetingTranslation(surface: MeetingSurface = 'meeting', enabl
     if (!api) return
     if (!canStop) {
       if (occupied) { notifyError(t('meeting.busy')); return }
-      const route = { ...mode, ...(game && !directSpeech ? { uplinkVoiceRef: gameVoice } : {}), uplinkOutputId: mode.uplinkEnabled ? cable?.playback.deviceId ?? '' : '' }
+      if (cableRequired) { notifyError(t('meeting.cableRequired')); return }
+      const route = { ...mode, uplinkOutputId: mode.uplinkEnabled ? cable?.playback.deviceId ?? '' : '',
+        ...(!directSpeech && mode.uplinkEnabled && { uplinkVoiceRef: voiceFor('uplinkVoiceRef') }),
+        ...(!directSpeech && !game && mode.downlinkEnabled && { downlinkVoiceRef: voiceFor('downlinkVoiceRef') }) }
       const audioIssue = meetingAudioIssue({ ...route,
         microphoneId: hasDevice('microphoneId') ? route.microphoneId : '',
         applicationId: applications.some(device => device.deviceId === route.applicationId) ? route.applicationId : '',
@@ -286,13 +290,13 @@ export function useMeetingTranslation(surface: MeetingSurface = 'meeting', enabl
     ] as const).filter(item => !game || item.key === 'uplinkVoiceRef').map(({ enabled, key, target, label }) => <Field key={key} className="nola-settings-field">
       <FieldLabel htmlFor={key}>{t(label)}</FieldLabel>
       <TtsVoiceSelector usage="realtime" id={key} label={t(label)} modelBinding={speechConfigured ? ttsBinding : ''} targetLanguage={target}
-        value={game ? gameVoice : mode[key] ?? mode.voiceRef ?? synthesisVoiceRef(settings)} onChange={value => change(key, value)} disabled={locked || !enabled} />
+        value={voiceFor(key)} onChange={value => change(key, value)} disabled={locked || !enabled} />
     </Field>)}
   </>
   const deviceFields = <>
     {deviceSelect('microphoneId', !mode.uplinkEnabled)}
     {select('applicationId', 'session.processSelection', applications.some(device => device.deviceId === mode.applicationId) ? mode.applicationId : '', inputSourceOptions, value => change('applicationId', value), !mode.downlinkEnabled)}
-    {cable ? <Field className="nola-settings-field">
+    <Field className="nola-settings-field">
       <div className="inline-flex items-center gap-1">
         <FieldLabel htmlFor="meeting-virtual-microphone">{t('session.virtualCableRouting')}</FieldLabel>
         {!game && (
@@ -303,7 +307,7 @@ export function useMeetingTranslation(surface: MeetingSurface = 'meeting', enabl
           </TooltipHint>
         )}
       </div>
-      <InputGroup>
+      {cable ? <InputGroup>
         <InputGroupInput id="meeting-virtual-microphone" value={cable.microphone.name} readOnly disabled={!mode.uplinkEnabled} className="truncate" />
         <InputGroupAddon align="inline-end">
           <Tooltip>
@@ -312,12 +316,13 @@ export function useMeetingTranslation(surface: MeetingSurface = 'meeting', enabl
             <TooltipContent>{t('meeting.copyDevice')}</TooltipContent>
           </Tooltip>
         </InputGroupAddon>
-      </InputGroup>
-    </Field> : canInstall && deviceState === 'loaded' ? <Button type="button" variant="secondary" size="sm"
-      disabled={locked || installing || !mode.uplinkEnabled} onClick={() => void install()}>
-      {installing && <Spinner data-icon="inline-start" />}
-      {installLabel}
-    </Button> : null}
+      </InputGroup> : <Button id="meeting-virtual-microphone" type="button" variant="secondary"
+        disabled={locked || installing || !mode.uplinkEnabled || deviceState === 'loading' || !canInstall}
+        onClick={() => void install()}>
+        {installing && <Spinner data-icon="inline-start" />}
+        {installLabel}
+      </Button>}
+    </Field>
   </>
   const translationModel = sceneModelBinding(settings, 'mt')
   const fields = game ? <>{processingFields}{captionField}{voiceFields}{deviceFields}</> : <>
@@ -337,19 +342,19 @@ export function useMeetingTranslation(surface: MeetingSurface = 'meeting', enabl
       <Field className="nola-settings-field"><FieldLabel htmlFor="meeting-speakers">{t('meeting.showSpeaker')}</FieldLabel><Switch id="meeting-speakers" checked={mode.showSpeaker} onCheckedChange={value => change('showSpeaker', value)}><SwitchThumb /></Switch></Field>
     </FieldGroup>
   </>
-  return { fields, translationModel, directSpeech, run, mode, snapshot, running, canStop, pending, occupied, installing, loading: !!api && (statusLoading || !initialDevicesReady), available: !!api }
+  return { fields, translationModel, directSpeech, run, mode, snapshot, running, canStop, pending, occupied, installing, cableRequired, loading: !!api && (statusLoading || !initialDevicesReady), available: !!api }
 }
 
 export function MeetingModePage() {
   const { t } = useI18n()
   const { navigate } = useRoute()
-  const { fields, run, mode, snapshot, canStop, pending, occupied, installing, loading, available } = useMeetingTranslation()
+  const { fields, run, mode, snapshot, canStop, pending, occupied, installing, cableRequired, loading, available } = useMeetingTranslation()
   if (loading) return <PageLoading />
   return <section data-slot="meeting-page" className="flex min-w-0 flex-col gap-6">
     <PageHeader title={t('meeting.title')} subtitle={t('meeting.pageDescription')} actions={<>
       <Button variant="secondary" onClick={() => navigate(MEETING_READER_PATH)}><MessagesSquare data-icon="inline-start" />{t('meeting.conversation')}</Button>
       <Button variant="secondary" onClick={() => void actions.settings.showOverlay('workspace').then(opened => { if (opened === false) notifyError(t('workspaceUi.overlayFailed')) }).catch(error => notifyError(t('workspaceUi.overlayFailed'), { cause: error }))}><Captions data-icon="inline-start" />{t('workspaceUi.openOverlay')}</Button>
-      <Button variant={canStop ? 'danger' : 'default'} disabled={!available || pending || occupied || installing} onClick={() => void run().then(started => {
+      <Button variant={canStop ? 'danger' : 'default'} disabled={!available || pending || occupied || installing || !canStop && cableRequired} onClick={() => void run().then(started => {
         if (started?.state === 'running' && window.location.hash === pathOf('meeting')) navigate(MEETING_READER_PATH)
       })}>
         <RunActionLabel active={canStop || snapshot.state === 'stopping'} busy={pending} />
