@@ -1,6 +1,6 @@
 import { RECOMMENDED_CONFIGURATIONS, supportsTranslation } from '../../../shared/model-capabilities'
 import type { ResourceRecord } from '../../../shared/contracts'
-import { runtimeTarget, supportedRuntimeKinds, type ComputeSettings, type ComputeSnapshot, type RuntimeSnapshot } from '../../../shared/compute'
+import { CRISP_RUNTIME_VERSIONS, ONNX_RUNTIME_VERSIONS, runtimeTarget, supportedRuntimeKinds, type ComputeSettings, type ComputeSnapshot, type RuntimeSnapshot } from '../../../shared/compute'
 import { INDEX_TRANSLATE_LANGUAGES } from '../../../shared/index-translate'
 import { normalizeLanguage } from '../../../shared/languages'
 import { modelEngines, supportsModelRuntime } from '../../../shared/model-engines'
@@ -127,6 +127,32 @@ interface SetupDevice {
   runtimes: RuntimeSnapshot
 }
 
+export function setupRuntimes({ hardware, packages }: RuntimeSnapshot) {
+  const gpu = hardware.adapters.some(adapter => adapter.vendor !== 'other') || !!hardware.nvidiaDriver
+  const linux = runtimeTarget === 'linux-x64'
+  const [major, minor, patch = 0] = (hardware.nvidiaDriver ?? '').split('.').map(Number)
+  // Use the CUDA 12.4 (Windows) or 12.8 (Linux) bundle with its matching driver.
+  const cuda = linux ? major > 570 || major === 570 && (minor > 124 || minor === 124 && patch >= 6)
+    : major > 551 || major === 551 && minor >= 78
+  const llama = packages.filter(item => item.kind === 'llama')
+  const onnx = ONNX_RUNTIME_VERSIONS.filter(item => !item.legacy)
+  return {
+    llama: llama.find(item => item.backend === 'metal')
+      ?? llama.find(item => cuda && item.backend === 'cuda' && item.id.endsWith(linux ? '-cuda-12-8' : '-cuda-12-4') && item.companions?.length)
+      ?? llama.find(item => gpu && item.backend === 'vulkan')
+      ?? llama.find(item => item.backend === 'cpu'),
+    crisp: CRISP_RUNTIME_VERSIONS.find(item => item.backend === 'metal')
+      ?? CRISP_RUNTIME_VERSIONS.find(item => cuda && item.backend === 'cuda')
+      ?? CRISP_RUNTIME_VERSIONS.find(item => gpu && item.backend === 'vulkan')
+      ?? CRISP_RUNTIME_VERSIONS.find(item => item.backend === 'cpu'),
+    onnx: onnx.find(item => item.backend === 'coreml')
+      ?? onnx.find(item => cuda && hardware.onnxCuda12Available && item.backend === 'cuda12')
+      ?? onnx.find(item => gpu && item.backend === 'directml')
+      ?? onnx.find(item => linux && hardware.adapters.some(adapter => adapter.vendor === 'intel') && item.backend === 'openvino')
+      ?? onnx.find(item => item.backend === 'cpu'),
+  }
+}
+
 function fitsModels(records: ReadonlyMap<string, ResourceRecord>, device: SetupDevice, ids: readonly string[]) {
   const { compute, snapshot, runtimes } = device
   const cpu = snapshot?.devices.find(item => item.id === 'cpu')
@@ -141,15 +167,11 @@ function fitsModels(records: ReadonlyMap<string, ResourceRecord>, device: SetupD
     if (memory === null) return false
     const runtime = runtimes.local[engine]
 
-    // The setup installs CPU builds by default for CrispASR and ONNX. Use a GPU
-    // when the selected llama.cpp backend exposes one, or CrispASR already does.
     const translation = resource.kind === 'translationModel'
     const preferred = translation ? compute.translationDevice : compute.recognitionDevice
-    const gpuBackend = engine === 'llama' && (runtime?.status !== 'ready'
-      ? runtimes.packages.find(item => item.kind === 'llama' && ['vulkan', 'metal'].includes(item.backend))?.backend
-      : runtime.backend)
-      || (engine === 'crisp' && runtime?.status === 'ready' && runtime.gpuAvailable ? runtime.backend : undefined)
-    const usesGpu = preferred !== 'cpu' && compute.gpuLayers !== 0 && gpuBackend && gpuBackend !== 'cpu'
+    const gpuBackend = runtime?.status === 'ready'
+      ? runtime.gpuAvailable && runtime.backend : setupRuntimes(runtimes)[engine]?.backend
+    const usesGpu = preferred !== 'cpu' && (engine !== 'llama' || compute.gpuLayers !== 0) && gpuBackend && gpuBackend !== 'cpu'
     const gpu = usesGpu && ram >= 256 && snapshot?.devices.find(item =>
       !item.integrated && item.id !== 'cpu' && (preferred === 'auto' || item.id === preferred)
       && item.backend === gpuBackend.replace(/^cuda\d+$/, 'cuda') && (engine !== 'llama' || item.llamaDevice !== null)

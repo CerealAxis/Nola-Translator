@@ -482,6 +482,7 @@ export const zhHK = {
     "greeting": "歡迎來到直播間"
   },
   "videoTranslation": {
+    "invalidInput": "無法讀取影片。請重新選擇支援的影片檔案。",
     "export": "匯出",
     "saved": "影片已匯出",
     "batch": "批次匯出",

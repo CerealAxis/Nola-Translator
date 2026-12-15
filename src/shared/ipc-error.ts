@@ -96,7 +96,7 @@ export function normalizeThrownError(
   const engineCode = typeof source?.engineCode === 'string' ? source.engineCode : undefined
   const transportCode = typeof source?.code === 'string' ? source.code : undefined
   const errno = typeof source?.errno === 'string' ? source.errno : undefined
-  const message = typeof source?.message === 'string' ? source.message : ''
+  const message = stripIpcErrorMessage(typeof source?.message === 'string' ? source.message : typeof error === 'string' ? error : '')
   const normalizedMessage = message.toUpperCase().replace(/[^A-Z0-9]+/g, '_')
   const runtime = RUNTIME_PREFIX_PATTERN.exec(message)
   const identifier = IDENTIFIER_PATTERN.exec(message)?.[1]
@@ -111,7 +111,7 @@ export function normalizeThrownError(
     ?? (featureConflictOwner(error) ? 'sessionAlreadyRunning' : undefined)
     ?? (transportName ? KNOWN_ERROR_CODES[transportName] : transportCode ?? errno)
     ?? (runtime ? `RUNTIME_${runtime[1].toUpperCase()}` : undefined)
-    ?? knownIdentifier
+    ?? (knownIdentifier ? KNOWN_ERROR_CODES[knownIdentifier] ?? knownIdentifier : undefined)
     ?? (TIMEOUT_PATTERN.test(message) ? 'REQUEST_TIMEOUT' : undefined)
     ?? (PROTOCOL_PATTERN.test(message) ? 'ENGINE_PROTOCOL_ERROR' : undefined)
     ?? (ENGINE_UNAVAILABLE_PATTERN.test(message) ? 'ENGINE_UNAVAILABLE' : undefined)

@@ -1,7 +1,7 @@
 import { createUIMessageStream, createUIMessageStreamResponse, type UIMessage } from 'ai'
 import { getBridge } from '@/store'
 import type { TranslationKey } from '@/i18n'
-import { SUPPORT_ERROR_CATALOG, supportErrorCodeForCause } from '../../../shared/error-catalog'
+import { normalizeThrownError } from '../../../shared/ipc-error'
 import { playgroundReasoningEffort, type PlaygroundModel } from './installed-models'
 import type { PlaygroundConfig } from './demo-runtime'
 import { extractVideoAudio, pcmWavData } from './audio-attachment'
@@ -25,8 +25,9 @@ export function createPlaygroundFetch(getConfig: () => PlaygroundConfig, t: (key
   return async (_input, init) => {
     const config = { ...getConfig() }
     const inferenceError = (error: unknown) => {
-      const code = supportErrorCodeForCause(error instanceof Error ? error.message : undefined)
-      return new Error(t(code === 'ERR-999' ? fallbackErrorKey(config) : SUPPORT_ERROR_CATALOG[code].messageKey))
+      // AI SDK streams preserve only the error text. Localize known codes at display time.
+      const { supportCode } = normalizeThrownError(error)
+      return new Error(supportCode && supportCode !== 'ERR-999' ? supportCode : t(fallbackErrorKey(config)))
     }
     const selected = getModels?.().find(model => model.id === config.model && model.kind === config.kind)
     if (getModels && !selected) {

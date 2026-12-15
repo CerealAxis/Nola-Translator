@@ -515,6 +515,7 @@ export class ScreenTranslation {
       this.state.config = previous
       this.registerShortcuts()
       this.state.shortcutError = true
+      this.state.shortcutErrorId = undefined
     } else {
       try { await this.save() }
       catch (error) { this.state.config = previous; this.registerShortcuts(); this.publish(); throw error }

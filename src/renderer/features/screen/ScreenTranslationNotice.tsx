@@ -33,13 +33,16 @@ export function ScreenTranslationNotice() {
         lastIssue.current.stop = value.toolbarStopConfirmationId
         if (notify) notifySuccess(pageText(language, 'translationStopped'))
       }
-      const reason = value.error ?? (value.shortcutError ? 'shortcutConflict' : undefined)
+      const shortcutId = value.shortcutError ? value.shortcutErrorId ?? 'shortcutConflict' : undefined
+      if (shortcutId !== lastIssue.current.shortcut) {
+        lastIssue.current.shortcut = shortcutId
+        if (notify && shortcutId) notifyError(t('screen.errors.shortcutConflict'), { supportCode: supportErrorCodeForCause('shortcutConflict') })
+      }
+      const reason = value.error
       if (!reason) return
-      const kind = value.error ? 'error' : 'shortcut'
-      const id = value.error ? value.failure?.correlationId ?? value.errorId ?? `${value.sessionId}:${value.epoch}:${reason}`
-        : value.shortcutErrorId ?? 'shortcutConflict'
-      if (id === lastIssue.current[kind]) return
-      lastIssue.current[kind] = id
+      const id = value.failure?.correlationId ?? value.errorId ?? `${value.sessionId}:${value.epoch}:${reason}`
+      if (id === lastIssue.current.error) return
+      lastIssue.current.error = id
       if (!notify) return
 
       const failure = value.failure

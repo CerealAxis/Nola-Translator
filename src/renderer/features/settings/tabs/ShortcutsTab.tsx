@@ -7,10 +7,10 @@ import { InputGroup, InputGroupAddon, InputGroupInput } from '@/components/ui/in
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { Empty, EmptyHeader, EmptyTitle } from '@/components/ui/empty'
-import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Spinner } from '@/components/ui/spinner'
 import { ShortcutKeys, shortcutLabel } from '@/components/primitives/ShortcutKeys'
 import { notifyError } from '@/components/primitives/notify'
+import { reportSettingsFailure } from '../settingsErrorChannel'
 import { useI18n } from '@/i18n'
 import { actions, getBridge, stores } from '@/store'
 import { useComicPrototypeText } from '@/features/comic/comic-prototype-copy'
@@ -32,7 +32,6 @@ export function ShortcutsTab({ settings, headingActionTarget }: SettingsPanelPro
   const [query, setQuery] = useState('')
   const [editing, setEditing] = useState<string>()
   const [draft, setDraft] = useState('')
-  const [error, setError] = useState('')
   const [loadAttempt, setLoadAttempt] = useState(0)
   const [busy, setBusy] = useState(false)
   const recorder = useRef<HTMLButtonElement>(null)
@@ -72,16 +71,20 @@ export function ShortcutsTab({ settings, headingActionTarget }: SettingsPanelPro
   const equal = (left: string, right: string) => normalizeShortcut(left, mac) === normalizeShortcut(right, mac)
   const visible = rows.filter(row => query.trim().toLowerCase().split(/[\s+]+/).every(term => `${row.label} ${scopeName(row.scope)} ${row.value} ${shortcutLabel(row.value)} ${normalizeShortcut(row.value, mac)}`.toLowerCase().includes(term)))
   const stopRecording = async () => { captured.current = null; if (api) await api.command({ action: 'shortcutRecording', active: false }) }
-  const cancel = () => { setEditing(undefined); setDraft(''); void stopRecording().catch(() => setError(t('shortcuts.saveFailed'))) }
+  const cancel = () => { setEditing(undefined); setDraft(''); void stopRecording().catch(reportFailure) }
   const meetingIdle = async () => {
     const state = await getBridge()?.meetingMode?.snapshot()
     if (state && ['starting', 'running', 'stopping', 'unknown'].includes(state.state)) throw new Error('meetingRunning')
   }
-  const failure = (cause: unknown) => cause instanceof Error && cause.message === 'meetingRunning' ? t('shortcuts.meetingRunning')
-    : cause instanceof Error && cause.message === 'shortcutConflict' ? t('screen.errors.shortcutConflict') : t('shortcuts.saveFailed')
+  const reportFailure = (cause: unknown) => {
+    // ScreenTranslationNotice reports registration failures from the published snapshot.
+    if (cause instanceof Error && cause.message === 'shortcutConflict') return
+    if (cause instanceof Error && cause.message === 'meetingRunning') notifyError(t('shortcuts.meetingRunning'))
+    else reportSettingsFailure(t('shortcuts.saveFailed'), cause)
+  }
   const begin = async (row: Row) => {
     if (!api || saving.current) return
-    setBusy(true); setError(''); setDraft(''); captured.current = null
+    setBusy(true); setDraft(''); captured.current = null
     const version = generation.current
     try {
       await meetingIdle()
@@ -90,15 +93,19 @@ export function ShortcutsTab({ settings, headingActionTarget }: SettingsPanelPro
       if (version !== generation.current) { await stopRecording(); return }
       setEditing(row.id)
     }
-    catch (cause) { setError(failure(cause)) }
+    catch (cause) { reportFailure(cause) }
     finally { setBusy(false) }
   }
   const save = async (row: Row, value: string) => {
     if (!api || !current.current || saving.current) return
     const conflict = value && rows.find(other => other.id !== row.id && other.value && equal(other.value, value)
       && (other.scope === row.scope || other.scope === 'global' || row.scope === 'global'))
-    if (conflict) { setError(t('shortcuts.conflict', { command: conflict.label })); captured.current = null; return }
-    saving.current = true; setBusy(true); setError('')
+    if (conflict) {
+      notifyError(t('shortcuts.conflict', { command: conflict.label }), { supportCode: 'SCR-005' })
+      captured.current = null
+      return
+    }
+    saving.current = true; setBusy(true)
     try {
       await stopRecording()
       if (row.scope === 'video') {
@@ -120,14 +127,14 @@ export function ShortcutsTab({ settings, headingActionTarget }: SettingsPanelPro
       }
       setEditing(undefined); setDraft('')
     } catch (cause) {
-      setError(failure(cause))
+      reportFailure(cause)
       if (editing && !(cause instanceof Error && cause.message === 'meetingRunning')) await api.command({ action: 'shortcutRecording', active: true }).catch(() => {})
       else setEditing(undefined)
     } finally { saving.current = false; setBusy(false) }
   }
   const restoreAll = async () => {
     if (!api || !current.current || saving.current) return
-    saving.current = true; setBusy(true); setError(''); setEditing(undefined)
+    saving.current = true; setBusy(true); setEditing(undefined)
     const { toggleShortcut, editShortcut, stopShortcut, showRegionsShortcut, editorShortcuts } = current.current.config
     const previous: ScreenShortcuts = { toggleShortcut, editShortcut, stopShortcut, showRegionsShortcut, editorShortcuts }
     let applied = false
@@ -141,7 +148,7 @@ export function ShortcutsTab({ settings, headingActionTarget }: SettingsPanelPro
       await actions.settings.updateSettings({ meetingMode: { ...(stores.settings.getState().settings?.meetingMode ?? DEFAULT_MEETING_MODE), passthroughKey: DEFAULT_MEETING_MODE.passthroughKey }, videoShortcuts: DEFAULT_SETTINGS.videoShortcuts, comicShortcuts: DEFAULT_SETTINGS.comicShortcuts })
     } catch (cause) {
       if (applied) { try { accept(await api.command({ action: 'shortcuts', shortcuts: previous })) } catch {} }
-      setError(failure(cause))
+      reportFailure(cause)
     } finally { saving.current = false; setBusy(false) }
   }
   const keydown = (event: KeyboardEvent<HTMLButtonElement>, row: Row) => {
@@ -150,7 +157,7 @@ export function ShortcutsTab({ settings, headingActionTarget }: SettingsPanelPro
     if (event.key === 'Escape' && !event.ctrlKey && !event.altKey && !event.metaKey && !event.shiftKey) { cancel(); return }
     if (row.scope !== 'video' && event.key === 'Backspace' && !event.ctrlKey && !event.altKey && !event.metaKey && !event.shiftKey) { void save(row, row.defaultValue); return }
     const value = shortcutFromEvent(event.nativeEvent)
-    if (value) { captured.current = value; setDraft(value); setError('') }
+    if (value) { captured.current = value; setDraft(value) }
   }
   const icon = (label: string, onClick: () => void, disabled: boolean, content: ReactNode) => <Tooltip>
     <TooltipTrigger render={<Button variant="bare" size="icon-sm" disabled={disabled} aria-label={label} onClick={onClick}>{content}</Button>} />
@@ -164,7 +171,6 @@ export function ShortcutsTab({ settings, headingActionTarget }: SettingsPanelPro
   </div>
   return <div className="settings-panel shortcuts-page type-body">
     {headingActionTarget ? createPortal(headerActions, headingActionTarget) : headerActions}
-    {error && !editing && <Alert variant="danger"><AlertDescription>{error}</AlertDescription></Alert>}
     <div className="shortcuts-page__table">
       <Table aria-label={t('shortcuts.title')}><TableHeader><TableRow><TableHead>{t('shortcuts.command')}</TableHead><TableHead>{t('shortcuts.binding')}</TableHead><TableHead>{t('shortcuts.scope')}</TableHead><TableHead>{t('shortcuts.operations')}</TableHead></TableRow></TableHeader>
         <TableBody>{visible.map(row => <TableRow key={row.id} data-shortcut-id={row.id}>
@@ -178,7 +184,6 @@ export function ShortcutsTab({ settings, headingActionTarget }: SettingsPanelPro
               {row.value ? <ShortcutKeys value={row.value} /> : <Badge variant="secondary">{t('shortcuts.unassigned')}</Badge>}
               {icon(t('shortcuts.editCommand', { command: row.label }), () => void begin(row), busy || !snapshot, <Pencil />)}
             </>}
-            {editing === row.id && error && <Alert variant="danger"><AlertDescription>{error}</AlertDescription></Alert>}
           </div></TableCell>
           <TableCell>{scopeName(row.scope)}</TableCell>
           <TableCell><div className="shortcuts-page__operations">

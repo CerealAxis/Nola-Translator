@@ -1,5 +1,6 @@
 import { execFile } from 'node:child_process'
-import { readdir, readFile } from 'node:fs/promises'
+import { readdir, readFile, stat } from 'node:fs/promises'
+import { join } from 'node:path'
 import { promisify } from 'node:util'
 import type { HardwareInventory } from '../shared/compute'
 
@@ -75,6 +76,17 @@ export async function probeHardware(): Promise<HardwareInventory> {
     // Lowest driver across all GPUs, so auto-selection is gated by the
     // weakest card in the machine rather than the strongest.
     result.nvidiaDriver = versions.sort(compareDriverVersions)[0] ?? null
+    if (result.nvidiaDriver) {
+      // Unlike the llama.cpp and CrispASR bundles, the ONNX wheel needs system libraries.
+      const paths = (process.env.PATH ?? '').split(';').filter(path => /^[a-z]:[\\/]/i.test(path))
+      const libraries = ['cudart64_12', 'cublas64_12', 'cublasLt64_12', 'cufft64_11', 'cudnn64_9']
+      result.onnxCuda12Available = (await Promise.all(libraries.map(async library => {
+        for (const path of paths) {
+          if (await stat(join(path, library + '.dll')).then(file => file.isFile(), () => false)) return true
+        }
+        return false
+      }))).every(Boolean)
+    }
   }
   return result
 }

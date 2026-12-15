@@ -13,7 +13,7 @@ import { runDirectModel, type DirectModelServices } from './direct-model'
 import type { AgentWorkspace } from './agent-workspace'
 import { generateGatewayText, type GatewayLanguageModel } from './gateway-language-model'
 import type { ComicReaderService } from './comic-reader'
-import { normalizeThrownError } from '../shared/ipc-error'
+import { encodeIpcError, normalizeThrownError } from '../shared/ipc-error'
 import { logDiagnostic } from './session-log'
 
 export interface LanguageModelServices extends DirectModelServices {
@@ -62,8 +62,6 @@ export function registerLanguageModelIpc(services: LanguageModelServices, allowe
   ipcMain.handle('video:process', async (event, raw: unknown, file: unknown) => {
     if (!trusted(event) || !services.videoSpeaker) throw new Error('Video access denied')
     const request = videoRequestSchema.parse(raw)
-    if (typeof file !== 'string' || (!file && (request.action !== 'translate' || !request.cues.length))
-      || (file && (!isAbsolute(file) || !/\.(mp4|m4v|mkv|mov|avi|webm|flv|mpeg|mpg|ts|wmv)$/i.test(file)))) throw new Error('VIDEO_INPUT')
     const id = event.sender.id + ':' + request.id
     if (pending.has(id)) throw new Error('Duplicate video request')
     const controller = new AbortController()
@@ -72,6 +70,8 @@ export function registerLanguageModelIpc(services: LanguageModelServices, allowe
     event.sender.once('destroyed', stop)
     try {
       track(id)
+      if (typeof file !== 'string' || (!file && (request.action !== 'translate' || !request.cues.length))
+        || (file && (!isAbsolute(file) || !/\.(mp4|m4v|mkv|mov|avi|webm|flv|mpeg|mpg|ts|wmv)$/i.test(file)))) throw new Error('VIDEO_INPUT')
       let destination: string | undefined
       if (request.action === 'export') {
         const { dir, name } = parse(file)
@@ -118,6 +118,11 @@ export function registerLanguageModelIpc(services: LanguageModelServices, allowe
           if (!event.sender.isDestroyed()) event.sender.send('video:progress', progress)
         },
       }, controller.signal)
+    } catch (error) {
+      if (controller.signal.aborted) throw error
+      const classification = normalizeThrownError(error, { correlationId: request.id })
+      logDiagnostic('video.process.failed', { requestId: request.id, action: request.action, classification })
+      throw new Error(encodeIpcError(classification.code, classification))
     } finally {
       finish(id)
       if (!event.sender.isDestroyed()) event.sender.removeListener('destroyed', stop)
@@ -135,10 +140,10 @@ export function registerLanguageModelIpc(services: LanguageModelServices, allowe
     event.sender.once('destroyed', stop)
     try { return await runDirectModel(services, request, controller.signal, inspect === true) }
     catch (error) {
-      if (!controller.signal.aborted) logDiagnostic('agent.inference.failed', {
-        requestId: request.id, classification: normalizeThrownError(error, { correlationId: request.id }), error,
-      })
-      throw error
+      if (controller.signal.aborted) throw error
+      const classification = normalizeThrownError(error, { correlationId: request.id })
+      logDiagnostic('agent.inference.failed', { requestId: request.id, classification, error })
+      throw new Error(encodeIpcError(error instanceof Error ? error.message : classification.code, classification))
     }
     finally { finish(id); if (!event.sender.isDestroyed()) event.sender.removeListener('destroyed', stop) }
   })
@@ -165,10 +170,9 @@ export function registerLanguageModelIpc(services: LanguageModelServices, allowe
       await streamSavedLanguageModel(services, event.sender, request, controller.signal)
     } catch (error) {
       if (!controller.signal.aborted) {
-        logDiagnostic('agent.stream.failed', {
-          requestId: request.id, classification: normalizeThrownError(error, { correlationId: request.id }), error,
-        })
-        throw error
+        const classification = normalizeThrownError(error, { correlationId: request.id })
+        logDiagnostic('agent.stream.failed', { requestId: request.id, classification, error })
+        throw new Error(encodeIpcError(classification.code, classification))
       }
     } finally {
       finish(id)

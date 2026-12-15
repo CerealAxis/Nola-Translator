@@ -75,8 +75,15 @@ export const SUPPORT_ERROR_CATALOG = {
   'ENG-005': { messageKey: 'errors.engineUnavailable', retryable: true, causes: ['ENGINE_UNAVAILABLE', 'REALTIMEBACKENDUNAVAILABLE', 'backendUnavailable'], aliases: ['screen.errors.backendUnavailable'] },
   'ENG-006': { messageKey: 'errors.engineProtocolMismatch', retryable: false, causes: ['UNSUPPORTEDPROTOCOL'] },
   'ENG-007': { messageKey: 'errors.engineProtocolInvalid', retryable: true, causes: ['INVALIDMESSAGE', 'LINE_TOO_LARGE', 'PROTOCOLVALIDATIONFAILED', 'ENGINEPROTOCOLERROR', 'browserProtocolMismatch'] },
+  'DOC-001': { messageKey: 'documents.lineCount', retryable: false, causes: ['DOCUMENT_LINE_COUNT'] },
+  'VID-001': { messageKey: 'videoTranslation.invalidInput', retryable: false, causes: ['VIDEO_INPUT'] },
+  'VID-002': { messageKey: 'videoTranslation.samePath', retryable: false, causes: ['VIDEO_SAME_PATH'] },
+  'VID-003': { messageKey: 'workbench.noSpeechDetected', retryable: true, causes: ['VIDEO_NO_SPEECH'] },
+  'VID-004': { messageKey: 'workbench.noAudioResult', retryable: true, causes: ['VIDEO_NO_AUDIO'] },
+  'VID-005': { messageKey: 'gateway.modelNoneHint', retryable: false, causes: ['VIDEO_MODEL_asr', 'VIDEO_MODEL_mt', 'VIDEO_MODEL_tts', 'VIDEO_MODEL_llm'] },
+  'MT-028': { messageKey: 'workbench.emptyResult', retryable: true, causes: ['VIDEO_EMPTY_TRANSLATION', 'DOCUMENT_EMPTY_RESULT'] },
   'ERR-999': { messageKey: 'errors.unknownFailure', retryable: true, causes: [] },
-  'EXP-009': { messageKey: 'errors.exportFailed', retryable: true, causes: ['documentExportFailed'] },
+  'EXP-009': { messageKey: 'errors.exportFailed', retryable: true, causes: ['documentExportFailed', 'PDF_PRINT_UNAVAILABLE', 'PDF_PAGE_MISMATCH', 'PDF_RENDER_FAILED', 'DOCUMENT_FONT_UNAVAILABLE'] },
   'GTW-001': { messageKey: 'gateway.notStarted', retryable: false, causes: ['GATEWAYNOTRUNNING', 'gatewayNotReady'] },
   'GAM-001': { messageKey: 'suite.hookUnavailable', retryable: false, causes: ['hookUnavailable', 'unsupportedHookCodePage'] },
   'GAM-002': { messageKey: 'suite.hookConnectionFailed', retryable: true, causes: ['hookConnectionFailed', 'hookTimeout', 'hookExited', 'hookProtocolError'] },
@@ -127,7 +134,7 @@ export const SUPPORT_ERROR_CATALOG = {
   'NET-006': { messageKey: 'errors.downloadFailed', retryable: true, causes: ['RESOURCEVERIFICATIONFAILED'], refines: { from: ['ENG-003', 'ERR-999'], operations: ['installHubRepo', 'manageResource:install', 'hub:install'] } },
   'NET-007': { messageKey: 'errors.searchFailed', retryable: true, causes: [], refines: { from: ['ENG-003', 'ERR-999'], operations: ['searchHubModels', 'hub:search'] } },
   'NET-008': { messageKey: 'errors.requestTimeout', retryable: true, causes: ['REQUEST_TIMEOUT', 'providerTimeout'] },
-  'NET-009': { messageKey: 'errors.networkUnavailable', retryable: true, causes: ['NETWORKUNAVAILABLE', 'NETWORK_UNAVAILABLE', 'providerNetwork'] },
+  'NET-009': { messageKey: 'errors.networkUnavailable', retryable: true, causes: ['NETWORK_UNAVAILABLE', 'providerNetwork'] },
   'NET-010': { messageKey: 'errors.modelIntegrityCheckFailed', retryable: false, causes: ['INTEGRITYCHECKFAILED'] },
   'RNT-001': { messageKey: 'errors.torchRuntimeUnavailable', retryable: true, causes: ['RUNTIMETORCH'] },
   'RNT-002': { messageKey: 'errors.llamaRuntimeUnavailable', retryable: true, causes: ['RUNTIMELLAMA'] },
@@ -226,7 +233,8 @@ function operationToken(operation: SupportErrorOperation | undefined): string | 
  */
 export function supportErrorCodeForCause(cause: string | null | undefined, operation?: SupportErrorOperation): SupportErrorCode {
   if (!cause) return 'ERR-999'
-  const direct = causeCodes.get(normalizeCause(cause)) ?? 'ERR-999'
+  const direct = Object.hasOwn(SUPPORT_ERROR_CATALOG, cause)
+    ? cause as SupportErrorCode : causeCodes.get(normalizeCause(cause)) ?? 'ERR-999'
   const token = operationToken(operation)
   if (!token) return direct
   return operationRefinements.get(token)?.get(direct) ?? direct

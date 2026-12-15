@@ -95,6 +95,13 @@ const ERROR_ACTIONS: Record<SupportErrorCode, { target: ErrorActionTarget; label
   'ENG-006': { target: { kind: 'runtime', component: 'engine' }, label: 'errors.updateEngineAction' },
   'ENG-007': { target: { kind: 'reset' }, label: 'errors.startFailedAction' },
 
+  'DOC-001': null,
+  'VID-001': null,
+  'VID-002': null,
+  'VID-003': null,
+  'VID-004': null,
+  'VID-005': { target: { kind: 'gateway' }, label: 'gateway.title' },
+  'MT-028': null,
   'ERR-999': { target: { kind: 'reset' }, label: 'errors.startFailedAction' },
   'EXP-009': { target: { kind: 'reset' }, label: 'errors.startFailedAction' },
   'GTW-001': { target: { kind: 'gateway' }, label: 'gateway.title', detail: 'gateway.notStartedHint' },

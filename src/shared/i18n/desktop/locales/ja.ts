@@ -482,6 +482,7 @@ export const ja = {
     "greeting": "配信へようこそ"
   },
   "videoTranslation": {
+    "invalidInput": "動画を読み込めません。対応している動画ファイルを選び直してください。",
     "export": "書き出し",
     "saved": "動画を書き出しました",
     "batch": "一括書き出し",

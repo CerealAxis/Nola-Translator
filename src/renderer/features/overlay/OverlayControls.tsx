@@ -33,6 +33,7 @@ import { audioSourceFrom } from '@/features/workspace/SessionSetupDialog'
 import { defaultRealtimeS2s } from '../../../shared/settings'
 import { quickGatewayBinding } from '../../../shared/model-policy'
 import { vbCablePair } from '../../../shared/virtual-audio'
+import { supportErrorCodeForCause } from '../../../shared/error-catalog'
 import { errorCopyOf } from '@/features/workspace/WorkspacePage'
 import { actions, getBridge, sessionStore, stores, useStore } from '@/store'
 import { unsupportedRecognitionLanguageOf } from '@/store/sessionStore'
@@ -216,6 +217,7 @@ export function OverlayControls({ active, locked }: OverlayControlsProps) {
   const pausePending = useStore(sessionStore, state => state.pausePending)
   const playbackJob = useStore(sessionStore, state => state.playbackJob)
   const errorCode = useStore(sessionStore, (state) => state.errorCode)
+  const errorRequestId = useStore(sessionStore, (state) => state.errorRequestId)
   const runtimeComponent = errorCode === 'RUNTIME_TORCH' ? 'engine' : errorCode === 'RUNTIME_LLAMA' ? 'llama' : null
   const missing = useStore(sessionStore, (state) => state.missing)
 
@@ -234,7 +236,7 @@ export function OverlayControls({ active, locked }: OverlayControlsProps) {
   /* `lastIntent` lets a late engine error keep the right start/stop wording. */
   const [lastIntent, setLastIntent] = useState<'start' | 'stop'>('start')
 
-  const failureSignature = errorCode === null ? null : `${errorCode}|${missing?.resourceId ?? ''}`
+  const failureSignature = errorCode === null ? null : `${errorCode}|${errorRequestId ?? ''}|${missing?.resourceId ?? ''}`
   const reportedFailure = useRef<string | null>(failureSignature)
   const failureMessage =
     failureSignature === null
@@ -250,15 +252,16 @@ export function OverlayControls({ active, locked }: OverlayControlsProps) {
     }
     if (reportedFailure.current === failureSignature || !failureMessage) return
     reportedFailure.current = failureSignature
+    const supportCode = supportErrorCodeForCause(errorCode)
     if (runtimeComponent) {
       const label = t(runtimeComponent === 'engine' ? 'runtime.goTorch' : 'runtime.goLlama')
-      notifyError(failureMessage, { action: {
+      notifyError(failureMessage, { supportCode, action: {
         label,
         actionId: runtimeComponent === 'engine' ? 'runtime-engine' : 'runtime-llama',
         onPress: () => { void actions.settings.openRuntimeSettings(runtimeComponent).catch(error => console.error('[overlay.runtime-settings]', error)) },
       } })
-    } else notifyError(failureMessage)
-  }, [failureMessage, failureSignature, runtimeComponent, t])
+    } else notifyError(failureMessage, { supportCode })
+  }, [errorCode, failureMessage, failureSignature, runtimeComponent, t])
 
   /**
    * The mic starts an idle session; while a session is active it toggles

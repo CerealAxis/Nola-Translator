@@ -482,6 +482,7 @@ export const en = {
     "greeting": "Welcome to the stream!"
   },
   "videoTranslation": {
+    "invalidInput": "Could not read the video. Select a supported video file and try again.",
     "export": "Export",
     "saved": "Video exported",
     "batch": "Export queue",

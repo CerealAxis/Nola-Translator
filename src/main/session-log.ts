@@ -5,7 +5,7 @@ import { pipeline } from 'node:stream/promises'
 import { createGzip } from 'node:zlib'
 import { createInterface } from 'node:readline'
 import type { Readable } from 'node:stream'
-import { supportErrorCodeForCause } from '../shared/error-catalog'
+import { normalizeThrownError } from '../shared/ipc-error'
 import type { backendFailure } from './backend-error'
 import { DEFAULT_STORAGE_POLICY } from '../shared/desktop-data'
 
@@ -322,6 +322,7 @@ export function processFailure(error: unknown): Record<string, unknown> {
     signal?: string; killed?: boolean; stdout?: string; stderr?: string
   }
   const code = failure?.code
+  const classification = normalizeThrownError(error)
   const errorName = typeof failure?.name === 'string' && /^[A-Za-z][A-Za-z0-9_.]{0,63}$/.test(failure.name) ? failure.name : 'Error'
   const nativeMessage = typeof failure?.message === 'string' && failure.message.trim()
     ? failure.message : error instanceof Error
@@ -330,17 +331,17 @@ export function processFailure(error: unknown): Record<string, unknown> {
   return { message: nativeMessage, errorName,
     category: failure?.killed ? 'process-terminated-or-timed-out' : typeof code === 'number' ? 'process-exit-failure' : 'operation-error', code, engineCode: failure?.engineCode,
     windowsStatus: typeof code === 'number' ? `0x${(code >>> 0).toString(16).toUpperCase().padStart(8, '0')}` : undefined,
-    supportCode: failure?.engineCode ? supportErrorCodeForCause(failure.engineCode, { commandType: failure.commandType, action: failure.action }) : undefined,
+    supportCode: classification.supportCode,
     backendCode: failure?.backendCode,
     messageKey: failure?.messageKey,
     stage: failure?.backendStage,
     scope: failure?.backendScope,
     providerCode: failure?.backendProviderCode,
-    retryable: failure?.backendRetryable,
+    retryable: classification.retryable,
     fatal: failure?.backendFatal,
     retryAfterMs: failure?.backendRetryAfterMs,
     safeDetails: failure?.backendDetails,
-    correlationId: failure?.correlationId,
+    correlationId: classification.correlationId,
     status: failure?.status,
     requestId: failure?.requestId,
     commandType: failure?.commandType,

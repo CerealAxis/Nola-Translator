@@ -480,6 +480,7 @@ export const zhCN = {
     "greeting": "欢迎来到直播间"
   },
   "videoTranslation": {
+    "invalidInput": "无法读取视频。请重新选择支持的视频文件。",
     "export": "导出",
     "saved": "视频已导出",
     "batch": "批量导出",

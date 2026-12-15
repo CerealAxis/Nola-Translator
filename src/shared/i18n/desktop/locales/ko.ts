@@ -482,6 +482,7 @@ export const ko = {
     "greeting": "방송에 오신 것을 환영합니다"
   },
   "videoTranslation": {
+    "invalidInput": "동영상을 읽을 수 없습니다. 지원되는 동영상 파일을 다시 선택하세요.",
     "export": "내보내기",
     "saved": "동영상을 내보냈습니다",
     "batch": "일괄 내보내기",

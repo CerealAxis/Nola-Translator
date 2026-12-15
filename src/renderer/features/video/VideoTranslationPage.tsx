@@ -97,7 +97,7 @@ export default function VideoTranslationPage() {
       const count = event.total ? `${event.done + 1}/${event.total}` : ''
       notifyUpdate(notice, [position, stage, count].filter(Boolean).join(' · '), { variant: 'loading' })
     })
-    controller.signal.addEventListener('abort', () => void api.app.cancelLanguageModel?.(id), { once: true })
+    controller.signal.addEventListener('abort', () => void api.app.cancelLanguageModel?.(id).catch(cause => notifyError(t('workbench.taskFailed'), { cause })), { once: true })
     setBusy(action)
     setShowQueue(false)
     speech.current?.pause()
@@ -127,13 +127,7 @@ export default function VideoTranslationPage() {
       }
     } catch (cause) {
       if (controller.signal.aborted) return
-      const reason = String(cause)
-      const message = reason.includes('VIDEO_MODEL_') ? t('gateway.modelNoneHint')
-        : reason.includes('VIDEO_NO_SPEECH') ? t('workbench.noSpeechDetected')
-          : reason.includes('VIDEO_SAME_PATH') ? t('videoTranslation.samePath')
-            : reason.includes('VIDEO_NO_AUDIO') ? t('workbench.noAudioResult')
-              : reason.includes('VIDEO_INPUT') ? t('videoTranslation.error') : t('workbench.taskFailed')
-      notifyError(message, { cause })
+      notifyError(t('workbench.taskFailed'), { cause })
     } finally {
       unsubscribe()
       request.current = null

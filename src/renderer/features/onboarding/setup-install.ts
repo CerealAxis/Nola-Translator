@@ -1,7 +1,7 @@
 import { updateSettings } from '@/store/settingsStore'
 import type { NolaBridge } from '@/bridge/contract'
 import type { ResourceRecord } from '../../../shared/contracts'
-import { CRISP_RUNTIME_VERSIONS, DEFAULT_ONNX_RUNTIME_ID, ONNX_RUNTIME_VERSIONS, type ComputeSnapshot, type RuntimeSnapshot } from '../../../shared/compute'
+import type { ComputeSnapshot, RuntimeSnapshot } from '../../../shared/compute'
 import { configurationOf } from '../../../shared/model-capabilities'
 import { downloadSourceFor } from '../../../shared/model-download-sources'
 import { modelEngines } from '../../../shared/model-engines'
@@ -13,7 +13,7 @@ import { ttsLanguageCompatibility } from '../../../shared/tts/compatibility'
 import type { TtsVoiceRef } from '../../../shared/tts/voice-ref'
 import { emptyWorkspace, enqueueModelWorkspaceSave } from '../models/preview/model-workspace-settings'
 import type { OnboardingFeature } from './onboarding.store'
-import { CLOUD_MODELS, EDGE_TTS, MODEL_OPTIONS, QWEN_TTS, QWEN_TTS_VOICES, setupModelItems, speechLanguage, type SetupConfiguration } from './setup-plan'
+import { CLOUD_MODELS, EDGE_TTS, MODEL_OPTIONS, QWEN_TTS, QWEN_TTS_VOICES, setupModelItems, setupRuntimes, speechLanguage, type SetupConfiguration } from './setup-plan'
 
 interface InstallItem {
   id: string
@@ -92,38 +92,22 @@ export function createInstallPlan(
 
   const snapshot = inventory.runtimeSnapshot
   const runtimes: RuntimeItem[] = []
+  const choices = setupRuntimes(snapshot)
   for (const kind of required) {
     if (runtimeReady(snapshot, kind)) continue
-    const runtime = runtimeDownload(snapshot, kind)
-    if (runtime) runtimes.push(runtime)
-    else unavailable.push(RUNTIME_NAMES[kind])
+    const choice = choices[kind]
+    if (!choice) {
+      unavailable.push(RUNTIME_NAMES[kind])
+      continue
+    }
+    const bytes = 'files' in choice ? choice.files.reduce((sum, file) => sum + file.bytes, 0)
+      : choice.bytes + ('companions' in choice ? choice.companions?.reduce((sum, part) => sum + part.bytes, 0) ?? 0 : 0)
+    runtimes.push({ id: choice.id, kind, name: choice.name, bytes })
   }
   return { runtimes, models, online, unavailable }
 }
 
 const RUNTIME_NAMES = { llama: 'llama.cpp', crisp: 'CrispASR', onnx: 'ONNX Runtime' }
-
-function runtimeDownload(snapshot: RuntimeSnapshot, kind: Component): RuntimeItem | undefined {
-  const name = RUNTIME_NAMES[kind]
-  if (kind === 'llama') {
-    const packages = snapshot.packages.filter(item => item.kind === 'llama')
-    const cpu = packages.find(item => item.backend === 'cpu')
-    const vulkan = packages.find(item => item.backend === 'vulkan')
-    const hasGpu = snapshot.hardware.adapters.some(adapter => adapter.vendor !== 'other')
-    const choice = packages.find(item => item.backend === 'metal') ?? (hasGpu ? vulkan ?? cpu : cpu ?? vulkan)
-    if (!choice) return
-    return { id: choice.id, kind, name: `${name} (${choice.backend === 'metal' ? 'Metal' : choice.backend === 'vulkan' ? 'Vulkan' : 'CPU'})`,
-      bytes: choice.bytes + (choice.companions?.reduce((sum, part) => sum + part.bytes, 0) ?? 0) }
-  }
-  if (kind === 'crisp') {
-    const choice = CRISP_RUNTIME_VERSIONS.find(item => item.backend === 'cpu') ?? CRISP_RUNTIME_VERSIONS[0]
-    if (choice) return { id: choice.id, kind, name, bytes: choice.files.reduce((sum, file) => sum + file.bytes, 0) }
-    return
-  }
-  const choice = ONNX_RUNTIME_VERSIONS.find(item => item.backend === 'cpu' && !item.legacy)
-    ?? ONNX_RUNTIME_VERSIONS.find(item => item.id === DEFAULT_ONNX_RUNTIME_ID)
-  if (choice) return { id: choice.id, kind, name, bytes: choice.bytes }
-}
 
 export async function installSetupRuntimes(
   bridge: NolaBridge, plan: SetupInstallPlan, report: (progress: SetupProgress) => void, signal: AbortSignal,

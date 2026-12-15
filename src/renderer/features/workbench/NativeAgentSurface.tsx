@@ -440,7 +440,10 @@ function NativeAssistantMessage() {
     return user?.attachments.some(attachment => attachment.contentType?.startsWith('audio/')) ?? false
   })
   const error = useAuiState(s => s.message.status?.type === 'incomplete' ? s.message.status.error : undefined)
-  const errorText = errorDetail(error)
+  const rawError = errorDetail(error)
+  const supportCode = supportErrorCodeForCause(rawError)
+  const localized = supportCode !== 'ERR-999' ? t(SUPPORT_ERROR_CATALOG[supportCode].messageKey) : undefined
+  const errorText = localized && /\{\w+\}/.test(localized) ? t('workbench.taskFailed') : localized ?? rawError
   const missingProjector = /mmproj|vision projector|视觉投影文件/i.test(errorText)
   const projectorDownloadStarted = errorText === 'NOLA_IMAGE_PROJECTOR_DOWNLOAD_STARTED'
   const projectorDownloadFailed = errorText === 'NOLA_IMAGE_PROJECTOR_DOWNLOAD_FAILED'
@@ -461,10 +464,10 @@ function NativeAssistantMessage() {
   const notifiedError = useRef('')
   useEffect(() => {
     if (!browsing && errorText && !projectorDownloadStarted && notifiedError.current !== errorText) {
-      notifyError(errorTitle, { cause: error })
+      notifyError(errorTitle, { cause: error, supportCode: localized ? supportCode : undefined, description: localized ? errorText : undefined })
     }
     notifiedError.current = errorText
-  }, [browsing, error, errorText, errorTitle, projectorDownloadStarted])
+  }, [browsing, error, errorText, errorTitle, localized, projectorDownloadStarted, supportCode])
   return <div className="mb-8"><NativeDaySeparator /><MessagePrimitive.Root data-role="assistant" className="group/message flex w-full flex-col items-start gap-3">
     <NativeMediaWorkflow />
     {running && !hasContent && <ThinkingIndicator role="status" label={t(audioRequest ? 'workbench.transcribingMedia' : 'workbench.thinkingProcess')} />}
@@ -474,7 +477,7 @@ function NativeAssistantMessage() {
     {error && !browsing && <ErrorState
       title={projectorDownloadStarted ? errorTitle : t('workbench.actionFailed')}
       detail={projectorDownloadStarted ? t('workbench.imageProjectorDownloadStarted') : missingProjector || projectorDownloadFailed ? t('workbench.imageProjectorMissingDetail')
-        : errorText === t('workbench.noModels') ? errorText : localTtsNoAudio ? `${t('workbench.localTtsNoAudio')} ${errorText}` : errorText ? `${errorTitle} ${errorText}` : errorTitle}
+        : errorText === t('workbench.noModels') || errorText === errorTitle ? errorText : localTtsNoAudio ? `${t('workbench.localTtsNoAudio')} ${errorText}` : errorText ? `${errorTitle} ${errorText}` : errorTitle}
       retryLabel={t('workbench.retry')} retryingLabel={t('workbench.retrying')}
       retrying={running} onRetry={retry}
     />}

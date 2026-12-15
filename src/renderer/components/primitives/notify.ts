@@ -8,7 +8,7 @@ import { resolveUiLanguage, translate } from '@/i18n'
 import { DEFAULT_MODEL_GATEWAY, gatewayStartupHint, needsPreloadedModel, type GatewayCapability, type ModelGatewaySnapshot } from '../../../shared/model-gateway'
 import { appendSupportCode, SUPPORT_ERROR_CATALOG, supportErrorCodeForCause } from '../../../shared/error-catalog'
 import { featureConflictOwner } from '../../../shared/feature-activity'
-import { normalizeThrownError, restoreIpcError, stripIpcErrorMessage } from '../../../shared/ipc-error'
+import { normalizeThrownError, restoreIpcError } from '../../../shared/ipc-error'
 
 export const NOTIFY_DURATION = {
   error: 10000,
@@ -38,14 +38,11 @@ export function describeError(cause: unknown): string | undefined {
   return cause instanceof Error ? cause.message : String(cause)
 }
 
-function failureOptions(message: string, options: NotifyOptions): NotifyOptions {
-  if (options.cause === undefined) return options
-  console.error('renderer.notification.failed', options.cause)
-  const cause = restoreIpcError(options.cause)
-  const source = cause && typeof cause === 'object' ? cause : {}
-  const normalized = normalizeThrownError({ ...source, message: stripIpcErrorMessage(describeError(cause) ?? '') })
-  const explicitCode = 'supportCode' in source && typeof source.supportCode === 'string' ? source.supportCode : undefined
-  const code = options.supportCode ?? (explicitCode && Object.hasOwn(SUPPORT_ERROR_CATALOG, explicitCode) ? explicitCode : normalized.supportCode)
+function failureOptions(message: string, options: NotifyOptions, level: 'error' | 'warn' = 'error'): NotifyOptions {
+  const normalized = options.cause === undefined ? undefined : normalizeThrownError(restoreIpcError(options.cause))
+  const code = options.supportCode ?? normalized?.supportCode
+  if (code) console[level]('renderer.notification.failed', JSON.stringify({ supportCode: code, correlationId: normalized?.correlationId }))
+  if (!normalized) return options
   const result = { ...options, supportCode: code }
   if (options.description?.trim() || !code || code === 'ERR-999' || !Object.hasOwn(SUPPORT_ERROR_CATALOG, code)) return result
   const language = resolveUiLanguage('auto', document.documentElement.lang || navigator.language)
@@ -186,7 +183,12 @@ export function notifyLoading(message: string, options: NotifyOptions = {}): str
 }
 
 export function notifyWarning(message: string, options: NotifyOptions = {}): string {
-  if (overlayDocument()) return sendOverlayToast({ message, description: options.description, type: 'warning', duration: options.duration ?? NOTIFY_DURATION.warning })
+  options = failureOptions(message, options, 'warn')
+  if (overlayDocument()) {
+    const toast = payload(message, 'warning', options)
+    return sendOverlayToast({ message: toast.title ?? toast.description, description: toast.title ? toast.description : undefined,
+      type: 'warning', duration: options.duration ?? NOTIFY_DURATION.warning })
+  }
   return showToast(payload(message, 'warning', { ...options, duration: options.duration ?? NOTIFY_DURATION.warning }))
 }
 

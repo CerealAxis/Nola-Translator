@@ -1,3 +1,4 @@
+import { supportErrorCodeForCause } from '../../../shared/error-catalog'
 import { RunActionLabel } from '@/components/primitives/RunActionLabel'
 import { useSubtitleSegments } from '../settings/word-rules/useSubtitleSegments'
 /** The quick-speak workspace: driven by the session store. */
@@ -57,7 +58,7 @@ export function WorkspacePage() {
     if (errorRequestId === lastPlaybackNotice.current || status !== 'running') return
     lastPlaybackNotice.current = errorRequestId
     if (!floating.visible && (errorCode === 'AUDIOPLAYBACKUNAVAILABLE' || errorCode === 'PLAYBACKUNCONFIRMED' || errorCode === 'SYNTHESISFAILED')) {
-      notifyWarning(t(errorCopyOf(errorCode, 'stop').message))
+      notifyWarning(t(errorCopyOf(errorCode, 'stop').message), { supportCode: supportErrorCodeForCause(errorCode) })
     }
   }, [errorCode, errorRequestId, floating.visible, status, t])
   /**
