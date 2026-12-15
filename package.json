@@ -167,7 +167,6 @@
     },
     "files": [
       "out/**/*",
-      "package.json",
       "!**/node_modules/{pdfjs-dist,pdf-lib,@pdf-lib/fontkit,@pdf-lib/standard-fonts,@pdf-lib/upng,@napi-rs/canvas,@napi-rs/canvas-*}/**",
       "!**/node_modules/@expo-google-fonts/{arimo,noto-sans-sc}/**/*.{ttf,png}",
       "!**/node_modules/{mermaid,@mermaid-js/parser,@lobehub/icons,lucide-react,prettier}/**"
@@ -267,6 +266,7 @@
     "linux": {
       "electronLanguages": ["en-US", "en-GB", "zh-CN", "zh-TW", "ja", "ko"],
       "files": [
+        "package.json",
         "!**/node_modules/**/*.map",
         "!**/node_modules/{@base-ui,@shikijs,@tiptap,@codemirror,@zip.js,@reduxjs}/**",
         "!**/node_modules/{cytoscape*,elkjs,react-dom,recharts,opencc-js,framer-motion,motion-dom,katex,leaflet,beautiful-mermaid}/**"
@@ -351,6 +351,7 @@
     "mac": {
       "electronLanguages": ["en", "en_GB", "en_US", "zh_CN", "zh_TW", "zh_HK", "ja", "ko"],
       "files": [
+        "package.json",
         "!**/node_modules/**/*.map",
         "!**/node_modules/{@base-ui,@shikijs,@tiptap,@codemirror,@zip.js,@reduxjs}/**",
         "!**/node_modules/{cytoscape*,elkjs,react-dom,recharts,opencc-js,framer-motion,motion-dom,katex,leaflet,beautiful-mermaid}/**"
