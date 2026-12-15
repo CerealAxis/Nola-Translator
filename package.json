@@ -179,7 +179,14 @@
       },
       {
         "from": "engine/dist/NolaPythonEngine",
-        "to": "engine"
+        "to": "engine",
+        "filter": [
+          "**/*",
+          "!lib/python3.12/**/__pycache__/**",
+          "!lib/python3.12/test/**",
+          "!lib/libpython*.a",
+          "!lib/python3.12/config-*/libpython*.a"
+        ]
       },
       {
         "from": "build/runtime-catalog.json",
@@ -258,6 +265,12 @@
       "include": "build/installer.nsh"
     },
     "linux": {
+      "electronLanguages": ["en-US", "en-GB", "zh-CN", "zh-TW", "ja", "ko"],
+      "files": [
+        "!**/node_modules/**/*.map",
+        "!**/node_modules/{@base-ui,@shikijs,@tiptap,@codemirror,@zip.js,@reduxjs}/**",
+        "!**/node_modules/{cytoscape*,elkjs,react-dom,recharts,opencc-js,framer-motion,motion-dom,katex,leaflet,beautiful-mermaid}/**"
+      ],
       "icon": "assets/brand/nola-logo.svg",
       "target": [
         "deb",
@@ -332,7 +345,16 @@
         "fontconfig"
       ]
     },
+    "dmg": {
+      "format": "UDBZ"
+    },
     "mac": {
+      "electronLanguages": ["en", "en_GB", "en_US", "zh_CN", "zh_TW", "zh_HK", "ja", "ko"],
+      "files": [
+        "!**/node_modules/**/*.map",
+        "!**/node_modules/{@base-ui,@shikijs,@tiptap,@codemirror,@zip.js,@reduxjs}/**",
+        "!**/node_modules/{cytoscape*,elkjs,react-dom,recharts,opencc-js,framer-motion,motion-dom,katex,leaflet,beautiful-mermaid}/**"
+      ],
       "icon": "assets/brand/nola-logo.svg",
       "target": [
         "dmg"

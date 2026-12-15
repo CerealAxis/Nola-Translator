@@ -610,8 +610,8 @@ html[data-overlay-toast="true"] #splash {
   display: none;
 }
 
-[data-platform="darwin"] .nola-shell-layout:has(.nola-sidebar[data-state="collapsed"]) .nola-titlebar {
-  padding-inline-start: calc(var(--nola-traffic-lights) - var(--nola-sidebar-w));
+[data-platform="darwin"] .nola-sidebar[data-state="collapsed"] {
+  margin-inline: auto;
 }
 
 /* The caption cluster is the last thing in the bar, so it runs flush against the

@@ -10,7 +10,9 @@ import { Button } from './button'
 import { Tooltip, TooltipContent, TooltipTrigger } from './tooltip'
 import { ResizablePanel, ResizablePanelGroup } from './resizable'
 
-const SIDEBAR_WIDTH = { default: 250, min: 208, max: 320, icon: 56, collapseDistance: 32 } as const
+// Match the 12px native window inset on both sides of the 60px traffic lights.
+const iconWidth = globalThis.window?.nolaTranslator?.runtimeTarget?.startsWith('darwin-') ? 12 + 60 + 12 : 56
+const SIDEBAR_WIDTH = { default: 250, min: 208, max: 320, icon: iconWidth, collapseDistance: 32 } as const
 const SIDEBAR_SETTLE_MS = 330
 
 const SidebarContext = createContext<{
