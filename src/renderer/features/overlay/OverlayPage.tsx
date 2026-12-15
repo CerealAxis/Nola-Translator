@@ -140,7 +140,9 @@ export function OverlayPage() {
             </div>
             <RealtimePipelineFields hideInheritedModel className="nola-settings-field" model={settings.realtime?.quickS2sModel} gatewayModel={defaultRealtimeS2s(settings)}
               s2sReady={s2sReady} disabled={sessionActive} onChange={quickS2sModel => patch({ realtime: { quickS2sModel } })} />
-            {!s2sModel && !translationDisabled && <TextProcessingSceneField scene="quick-interpret" model={mt.binding} disabled={sessionActive} />}
+            <TextProcessingSceneField scene="quick-interpret" disabled={sessionActive}
+              asrModel={s2sModel ? '' : inheritedAsr ?? asr.binding}
+              model={s2sModel || translationDisabled ? '' : inheritedMt ?? mt.binding} />
             {settings.realtime?.quickS2sModel === null ? <>
             <div className="nola-settings-field">
               <span><ModelAvailabilityLabel label={t('session.recognitionModel')} hint={t('gateway.languageModelsHint')} /></span>

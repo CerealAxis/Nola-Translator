@@ -1,40 +1,72 @@
 import { useId } from 'react'
+import { CircleHelp } from 'lucide-react'
 import { Field, FieldLabel } from '@/components/ui/field'
 import { Switch, SwitchThumb } from '@/components/ui/switch'
-import { useI18n } from '@/i18n'
-import { usePreviewSetting } from './text-processing-preview'
-import { CircleHelp } from 'lucide-react'
 import { TooltipHint } from '@/components/ui/tooltip'
+import { notifyWarning } from '@/components/primitives/notify'
+import { useI18n } from '@/i18n'
 import { supportsTranslationOptimization } from '../../../../shared/text-processing'
+import { usePreviewSetting } from './text-processing-preview'
 
-export function TextProcessingSceneField({ scene, model, disabled, compact }: {
+const hotwordModel = /^resource:(?:qwen3-asr-(?:0\.6|1\.7)b-(?:hf|gguf-.+|crisp-.+)|fun-asr-(?:mlt-)?nano-2512-pytorch|vibevoice-asr-(?:8b-(?:llama|pytorch)-.+|q4-k|q8-0|f16)|mimo-v2\.5-asr-(?:q4-k|f16))$/
+
+interface SceneProps {
   scene: string
   model: string
   disabled?: boolean
   compact?: boolean
-}) {
+  onConfigure?: () => void
+}
+
+function RuleField({ label, hint, path, setting, initial, supported, disabled, compact, onConfigure }: {
+  label: string
+  hint: string
+  path: string
+  setting: string
+  initial: boolean
+  supported: boolean
+} & Pick<SceneProps, 'disabled' | 'compact' | 'onConfigure'>) {
   const id = useId()
   const { t } = useI18n()
-  const [preprocess, setPreprocess] = usePreviewSetting('preprocess:' + scene, false)
-  const [optimize, setOptimize] = usePreviewSetting('scene:' + scene, true)
-  const layout = compact ? 'inline-flex w-auto flex-row items-center gap-2' : 'nola-settings-field text-processing-scene'
+  const [enabled, setEnabled] = usePreviewSetting(setting, initial)
+  const href = '#/settings/text-processing' + path
+  const description = supported ? hint : hint + ' ' + t('suite.ruleUnavailable')
+  return <Field className={compact ? 'inline-flex w-auto flex-row items-center gap-2' : 'nola-settings-field text-processing-scene'}>
+    <div className="inline-flex items-center gap-1">
+      <FieldLabel htmlFor={id}>{label}</FieldLabel>
+      <TooltipHint content={<span className="block max-w-72 whitespace-normal">{description} <a href={href} onClick={onConfigure} className="underline">{t('suite.ruleConfigure')}</a></span>}>
+        <a href={href} onClick={onConfigure}
+          aria-label={t('suite.textOptions') + ' ' + label}
+          className="inline-flex shrink-0 text-muted-foreground hover:text-primary">
+          <CircleHelp className="size-3.5" aria-hidden="true" />
+        </a>
+      </TooltipHint>
+    </div>
+    <Switch id={id} checked={supported && enabled} disabled={disabled}
+      aria-description={description} onCheckedChange={checked => {
+        if (!supported) {
+          notifyWarning(label, { description: t('suite.ruleUnavailable') })
+          return
+        }
+        setEnabled(checked)
+      }}><SwitchThumb /></Switch>
+  </Field>
+}
 
+export function HotwordSceneField({ scene, model, ...props }: SceneProps) {
+  const { t } = useI18n()
+  return <RuleField {...props} label={t('suite.recognitionOptimize')} hint={t('suite.recognitionHint')}
+    path="/recognition" setting={'hotwords:' + scene} initial supported={hotwordModel.test(model)} />
+}
+
+export function TextProcessingSceneField({ scene, model, asrModel, ...props }: SceneProps & { asrModel?: string }) {
+  const { t } = useI18n()
+  const translation = !!model && model !== 'cloud:recognition'
   return <>
-    <Field className={layout}>
-      <FieldLabel htmlFor={id}>{t('suite.textPreprocess')}</FieldLabel>
-      <Switch id={id} aria-description={t('suite.textSceneSupport')} checked={preprocess} onCheckedChange={setPreprocess} disabled={disabled}><SwitchThumb /></Switch>
-    </Field>
-    {supportsTranslationOptimization(model) && <Field className={layout}>
-      <div className="inline-flex items-center gap-1">
-        <FieldLabel htmlFor={id + '-opt'}>{t('suite.textOptimize')}</FieldLabel>
-        <TooltipHint content={t('suite.textOptimizeHint')}>
-          <button type="button" className="inline-flex shrink-0 text-muted" aria-label={t('suite.textOptimize')}>
-            <CircleHelp className="size-3.5" aria-hidden="true" />
-          </button>
-        </TooltipHint>
-      </div>
-      <Switch id={id + '-opt'} checked={optimize} onCheckedChange={setOptimize} disabled={disabled}
-        aria-description={t('suite.textOptimizeHint')}><SwitchThumb /></Switch>
-    </Field>}
+    <RuleField {...props} label={t('suite.textPreprocess')} hint={t('suite.preprocessHint')}
+      path="" setting={'preprocess:' + scene} initial={false} supported={translation} />
+    {asrModel !== undefined && <HotwordSceneField {...props} scene={scene} model={asrModel} />}
+    <RuleField {...props} label={t('suite.textOptimize')} hint={t('suite.translationHint')}
+      path="/optimization" setting={'scene:' + scene} initial supported={translation && supportsTranslationOptimization(model)} />
   </>
 }

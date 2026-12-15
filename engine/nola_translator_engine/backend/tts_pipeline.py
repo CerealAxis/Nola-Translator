@@ -9,6 +9,7 @@ import time
 from dataclasses import dataclass
 from typing import Any, Awaitable, Callable
 
+from .contracts import ErrorPayload
 from .gateway.capabilities import CallContext, Operation, GatewayError
 from .gateway.gateway import MatchRequest, ModelGateway
 from .gateway.operations import SynthesisResult
@@ -63,6 +64,7 @@ class TtsPipeline:
         self._play_task: asyncio.Task | None = None
         # shortcut: keep pending audio in memory; spool it if long playback backlogs become common.
         self._ready: dict[str, tuple[TtsJob, SynthesisResult, int]] = {}
+        self._failures: dict[str, ErrorPayload] = {}
         self._order = 0
         self._closed = False
         self._attachment = 0
@@ -153,10 +155,18 @@ class TtsPipeline:
                 log_exception("backend", "synthesis.failed", error, jobId=job.job_id, pipelineId=self.pipeline_id,
                               attempt=job.synthesis_attempt)
                 retryable = not isinstance(error, GatewayError) or error.retryable
-                if self.queue.fail(job.job_id, attempt=job.synthesis_attempt) and job.synthesis_attempt < 2 and retryable:
+                if not self.queue.fail(job.job_id, attempt=job.synthesis_attempt):
+                    continue
+                if job.synthesis_attempt < 2 and retryable:
                     self.queue.retry(job.job_id)
-                elif self.history:
-                    self.history.fail(job, getattr(error, "provider_code", None) or getattr(error, "code", "ttsFailed"))
+                else:
+                    self._failures[job.job_id] = ErrorPayload(
+                        code="SYNTHESIS_FAILED", stage="tts", message_key="gateway.synthesisFailed",
+                        provider_code=error.provider_code if isinstance(error, GatewayError) else None,
+                        retryable=retryable,
+                    )
+                    if self.history:
+                        self.history.fail(job, getattr(error, "provider_code", None) or getattr(error, "code", "ttsFailed"))
                 self._play_wake.set()
                 continue
             if self.queue.mark_ready(job.job_id, job.synthesis_attempt):
@@ -178,8 +188,10 @@ class TtsPipeline:
                 state, job = blocked
                 key = (state, job.job_id, job.synthesis_attempt, self._attachment)
                 if key != last_blocked:
-                    await self._emit("synthesis_state" if state == "failed" else "playback_state",
-                                     self._state(job, state))
+                    payload = self._state(job, state)
+                    if state == "failed" and job.job_id in self._failures:
+                        payload["failure"] = self._failures[job.job_id].model_dump(mode="json")
+                    await self._emit("synthesis_state" if state == "failed" else "playback_state", payload)
                     last_blocked = key
                     continue
             else:
@@ -231,6 +243,7 @@ class TtsPipeline:
             return False
         accepted = self.queue.retry(job_id) if retry else self.queue.skip(job_id)
         if accepted:
+            self._failures.pop(job_id, None)
             asyncio.create_task(self._emit("synthesis_state", self._state(blocked[1], "queued" if retry else "cancelled")))
             if self.queue.has_unfinished():
                 self._idle.clear()
@@ -245,6 +258,7 @@ class TtsPipeline:
         self._closed = True
         generation = self.queue.stop()
         self._ready.clear()
+        self._failures.clear()
         self._idle.set()
         for task in (self._synth_task, self._play_task):
             if task:

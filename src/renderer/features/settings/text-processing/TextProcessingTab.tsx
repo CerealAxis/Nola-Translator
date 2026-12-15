@@ -1,6 +1,7 @@
 import { useEffect, useId, useMemo, useState } from 'react'
 import { GripVertical, Settings2 } from 'lucide-react'
 import { Badge } from '@/components/ui/badge'
+import { PromptEditor } from './PromptEditor'
 import { Spinner } from '@/components/ui/spinner'
 import { Field, FieldLabel } from '@/components/ui/field'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
@@ -11,6 +12,8 @@ import { useI18n, type TranslationKey } from '@/i18n'
 import type { Route, TextProcessingLibrary } from '@/routes'
 import { getBridge } from '@/store'
 import type { GlossaryDocument } from '../../../../shared/glossary'
+import { HotwordLibraries } from './HotwordLibraries'
+import type { HotwordLibrary } from '../../../../shared/text-processing'
 import { SettingGroup, SettingSwitch } from '../SettingsPage'
 import { SettingsRow } from '../SettingsRow'
 import { GlossaryTab } from '../glossary/GlossaryTab'
@@ -131,6 +134,27 @@ function LibraryRows() {
   })
 }
 
+function RecognitionRules() {
+  const { t } = useI18n()
+  const [libraries] = usePreviewSetting<HotwordLibrary[]>('hotwordLibraries', [])
+  const [enabled, setEnabled] = usePreviewSetting('hotwordsEnabled', true)
+  const label = t('suite.hotwordLibraries')
+  return <div className="settings-panel">
+    <SettingGroup legend={t('suite.recognitionOptimize')}>
+      <SettingsRow label={<span className="inline-flex flex-wrap items-center gap-2">
+        <span>{label}</span>
+        <Badge variant="secondary">{t('suite.textLibrariesSummary', { count: libraries.length })}</Badge>
+      </span>}>
+        <ProcessingIconButton label={t('suite.textOptions') + ' ' + label} nativeButton={false}
+          render={<a href={textProcessingPath + '/hotwords'} />}>
+          <Settings2 />
+        </ProcessingIconButton>
+        <SettingSwitch ariaLabel={label} isSelected={enabled} onChange={setEnabled} />
+      </SettingsRow>
+    </SettingGroup>
+  </div>
+}
+
 const optimizePath = textProcessingPath + '/optimization'
 
 export function TextProcessingTab({ route }: { route: Route }) {
@@ -170,6 +194,7 @@ export function TextProcessingTab({ route }: { route: Route }) {
     () => runPreprocessingPreview(sampleInput, order, enabled, optionsMap, replaceTables))
 
   if (!ready) return <Spinner />
+  if (route.textProcessingSection === 'hotwords') return <HotwordLibraries />
   if (library === 'glossary') return <GlossaryTab libraryId={route.glossaryLibraryId} />
   if (library) {
     return <WordRulesTab key={library} kind={library === 'preserve-words' ? 'preserve' : 'mask'}
@@ -343,11 +368,19 @@ export function TextProcessingTab({ route }: { route: Route }) {
   return (
     <>
       <Tabs data-route-tabs="" value={route.textProcessingSection ?? 'preprocess'}
-        onValueChange={value => { location.hash = value === 'optimization' ? optimizePath : textProcessingPath }}>
+        onValueChange={value => { location.hash = value === 'preprocess' ? textProcessingPath : textProcessingPath + '/' + value }}>
         <TabsList className="text-processing-tabs">
           <TabsTrigger value="preprocess">{t('suite.textPreprocess')}</TabsTrigger>
+          <TabsTrigger value="recognition">{t('suite.recognitionOptimize')}</TabsTrigger>
           <TabsTrigger value="optimization">{t('suite.textOptimize')}</TabsTrigger>
+          <TabsTrigger value="prompts">{t('suite.promptSettings')}</TabsTrigger>
         </TabsList>
+        <TabsContent value="prompts" className="text-processing-panel">
+          <PromptEditor />
+        </TabsContent>
+        <TabsContent value="recognition" className="text-processing-panel">
+          <RecognitionRules />
+        </TabsContent>
         <TabsContent value="preprocess" className="text-processing-panel">
           <div className="settings-panel">
             <div className="sr-only" aria-live="polite">{announcement}</div>

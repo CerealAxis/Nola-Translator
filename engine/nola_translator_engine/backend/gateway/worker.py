@@ -54,6 +54,7 @@ def _child_env(model_dir: str | None) -> dict[str, str]:
             "TMP",
             "TMPDIR",
             "NOLA_TRANSLATOR_MODEL_DIR",
+            "NOLA_TEXT_PROCESSING_PATH",
             "NOLA_TRANSLATOR_LLAMA_DIR",
             "NOLA_TRANSLATOR_RUN_LOG_STDERR",
         )
@@ -145,13 +146,13 @@ class LocalModelWorker:
                 first = self._batch_queue.pop(0)
                 request, _, _, limit = first
                 key = (first[2] is None, request.kind, request.config, request.resource_id, request.gateway_device,
-                       request.payload.get("source"), request.payload.get("target"))
+                       request.payload.get("source"), request.payload.get("target"), request.payload.get("hotwordsEnabled"))
                 group = [first]
                 size = len(request.to_line("0"))
                 for item in list(self._batch_queue):
                     candidate = item[0]
                     other = (item[2] is None, candidate.kind, candidate.config, candidate.resource_id, candidate.gateway_device,
-                             candidate.payload.get("source"), candidate.payload.get("target"))
+                             candidate.payload.get("source"), candidate.payload.get("target"), candidate.payload.get("hotwordsEnabled"))
                     candidate_size = len(candidate.to_line("0"))
                     if other == key and len(group) < min(limit, item[3]) and size + candidate_size < 39_000_000 and not candidate.payload.get("inspect"):
                         self._batch_queue.remove(item)

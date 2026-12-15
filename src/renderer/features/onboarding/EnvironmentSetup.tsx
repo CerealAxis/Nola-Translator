@@ -50,7 +50,8 @@ export function EnvironmentSetup({ plan, configuration, onModelsChange }: Enviro
                 <SelectContent>
                   <SelectGroup>
                     <SelectItem value={NO_MODEL}>{none}</SelectItem>
-                    {Object.entries(items).map(([id, name]) => <SelectItem key={id} value={id}>{name}</SelectItem>)}
+                    {Object.entries(items).filter(([id]) => plan.availableModels.has(id))
+                      .map(([id, name]) => <SelectItem key={id} value={id}>{name}</SelectItem>)}
                   </SelectGroup>
                 </SelectContent>
               </Select>

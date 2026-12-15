@@ -48,7 +48,7 @@ class _Segment:
     preview_since: float | None = None
     preview_due: float | None = None
     last_preview_text: str = ""
-    provisional: dict[str, tuple[str, str, int]] = field(default_factory=dict)
+    provisional: dict[str, tuple[str, str, int, str | None]] = field(default_factory=dict)
     target_revisions: dict[str, int] = field(default_factory=dict)
     translation_ids: dict[str, str] = field(default_factory=dict)
     committed: set[str] = field(default_factory=set)
@@ -105,6 +105,7 @@ class TranslationScheduler:
         self.text_processing_scene = text_processing_scene
         self._segments: dict[tuple[str, int, str], _Segment] = {}
         self._finals: deque[_Task] = deque()
+        self._game_history: deque[tuple[float, str, str]] = deque(maxlen=2)
         self._wake = asyncio.Event()
         self._idle = asyncio.Event()
         self._idle.set()
@@ -225,7 +226,7 @@ class TranslationScheduler:
         state.preview_since = None
         state.preview_due = None
         if not text.strip():
-            for language, (old_text, _, old_revision) in state.provisional.items():
+            for language, (old_text, _, old_revision, _) in state.provisional.items():
                 await self._emit("translated_text", self._translated_payload(
                     state, segment_id, language, old_text, old_revision, "provisional", ("stale",),
                 ))
@@ -324,7 +325,7 @@ class TranslationScheduler:
         if task.task_class == "final" and state is not None:
             provisional = state.provisional.get(task.key[3])
             if provisional is not None and provisional[1] == task.fingerprint:
-                await self._commit(task, provisional[0])
+                await self._commit(task, provisional[0], game_source=provisional[3])
                 return
         try:
             request = self._request(task.source, task.key[3], accept_preview=True)
@@ -346,16 +347,24 @@ class TranslationScheduler:
                             await self._commit(task, prepared["text"], synthesize=False)
                         return
                     text, optimization_context = prepared["text"], prepared["context"]
-                glossary = self.glossary.match(text, task.key[3], source) if processing_active and self.glossary else []
+                glossary = self.glossary.match(
+                    text, task.key[3], source, game_voice=self.text_processing_scene == "game:voice",
+                ) if processing_active and self.glossary else []
             deadline = time.monotonic() + (self.final_deadline_s if final else self.preview_deadline_s)
+            scene = self.text_processing_scene if processing_active else None
+            history = [phrase for at, language, phrase in self._game_history
+                       if language == task.key[3] and time.monotonic() - at < 30] if scene == "game:voice" else []
             ctx = CallContext(
                 operation=Operation.TRANSLATE, task_id=task.task_id,
                 session_id=self._uuid_or_none(self.session_id), pipeline_id=self.pipeline_id,
                 epoch=self.epoch, cloud_deadline=deadline, config_revision=task.config_revision,
                 provider_options=self.provider_options,
                 translation_context={
-                    **task.context, "glossary": glossary,
-                } if glossary else task.context,
+                    **task.context,
+                    **({"glossary": glossary} if glossary else {}),
+                    **({"scene": scene} if scene else {}),
+                    **({"gameHistory": history} if history else {}),
+                },
             )
             arguments = {
                 "text": text, "source": source,
@@ -406,19 +415,20 @@ class TranslationScheduler:
             if not self._current(task, state):
                 return
             output = processed["text"]
+        game_source = text[-160:] if scene == "game:voice" and processing_active else None
         if task.task_class == "final":
             if started is not None:
                 ready = unix_ms()
                 fields = {"segment_id": task.key[2], "provider": arguments["request"].model_id}
                 await self._emit("latency_observation", {**fields, "kind": "translation_started", "at_ms": started})
                 await self._emit("latency_observation", {**fields, "kind": "translation_ready", "at_ms": ready})
-            await self._commit(task, output)
+            await self._commit(task, output, game_source=game_source)
         else:
             assert state is not None
             state.target_revisions[task.key[3]] = state.target_revisions.get(task.key[3], 0) + 1
             translation_id = state.translation_ids.setdefault(task.key[3], str(uuid4()))
             target_revision = state.target_revisions[task.key[3]]
-            state.provisional[task.key[3]] = (output, task.fingerprint, task.source.get("source_revision", 0))
+            state.provisional[task.key[3]] = (output, task.fingerprint, task.source.get("source_revision", 0), game_source)
             state.last_preview_text = task.source["text"]
             await self._emit(
                 "translated_text",
@@ -436,12 +446,14 @@ class TranslationScheduler:
                 },
             )
 
-    async def _commit(self, task: _Task, text: str, *, synthesize: bool = True) -> None:
+    async def _commit(self, task: _Task, text: str, *, synthesize: bool = True, game_source: str | None = None) -> None:
         state = self._segments.get(task.key[:3])
         if not self._current(task, state):
             return
         assert state is not None
         language = task.key[3]
+        if game_source:
+            self._game_history.append((time.monotonic(), language, game_source))
         state.target_revisions[language] = state.target_revisions.get(language, 0) + 1
         revision = state.target_revisions[language]
         translation_id = state.translation_ids.setdefault(language, str(uuid4()))
@@ -521,7 +533,7 @@ class TranslationScheduler:
                 return [], ""
             if document and text_processing.has_input_filters(document, source_language, language):
                 return [], str(self.glossary.revision)
-            terms = self.glossary.match(text, language, source_language)
+            terms = self.glossary.match(text, language, source_language, game_voice=self.text_processing_scene == "game:voice")
             return terms, _hash([term.model_dump() for term in terms]) if terms else ""
         except ValueError as error:
             return None, str(error)

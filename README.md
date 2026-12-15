@@ -39,7 +39,7 @@ Nola Translator is a real-time translation app for Windows and browsers. It supp
 
 <table width="100%">
   <tr>
-    <td width="190"><img src="https://img.shields.io/badge/CHAT-DISCORD-5865F2?style=for-the-badge&amp;logo=discord&amp;logoColor=white&amp;labelColor=000000" alt="Discord"></td>
+    <td width="190"><a href="https://discord.gg/6eqXHVMmXD"><img src="https://img.shields.io/badge/CHAT-DISCORD-5865F2?style=for-the-badge&amp;logo=discord&amp;logoColor=white&amp;labelColor=000000" alt="Discord"></a></td>
     <td>Ask questions and talk with developers and other users on Discord.</td>
   </tr>
   <tr>

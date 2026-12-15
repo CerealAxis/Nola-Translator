@@ -49,8 +49,8 @@ import { app, BrowserWindow, dialog, ipcMain, safeStorage, screen, session, shel
 import type { AppSettings, CredentialProvider, OverlaySettings } from '../shared/settings'
 import { DEFAULT_APPEARANCE, defaultRealtimeS2s, MIMO_TTS_BINDING, NO_TRANSLATION_LANGUAGE, REALTIME_S2S_MODELS } from '../shared/settings'
 import { z } from 'zod'
-import { isModelEnabled, meetingTtsBinding, sceneModelBinding } from '../shared/model-policy'
-import { gatewayConcurrency, bindingIsLocal, needsPreloadedModel, resolveSessionModelBindings } from '../shared/model-gateway'
+import { followGatewayBinding, isModelEnabled } from '../shared/model-policy'
+import { gatewayConcurrency, bindingIsLocal, needsPreloadedModel, normalizeModelBinding, resolveSessionModelBindings } from '../shared/model-gateway'
 import { meetingAudioIssue, meetingModeSettingsSchema } from '../shared/meeting-mode'
 import { audioSourceSchema } from '../shared/schemas'
 import type { SessionConfig } from '../shared/contracts'
@@ -916,6 +916,17 @@ if (!hasSingleInstanceLock) {
     }
     const prepareRealtimeCredentials = async (config: SessionConfig, current: AppSettings,
       translationReleases: Array<() => void>, s2sModel?: string) => {
+      if (!s2sModel) {
+        const requireModel = (kind: 'asr' | 'mt' | 'tts', binding?: string) => {
+          if (!binding) throw new Error('invalidConfiguration')
+          if (!bindingIsLocal(binding)) return
+          if (!gateway) throw new Error('gatewayNotReady')
+          gateway.requireLocalBinding(kind, binding, current)
+        }
+        requireModel('asr', config.recognitionBinding)
+        if (config.targetLanguages.length && config.outputMode !== 'source') requireModel('mt', config.translationBinding)
+        if (config.outputMode === 'speech') requireModel('tts', normalizeModelBinding('tts', config.speechModelId))
+      }
       const resolved: BackendSessionConfig = { ...config }
       if (!s2sModel && config.outputMode === 'speech' && ttsRuntime) {
         const rawBinding = config.speechModelId || current.synthesis.modelId
@@ -950,13 +961,13 @@ if (!hasSingleInstanceLock) {
         resolved.translationOptions = translationOptionsFor(current.translation, provider)
       }
       const backup = config.outputMode !== 'source' && config.targetLanguages.length && config.translationBinding
-        ? await gatewayMtBackup(current, config.translationBinding, readMtCredential, openPlanTranslation) : undefined
+        ? await gatewayMtBackup(current, config.translationBinding, readMtCredential, openPlanTranslation, gateway?.readyMtBackup) : undefined
       if (backup) {
         if (backup.release) translationReleases.push(backup.release)
         resolved.fallbackTranslationProvider = backup.provider
         resolved.fallbackTranslationOptions = backup.options
         if (backup.provider === 'local') resolved.fallbackTranslationModelId = backup.binding.slice('resource:'.length)
-      } else if (current.modelGateway.mtFallbackModel) {
+      } else if (current.modelGateway.mtFallbackModel || config.translationBinding === followGatewayBinding(current, 'mt')) {
         delete resolved.fallbackTranslationProvider
         delete resolved.fallbackTranslationOptions
       } else {
@@ -1166,7 +1177,7 @@ if (!hasSingleInstanceLock) {
       try {
         const enabled = await client.models()
         if (s2sModel && !enabled.has(s2sModel)) throw new MeetingModeError({ key: 'meeting.s2sModelUnavailable' })
-        const speechModel = meetingTtsBinding(current, surface)
+        const speechModel = followGatewayBinding(current, 'tts')
         const synthesis = { ...current.synthesis, modelId: speechModel.replace(/^resource:/, '') }
         const ttsApiKey = !s2sModel && synthesis.modelId.startsWith(MIMO_TTS_BINDING) ? await credentials.get('mimo-tts') : undefined
         const config = resolveSessionModelBindings({
@@ -1175,8 +1186,8 @@ if (!hasSingleInstanceLock) {
             : { kind: 'processAudio', deviceId: mode.applicationId },
           sourceLanguage: sourceOf(mode.uplinkEnabled ? sendSource : receiveSource),
           targetLanguages: [mode.uplinkEnabled ? mode.remoteLanguage : mode.localLanguage], recognitionMode: 'realtime', compute: current.compute,
-          recognitionModelId: current.recognition.modelId, recognitionBinding: sceneModelBinding(current, 'asr'),
-          translationBinding: sceneModelBinding(current, 'mt'),
+          recognitionModelId: current.recognition.modelId, recognitionBinding: followGatewayBinding(current, 'asr'),
+          translationBinding: followGatewayBinding(current, 'mt'),
           translationProvider: current.translation.provider, translationModelId: current.translation.localModelId,
         })
         const mapDirection = async (direction: SessionConfig, voiceRef: SessionConfig['speechVoiceRef'], captionsOnly = false) => {
@@ -1374,7 +1385,7 @@ if (!hasSingleInstanceLock) {
     const browserMtBinding = () => browserTextModel(settings.current(), gateway?.snapshot())
     const browserMtUnavailable = () => {
       const current = settings.current()
-      return needsPreloadedModel(current.modelGateway, sceneModelBinding(current, 'mt')) && !gateway?.isRunning
+      return needsPreloadedModel(current.modelGateway, followGatewayBinding(current, 'mt')) && !gateway?.isRunning
         ? 'gatewayNotRunning' as const : 'browserTextModelUnavailable' as const
     }
     browserConnection = new BrowserConnection({ engine: browserEngine, sessions: browserSessions, activity, useGateway: true, getSystemTextScale,
@@ -1391,7 +1402,7 @@ if (!hasSingleInstanceLock) {
           finally { lease.release(failure) }
         }
         const kind = request.type === 'transcribe' ? 'asr' : 'tts'
-        const model = request.model ?? sceneModelBinding(settings.current(), kind)
+        const model = request.model ?? followGatewayBinding(settings.current(), kind)
         if (!model) throw new Error('modelUnavailable')
         return gateway.infer({ id: randomUUID(), kind, model,
           ...(request.type === 'transcribe' ? { audio: request.audio, source: request.sourceLanguage ?? 'auto' }
@@ -1401,8 +1412,12 @@ if (!hasSingleInstanceLock) {
         await ensureRealtimeBackend()
         if (!backend?.ready) throw new Error('realtimeBackendUnavailable')
         const current = settings.current()
-        const binding = request.model ?? sceneModelBinding(current, 'asr')
+        const binding = request.model ?? followGatewayBinding(current, 'asr')
         if (!binding || !isModelEnabled(current, 'asr', binding)) throw new Error('modelDisabled')
+        if (bindingIsLocal(binding)) {
+          if (!gateway) throw new Error('gatewayNotReady')
+          gateway.requireLocalBinding('asr', binding, current)
+        }
         const provider = backendCloudAsr(binding)
         const recognition = recognitionFieldsOf({ ...current.recognition, ...(provider ? { provider } : {}) }).recognitionOptions
         const stream = await openBackendAsrStream(backend, binding, signal, emit,
@@ -1418,6 +1433,12 @@ if (!hasSingleInstanceLock) {
         const model = browserMtBinding()
         if (!model || !gateway) throw new Error(browserMtUnavailable())
         return (await gateway.infer({ kind: 'mt', id: randomUUID(), model, text, source: sourceLanguage, target: targetLanguage, glossary }, signal)).text
+      },
+      prepareCascade: async config => {
+        const catalog = (await gateway?.snapshotWithCatalog())?.availableModels
+        const asr = catalog?.asr?.some(item => item.binding === config.recognitionBinding)
+        const mt = !config.targetLanguages.length || catalog?.mt?.some(item => item.binding === config.translationBinding)
+        return asr && mt ? { state: 'ready' } : { state: 'failed', code: 'modelUnavailable' }
       },
       prepareS2s: async model => {
         const current = settings.current()
@@ -1541,7 +1562,7 @@ if (!hasSingleInstanceLock) {
             return inferBackendModel(backend, request, signal, options, undefined, undefined,
               backendAsrHeaders({ ...recognition, apiKey: await credentials.get(`${asr}-asr`) }))
           }
-          if (request.kind === 'mt') return inferBackendMt(backend, request, signal, options, current, readMtCredential, openPlanTranslation)
+          if (request.kind === 'mt') return inferBackendMt(backend, request, signal, options, current, readMtCredential, openPlanTranslation, gateway?.readyMtBackup)
           return inferBackendModel(backend, request, signal, options, mimo ? await credentials.get('mimo-tts') : undefined)
         }
       },
@@ -1965,7 +1986,10 @@ if (!hasSingleInstanceLock) {
       }
     })
     const workbench = registerWorkbench(() => mainWindow, __dirname, {
-      videoWordRules: () => wordRules.snapshot(),
+      videoWordRules: async () => {
+        const rules = await wordRules.snapshot()
+        return textProcessing.snapshot().values['scene:video'] === false ? { ...rules, maskEnabled: false } : rules
+      },
       videoSpeaker: () => createEngineLaunchSpec({
         isPackaged: app.isPackaged, appPath: app.getAppPath(), resourcesPath: process.resourcesPath,
         managedOnnxDirectory: runtimes.selectedDirectories(settings.current().compute).onnx,

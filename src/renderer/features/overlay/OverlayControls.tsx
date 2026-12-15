@@ -299,7 +299,7 @@ export function OverlayControls({ active, locked }: OverlayControlsProps) {
       const missing = !s2sModel && asrUnavailable ? 'asr'
         : needsMt && mtUnavailable ? 'mt' : needsTts && ttsUnavailable ? 'tts' : undefined
       if (missing) {
-        await notifyGatewayStartIssue(t, missing, quickGatewayBinding(settings, missing) || savedBindingOf(missing, settings))
+        await notifyGatewayStartIssue(t, missing, quickGatewayBinding(settings, missing) ?? savedBindingOf(missing, settings))
         return
       }
       setLastIntent('start')

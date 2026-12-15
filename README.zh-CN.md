@@ -40,7 +40,7 @@ Nola Translator 是一款跨平台实时翻译应用，支持 Windows 桌面端�
 
 <table width="100%">
   <tr>
-    <td width="190"><img src="https://img.shields.io/badge/CHAT-DISCORD-5865F2?style=for-the-badge&amp;logo=discord&amp;logoColor=white&amp;labelColor=000000" alt="Discord"></td>
+    <td width="190"><a href="https://discord.gg/6eqXHVMmXD"><img src="https://img.shields.io/badge/CHAT-DISCORD-5865F2?style=for-the-badge&amp;logo=discord&amp;logoColor=white&amp;labelColor=000000" alt="Discord"></a></td>
     <td>在 Discord 提问，和开发者及其他用户交流。</td>
   </tr>
   <tr>

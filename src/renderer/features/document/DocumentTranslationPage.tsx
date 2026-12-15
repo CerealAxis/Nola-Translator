@@ -1,5 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { FileText, FileUp, Languages, Square, X } from 'lucide-react'
+import { useTextProcessingEnabled } from '../settings/text-processing/text-processing-preview'
+import { TextProcessingSceneField } from '../settings/text-processing/TextProcessingSceneField'
 import { formatBytes } from '../models/ModelCard'
 import { useAvailableModels } from '@/available-models'
 import { PageHeader } from '@/components/primitives'
@@ -15,7 +17,7 @@ import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectVa
 import { Switch, SwitchThumb } from '@/components/ui/switch'
 import { useI18n } from '@/i18n'
 import { DocumentReader } from './DocumentReader'
-import { sceneModelBinding } from '../../../shared/model-policy'
+import { followGatewayBinding } from '../../../shared/model-policy'
 import { getBridge, stores, useStore } from '@/store'
 import { LANGUAGE_CODES } from '../../../shared/languages'
 import { DEFAULT_SETTINGS } from '../../../shared/settings'
@@ -39,6 +41,8 @@ export default function DocumentTranslationPage() {
   const settings = useStore(stores.settings, state => state.settings) ?? DEFAULT_SETTINGS
   const [state, setState] = useState(() => session ?? { ...initial, target: settings.translation.targetLanguage })
   const { files, selected, source, target, model, output } = state
+  const mtBinding = model || followGatewayBinding(settings, 'mt')
+  const optimize = useTextProcessingEnabled('document', mtBinding)
   const active = files[selected]
   const input = useRef<HTMLInputElement>(null)
   const [dragging, setDragging] = useState(false)
@@ -100,8 +104,7 @@ export default function DocumentTranslationPage() {
   }
   async function translate() {
     const api = getBridge()?.app
-    const binding = model || sceneModelBinding(settings, 'mt')
-    if (!binding) return notifyError(t('gateway.modelNoneHint'))
+    if (!mtBinding) return notifyError(t('gateway.modelNoneHint'))
     if (!api?.directModel) return notifyError(t('workbench.runtimeUnavailable'))
     if (request.current) return
     const ranges = active.range.trim().split(/[,，]/).map(value => value.trim().split('-').map(Number))
@@ -132,7 +135,7 @@ export default function DocumentTranslationPage() {
           id = crypto.randomUUID()
           const result = await api.directModel({
             id, kind: 'mt', scenario: 'document', documentContext: state.context, taskMode: 'offline',
-            model: binding, source, target, text: part,
+            model: mtBinding, source, target, text: part,
             glossary: state.glossary ? undefined : [], skipUnsupportedGlossary: true,
           })
           signal.throwIfAborted()
@@ -181,9 +184,10 @@ export default function DocumentTranslationPage() {
     }
   }
   function toggle(key: 'context' | 'glossary' | 'original') {
+    const disabled = key === 'glossary' && !optimize
     return <FieldLabel className="flex items-center justify-between gap-2">
       {t(key === 'original' ? 'documents.original' : `videoTranslation.${key}`)}
-      <Switch checked={state[key]} onCheckedChange={checked => patch({ [key]: checked })}><SwitchThumb /></Switch>
+      <Switch disabled={disabled} checked={!disabled && state[key]} onCheckedChange={checked => patch({ [key]: checked })}><SwitchThumb /></Switch>
     </FieldLabel>
   }
 
@@ -267,6 +271,7 @@ export default function DocumentTranslationPage() {
               <FieldLabel htmlFor="document-range">{t(sheets ? 'documents.sheets' : 'documents.pages')}</FieldLabel>
               <Input id="document-range" value={active.range} onChange={event => update({ range: event.target.value })} placeholder={t('documents.all')} />
             </Field>}
+            <TextProcessingSceneField scene="document" model={mtBinding} disabled={busy} />
             {toggle('glossary')}
             {toggle('context')}
             {toggle('original')}

@@ -5,7 +5,7 @@ import { gatewayAvailabilityIssue, resolveModelBinding, useAvailableModels, useG
 import { remoteSourceLanguages } from '../shared/cloud-config'
 import { bindingIsLocal, needsPreloadedModel, normalizeModelBinding, type ModelGatewaySnapshot } from '../shared/model-gateway'
 import type { AppSettings } from '../shared/settings'
-import { defaultModelBinding, isModelEnabled, sceneModelBinding } from '../shared/model-policy'
+import { followGatewayBinding, isModelEnabled, sceneModelBinding } from '../shared/model-policy'
 import { buildConfiguredCloudModels } from '../shared/model-availability'
 import type { AvailableModel } from './available-models'
 import type { ResourceRecord } from '../shared/contracts'
@@ -37,6 +37,8 @@ export function modelTranslationLanguages(model: AvailableModel | undefined, res
 export function internalRealtimeResource(kind: 'asr' | 'mt' | 'tts', binding: string, settings: AppSettings,
   resources: readonly ResourceRecord[], gateway: ModelGatewaySnapshot | null): ResourceRecord | undefined {
   if (!bindingIsLocal(binding) || !isModelEnabled(settings, kind, binding)) return
+  if (needsPreloadedModel(settings.modelGateway, binding) &&
+    (gateway?.state !== 'running' || gateway.services[kind]?.state !== 'ready' || gateway.services[kind]?.model !== binding)) return
   const id = binding.slice('resource:'.length)
   const operation = { asr: 'transcribe', mt: 'translate', tts: 'synthesize' }[kind]
   const registered = gateway?.realtime?.models
@@ -52,8 +54,8 @@ export function useScreenLanguageModels({ source, binding, needsOcr = true }: { 
   const mtBinding = binding ?? screenTranslationModel(defaultScreenConfig, settings)
   const translator = catalog.mt.find(model => model.binding === mtBinding && model.binding !== 'cloud:recognition')
   const translation = translator?.origin === 'gateway' ? resources.find(resource => `resource:${resource.resourceId}` === mtBinding) : undefined
-  const ocrBinding = normalizeModelBinding('ocr', settings.modelGateway.ocrModel) || defaultModelBinding(settings, 'ocr')
-  const ocr = catalog.ocr.find(model => !ocrBinding || model.binding === ocrBinding)
+  const ocrBinding = followGatewayBinding(settings, 'ocr')
+  const ocr = catalog.ocr.find(model => model.binding === ocrBinding)
   const ocrResource = ocr ? resources.find(resource => resource.kind === 'ocrModel' && `resource:${resource.resourceId}` === ocr.binding) : undefined
   const ocrCodes = ocrResource?.languages.length ? ['auto', ...ocrResource.languages] : ocr?.sourceLanguages ?? []
   const translationSources = configurationOf(translation)?.sourceLanguages ?? translator?.sourceLanguages
@@ -77,9 +79,9 @@ export function useModelOptions(recognitionId?: string, translationId?: string, 
   const credentials = useStore(stores.models, state => state.credentials)
   const settings = useStore(stores.settings, state => state.settings) ?? DEFAULT_SETTINGS
   const clouds = buildConfiguredCloudModels(settings, credentials)
-  const asrBinding = recognitionId ? normalizeModelBinding('asr', recognitionId)
+  const asrBinding = recognitionId !== undefined ? normalizeModelBinding('asr', recognitionId)
     : internalRealtime ? sceneModelBinding(settings, 'asr') : resolveModelBinding('asr', sceneModelBinding(settings, 'asr'), catalog.asr).binding
-  const mtBinding = translationId ? normalizeModelBinding('mt', translationId)
+  const mtBinding = translationId !== undefined ? normalizeModelBinding('mt', translationId)
     : internalRealtime ? sceneModelBinding(settings, 'mt') : resolveModelBinding('mt', sceneModelBinding(settings, 'mt'), catalog.mt).binding
   const internalModel = (kind: 'asr' | 'mt', binding: string): AvailableModel | undefined => {
     const resource = internalRealtimeResource(kind, binding, settings, resources, gateway)
@@ -106,7 +108,7 @@ export function useModelOptions(recognitionId?: string, translationId?: string, 
     targetLanguage === 'none' ? undefined : selectedMt?.sourceLanguages ?? configurationOf(translation)?.sourceLanguages)
   const targetLanguages = ['none', ...(selectedMt ? modelTranslationLanguages(selectedMt, translation, sourceLanguage) : [])]
   const needsMt = targetLanguage !== 'none'
-  const localRequired = !internalRealtime && (needsPreloadedModel(settings.modelGateway, asrBinding) || needsMt && needsPreloadedModel(settings.modelGateway, mtBinding))
+  const localRequired = (needsPreloadedModel(settings.modelGateway, asrBinding) || needsMt && needsPreloadedModel(settings.modelGateway, mtBinding))
   const languageUnavailable: ReturnType<typeof gatewayAvailabilityIssue> | 'models' | 'pair' = (localRequired ? gatewayAvailabilityIssue(gateway) : undefined) ?? (
     !selectedAsr || needsMt && !selectedMt ? 'models' : !sourceLanguages.length ? 'pair' : undefined)
   return {

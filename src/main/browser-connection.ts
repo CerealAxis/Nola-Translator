@@ -1,7 +1,7 @@
 import { homedir } from 'node:os'
 import { once } from 'node:events'
 import { loggedHandle } from './logged-ipc'
-import { isModelEnabled, sceneModelBinding } from '../shared/model-policy'
+import { isModelEnabled, followGatewayBinding } from '../shared/model-policy'
 import { needsPreloadedModel, type ModelGatewaySnapshot } from '../shared/model-gateway'
 import { app, BrowserWindow, ipcMain, nativeTheme } from 'electron'
 import { createServer, type Server, type Socket } from 'node:net'
@@ -38,10 +38,10 @@ async function publishNativeFile(path: string, data: object): Promise<void> {
 
 export function browserTextModel(settings: AppSettings, gateway?: { state: ModelGatewaySnapshot['state']; services: Pick<ModelGatewaySnapshot['services'], 'mt'> }): string {
   const service = gateway?.services.mt
-  const active = gateway?.state === 'running' && service && ['pending', 'loading', 'ready'].includes(service.state) ? service.model : ''
-  const scene = sceneModelBinding(settings, 'mt')
-  return [active, scene].find(model => model && model !== 'cloud:recognition' && isModelEnabled(settings, 'mt', model)
-    && (!needsPreloadedModel(settings.modelGateway, model) || model === active)) ?? ''
+  const active = gateway?.state === 'running' && service?.state === 'ready' ? service.model : ''
+  const model = followGatewayBinding(settings, 'mt')
+  return model && model !== 'cloud:recognition' && isModelEnabled(settings, 'mt', model)
+    && (!needsPreloadedModel(settings.modelGateway, model) || model === active) ? model : ''
 }
 const LEGACY_BROWSER_ERROR_CODES: Readonly<Record<string, BrowserWireErrorCode>> = {
   sessionAlreadyRunning: 'browserSessionAlreadyRunning',
@@ -106,6 +106,7 @@ export interface BrowserConnectionOptions {
   textTranslationAvailable?(): true | 'gatewayNotRunning' | 'browserTextModelUnavailable'
   textTranslationConcurrency?(): number
   textTranslationIsLocal?(): boolean
+  prepareCascade?: (config: PrewarmConfig) => Promise<PrewarmResult>
   prepareS2s?: (model: string) => Promise<PrewarmResult>
   engine: EngineProcess
   activity?: FeatureActivity
@@ -139,6 +140,11 @@ export function browserSessionConfig(settings: AppSettings, request: Extract<Bro
   const sourceLanguage = request.pipeline ? request.sourceLanguage ?? settings.recognition.sourceLanguage : settings.recognition.sourceLanguage
   const targetLanguage = request.pipeline ? request.targetLanguage ?? translation.targetLanguage : translation.targetLanguage
   if (s2sModel && request.pipeline && !ALIYUN_S2S_SPEECH_LANGUAGES.includes(targetLanguage)) throw new Error('browserS2sTargetUnsupported')
+  const recognitionBinding = followGatewayBinding(settings, 'asr')
+  const translationBinding = followGatewayBinding(settings, 'mt')
+  if (!s2sModel && (!recognitionBinding || targetLanguage !== NO_TRANSLATION_LANGUAGE && !translationBinding)) {
+    throw new Error('modelUnavailable')
+  }
   const recognition = s2sModel ? { ...settings.recognition, provider: 'aliyun' as const, aliyunModel: s2sModel } : settings.recognition
   // `defaultOutput` is a UI sentinel, not a WASAPI loopback device id. Older settings may still
   // carry it from the browser caption picker, so resolve it as the live system default.
@@ -147,7 +153,7 @@ export function browserSessionConfig(settings: AppSettings, request: Extract<Bro
     ? settings.videoCaptions.audioDeviceId : undefined
   return {
     s2sModel,
-    recognitionBinding: sceneModelBinding(settings, 'asr'), translationBinding: sceneModelBinding(settings, 'mt'),
+    recognitionBinding, translationBinding,
     audioSource: request.source === 'tab' ? { kind: 'browserTab', streamId: request.streamId }
       : processId ? { kind: 'processAudio', deviceId: processId }
         : deviceId ? { kind: 'systemOutput', deviceId } : { kind: 'defaultOutput' },
@@ -277,7 +283,7 @@ export class BrowserConnection {
         const model = settings.realtime?.browserS2sModel === undefined ? defaultRealtimeS2s(settings) : settings.realtime.browserS2sModel
         const result: PrewarmResult = model
           ? await this.options.prepareS2s?.(model) ?? { state: 'failed', code: 'modelUnavailable' }
-          : await this.options.sessions.prewarm(config)
+          : await (this.options.prepareCascade?.(config) ?? this.options.sessions.prewarm(config))
         if (result.state === 'ready' && generation === this.captionGeneration && !this.disposing && !this.captionServiceClosing) {
           this.setCaptionServiceActive(true)
           return result

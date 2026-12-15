@@ -1,6 +1,6 @@
 import { RECOMMENDED_CONFIGURATIONS, supportsTranslation } from '../../../shared/model-capabilities'
 import type { ResourceRecord } from '../../../shared/contracts'
-import { runtimeTarget, type ComputeSettings, type ComputeSnapshot, type RuntimeSnapshot } from '../../../shared/compute'
+import { runtimeTarget, supportedRuntimeKinds, type ComputeSettings, type ComputeSnapshot, type RuntimeSnapshot } from '../../../shared/compute'
 import { INDEX_TRANSLATE_LANGUAGES } from '../../../shared/index-translate'
 import { normalizeLanguage } from '../../../shared/languages'
 import { modelEngines, supportsModelRuntime } from '../../../shared/model-engines'
@@ -32,6 +32,7 @@ const TEXT_DETECTION_MODELS = {
 }
 
 export interface SetupPlan extends SetupConfiguration {
+  availableModels: ReadonlySet<string>
   unsupportedAsr: string[]
   unsupportedOcr: string[]
   unavailableSlots: ModelSlot[]
@@ -81,7 +82,8 @@ export function setupModelItems(configuration: SetupConfiguration) {
 export function resolveSetupConfiguration(plan: SetupPlan, selections: ModelSelections): SetupConfiguration {
   const models = { ...plan.models }
   for (const slot of MODEL_SLOTS) {
-    models[slot] = [...new Set(selections[slot] ?? models[slot])].filter(id => Object.hasOwn(MODEL_OPTIONS[slot], id))
+    models[slot] = [...new Set(selections[slot] ?? models[slot])].filter(id =>
+      plan.availableModels.has(id) && Object.hasOwn(MODEL_OPTIONS[slot], id))
   }
   if (selections.textDetection === undefined) {
     // Each PP-OCRv5 package ships its own text detector alongside the recognizer.
@@ -138,9 +140,6 @@ function fitsModels(records: ReadonlyMap<string, ResourceRecord>, device: SetupD
     const memory = estimatedVramMb(resource, engine, compute)
     if (memory === null) return false
     const runtime = runtimes.local[engine]
-    if (engine === 'llama' && !runtimes.packages.some(item => item.kind === 'llama') && runtime?.status !== 'ready') return false
-    if (engine === 'llama' && resource.kind === 'recognitionModel' && runtime?.llamaSpeechCompatible === false) return false
-    if (id === QWEN_TTS && runtime?.crispTtsCompatible === false) return false
 
     // The setup installs CPU builds by default for CrispASR and ONNX. Use a GPU
     // when the selected llama.cpp backend exposes one, or CrispASR already does.
@@ -170,7 +169,18 @@ export function recommendSetup(
   preferences: OnboardingPreferences, mainlandChina: boolean, resources: readonly ResourceRecord[], device: SetupDevice, targetLanguage: string,
 ): SetupPlan {
   const { selectedFeatures, selectedLanguages, gameHookOnly, matchComicFonts } = preferences
-  const records = new Map(resources.map(resource => [resource.resourceId, resource]))
+  const records = new Map(resources.filter(resource => {
+    if (!supportsModelRuntime(resource)) return false
+    const engine = modelEngines(resource)[0]
+    if (!engine || engine === 'pytorch') return false
+    const runtime = device.runtimes.local[engine]
+    if (engine === 'llama' && runtime?.status !== 'ready' && !device.runtimes.packages.some(item => item.kind === 'llama')) return false
+    if (resource.kind === 'recognitionModel') {
+      if (!supportedRuntimeKinds.includes('onnx')) return false
+      if (engine === 'llama' && runtime?.llamaSpeechCompatible === false) return false
+    }
+    return resource.resourceId !== QWEN_TTS || runtime?.crispTtsCompatible !== false
+  }).map(resource => [resource.resourceId, resource]))
   const models: SetupConfiguration['models'] = { asr: [], mt: [], tts: [], s2s: [], llm: [], ocr: [], textDetection: [], comicDetection: [], fontRecognition: [] }
   const defaults: ModelDefaults = {}
   const add = (slot: ModelSlot, ids: string[]) => {
@@ -180,8 +190,7 @@ export function recommendSetup(
   const local = (candidates: readonly string[], alongside: string[] = []) => {
     const supported = candidates.filter(id => {
       const record = records.get(id)
-      return record && supportsModelRuntime(record)
-        && fitsModels(records, device, [...alongside, id])
+      return record && fitsModels(records, device, [...alongside, id])
     })
     return supported.find(id => records.get(id)?.installed) ?? supported[0]
   }
@@ -254,6 +263,7 @@ export function recommendSetup(
   if (needsComic && !defaults.comicDetection && !comicPacks.ocr.length) unavailableSlots.push('comicDetection')
   if (selectedFeatures.includes('assistant') && !defaults.llm) unavailableSlots.push('llm')
   return { models, defaults, targetLanguage, speechOutputLanguages,
+    availableModels: new Set([...CLOUD_MODELS, ...records.keys()]),
     unsupportedAsr: needsAsr ? speechInputs.filter(code => !qwenLanguages.includes(code)) : [],
     unsupportedOcr: [...new Set([...screenPacks.unsupportedOcr, ...comicPacks.unsupportedOcr])],
     unavailableSlots,

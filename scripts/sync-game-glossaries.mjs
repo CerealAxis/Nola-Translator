@@ -33,29 +33,22 @@ try {
   const { validateGlossaryIdentities } = await vite.ssrLoadModule('/src/shared/glossary-mutation.ts')
   const { glossaryEntryKey } = await vite.ssrLoadModule('/src/shared/glossary-match.ts')
   const identity = entry => entry.forms
-    ? JSON.stringify(entry.forms.map(form => [form.language, form.text]).sort())
+    ? JSON.stringify([entry.note, entry.forms.map(form => [form.language, form.text]).sort()])
     : glossaryEntryKey(entry)
   const libraries = []
   for (const [slug, name] of Object.entries(games)) {
-    let entries, version
-    if (slug === 'delta-force') {
-      const { deltaRows, deltaVersion } = await load('delta-export.ts')
-      const { multilingualEntries } = await load('map-export.ts')
-      entries = multilingualEntries(deltaRows)
-      version = deltaVersion
-    } else {
-      const { GET } = await load('pages/' + slug + '.json.ts')
-      const response = await GET({ url: new URL('https://www.nolax.org/' + slug + '.json') })
-      const library = await response.json()
-      entries = library.entries
-      version = library.version
-    }
+    const { GET } = await load('pages/' + slug + '.json.ts')
+    const response = await GET({ url: new URL('https://www.nolax.org/' + slug + '.json') })
+    if (!response.ok) throw new Error('Cannot export ' + slug + ': ' + response.status)
+    const { entries, version } = await response.json()
     if (!version || !entries.length) throw new Error('Invalid glossary: ' + slug)
     const old = previous.find(library => library.name === name)
     const ids = new Map(old?.entries.map(entry => [identity(entry), entry.id]))
     for (const entry of entries) {
       const key = identity(entry)
-      entry.id = ids.get(key) ?? uuid(slug + '/' + key)
+      const legacy = identity({ ...entry, note: undefined })
+      entry.id = ids.get(key) ?? ids.get(legacy) ?? uuid(slug + '/' + key)
+      ids.delete(legacy)
     }
     libraries.push({
       id: old?.id ?? uuid(slug), name, enabled: false, description: '', version,

@@ -1,20 +1,29 @@
 import { glossaryDocumentSchema, type GlossaryDocument, type GlossaryMutation } from './glossary'
 import { glossaryDirections, glossaryEntryKey } from './glossary-match'
 
+// Allow a downloaded set alongside the disabled built-ins without increasing the engine limit.
+const maxActiveDirections = 90000
+const maxStoredDirections = 2 * maxActiveDirections
+
 function matchingContent(document: GlossaryDocument): string {
   return JSON.stringify({ enabled: document.enabled, libraries: document.libraries.map(({ name: _name, version: _version, description: _description, ...library }) => library) })
 }
 export function validateGlossaryIdentities(document: GlossaryDocument): void {
   if (new Set(document.libraries.map(library => library.id)).size !== document.libraries.length) throw new Error('duplicate')
   const ids = new Set<string>()
-  let directions = 0
+  let stored = 0
+  let active = 0
   for (const library of document.libraries) {
     const keys = new Set<string>()
     for (const entry of library.entries) {
       if (ids.has(entry.id)) throw new Error('duplicate')
       ids.add(entry.id)
       for (const pair of glossaryDirections(entry)) {
-        if (++directions > 90000) throw new Error('capReached')
+        stored++
+        if (library.enabled && entry.enabled) active++
+        if (stored > maxStoredDirections || active > maxActiveDirections || keys.size >= maxActiveDirections) {
+          throw new Error('capReached')
+        }
         const key = glossaryEntryKey(pair)
         if (keys.has(key)) throw new Error('duplicate')
         keys.add(key)

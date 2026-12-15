@@ -9,7 +9,7 @@ import { createServer, type IncomingMessage, type Server, type ServerResponse } 
 import type { Socket } from 'node:net'
 import { WebSocket, WebSocketServer } from 'ws'
 import type { ResourceRecord } from '../shared/contracts'
-import { defaultModelBinding, isCloudModelDisabled, isModelEnabled, mergeModelPolicy, sceneModelBinding } from '../shared/model-policy'
+import { followGatewayBinding, gatewayModelBinding, isCloudModelDisabled, isModelEnabled, mergeModelPolicy } from '../shared/model-policy'
 import { buildConfiguredCloudModels, configuredBatchSpeechModels, onDemandLocalModels } from '../shared/model-availability'
 import { legacyFallbackReady } from '../shared/cloud-models'
 import { configurationOf, recognitionLanguages } from '../shared/model-capabilities'
@@ -118,6 +118,9 @@ export class ModelGateway {
   private readonly externalMt = new Map<string, { binding: string; cancel(): Promise<void>; done: Promise<void> }>()
   private readonly slots = new Map<string, WorkerSlot>()
   private readonly retiring = new Set<WorkerSlot>()
+  private loadedMtBackup = ''
+  get readyMtBackup() { return this.isRunning ? this.loadedMtBackup : '' }
+
   private readonly eager = new Map<WorkerKind, string>()
   private readonly creating = new Map<string, Promise<WorkerSlot>>()
   private services: Record<GatewayCapability, GatewayServiceSnapshot> = { asr: { state: 'stopped', model: '', name: '' }, mt: { state: 'stopped', model: '', name: '' }, tts: { state: 'stopped', model: '', name: '' }, llm: { state: 'stopped', model: '', name: '' }, ocr: { state: 'stopped', model: '', name: '' } }
@@ -192,10 +195,10 @@ export class ModelGateway {
     const onDemand = settings.modelGateway.loadMode !== 'direct'
     if (!onDemand && !this.isRunning) throw new Error('gatewayNotReady')
     if (this.stopping || this.externalStopping) throw new Error('ocrNotReady')
-    const binding = normalizeModelBinding('ocr', settings.modelGateway.ocrModel) || defaultModelBinding(settings, 'ocr')
+    const binding = followGatewayBinding(settings, 'ocr')
     if (!isModelEnabled(settings, 'ocr', binding)) throw new Error('ocrNotReady')
     if (!this.ocrLoaded || this.services.ocr.model !== binding || this.services.ocr.state !== 'ready') {
-      if (this.ocrRefs || !onDemand && !['pending', 'loading'].includes(this.services.ocr.state)) throw new Error('ocrNotReady')
+      if (this.ocrRefs || !onDemand) throw new Error('ocrNotReady')
       this.ocrOpening ??= (async () => {
         const resources = await this.options.listResources()
         if (this.stopping || this.externalStopping) throw new Error('ocrNotReady')
@@ -298,6 +301,7 @@ export class ModelGateway {
   async infer(request: DirectModelRequest, signal: AbortSignal, inspect = false, probe = false): Promise<DirectModelResult> {
     if (request.kind === 'tts' && inspect && this.options.tts) {
       const binding = normalizeModelBinding('tts', request.model) || this.bindingFor('tts', this.options.getSettings().modelGateway, this.options.getSettings())
+      if (!probe && bindingIsLocal(binding)) this.requireLocalBinding('tts', binding)
       const voiceInventory = await this.options.tts.inventory(binding)
       return { text: '', voiceInventory, voices: voiceInventory.map(voice => voice.id) }
     }
@@ -338,6 +342,7 @@ export class ModelGateway {
           inferAstrBotSpeech(speech, request, key, signal, probe ? { ...model, enabled: true } : model))
       }
       if (this.options.inferBackend) {
+        if (!probe && bindingIsLocal(binding)) this.requireLocalBinding(kind, binding, settings)
         const enabled = isModelEnabled(settings, kind, binding)
         if (!binding || (bindingIsLocal(binding) || binding === MIMO_TTS_BINDING && !probe) && !enabled) throw new GatewayError(503, 'The requested model is not enabled.', 'model_disabled')
         if (!enabled && !probe) await this.plan(kind, binding, [], settings, settings.modelGateway)
@@ -393,16 +398,15 @@ export class ModelGateway {
   }
   private availableModels(): Record<GatewayCapability, AvailableGatewayModel[]> {
     const settings = this.options.getSettings()
-    const selectedAsr = sceneModelBinding(settings, 'asr')
-    const effectiveAsr = this.cloudCatalog.asr.some(model => model.binding === selectedAsr)
-      ? selectedAsr : this.services.asr.state === 'ready' ? this.services.asr.model : selectedAsr
+    const effectiveAsr = followGatewayBinding(settings, 'asr')
     const nativeTranslation = effectiveAsr === 'cloud:aliyun'
       ? supportsRecognitionNativeTranslation({ ...settings.recognition, provider: 'aliyun' })
       : bindingIsLocal(effectiveAsr) && this.services.asr.nativeTranslation === true
     return Object.fromEntries(KINDS.map(kind => {
       const service = this.services[kind]
       const local: AvailableGatewayModel[] = []
-      if (this.state === 'running' && ['pending', 'loading', 'ready'].includes(service.state) && bindingIsLocal(service.model) && isModelEnabled(settings, kind, service.model)) {
+      const callable = service.state === 'ready' || settings.modelGateway.loadMode !== 'direct' && ['pending', 'loading'].includes(service.state)
+      if (this.isRunning && callable && bindingIsLocal(service.model) && isModelEnabled(settings, kind, service.model)) {
         const resource = this.inventory.find(item => `resource:${item.resourceId}` === service.model)
         const configuration = resource && configurationOf(resource)
         local.push({ binding: service.model, name: service.name, kind, origin: 'gateway', free: true,
@@ -522,19 +526,22 @@ export class ModelGateway {
 
   async acquireLanguageModel(binding?: string, probe = false, purpose?: 'translation') {
     const settings = this.options.getSettings()
-    const wanted = normalizeModelBinding('llm', binding) || defaultModelBinding(settings, 'llm')
+    const wanted = normalizeModelBinding('llm', binding) || followGatewayBinding(settings, 'llm')
     const local = bindingIsLocal(wanted)
     const capability = purpose === 'translation' ? 'mt' : 'llm'
     const policyBinding = normalizeModelBinding(capability, wanted)
     if (!wanted || (local ? !isModelEnabled(settings, capability, policyBinding) : !probe && isCloudModelDisabled(settings, capability, policyBinding))) {
       throw new GatewayError(503, 'The language model is not enabled in Model Management', 'model_disabled')
     }
-    if (needsPreloadedModel(settings.modelGateway, wanted) && this.state === 'running' && this.services.llm.model === wanted && ['pending', 'loading'].includes(this.services.llm.state)) {
+    const direct = needsPreloadedModel(settings.modelGateway, wanted)
+    const selected = local && this.isRunning && settings.modelGateway.llm && this.services.llm.model === wanted
+    if (selected && !direct && ['pending', 'loading'].includes(this.services.llm.state)) {
       this.languageOpening ??= this.configureLanguageModel(true).finally(() => { this.languageOpening = undefined })
       await this.languageOpening
       if (this.services.llm.state !== 'ready') throw new Error(this.services.llm.error ?? 'Language model load failed')
     }
-    if (needsPreloadedModel(settings.modelGateway, wanted) && this.services.llm.state === 'ready' && this.services.llm.model === wanted) return this.languageModel(wanted)
+    if (selected && this.services.llm.state === 'ready') return this.languageModel(wanted)
+    if (direct && !probe) throw new GatewayError(503, 'Load this language model in Model Gateway first.', 'model_not_loaded')
     const controller = new AbortController()
     this.cloudLanguageControllers.add(controller)
     if (local) this.onDemandLocalLanguageControllers.add(controller)
@@ -642,10 +649,11 @@ export class ModelGateway {
   }
 
   private bindingFor(kind: WorkerKind, config: ModelGatewaySettings, settings: AppSettings): string {
-    const stored = normalizeModelBinding(kind, kind === 'asr' ? config.asrModel : kind === 'mt' ? config.mtModel : config.ttsModel)
-    if (stored) return stored
-    const nativeFallback = settings.translation.provider === 'recognition' && settings.translation.fallback.provider !== 'disabled'
-    return nativeFallback && kind === 'mt' ? this.legacyBinding(kind, settings, true) : defaultModelBinding(settings, kind) || this.legacyBinding(kind, settings, false)
+    if (kind === 'mt' && !normalizeModelBinding(kind, config.mtModel) &&
+      settings.translation.provider === 'recognition' && settings.translation.fallback.provider !== 'disabled') {
+      return this.legacyBinding(kind, settings, true)
+    }
+    return gatewayModelBinding(settings, kind, config) || (settings.modelPolicy ? '' : this.legacyBinding(kind, settings, false))
   }
 
   /** The backup binding the gateway page chose, or the empty string when there is none. */
@@ -659,7 +667,7 @@ export class ModelGateway {
     const legacy = normalizeModelBinding(kind, config.externalModels?.[kind])
     // Keep explicit legacy API mappings readable; new configurations share the gateway binding.
     if (config.externalCapabilities?.[kind] === false || (!legacy && !config[kind])) throw new GatewayError(503, 'This capability is not exposed through the public API', 'capability_disabled')
-    return legacy || normalizeModelBinding(kind, config[`${kind}Model`]) || defaultModelBinding(settings, kind)
+    return legacy || gatewayModelBinding(settings, kind)
   }
 
   /**
@@ -768,16 +776,26 @@ export class ModelGateway {
       || (kind === 'mt' && (bindingIsLocal(this.fallbackBindingFor(config)) || stored.translation.fallback.provider === 'local'))))
     const resources = needsInventory ? await this.options.listResources().catch(() => []) : []
     this.inventory = resources
-    await this.options.configureBackendLoading?.(config.loadMode ?? 'on-demand', WORKER_KINDS
-      .filter(kind => config[kind] && bindingIsLocal(this.bindingFor(kind, config, stored)))
-      .map(kind => this.bindingFor(kind, config, stored).slice(9)), this.loadingController.signal)
+    const localModels = WORKER_KINDS.filter(kind => config[kind])
+      .map(kind => this.bindingFor(kind, config, stored)).filter(bindingIsLocal)
+    const backup = this.fallbackBindingFor(config)
+    const localBackup = config.mt && bindingIsLocal(backup) && !localModels.includes(backup)
+      && isModelEnabled(stored, 'mt', backup)
+    if (localBackup) localModels.push(backup)
+    this.loadedMtBackup = ''
+    await this.options.configureBackendLoading?.(config.loadMode ?? 'on-demand',
+      localModels.map(binding => binding.slice(9)), this.loadingController.signal)
+    if (localBackup && config.loadMode === 'direct' && this.options.loadBackend) {
+      await this.options.loadBackend('mt', backup, this.loadingController.signal)
+      this.loadedMtBackup = backup
+    }
     await Promise.all([...WORKER_KINDS.map(kind => this.configureCapability(kind, config, stored, resources)), this.configureLanguageModel(), this.ocrOpening ?? this.configureOcr(resources)])
   }
 
   private async configureOcr(resources: ResourceRecord[], force = false): Promise<void> {
     const settings = this.options.getSettings()
-    const binding = normalizeModelBinding('ocr', settings.modelGateway.ocrModel) || defaultModelBinding(settings, 'ocr')
-    if (!settings.modelGateway.ocr && !(force && settings.modelGateway.loadMode !== 'direct')) {
+    const binding = followGatewayBinding(settings, 'ocr')
+    if (!settings.modelGateway.ocr) {
       if (this.ocrRefs) return
       if (this.ocrLoaded) await this.options.ocr?.release()
       this.ocrLoaded = false
@@ -982,7 +1000,7 @@ export class ModelGateway {
     return binding.startsWith('resource:')
   }
 
-  private requireLocalBinding(kind: WorkerKind, binding: string, settings: AppSettings): void {
+  requireLocalBinding(kind: WorkerKind, binding: string, settings = this.options.getSettings()): void {
     const policyBinding = binding === 'native:cloud' ? 'mt-custom:legacy-fallback' : binding.startsWith('native:') ? `cloud:${binding.slice(7)}` : binding
     if (!isModelEnabled(settings, kind, policyBinding)) throw new GatewayError(503, 'Enable this model in Model Management before using it.', 'model_disabled')
     if (!needsPreloadedModel(settings.modelGateway, binding)) return
@@ -990,7 +1008,7 @@ export class ModelGateway {
     if (!settings.modelGateway[kind]) throw new GatewayError(503, `${kind.toUpperCase()} is not loaded in Model Gateway.`, 'model_not_loaded')
     if (binding !== this.eager.get(kind)) throw new GatewayError(404, 'This local model is not loaded in Model Gateway. Load it there or pick a cloud interface.', 'model_not_found')
     const service = this.services[kind]
-    if (this.usesBackend(kind, binding) && (service.model !== binding || service.state === 'failed' || service.state === 'stopped')) {
+    if (service.model !== binding || service.state !== 'ready') {
       throw new GatewayError(503, service.error ?? 'Model configuration is unavailable.', service.errorCode ?? 'model_unavailable')
     }
   }
@@ -1047,6 +1065,7 @@ export class ModelGateway {
     this.llm = undefined; this.retiredLanguageModels.clear()
     for (const slot of workers) { this.slots.delete(`${slot.kind}:${slot.binding}`); this.retiring.delete(slot) }
     this.eager.clear()
+    this.loadedMtBackup = ''
     await this.options.configureBackendLoading?.('on-demand', [], AbortSignal.timeout(10000))
     this.tickets.clear()
     for (const kind of KINDS) if (kind !== 'ocr' || !keepOcr) this.services[kind] = { ...this.services[kind], state: 'stopped', error: undefined }
@@ -1058,7 +1077,7 @@ export class ModelGateway {
   private async configureLanguageModel(force = false): Promise<void> {
     if (this.stopping) return
     const settings = this.options.getSettings()
-    const binding = normalizeModelBinding('llm', settings.modelGateway.llmModel)
+    const binding = gatewayModelBinding(settings, 'llm')
     const previous = this.llm
     if (!settings.modelGateway.llm) {
       for (const retired of this.retiredLanguageModels) retired.controller.abort()

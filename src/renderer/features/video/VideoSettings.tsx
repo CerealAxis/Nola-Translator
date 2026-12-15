@@ -1,5 +1,7 @@
 import { useEffect, useState, type ReactNode } from 'react'
 import { AudioLines, Captions, ChevronDown, Clapperboard, Languages, Mic, PanelRightClose, RotateCcw, SlidersHorizontal, Timer } from 'lucide-react'
+import { useTextProcessingEnabled } from '../settings/text-processing/text-processing-preview'
+import { HotwordSceneField, TextProcessingSceneField } from '../settings/text-processing/TextProcessingSceneField'
 import { useAvailableModels } from '@/available-models'
 import { TtsVoiceSelector } from '@/components/tts/TtsVoiceSelector'
 import type { TtsVoiceRef } from '../../../shared/tts/voice-ref'
@@ -26,11 +28,12 @@ export const defaults: Options = {
 const sections = { asr: AudioLines, mt: Languages, tts: Mic, sync: Timer, audio: SlidersHorizontal, style: Captions, output: Clapperboard }
 
 
-export function VideoSettings({ mtBinding, value, onChange, voice, binding, target, children, collapsed, onCollapse }: {
-  mtBinding: string; value: Options; onChange: (value: Options) => void; voice: TtsVoiceRef; binding: string; target: string
+export function VideoSettings({ asrBinding, busy, mtBinding, value, onChange, voice, binding, target, children, collapsed, onCollapse }: {
+  asrBinding: string; busy: boolean; mtBinding: string; value: Options; onChange: (value: Options) => void; voice: TtsVoiceRef; binding: string; target: string
   children: ReactNode; collapsed: boolean; onCollapse: () => void
 }) {
   const { t } = useI18n()
+  const optimize = useTextProcessingEnabled('video', mtBinding)
   const models = useAvailableModels()
   const [open, setOpen] = useState<string>('asr')
 
@@ -42,7 +45,6 @@ export function VideoSettings({ mtBinding, value, onChange, voice, binding, targ
     }).catch(() => setFonts(['Arial', 'Segoe UI']))
   }, [open, fonts.length])
   const splitModels = Object.fromEntries(models.llm.map(item => [item.binding, item.name]))
-  const preferred = models.llm.find(item => item.binding.startsWith('resource:qwen35-'))
   const context = supportsVideoContext(mtBinding)
 
   function color(key: 'foreground' | 'background') {
@@ -58,7 +60,7 @@ export function VideoSettings({ mtBinding, value, onChange, voice, binding, targ
   }
 
   function toggle(key: 'speaker' | 'glossary' | 'context' | 'dub' | 'speed' | 'slow' | 'noise' | 'music') {
-    const disabled = key === 'context' && !context
+    const disabled = (key === 'context' && !context) || (key === 'glossary' && !optimize)
     const field = <FieldLabel className="flex items-center justify-between gap-2">
       {t(`videoTranslation.${key}`)}
       <Switch disabled={disabled} checked={!disabled && value[key]} onCheckedChange={checked => onChange({ ...value, [key]: checked })}><SwitchThumb /></Switch>
@@ -82,8 +84,7 @@ export function VideoSettings({ mtBinding, value, onChange, voice, binding, targ
       <FieldLabel htmlFor={`video-${key}`}>{label}</FieldLabel>
       <Select value={value[key]} onValueChange={next => {
         if (next === null) return
-        onChange({ ...value, [key]: next, voice: key === 'tts' ? undefined : value.voice,
-          ...(key === 'punct' && next === 'llm' && !value.splitModel && preferred && { splitModel: preferred.binding }) })
+        onChange({ ...value, [key]: next, voice: key === 'tts' ? undefined : value.voice })
       }}>
         <SelectTrigger id={`video-${key}`}><SelectValue>{options[value[key]]}</SelectValue></SelectTrigger>
         <SelectContent><SelectGroup>
@@ -100,10 +101,11 @@ export function VideoSettings({ mtBinding, value, onChange, voice, binding, targ
 
   const controls: Record<keyof typeof sections, ReactNode> = {
     asr: <>{model('asr')}
+      <HotwordSceneField scene="video" model={asrBinding} disabled={busy} />
       {choice('punct', { off: t('videoTranslation.off'), rules: t('videoTranslation.rules'), llm: t('videoTranslation.llm') })}
       {value.punct === 'llm' && choice('splitModel', { '': t('session.followDefault'), ...splitModels })}
       {toggle('speaker')}</>,
-    mt: <>{model('mt')}{toggle('context')}{toggle('glossary')}</>,
+    mt: <>{model('mt')}<TextProcessingSceneField scene="video" model={mtBinding} disabled={busy} />{toggle('context')}{toggle('glossary')}</>,
     tts: <>{toggle('dub')}{model('tts')}
       <Field>
         <FieldLabel htmlFor="video-voice">{t('tts.voice')}</FieldLabel>

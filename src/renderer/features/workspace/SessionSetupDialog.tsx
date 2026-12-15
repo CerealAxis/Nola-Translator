@@ -171,7 +171,9 @@ export function SessionSetupDialog({
           <SettingRow label={t('session.keepAudio')} desc={t('session.keepAudioHint')} descriptionTooltip className="px-0 py-0">
             <SettingSwitch isSelected={draft.keepAudio} ariaLabel={t('session.keepAudio')} onChange={keepAudio => onDraftChange({ ...draft, keepAudio })} />
           </SettingRow>
-          {needsMt && <TextProcessingSceneField scene="quick-interpret" model={mt.binding} />}
+          <TextProcessingSceneField scene="quick-interpret" onConfigure={() => onOpenChange(false)}
+            asrModel={s2sModel ? '' : asr.binding}
+            model={needsMt ? mt.binding : ''} />
           {outputMode === 'speech' && !s2sModel && <TtsVoiceSelector usage="realtime" modelBinding={tts.binding} targetLanguage={targetLanguage}
             value={voiceRef} onChange={setVoiceRef} />}
         </div>

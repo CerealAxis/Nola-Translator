@@ -41,7 +41,7 @@ export function SettingsPage() {
   const loadError = useStore(stores.settings, (state) => state.loadError)
   const error = useStore(stores.settings, (state) => state.error)
   const active = tab ?? DEFAULT_SETTINGS_TAB
-  const processingSubpage = settings && (route.textProcessingFeature || route.textProcessingLibrary)
+  const processingSubpage = settings && (route.textProcessingFeature || route.textProcessingLibrary || route.textProcessingSection === 'hotwords')
   const showSkeleton = !settings && !loadError && isEngineConnected()
   const page = useRef<HTMLElement>(null)
   const [shortcutHeadingAction, setShortcutHeadingAction] = useState<HTMLDivElement | null>(null)

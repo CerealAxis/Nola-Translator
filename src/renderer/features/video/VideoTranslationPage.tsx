@@ -6,9 +6,10 @@ import { matchesShortcut } from '../../../shared/keyboard-shortcuts'
 import { ShortcutKeys } from '@/components/primitives/ShortcutKeys'
 import { TooltipHint } from '@/components/ui/tooltip'
 import { DEFAULT_SETTINGS, VIDEO_SHORTCUT_COMMANDS } from '../../../shared/settings'
-import { sceneModelBinding } from '../../../shared/model-policy'
+import { followGatewayBinding } from '../../../shared/model-policy'
 import { synthesisVoiceRef } from '../../../shared/tts/settings-migration'
 import { fontFamilyCss } from '../../../shared/desktop-appearance'
+import { useTextProcessingEnabled } from '../settings/text-processing/text-processing-preview'
 import { captionPlacement, maskVideoCue, type VideoRequest } from '../../../shared/video-translation'
 import { Spinner } from '@/components/ui/spinner'
 import { LANGUAGE_CODES } from '../../../shared/languages'
@@ -50,7 +51,6 @@ export default function VideoTranslationPage() {
   const subs = useRef<HTMLInputElement>(null)
   const { file, name, options, cues, source, target } = draft
   const { document: words } = useWordRules()
-  const masked = (cue: Cue) => maskVideoCue(cue, words, source, target)
   const placement = captionPlacement(options)
   const [frame, setFrame] = useState({ width: 0, height: 0 })
   const active = cues.findIndex(cue => time >= cue.start && time < cue.end)
@@ -62,7 +62,9 @@ export default function VideoTranslationPage() {
   const request = useRef<AbortController | null>(null)
   const speech = useRef<HTMLAudioElement | null>(null)
   const voice = options.voice ?? synthesisVoiceRef(settings)
-  const binding = (kind: 'asr' | 'mt' | 'tts') => options[kind] || sceneModelBinding(settings, kind)
+  const binding = (kind: 'asr' | 'mt' | 'tts') => options[kind] || followGatewayBinding(settings, kind)
+  const optimize = useTextProcessingEnabled('video', binding('mt'))
+  const masked = (cue: Cue) => optimize ? maskVideoCue(cue, words, source, target) : cue
 
   useEffect(() => () => {
     request.current?.abort()
@@ -110,8 +112,8 @@ export default function VideoTranslationPage() {
         }
         const result = await video.processVideo({
           id, action, cues: inputCues, source: task.source, target: task.target,
-          options: { ...opts, splitModel: opts.splitModel || sceneModelBinding(settings, 'llm'), asr: opts.asr || sceneModelBinding(settings, 'asr'),
-            mt: opts.mt || sceneModelBinding(settings, 'mt'), tts: opts.tts || sceneModelBinding(settings, 'tts'),
+          options: { ...opts, splitModel: opts.splitModel || followGatewayBinding(settings, 'llm'), asr: opts.asr || followGatewayBinding(settings, 'asr'),
+            mt: opts.mt || followGatewayBinding(settings, 'mt'), tts: opts.tts || followGatewayBinding(settings, 'tts'),
             voice: opts.voice ?? synthesisVoiceRef(settings) },
         }, task.file)
         if (result.cancelled || controller.signal.aborted) break
@@ -436,7 +438,7 @@ export default function VideoTranslationPage() {
         </Card>
       </div>
       <VideoSettings collapsed={settingsCollapsed} onCollapse={() => setSettingsCollapsed(true)}
-        value={options} mtBinding={binding('mt')} voice={voice} binding={binding('tts')} target={target} onChange={options => {
+        value={options} busy={!!busy} asrBinding={binding('asr')} mtBinding={binding('mt')} voice={voice} binding={binding('tts')} target={target} onChange={options => {
           patch({ options })
           if (player.current) player.current.volume = options.volume / 100
         }}>

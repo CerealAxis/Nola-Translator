@@ -11,7 +11,7 @@ import type { GatewayWorkerResult } from './model-gateway-worker'
 import { backendError, backendFailure, readBackendFailure } from './backend-error'
 import { logDiagnostic } from './session-log'
 import { resourceSchema } from '../shared/schemas'
-import { defaultModelBinding, isModelEnabled } from '../shared/model-policy'
+import { gatewayModelBinding, isModelEnabled } from '../shared/model-policy'
 import { customCredentialSlot, customModelSchema, customModelsOf } from '../shared/custom-models'
 import { translationOptionsFor } from '../shared/cloud-config'
 import { CHATGPT_PLAN_SERVICE } from '../shared/chatgpt-plan'
@@ -113,12 +113,15 @@ export async function prepareCloudMtConnection(settings: AppSettings, binding: s
   if (options) return { options: { ...options, apiKey: await getCredential(customCredentialSlot(id, settings.modelWorkspace)) } }
 }
 
-export async function gatewayMtBackup(settings: AppSettings, primary: string, getCredential: (slot: CredentialProvider) => Promise<string>, openPlanTranslation?: OpenPlanTranslation) {
+export async function gatewayMtBackup(settings: AppSettings, primary: string, getCredential: (slot: CredentialProvider) => Promise<string>, openPlanTranslation?: OpenPlanTranslation, readyMtBackup?: string) {
   const gateway = settings.modelGateway
-  const main = normalizeModelBinding('mt', gateway.mtModel) || defaultModelBinding(settings, 'mt')
+  const main = gatewayModelBinding(settings, 'mt')
   const binding = normalizeModelBinding('mt', gateway.mtFallbackModel)
   if (!gateway.mt || main !== primary || primary === binding || !isModelEnabled(settings, 'mt', binding)) return
-  if (binding.startsWith('resource:')) return { binding, provider: 'local' as const, options: undefined, release: undefined }
+  if (binding.startsWith('resource:')) {
+    if (gateway.loadMode === 'direct' && readyMtBackup !== binding) return
+    return { binding, provider: 'local' as const, options: undefined, release: undefined }
+  }
   const model = backendCloudMt(binding)
   if (model === 'custom-mt') {
     const connection = await prepareCloudMtConnection(settings, binding, getCredential, openPlanTranslation)
@@ -282,7 +285,7 @@ export async function inferBackendModel(
   const audio = request.audio?.startsWith('data:') ? request.audio : `data:audio/wav;base64,${request.audio ?? ''}`
   const inspect = kind === 'tts' && options?.inspect
   const parameters = inspect ? {} : kind === 'asr'
-    ? { audio, source: request.source, batch: options?.batchAsr }
+    ? { audio, source: request.source, batch: options?.batchAsr, scene: request.scenario === 'video' ? 'video' : 'tool' }
     : kind === 'mt'
       ? { text: request.text ?? '', source: request.source, target: request.target, image: request.image,
           ...(request.glossary?.length ? { glossary: request.glossary, skip_unsupported_glossary: request.skipUnsupportedGlossary } : {}) }
@@ -305,6 +308,7 @@ export async function inferBackendModel(
 export async function inferBackendMt(
   backend: BackendConnection, request: DirectModelRequest, signal: AbortSignal, options: BackendInferenceOptions | undefined,
   settings: AppSettings, getCredential: (slot: CredentialProvider) => Promise<string>, openPlanTranslation?: OpenPlanTranslation,
+  readyMtBackup?: string,
 ): Promise<DirectModelResult | undefined> {
   const provider = backendCloudMt(request.model)
   const translation = await prepareCloudMtConnection(settings, request.model, getCredential, openPlanTranslation)
@@ -322,7 +326,7 @@ export async function inferBackendMt(
     translation?.release?.()
   }
   signal.throwIfAborted()
-  const backup = await gatewayMtBackup(settings, request.model, getCredential, openPlanTranslation)
+  const backup = await gatewayMtBackup(settings, request.model, getCredential, openPlanTranslation, readyMtBackup)
   try {
     if (backup && (!request.image || backup.provider === 'index-translate')) {
       logDiagnostic('backend.mt.fallback', { primary: request.model, backup: backup.binding })

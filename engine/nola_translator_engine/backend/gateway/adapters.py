@@ -297,7 +297,7 @@ class LocalWorkerAdapter(Adapter):
             kind="asr",
             config={**config, "sourceLanguage": language or config["sourceLanguage"]},
             resource_id=instance.configuration.resource_id,
-            payload={"audio": data_url},
+            payload={"audio": data_url, "hotwordsEnabled": ctx.hotwords_enabled},
         )
         response = await self._call(instance, request, ctx, stage="asr")
         detected = response.get("language")
@@ -311,7 +311,7 @@ class LocalWorkerAdapter(Adapter):
         self, instance: ModelInstance, ctx: CallContext, *, text: str, source: str, target: str,
         warmup: bool = False,
     ) -> TranslationResult:
-        from ..glossary import protect_keep_terms
+        from ..glossary import feature_prompt, protect_keep_terms
 
         protected, restore = protect_keep_terms(text, ctx.translation_context.get("glossary") or [])
         payload: dict[str, Any] = {"text": protected, "source": source, "target": target}
@@ -327,9 +327,15 @@ class LocalWorkerAdapter(Adapter):
             if not supported:
                 raise GatewayError(GatewayErrorCode.NOT_SUPPORTED, stage="mt", message="Image translation is unavailable")
             payload["image"] = image
-        fixed_terms = [term.model_dump() for term in ctx.translation_context.get("glossary") or [] if term.mode != "keep"]
+        fixed_terms = [term for term in ctx.translation_context.get("glossary") or [] if term.mode != "keep"]
         if fixed_terms:
-            payload["glossary"] = fixed_terms
+            payload["glossary"] = [term.model_dump() for term in fixed_terms]
+        # Preserve native local terminology and batching when no extra instructions are needed.
+        if not warmup:
+            from ..text_processing import current_document
+            if (ctx.translation_context.get("scene") == "game:voice" or any(term.note for term in fixed_terms)
+                    or current_document().get("values", {}).get("prompt:general")):
+                payload["featurePrompt"] = feature_prompt(ctx.translation_context, source, target, fixed_terms)
         if instance.definition.capabilities.context.mode == "request_context":
             payload["history"] = bounded_translation_history(ctx.translation_context.get("history"))
         request = WorkerRequest(
@@ -437,7 +443,7 @@ class _NetworkMtAdapter(Adapter):
             raise GatewayError(GatewayErrorCode.TIMEOUT, stage="mt", message="translation deadline expired")
         try:
             async with asyncio.timeout(timeout), aclosing(self._provider(instance, ctx.provider_options)) as provider:
-                from ..glossary import protect_keep_terms
+                from ..glossary import feature_prompt, protect_keep_terms
 
                 image = ctx.translation_context.get("image")
                 if isinstance(image, str):
@@ -445,20 +451,18 @@ class _NetworkMtAdapter(Adapter):
                         raise GatewayError(GatewayErrorCode.NOT_SUPPORTED, stage="mt", message="Image translation is unavailable")
                     from ...local_call import index_image_content, translate_public_index_image
 
-                    content = index_image_content(image, text, source, target)
+                    content = index_image_content(image, text, source, target, feature_prompt(ctx.translation_context, source, target, []))
                     translated = await translate_public_index_image(provider, content)
                     return TranslationResult(text=translated, source=source, target=target)
                 all_terms = ctx.translation_context.get("glossary") or []
                 protected, restore = protect_keep_terms(text, all_terms)
                 terms = [term for term in all_terms if term.mode != "keep"]
-                if terms:
-                    from ...translation.network import _BudgetedChatProvider
-                    from ..glossary import glossary_prompt
+                from ...translation.network import _BudgetedChatProvider
 
-                    if isinstance(provider, _BudgetedChatProvider):
-                        provider.glossary_instructions = glossary_prompt(terms)
-                    else:
-                        raise GatewayError(GatewayErrorCode.CAPABILITY_MISMATCH, stage="mt", message="glossaryUnsupported")
+                if isinstance(provider, _BudgetedChatProvider):
+                    provider.glossary_instructions = feature_prompt(ctx.translation_context, source, target, terms)
+                elif terms:
+                    raise GatewayError(GatewayErrorCode.CAPABILITY_MISMATCH, stage="mt", message="glossaryUnsupported")
                 result = await provider.translate(protected, source, target)
                 translated = restore(result.text)
         except (TimeoutError, httpx.TimeoutException):

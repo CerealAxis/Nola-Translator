@@ -45,6 +45,16 @@ export function HomePage(): ReactNode {
               >
                 {t('homePoster.website')}
               </a>
+              <a
+                href="https://discord.gg/6eqXHVMmXD"
+                target="_blank"
+                rel="noreferrer"
+                data-slot="button"
+                data-variant="secondary"
+                className={buttonVariants({ variant: 'secondary', size: 'sm', className: 'button no-underline' })}
+              >
+                Discord
+              </a>
             </div>
           </div>
         </section>

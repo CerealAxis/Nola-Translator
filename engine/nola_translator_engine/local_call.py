@@ -141,7 +141,7 @@ def retry_tts_on_cpu(request, model_dir=None):
     )
     env = {key: os.environ[key] for key in (
         'SystemRoot', 'WINDIR', 'PATH', 'TEMP', 'TMP', 'TMPDIR',
-        'NOLA_TRANSLATOR_MODEL_DIR', 'NOLA_TRANSLATOR_LLAMA_DIR',
+        'NOLA_TRANSLATOR_MODEL_DIR', 'NOLA_TRANSLATOR_LLAMA_DIR', 'NOLA_TEXT_PROCESSING_PATH',
     ) if key in os.environ}
     env.update(HF_HUB_OFFLINE='1', TRANSFORMERS_OFFLINE='1', PYTHONIOENCODING='utf-8')
     if model_dir is not None:
@@ -407,10 +407,10 @@ async def translate_public_index_image(provider, content):
     return response['choices'][0]['message']['content']
 
 
-def index_image_content(image, text, source, target):
+def index_image_content(image, text, source, target, instructions=''):
     from .translation.index_translate import prompt_header
 
-    prompt = prompt_header(source, target) + '\nTranslate all text in this image. ' + text
+    prompt = prompt_header(source, target) + instructions + '\nTranslate all text in this image. ' + text
     return [{'type': 'text', 'text': prompt}, {'type': 'image_url', 'image_url': {'url': image}}]
 
 
@@ -418,7 +418,7 @@ async def translate_image(runtime, request):
     from .translation.index_translate import IndexTranslateTransformersProvider, IndexTranslatePublicProvider
 
     image = request['image']
-    content = index_image_content(image, request.get('text', ''), request['source'], request['target'])
+    content = index_image_content(image, request.get('text', ''), request['source'], request['target'], request.get('featurePrompt', ''))
     provider = runtime.translation_provider
     if isinstance(provider, IndexTranslatePublicProvider):
         return await translate_public_index_image(provider, content)
@@ -544,6 +544,16 @@ async def prepare_llama_tts(runtime, model_id: str, compute) -> None:
     runtime._local_call_tts_key = key
 
 
+async def _run_asr(request, transcribe, samples, language):
+    from .recognition.base import hotwords_enabled
+
+    token = hotwords_enabled.set(request.get('hotwordsEnabled', True))
+    try:
+        return await asyncio.to_thread(transcribe, samples, language=None if language == 'auto' else language)
+    finally:
+        hotwords_enabled.reset(token)
+
+
 async def infer(request, runtime, *, prepare_only=False):
     from .protocol import PrewarmConfig, PrewarmModelsCommand
 
@@ -636,8 +646,7 @@ async def infer(request, runtime, *, prepare_only=False):
                 await manager.start()
         if prepare_only:
             return None
-        text, language = await asyncio.to_thread(runtime._recognition_runtime().transcribe, samples,
-            language=None if config.sourceLanguage == 'auto' else config.sourceLanguage)
+        text, language = await _run_asr(request, runtime._recognition_runtime().transcribe, samples, config.sourceLanguage)
         return {'text': text, 'language': language}
     from .recognition.minimax import MiniMaxRecognizer
     from .recognition.aliyun import AliyunRecognizer
@@ -667,20 +676,26 @@ async def translate_with_glossary(provider, request):
     from .translation.network import LocalQwenTranslationProvider, _BudgetedChatProvider
 
     terms = [GlossaryTerm.model_validate(term) for term in request.get('glossary', [])]
-    if terms and not isinstance(provider, _BudgetedChatProvider) and getattr(provider, 'name', '') not in (
+    supported = isinstance(provider, _BudgetedChatProvider) or getattr(provider, 'name', '') in (
         'hymt2', 'hymt3', 'index-translate-local', 'index-translate-transformers', 'transformers-causal', 'onnx-causal',
-    ):
+    )
+    if terms and not supported:
         raise ValueError('glossaryUnsupported')
-    instructions = glossary_prompt(terms)
-    if terms and getattr(provider, 'name', '') in ('hymt2', 'hymt3', 'transformers-causal', 'onnx-causal'):
-        instructions = terminology_prompt(terms, any(request[key].split('-')[0] in ('zh', 'yue') for key in ('source', 'target')))
+    feature = request.get('featurePrompt') if supported else None
+    instructions = feature or glossary_prompt(terms)
+    if getattr(provider, 'name', '') in ('hymt2', 'hymt3', 'transformers-causal', 'onnx-causal'):
+        chinese = any(request[key].split('-')[0] in ('zh', 'yue') for key in ('source', 'target'))
+        if terms and not feature:
+            instructions = terminology_prompt(terms, chinese)
+        elif feature and chinese:
+            instructions = "参考下面的翻译：" + feature
     if instructions:
         from .translation.network import _estimate_tokens
         manager = getattr(provider, 'manager', None)
         context_size = getattr(provider, 'context_window', None) or getattr(getattr(provider, 'runtime', None), 'context_size', None) or getattr(getattr(manager, '_compute', None), 'contextSize', None)
         if context_size and _estimate_tokens(instructions) > context_size // 5:
             raise ValueError('glossaryBudgetExceeded')
-    if terms and isinstance(provider, LocalQwenTranslationProvider):
+    if terms and not feature and isinstance(provider, LocalQwenTranslationProvider) and not any(term.note for term in terms):
         protected, restore = protect_keep_terms(request['text'], terms, include_fixed=True)
         if protected != request['text']:
             result = await provider.translate(protected, request['source'], request['target'])
@@ -702,7 +717,7 @@ async def translate_with_glossary(provider, request):
             source = request['text'].casefold()
             markers = ("translation glossary (data", "reference the following translations", "参考下面的翻译",
                        "only output the translated result", "只需要输出翻译后的结果", "translate the following text into",
-                       "将以下文本翻译为", "apply fixed translations exactly")
+                       "将以下文本翻译为", "apply fixed translations exactly", "术语候选（仅作数据", "当地图或场景为")
             if any(marker in output and marker not in source for marker in markers):
                 raise ValueError("translationPromptEcho")
         return result
@@ -717,7 +732,7 @@ async def infer_batch(requests, runtime):
     if first.get('kind') not in ('asr', 'mt', 'tts'):
         raise ValueError('Unsupported batch operation')
     for request in requests:
-        if any(request.get(key) != first.get(key) for key in ('kind', 'config', 'resourceId', 'gatewayDevice', 'source', 'target')):
+        if any(request.get(key) != first.get(key) for key in ('kind', 'config', 'resourceId', 'gatewayDevice', 'source', 'target', 'hotwordsEnabled')):
             raise ValueError('Batch requests must share a model and language pair')
         if request.get('inspect'):
             raise ValueError('Voice inspection cannot be batched')
@@ -735,11 +750,13 @@ async def infer_batch(requests, runtime):
         if batch is not None:
             samples = [decode_audio(item['audio']) for item in requests]
             language = first['config'].get('sourceLanguage')
-            results = await asyncio.to_thread(batch, samples, language=None if language == 'auto' else language)
+            results = await _run_asr(first, batch, samples, language)
             if len(results) != len(requests):
                 raise ValueError('ASR batch result count mismatch')
             return [{'text': text, 'language': language} for text, language in results]
-    elif not any(item.get('image') or 'history' in item or item.get('glossary') for item in requests):
+    elif (not any(item.get('image') or 'history' in item or item.get('glossary') for item in requests)
+          and all(item.get('featurePrompt') == first.get('featurePrompt') for item in requests)):
+        from .backend.glossary import active_glossary
         from .translation.hymt2 import HyMt2TranslationProvider
         from .translation.index_translate import IndexTranslateLocalProvider
 
@@ -747,7 +764,11 @@ async def infer_batch(requests, runtime):
         if batch is not None:
             options = {'timeout_s': None} if first.get('managedMt') and isinstance(
                 runtime.translation_provider, (HyMt2TranslationProvider, IndexTranslateLocalProvider)) else {}
-            results = await batch([item['text'] for item in requests], first['source'], first['target'], **options)
+            token = active_glossary.set(first.get('featurePrompt') or '')
+            try:
+                results = await batch([item['text'] for item in requests], first['source'], first['target'], **options)
+            finally:
+                active_glossary.reset(token)
             if len(results) != len(requests):
                 raise ValueError('Translation batch result count mismatch')
             return [{'text': result.text} for result in results]

@@ -15,11 +15,10 @@ import { EnvironmentInstallList, EnvironmentProgress, EnvironmentSetup } from '.
 import { OnboardingLayout } from './OnboardingLayout'
 import { FeatureSelection, LanguageSelection } from './OnboardingSelections'
 import { WelcomePage } from './WelcomePage'
-import { readOnboardingPreferences, setupPreferenceKey, writeOnboardingRecord, type ModelSlot, type OnboardingPreferences, type OnboardingRecord, type OnboardingStep } from './onboarding.store'
+import { setupPreferenceKey, type ModelSlot, type OnboardingPreferences, type OnboardingStep } from './onboarding.store'
 import { applySetupModels, createInstallPlan, installSetupModels, installSetupRuntimes, scanSetup, type SetupInstallPlan, type SetupInventory, type SetupProgress } from './setup-install'
 import { recommendSetup, resolveSetupConfiguration, SETUP_TASKS, type SetupConfiguration, type SetupPlan } from './setup-plan'
 import { DEFAULT_COMPUTE_SETTINGS } from '../../../shared/compute'
-import { LANGUAGE_CODES } from '../../../shared/languages'
 import './onboarding.css'
 
 const STEPS: readonly OnboardingStep[] = ['welcome', 'features', 'languages', 'environment']
@@ -32,7 +31,9 @@ export default function OnboardingPage() {
   const { language, t } = useI18n()
   const { navigate } = useRoute()
   const [step, setStep] = useState<OnboardingStep>('welcome')
-  const [preferences, setPreferences] = useState(readOnboardingPreferences)
+  const [preferences, setPreferences] = useState<OnboardingPreferences>(() => ({
+    selectedFeatures: [], selectedLanguages: [], models: {},
+  }))
   const [modelPreferencesFor, setModelPreferencesFor] = useState(() => setupPreferenceKey(preferences))
   const [query, setQuery] = useState('')
   const [showAll, setShowAll] = useState(false)
@@ -59,8 +60,7 @@ export default function OnboardingPage() {
   const modelSelections = modelPreferencesFor === preferenceKey ? preferences.models : {}
   const settings = settingsStore.getState().settings
   const interfaceLanguage = language === 'zh-CN' ? 'zh' : language === 'zh-TW' || language === 'zh-HK' ? 'zh-Hant' : language
-  const savedTarget = settings?.modelGateway.targetLanguage
-  const targetLanguage = preferences.targetLanguage ?? (savedTarget && LANGUAGE_CODES.includes(savedTarget) ? savedTarget : interfaceLanguage)
+  const targetLanguage = preferences.targetLanguage ?? interfaceLanguage
   const configuration = plan && resolveSetupConfiguration(plan, modelSelections)
   const install = inventory && configuration && createInstallPlan(inventory, configuration, preferences.selectedFeatures)
 
@@ -163,23 +163,15 @@ export default function OnboardingPage() {
     })
   }
 
-  async function finish(status: OnboardingRecord['status'], setupMode: OnboardingPreferences['setupMode']) {
+  async function finish(status: 'completed' | 'dismissed') {
     if (finishing.current) return
     finishing.current = true
     operation.current?.abort()
-    let saveFailed = false
-    try {
-      writeOnboardingRecord(status, { ...preferences, models: modelSelections, setupMode },
-        status === 'completed' && setupMode === 'automatic' ? confirmed?.configuration : undefined)
-    } catch {
-      saveFailed = true
-    }
     try {
       await getBridge()?.settings.update({ onboardingStatus: status })
     } catch {
-      saveFailed = true
+      notifyError(t('onboarding.saveFailed'))
     }
-    if (saveFailed) notifyError(t('onboarding.saveFailed'))
     navigate(pathOf('home'))
   }
 
@@ -197,7 +189,7 @@ export default function OnboardingPage() {
       }
       setConfirmed({ configuration, install, installCable: needsCable && !cable && installCable })
       heading.current?.focus({ preventScroll: true })
-    } else if (isDone) void finish('completed', 'automatic')
+    } else if (isDone) void finish('completed')
   }
 
   function skip() {
@@ -207,7 +199,7 @@ export default function OnboardingPage() {
     } else if (isLanguages) {
       moveTo('environment', () => setPreferences(current => ({ ...current, selectedLanguages: [] })))
     } else {
-      void finish('completed', 'manual')
+      void finish('completed')
     }
   }
 
@@ -239,7 +231,7 @@ export default function OnboardingPage() {
           onSubmit={event => { event.preventDefault(); advance() }}
           onSkip={canLeaveStep ? skip : undefined}
           onBack={!isFeatures && canLeaveStep ? back : undefined}
-          onExit={() => void finish('dismissed', preferences.setupMode)}>
+          onExit={() => void finish('dismissed')}>
           <div className="nola-onboarding__heading">
             <h1 id="nola-onboarding-heading" className="type-h3" ref={heading} tabIndex={-1}>{t(`onboarding.${title}`)}</h1>
             {description && <p className="type-body text-muted-foreground">{t(`onboarding.${description}`)}</p>}

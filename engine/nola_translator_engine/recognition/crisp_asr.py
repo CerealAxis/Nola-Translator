@@ -8,7 +8,7 @@ from threading import Lock
 
 import numpy as np
 
-from .base import ModelUnavailable
+from .base import ModelUnavailable, local_hotwords
 
 
 def crisp_acceleration_library() -> tuple[str, Path] | None:
@@ -172,6 +172,7 @@ class CrispAsrRuntime:
                 except Exception as error:
                     raise ModelUnavailable(f"CrispASR 无法加载 {self.backend} 权重：{error}") from error
             self.backend = self._session.backend
+            self._hotwords = ()
             if self.backend == 'piper':
                 from ..local_models import validate_piper_gguf
 
@@ -187,6 +188,11 @@ class CrispAsrRuntime:
             return "", language
         self.load()
         with self._lock:
+            if self.backend in ("qwen3", "vibevoice", "mimo-asr"):
+                words = local_hotwords()
+                if words != self._hotwords:
+                    self._session.set_hotwords(", ".join(words))
+                    self._hotwords = words
             segments = self._session.transcribe(audio, sample_rate=16000,
                                                 language=language or None)
         return " ".join(segment.text.strip() for segment in segments if segment.text.strip()), language

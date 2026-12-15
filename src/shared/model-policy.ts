@@ -99,15 +99,17 @@ export function sceneModelBinding(settings: AppSettings, kind: GatewayCapability
   return policy.selections[kind] ?? policy.defaults[kind] ?? ''
 }
 
-export function meetingTtsBinding(settings: AppSettings, surface: 'game' | 'meeting'): string {
-  const gateway = surface === 'game' && settings.modelGateway.tts
-    && (normalizeModelBinding('tts', settings.modelGateway.ttsModel) || defaultModelBinding(settings, 'tts'))
-  return gateway || sceneModelBinding(settings, 'tts') || normalizeModelBinding('tts', settings.synthesis.modelId)
+export function gatewayModelBinding(settings: AppSettings, kind: GatewayCapability, config = settings.modelGateway): string {
+  return normalizeModelBinding(kind, config[`${kind}Model`]) || defaultModelBinding(settings, kind)
 }
 
-export function quickGatewayBinding(settings: AppSettings, kind: 'asr' | 'mt' | 'tts'): string {
-  if (settings.realtime?.quickS2sModel !== undefined || !settings.modelGateway[kind]) return ''
-  return normalizeModelBinding(kind, settings.modelGateway[`${kind}Model`]) || defaultModelBinding(settings, kind)
+export function followGatewayBinding(settings: AppSettings, kind: GatewayCapability): string {
+  return settings.modelGateway[kind] ? gatewayModelBinding(settings, kind) : ''
+}
+
+// Undefined selects manual mode. An empty inherited binding means the capability is disabled.
+export function quickGatewayBinding(settings: AppSettings, kind: 'asr' | 'mt' | 'tts'): string | undefined {
+  return settings.realtime?.quickS2sModel === undefined ? followGatewayBinding(settings, kind) : undefined
 }
 
 export function modelEnablePatch(settings: AppSettings, kind: GatewayCapability, binding: string, enabled: boolean): AppSettingsPatch {

@@ -1,6 +1,6 @@
 import { installVirtualCable, releaseVirtualCable, readVirtualCableDriverVersion } from './virtual-cable-installer'
 import { loggedHandle } from './logged-ipc'
-import { sceneModelBinding } from '../shared/model-policy'
+import { followGatewayBinding } from '../shared/model-policy'
 import { modelConfigurationSchema } from '../shared/model-capabilities'
 import { randomUUID } from 'node:crypto'
 
@@ -62,7 +62,7 @@ export const IPC_CHANNELS = {
 export function prewarmConfigFrom(settings: AppSettings): PrewarmConfig {
   const translation = settings.translation
   return {
-    recognitionBinding: sceneModelBinding(settings, 'asr'), translationBinding: sceneModelBinding(settings, 'mt'),
+    recognitionBinding: followGatewayBinding(settings, 'asr'), translationBinding: followGatewayBinding(settings, 'mt'),
     compute: { ...settings.compute },
     ...recognitionFieldsOf(settings.recognition),
     recognitionModelId: settings.recognition.modelId,

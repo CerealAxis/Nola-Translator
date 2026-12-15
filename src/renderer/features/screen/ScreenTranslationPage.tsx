@@ -24,7 +24,7 @@ import { Spinner } from '@/components/ui/spinner'
 import { ModelAvailabilityLabel } from '../workspace/ModelAvailabilityLabel'
 import { normalizeLanguage } from '../../../shared/languages'
 import { DEFAULT_SETTINGS } from '../../../shared/settings'
-import { defaultModelBinding, isModelEnabled } from '../../../shared/model-policy'
+import { followGatewayBinding, isModelEnabled } from '../../../shared/model-policy'
 import { normalizeThrownError, restoreIpcError } from '../../../shared/ipc-error'
 import { screenConfigSchema, screenProcessingMode, screenTranslationModel, type ScreenCommand, type ScreenConfig, type ScreenSource, type ScreenSnapshot } from '../../../shared/screen-translation'
 import { measureScreenOverlay, screenFontFamily } from './overlay-layout'
@@ -46,8 +46,8 @@ export function ScreenTranslationPage() {
   for (const model of available.ocr) {
     if (!ocrModels.some(option => option.value === model.binding)) ocrModels.push({ value: model.binding, label: model.name })
   }
-  const configuredOcr = settings.modelGateway.ocrModel || defaultModelBinding(settings, 'ocr')
-  const ocrBinding = ocrModels.some(option => option.value === configuredOcr) ? configuredOcr : available.ocr[0]?.binding ?? ''
+  const configuredOcr = followGatewayBinding(settings, 'ocr')
+  const ocrBinding = ocrModels.some(option => option.value === configuredOcr) ? configuredOcr : ''
   const [snapshot, setSnapshot] = useState<ScreenSnapshot>()
   const [snapshotFailed, setSnapshotFailed] = useState(false)
   const requiresPortal = window.nolaTranslator?.requiresPortal

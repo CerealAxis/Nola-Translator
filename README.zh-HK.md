@@ -39,7 +39,7 @@ Nola Translator 是一款支援 Windows 桌面和瀏覽器的跨平台即時翻�
 
 <table width="100%">
   <tr>
-    <td width="190"><img src="https://img.shields.io/badge/CHAT-DISCORD-5865F2?style=for-the-badge&amp;logo=discord&amp;logoColor=white&amp;labelColor=000000" alt="Discord"></td>
+    <td width="190"><a href="https://discord.gg/6eqXHVMmXD"><img src="https://img.shields.io/badge/CHAT-DISCORD-5865F2?style=for-the-badge&amp;logo=discord&amp;logoColor=white&amp;labelColor=000000" alt="Discord"></a></td>
     <td>在 Discord 提問，與開發者和其他用戶交流。</td>
   </tr>
   <tr>

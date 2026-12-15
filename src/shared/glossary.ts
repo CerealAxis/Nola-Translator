@@ -24,6 +24,7 @@ const localizedTerm = z.object({
 export const glossaryEntrySchema = z.object({
   id, source: boundedText(200).refine(value => value.trim().length > 0, 'emptySource'), target: boundedText(200),
   targetLanguage: glossaryLanguageSchema, caseSensitive: z.boolean(), enabled: z.boolean(),
+  note: boundedText(300).optional(),
   sourceLanguage: glossaryLanguageSchema.optional(),
   excluded: z.array(z.object({ source: boundedText(200), targetLanguage: glossaryLanguageSchema }).strict()).max(20000).optional(),
   forms: z.array(localizedTerm).min(1).max(LANGUAGE_CODES.length).optional(),
@@ -70,9 +71,9 @@ export const glossaryCommandSchema = z.discriminatedUnion('action', [
 export const glossaryMutationSchema = z.object({ operationId: id, expectedRevision: z.number().int().nonnegative(), command: glossaryCommandSchema }).strict()
 export type GlossaryCommand = z.infer<typeof glossaryCommandSchema>
 export type GlossaryMutation = z.infer<typeof glossaryMutationSchema>
-export interface GlossaryTerm { source: string; target: string; caseSensitive: boolean; mode: 'fixed' | 'keep' }
+export interface GlossaryTerm { note?: string; source: string; target: string; caseSensitive: boolean; mode: 'fixed' | 'keep' }
 export const glossaryTermsSchema = z.array(z.object({ source: boundedText(200).refine(value => value.trim().length > 0),
-  target: boundedText(200), caseSensitive: z.boolean(), mode: z.enum(['fixed', 'keep']),
+  note: boundedText(300).optional(), target: boundedText(200), caseSensitive: z.boolean(), mode: z.enum(['fixed', 'keep']),
 }).strict().refine(value => (value.mode === 'keep') === (value.target === ''), 'invalidGlossaryTerm')).max(256)
   .refine(value => new TextEncoder().encode(JSON.stringify(value)).length <= 32768, 'glossaryBudgetExceeded')
 export interface GlossaryHit { entryId: string; libraryId: string; start: number; end: number; actual: string; term: GlossaryTerm }

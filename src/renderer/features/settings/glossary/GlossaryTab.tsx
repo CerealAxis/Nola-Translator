@@ -50,7 +50,7 @@ function glossaryRows(entries: GlossaryEntry[]) {
   const rows: TermRow[] = []
   const sources = new Map<string, GlossaryEntry[]>()
   const languages = new Set<string>()
-  const key = (entry: GlossaryEntry, text: string) => JSON.stringify([entry.enabled, entry.caseSensitive, text])
+  const key = (entry: GlossaryEntry, text: string) => JSON.stringify([entry.enabled, entry.caseSensitive, entry.note, text])
   for (const entry of entries) {
     if (entry.forms) {
       for (const form of entry.forms) languages.add(form.language)
@@ -370,8 +370,8 @@ export function GlossaryTab({ libraryId }: { libraryId?: string }) {
   }
   const rows = useMemo(() => glossaryRows(library?.entries ?? []), [library])
   const columns = useMemo(() => [...new Set(rows.flatMap(row => row.forms.map(form => form.language)))], [rows])
-  const entries = useMemo(() => !query ? rows : rows.filter(row => row.forms
-    .some(form => glossaryNames(form).some(name => name.toLocaleLowerCase().includes(query.toLocaleLowerCase())))), [rows, query])
+  const entries = useMemo(() => !query ? rows : rows.filter(row =>
+    row.entries[0].note?.toLocaleLowerCase().includes(query.toLocaleLowerCase()) || row.forms.some(form => glossaryNames(form).some(name => name.toLocaleLowerCase().includes(query.toLocaleLowerCase())))), [rows, query])
   const shown = entries.slice(page * 50, (page + 1) * 50)
   useEffect(() => { setPage(value => Math.min(value, Math.max(0, Math.ceil(entries.length / 50) - 1))) }, [entries.length])
   const label = (code: string) => code === '*' ? t('suite.allLanguages') : LANGUAGE_LABELS[code]?.[language === 'zh-CN' ? 'zh' : language === 'zh-TW' ? 'zhTW' : language === 'zh-HK' ? 'zhHK' : language] ?? code
@@ -412,7 +412,7 @@ export function GlossaryTab({ libraryId }: { libraryId?: string }) {
     return text ? [{ language: form.language, text, ...(aliases.length ? { aliases } : {}) }] : []
   })
   const conceptEntry = concept && filled.length ? {
-    ...concept, sourceLanguage: undefined, forms: filled, source: filled[0].text, target: filled[1]?.text ?? '',
+    ...concept, note: concept.note?.trim() || undefined, sourceLanguage: undefined, forms: filled, source: filled[0].text, target: filled[1]?.text ?? '',
     targetLanguage: filled[1]?.language ?? filled[0].language,
   } : undefined
   const availableLanguages = LANGUAGE_CODES.filter(code => !forms.some(form => form.language === code))
@@ -590,6 +590,7 @@ export function GlossaryTab({ libraryId }: { libraryId?: string }) {
                       {columns.map(code => <TableHead key={code} scope="col" className="truncate" title={label(code)}>
                         {label(code)}
                       </TableHead>)}
+                      <TableHead scope="col">{t('suite.termNote')}</TableHead>
                       <TableHead scope="col" className="w-24 text-center">{t('suite.textActions')}</TableHead>
                     </TableRow>
                   </TableHeader>
@@ -606,6 +607,7 @@ export function GlossaryTab({ libraryId }: { libraryId?: string }) {
                               <span className="block truncate" title={names}>{names ?? '—'}</span>
                             </TableCell>
                           })}
+                          <TableCell><span className="block truncate" title={entry.note}>{entry.note || '—'}</span></TableCell>
                           <TableCell className="processing-fit">
                             <div className="flex justify-center">
                               <ProcessingIconButton label={t('suite.edit') + ' ' + entry.source} disabled={busy}
@@ -667,6 +669,9 @@ export function GlossaryTab({ libraryId }: { libraryId?: string }) {
                       {['*', ...LANGUAGE_CODES].map(code => <SelectItem key={code} value={code}>{label(code)}</SelectItem>)}
                     </SelectGroup></SelectContent>
                   </Select>
+                  <Input className="col-span-full" maxLength={300} disabled={busy} value={row.note ?? ''}
+                    aria-label={t('suite.termNote')} placeholder={t('suite.termNoteHint')}
+                    onChange={event => update({ note: event.target.value || undefined })} />
                 </div>
               })}
             </div>
@@ -684,7 +689,11 @@ export function GlossaryTab({ libraryId }: { libraryId?: string }) {
             event.preventDefault()
             if (!conceptEntry || !glossaryEntrySchema.safeParse(conceptEntry).success) return
             if (editingRow && JSON.stringify(editingRow.forms) === JSON.stringify(filled)) {
-              setConcept(undefined)
+              if (editingRow.entries[0].note === conceptEntry.note) setConcept(undefined)
+              else void mutate({ action: 'replaceTerms', libraryId: library.id,
+                entryIds: editingRow.entries.map(entry => entry.id),
+                entries: editingRow.entries.map(entry => ({ ...entry, note: conceptEntry.note })),
+              }, formRevision).then(ok => { if (ok) setConcept(undefined) })
               return
             }
             const command: GlossaryCommand = editingRow && (editingRow.entries.length > 1 || !editingRow.entries[0].forms)
@@ -720,6 +729,11 @@ export function GlossaryTab({ libraryId }: { libraryId?: string }) {
                 </div>
               </div>)}
             </div>
+            <Field>
+              <FieldLabel htmlFor="glossary-note">{t('suite.termNote')}</FieldLabel>
+              <Input id="glossary-note" maxLength={300} disabled={busy} value={concept.note ?? ''}
+                placeholder={t('suite.termNoteHint')} onChange={event => setConcept({ ...concept, note: event.target.value })} />
+            </Field>
             <div className="flex flex-wrap items-center justify-end gap-2">
               <Button className="mr-auto" type="button" variant="secondary" disabled={busy || !availableLanguages.length}
                 onClick={() => setConcept({ ...concept, forms: [...forms, { language: availableLanguages[0], text: '' }] })}>
@@ -841,7 +855,7 @@ export function GlossaryTab({ libraryId }: { libraryId?: string }) {
                       {csv.entries.slice(0, 5).map(entry => (
                         <TableRow key={entry.id}>
                           <TableCell>{entry.source}</TableCell>
-                          <TableCell>{entry.target || t('suite.keep')}</TableCell>
+                          <TableCell>{entry.target || t('suite.keep')}{entry.note && ' · ' + entry.note}</TableCell>
                           <TableCell>{csvExisting.has(glossaryEntryKey(entry)) ? csvExisting.get(glossaryEntryKey(entry))!.target || t('suite.keep') : t('suite.newTerm')}</TableCell>
                         </TableRow>
                       ))}
@@ -903,7 +917,7 @@ export function GlossaryTab({ libraryId }: { libraryId?: string }) {
                     <Alert>
                       <AlertDescription role="status">
                         {testResult.hits.length ? testResult.hits.map(hit => (
-                          <p key={`${hit.entryId}:${hit.start}`}>{hit.actual} → {hit.term.mode === 'keep' ? t('suite.keep') : hit.term.target}</p>
+                          <p key={`${hit.entryId}:${hit.start}`}>{hit.actual} → {hit.term.mode === 'keep' ? t('suite.keep') : hit.term.target}{hit.term.note && ' · ' + hit.term.note}</p>
                         )) : t('suite.noMatches')}
                       </AlertDescription>
                     </Alert>

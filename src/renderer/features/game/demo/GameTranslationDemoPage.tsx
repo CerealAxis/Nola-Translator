@@ -165,7 +165,6 @@ export default function GameTranslationDemoPage({ capability = 'ready' }: { capa
   const appSettings = useStore(stores.settings, state => state.settings) ?? DEFAULT_SETTINGS
   const voice = useMeetingTranslation('game', desktop && voiceEnabled)
   const interfaceModel = screenTranslationModel(screenConfigSchema.parse({}), appSettings)
-  const voiceRules = voiceEnabled && voice.available && !voice.directSpeech
   const [voiceCommandPending, setVoiceCommandPending] = useState(false)
   const unity = useUnitySetup(source === 'unity', from, to)
   const [unityOriginal, setUnityOriginal] = useState(false)
@@ -648,8 +647,6 @@ export default function GameTranslationDemoPage({ capability = 'ready' }: { capa
         <Group title={t('suite.gameVoiceTranslation')} actions={<Switch aria-label={t('suite.gameVoiceTranslation')} checked={voiceEnabled}
           disabled={active || voiceCommandPending || voice.installing} onCheckedChange={value => changeSettings({ voiceEnabled: value })}><SwitchThumb /></Switch>}>
           {voiceEnabled && voice.fields}
-          {voiceRules &&
-            <TextProcessingSceneField scene="game:voice" model={voice.translationModel} disabled={fieldsDisabled} />}
         </Group>
       </CardContent>
     </Card>}

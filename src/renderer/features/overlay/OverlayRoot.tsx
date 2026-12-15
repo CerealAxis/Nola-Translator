@@ -34,7 +34,7 @@ import { Card } from '@/components/ui/card'
 import { Lock, Minus, Monitor, Pin, PinOff, SlidersHorizontal, Unlock, X } from 'lucide-react'
 
 import { DEFAULT_SETTINGS, NO_TRANSLATION_LANGUAGE } from '@/bridge'
-import { quickGatewayBinding, sceneModelBinding } from '../../../shared/model-policy'
+import { followGatewayBinding, quickGatewayBinding, sceneModelBinding } from '../../../shared/model-policy'
 import { DEFAULT_MEETING_MODE } from '../../../shared/meeting-mode'
 import { formatChineseCaption } from '@/chinese-script'
 import { actions, getBridge, sessionStore, stores, useStore } from '@/store'
@@ -70,9 +70,9 @@ export function OverlayRoot() {
   const subtitleScenario = gameVoice ? 'game' : meetingActive ? 'meeting' : 'realtime'
   const model = useStore(stores.settings, ({ settings }) => {
     if (!settings) return undefined
-    return (!meetingActive && quickGatewayBinding(settings, 'mt')) || sceneModelBinding(settings, 'mt')
+    return meetingActive ? followGatewayBinding(settings, 'mt') : quickGatewayBinding(settings, 'mt') ?? sceneModelBinding(settings, 'mt')
   })
-  const processingActive = useTextProcessingEnabled(gameVoice ? 'game:translation' : meetingActive ? 'meeting' : 'quick-interpret', model)
+  const processingActive = useTextProcessingEnabled(gameVoice ? 'game:voice' : meetingActive ? 'meeting' : 'quick-interpret', model)
   const wordRules = processingActive ? words : { ...words, maskEnabled: false }
   const captionScope = gameVoice ? meeting.captionScope ?? 'both' : meetingSettings.captionScope
   const meetingRows = meeting?.segments?.filter(segment => captionScope === 'both' || segment.direction === captionScope) ?? []

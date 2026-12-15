@@ -124,7 +124,7 @@ export function buildAvailableModels({ settings, resources, credentials, snapsho
   const displayName = (binding: string, fallback: string) => names[binding] || fallback || binding
   const loaded = (kind: GatewayCapability): AvailableModel | undefined => {
     const service = readyService(snapshot, kind)
-    if (!service) return undefined
+    if (!service || settings.modelGateway.loadMode === 'direct' && service.state !== 'ready') return undefined
     const binding = normalizeModelBinding(kind, service.model)
     if (!binding || !bindingIsLocal(binding) || !isModelEnabled(settings, kind, binding)) return undefined
     const record = bindingIsLocal(binding) ? resources.find(item => item.resourceId === binding.slice(9)) : undefined
@@ -149,7 +149,7 @@ export function buildAvailableModels({ settings, resources, credentials, snapsho
   })
   const available = (model: AvailableModel) => bindingIsLocal(model.binding) || !isCloudModelDisabled(settings, model.kind, model.binding)
   const asrOptions = [...(asrLoaded ? [asrLoaded] : []), ...onDemand('asr'), ...cloudAsr].filter(available)
-  const effectiveAsr = resolveModelBinding('asr', sceneModelBinding(settings, 'asr'), asrOptions)
+  const effectiveAsr = resolveModelBinding('asr', sceneModelBinding(settings, 'asr'), asrOptions, quickGatewayBinding(settings, 'asr'))
   const nativeTranslation = !effectiveAsr.unavailable && (effectiveAsr.binding === 'cloud:aliyun'
     ? supportsRecognitionNativeTranslation({ ...settings.recognition, provider: 'aliyun' })
     : effectiveAsr.binding.startsWith('resource:') && readyService(snapshot, 'asr')?.nativeTranslation === true)
@@ -215,6 +215,7 @@ export function useAvailableModels(): AvailableModels {
       .filter(model => bindingIsLocal(model.binding)
         && isModelEnabled(settings, kind, model.binding)
         && resources.some(resource => resource.resourceId === model.binding.slice(9) && resource.installed)
+        && (settings.modelGateway.loadMode !== 'direct' || snapshot.services[kind]?.state === 'ready')
         && normalizeModelBinding(kind, readyService(snapshot, kind)?.model) === model.binding)
       .map(model => ({ ...model, name: names[model.binding] || model.name }))
     const cloud = buildAvailableModels({ settings, resources, credentials, snapshot, names })
@@ -237,8 +238,8 @@ export interface ModelResolution {
 }
 
 /** Keep a valid explicit choice; otherwise only a loaded local model may replace it. */
-export function resolveModelBinding(kind: GatewayCapability, saved: string, options: readonly AvailableModel[], inherit = ''): ModelResolution {
-  if (inherit) return { binding: inherit, replaced: null, unavailable: !options.some(model => model.kind === kind && model.binding === inherit) }
+export function resolveModelBinding(kind: GatewayCapability, saved: string, options: readonly AvailableModel[], inherit?: string): ModelResolution {
+  if (inherit !== undefined) return { binding: inherit, replaced: null, unavailable: !options.some(model => model.kind === kind && model.binding === inherit) }
   const wanted = normalizeModelBinding(kind, saved)
   const hit = options.find(model => model.kind === kind && model.binding === wanted)
   if (hit) return { binding: hit.binding, replaced: null, unavailable: false }
@@ -345,7 +346,7 @@ export interface ModelSelection {
  * only. Then there is nothing to repair: replacing it would re-enable translation on its own.
  */
 export function useModelSelection(kind: GatewayCapability, options: readonly AvailableModel[],
-  settings: AppSettings, onSwitch?: (replaced: AvailableModel) => void, off = false, inherit = ''): ModelSelection {
+  settings: AppSettings, onSwitch?: (replaced: AvailableModel) => void, off = false, inherit?: string): ModelSelection {
   const resources = useStore(stores.models, state => state.resources)
   const locked = useStore(sessionStore, state => !['idle', 'error'].includes(state.status))
   const reported = useRef('')
@@ -354,7 +355,7 @@ export function useModelSelection(kind: GatewayCapability, options: readonly Ava
   const replaced = resolution.replaced
   const { t } = useI18n()
   // Do not leak a stale saved binding into the UI when nothing can serve it.
-  const binding = locked ? inherit || saved : resolution.unavailable ? '' : resolution.binding
+  const binding = locked ? inherit ?? saved : resolution.unavailable ? '' : resolution.binding
   useEffect(() => {
     if (locked || !replaced || replaced.binding === saved) return
     if (replaced.origin === 'gateway'

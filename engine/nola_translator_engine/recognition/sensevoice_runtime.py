@@ -20,7 +20,7 @@ from typing import Any
 import numpy as np
 from numpy.typing import NDArray
 
-from .base import ModelUnavailable
+from .base import ModelUnavailable, local_hotwords
 from ..debug_log import write as write_debug
 
 SAMPLE_RATE = 16_000
@@ -203,6 +203,7 @@ class FunAsrRuntime(SenseVoiceRuntime):
             input=torch.from_numpy(np.ascontiguousarray(audio)),
             cache={},
             language=FUN_ASR_LANGUAGE_PROMPTS.get(requested),
+            hotwords=list(local_hotwords()),
             itn=True,
             batch_size_s=BATCH_SIZE_S,
         )
@@ -222,6 +223,7 @@ class FunAsrRuntime(SenseVoiceRuntime):
                        for item in samples],
                 cache={},
                 language=FUN_ASR_LANGUAGE_PROMPTS.get(requested),
+                hotwords=list(local_hotwords()),
                 itn=True,
                 batch_size_s=BATCH_SIZE_S,
             )

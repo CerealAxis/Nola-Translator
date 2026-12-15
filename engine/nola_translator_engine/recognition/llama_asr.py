@@ -8,6 +8,7 @@ import wave
 
 import numpy as np
 
+from .base import local_hotwords
 from .qwen_runtime import CODE_TO_NAME, NAME_TO_CODE
 from ..translation.llama_server import LlamaServerManager
 
@@ -31,14 +32,15 @@ class LlamaAsrRuntime:
         await self.manager.stop()
 
     def transcribe(self, samples, *, prefix=None, language=None):
-        messages, prefill = self._messages(samples, language)
+        messages, prefill = self._messages(samples, language, ", ".join(local_hotwords()))
         if not messages:
             return "", None
         raw = self.manager.chat_sync(messages, timeout_s=120, max_tokens=512)
         return self._parse(raw, prefill, language)
 
     def transcribe_batch(self, samples, *, language=None):
-        inputs = [self._messages(item, language) for item in samples]
+        context = ", ".join(local_hotwords())
+        inputs = [self._messages(item, language, context) for item in samples]
         indices = [index for index, item in enumerate(inputs) if item[0]]
         output = [("", None)] * len(samples)
         if indices:
@@ -49,7 +51,7 @@ class LlamaAsrRuntime:
                 output[index] = self._parse(raw, inputs[index][1], language)
         return output
 
-    def _messages(self, samples, language):
+    def _messages(self, samples, language, context=""):
         audio = np.asarray(samples, dtype=np.float32).reshape(-1)
         if not audio.size:
             return [], ""
@@ -59,7 +61,7 @@ class LlamaAsrRuntime:
             output.setsampwidth(2)
             output.setframerate(16000)
             output.writeframes((np.clip(audio, -1, 1) * 32767).astype('<i2').tobytes())
-        messages = [{"role": "system", "content": ""}, {"role": "user", "content": [
+        messages = [{"role": "system", "content": context}, {"role": "user", "content": [
             {"type": "input_audio", "input_audio": {"data": base64.b64encode(buffer.getvalue()).decode('ascii'), "format": "wav"}},
         ]}]
         if not self.qwen_format:

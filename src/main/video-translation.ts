@@ -5,6 +5,7 @@ import { mkdtemp, open, readFile, rename, rm, stat, writeFile } from 'node:fs/pr
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { promisify } from 'node:util'
+import { supportsTranslationOptimization } from '../shared/text-processing'
 import { captionPlacement, maskVideoCue, supportsVideoContext } from '../shared/video-translation'
 import type { VideoCue, VideoProgress, VideoRequest, VideoStage } from '../shared/video-translation'
 import type { DirectModelRequest, DirectModelResult } from '../shared/agent-workspace'
@@ -149,7 +150,7 @@ export async function processVideo(request: VideoRequest, input: string, destina
         const first = Math.round(span.start * speechRate)
         const samples = Buffer.alloc((Math.round(span.end * speechRate) - first) * 2)
         await audio.read(samples, 0, samples.length, first * 2)
-        const result = await infer('asr', { audio: 'data:audio/wav;base64,' + pcmWav(samples, speechRate).toString('base64') })
+        const result = await infer('asr', { scenario: 'video', audio: 'data:audio/wav;base64,' + pcmWav(samples, speechRate).toString('base64') })
         if (result.text.trim()) cues.push({ ...span, speaker: labels[index] ?? undefined, source: result.text.trim(), target: '' })
       }
     } finally {
@@ -245,7 +246,7 @@ export async function processVideo(request: VideoRequest, input: string, destina
       args.push(...pcm(voiceRate), '-i', 'dub.pcm')
       if (duration && end > duration) video.push('tpad=stop_mode=clone:stop_duration=' + (end - duration))
     }
-    if (options.embed !== 'none' && services.wordRules) {
+    if (options.embed !== 'none' && services.wordRules && supportsTranslationOptimization(options.mt)) {
       const rules = await services.wordRules()
       cues = cues.map(cue => maskVideoCue(cue, rules, source, target))
     }

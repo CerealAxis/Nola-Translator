@@ -11,7 +11,7 @@ from typing import Any
 
 import numpy as np
 
-from .base import ModelUnavailable
+from .base import ModelUnavailable, local_hotwords
 from .llama_asr import LlamaAsrRuntime
 from ..compute import cpu_threads, default_torch_device, release_device_cache, resolve_dtype
 
@@ -141,6 +141,9 @@ class VibeVoiceRuntime:
         self.load()
         assert self._bundle is not None
         bundle = self._bundle
+        if words := local_hotwords():
+            context = ", ".join(words)
+            prompts = [f"{context}\n{prefix}" if prefix else context for prefix in prompts]
         inputs = bundle.processor.apply_transcription_request(
             samples if len(samples) > 1 else samples[0],
             prompt=prompts if len(prompts) > 1 else prompts[0],

@@ -177,7 +177,7 @@ def main() -> None:
         digest = hashlib.sha256(json.dumps({"python": sys.version, "dependencies": versions}, sort_keys=True).encode())
         for source in sorted(
             path for path in engine.rglob("*")
-            if path.suffix in (".py", ".onnx", ".LICENSE") or path.name == "speaker_campplus.json"
+            if path.suffix in (".py", ".onnx", ".LICENSE") or path.name in ("speaker_campplus.json", "translation-prompts.json")
         ):
             digest.update(source.relative_to(engine).as_posix().encode())
             digest.update(source.read_bytes())

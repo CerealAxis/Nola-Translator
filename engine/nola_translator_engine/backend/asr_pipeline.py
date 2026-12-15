@@ -16,6 +16,7 @@ from .gateway.capabilities import CallContext, GatewayError, GatewayErrorCode, O
 from .gateway.gateway import MatchRequest
 from .gateway.operations import AsrObservation
 from .latency import unix_ms
+from .text_processing import current_document
 from .source_agreement import SourceAgreement
 
 
@@ -151,13 +152,19 @@ class _PreviewJob:
 
 class AsrPipeline:
     def __init__(self, session, gateway, emit, *, segmenter=None, latency_detection=False):
+        self.scene = {
+            "quick_interpret": "quick-interpret",
+            "meeting": "game:voice" if getattr(session, "meeting_surface", None) == "game" else "meeting",
+        }.get(getattr(session, "owner", None))
         self.session = session
         self.gateway = gateway
         self.emit = emit
         self.latency_detection = latency_detection
+        game_voice = self.scene == "game:voice"
         self.gate = segmenter or SileroVadSegmenter(
-            silence_end_ms=session.config.silence_end_ms, max_segment_ms=session.config.max_segment_ms,
-            min_voiced_ms=120,
+            silence_end_ms=min(session.config.silence_end_ms, 700) if game_voice else session.config.silence_end_ms,
+            max_segment_ms=min(session.config.max_segment_ms, 7000) if game_voice else session.config.max_segment_ms,
+            min_voiced_ms=120, prefer_quiet_split=game_voice,
         )
         self.segment_index = 0
         self.next_sample = None
@@ -225,17 +232,22 @@ class AsrPipeline:
         segments = await asyncio.to_thread(self.gate.accept, AudioFrame(frame.samples, start_sample / 16))
         if self._closed or self._finishing:
             return
+        bounds = self.gate.current_bounds()
         for segment in segments:
             duration = segment.end_ms - segment.start_ms
-            reason = "forced_duration" if duration >= self.gate.max_segment_ms else "hard_silence"
+            split = duration >= self.gate.max_segment_ms or (self.scene == "game:voice" and bounds is not None)
+            reason = "forced_duration" if split else "hard_silence"
             self._queue_final(segment, reason)
         snapshot = self.agreement.snapshot
         stable_text = snapshot.text[:snapshot.stable_end]
-        if stable_text == snapshot.text and stable_text.endswith((".", "!", "?", "。", "！", "？")):
-            segment = self.gate.close_on_silence(500)
+        sentence_end = stable_text == snapshot.text and stable_text.endswith((".", "!", "?", "。", "！", "？"))
+        # Prefer a short pause between callouts to a forced cut through a word.
+        game_pause = self.scene == "game:voice" and bounds is not None and bounds[1] - bounds[0] >= 3000
+        if game_pause or sentence_end:
+            segment = self.gate.close_on_silence(300 if game_pause else 500)
             if segment is not None:
                 self._queue_final(segment, "soft_silence_boundary")
-        bounds = self.gate.current_bounds()
+            bounds = self.gate.current_bounds()
         if bounds and allow_preview and self.speakers and bounds[1] >= self._next_speaker_probe_ms:
             self._next_speaker_probe_ms = bounds[1] + 300
             if await self._split_on_speaker_change():
@@ -408,15 +420,20 @@ class AsrPipeline:
     async def _recognize(self, segment, timeout, *, epoch=None):
         samples = np.clip(segment.samples * 32768, -32768, 32767).astype("<i2")
         session = self.session
+        scene = self.scene
         ctx = CallContext(
             Operation.TRANSCRIBE, str(uuid4()), session_id=session.session_id,
+            hotwords_enabled=not scene or current_document().get("values", {}).get(f"hotwords:{scene}", True),
             pipeline_id=str(session.pipeline_id), epoch=session.epoch if epoch is None else epoch,
             deadline=monotonic() + timeout,
         )
-        return await self.gateway.transcribe(
+        observation = await self.gateway.transcribe(
             ctx, audio=samples.tobytes(), language=session.config.source_language,
             request=self._request(),
         )
+        if scene == "game:voice" and not any(char.isalnum() for char in observation.text):
+            return replace(observation, text="", words=None)
+        return observation
 
     async def _finalize(self, job):
         try:

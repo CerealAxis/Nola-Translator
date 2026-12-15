@@ -2,8 +2,8 @@ import { z } from 'zod'
 import type { ResourceRecord } from './contracts'
 import { isSupportedShortcut } from './keyboard-shortcuts'
 import type { AppSettings } from './settings'
-import { defaultModelBinding } from './model-policy'
-import { needsPreloadedModel, normalizeModelBinding, type ModelGatewaySnapshot } from './model-gateway'
+import { followGatewayBinding } from './model-policy'
+import { needsPreloadedModel, type ModelGatewaySnapshot } from './model-gateway'
 import type { AppErrorShape } from './ipc-error'
 import { glossarySelectionSchema } from './glossary'
 
@@ -52,7 +52,7 @@ export function screenProcessingMode(config: ScreenConfig): 'default' | 'cascade
 }
 export function screenTranslationModel(config: ScreenConfig, settings: AppSettings): string {
   return screenProcessingMode(config) === 'default'
-    ? normalizeModelBinding('mt', settings.modelGateway.mtModel) || defaultModelBinding(settings, 'mt')
+    ? followGatewayBinding(settings, 'mt')
     : config.model
 }
 

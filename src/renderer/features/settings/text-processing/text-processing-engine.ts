@@ -54,101 +54,113 @@ export function applyRuleList(text: string, rules: readonly Rule[]): string {
 }
 
 function dedupChars(text: string, count: number, keepSingle: boolean): string {
-  if (!text) return ''
-  let times = count
-  if (times < 2) {
-    const freq = new Map<number, number>()
-    let run = 1
-    let prev = ''
-    for (const ch of [...text, '\0']) {
-      if (ch !== prev) {
-        if (prev) freq.set(run, (freq.get(run) ?? 0) + 1)
-        prev = ch
-        run = 1
-      } else {
-        run++
-      }
-    }
-    const maxFreq = Math.max(...freq.values(), 0)
-    const candidates = [...freq.entries()]
-      .filter(([, value]) => value === maxFreq)
-      .map(([key]) => key)
-      .sort((a, b) => a - b)
-    times = candidates[0] === 1 && candidates.length > 1 ? candidates[1] : (candidates[0] ?? 1)
-  }
-  if (times < 2) return text
-  if (keepSingle) {
-    let out = ''
-    let i = 0
-    while (i < text.length) {
-      out += text[i]
-      const slice = text.slice(i, i + times)
-      if (slice.length === times && new Set(slice).size === 1) i += times
-      else i += 1
-    }
-    return out
-  }
+  const chars = Array.from(text)
   let out = ''
-  for (let i = 0; i + times <= text.length; i += times) out += text[i]
+  for (let start = 0; start < chars.length;) {
+    let end = start + 1
+    while (chars[end] === chars[start]) end++
+    const length = end - start
+    if (count < 2) {
+      if (keepSingle || length > 1) out += chars[start]
+    } else {
+      const copies = Math.floor(length / count) + (keepSingle ? length % count : 0)
+      out += chars[start].repeat(copies)
+    }
+    start = end
+  }
   return out
 }
 
 function dedupBlock(text: string, count: number): string {
-  if (!text) return ''
-  if (count >= 2) return text.slice(0, Math.floor(text.length / count))
-  for (let times = text.length; times >= 2; times--) {
-    if (text.length % times !== 0) continue
-    const unit = text.slice(0, text.length / times)
-    if (unit.repeat(times) === text) return unit
-  }
-  return text
+  if (count < 2) return text.slice(0, (text + text).indexOf(text, 1))
+  const chars = Array.from(text)
+  if (!chars.length || chars.length % count) return text
+  const unit = chars.slice(0, chars.length / count).join('')
+  return unit.repeat(count) === text ? unit : text
 }
 
 function dedupSegments(text: string): string {
-  let rest = text
+  const chars = Array.from(text)
   let out = ''
-  while (rest.length) {
-    let matched = false
-    for (let len = Math.floor(rest.length / 2); len > 1; len--) {
-      const part = rest.slice(0, len)
-      if (rest.slice(len, len * 2) === part) {
-        out += part
-        rest = rest.slice(len * 2)
-        matched = true
-        break
-      }
+  let start = 0
+  while (start < chars.length) {
+    let size = 2
+    while (start + size * 2 <= chars.length) {
+      let matched = 0
+      while (matched < size && chars[start + matched] === chars[start + size + matched]) matched++
+      if (matched === size) break
+      size++
     }
-    if (!matched) {
-      out += rest[0]
-      rest = rest.slice(1)
+    if (start + size * 2 > chars.length) {
+      out += chars[start++]
+      continue
     }
+    const part = chars.slice(start, start + size).join('')
+    out += part
+    start += 2 * size
+    while (chars.slice(start, start + size).join('') === part) start += size
   }
   return out
 }
 
-function dedupShrink(text: string): string {
-  for (let i = 0; i < text.length; i++) {
-    const sub = text.slice(i)
-    if (sub.length >= 2 && text.slice(0, i).endsWith(sub.slice(0, -1))) {
-      return text.slice(0, i)
+function dedupGrow(text: string): string {
+  if (!/(.)\1/su.test(text)) return text
+  const chars = Array.from(text)
+  const parts: string[] = []
+  let end = chars.length
+  let runStart = end
+  while (end) {
+    if (end <= runStart) {
+      runStart = end - 1
+      while (runStart && chars[runStart - 1] === chars[end - 1]) runStart--
     }
+    let start = end - 1
+    let next = start
+    const minimum = Math.max(2, end - runStart)
+    for (let width = Math.floor((Math.sqrt(8 * end + 1) - 1) / 2); width > minimum; width--) {
+      const base = end - width
+      let cursor = base
+      let size = width - 1
+      for (; size > 0; size--) {
+        cursor -= size
+        let i = 0
+        while (i < size && chars[cursor + i] === chars[base + i]) i++
+        if (i < size) break
+      }
+      if (size) continue
+      start = base
+      next = cursor
+      break
+    }
+    parts.push(chars.slice(start, end).join(''))
+    end = next
   }
-  return text
+  return parts.reverse().join('')
 }
 
-function dedupGrow(text: string): string {
-  let i = 1
-  while (i <= Math.floor(text.length / 2)) {
-    const prefix = text.slice(0, i)
-    if (text.slice(i).startsWith(prefix)) {
-      text = text.slice(i)
-      i = 1
-    } else {
-      i++
+let shiftJisChars: Set<string> | undefined
+
+function filterShiftJis(text: string): string {
+  if (!shiftJisChars) {
+    // TextDecoder uses Windows-31J. Restrict it to JIS X 0208 and restore its mappings.
+    const decoder = new TextDecoder('shift_jis')
+    const bytes = new Uint8Array(2)
+    const chars = new Set('¥‾〜‖−¢£¬')
+    for (let lead = 0x81; lead <= 0xea; lead++) {
+      if (lead === 0x87 || (lead > 0x9f && lead < 0xe0)) continue
+      bytes[0] = lead
+      for (let trail = 0x40; trail <= 0xfc; trail++) {
+        bytes[1] = trail
+        const ch = decoder.decode(bytes)
+        if (!ch.includes('\uFFFD') && !'～∥－￠￡￢'.includes(ch)) chars.add(ch)
+      }
     }
+    shiftJisChars = chars
   }
-  return text
+  return text.replace(/[^\x00-\x7f\uff61-\uff9f]/gu, ch => shiftJisChars?.has(ch) ? ch : '')
 }
+
+const lineBreak = /\r\n|[\n\r\v\f\x1c-\x1e\x85\u2028\u2029]/
 
 export function runPreprocessingPreview(
   input: string,
@@ -166,13 +178,14 @@ export function runPreprocessingPreview(
         text = text.normalize((options?.form as 'NFC' | 'NFD' | 'NFKC' | 'NFKD' | undefined) ?? 'NFKC')
         break
       case 'controls':
-        text = text.replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/g, '')
+        text = text.replace(/[\u0000-\u0009\u000B\u000C\u000E-\u001F\u007F-\u009F]/g, '')
         break
       case 'breaks':
-        text = text.replace(/\r?\n+/g, '')
+        text = text.split(lineBreak).filter(Boolean).join(' ')
         break
       case 'lines': {
-        const lines = text.split(/\r?\n/)
+        const lines = text.split(lineBreak)
+        if (lines.at(-1) === '') lines.pop()
         const count = Math.max(1, Number(options?.count ?? 1) || 1)
         if (lines.length > count) {
           text = (options?.keepEnd ?? true ? lines.slice(-count) : lines.slice(0, count)).join('\n')
@@ -180,10 +193,14 @@ export function runPreprocessingPreview(
         break
       }
       case 'tags':
-        text = text.replace(/<[^>]*>/g, '')
+        text = text.replace(/<.*?>/g, '')
         break
       case 'braces':
-        text = text.replace(/\{[^}]*\}/g, '')
+        text = text.replace(/\{([\p{L}\p{N}_]+).*?\}(.*?)\{\/\1\}/gu, '$2')
+          .replace(/\{([^}]*?)[:/].*?\}/g, '$1').replace(/\{.*?\}/g, '')
+        break
+      case 'shift-jis':
+        text = filterShiftJis(text)
         break
       case 'quotes': {
         const found = text.match(/「[^」]*」/g)
@@ -212,7 +229,7 @@ export function runPreprocessingPreview(
         text = dedupSegments(text)
         break
       case 'repeat-suffix':
-        text = dedupShrink(text)
+        text = Array.from(dedupGrow(Array.from(text).reverse().join(''))).reverse().join('')
         break
       case 'repeat-prefix':
         text = dedupGrow(text)

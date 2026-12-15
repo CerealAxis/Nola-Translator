@@ -10,7 +10,6 @@ import string
 import subprocess
 import sys
 import unicodedata
-from collections import Counter
 from functools import cache, lru_cache
 from pathlib import Path
 
@@ -58,6 +57,30 @@ def current_document():
     except (OSError, ValueError):
         pass
     return {}
+
+
+@cache
+def _prompt_defaults():
+    return json.loads(Path(__file__).with_name("translation-prompts.json").read_text(encoding="utf-8"))
+
+
+_PLACEHOLDER = re.compile(r"{{(\w+)}}")
+
+
+def render_prompt(name: str, **data: str) -> str:
+    default = _prompt_defaults()[name]
+    template = current_document().get("values", {}).get("prompt:" + name)
+    if isinstance(template, str) and len(template) <= 3000:
+        allowed = set(_PLACEHOLDER.findall(default))
+        remaining = _PLACEHOLDER.sub("", template)
+        if (not set(_PLACEHOLDER.findall(template)) <= allowed or "{{" in remaining or "}}" in remaining
+                or not template.rstrip().endswith("{{text}}") or template.count("{{text}}") != 1
+                or template.count("{{glossary}}") != 1 or "{{target}}" not in template):
+            template = default
+    else:
+        template = default
+    # Protocols with a separate user message append the source after the system prompt.
+    return _PLACEHOLDER.sub(lambda match: data.get(match[1], ""), template)
 
 
 def supports_optimization(model):
@@ -156,47 +179,65 @@ def _replace(text, rule):
 
 
 def _repeat_chars(text, count, keep):
-    runs = [(char, sum(1 for _ in group)) for char, group in itertools.groupby(text)]
-    if count < 2:
-        frequency = Counter(length for _, length in runs)
-        highest = max(frequency.values())
-        candidates = sorted(length for length, total in frequency.items() if total == highest)
-        count = candidates[1] if candidates[:1] == [1] and len(candidates) > 1 else candidates[0]
-    if not keep:
-        return text[:len(text) // count * count:count]
-    return "".join(char * (length // count + length % count) for char, length in runs)
+    parts = []
+    for char, group in itertools.groupby(text):
+        length = sum(1 for _ in group)
+        if count < 2:
+            if keep or length > 1:
+                parts.append(char)
+        else:
+            groups, remainder = divmod(length, count)
+            parts.append(char * (groups + (remainder if keep else 0)))
+    return "".join(parts)
 
 
 def _repeat_block(text, count):
     if count >= 2:
-        return text[:len(text) // count]
+        if len(text) % count or count > len(text):
+            return text
+        unit = text[:len(text) // count]
+        return unit if unit * count == text else text
     position = (text + text).find(text, 1)
     return text[:position]
 
 
 def _repeat_segments(text):
     parts = []
-    while text:
-        for size in range(len(text) // 2, 1, -1):
-            part = text[:size]
-            if text.startswith(part, size):
-                offset = size * 2
-                while text.startswith(part, offset):
-                    offset += size
+    start = 0
+    while start < len(text):
+        limit = (start + len(text)) // 2
+        end = text.find(text[start], start + 2, limit + 1)
+        while end >= 0:
+            part = text[start:end]
+            if text.startswith(part, end):
+                while text.startswith(part, end):
+                    end += len(part)
                 parts.append(part)
-                text = text[offset:]
+                start = end
                 break
+            end = text.find(text[start], end + 1, limit + 1)
         else:
-            parts.append(text[0])
-            text = text[1:]
+            parts.append(text[start])
+            start += 1
     return "".join(parts)
 
 
 def _growing_prefix(text):
+    if not re.search(r"(.)\1", text, re.S):
+        return text
     parts, end = [], len(text)
+    run_start = end
     while end:
-        for width in range((math.isqrt(8 * end + 1) - 1) // 2, 0, -1):
+        if end <= run_start:
+            run_start = end - 1
+            while run_start and text[run_start - 1] == text[end - 1]:
+                run_start -= 1
+        # Two steps alone are indistinguishable from an ordinary doubled letter.
+        minimum = max(2, end - run_start)
+        for width in range((math.isqrt(8 * end + 1) - 1) // 2, minimum, -1):
             start = end - width
+            if text[start] != text[start - width + 1]:
+                continue
             prefix = text[start:end]
             cursor = start
             for size in range(width - 1, 0, -1):
@@ -207,6 +248,9 @@ def _growing_prefix(text):
                 parts.append(prefix)
                 end = cursor
                 break
+        else:
+            parts.append(text[end - 1])
+            end -= 1
     return "".join(reversed(parts))
 
 
@@ -239,7 +283,7 @@ def _preprocess(feature, text, options, source):
     if feature == "normalize":
         return unicodedata.normalize(options.get("form", "NFKC"), text)
     if feature == "controls":
-        return re.sub(r"[\x00-\x09\x0b-\x0c\x0e-\x1f\x7f-\xa0]", "", text)
+        return re.sub(r"[\x00-\x09\x0b-\x0c\x0e-\x1f\x7f-\x9f]", "", text)
     if feature == "breaks":
         return ("" if (source or "").split("-")[0] in {"zh", "ja", "th"} else " ").join(filter(None, text.splitlines()))
     if feature == "lines":
@@ -255,7 +299,7 @@ def _preprocess(feature, text, options, source):
     if feature == "quotes":
         return "".join(re.findall("「[^」]*」", text)) or text
     if feature == "shift-jis":
-        return text.encode("shift_jis", "ignore").decode("shift_jis")
+        return "".join(char for char in text if char.encode("shift_jis", "ignore"))
     if feature in ("ascii-punctuation", "digits", "letters"):
         unwanted = {"ascii-punctuation": string.punctuation, "digits": string.digits, "letters": string.ascii_letters}
         return text.translate(str.maketrans("", "", unwanted[feature]))

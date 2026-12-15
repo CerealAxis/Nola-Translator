@@ -174,7 +174,7 @@ class RealtimePipelines:
             def emit_playback(event, payload):
                 session._log.submit(event, payload)
                 if session.owner == "meeting" and event == "synthesis_state" and payload["state"] == "failed":
-                    session.last_error = ErrorPayload(
+                    session.last_error = ErrorPayload.model_validate(payload["failure"]) if payload.get("failure") else ErrorPayload(
                         code="SYNTHESIS_FAILED", stage="tts", message_key="gateway.synthesisFailed",
                     )
 

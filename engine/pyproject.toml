@@ -62,4 +62,4 @@ pythonpath = ["."]
 testpaths = ["tests"]
 
 [tool.setuptools.package-data]
-nola_translator_engine = ["backend/*.LICENSE", "recognition/*.onnx", "recognition/*.LICENSE", "recognition/speaker_campplus.json"]
+nola_translator_engine = ["backend/*.LICENSE", "backend/translation-prompts.json", "recognition/*.onnx", "recognition/*.LICENSE", "recognition/speaker_campplus.json"]

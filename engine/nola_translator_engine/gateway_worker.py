@@ -499,7 +499,7 @@ class GatewayWorker:
                 return {'text': await translate_image(runtime, image_request)}
             provider = runtime.translation_provider
             stream = getattr(provider, 'translate_stream', None)
-            if request.get('glossary'):
+            if request.get('glossary') or request.get('featurePrompt'):
                 from .local_call import translate_with_glossary
                 translated = await translate_with_glossary(provider, {**request, 'source': request.get('source', 'auto')})
             elif request.get('stream') and stream is not None:

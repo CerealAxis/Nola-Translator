@@ -144,6 +144,7 @@ function detailParent(route: Route): string | undefined {
   if (route.gatewayRequests) return '#/model-gateway'
   if (route.route === 'meeting' && route.reader) return '#/meeting'
   if (route.textProcessingTableId || route.glossaryLibraryId) return route.path.slice(0, route.path.lastIndexOf('/'))
+  if (route.textProcessingSection === 'hotwords') return '#/settings/text-processing/recognition'
   if (route.textProcessingLibrary || route.textProcessingFeature || route.textProcessingSection) return '#/settings/text-processing'
 }
 

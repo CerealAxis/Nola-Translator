@@ -4,7 +4,7 @@ import { normalizeLanguage } from './languages'
 
 export interface GlossaryCsvResult { entries: GlossaryEntry[]; errors: Array<{ line: number; reason: string }> }
 const languageAliases: Record<string, string> = { all: '*', cmn: 'zh', zho: 'zh', eng: 'en', jpn: 'ja', kor: 'ko', fra: 'fr', deu: 'de', spa: 'es', por: 'pt', rus: 'ru', ita: 'it', ara: 'ar', hin: 'hi', tha: 'th', vie: 'vi', ind: 'id' }
-const header = ['source', 'target', 'targetLanguage', 'caseSensitive', 'enabled']
+const header = ['source', 'target', 'targetLanguage', 'caseSensitive', 'enabled', 'note']
 
 export function planGlossaryImport(existing: readonly GlossaryEntry[], incoming: readonly GlossaryEntry[], policy: 'skip' | 'replace'): { entries: GlossaryEntry[]; conflicts: number } {
   const entries = existing.map(entry => ({ ...entry }))
@@ -56,16 +56,16 @@ export function parseGlossaryCsv(content: string, makeId: () => string = () => c
   if (quoted) throw new Error(`unclosedQuote:${rowLine}`)
   if (value || fields.length || closed) rows.push({ line: rowLine, fields: [...fields, value] })
   const names = rows.shift()?.fields.map(field => field.trim().toLowerCase())
-  if (!names || ![4, 5].includes(names.length) || names.some((name, index) => name !== header[index].toLowerCase())) throw new Error('invalidHeader')
+  if (!names || ![4, 5, 6].includes(names.length) || names.some((name, index) => name !== header[index].toLowerCase())) throw new Error('invalidHeader')
   if (rows.length > 20000) throw new Error('capReached')
   const entries: GlossaryEntry[] = [], errors: GlossaryCsvResult['errors'] = [], identities = new Set<string>()
   const boolean = (raw: string) => /^(true|1|yes)$/i.test(raw) ? true : /^(false|0|no)$/i.test(raw) ? false : undefined
   for (const row of rows) {
     if (row.fields.length === 1 && !row.fields[0].trim()) continue
     if (row.fields.length !== names.length) { errors.push({ line: row.line, reason: 'missingField' }); continue }
-    const [source, target, language, sensitive, enabled = 'true'] = row.fields
+    const [source, target, language, sensitive, enabled = 'true', note] = row.fields
     const parsed = glossaryEntrySchema.safeParse({ id: makeId(), source, target, targetLanguage: languageAliases[language.trim().toLowerCase()] ?? normalizeLanguage(language),
-      caseSensitive: boolean(sensitive.trim()), enabled: boolean(enabled.trim()) })
+      caseSensitive: boolean(sensitive.trim()), enabled: boolean(enabled.trim()), note: note?.trim() || undefined })
     if (!parsed.success) { errors.push({ line: row.line, reason: 'invalidEntry' }); continue }
     const key = glossaryEntryKey(parsed.data)
     if (identities.has(key)) { errors.push({ line: row.line, reason: 'duplicate' }); continue }
@@ -76,5 +76,5 @@ export function parseGlossaryCsv(content: string, makeId: () => string = () => c
 
 export function exportGlossaryCsv(entries: readonly GlossaryEntry[]): string {
   const escape = (value: string) => `"${value.replaceAll('"', '""')}"`
-  return '\ufeff' + [header.join(','), ...entries.flatMap(entry => glossaryDirections(entry)).map(entry => [entry.source, entry.target, entry.targetLanguage, String(entry.caseSensitive), String(entry.enabled)].map(escape).join(','))].join('\r\n')
+  return '\ufeff' + [header.join(','), ...entries.flatMap(entry => glossaryDirections(entry)).map(entry => [entry.source, entry.target, entry.targetLanguage, String(entry.caseSensitive), String(entry.enabled), entry.note ?? ''].map(escape).join(','))].join('\r\n')
 }

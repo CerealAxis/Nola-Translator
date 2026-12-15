@@ -62,7 +62,7 @@ export interface Route {
   reader?: boolean
   glossaryLibraryId?: string
   textProcessingLibrary?: TextProcessingLibrary
-  textProcessingSection?: 'optimization'
+  textProcessingSection?: 'optimization' | 'recognition' | 'hotwords' | 'prompts'
   textProcessingFeature?: string
   textProcessingTableId?: string
   /** 规范化后的 hash，例如 `#/settings/audio`。用作过渡动画的 key。 */
@@ -258,8 +258,8 @@ export function parseRoute(hash: string): Route {
             .map(segment => encodeURIComponent(safeDecode(segment))).join('/'),
         }
       }
-      if (tab === 'text-processing' && section === 'optimization') {
-        return { route: 'settings', tab, textProcessingSection: section, path: '#/settings/text-processing/optimization' }
+      if (tab === 'text-processing' && (section === 'optimization' || section === 'prompts' || section === 'recognition' || section === 'hotwords')) {
+        return { route: 'settings', tab, textProcessingSection: section, path: '#/settings/text-processing/' + section }
       }
       return { route: 'settings', tab, path: `#/settings/${tab}` }
     }

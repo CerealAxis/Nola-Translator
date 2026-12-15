@@ -24,7 +24,7 @@ import {
 } from '@/components/ui/dialog'
 import type { GatewayCapability, ModelGatewaySnapshot } from '../../../shared/model-gateway'
 import { gatewayConcurrency, bindingIsLocal, normalizeModelBinding } from '../../../shared/model-gateway'
-import { defaultModelBinding, modelEnablePatch } from '../../../shared/model-policy'
+import { gatewayModelBinding, modelEnablePatch } from '../../../shared/model-policy'
 import { defaultRealtimeS2s, MIMO_TTS_BINDING, MIMO_TTS_NAME, REALTIME_S2S_MODELS } from '../../../shared/settings'
 import { synthesisVoiceRef } from '../../../shared/tts/settings-migration'
 import { SettingSelect } from '../settings/SettingsPage'
@@ -93,7 +93,10 @@ export function ModelGatewayPage() {
   const { back, gatewayRequests, navigate } = useRoute()
   const settings = useStore(stores.settings, state => state.settings)
   const settingsLoadError = useStore(stores.settings, state => state.loadError)
-  const modelOptions = useModelOptions(undefined, settings ? settings.modelGateway.mtModel || defaultModelBinding(settings, 'mt') : undefined)
+  const modelOptions = useModelOptions(
+    settings ? gatewayModelBinding(settings, 'asr') : undefined,
+    settings ? gatewayModelBinding(settings, 'mt') : undefined,
+  )
   const runtimes = useStore(stores.settings, state => state.runtimes)
   const resources = useStore(stores.models, state => state.resources)
   const credentials = useStore(stores.models, state => state.credentials)
@@ -271,9 +274,7 @@ export function ModelGatewayPage() {
    * The binding the gateway loads for a capability. An empty stored field falls back to what the
    * business settings name, so a profile written before the gateway owned loading keeps working.
    */
-  const gatewayBinding = (kind: GatewayCapability) => normalizeModelBinding(kind, kind === 'ocr' ? config.ocrModel : kind === 'llm' ? config.llmModel
-    : kind === 'asr' ? config.asrModel : kind === 'tts' ? config.ttsModel : config.mtModel)
-    || defaultModelBinding(settings, kind)
+  const gatewayBinding = (kind: GatewayCapability) => gatewayModelBinding(settings, kind)
   const fallbackBinding = () => normalizeModelBinding('mt', config.mtFallbackModel)
   const concurrencyResource = (kind: GatewayCapability) => resources.find(item => `resource:${item.resourceId}` === gatewayBinding(kind))
   const concurrencyFor = (kind: GatewayCapability) => gatewayConcurrency(gatewayBinding(kind), config.concurrency?.[kind], concurrencyResource(kind))

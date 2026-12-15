@@ -40,6 +40,7 @@ class DirectAsrRequest(_DirectRequest):
     audio: str = Field(max_length=32 * 1024 * 1024 + 64, repr=False)
     source: Language = "auto"
     batch: bool = False
+    scene: Literal["video", "tool"] | None = None
 
 
 class DirectMtRequest(_DirectRequest):
@@ -180,6 +181,9 @@ async def run_direct_inference(
     try:
         async with asyncio.timeout(deadline - time.monotonic()):
             if isinstance(request, DirectAsrRequest):
+                if request.scene:
+                    from .text_processing import current_document
+                    ctx.hotwords_enabled = current_document().get("values", {}).get("hotwords:" + request.scene, True)
                 match.source_language = request.source
                 segments = await asyncio.to_thread(
                     _batch_asr_pcm, request.audio, split=request.model not in ("aliyun", "minimax"),

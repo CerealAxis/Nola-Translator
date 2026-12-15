@@ -12,7 +12,7 @@ from typing import Any
 import numpy as np
 from numpy.typing import NDArray
 
-from .base import ModelUnavailable
+from .base import ModelUnavailable, local_hotwords
 from ..compute import cpu_threads, default_torch_device, release_device_cache, resolve_dtype, resource_failure, release_failed_load
 
 SAMPLE_RATE = 16_000
@@ -405,7 +405,7 @@ class QwenRuntime:
         the generation prompt, in that order.
         """
         messages = [
-            {"role": "system", "content": ""},
+            {"role": "system", "content": ", ".join(local_hotwords())},
             {"role": "user", "content": [{"type": "audio", "audio": ""}]},
         ]
         prompt = self._pipeline.processor.apply_chat_template(

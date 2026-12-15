@@ -7,7 +7,7 @@ import { normalizeLanguage } from '../../../shared/languages'
 import { internalRealtimeResource, intersectLanguages, useModelOptions } from '@/model-options'
 import { useAvailableModels, useGatewaySnapshot } from '@/available-models'
 import { bindingIsLocal } from '../../../shared/model-gateway'
-import { meetingTtsBinding, sceneModelBinding } from '../../../shared/model-policy'
+import { followGatewayBinding } from '../../../shared/model-policy'
 import { TtsVoiceSelector } from '@/components/tts/TtsVoiceSelector'
 import { useTtsCapabilities } from '@/components/tts/use-tts-capabilities'
 import { ttsLanguageCompatibility } from '../../../shared/tts/compatibility'
@@ -54,7 +54,7 @@ export function useMeetingTranslation(surface: MeetingSurface = 'meeting', enabl
   const resources = useStore(stores.models, state => state.resources)
   const catalog = useAvailableModels()
   const gateway = useGatewaySnapshot()
-  const ttsBinding = meetingTtsBinding(settings, surface)
+  const ttsBinding = followGatewayBinding(settings, 'tts')
   const [draft, setDraft] = useState<MeetingModeSettings | undefined>(() => {
     if (!game) return undefined
     try {
@@ -77,7 +77,9 @@ export function useMeetingTranslation(surface: MeetingSurface = 'meeting', enabl
     const ref = mode[key] ?? mode.voiceRef
     return !ref || ref.kind === 'preset' && ref.modelBinding !== ttsBinding ? { kind: 'engine-default' as const } : ref
   }
-  const modelOptions = useModelOptions(undefined, undefined, mode.localLanguage, mode.remoteLanguage, true)
+  const recognitionModel = followGatewayBinding(settings, 'asr')
+  const translationModel = followGatewayBinding(settings, 'mt')
+  const modelOptions = useModelOptions(recognitionModel, translationModel, mode.localLanguage, mode.remoteLanguage, true)
   const pending = statusLoading || snapshot.state === 'starting' || snapshot.state === 'stopping'
   const ownsSession = (snapshot.surface ?? 'meeting') === surface
   const running = ownsSession && snapshot.state === 'running'
@@ -325,12 +327,15 @@ export function useMeetingTranslation(surface: MeetingSurface = 'meeting', enabl
       </Button>}
     </Field>
   </>
-  const translationModel = sceneModelBinding(settings, 'mt')
-  const fields = game ? <>{processingFields}{captionField}{voiceFields}{deviceFields}</> : <>
+  const rules = <TextProcessingSceneField scene={game ? 'game:voice' : 'meeting'} disabled={locked}
+    asrModel={directSpeech ? '' : recognitionModel} model={directSpeech ? '' : translationModel} />
+  const fields = game ? <>
+    {processingFields}{captionField}{voiceFields}{deviceFields}{rules}
+  </> : <>
     <FieldGroup className="nola-settings-fields">
       <h4 className="nola-settings-heading">{t('session.processingGroup')}</h4>
       {processingFields}
-      {!directSpeech && <TextProcessingSceneField scene="meeting" model={translationModel} disabled={locked} />}
+      {rules}
     </FieldGroup>
     <FieldGroup className="nola-settings-fields">
       <h4 className="nola-settings-heading">{t('session.audioCaptionGroup')}</h4>

@@ -19,7 +19,7 @@ import type { ScreenRegion } from '../shared/screen-translation'
 import { emptyGlossary, glossaryContextSchema, type GlossaryContext, type GlossaryDocument } from '../shared/glossary'
 import { resolveGlossaryTerms } from '../shared/glossary-match'
 import type { TextProcessing } from './text-processing'
-import { defaultModelBinding } from '../shared/model-policy'
+import { followGatewayBinding } from '../shared/model-policy'
 import { normalizeThrownError } from '../shared/ipc-error'
 import { featureConflictOwner } from '../shared/feature-activity'
 import { loggedHandle } from './logged-ipc'
@@ -843,7 +843,7 @@ export class ScreenTranslation {
     const settings = this.options.settings()
     const capability = error === 'ocrNotReady' ? 'ocr'
       : error === 'translationModelNotReady' || error === 'translationModelMissing' ? 'mt' : undefined
-    const modelBinding = capability === 'ocr' ? settings.modelGateway.ocrModel || defaultModelBinding(settings, 'ocr')
+    const modelBinding = capability === 'ocr' ? followGatewayBinding(settings, 'ocr')
       : capability === 'mt' ? screenTranslationModel(this.state.config, settings) : undefined
     const service = capability && gateway.services?.[capability]
     const serviceFailed = !!service && service.state === 'failed' && (!modelBinding || service.model === modelBinding)

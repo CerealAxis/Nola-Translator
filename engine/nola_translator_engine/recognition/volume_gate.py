@@ -54,6 +54,7 @@ class SileroVadSegmenter:
         max_segment_ms: int = MAX_SEGMENT_MS,
         min_voiced_ms: int = MIN_VOICED_MS,
         frame_ms: int = FRAME_MS,
+        prefer_quiet_split: bool = False,
     ) -> None:
         if max_segment_ms <= 0 or silence_end_ms <= 0:
             raise ValueError("Segment and silence durations must be positive")
@@ -62,6 +63,7 @@ class SileroVadSegmenter:
         self.max_segment_ms = max_segment_ms
         self.min_voiced_ms = min_voiced_ms
         self.frame_ms = frame_ms
+        self.prefer_quiet_split = prefer_quiet_split
         self.pre_roll_samples = TARGET_SAMPLE_RATE * pre_roll_ms // 1000
         self.silence_end_samples = TARGET_SAMPLE_RATE * silence_end_ms // 1000
         self.max_segment_samples = TARGET_SAMPLE_RATE * max_segment_ms // 1000
@@ -298,6 +300,21 @@ class SileroVadSegmenter:
 
     def _force_split(self) -> VolumeGateSegment | None:
         boundary = self.max_segment_samples
+        if self.prefer_quiet_split:
+            # Prefer a VAD pause near the limit. If the game mix masks all
+            # pauses, use the quietest 100 ms and retain both sides of the cut.
+            start = len(self._active) * 2 // 3
+            window = max(1, 100 // self.frame_ms)
+            if len(self._active) - start >= window:
+                tail = self._active[start:]
+                kernel = np.ones(window)
+                voiced = np.convolve([f.voiced for f in tail], kernel, mode="valid")
+                energy = np.convolve([f.samples @ f.samples for f in tail], kernel, mode="valid")
+                if np.any(voiced == 0):
+                    energy[voiced > 0] = np.inf
+                index = start + int(np.argmin(energy)) + window // 2
+                if sum(f.samples.size for f in self._active[:index] if f.voiced) >= self.min_voiced_samples:
+                    return self.split_at_frame(index)
         left: list[_Frame] = []
         right: list[_Frame] = []
         consumed = 0
