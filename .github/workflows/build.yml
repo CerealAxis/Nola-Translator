@@ -55,7 +55,7 @@ jobs:
             build-essential pkg-config libwebkit2gtk-4.1-dev libayatana-appindicator3-dev \
             libxdo-dev librsvg2-dev libssl-dev libdbus-1-dev libsecret-1-dev \
             libx11-dev libxcb1-dev libxcb-randr0-dev libwayland-dev libgbm-dev libpipewire-0.3-dev \
-            libclang-dev libasound2-dev pulseaudio-utils patchelf rpm cpio rpm2cpio
+            libclang-dev libasound2-dev pulseaudio-utils patchelf rpm libarchive-tools
       - name: Prepare Windows browser host builder
         if: runner.os == 'Windows'
         shell: pwsh
@@ -127,9 +127,10 @@ jobs:
               verify_resources "$work/nsis"
               ;;
             Linux)
+              set -x
               dpkg-deb -x "$bundle"/deb/*.deb "$work/deb"
               mkdir "$work/rpm"
-              (cd "$work/rpm" && rpm2cpio "$bundle"/rpm/*.rpm | cpio -idm --quiet)
+              bsdtar -xf "$bundle"/rpm/*.rpm -C "$work/rpm"
               for format in deb rpm; do
                 test -x "$work/$format/usr/bin/nola-translator"
                 verify_resources "$work/$format/usr/lib/Nola Translator"
