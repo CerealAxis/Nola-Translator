@@ -95,9 +95,9 @@ if (args[0] === 'build') {
     const common = ['fontconfig', 'pulseaudio-utils', 'xdg-utils']
     bundle.linux = {
       deb: { depends: [...common, 'libwebkit2gtk-4.1-0', 'libayatana-appindicator3-1', 'libsecret-1-0',
-        'libpipewire-0.3-0 | libpipewire-0.3-0t64', 'libxdo3', 'libx11-6'] },
+        'libpipewire-0.3-0 | libpipewire-0.3-0t64', 'libgbm1', 'libxdo3', 'libx11-6'] },
       rpm: { depends: [...common, 'webkit2gtk4.1', '(libayatana-appindicator-gtk3 or libappindicator-gtk3)',
-        'libsecret', 'pipewire-libs', 'libxdo', 'libX11'] },
+        'libsecret', 'pipewire-libs', 'mesa-libgbm', 'libxdo', 'libX11'] },
     }
   }
   args.push('--config', JSON.stringify({ bundle }))
