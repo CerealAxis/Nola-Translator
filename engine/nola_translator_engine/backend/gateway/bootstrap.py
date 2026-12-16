@@ -385,15 +385,14 @@ def register_local_mt(registry: ModelRegistry, root: Path) -> None:
 def register_local_tts(registry: ModelRegistry, root: Path) -> None:
     from ...models.manager import ModelManager
     from ...models.speech_vision_expansion_catalog import PIPER_MULTILINGUAL_ONNX_SPECS
-    from ...optional_components import component_ready, piper_components
+    from ...optional_components import component_ready, tts_components
     from ...resources import ADDITIONAL_TTS_SPECS, KOKORO_SPECS, PIPER_ONNX_SPECS, QWEN3_TTS_SPECS, RESOURCE_BY_ID
 
     manager = ModelManager(root)
     for spec in (*QWEN3_TTS_SPECS, *ADDITIONAL_TTS_SPECS, *PIPER_ONNX_SPECS, *PIPER_MULTILINGUAL_ONNX_SPECS, *KOKORO_SPECS):
         resource = RESOURCE_BY_ID[spec.model_id]
-        installed = manager.is_installed(spec) and (
-            resource.provider != "piper-onnx"
-            or all(component_ready(root, component) for component in piper_components(spec.model_id))
+        installed = manager.is_installed(spec) and all(
+            component_ready(root, component) for component in tts_components(spec.model_id, resource.provider)
         )
         existing = registry.get(spec.model_id)
         if existing is not None:
@@ -442,7 +441,7 @@ def register_local_llm(registry: ModelRegistry, root: Path) -> None:
 def register_custom_models(registry: ModelRegistry, root: Path) -> None:
     from ...models.manager import ModelManager
     from ...models.registry import CustomModelRegistry, RegistryError
-    from ...optional_components import PIPER, component_ready
+    from ...optional_components import component_ready, tts_components
 
     manager = ModelManager(root)
     installed = set()
@@ -455,7 +454,9 @@ def register_custom_models(registry: ModelRegistry, root: Path) -> None:
         config = entry.configuration
         if not manager.is_installed(spec) or config is None and entry.slot != "synthesis":
             continue
-        if entry.adapter_id == "piper-onnx" and not component_ready(root, PIPER):
+        if entry.slot == "synthesis" and not all(
+            component_ready(root, component) for component in tts_components(entry.resource_id, entry.adapter_id)
+        ):
             continue
         binding = {"recognition": ModelKind.ASR, "translation": ModelKind.MT, "synthesis": ModelKind.TTS}[entry.slot]
         options: dict[str, object] = {"model_adapter": entry.adapter_id, "revision": entry.revision}

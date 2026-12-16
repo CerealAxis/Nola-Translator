@@ -76,7 +76,6 @@ def prepare_unix(root: Path, staging: Path) -> tuple[Path, Path, str]:
     install = [str(python), "-I", "-m", "pip", "--isolated", "install",
                "--disable-pip-version-check", "--no-compile", "--only-binary=:all:"]
     subprocess.run([*install, "-r", str(root / "engine/requirements-base.txt")], check=True)
-    subprocess.run([*install, "--no-deps", "kokoro==0.9.4", "qwen-tts==0.1.1"], check=True)
     return python, staging / "lib/python3.12/site-packages", "cp312-" + target
 
 
@@ -87,12 +86,12 @@ def main() -> None:
     if struct.calcsize("P") != 8:
         raise RuntimeError("Build from an x64 environment")
     root = Path(__file__).resolve().parents[1]
-    output = (root / "engine" / "dist").resolve()
+    output = (root / "artifacts/tauri-base/engine/dist").resolve()
     output.mkdir(parents=True, exist_ok=True)
     destination = output / "NolaPythonEngine"
     staging = output / f"python-staging-{uuid.uuid4()}"
     backup = output / f"python-backup-{uuid.uuid4()}"
-    # All recursive cleanup stays inside this repository's engine/dist directory.
+    # Restrict staging and backup cleanup to the selected build tree.
     def remove_owned(path: Path) -> None:
         if path.resolve().parent != output:
             raise RuntimeError("Runtime cleanup path is outside engine/dist")
@@ -128,11 +127,20 @@ def main() -> None:
             python, abi = staging / "python.exe", "cp312-win_amd64"
         else:
             python, site_packages, abi = prepare_unix(root, staging)
+        for package, subdirectory in (("numpy", "tests"), ("onnx", "test")):
+            for tests in list((site_packages / package).rglob(subdirectory)):
+                if tests.is_dir() and not tests.is_symlink():
+                    shutil.rmtree(tests)
         engine = site_packages / "nola_translator_engine"
         if engine.exists():
             shutil.rmtree(engine)  # Inside the new, uniquely named staging tree.
         shutil.copytree(root / "engine" / "nola_translator_engine", engine,
                         ignore=shutil.ignore_patterns("__pycache__"))
+        resampler = root / "native/audio-resample/target/release" / {
+            "win32": "nola_resample.dll", "darwin": "libnola_resample.dylib", "linux": "libnola_resample.so",
+        }[sys.platform]
+        if resampler.is_file():
+            shutil.copy2(resampler, engine / "audio")
         if sys.platform == "win32":
             system = Path(os.environ["SystemRoot"]) / "System32"
             for name in ("concrt140.dll", "msvcp140.dll", "msvcp140_1.dll", "msvcp140_2.dll",
@@ -158,7 +166,7 @@ def main() -> None:
             raise RuntimeError("Bundled CAM++ model license is missing")
         # Exercise the packaged interpreter, not the build venv: source-only imports
         # cannot catch missing native audio dependencies in the actual desktop environment.
-        subprocess.run([str(python), "-I", "-c",
+        subprocess.run([str(python), "-I", "-B", "-c",
             "import io, ssl, sqlite3, numpy as np, lameenc, soundfile as sf, tokenizers; "
             "from importlib.metadata import version; "
             "from importlib.util import find_spec; "
@@ -166,7 +174,8 @@ def main() -> None:
             "assert find_spec('onnxruntime') is None and find_spec('crispasr') is None; "
             "assert '/api/v2/health/ready' in create_app().openapi()['paths']; "
             "from xml.etree.ElementTree import fromstring; assert fromstring('<probe/>').tag == 'probe'; "
-            "assert version('kokoro') == '0.9.4' and version('qwen-tts') == '0.1.1'; "
+            "assert all(find_spec(name) is None for name in ('scipy','kokoro','qwen_tts','transformers',"
+            "'espeakng_loader','phonemizer','babel','torch')); "
             "assert version('tokenizers') == '0.23.1'; "
             "assert sqlite3.connect(':memory:').execute('select 1').fetchone() == (1,); "
             "encoder = lameenc.Encoder(); encoder.set_bit_rate(128); encoder.set_in_sample_rate(24000); encoder.set_channels(1); "
@@ -177,7 +186,7 @@ def main() -> None:
         digest = hashlib.sha256(json.dumps({"python": sys.version, "dependencies": versions}, sort_keys=True).encode())
         for source in sorted(
             path for path in engine.rglob("*")
-            if path.suffix in (".py", ".onnx", ".LICENSE") or path.name in ("speaker_campplus.json", "translation-prompts.json")
+            if path.suffix in (".py", ".onnx", ".LICENSE", ".dll", ".dylib", ".so") or path.name in ("speaker_campplus.json", "translation-prompts.json", "component-wheels.json")
         ):
             digest.update(source.relative_to(engine).as_posix().encode())
             digest.update(source.read_bytes())

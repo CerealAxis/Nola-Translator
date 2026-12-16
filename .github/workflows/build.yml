@@ -26,11 +26,11 @@ jobs:
           - { runner: macos-15-intel, target: mac, arch: x64, ext: dmg }
           - { runner: macos-15, target: mac, arch: arm64, ext: dmg }
     runs-on: ${{ matrix.runner }}
-    timeout-minutes: 90
+    timeout-minutes: 120
     env:
       RELEASE_TAG: ${{ inputs.release-tag }}
       BUILD_COMMIT: ${{ github.event.pull_request.head.sha || github.sha }}
-      CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+      CARGO_INCREMENTAL: '0'
       NODE_OPTIONS: --max-old-space-size=6144
     steps:
       - uses: actions/checkout@v6
@@ -47,9 +47,22 @@ jobs:
           architecture: ${{ matrix.arch }}
           cache: ${{ runner.os == 'Windows' && 'pip' || '' }}
           cache-dependency-path: engine/requirements-base.txt
-      - name: Install Linux packaging tools
+      - name: Install WebKit, capture and packaging dependencies
         if: runner.os == 'Linux'
-        run: sudo apt-get update && sudo apt-get install -y rpm libx11-dev pulseaudio-utils
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            build-essential pkg-config libwebkit2gtk-4.1-dev libayatana-appindicator3-dev \
+            libxdo-dev librsvg2-dev libssl-dev libdbus-1-dev libsecret-1-dev \
+            libx11-dev libxcb1-dev libxcb-randr0-dev libwayland-dev libpipewire-0.3-dev \
+            libclang-dev libasound2-dev pulseaudio-utils patchelf rpm cpio rpm2cpio
+      - name: Prepare Windows browser host builder
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          python -m venv .venv
+          $installer = python -c 'import tomllib; print(next(dep for dep in tomllib.load(open("engine/pyproject.toml", "rb"))["project"]["optional-dependencies"]["dev"] if dep.startswith("pyinstaller==")))'
+          .venv\Scripts\python.exe -m pip install $installer
       - name: Set package version and install dependencies
         id: version
         shell: bash
@@ -60,24 +73,98 @@ jobs:
             version="${RELEASE_TAG#v}"
           else
             [[ "$BUILD_COMMIT" =~ ^[0-9a-fA-F]{40}$ ]] || { echo 'Expected a full Git commit SHA'; exit 1; }
-            version="$(node -p 'require("./package.json").version.split(/[-+]/)[0]')-dev.${BUILD_COMMIT: -5}"
+            version="$(node -p 'require("./package.json").version.split(/[-+]/)[0]')-dev.g${BUILD_COMMIT: -5}"
           fi
           npm version "$version" --no-git-tag-version --ignore-scripts --allow-same-version
           node -p "'prefix=release/Nola-Translator-' + require('./package.json').version" >> "$GITHUB_OUTPUT"
           npm ci
-      - name: Check JavaScript and Electron notices
-        if: runner.os == 'Windows'
-        run: node scripts/gen-third-party-notices.mjs --check-renderer
-      - name: Build Windows installer and source archive
-        if: runner.os == 'Windows'
-        shell: pwsh
-        run: ./scripts/ci-build-windows.ps1
-      - name: Build Linux or macOS installers
-        if: runner.os != 'Windows'
+      - name: Install build tools and check locked dependencies
         shell: bash
         run: |
-          node node_modules/electron/install.js
-          npm run dist:${{ matrix.target }}
+          rustup toolchain install stable --profile minimal
+          rustup default stable
+          npm run typecheck
+          cargo check --locked --manifest-path native/audio-resample/Cargo.toml
+          cargo check --locked --manifest-path src-tauri/Cargo.toml
+      - name: Build desktop and native installers
+        run: npm run dist:tauri
+      - name: Verify installer contents and run bundled audio
+        shell: bash
+        run: |
+          set -eu
+          work=$(mktemp -d)
+          bundle="$PWD/src-tauri/target/release/bundle"
+          verify_resources() {
+            local root="$1" python=bin/python3 ffmpeg=ffmpeg host=NolaBrowserHost
+            if [[ "$RUNNER_OS" = Windows ]]; then
+              python=python.exe
+              ffmpeg=ffmpeg.exe
+              host=NolaBrowserHost.exe
+              test -s "$root/game-hook/manifest.json"
+            else
+              test -x "$root/screen-target/nola-screen-target"
+              test -s "$root/browser/host.py"
+            fi
+            test -s "$root/runtime-catalog.json"
+            test -s "$root/runtime-recipes.json"
+            test -s "$root/engine/runtime-base.json"
+            test -s "$root/game-unity/mono-x64/manifest.json"
+            test -x "$root/browser/$host"
+            "$root/media/$ffmpeg" -version
+            "$root/engine/$python" -I -B -c '
+          import numpy as np
+          from importlib.util import find_spec
+          from nola_translator_engine.audio.polyphase import _native_filter, resample_pcm
+          assert _native_filter() is not None
+          assert all(find_spec(name) is None for name in ("scipy", "torch", "transformers", "onnxruntime"))
+          result = resample_pcm(np.ones((4800, 2), np.float32), 48000, 16000)
+          assert result.shape == (1600, 2) and np.allclose(result[10:-10], 1, atol=1e-5)
+          '
+          }
+          case "$RUNNER_OS" in
+            Windows)
+              7z x "$bundle"/nsis/*.exe "-o$work/nsis" -y > /dev/null
+              verify_resources "$work/nsis"
+              ;;
+            Linux)
+              dpkg-deb -x "$bundle"/deb/*.deb "$work/deb"
+              mkdir "$work/rpm"
+              (cd "$work/rpm" && rpm2cpio "$bundle"/rpm/*.rpm | cpio -idm --quiet)
+              for format in deb rpm; do
+                test -x "$work/$format/usr/bin/nola-translator"
+                verify_resources "$work/$format/usr/lib/Nola Translator"
+              done
+              ;;
+            macOS)
+              hdiutil attach -nobrowse -readonly -mountpoint "$work/app" "$bundle"/dmg/*.dmg
+              trap 'hdiutil detach "$work/app"' EXIT
+              contents="$work/app/Nola Translator.app/Contents"
+              plutil -extract NSMicrophoneUsageDescription raw "$contents/Info.plist"
+              plutil -extract NSAudioCaptureUsageDescription raw "$contents/Info.plist"
+              test -x "$contents/Resources/engine/lib/python3.12/site-packages/nola_translator_engine/audio/nola-mac-capture"
+              verify_resources "$contents/Resources"
+              ;;
+          esac
+      - name: Stage native downloads and matching source archive
+        shell: bash
+        env:
+          PREFIX: ${{ steps.version.outputs.prefix }}
+        run: |
+          mkdir -p release
+          bundle=src-tauri/target/release/bundle
+          case "$RUNNER_OS" in
+            Windows)
+              cp "$bundle"/nsis/*.exe "$PREFIX-Windows-x64-Setup.exe"
+              git archive --format=zip "--prefix=$(basename "$PREFIX")-Source/" "--output=$PREFIX-Source.zip" HEAD
+              ;;
+            Linux)
+              cp "$bundle"/deb/*.deb "$PREFIX-Linux-x64-Setup.deb"
+              cp "$bundle"/rpm/*.rpm "$PREFIX-Linux-x64-Setup.rpm"
+              ;;
+            macOS)
+              cp "$bundle"/dmg/*.dmg "$PREFIX-macOS-${{ matrix.arch }}-Setup.dmg"
+              ;;
+          esac
       - name: Upload individual downloads
         uses: ./.github/actions/upload-distributions
         with:

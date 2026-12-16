@@ -36,8 +36,37 @@ class Component:
 OPENCV = "python-opencv"
 PIPER = "piper-onnx"
 PIPER_JAPANESE = "piper-japanese"
+PIPER_CHINESE = "piper-chinese"
+KOKORO_PHONEMES = "kokoro-phonemes"
+KOKORO_PYTORCH = "kokoro-pytorch"
+QWEN_TTS = "qwen3-tts"
+CHINESE_PIPER_MODEL = "tts-piper-onnx-zh-cn-chaowen-medium"
 JAPANESE_PIPER_MODEL = "tts-piper-onnx-ja-jp-hi-fi-captain-medium"
+_target = sys.platform + ("-arm64" if platform.machine() == "arm64" else "-x64")
+_wheels = json.loads(Path(__file__).with_name("component-wheels.json").read_text(encoding="utf-8"))
+
+
+def _dependencies(*packages: str) -> tuple[tuple[str, int, str], ...]:
+    return tuple(tuple(_wheels[name].get("any") or _wheels[name][_target]) for name in packages)
+
+
 COMPONENTS = {
+    KOKORO_PHONEMES: Component("Kokoro phonemizer", ("phonemizer", "espeakng_loader"), _dependencies(
+        "phonemizer_fork", "espeakng_loader", "attrs", "babel", "cloudpickle", "csvw", "dlinfo",
+        "isodate", "joblib", "jsonschema", "jsonschema_specifications", "language_tags", "pyparsing",
+        "python_dateutil", "rdflib", "referencing", "rfc3986", "rpds_py", "segments", "termcolor",
+        "tzdata", "uritemplate",
+    ), "from nola_translator_engine.synthesis.kokoro import KokoroPhonemizer; "
+       "assert KokoroPhonemizer().phonemize('Hello.', british=False)"),
+    KOKORO_PYTORCH: Component("Kokoro PyTorch", ("kokoro", "loguru"), _dependencies(
+        "kokoro", "loguru", *(("win32_setctime",) if sys.platform == "win32" else ()),
+    ), "from importlib.util import find_spec; import loguru; assert find_spec('kokoro')"),
+    QWEN_TTS: Component("Qwen3-TTS", ("qwen_tts",), _dependencies("qwen_tts"),
+                        "from importlib.metadata import version; assert version('qwen-tts') == '0.1.1'"),
+    # Piper g2pW uses BertTokenizer without a Torch runtime.
+    PIPER_CHINESE: Component("Piper Chinese", ("transformers", "safetensors"), _dependencies(
+        "transformers", "safetensors", "typer", "rich", "markdown_it_py", "mdurl", "pygments", "shellingham",
+    ), "from transformers import BertTokenizer"),
     OPENCV: Component("OpenCV", ("cv2",), (
         ("86/8a/69176a64335aed183529207ba8bc3d329c2999d852b4f3818027203f50e6/"
          "opencv_python_headless-4.11.0.86-cp37-abi3-win_amd64.whl", 39402386,
@@ -66,8 +95,6 @@ COMPONENTS = {
 
 
 if sys.platform in ("darwin", "linux"):
-    _target = sys.platform + ("-arm64" if platform.machine() == "arm64" else "-x64")
-    _wheels = json.loads(Path(__file__).with_name("component-wheels.json").read_text(encoding="utf-8"))
     for _key, _component in COMPONENTS.items():
         COMPONENTS[_key] = replace(_component, wheels=tuple(
             tuple(_wheels[Path(path).name.split("-")[0]][_target]) if path.endswith("win_amd64.whl")
@@ -75,8 +102,20 @@ if sys.platform in ("darwin", "linux"):
         ))
 
 
-def piper_components(resource_id: str) -> tuple[str, ...]:
-    return (PIPER, PIPER_JAPANESE) if resource_id == JAPANESE_PIPER_MODEL else (PIPER,)
+def tts_components(resource_id: str, provider: str, phoneme_type: str | None = None) -> tuple[str, ...]:
+    if provider == "piper-onnx":
+        if resource_id == JAPANESE_PIPER_MODEL or phoneme_type == "japanese":
+            return PIPER, PIPER_JAPANESE
+        if resource_id == CHINESE_PIPER_MODEL or phoneme_type == "pinyin":
+            return PIPER, PIPER_CHINESE
+        return (PIPER,)
+    if provider == "kokoro-onnx":
+        return (KOKORO_PHONEMES,)
+    if provider == "kokoro-pytorch":
+        return KOKORO_PHONEMES, KOKORO_PYTORCH
+    if provider == "qwen3-tts" or resource_id.startswith("tts-qwen3-tts-pytorch-"):
+        return (QWEN_TTS,)
+    return ()
 
 
 def _directory(root: Path, component_id: str) -> Path:
@@ -213,11 +252,12 @@ def install_component(root: Path, component_id: str, progress, on_phase, network
             site = staging / "site"
             env = {**os.environ, "PIP_CONFIG_FILE": os.devnull, "TEMP": temporary, "TMP": temporary}
             flags = getattr(subprocess, "CREATE_NO_WINDOW", 0)
-            subprocess.run([sys.executable, "-I", "-m", "pip", "--isolated", "install", "--disable-pip-version-check",
+            subprocess.run([sys.executable, "-I", "-B", "-m", "pip", "--isolated", "install", "--disable-pip-version-check",
                             "--no-index", "--no-deps", "--no-compile", "--target", str(site), *map(str, paths)],
                            env=env, creationflags=flags, check=True, capture_output=True, timeout=180)
-            subprocess.run([sys.executable, "-I", "-c",
-                            f"import sys; sys.path.insert(0, sys.argv[1]); {component.probe}", str(site)],
+            subprocess.run([sys.executable, "-I", "-B", "-c",
+                            f"import sys; sys.path[:0] = sys.argv[1:]; {component.probe}",
+                            str(site), str(Path(__file__).resolve().parent.parent)],
                            env=env, creationflags=flags, check=True, capture_output=True, timeout=60)
             progress(component.bytes, component.bytes)
             (site / ".ready").touch()

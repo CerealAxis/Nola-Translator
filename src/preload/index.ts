@@ -1,4 +1,5 @@
-import { contextBridge, ipcRenderer, webUtils } from 'electron'
+import '../tauri/migration'
+import { ipcRenderer } from '../tauri/ipc'
 import { DESKTOP_APPEARANCE_BOOT, SYSTEM_TEXT_SCALE_CHANGED } from '../shared/bridge'
 import { createScreenPreload } from './screen-translation'
 
@@ -157,7 +158,6 @@ const channels = {
   checkLatestRelease: 'app:check-latest-release', listRecentReleases: 'app:list-recent-releases', openReleasePage: 'app:open-release-page',
 } as const
 
-// Unwraps the channel prefix Electron adds to handler errors; see stripIpcErrorMessage.
 async function invoke<T>(channel: string, ...args: unknown[]): Promise<T> {
   try {
     return await ipcRenderer.invoke(channel, ...args)
@@ -183,36 +183,28 @@ const api: NolaTranslatorApi = {
     submitFeedback: input => invoke('nola-account:feedback-submit', input),
     searchFeedbackMentions: query => invoke('nola-account:feedback-mentions', query),
     onChanged: callback => {
-      const listener = (_event: Electron.IpcRendererEvent, snapshot: Parameters<typeof callback>[0]) => callback(snapshot)
+      const listener = (_event: unknown, snapshot: Parameters<typeof callback>[0]) => callback(snapshot)
       ipcRenderer.on('nola-account:changed', listener)
       return () => ipcRenderer.off('nola-account:changed', listener)
     },
   },
   getDesktopAppearanceBoot: () => ipcRenderer.sendSync(DESKTOP_APPEARANCE_BOOT),
   onSystemTextScaleChanged: listener => {
-    const callback = (_event: Electron.IpcRendererEvent, scale: number): void => listener(scale)
+    const callback = (_event: unknown, scale: number): void => listener(scale)
     ipcRenderer.on(SYSTEM_TEXT_SCALE_CHANGED, callback)
     return () => ipcRenderer.off(SYSTEM_TEXT_SCALE_CHANGED, callback)
   },
-  getPathForSelectedDirectory: (file, relativePath) => {
-    const relative = relativePath.replaceAll('/', '\\')
-    const rootEnd = relative.indexOf('\\')
-    if (rootEnd <= 0) return ''
-    const path = webUtils.getPathForFile(file).replaceAll('/', '\\')
-    if (!path.toLowerCase().endsWith('\\' + relative.toLowerCase())) return ''
-    return path.slice(0, path.length - (relative.length - rootEnd))
-  },
   listComics: () => invoke('language-model:comics'),
   video: {
-    job: (request, file) => invoke('video:job', request, file ? webUtils.getPathForFile(file) : ''),
+    job: (request, file) => invoke('video:job', request, file),
     onJobs: callback => {
       const listener = (_event: unknown, data: import('../shared/video-jobs').VideoUpdate) => callback(data)
       ipcRenderer.on('video:jobs', listener)
       return () => ipcRenderer.removeListener('video:jobs', listener)
     },
-    processVideo: (request, file) => invoke('video:process', request, file ? webUtils.getPathForFile(file) : ''),
+    processVideo: (request, file) => invoke('video:process', request, file),
     onVideoProgress: callback => {
-      const listener = (_event: Electron.IpcRendererEvent, data: import('../shared/video-translation').VideoProgress) => callback(data)
+      const listener = (_event: unknown, data: import('../shared/video-translation').VideoProgress) => callback(data)
       ipcRenderer.on('video:progress', listener)
       return () => ipcRenderer.removeListener('video:progress', listener)
     },
@@ -230,13 +222,13 @@ const api: NolaTranslatorApi = {
       connect: options => invoke('game:unity-connect', options),
       control: command => invoke('game:unity-control', command),
       onChanged: listener => {
-        const receive = (_event: Electron.IpcRendererEvent, value: Parameters<typeof listener>[0]) => listener(value)
+        const receive = (_event: unknown, value: Parameters<typeof listener>[0]) => listener(value)
         ipcRenderer.on('game:unity-changed', receive)
         return () => ipcRenderer.off('game:unity-changed', receive)
       },
     },
     onChanged: listener => {
-      const receive = (_event: Electron.IpcRendererEvent, value: Parameters<typeof listener>[0]) => listener(value)
+      const receive = (_event: unknown, value: Parameters<typeof listener>[0]) => listener(value)
       ipcRenderer.on('game:changed', receive)
       return () => ipcRenderer.off('game:changed', receive)
     },
@@ -282,24 +274,24 @@ const api: NolaTranslatorApi = {
     image: (projectId, pageId, kind, maxPixels) => invoke('comic:image', { projectId, pageId, kind, ...(maxPixels ? { maxPixels } : {}) }),
     thumbnail: (projectId, pageId) => invoke('comic:image', { projectId, pageId, kind: 'source', maxPixels: 40000 }),
     listFonts: () => invoke('comic:fonts'), readFont: family => invoke('comic:read-font', family),
-    onChanged: callback => { const listener = (_: Electron.IpcRendererEvent, value: Parameters<typeof callback>[0]) => callback(value); ipcRenderer.on('comic:changed', listener); return () => ipcRenderer.off('comic:changed', listener) },
+    onChanged: callback => { const listener = (_: unknown, value: Parameters<typeof callback>[0]) => callback(value); ipcRenderer.on('comic:changed', listener); return () => ipcRenderer.off('comic:changed', listener) },
   },
   wordRules: {
     snapshot: () => invoke('word-rules:snapshot'), command: request => invoke('word-rules:command', request),
     testMatch: request => invoke('word-rules:test', request),
-    onChanged: callback => { const listener = (_: Electron.IpcRendererEvent, value: Parameters<typeof callback>[0]) => callback(value); ipcRenderer.on('word-rules:changed', listener); return () => ipcRenderer.off('word-rules:changed', listener) },
+    onChanged: callback => { const listener = (_: unknown, value: Parameters<typeof callback>[0]) => callback(value); ipcRenderer.on('word-rules:changed', listener); return () => ipcRenderer.off('word-rules:changed', listener) },
   },
   textProcessing: {
     snapshot: () => invoke('text-processing:snapshot'),
     save: (key, value) => invoke('text-processing:save', { key, value }),
     preview: (text, overrides) => invoke('text-processing:preview', { text, overrides }),
     onChanged: callback => {
-      const listener = (_: Electron.IpcRendererEvent, value: Parameters<typeof callback>[0]) => callback(value)
+      const listener = (_: unknown, value: Parameters<typeof callback>[0]) => callback(value)
       ipcRenderer.on('text-processing:changed', listener)
       return () => ipcRenderer.off('text-processing:changed', listener)
     },
     onError: callback => {
-      const listener = (_: Electron.IpcRendererEvent, value: Parameters<typeof callback>[0]) => callback(value)
+      const listener = (_: unknown, value: Parameters<typeof callback>[0]) => callback(value)
       ipcRenderer.on('text-processing:error', listener)
       return () => ipcRenderer.off('text-processing:error', listener)
     },
@@ -309,7 +301,7 @@ const api: NolaTranslatorApi = {
     command: request => invoke('glossary:command', request),
     testMatch: request => invoke('glossary:test', request),
     onChanged: listener => {
-      const receive = (_event: Electron.IpcRendererEvent, value: Parameters<typeof listener>[0]) => listener(value)
+      const receive = (_event: unknown, value: Parameters<typeof listener>[0]) => listener(value)
       ipcRenderer.on('glossary:changed', receive)
       return () => ipcRenderer.off('glossary:changed', receive)
     },
@@ -331,7 +323,7 @@ const api: NolaTranslatorApi = {
     openPerformanceMonitor: () => invoke('model-gateway:open-performance-monitor'),
     performanceSnapshot: () => ipcRenderer.invoke('model-gateway:performance-snapshot'),
     onChanged: callback => {
-      const listener = (_event: Electron.IpcRendererEvent, value: import('../shared/model-gateway').ModelGatewaySnapshot) => callback(value)
+      const listener = (_event: unknown, value: import('../shared/model-gateway').ModelGatewaySnapshot) => callback(value)
       ipcRenderer.on('model-gateway:changed', listener)
       return () => ipcRenderer.off('model-gateway:changed', listener)
     },
@@ -340,7 +332,7 @@ const api: NolaTranslatorApi = {
     snapshot: () => invoke('feature-activity:snapshot'),
     stop: () => invoke('feature-activity:stop'),
     onChanged: callback => {
-      const listener = (_event: Electron.IpcRendererEvent, value: import('../shared/feature-activity').FeatureActivitySnapshot) => callback(value)
+      const listener = (_event: unknown, value: import('../shared/feature-activity').FeatureActivitySnapshot) => callback(value)
       ipcRenderer.on('feature-activity:changed', listener)
       return () => ipcRenderer.off('feature-activity:changed', listener)
     },
@@ -352,7 +344,7 @@ const api: NolaTranslatorApi = {
     stop: id => invoke('meeting-mode:stop', id),
     setPaused: (paused, id) => invoke('meeting-mode:set-paused', paused, id),
     onChanged: callback => {
-      const listener = (_event: Electron.IpcRendererEvent, value: Parameters<typeof callback>[0]) => callback(value)
+      const listener = (_event: unknown, value: Parameters<typeof callback>[0]) => callback(value)
       ipcRenderer.on('meeting-mode:changed', listener)
       return () => ipcRenderer.off('meeting-mode:changed', listener)
     },
@@ -380,7 +372,7 @@ const api: NolaTranslatorApi = {
   streamLanguageModel: request => invoke('app:language-model:stream', request),
   resolveLanguageModelAudio: result => invoke('app:language-model:audio-result', result),
   onLanguageModelStream: callback => {
-    const listener = (_event: Electron.IpcRendererEvent, data: import('../shared/language-model').LanguageModelStreamEvent) => callback(data)
+    const listener = (_event: unknown, data: import('../shared/language-model').LanguageModelStreamEvent) => callback(data)
     ipcRenderer.on('app:language-model:chunk', listener)
     return () => ipcRenderer.removeListener('app:language-model:chunk', listener)
   },
@@ -398,21 +390,21 @@ const api: NolaTranslatorApi = {
   presentOverlayMenu: id => invoke(channels.presentOverlayMenu, id),
   closeOverlayMenu: id => invoke(channels.closeOverlayMenu, id),
   onOverlayMenuChanged: listener => {
-    const wrapped = (_event: Electron.IpcRendererEvent, value: Parameters<typeof listener>[0]): void => listener(value)
+    const wrapped = (_event: unknown, value: Parameters<typeof listener>[0]): void => listener(value)
     ipcRenderer.on(channels.overlayMenuChanged, wrapped)
     return () => ipcRenderer.off(channels.overlayMenuChanged, wrapped)
   },
-  requiresPortal: process.platform === 'linux' && (process.env.XDG_SESSION_TYPE === 'wayland'
-    || !!process.env.WAYLAND_DISPLAY && process.env.XDG_SESSION_TYPE !== 'x11'),
-  runtimeTarget: process.platform + '-' + process.arch,
-  macOSMajor: process.platform === 'darwin' ? ipcRenderer.sendSync('platform:macos-major') : 0,
-  isWindows: process.platform === 'win32',
+  requiresPortal: window.nolaHost.platform === 'linux' && (window.nolaHost.XDG_SESSION_TYPE === 'wayland'
+    || !!window.nolaHost.WAYLAND_DISPLAY && window.nolaHost.XDG_SESSION_TYPE !== 'x11'),
+  runtimeTarget: window.nolaHost.platform + '-' + window.nolaHost.arch,
+  macOSMajor: window.nolaHost.platform === 'darwin' ? ipcRenderer.sendSync('platform:macos-major') : 0,
+  isWindows: window.nolaHost.platform === 'win32',
   minimizeMainWindow: () => invoke<void>(channels.minimizeMainWindow),
   toggleMainWindowMaximize: () => invoke<boolean>(channels.toggleMainWindowMaximize),
   isMainWindowMaximized: () => invoke<boolean>(channels.getMainWindowMaximized),
   closeMainWindow: () => invoke<void>(channels.closeMainWindow),
   onMainWindowMaximizedChanged: (listener) => {
-    const wrapped = (_event: Electron.IpcRendererEvent, maximized: boolean): void => listener(maximized)
+    const wrapped = (_event: unknown, maximized: boolean): void => listener(maximized)
     ipcRenderer.on(channels.mainWindowMaximizedChanged, wrapped)
     return () => ipcRenderer.off(channels.mainWindowMaximizedChanged, wrapped)
   },
@@ -429,7 +421,7 @@ const api: NolaTranslatorApi = {
   previewAudioInput: (source, id) => invoke('audio:preview-input', source, id),
   stopAudioInputPreview: id => invoke('audio:stop-input-preview', id),
   onAudioInputLevel: callback => {
-    const listener = (_event: Electron.IpcRendererEvent, id: string, level: number) => callback(id, level)
+    const listener = (_event: unknown, id: string, level: number) => callback(id, level)
     ipcRenderer.on('audio:input-level', listener)
     return () => ipcRenderer.off('audio:input-level', listener)
   },
@@ -459,25 +451,25 @@ const api: NolaTranslatorApi = {
    * streams itself and could conclude the engine is healthy when it is not.
    */
   onEngineEvent: (listener: (event: EngineChannelEvent) => void) => {
-    const wrapped = (_event: Electron.IpcRendererEvent, value: EngineChannelEvent): void => listener(value)
+    const wrapped = (_event: unknown, value: EngineChannelEvent): void => listener(value)
     ipcRenderer.on(channels.event, wrapped)
     return () => ipcRenderer.off(channels.event, wrapped)
   },
   getEngineState: () => invoke<EngineProcessState>(channels.getEngineState),
   getSessionSnapshot: () => invoke('engine:session-snapshot'),
   onDataMigrationProgress: callback => {
-    const listener = (_event: Electron.IpcRendererEvent, percent: number) => callback(percent)
+    const listener = (_event: unknown, percent: number) => callback(percent)
     ipcRenderer.on('app:data-migration-progress', listener)
     return () => ipcRenderer.off('app:data-migration-progress', listener)
   },
   openMainPage: path => invoke(channels.openMainPage, path),
   onMainPageRequested: listener => {
-    const wrapped = (_event: Electron.IpcRendererEvent, path: string): void => listener(path)
+    const wrapped = (_event: unknown, path: string): void => listener(path)
     ipcRenderer.on(channels.mainPageRequested, wrapped)
     return () => ipcRenderer.off(channels.mainPageRequested, wrapped)
   },
   onMainErrorNotification: callback => {
-    const listener = (_event: Electron.IpcRendererEvent, value: Parameters<typeof callback>[0]) => callback(value)
+    const listener = (_event: unknown, value: Parameters<typeof callback>[0]) => callback(value)
     ipcRenderer.on(channels.mainErrorNotification, listener)
     return () => ipcRenderer.off(channels.mainErrorNotification, listener)
   },
@@ -489,18 +481,18 @@ const api: NolaTranslatorApi = {
   resizeOverlay: (width, height) => invoke(channels.resizeOverlay, width, height),
   setOverlayLocked: (locked) => invoke<boolean>(channels.setOverlayLocked, locked),
   onOverlayLockChanged: (listener) => {
-    const wrapped = (_event: Electron.IpcRendererEvent, locked: boolean): void => listener(locked)
+    const wrapped = (_event: unknown, locked: boolean): void => listener(locked)
     ipcRenderer.on(channels.overlayLockChanged, wrapped)
     return () => ipcRenderer.off(channels.overlayLockChanged, wrapped)
   },
   onOverlayVisibilityChanged: (listener) => {
-    const wrapped = (_event: Electron.IpcRendererEvent, visible: boolean): void => listener(visible)
+    const wrapped = (_event: unknown, visible: boolean): void => listener(visible)
     ipcRenderer.on(channels.overlayVisibilityChanged, wrapped)
     return () => ipcRenderer.off(channels.overlayVisibilityChanged, wrapped)
   },
   openAppearance: (page?: OverlayTargetPage) => invoke(channels.openAppearance, page),
   onOpenAppearance: (listener) => {
-    const wrapped = (_event: Electron.IpcRendererEvent, page: OverlayTargetPage): void => listener(page)
+    const wrapped = (_event: unknown, page: OverlayTargetPage): void => listener(page)
     ipcRenderer.on(channels.appearanceRequested, wrapped)
     return () => ipcRenderer.off(channels.appearanceRequested, wrapped)
   },
@@ -511,7 +503,7 @@ const api: NolaTranslatorApi = {
   restartApp: () => invoke(channels.restartApp),
   updateSettings: (patch) => invoke(channels.updateSettings, patch),
   onSettingsChanged: (listener) => {
-    const wrapped = (_event: Electron.IpcRendererEvent, value: Parameters<typeof listener>[0]): void => listener(value)
+    const wrapped = (_event: unknown, value: Parameters<typeof listener>[0]): void => listener(value)
     ipcRenderer.on(channels.settingsChanged, wrapped)
     return () => ipcRenderer.off(channels.settingsChanged, wrapped)
   },
@@ -533,16 +525,16 @@ const api: NolaTranslatorApi = {
   hasTranslationCredential: (provider) => invoke(channels.hasTranslationCredential, provider),
   setTranslationCredential: (provider, value) => invoke(channels.setTranslationCredential, provider, value),
   setCaptionService: (active) => invoke(channels.setCaptionService, active),
-  ...(process.platform === 'linux' ? { removeVirtualCable: () => invoke<void>(channels.removeVirtualCable) } : {}),
+  ...(window.nolaHost.platform === 'linux' ? { removeVirtualCable: () => invoke<void>(channels.removeVirtualCable) } : {}),
   installVirtualCable: () => invoke<'closed' | 'cancelled'>(channels.installVirtualCable),
-  ...(process.platform === 'win32' && process.arch === 'x64' ? { getVirtualCableDriverVersion: () => invoke<string | null>(channels.getVirtualCableDriverVersion) } : {}),
+  ...(window.nolaHost.platform === 'win32' && window.nolaHost.arch === 'x64' ? { getVirtualCableDriverVersion: () => invoke<string | null>(channels.getVirtualCableDriverVersion) } : {}),
   openDefaultBrowser: () => invoke(channels.openDefaultBrowser),
   notifyMainError: notification => ipcRenderer.send(channels.notifyMainError, notification),
   previewOverlayToast: notification => ipcRenderer.send(channels.previewOverlayToast, notification),
   dismissOverlayToast: () => ipcRenderer.send(channels.dismissOverlayToast),
   triggerOverlayToastAction: actionId => ipcRenderer.send(channels.overlayToastAction, actionId),
   onOverlayToastAction: listener => {
-    const wrapped = (_event: Electron.IpcRendererEvent, actionId: Parameters<typeof listener>[0]): void => listener(actionId)
+    const wrapped = (_event: unknown, actionId: Parameters<typeof listener>[0]): void => listener(actionId)
     ipcRenderer.on(channels.overlayToastAction, wrapped)
     return () => ipcRenderer.off(channels.overlayToastAction, wrapped)
   },
@@ -551,4 +543,4 @@ const api: NolaTranslatorApi = {
   openReleasePage: (url: string) => invoke(channels.openReleasePage, url),
 }
 
-contextBridge.exposeInMainWorld('nolaTranslator', api)
+Object.defineProperty(window, 'nolaTranslator', { value: Object.freeze(api) })

@@ -1,0 +1,107 @@
+import { spawnSync } from 'node:child_process'
+import { existsSync, writeFileSync } from 'node:fs'
+import { delimiter, resolve } from 'node:path'
+import { fileURLToPath } from 'node:url'
+import { createRequire } from 'node:module'
+
+const cwd = fileURLToPath(new URL('../', import.meta.url))
+const require = createRequire(import.meta.url)
+const tauri = require.resolve('@tauri-apps/cli/tauri.js')
+const env = { ...process.env }
+const win = process.platform === 'win32'
+const mac = process.platform === 'darwin'
+if (win) {
+  // PowerShell 7 may otherwise hide Windows PowerShell's built-in modules.
+  const modules = resolve(env.SystemRoot, 'System32/WindowsPowerShell/v1.0/Modules')
+  env.PSModulePath = modules + delimiter + (env.PSModulePath ?? '')
+}
+if (mac) env.MACOSX_DEPLOYMENT_TARGET = '13.0'
+const local = resolve(cwd, '.cache/cargo')
+if (existsSync(resolve(local, 'bin', process.platform === 'win32' ? 'cargo.exe' : 'cargo'))) {
+  env.CARGO_HOME = local
+  env.RUSTUP_HOME = resolve(cwd, '.cache/rustup')
+  const pathKey = Object.keys(env).find(key => key.toLowerCase() === 'path') ?? 'PATH'
+  env[pathKey] = resolve(local, 'bin') + delimiter + process.env.PATH
+}
+function run(cmd, args) {
+  const result = spawnSync(cmd, args, { stdio: 'inherit', env, cwd })
+  if (result.error) throw result.error
+  if (result.status !== 0) process.exit(result.status ?? 1)
+}
+const args = process.argv.slice(2)
+if (['audio', 'build', 'dev'].includes(args[0])) {
+  run('cargo', ['build', '--locked', '--release', '--manifest-path', 'native/audio-resample/Cargo.toml'])
+}
+if (args[0] === 'build') {
+  run(process.execPath, ['scripts/build-python.mjs'])
+  run(process.execPath, ['scripts/build-browser-host.mjs'])
+  if (win) {
+    for (const script of ['build-game-hook', 'build-game-unity']) {
+      run('powershell', ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', 'scripts/' + script + '.ps1'])
+    }
+  } else {
+    run(process.execPath, ['scripts/build-screen-target.mjs'])
+    run(process.execPath, ['scripts/build-game-unity.mjs'])
+    run(process.execPath, [tauri, 'icon', 'assets/brand/nola-logo.svg', '--output', 'artifacts/tauri-base/icons'])
+  }
+  const resources = {
+    '../artifacts/tauri-base/engine/dist/NolaPythonEngine/': 'engine/',
+    '../build/tray.png': 'tray.png',
+    ...(win ? {
+      '../artifacts/browser-host/NolaBrowserHost.exe': 'browser/NolaBrowserHost.exe',
+      '../build/game-unity/': 'game-unity/',
+      '../build/game-hook/': 'game-hook/',
+      '../build/icon.ico': 'icon.ico',
+    } : {
+      '../artifacts/browser-host/NolaBrowserHost': 'browser/NolaBrowserHost',
+      '../artifacts/browser-host/host.py': 'browser/host.py',
+      '../build/game-unity/mono-x64/': 'game-unity/mono-x64/',
+      '../build/screen-target/nola-screen-target': 'screen-target/nola-screen-target',
+    }),
+  }
+  const ffmpeg = win ? 'ffmpeg.exe' : 'ffmpeg'
+  for (const suffix of ['', '.LICENSE', '.README']) {
+    if (suffix && !existsSync(resolve(cwd, 'node_modules/ffmpeg-static', ffmpeg + suffix))) continue
+    resources['../node_modules/ffmpeg-static/' + ffmpeg + suffix] = 'media/' + ffmpeg + suffix
+  }
+  const { author, description, license } = require('../package.json')
+  const bundle = {
+    resources, publisher: author, shortDescription: description, license,
+    category: mac ? 'Productivity' : 'Utility',
+    targets: win ? ['nsis'] : mac ? ['dmg'] : ['deb', 'rpm'],
+  }
+  if (!win) {
+    const icons = ['32x32.png', '64x64.png', '128x128.png', '128x128@2x.png']
+    if (mac) icons.push('icon.icns')
+    bundle.icon = icons.map(icon => '../artifacts/tauri-base/icons/' + icon)
+  }
+  if (mac) {
+    writeFileSync(resolve(cwd, 'artifacts/tauri-base/Info.plist'), [
+      '<?xml version="1.0" encoding="UTF-8"?>',
+      '<plist version="1.0"><dict>',
+      '<key>NSMicrophoneUsageDescription</key>',
+      '<string>Nola uses the selected microphone for live translation.</string>',
+      '<key>NSScreenCaptureUsageDescription</key>',
+      '<string>Nola captures the selected screen or window to translate its text.</string>',
+      '<key>NSAudioCaptureUsageDescription</key>',
+      '<string>Nola transcribes audio from the selected application or system output.</string>',
+      '</dict></plist>',
+    ].join('\n'))
+    bundle.macOS = {
+      infoPlist: '../artifacts/tauri-base/Info.plist', minimumSystemVersion: '13.0',
+      signingIdentity: '-', hardenedRuntime: false,
+    }
+  } else if (!win) {
+    const common = ['fontconfig', 'pulseaudio-utils', 'xdg-utils']
+    bundle.linux = {
+      deb: { depends: [...common, 'libwebkit2gtk-4.1-0', 'libayatana-appindicator3-1', 'libsecret-1-0',
+        'libpipewire-0.3-0 | libpipewire-0.3-0t64', 'libxdo3', 'libx11-6'] },
+      rpm: { depends: [...common, 'webkit2gtk4.1', '(libayatana-appindicator-gtk3 or libappindicator-gtk3)',
+        'libsecret', 'pipewire-libs', 'libxdo', 'libX11'] },
+    }
+  }
+  args.push('--config', JSON.stringify({ bundle }))
+}
+if (args[0] !== 'audio') {
+  run(process.execPath, [tauri, ...args])
+}

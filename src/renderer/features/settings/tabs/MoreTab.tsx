@@ -205,7 +205,6 @@ function IdentityRow({ name, description, image, fallback, isLogo, action }: Ide
 export interface ExternalActionProps { href: string; label: string; accessibleLabel?: string; icon?: ReactNode }
 
 function ExternalAction({ href, label, accessibleLabel, icon }: ExternalActionProps) {
-  // Electron opens HTTPS links in the default browser through setWindowOpenHandler.
   // Keep external actions as anchors while reusing the shared outlined button appearance.
   return (
     <Button nativeButton={false} role="link" variant="secondary" size="sm" className="settings-more__link no-underline"

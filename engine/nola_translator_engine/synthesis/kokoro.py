@@ -18,6 +18,7 @@ import wave
 import numpy as np
 
 from ..backend.gateway.operations import SynthesisChunk, SynthesisResult
+from ..optional_components import KOKORO_PHONEMES, KOKORO_PYTORCH, activate_component
 from ..recognition.base import ModelUnavailable
 from ..translation.onnx_causal import open_onnx_session
 
@@ -33,6 +34,8 @@ class KokoroUnavailable(ModelUnavailable):
 def _official_kmodel():
     """Load the official model module without importing Kokoro's unused G2P pipeline."""
     with _KMODEL_IMPORT_LOCK:
+        activate_component(KOKORO_PHONEMES)
+        activate_component(KOKORO_PYTORCH)
         package = sys.modules.get("kokoro")
         existing = getattr(package, "KModel", None) if package is not None else None
         if existing is not None:
@@ -79,6 +82,7 @@ class KokoroPhonemizer:
 
     def __init__(self) -> None:
         try:
+            activate_component(KOKORO_PHONEMES)
             import espeakng_loader
             from phonemizer.backend import EspeakBackend
             from phonemizer.backend.espeak.wrapper import EspeakWrapper

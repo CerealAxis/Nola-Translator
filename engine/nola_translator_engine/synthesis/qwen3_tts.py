@@ -8,6 +8,8 @@ import sys
 from threading import RLock
 from types import ModuleType
 
+from ..optional_components import QWEN_TTS, activate_component
+
 
 _REQUIRED_DISTRIBUTIONS = (
     "qwen-tts",
@@ -32,6 +34,7 @@ def _installed_version(distribution: str) -> str | None:
 
 
 def _require_components() -> None:
+    activate_component(QWEN_TTS)
     missing = [name for name in _REQUIRED_DISTRIBUTIONS if _installed_version(name) is None]
     if missing:
         raise Qwen3TtsRuntimeError(

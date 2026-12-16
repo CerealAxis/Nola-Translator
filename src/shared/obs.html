@@ -1,0 +1,42 @@
+<!doctype html><meta charset="utf-8"><title>Nola OBS</title>
+<style>
+body{margin:0;background:transparent;overflow:hidden}
+main{position:absolute;inset:0}
+section{transition:opacity .2s}
+@media(prefers-reduced-motion:reduce){section{transition:none}}
+</style>
+<main></main>
+<script>
+const box=document.querySelector('main')
+const stream=new EventSource(location.pathname+'/events')
+let timers=[]
+function clear(){
+  timers.forEach(clearTimeout)
+  timers=[]
+  box.replaceChildren()
+}
+stream.onerror=clear
+stream.onmessage=event=>{
+  clear()
+  const {style,layout,lines}=JSON.parse(event.data)
+  Object.assign(box.style,layout.frame)
+  for(const line of lines) {
+    if (style.display==='target'&&!line.target || style.display==='source'&&!line.source) continue
+    const row=document.createElement('section')
+    Object.assign(row.style,layout.row)
+    for(const field of ['source','target']){
+      const part=document.createElement('div')
+      part.dir='auto'
+      part.textContent=line[field]
+      Object.assign(part.style,layout[field])
+      row.append(part)
+    }
+    box.append(row)
+    if(style.duration){
+      const remaining=line.at+style.duration*1000-Date.now()
+      timers.push(setTimeout(()=>row.style.opacity=0,Math.max(0,remaining-200)))
+      timers.push(setTimeout(()=>row.remove(),Math.max(0,remaining)))
+    }
+  }
+}
+</script>

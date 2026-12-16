@@ -27,11 +27,12 @@ static LRESULT CALLBACK windowProcedure(HWND window, UINT message, WPARAM first,
     }
     return DefWindowProcW(window, message, first, second);
 }
-int main() {
+int main(int argc, char **argv) {
     WNDCLASSW type{}; type.lpfnWndProc = windowProcedure; type.hInstance = GetModuleHandleW(nullptr); type.lpszClassName = L"NolaHookFixture";
     if (!RegisterClassW(&type)) return 1;
     HWND window = CreateWindowW(type.lpszClassName, L"Nola Hook Fixture", WS_OVERLAPPEDWINDOW, 0, 0, 300, 200, nullptr, nullptr, type.hInstance, nullptr);
     if (!window) return 1;
+    if (argc == 2 && strcmp(argv[1], "--visible") == 0) ShowWindow(window, SW_SHOWNOACTIVATE);
     std::cout << "{\"handle\":\"" << reinterpret_cast<uintptr_t>(window) << "\",\"offset\":\"" << std::hex << (reinterpret_cast<uintptr_t>(displayDialogue) - reinterpret_cast<uintptr_t>(GetModuleHandleW(nullptr))) << "\",\"ansiOffset\":\"" << (reinterpret_cast<uintptr_t>(displayAnsi) - reinterpret_cast<uintptr_t>(GetModuleHandleW(nullptr))) << "\"}\n" << std::flush;
     SetTimer(window, 1, 200, nullptr);
     MSG message;

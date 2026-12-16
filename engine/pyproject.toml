@@ -32,7 +32,6 @@ dependencies = [
   "sounddevice==0.5.3; sys_platform == 'darwin'",
   "psutil==7.2.2; sys_platform != 'win32'",
   "pyopenjtalk-plus==0.4.1.post10",
-  "scipy==1.15.3",
   "sentence-stream==1.4.0",
   "soundfile==0.14.0",
   "SudachiDict-core==20261015",
@@ -62,4 +61,4 @@ pythonpath = ["."]
 testpaths = ["tests"]
 
 [tool.setuptools.package-data]
-nola_translator_engine = ["backend/*.LICENSE", "backend/translation-prompts.json", "recognition/*.onnx", "recognition/*.LICENSE", "recognition/speaker_campplus.json"]
+nola_translator_engine = ["component-wheels.json", "backend/*.LICENSE", "backend/translation-prompts.json", "recognition/*.onnx", "recognition/*.LICENSE", "recognition/speaker_campplus.json"]

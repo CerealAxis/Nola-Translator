@@ -7,7 +7,6 @@ export type EditorShortcut = keyof typeof EDITOR_SHORTCUT_DEFAULTS
 const KEYS: Record<string, string> = { ' ': 'Space', ArrowLeft: 'Left', ArrowRight: 'Right', ArrowUp: 'Up', ArrowDown: 'Down',
   '+': 'Plus', '-': 'Minus', ',': 'Comma', '.': 'Period', '/': 'Slash', '\\': 'Backslash', ';': 'Semicolon', "'": 'Quote', '[': 'BracketLeft', ']': 'BracketRight', '`': 'Backquote', '=': 'Equal' }
 const SPECIAL_KEYS = ['Space', 'Tab', 'Enter', 'Escape', 'Backspace', 'Delete', 'Insert', 'Home', 'End', 'PageUp', 'PageDown', 'Up', 'Down', 'Left', 'Right', ...Object.values(KEYS)]
-const PUNCTUATION = Object.fromEntries(Object.entries(KEYS).filter(([key]) => key.length === 1 && key !== ' ').map(([key, name]) => [name, key]))
 const ALIASES: Record<string, string> = { commandorcontrol: 'Control', cmdorctrl: 'Control', ctrl: 'Control', control: 'Control', shift: 'Shift', alt: 'Alt', option: 'Alt', meta: 'Super', super: 'Super', command: 'Super', cmd: 'Super' }
 
 export function normalizeShortcut(value: string, mac = false): string {
@@ -34,8 +33,4 @@ export function shortcutFromEvent(event: Pick<KeyboardEvent, 'key' | 'code' | 'c
 export function matchesShortcut(binding: string, event: KeyboardEvent): boolean {
   const pressed = shortcutFromEvent(event)
   return !!binding && !!pressed && normalizeShortcut(binding) === normalizeShortcut(pressed)
-}
-
-export function electronShortcut(binding: string): string {
-  return binding.split('+').map(key => key === 'Plus' ? key : PUNCTUATION[key] ?? key).join('+')
 }

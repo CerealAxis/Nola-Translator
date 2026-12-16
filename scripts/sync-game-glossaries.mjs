@@ -4,7 +4,7 @@ import { resolve } from 'node:path'
 import { createServer } from 'vite'
 
 const website = resolve(process.argv[2] ?? '../Nola-Website')
-const output = resolve('src/main/game-glossaries.json')
+const output = resolve('src/shared/game-glossaries.json')
 const previous = JSON.parse(await readFile(output, 'utf8'))
 const games = {
   cs2: 'Counter-Strike 2',

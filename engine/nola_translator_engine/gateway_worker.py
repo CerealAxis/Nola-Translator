@@ -12,7 +12,6 @@ from contextlib import asynccontextmanager
 from dataclasses import asdict
 import io
 import json
-from math import gcd
 import os
 from pathlib import Path
 import sys
@@ -21,6 +20,8 @@ from uuid import uuid4
 import wave
 
 import numpy as np
+
+from .audio.polyphase import resample_pcm
 
 MAX_LINE = 40 * 1024 * 1024
 MAX_AUDIO_SECONDS = 300
@@ -90,11 +91,7 @@ def decode_file(encoded: str) -> np.ndarray:
     else:
         values = np.frombuffer(pcm, dtype='<i2' if width == 2 else '<i4').astype(np.float32) / (32768 if width == 2 else 2147483648)
     samples = values.reshape(-1, channels).mean(axis=1)
-    if rate != 16000:
-        from scipy.signal import resample_poly
-        factor = gcd(rate, 16000)
-        samples = resample_poly(samples, 16000 // factor, rate // factor)
-    return np.asarray(samples, dtype=np.float32)
+    return resample_pcm(samples, rate, 16000)
 
 
 class PersistentSynthesizer:

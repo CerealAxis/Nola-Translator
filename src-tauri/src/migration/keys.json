@@ -1,0 +1,28 @@
+{
+  "keys": [
+    "nola.playground.memories",
+    "nola.sidebar.pinned-features",
+    "nola.live.display-language",
+    "nola.game-translation-review.v1",
+    "nola:game-ocr-regions:v1",
+    "nola:game-area-presets:v1",
+    "nola:game-preview-settings:v1",
+    "nola:game-voice-settings:v1",
+    "nola:game-unity-preview:v1",
+    "nola-sidebar-width",
+    "obs.style",
+    "obs.workspace",
+    "obs.meeting",
+    "video-style",
+    "heroui-theme",
+    "editorcn:emoji-recent",
+    "editorcn:emoji-tone"
+  ],
+  "prefixes": [
+    "nola.local-call:",
+    "nola.native.draft:",
+    "nola:text-processing-preview:",
+    "nola:index-translate-vision-supplement:",
+    "nola-comic-current-page:"
+  ]
+}

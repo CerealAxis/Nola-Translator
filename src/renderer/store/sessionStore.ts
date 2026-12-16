@@ -571,12 +571,6 @@ export function attachSessionStore(next: NolaBridge): void {
   const buffered: EngineChannelEvent[] = []
   const applyEvent = (event: EngineChannelEvent) => {
     switch (event.type) {
-      /*
-      * Engine process lifecycle: the only source of `engineStatus`. The main
-      * process forwards `EngineProcess.state` on this same channel
-      * (`forwardState` in `src/main/ipc.ts`). Crashes arrive here too, because
-      * `engine-process.ts` sets `failed` / `recovering` before it emits them.
-      */
       case 'engineStateChanged':
         // The edge has been seen, so the initial read below must not overwrite it.
         engineStateSeen = true

@@ -1,324 +1,144 @@
 import assert from 'node:assert/strict'
-import { spawn } from 'node:child_process'
-import { createServer } from 'node:net'
-import { createRequire } from 'node:module'
+import { once } from 'node:events'
 import { mkdir, readFile, writeFile } from 'node:fs/promises'
+import { createServer } from 'node:http'
 import { resolve } from 'node:path'
-import { app, BrowserWindow, dialog, ipcMain } from 'electron'
-import { build } from 'esbuild'
 import { PDFDocument } from 'pdf-lib'
+import { runDesktop } from './screen-capture-backend.mjs'
 
-app.disableHardwareAcceleration()
-const output = resolve(
-  process.env.NOLA_COMIC_E2E_OUTPUT || 'artifacts/comic-rewrite/ui',
-)
-app.setPath('userData', resolve(output, `profile-${Date.now()}`))
-const delay = (ms) => new Promise((done) => setTimeout(done, ms))
-const errors = []
-let window, backend, comic
-const evaluate = (expression) =>
-  window.webContents.executeJavaScript(expression, true)
-async function wait(expression) {
-  for (let index = 0; index < 300; index++) {
-    if (await evaluate(`(async()=>Boolean(await (${expression})))()`)) return
-    await delay(50)
-  }
-  throw new Error(
-    `Timed out: ${expression}\n${await evaluate('document.body.innerText.slice(0,1400)')}`,
-  )
+const output = resolve(process.env.NOLA_COMIC_E2E_OUTPUT || 'artifacts/comic-rewrite/ui')
+await mkdir(output, { recursive: true })
+const document = await PDFDocument.create()
+for (let index = 0; index < 2; index++) {
+  const page = document.addPage([400, 600])
+  page.drawText('Nola - Page ' + (index + 1), { x: 40, y: 480, size: 18 })
 }
-async function clickText(text) {
-  const expression = `[...document.querySelectorAll('button')].find(button => button.textContent.trim() === ${JSON.stringify(text)})`
-  await wait(expression)
-  await evaluate(`${expression}.click()`)
-  await delay(120)
-}
-async function input(id, value) {
-  await evaluate(
-    `(() => { const input = document.getElementById(${JSON.stringify(id)}); Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value').set.call(input, ${JSON.stringify(value)}); input.dispatchEvent(new Event('input', { bubbles: true })); })()`,
-  )
-}
-async function run() {
-  await mkdir(output, { recursive: true })
-  const socket = createServer()
-  await new Promise((done) => socket.listen(0, '127.0.0.1', done))
-  const port = socket.address().port
-  await new Promise((done) => socket.close(done))
-  const token = 'comic-e2e-local-control'
-  const baseUrl = `http://127.0.0.1:${port}`
-  backend = spawn(
-    process.env.NOLA_TEST_PYTHON || resolve('.venv/Scripts/python.exe'),
-    [
-      '-c',
-      `import sys; sys.path.insert(0,${JSON.stringify(resolve('engine'))}); import uvicorn; from nola_translator_engine.backend.app import create_app; uvicorn.run(create_app(control_token='${token}'),host='127.0.0.1',port=${port},log_level='warning')`,
-    ],
-    {
-      cwd: process.cwd(),
-      env: {
-        ...process.env,
-        PYTHONPATH: resolve('engine'),
-        NOLA_COMIC_DIR: resolve(output, `library-${Date.now()}`),
-      },
-      windowsHide: true,
-    },
-  )
-  let backendLog = ''
-  backend.stderr.on('data', (value) => {
-    backendLog += String(value)
-  })
-  let ready = false
-  for (let index = 0; index < 200; index++) {
-    try {
-      const response = await fetch(`${baseUrl}/api/v2/health/live`)
-      if (response.ok) {
-        ready = true
-        break
-      }
-    } catch {}
-    await delay(100)
-  }
-  assert.equal(ready, true, backendLog)
-  const settingsBundle = await build({
-    entryPoints: ['src/shared/settings.ts'],
-    bundle: true,
-    platform: 'node',
-    format: 'esm',
-    write: false,
-  })
-  const { DEFAULT_SETTINGS } = await import(
-    'data:text/javascript;base64,' +
-      Buffer.from(settingsBundle.outputFiles[0].text).toString('base64')
-  )
-  const settings = {
-    ...DEFAULT_SETTINGS,
-    uiLanguage: 'zh-CN',
-    onboardingSeen: true,
-    onboardingVersion: 999,
-    onboardingCompletedVersion: 999,
-  }
-  const preload = resolve(output, 'host.cjs')
-  await writeFile(
-    preload,
-    `const {contextBridge,ipcRenderer}=require('electron'); const noop=()=>()=>{}; let settings=${JSON.stringify(settings)}; const invoke=(channel,request)=>ipcRenderer.invoke(channel,request); const onChanged=callback=>{const listener=(_event,value)=>callback(value);ipcRenderer.on('comic:changed',listener);return ()=>ipcRenderer.off('comic:changed',listener)}; contextBridge.exposeInMainWorld('nolaTranslator', {
-    isWindows:true,minimizeMainWindow:()=>{},toggleMainWindowMaximize:()=>{},closeMainWindow:()=>{},isMainWindowMaximized:async()=>false,onMainWindowMaximizedChanged:noop,
-    getSettings:async()=>settings,updateSettings:async patch=>(settings={...settings,...patch}),onSettingsChanged:noop,
-    getEngineState:async()=>'ready',onEngineEvent:noop,onOverlayVisibilityChanged:noop,getOverlayVisibility:async()=>false,onOverlayMenuChanged:noop,onOverlayLockChanged:noop,onOpenAppearance:noop,
-    listMeetings:async()=>[],listDevices:async()=>[],listResources:async()=>({storagePath:'',resources:[]}),getRuntimes:async()=>({}),listComputeDevices:async()=>({devices:[],notes:[],activePlan:null}),getModelStorage:async()=>({activePath:'',configuredPath:'',restartRequired:false}),hasTranslationCredential:async()=>false,
-    gateway:{snapshot:async()=>({models:[],workers:[],resources:[],leases:[],jobs:[]}),onChanged:noop},
-    glossary:{snapshot:async()=>({schemaVersion:1,revision:0,matchingRevision:0,enabled:true,libraries:[]}),onChanged:noop},
-    wordRules:{snapshot:async()=>({schemaVersion:1,revision:0,matchingRevision:0,preserveEnabled:true,maskEnabled:true,libraries:[]}),onChanged:noop},
-    browserConnection:async()=>({enabled:false,registered:false,connections:0,sessionActive:false,captionServiceActive:false,browsers:[]}),checkLatestRelease:async()=>({currentVersion:'1.2.3',latestVersion:null,updateAvailable:false}),showWorkspace:async()=>{},showOverlay:async()=>{},prewarm:async()=>{},enableCaptionService:async()=>{},
-    comic:{ listProjects:()=>invoke('comic:list'),openProject:id=>invoke('comic:open',id),openQuickWorkspace:()=>invoke('comic:quick'),saveQuickToLibrary:id=>invoke('comic:save-quick',id),importProject:request=>invoke('comic:import',request),exportProject:request=>invoke('comic:export',request),deleteProject:id=>invoke('comic:delete',[id]),restoreProject:id=>invoke('comic:restore',[id]),deleteProjects:ids=>invoke('comic:delete',ids),restoreProjects:ids=>invoke('comic:restore',ids),edit:request=>invoke('comic:edit',request),run:request=>invoke('comic:run',request),listTasks:()=>invoke('comic:tasks'),controlTask:(id,action)=>invoke('comic:task-control',{id,action}),image:(projectId,pageId,kind,maxPixels)=>invoke('comic:image',{projectId,pageId,kind,...(maxPixels?{maxPixels}:{})}),thumbnail:(projectId,pageId)=>invoke('comic:image',{projectId,pageId,kind:'source',maxPixels:40000}),listFonts:()=>invoke('comic:fonts'),readFont:family=>invoke('comic:read-font',family),onChanged}
-  });`,
-  )
-  await build({
-    entryPoints: ['src/main/comic.ts'],
-    bundle: true,
-    platform: 'node',
-    format: 'cjs',
-    packages: 'external',
-    outfile: resolve(output, 'comic-main.cjs'),
-  })
-  const { ComicTranslation } = createRequire(import.meta.url)(
-    resolve(output, 'comic-main.cjs'),
-  )
-  window = new BrowserWindow({
-    width: 1500,
-    height: 1000,
-    show: true,
-    frame: false,
-    webPreferences: {
-      preload,
-      contextIsolation: true,
-      sandbox: true,
-      backgroundThrottling: false,
-    },
-  })
-  comic = new ComicTranslation({
-    mainDir: resolve('out/main'),
-    backend: async () => ({
-      baseUrl,
-      authorizationHeader: () => ({ Authorization: `Bearer ${token}` }),
-    }),
-    getMainWindow: () => window,
-    glossary: async () => ({
-      schemaVersion: 1,
-      revision: 0,
-      matchingRevision: 0,
-      enabled: true,
-      libraries: [],
-    }),
-    wordRules: async () => ({
-      schemaVersion: 1,
-      revision: 0,
-      matchingRevision: 0,
-      preserveEnabled: true,
-      maskEnabled: true,
-      libraries: [],
-    }),
-    translate: async (input) => {
-      await delay(350)
-      return input.page.regions
-        .filter(
-          (region) =>
-            !region.ignored && !region.locked && region.sourceText.trim(),
-        )
-        .map((region) => ({ id: region.id, text: '下一站，晴天。' }))
-    },
-    publish: (event) => window.webContents.send('comic:changed', event),
-  })
-  const destination = resolve(output, 'translated.pdf')
-  dialog.showSaveDialog = async () => ({
-    canceled: false,
-    filePath: destination,
-  })
-  window.webContents.on('console-message', (event) => {
-    if (event.level === 'error') errors.push(event.message)
-  })
-  await window.loadFile(resolve('out/renderer/index.html'), {
-    hash: '/comic-translation',
-  })
-  await wait(
-    `document.body.innerText.includes('书架为空') || document.body.innerText.includes('导入漫画')`,
-  )
-  await wait(`!document.getElementById('splash')`)
-  const document = await PDFDocument.create()
-  for (let index = 0; index < 2; index++) {
-    const page = document.addPage([400, 600])
-    page.drawText('Nola - Page ' + (index + 1), { x: 40, y: 480, size: 18 })
-  }
-  const source = resolve(output, '真实导入.pdf')
-  await writeFile(source, await document.save())
-  window.webContents.debugger.attach('1.3')
-  await window.webContents.debugger.sendCommand('Page.enable')
-  await window.webContents.debugger.sendCommand(
-    'Page.setInterceptFileChooserDialog',
-    { enabled: true },
-  )
-  window.webContents.debugger.on(
-    'message',
-    async (_event, method, parameters) => {
-      if (method === 'Page.fileChooserOpened')
-        await window.webContents.debugger.sendCommand('DOM.setFileInputFiles', {
-          backendNodeId: parameters.backendNodeId,
-          files: [source],
-        })
-    },
-  )
-  await clickText('快速翻译')
-  await evaluate(`document.querySelector('.comic-quick-upload').click()`)
-  await wait(
-    `document.querySelectorAll('.comic-workflow__thumbnail').length === 2`,
-  )
-  const bookId = await evaluate(`location.hash.split('/')[2]`)
-  await clickText('进入编辑')
-  await evaluate(`document.querySelector('[aria-label="添加气泡"]').click()`)
-  await delay(80)
-  const rect = await evaluate(
-    `(() => { const r = document.querySelector('.comic-workflow__image-panel:last-child .comic-bubble-canvas').getBoundingClientRect(); return {x:r.x,y:r.y,width:r.width,height:r.height}; })()`,
-  )
-  const a = {
-      x: Math.round(rect.x + rect.width * 0.1),
-      y: Math.round(rect.y + rect.height * 0.08),
-    },
-    b = {
-      x: Math.round(rect.x + rect.width * 0.55),
-      y: Math.round(rect.y + rect.height * 0.32),
-    }
-  window.webContents.sendInputEvent({
-    type: 'mouseDown',
-    button: 'left',
-    clickCount: 1,
-    ...a,
-  })
-  await delay(80)
-  window.webContents.sendInputEvent({ type: 'mouseMove', ...b })
-  await delay(80)
-  window.webContents.sendInputEvent({
-    type: 'mouseUp',
-    button: 'left',
-    clickCount: 1,
-    ...b,
-  })
-  await wait(`document.getElementById('comic-source-text')`)
-  await input('comic-source-text', 'Nola - next station')
-  await wait(
-    `window.nolaTranslator.comic.openProject(${JSON.stringify(bookId)}).then(book=>book.pages[0].regions.some(region=>region.sourceText==='Nola - next station'))`,
-  )
-  await evaluate(
-    `(async()=>{const api=window.nolaTranslator.comic;const book=await api.openProject(${JSON.stringify(bookId)});const configured=await api.edit({projectId:book.id,expectedRevision:book.revision,operationId:crypto.randomUUID(),command:{action:'configure',config:{...book.config,normalModel:'e2e-provider',repairMethod:'telea'}}});await api.edit({projectId:book.id,expectedRevision:configured.revision,operationId:crypto.randomUUID(),command:{action:'savePages',pages:configured.pages.map(page=>({id:page.id,regions:page.regions.length?page.regions:[{...configured.pages[0].regions[0],id:crypto.randomUUID()}]}))}});})()`,
-  )
-  await clickText('退出编辑')
-  await clickText('普通翻译')
-  await wait(
-    `window.nolaTranslator.comic.listTasks().then(tasks=>tasks.at(-1)?.status==='completed')`,
-  )
-  await wait(
-    `[...document.querySelectorAll('[data-slot="toast"][data-type="success"]')].some(node=>node.textContent.includes('处理完成'))`,
-  )
-  const jobs = await evaluate(`window.nolaTranslator.comic.listTasks()`)
-  assert.equal(jobs.at(-1).status, 'completed', JSON.stringify(jobs))
-  await clickText('进入编辑')
-  await wait(
-    `document.getElementById('comic-target-text')?.value === '下一站，晴天。'`,
-  )
-  await input('comic-target-text', '人工编辑已保存。')
-  await wait(
-    `window.nolaTranslator.comic.openProject(${JSON.stringify(bookId)}).then(book=>book.pages[0].regions.some(region=>region.targetText==='人工编辑已保存。'))`,
-  )
-  await clickText('导出')
-  await wait(`document.querySelector('[role="dialog"]')`)
-  await evaluate(
-    `document.querySelector('[role="dialog"] .comic-workflow__dialog-content button:last-child').click()`,
-  )
-  await wait(
-    `[...document.querySelectorAll('[data-slot="toast"][data-type="success"]')].some(node=>node.textContent.includes('导出'))`,
-  )
-  assert.equal(
-    (await PDFDocument.load(await readFile(destination))).getPageCount(),
-    2,
-  )
-  await evaluate(
-    `document.querySelector('[role="dialog"] button[aria-label="关闭"]').click()`,
-  )
-  await evaluate(`location.hash='/comic-translation/${bookId}/reader'`)
-  await wait(`document.querySelector('.comic-canvas__scroll img')`)
-  await clickText('开始翻译')
-  await wait(`document.querySelector('.comic-workflow')`)
-  await clickText('进入编辑')
-  await wait(`document.getElementById('comic-target-text')`)
-  assert.equal(
-    await evaluate(`document.getElementById('comic-target-text').value`),
-    '人工编辑已保存。',
-  )
-  const reloaded = new Promise((done) =>
-    window.webContents.once('did-finish-load', done),
-  )
-  window.webContents.reload()
-  await reloaded
-  await wait(
-    `document.querySelector('.comic-workflow') && !document.getElementById('splash')`,
-  )
-  await clickText('进入编辑')
-  await wait(`document.getElementById('comic-target-text')`)
-  assert.equal(
-    await evaluate(`document.getElementById('comic-target-text').value`),
-    '人工编辑已保存。',
-  )
-  assert.deepEqual(errors, [])
-  console.log('Real comic pipeline UI checks passed')
-}
-app.whenReady().then(async () => {
-  let exitCode = 0
-  try {
-    await run()
-  } catch (error) {
-    console.error(error)
-    exitCode = 1
-  } finally {
-    await comic?.dispose().catch(() => {})
-    backend?.kill()
-    window?.destroy()
-    app.exit(exitCode)
-  }
+const pdf = await document.save()
+await writeFile(resolve(output, '真实导入.pdf'), pdf)
+
+// The desktop, queue, database, image repair and PDF export are real.
+// Keep translation offline by serving only the fixture's MyMemory response.
+const requests = []
+const provider = createServer((req, res) => {
+  requests.push(new URL(req.url, 'http://localhost').searchParams.get('q'))
+  res.setHeader('Content-Type', 'application/json')
+  setTimeout(() => res.end(JSON.stringify({
+    responseStatus: 200, responseData: { translatedText: '下一站，晴天。' },
+  })), 350)
 })
+provider.listen(0, '127.0.0.1')
+await once(provider, 'listening')
+const previous = process.env.NOLA_E2E_COMIC_EXPORT
+process.env.NOLA_E2E_COMIC_EXPORT = '1'
+try {
+  const result = await runDesktop(async (api, { source, endpoint }, { until, sleep }) => {
+    const comic = api.comic
+    const click = async (text, scope = document) => {
+      const button = await until(() => [...scope.querySelectorAll('button')]
+        .find(node => !node.disabled && node.textContent.trim() === text), 'Missing button ' + text)
+      button.click()
+      await sleep(120)
+    }
+    const find = selector => until(() => document.querySelector(selector), selector)
+    const edit = async (id, value) => {
+      const input = await find('#' + id)
+      Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value').set.call(input, value)
+      input.dispatchEvent(new Event('input', { bubbles: true }))
+    }
+    const target = expected => until(() => document.getElementById('comic-target-text')?.value === expected, 'Expected target ' + expected)
+    const success = text => until(() => [...document.querySelectorAll('[data-slot="toast"][data-type="success"]')]
+      .some(node => node.textContent.includes(text)), 'Missing notification ' + text)
+    const existing = sessionStorage.getItem('comic-reload')
+    if (existing) {
+      location.hash = '/comic-translation/' + existing
+      await find('.comic-workflow')
+      await click('进入编辑')
+      await target('人工编辑已保存。')
+      const cv = (await api.listResources()).resources.find(item => item.resourceId === 'python-opencv')
+      if (!cv?.installed) throw Error('Missing OpenCV after translation')
+      return { root: (await api.getModelStorage()).activePath, text: document.getElementById('comic-target-text').value }
+    }
+
+    await api.updateSettings({ translation: { mymemoryEndpoint: endpoint } })
+    if ((await api.getSettings()).translation.mymemoryEndpoint !== endpoint) throw Error('Local provider not configured')
+    await click('快速翻译')
+    const upload = await find('.comic-quick-upload')
+    const transfer = new DataTransfer()
+    transfer.items.add(new File([Uint8Array.from(atob(source), ch => ch.charCodeAt(0))], '真实导入.pdf', { type: 'application/pdf' }))
+    upload.dispatchEvent(new DragEvent('drop', { bubbles: true, cancelable: true, dataTransfer: transfer }))
+    await until(() => document.querySelectorAll('.comic-workflow__thumbnail').length === 2, 'Expected two imported pages')
+    const bookId = location.hash.split('/')[2]
+    await click('进入编辑')
+    const add = await find('[aria-label="添加气泡"]')
+    add.click()
+    await sleep(100)
+    const canvas = await find('.comic-workflow__image-panel:last-child .comic-bubble-canvas')
+    await until(() => canvas.querySelector('.comic-image[data-state="ready"]'), 'Canvas image')
+    const rect = canvas.getBoundingClientRect()
+    // Scripted pointer events cannot own the operating system pointer.
+    canvas.setPointerCapture = () => {}
+    const pointer = (type, x, y) => canvas.dispatchEvent(new PointerEvent(type, {
+      bubbles: true, cancelable: true, pointerId: 1, pointerType: 'mouse', button: 0, buttons: type === 'pointerup' ? 0 : 1,
+      clientX: rect.x + rect.width * x, clientY: rect.y + rect.height * y,
+    }))
+    pointer('pointerdown', 0.1, 0.08)
+    await sleep(80)
+    pointer('pointermove', 0.55, 0.32)
+    await sleep(80)
+    pointer('pointerup', 0.55, 0.32)
+    delete canvas.setPointerCapture
+    await edit('comic-source-text', 'Nola - next station')
+    const saved = (field, text) => until(async () => (await comic.openProject(bookId)).pages[0].regions
+      .some(region => region[field] === text), 'Persisted ' + field)
+    await saved('sourceText', 'Nola - next station')
+    const book = await comic.openProject(bookId)
+    const change = (project, command) => comic.edit({
+      projectId: project.id, expectedRevision: project.revision, operationId: crypto.randomUUID(), command,
+    })
+    const configured = await change(book, { action: 'configure', config: {
+      ...book.config, sourceLanguage: 'en', targetLanguage: 'zh', normalModel: 'cloud:mymemory', repairMethod: 'telea',
+    } })
+    await change(configured, { action: 'savePages', pages: configured.pages.map(page => ({
+      id: page.id,
+      regions: page.regions.length ? page.regions : [{ ...configured.pages[0].regions[0], id: crypto.randomUUID() }],
+    })) })
+    await click('退出编辑')
+    await click('启动', await find('.comic-workflow'))
+    await until(async () => {
+      const task = (await comic.listTasks()).at(-1)
+      if (task?.status === 'failed') throw Error(JSON.stringify(task))
+      return task?.status === 'completed'
+    }, 'Comic job', 90000)
+    await success('处理完成')
+    await click('进入编辑')
+    await target('下一站，晴天。')
+    await edit('comic-target-text', '人工编辑已保存。')
+    await saved('targetText', '人工编辑已保存。')
+    await click('导出')
+    const dialog = await find('[role="dialog"] .comic-workflow__dialog-content')
+    await click('导出', dialog)
+    await success('导出')
+    ;(await find('[role="dialog"] button[aria-label="关闭"]')).click()
+    location.hash = '/comic-translation/' + bookId + '/reader'
+    await find('.comic-canvas__scroll img')
+    await click('启动')
+    await find('.comic-workflow')
+    await click('进入编辑')
+    await target('人工编辑已保存。')
+    sessionStorage.setItem('comic-reload', bookId)
+    location.reload()
+    await new Promise(() => {})
+  }, { source: Buffer.from(pdf).toString('base64'), endpoint: 'http://127.0.0.1:' + provider.address().port + '/get' }, '/comic-translation')
+
+  assert.equal(result.text, '人工编辑已保存。')
+  assert.deepEqual(requests, ['Nola - next station', 'Nola - next station'])
+  const translated = await readFile(resolve(result.root, 'translated.pdf'))
+  assert.equal((await PDFDocument.load(translated)).getPageCount(), 2)
+  await writeFile(resolve(output, 'translated.pdf'), translated)
+  console.log('Tauri comic pipeline UI checks passed')
+} finally {
+  if (previous === undefined) delete process.env.NOLA_E2E_COMIC_EXPORT
+  else process.env.NOLA_E2E_COMIC_EXPORT = previous
+  provider.closeAllConnections()
+  provider.close()
+}

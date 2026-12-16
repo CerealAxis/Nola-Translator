@@ -1341,10 +1341,7 @@ html[data-overlay-menu-input="pointer"] .nola-caption-menu .nola-menu-item {
    * outside the window and is clipped away. The inset also gives the shadow
    * somewhere to land instead of leaking back over the corners.
    *
-   * `src/main/windows.ts` mirrors this value as `OVERLAY_CARD_INSET` and adds
-   * it to the minimum height, because `minHeight` pins the window rectangle
-   * while the card only gets the content box. The window itself does not
-   * shrink, so every track still gets its first line at the new minimum.
+   * The host includes both insets when computing the minimum window height.
    *
    * The same 6px also caps the shadow's blur radius — see the card rule below.
    */

@@ -7,7 +7,8 @@ from math import gcd
 
 import numpy as np
 from numpy.typing import NDArray
-from scipy.signal import resample_poly
+
+from .polyphase import resample_pcm
 
 
 TARGET_SAMPLE_RATE = 16_000
@@ -33,9 +34,7 @@ class StreamingAudioNormalizer:
         self.input_rate = input_rate
         self.channels = channels
         common = gcd(input_rate, TARGET_SAMPLE_RATE)
-        self.up = TARGET_SAMPLE_RATE // common
-        self.down = input_rate // common
-        self.history_samples = max(64, self.down * 16)
+        self.history_samples = max(64, (input_rate // common) * 16)
         self.history = np.empty(0, dtype=np.float32)
         self.pending = np.empty(0, dtype=np.float32)
         self.total_input_samples = 0
@@ -67,7 +66,7 @@ class StreamingAudioNormalizer:
             self.total_output_samples += output.size
         else:
             combined = np.concatenate((self.history, mono))
-            resampled = resample_poly(combined, self.up, self.down).astype(np.float32, copy=False)
+            resampled = resample_pcm(combined, self.input_rate, TARGET_SAMPLE_RATE)
             self.total_input_samples += mono.size
             target_total = round(self.total_input_samples * TARGET_SAMPLE_RATE / self.input_rate)
             new_sample_count = max(0, target_total - self.total_output_samples)

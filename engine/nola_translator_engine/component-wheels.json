@@ -66,5 +66,288 @@
       1758941,
       "dfc90631aa2276d2165e1995bc94b56c9f5bc27b875f43fb7d67e4a3b7346d4f"
     ]
+  },
+  "attrs": {
+    "any": [
+      "64/b4/17d4b0b2a2dc85a6df63d1157e028ed19f90d4cd97c36717afef2bc2f395/attrs-26.1.0-py3-none-any.whl",
+      67548,
+      "c647aa4a12dfbad9333ca4e71fe62ddc36f4e63b2d260a37a8b83d2f043ac309"
+    ]
+  },
+  "babel": {
+    "any": [
+      "71/3b/ddf4b07be846bfa361683729b5948c9c61a87fbdf09e69540d8e586bb7c5/babel-2.19.0-py3-none-any.whl",
+      10983582,
+      "6d49734aed1d595b2c065d012174df8c83964692f26fc461702281634dd7555b"
+    ]
+  },
+  "cloudpickle": {
+    "any": [
+      "a4/42/3b121b42b114919ffc6195a81c1c7065a465f62f46477fbdb87a07699e51/cloudpickle-3.1.3-py3-none-any.whl",
+      22399,
+      "1654f4f18e416447210a63c5c25a135d65a292156aa5fa519dfa4baf7726dddb"
+    ]
+  },
+  "csvw": {
+    "any": [
+      "13/24/5cc1856702552036b26dd0d3976785eb5970c0730418369c4c822a51167d/csvw-4.2.0-py2.py3-none-any.whl",
+      69414,
+      "23197270be72dd2cec99a7adb90f8da76d9e56f1c7f68a436f381fceea26b84f"
+    ]
+  },
+  "dlinfo": {
+    "any": [
+      "da/90/022c79d6e5e6f843268c10b84d4a021ee3afba0621d3c176d3ff2024bfc8/dlinfo-2.0.0-py3-none-any.whl",
+      3654,
+      "b32cc18e3ea67c0ca9ca409e5b41eed863bd1363dbc9dd3de90fedf11b61e7bc"
+    ]
+  },
+  "espeakng_loader": {
+    "win32-x64": [
+      "9d/ed/a3d872fbad4f3a3f3db0e8c31768ab14e77cd77306de16b8b20b1e1df7ea/espeakng_loader-0.2.4-py3-none-win_amd64.whl",
+      9437292,
+      "41f1e08ac9deda2efd1ea9de0b81dab9f5ae3c4b24284f76533d0a7b1dd7abd7"
+    ],
+    "darwin-arm64": [
+      "a8/26/258c0cd43b9bc1043301c5f61767d6a6c3b679df82790c9cb43a3277b865/espeakng_loader-0.2.4-py3-none-macosx_11_0_arm64.whl",
+      9892565,
+      "d27cdca31112226e7299d8562e889d3e38a1e48055c9ee381b45d669072ee59f"
+    ],
+    "darwin-x64": [
+      "f8/92/f44ed7f531143c3c6c97d56e2b0f9be8728dc05e18b96d46eb539230ed46/espeakng_loader-0.2.4-py3-none-macosx_10_12_x86_64.whl",
+      9938387,
+      "b77477ae2ddf62a748e04e49714eabb2f3a24f344166200b00539083bd669904"
+    ],
+    "linux-x64": [
+      "de/1e/25ec5ab07528c0fbb215a61800a38eca05c8a99445515a02d7fa5debcb32/espeakng_loader-0.2.4-py3-none-manylinux_2_17_x86_64.manylinux2014_x86_64.whl",
+      10078484,
+      "08721baf27d13d461f6be6eed9a65277e70d68234ff484fd8b9897b222cdcb6d"
+    ]
+  },
+  "isodate": {
+    "any": [
+      "15/aa/0aca39a37d3c7eb941ba736ede56d689e7be91cab5d9ca846bde3999eba6/isodate-0.7.2-py3-none-any.whl",
+      22320,
+      "28009937d8031054830160fce6d409ed342816b543597cece116d966c6d99e15"
+    ]
+  },
+  "joblib": {
+    "any": [
+      "18/53/84099323c2ec4be98d935f63c033ac4151ee83836ca1050ede3b3aadf155/joblib-1.6.0-py3-none-any.whl",
+      306115,
+      "3dbbf9f6e4b592a2357b854608e980fe6390d131d7a82f011a377ef2ebef7aba"
+    ]
+  },
+  "jsonschema": {
+    "any": [
+      "69/90/f63fb5873511e014207a475e2bb4e8b2e570d655b00ac19a9a0ca0a385ee/jsonschema-4.26.0-py3-none-any.whl",
+      90630,
+      "d489f15263b8d200f8387e64b4c3a75f06629559fb73deb8fdfb525f2dab50ce"
+    ]
+  },
+  "jsonschema_specifications": {
+    "any": [
+      "41/45/1a4ed80516f02155c51f51e8cedb3c1902296743db0bbc66608a0db2814f/jsonschema_specifications-2025.9.1-py3-none-any.whl",
+      18437,
+      "98802fee3a11ee76ecaca44429fda8a41bff98b00a0f2838151b113f210cc6fe"
+    ]
+  },
+  "language_tags": {
+    "any": [
+      "4b/81/1c6903907562e8cccc53971d8c49befbe4a146b8e2a333980bba22a5f15e/language_tags-1.3.2-py3-none-any.whl",
+      216680,
+      "f4feb5034ae57205b80e6dbfbe5efebe03e5f07278579bf9510a05968a377453"
+    ]
+  },
+  "phonemizer_fork": {
+    "any": [
+      "64/f1/0dcce21b0ae16a82df4b6583f8f3ad8e55b35f7e98b6bf536a4dd225fa08/phonemizer_fork-3.3.2-py3-none-any.whl",
+      82700,
+      "97305c76f4183b3825dae8f4c032265fe78c9946ce58c47d4b62161349264b74"
+    ]
+  },
+  "pyparsing": {
+    "any": [
+      "ec/8b/ce4d6756098c77d74e9a6d7c9c3f705d72c66f9e05f4af7a0305c6a2dbb3/pyparsing-3.3.4-py3-none-any.whl",
+      124815,
+      "908d480b884e4c8418067f47abf4c4a90ac920b2b4e9436d6ca18080337b2dac"
+    ]
+  },
+  "python_dateutil": {
+    "any": [
+      "2f/a9/52b89563d154433d79b51ed1eb4842bf7334cb2696891a7fe135618853d7/python_dateutil-4.0.0-py3-none-any.whl",
+      92853,
+      "a5e246f79eb80475e691bf93862cead98decd8a498cf53ba0516fcdc0f50dc1c"
+    ]
+  },
+  "rdflib": {
+    "any": [
+      "10/c2/6604a71269e0c1bd75656d5a001432d16f2cc5b8c057140ec797155c295e/rdflib-7.6.0-py3-none-any.whl",
+      615416,
+      "30c0a3ebf4c0e09215f066be7246794b6492e054e782d7ac2a34c9f70a15e0dd"
+    ]
+  },
+  "referencing": {
+    "any": [
+      "2c/58/ca301544e1fa93ed4f80d724bf5b194f6e4b945841c5bfd555878eea9fcb/referencing-0.37.0-py3-none-any.whl",
+      26766,
+      "381329a9f99628c9069361716891d34ad94af76e461dcb0335825aecc7692231"
+    ]
+  },
+  "rfc3986": {
+    "any": [
+      "c4/e5/63ca2c4edf4e00657584608bee1001302bbf8c5f569340b78304f2f446cb/rfc3986-1.5.0-py2.py3-none-any.whl",
+      31976,
+      "a86d6e1f5b1dc238b218b012df0aa79409667bb209e58da56d0b94704e712a97"
+    ]
+  },
+  "rpds_py": {
+    "win32-x64": [
+      "1c/84/1700cc748d0eaa747486e4e82882d2575224e6e9a3148df583058850c629/rpds_py-2026.9.1-cp312-cp312-win_amd64.whl",
+      222923,
+      "5ce8943f79c2210f7abcc28e86367b03b28d95027fd01c46d2472373ae70c86f"
+    ],
+    "darwin-arm64": [
+      "90/81/ac6a0d064982251856ce009c9e1dd51a34110b3c055aa7d1aad18b4899a3/rpds_py-2026.9.1-cp312-cp312-macosx_11_0_arm64.whl",
+      341380,
+      "e21c1429e205828ea886a2293a4a2c8e01f4c25d9893ca330e97a6cf73f52e7b"
+    ],
+    "darwin-x64": [
+      "5d/34/a828586ea3329fbb50895b50e9cf98ca3d924a9f41a0b26d443bff1b3794/rpds_py-2026.9.1-cp312-cp312-macosx_10_12_x86_64.whl",
+      346822,
+      "50906f5aea24b5a865cbd0a589698288631d9f3a54c3a937c83aefa95a0d14af"
+    ],
+    "linux-x64": [
+      "1d/6d/b26eb1e75395925b3a142ed351cbed2ec8212f5c9d937aee3df32c701baa/rpds_py-2026.9.1-cp312-cp312-manylinux_2_17_x86_64.manylinux2014_x86_64.whl",
+      371261,
+      "addeda51556dac7c1a2f14cda62db8b621cd12afba3091d03a96c72932387eab"
+    ]
+  },
+  "segments": {
+    "any": [
+      "be/60/eef9acce946177f92c9aabf432224d87ab908bafafac516a36ab924199f3/segments-2.4.0-py2.py3-none-any.whl",
+      16321,
+      "4021dc67f201cc03c864c74c618bdb163b1af629da3040babbaa37d8813f3db0"
+    ]
+  },
+  "termcolor": {
+    "any": [
+      "af/8c/27924909b4745a90d931978b76d182b9fb3372e5b88dea6f0221e647ab7b/termcolor-3.4.0-py3-none-any.whl",
+      11620,
+      "eacb73868bc126e423bce347b91a8bbe437851dd2ac6adaf917bfcb087b44d76"
+    ]
+  },
+  "tzdata": {
+    "any": [
+      "0a/66/9a06c2227fedfd4919f0eaaa8b94377d9730882a7e4f95823c9a331ab5e1/tzdata-2026.6-py2.py3-none-any.whl",
+      348210,
+      "0a10eec6e13ef16b627fabed9a5f2ba61a62b1c67f327305f4e7e412a70b4aec"
+    ]
+  },
+  "uritemplate": {
+    "any": [
+      "a9/99/3ae339466c9183ea5b8ae87b34c0b897eda475d2aec2307cae60e5cd4f29/uritemplate-4.2.0-py3-none-any.whl",
+      11488,
+      "962201ba1c4edcab02e60f9a0d3821e82dfc5d2d6662a21abd533879bdb8a686"
+    ]
+  },
+  "markdown_it_py": {
+    "any": [
+      "c9/31/5f0ac2f1a1c67423c995c731a11cd4ad05d081a2be969d74f868bdb9cc70/markdown_it_py-4.3.0-py3-none-any.whl",
+      96951,
+      "7aa1511a46c39138de78d9eba92ce47e63124d8003fc98b3a351909e04239efa"
+    ]
+  },
+  "mdurl": {
+    "any": [
+      "b3/38/89ba8ad64ae25be8de66a6d463314cf1eb366222074cfda9ee839c56a4b4/mdurl-0.1.2-py3-none-any.whl",
+      9979,
+      "84008a41e51615a49fc9966191ff91509e3c40b939176e643fd50a5c2196b8f8"
+    ]
+  },
+  "pygments": {
+    "any": [
+      "71/46/17f022dd3e953bf20a04a028a21ec746d942f8d2af30fa0f124fa0e6a684/pygments-2.21.0-py3-none-any.whl",
+      1250147,
+      "2363c69b61c4a97c838da3b130dcd6468f4848992b21a82f2a63ec34377137d9"
+    ]
+  },
+  "rich": {
+    "any": [
+      "82/3b/64d4899d73f91ba49a8c18a8ff3f0ea8f1c1d75481760df8c68ef5235bf5/rich-15.0.0-py3-none-any.whl",
+      310654,
+      "33bd4ef74232fb73fe9279a257718407f169c09b78a87ad3d296f548e27de0bb"
+    ]
+  },
+  "safetensors": {
+    "win32-x64": [
+      "1b/6d/3fba214c1e5e0f69991677ec3bc17023f0421776975e1de0c682dca475e2/safetensors-0.8.0-cp310-abi3-win_amd64.whl",
+      355540,
+      "096ec1a98435df7beb08853bb5aa9081a84f23d0adc67ed1a0a10550f608373f"
+    ],
+    "darwin-arm64": [
+      "f5/b1/fa7c600e7dceae12e9606c7578cbc9ff1e1ed55844883ee5c92205e86226/safetensors-0.8.0-cp310-abi3-macosx_11_0_arm64.whl",
+      484562,
+      "c80201d22cbf405b80647a60ada77bba06c8fba2da2743ba1e89cdcc39a81f25"
+    ],
+    "darwin-x64": [
+      "39/a0/f718cda65b05407d228f97602cf60dca269c979867aa5beb25410de26cd3/safetensors-0.8.0-cp310-abi3-macosx_10_12_x86_64.whl",
+      473568,
+      "c554f85858e05226d3c2828e32395e677434685d6d94594a41643361c5e837f0"
+    ],
+    "linux-x64": [
+      "28/50/f203ff3a3ddfe19308efc83c5a3a29ed02bf786732ec35e68bf9162f3365/safetensors-0.8.0-cp310-abi3-manylinux_2_17_x86_64.manylinux2014_x86_64.whl",
+      516040,
+      "fd6f3f93c9a0a7cc2788ee63fb763353d4bd2e89b0751bc78fcf7dda00bea774"
+    ]
+  },
+  "shellingham": {
+    "any": [
+      "e0/f9/0595336914c5619e5f28a1fb793285925a8cd4b432c9da0a987836c7f822/shellingham-1.5.4-py2.py3-none-any.whl",
+      9755,
+      "7ecfff8f2fd72616f7481040475a65b2bf8af90a56c89140852d1120324e8686"
+    ]
+  },
+  "transformers": {
+    "any": [
+      "e8/d0/c502b60d684adbd98a8dc7d5bb866842772b816ac4354e4608be240041ae/transformers-5.17.0-py3-none-any.whl",
+      12295140,
+      "78ec1ce21579b38dfb83950a0658cd119f87212a2fcfdff478096ce9d6c03801"
+    ]
+  },
+  "typer": {
+    "any": [
+      "d9/43/a3e7ce867dc4fa852f4223ada99d29bc9ba5faf32496b63ec587cd10a0d7/typer-0.29.3-py3-none-any.whl",
+      121082,
+      "1fd37275046faecc86caa2e0e313978c10db71533fc0fe1a48f4e03a60efc23c"
+    ]
+  },
+  "kokoro": {
+    "any": [
+      "ea/cc/75f41633c75224ba820a4533163bc8b070b6bf25416014074c63284c2d4e/kokoro-0.9.4-py3-none-any.whl",
+      32592,
+      "a129dc6364a286bd6a92c396e9862459d3d3e45f2c15596ed5a94dcee5789efd"
+    ]
+  },
+  "qwen_tts": {
+    "any": [
+      "31/01/95f3ae26f5b7eb2105f69ad2c15af5a28b9ebdd1258a0b27541f5ebd6225/qwen_tts-0.1.1-py3-none-any.whl",
+      113529,
+      "11a290d8dabc7ef91a90c54478c8ab19b3edb1d85c0882313721892bdc4af15d"
+    ]
+  },
+  "loguru": {
+    "any": [
+      "0c/29/0348de65b8cc732daa3e33e67806420b2ae89bdce2b04af740289c5c6c8c/loguru-0.7.3-py3-none-any.whl",
+      61595,
+      "31a33c10c8e1e10422bfd431aeb5d351c7cf7fa671e3c4df004162264b28220c"
+    ]
+  },
+  "win32_setctime": {
+    "any": [
+      "e1/07/c6fe3ad3e685340704d314d765b7912993bcb8dc198f0e7a89382d37974b/win32_setctime-1.2.0-py3-none-any.whl",
+      4083,
+      "95d644c4e708aba81dc3704a116d8cbc974d70b3bdb8be1d150e36be6e9d1390"
+    ]
   }
 }

@@ -8,11 +8,8 @@ import { pathToFileURL } from 'node:url'
 import { randomUUID } from 'node:crypto'
 
 const directory = resolve('artifacts/tts-relay')
-await build({ entryPoints: { relay: 'src/main/tts/tts-provider-relay.ts', speech: 'src/main/astrbot-speech.ts',
-  adapter: 'src/main/tts/adapters/direct-model-adapter.ts' }, bundle: true, platform: 'node', format: 'esm', packages: 'external', outdir: directory })
-const { TtsProviderRelay } = await import(pathToFileURL(resolve(directory, 'relay.js')))
-const { DirectModelTtsAdapter } = await import(pathToFileURL(resolve(directory, 'adapter.js')))
-const { inferAstrBotSpeech } = await import(pathToFileURL(resolve(directory, 'speech.js')))
+await build({ entryPoints: { transport: 'src/tauri/voices/transport.ts' }, bundle: true, platform: 'node', format: 'esm', outdir: directory })
+const { synthesize } = await import(pathToFileURL(resolve(directory, 'transport.js')))
 const wav = Buffer.alloc(76)
 wav.write('RIFF'); wav.writeUInt32LE(68, 4); wav.write('WAVEfmt ', 8); wav.writeUInt32LE(16, 16)
 wav.writeUInt16LE(1, 20); wav.writeUInt16LE(1, 22); wav.writeUInt32LE(24000, 24); wav.writeUInt32LE(48000, 28)
@@ -25,19 +22,41 @@ const provider = createServer(async (request, response) => {
   response.writeHead(200, { 'Content-Type': 'audio/wav' }); response.end(wav)
 })
 await new Promise(done => provider.listen(0, '127.0.0.1', done))
-const relay = new TtsProviderRelay()
+const grant = { token: randomUUID(), url: '' }
+const connection = { id: 'fixture', name: 'Fixture', service: 'openai-tts-api', capability: 'TTS', protocol: '', region: '', workspace: '',
+  endpoint: `http://127.0.0.1:${provider.address().port}/v1`, models: [{ id: 'gpt-4o-mini-tts', name: 'Fixture', enabled: true }] }
+// Stand in for the two native IPC calls while exercising the actual Python and WebView adapters.
+const invoke = async (channel, [id, request]) => {
+  assert.equal(channel, 'voices:provider')
+  assert.equal(id, connection.id)
+  assert.equal(request.url, connection.endpoint + '/audio/speech')
+  assert.equal(request.headers.authorization, undefined)
+  const response = await fetch(request.url, { method: request.method, headers: request.headers, body: request.body })
+  return { status: response.status, data: Buffer.from(await response.arrayBuffer()).toString('base64') }
+}
+const relay = createServer(async (request, response) => {
+  try {
+    assert.equal(request.headers.authorization, 'Bearer ' + grant.token)
+    assert.equal(request.url, '/synthesize')
+    const chunks = []
+    for await (const chunk of request) chunks.push(chunk)
+    const { text, language } = JSON.parse(Buffer.concat(chunks).toString())
+    assert.equal(language, 'fr')
+    const result = await synthesize(invoke, connection, connection.models[0], {
+      id: randomUUID(), kind: 'tts', model: 'cloud:fixture', voice: 'alloy', target: language, text,
+      conditioning: { kind: 'preset', voiceId: 'alloy' }, controls: { speed: 1.1, instruct: 'Read in French' }, output: { format: 'wav' },
+    })
+    response.writeHead(200, { 'Content-Type': 'audio/wav' })
+    response.end(Buffer.from(result.audio.split(',')[1], 'base64'))
+  } catch (error) {
+    console.error(error)
+    response.writeHead(502).end()
+  }
+})
 try {
-  const connection = { id: 'fixture', name: 'Fixture', service: 'openai-tts-api', capability: 'TTS', protocol: '', region: '', workspace: '',
-    endpoint: `http://127.0.0.1:${provider.address().port}/v1`, models: [{ id: 'gpt-4o-mini-tts', name: 'Fixture', enabled: true }] }
-  const adapter = new DirectModelTtsAdapter({ capabilities: async () => { throw new Error('Already resolved') },
-    reference: async () => { throw new Error('No reference needed') },
-    execute: (request, signal) => inferAstrBotSpeech(connection, request, 'fixture-key', signal) })
-  const grant = await relay.register({ schemaVersion: 1, requestId: randomUUID(), modelBinding: 'cloud:fixture',
-    providerId: 'openai-tts-api', modelId: 'gpt-4o-mini-tts', capabilityRevision: 'fixture-v1',
-    voiceRef: { kind: 'preset', modelBinding: 'cloud:fixture', voiceId: 'alloy' }, conditioning: { kind: 'preset', voiceId: 'alloy' },
-    targetLanguage: 'fr', text: ' ', controls: { speed: 1.1, instruct: 'Read in French' }, output: { format: 'wav' } },
-  (request, signal) => adapter.synthesize(request, signal))
-  const python = process.env.NOLA_TEST_PYTHON || resolve('.venv/Scripts/python.exe')
+  await new Promise(done => relay.listen(0, '127.0.0.1', done))
+  grant.url = `http://127.0.0.1:${relay.address().port}/synthesize`
+  const python = process.env.NOLA_TEST_PYTHON || resolve('.venv', process.platform === 'win32' ? 'Scripts/python.exe' : 'bin/python')
   const script = `import asyncio,os,sys,json
 sys.path.insert(0,${JSON.stringify(resolve('engine'))})
 from types import SimpleNamespace
@@ -56,7 +75,8 @@ asyncio.run(main())`
   assert.deepEqual(captured, { model: 'gpt-4o-mini-tts', input: 'Bonjour', voice: 'alloy', response_format: 'wav', instructions: 'Read in French', speed: 1.1 })
   console.log(stdout.trim())
 } finally {
-  await relay.close()
+  relay.closeAllConnections()
+  await new Promise(done => relay.close(done))
   provider.closeAllConnections()
   await new Promise(done => provider.close(done))
 }

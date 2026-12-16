@@ -13,6 +13,7 @@ import numpy as np
 
 from .base import ModelUnavailable, local_hotwords
 from .llama_asr import LlamaAsrRuntime
+from ..audio.polyphase import resample_pcm
 from ..compute import cpu_threads, default_torch_device, release_device_cache, resolve_dtype
 
 
@@ -127,9 +128,7 @@ class VibeVoiceRuntime:
         audio = np.asarray(samples, dtype=np.float32).reshape(-1)
         if not audio.size:
             return audio
-        from scipy.signal import resample_poly
-
-        return np.ascontiguousarray(resample_poly(audio, 3, 2), dtype=np.float32)
+        return resample_pcm(audio, INPUT_SAMPLE_RATE, MODEL_SAMPLE_RATE)
 
     def _transcribe_locked(
         self,

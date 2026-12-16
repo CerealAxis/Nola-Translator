@@ -1,5 +1,8 @@
 # Node.js & frontend
 node_modules/
+/src-tauri/target/
+/src-tauri/gen/
+/native/audio-resample/target/
 out/
 dist/
 .vite/
@@ -9,6 +12,8 @@ coverage/
 /playwright-report/
 /test-results/
 /artifacts/
+/test-webview/
+/test-browser/
 
 # Python
 .pytest_cache/
@@ -68,6 +73,10 @@ Thumbs.db
 # Application settings & credentials
 /data-location.json
 /data-migration-pending.json
+/desktop-data-state.json
+/nola-account.json
+/obs-source.json
+/browser-integrations.json
 /workspace-window.json
 /settings.json
 /settings.json.tmp
@@ -77,14 +86,18 @@ Thumbs.db
 /screen-translation.json
 /game-translation.json
 /glossary.json
+/glossary.json.pre-sync.bak
 /glossary.json.*.tmp
 /word-rules.json
 /word-rules.json.*.tmp
 
 # Application data & caches
+/Data/
 /history.jsonl
 /session-journal/
 /meetings/
+/video-projects/
+/unity-installations/
 /cache/
 /runtimes/
 /.cache/
@@ -92,3 +105,4 @@ Thumbs.db
 /local-call/
 /voices/
 /voices.sqlite3
+/voices.sqlite3-*

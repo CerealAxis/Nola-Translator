@@ -14,8 +14,8 @@ from typing import BinaryIO, Literal
 
 import numpy as np
 from numpy.typing import NDArray
-from scipy.signal import resample_poly
 
+from .polyphase import resample_pcm
 from .resample import FRAME_DURATION_MS, TARGET_SAMPLE_RATE
 
 BITS_PER_SAMPLE = 16
@@ -161,10 +161,8 @@ class Mp3Recorder:
         self.samples_written = 0
         self._lock = threading.Lock()
         common = gcd(sample_rate, self.encoder_sample_rate)
-        self._resample_up = self.encoder_sample_rate // common
-        self._resample_down = sample_rate // common
         self._resample_history = np.empty((0, channels), dtype=np.float32)
-        self._resample_history_samples = max(64, self._resample_down * 16)
+        self._resample_history_samples = max(64, (sample_rate // common) * 16)
         self._resample_input_samples = 0
         self._resample_output_samples = 0
         self._encoder = lameenc.Encoder()
@@ -203,7 +201,7 @@ class Mp3Recorder:
             if self.encoder_sample_rate != self.sample_rate:
                 samples = np.frombuffer(pcm, dtype="<i2").astype(np.float32).reshape(-1, self.channels) / 32768.0
                 combined = np.concatenate((self._resample_history, samples), axis=0)
-                resampled = resample_poly(combined, self._resample_up, self._resample_down, axis=0)
+                resampled = resample_pcm(combined, self.sample_rate, self.encoder_sample_rate)
                 self._resample_input_samples += source_samples
                 target_total = round(self._resample_input_samples * self.encoder_sample_rate / self.sample_rate)
                 new_count = max(0, target_total - self._resample_output_samples)

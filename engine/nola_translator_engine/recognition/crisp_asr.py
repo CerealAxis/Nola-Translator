@@ -9,6 +9,7 @@ from threading import Lock
 import numpy as np
 
 from .base import ModelUnavailable, local_hotwords
+from ..audio.polyphase import resample_pcm
 
 
 def crisp_acceleration_library() -> tuple[str, Path] | None:
@@ -104,10 +105,7 @@ def condition_qwen3_synthesis(session, root: Path, conditioning: dict | None, re
         if samples.ndim > 1:
             samples = samples.mean(axis=1)
         if rate != 24000:
-            from math import gcd
-            from scipy.signal import resample_poly
-            divisor = gcd(rate, 24000)
-            samples = resample_poly(samples, 24000 // divisor, rate // divisor)
+            samples = resample_pcm(samples, rate, 24000)
             rate = 24000
         session.set_voice_samples(samples, rate, condition['transcript'])
     elif condition.get('kind') == 'design':

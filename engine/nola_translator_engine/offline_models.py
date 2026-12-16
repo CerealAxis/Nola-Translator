@@ -32,14 +32,20 @@ from .models.speech_vision_expansion_catalog import (
 )
 from .protocol import NetworkSettings
 from .optional_components import (
-    PIPER_JAPANESE, component_ready, install_component, piper_components, stage_component_wheels,
+    component_ready, install_component, stage_component_wheels, tts_components,
 )
 
 Progress = Callable[[dict], None]
 MAX_REQUEST_BYTES = 1024 * 1024
 MAX_PACKAGE_MODELS = 16
-PIPER_MODELS = {spec.model_id for spec in (*PIPER_ONNX_SPECS, *PIPER_MULTILINGUAL_ONNX_SPECS)}
 COMPONENT_DIRECTORY = ".nola-components"
+
+
+def _components(model_id: str) -> tuple[str, ...]:
+    from .resources import RESOURCE_BY_ID
+
+    resource = RESOURCE_BY_ID.get(model_id)
+    return tts_components(model_id, resource.provider) if resource and resource.kind == "ttsModel" else ()
 
 
 class OfflineError(RuntimeError):
@@ -224,8 +230,9 @@ def inspect(source: Path, model_root: Path, progress: Progress = lambda _: None)
     for spec, variant, directory in selections:
         issue, files = _check(spec, variant, directory, progress)
         installed_issue, _ = _check(spec, "modelscope" if variant == "modelscope" else "huggingface", model_root / spec.directory)
-        installed = not installed_issue and (spec.model_id not in PIPER_MODELS
-                    or all(component_ready(model_root, component) for component in piper_components(spec.model_id)))
+        installed = not installed_issue and all(
+            component_ready(model_root, component) for component in _components(spec.model_id)
+        )
         item = {"id": spec.model_id, "name": spec.model_id, "kind": "model",
                 "bytes": sum(entry.size for entry in spec.files_for(variant)),
                 "status": "invalid" if issue else "installed" if installed else "ready"}
@@ -248,7 +255,7 @@ def install(source: Path, model_root: Path, model_ids: list[str] | None = None,
     for spec, variant, directory in _selections(source):
         if model_ids is not None and spec.model_id not in model_ids:
             continue
-        if install_dependencies and spec.model_id in PIPER_MODELS:
+        if install_dependencies and _components(spec.model_id):
             install_dependencies(spec.model_id, directory)
         if not _check(spec, variant, model_root / spec.directory)[0]:
             continue
@@ -320,8 +327,7 @@ def prepare(model_ids: list[str], model_root: Path, destination: Path,
             if issue:
                 raise OfflineError(issue)
         records.append(_record(spec, catalog_source))
-    components = dict.fromkeys(component for model_id in model_ids if model_id in PIPER_MODELS
-                               for component in piper_components(model_id))
+    components = dict.fromkeys(component for model_id in model_ids for component in _components(model_id))
     wheel_root = (package_root / records[0]["directory"] if export_single else destination) / COMPONENT_DIRECTORY
     for component in components:
         directory = wheel_root / component
@@ -375,11 +381,8 @@ def main() -> None:
         network = NetworkSettings.model_validate(request["network"]) if request.get("network") else None
         source = Path(request["source"]) if "source" in request else None
 
-        def install_piper_dependencies(model_id: str, voice_directory: Path, *, japanese: bool = False):
-            components = piper_components(model_id)
-            if japanese and PIPER_JAPANESE not in components:
-                components += (PIPER_JAPANESE,)
-            for component in components:
+        def install_dependencies(model_id: str, voice_directory: Path, components: tuple[str, ...] | None = None):
+            for component in _components(model_id) if components is None else components:
                 wheel_dir = voice_directory / COMPONENT_DIRECTORY / component
                 wheel_root = voice_directory
                 if not wheel_dir.exists():
@@ -405,10 +408,14 @@ def main() -> None:
                 local_source = known[0][2] if known else source
                 directory, entry = inspect_local(local_source,
                     request.get("repo"), network, emit)
-                if operation == "install" and entry.adapter_id == "piper-onnx":
-                    voice = next((file.path for file in entry.files if file.path.lower().endswith(".onnx")), None)
-                    japanese = bool(voice and _json(directory / f"{voice}.json").get("phoneme_type") == "japanese")
-                    install_piper_dependencies(entry.resource_id, directory, japanese=japanese)
+                if operation == "install" and entry.slot == "synthesis":
+                    phoneme_type = None
+                    if entry.adapter_id == "piper-onnx":
+                        voice = next((file.path for file in entry.files if file.path.lower().endswith(".onnx")), None)
+                        if voice:
+                            phoneme_type = _json(directory / f"{voice}.json").get("phoneme_type")
+                    install_dependencies(entry.resource_id, directory,
+                                         tts_components(entry.resource_id, entry.adapter_id, phoneme_type))
                 if known and not entry.repo.startswith("local/"):
                     known = [item for item in known if entry.repo in (item[0].repo, item[0].modelscope_repo)]
                 if known:
@@ -417,7 +424,8 @@ def main() -> None:
                             expected = {item.path for item in spec.files_for('modelscope' if variant == 'modelscope' else 'huggingface')}
                             selected = replace(entry, files=tuple(item for item in entry.files if item.path in expected))
                             probe_local(known_directory, selected)
-                    result = install(source, root, progress=emit) if operation == "install" else inspect(source, root, emit)
+                    result = (install(source, root, progress=emit, install_dependencies=install_dependencies)
+                              if operation == "install" else inspect(source, root, emit))
                 else:
                     if operation == "install":
                         entry = import_local(local_source, root, request.get("repo"), network, emit, inspection=(directory, entry))
@@ -435,7 +443,7 @@ def main() -> None:
         elif operation == "inspect":
             result = inspect(source, root, emit)
         elif operation == "install":
-            result = install(source, root, request.get("modelIds"), emit, install_dependencies=install_piper_dependencies)
+            result = install(source, root, request.get("modelIds"), emit, install_dependencies=install_dependencies)
         elif operation == "prepare":
             result = prepare(request["modelIds"], root, Path(request["destination"]), network, emit,
                              request.get("modelSource"), request.get("exportModel", False))

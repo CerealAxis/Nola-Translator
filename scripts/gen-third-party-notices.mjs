@@ -1,11 +1,11 @@
 /**
  * 生成 THIRD_PARTY_NOTICES.md（`npm run gen:notices`）。
- * 渲染构建及 electron-builder 提供 JS 清单；Python 以已构建运行时和可选依赖为依据。
+ * 使用 Tauri 的渲染产物、Cargo 依赖图、打包引擎及按需组件。
  * 平台运行时及游戏 Hook 根据发布目录和配置收集。
  */
 import { readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs'
-import { join, resolve } from 'node:path'
-import { createRequire } from 'node:module'
+import { delimiter, dirname, join, resolve } from 'node:path'
+import { execFileSync } from 'node:child_process'
 import process from 'node:process'
 
 const ROOT = resolve(import.meta.dirname, '..')
@@ -21,8 +21,6 @@ const JS_SNAPSHOT = join(ROOT, 'scripts', 'third-party-js-notices.json')
  */
 const CHECK_RENDERER = process.argv.includes('--check-renderer')
 const CHECK_ONLY = process.argv.includes('--check') || CHECK_RENDERER
-
-const manifest = JSON.parse(readFileSync(join(ROOT, 'package.json'), 'utf8'))
 
 /** 收集过程中的异常，全部打印到 stderr 而不是静默丢弃 —— 漏报一条许可证是分发事故。 */
 const unresolved = []
@@ -83,104 +81,8 @@ const isLicenseName = (name) => /^(LICEN[CS]E|COPYING|NOTICE)/i.test(name)
 
 const LLAMA_CPP_LICENSE = "MIT License\n\nCopyright (c) 2023-2026 The ggml authors\n\nPermission is hereby granted, free of charge, to any person obtaining a copy\nof this software and associated documentation files (the \"Software\"), to deal\nin the Software without restriction, including without limitation the rights\nto use, copy, modify, merge, publish, distribute, sublicense, and/or sell\ncopies of the Software, and to permit persons to whom the Software is\nfurnished to do so, subject to the following conditions:\n\nThe above copyright notice and this permission notice shall be included in all\ncopies or substantial portions of the Software.\n\nTHE SOFTWARE IS PROVIDED \"AS IS\", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR\nIMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,\nFITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE\nAUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER\nLIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,\nOUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE\nSOFTWARE."
 
-const CHROMIUM_VERSION = '150.0.7871.114'
-const NODE_VERSION = '24.18.0'
-
-// 引擎自带一整份私有 CPython：build-python-runtime.py 从 base prefix 复制 DLLs/、Lib/ 与 LICENSE*。
-// 正文读 engine/dist/NolaPythonEngine/LICENSE.txt，即随安装包分发的那一份；
-// 版本号另行核对 python3XX.dll 的 ABI 数字，见 collectPythonTree 末尾。
-const CPYTHON_VERSION = '3.12.10'
-const CPYTHON_ENGINE_DIR = join(ROOT, 'engine', 'dist', 'NolaPythonEngine')
-
-// https://chromium.googlesource.com/chromium/src/+/refs/tags/150.0.7871.114/LICENSE
-// Chromium 150.0.7871.114（Electron 43.1.1 内置版本，见 https://releases.electronjs.org/release/v43.1.1）
-const CHROMIUM_LICENSE = `// Copyright 2015 The Chromium Authors
-//
-// Redistribution and use in source and binary forms, with or without
-// modification, are permitted provided that the following conditions are
-// met:
-//
-//     * Redistributions of source code must retain the above copyright
-// notice, this list of conditions and the following disclaimer.
-//     * Redistributions in binary form must reproduce the above
-// copyright notice, this list of conditions and the following disclaimer
-// in the documentation and/or other materials provided with the
-// distribution.
-//     * Neither the name of Google LLC nor the names of its
-// contributors may be used to endorse or promote products derived from
-// this software without specific prior written permission.
-//
-// THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS
-// "AS IS" AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT
-// LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR
-// A PARTICULAR PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT
-// HOLDER OR CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL,
-// SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT
-// LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE,
-// DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY
-// THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
-// (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
-// OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.`
-
-// https://raw.githubusercontent.com/nodejs/node/v24.18.0/LICENSE
-// Node.js 24.18.0（Electron 43.1.1 内置版本）。只取 Node 自身的 MIT 正文，
-// Node LICENSE 里逐项罗列的 deps/* / tools/* 外部维护库由各自的发行包自行附带声明。
-const NODE_LICENSE = `Node.js is licensed for use as follows:
-
-"""
-Copyright Node.js contributors. All rights reserved.
-
-Permission is hereby granted, free of charge, to any person obtaining a copy
-of this software and associated documentation files (the "Software"), to
-deal in the Software without restriction, including without limitation the
-rights to use, copy, modify, merge, publish, distribute, sublicense, and/or
-sell copies of the Software, and to permit persons to whom the Software is
-furnished to do so, subject to the following conditions:
-
-The above copyright notice and this permission notice shall be included in
-all copies or substantial portions of the Software.
-
-THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
-IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
-FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
-AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
-LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING
-FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS
-IN THE SOFTWARE.
-"""
-
-This license applies to parts of Node.js originating from the
-https://github.com/joyent/node repository:
-
-"""
-Copyright Joyent, Inc. and other Node contributors. All rights reserved.
-Permission is hereby granted, free of charge, to any person obtaining a copy
-of this software and associated documentation files (the "Software"), to
-deal in the Software without restriction, including without limitation the
-rights to use, copy, modify, merge, publish, distribute, sublicense, and/or
-sell copies of the Software, and to permit persons to whom the Software is
-furnished to do so, subject to the following conditions:
-
-The above copyright notice and this permission notice shall be included in
-all copies or substantial portions of the Software.
-
-THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
-IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
-FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
-AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
-LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING
-FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS
-IN THE SOFTWARE.
-"""
-
-The Node.js license applies to all parts of Node.js that are not externally
-maintained libraries.`
-
-// ---------------------------------------------------------------------------
-// 上游有明确许可证声明、但分发包内不带许可证文件的组件。
-// 正文逐字取自下列 URL 的对应文件，每条在「Embedded constant license text」
-// 里单独报出来，便于核对来源。
-// ---------------------------------------------------------------------------
+const CPYTHON_ENGINE_DIR = resolve(process.env.NOLA_NOTICES_ENGINE ?? join(ROOT, 'artifacts', 'tauri-base', 'engine', 'dist', 'NolaPythonEngine'))
+const PYTHON = join(CPYTHON_ENGINE_DIR, process.platform === 'win32' ? 'python.exe' : 'bin/python3')
 
 // https://raw.githubusercontent.com/pyinstaller/pyinstaller/v6.21.0/COPYING.txt
 // 浏览器宿主由 `PyInstaller --onefile` 打包（scripts/build-browser-host.ps1），
@@ -825,42 +727,6 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 `
 
-// https://raw.githubusercontent.com/antlr/antlr4/master/LICENSE.txt
-// 仓库根级 LICENSE.txt 覆盖所有 runtime target（含 Python），子目录没有各自的副本。
-// 元数据只写 "BSD" 未标条款数，正文第 3 条（禁止用作者名背书）确认是 BSD-3-Clause。
-const ANTLR4_LICENSE = `Copyright (c) 2012-2022 The ANTLR Project. All rights reserved.
-
-Redistribution and use in source and binary forms, with or without
-modification, are permitted provided that the following conditions
-are met:
-
-1. Redistributions of source code must retain the above copyright
-notice, this list of conditions and the following disclaimer.
-
-2. Redistributions in binary form must reproduce the above copyright
-notice, this list of conditions and the following disclaimer in the
-documentation and/or other materials provided with the distribution.
-
-3. Neither name of copyright holders nor the names of its contributors
-may be used to endorse or promote products derived from this software
-without specific prior written permission.
-
-THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS
-\`\`AS IS'' AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT
-LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR
-A PARTICULAR PURPOSE ARE DISCLAIMED.  IN NO EVENT SHALL THE REGENTS OR
-CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL,
-EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT LIMITED TO,
-PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE, DATA, OR
-PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY OF
-LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING
-NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS
-SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.`
-
-// Apache License 2.0 全文，三个包共用同一份标准文本。
-// https://raw.githubusercontent.com/google/sentencepiece/master/LICENSE
-// https://raw.githubusercontent.com/huggingface/tokenizers/main/LICENSE
-// 三者都没有 NOTICE 文件，所以第 4(d) 条的 NOTICE 传递义务不适用。
 const APACHE_2_0 = `Apache License
 Version 2.0, January 2004
 http://www.apache.org/licenses/
@@ -1068,6 +934,10 @@ limitations under the License.`
  * 再退化到 License 字段的标识符。
  */
 const UPSTREAM_LICENSES = new Map([
+  ['espeakng-loader', {
+    url: 'https://raw.githubusercontent.com/thewh1teagle/espeakng-loader/main/LICENSE',
+    text: "MIT License\n\nCopyright (c) 2025 thewh1teagle\n\nPermission is hereby granted, free of charge, to any person obtaining a copy\nof this software and associated documentation files (the \"Software\"), to deal\nin the Software without restriction, including without limitation the rights\nto use, copy, modify, merge, publish, distribute, sublicense, and/or sell\ncopies of the Software, and to permit persons to whom the Software is\nfurnished to do so, subject to the following conditions:\n\nThe above copyright notice and this permission notice shall be included in all\ncopies or substantial portions of the Software.\n\nTHE SOFTWARE IS PROVIDED \"AS IS\", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR\nIMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,\nFITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE\nAUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER\nLIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,\nOUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE\nSOFTWARE.",
+  }],
   ['loguru', {
     url: 'https://raw.githubusercontent.com/Delgan/loguru/0.7.3/LICENSE',
     text: `MIT License
@@ -1099,16 +969,7 @@ SOFTWARE.
     url: 'https://raw.githubusercontent.com/huggingface/tokenizers/main/LICENSE',
     text: APACHE_2_0,
   }],
-  ['antlr4-python3-runtime', {
-    url: 'https://raw.githubusercontent.com/antlr/antlr4/master/LICENSE.txt',
-    text: ANTLR4_LICENSE,
-  }],
-  // 上游 kamo-naoyuki/pytorch_complex 没有发布任何 LICENSE 文件，仓库根目录与 sdist 源码树里
-  // 都没有；Apache-2.0 来自 PyPI classifier 与 conda-forge recipe 两处一致的元数据声明。
-  ['torch-complex', {
-    url: 'https://pypi.org/pypi/torch-complex/0.4.4/json（License :: OSI Approved :: Apache Software License）',
-    text: APACHE_2_0,
-  }],
+
 ])
 
 
@@ -1127,7 +988,7 @@ const alignLeft = (text) => text.replace(/^[ \t]+/gm, '')
 const entries = new Map()
 
 function addEntry(name, version, licenseText, origin) {
-  const key = `${name} ${version}`
+  const key = `${name}\0${version}`
   const existing = entries.get(key)
   if (existing) {
     // 同一「包名 + 版本」只出现一次；重复到达时保留先到的那份正文。
@@ -1138,12 +999,10 @@ function addEntry(name, version, licenseText, origin) {
 }
 
 async function collectRendererTree() {
-  const { build, loadConfigFromFile, mergeConfig } = await import('vite')
-  const loaded = await loadConfigFromFile({ command: 'build', mode: 'production' }, join(ROOT, 'electron.vite.config.ts'))
-  if (!loaded?.config.renderer) throw new Error('renderer build configuration is unavailable')
+  const { build } = await import('vite')
   const directories = new Set()
-  await build(mergeConfig(loaded.config.renderer, {
-    configFile: false,
+  await build({
+    configFile: join(ROOT, 'vite.tauri.config.ts'),
     root: join(ROOT, 'src', 'renderer'),
     logLevel: 'error',
     build: { write: false },
@@ -1165,7 +1024,7 @@ async function collectRendererTree() {
         }
       },
     }],
-  }))
+  })
   for (const directory of directories) {
     const pkg = JSON.parse(readFileSync(join(directory, 'package.json'), 'utf8'))
     addNodePackage(pkg.name, pkg.version, directory)
@@ -1204,71 +1063,159 @@ function addNodePackage(name, version, directory) {
   addEntry(name, version, licenseText, 'renderer')
 }
 
-async function collectPackagedNodeModules() {
-  const require = createRequire(import.meta.url)
-  const { getCollectorByPackageManager, PM } = require('app-builder-lib/out/node-module-collector')
-  const { TmpDir } = require('temp-file')
-  const temp = new TmpDir()
-  try {
-    const { nodeModules } = await getCollectorByPackageManager(PM.NPM, ROOT, temp)
-      .getNodeModules({ packageName: manifest.name })
-    if (nodeModules.length === 0) throw new Error('electron-builder did not find production dependencies')
-    const queue = [...nodeModules]
-    while (queue.length > 0) {
-      const item = queue.shift()
-      queue.push(...(item.dependencies ?? []))
-      addNodePackage(item.name, item.version, item.dir)
+function collectCargoPackages() {
+  const local = join(ROOT, '.cache', 'cargo')
+  const cargo = join(local, 'bin', process.platform === 'win32' ? 'cargo.exe' : 'cargo')
+  const env = { ...process.env }
+  if (exists(cargo)) {
+    env.CARGO_HOME = local
+    env.RUSTUP_HOME = join(ROOT, '.cache', 'rustup')
+    const path = Object.keys(env).find(key => key.toLowerCase() === 'path') ?? 'PATH'
+    env[path] = join(local, 'bin') + delimiter + env[path]
+  }
+  const targets = ['x86_64-pc-windows-msvc', 'x86_64-unknown-linux-gnu', 'x86_64-apple-darwin', 'aarch64-apple-darwin']
+  const metadata = JSON.parse(execFileSync(exists(cargo) ? cargo : 'cargo', [
+    'metadata', '--locked', '--format-version', '1', '--manifest-path', 'src-tauri/Cargo.toml',
+    '--features', 'custom-protocol', ...targets.flatMap(target => ['--filter-platform', target]),
+  ], { env, cwd: ROOT, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 }))
+  const packages = new Map(metadata.packages.map(pkg => [pkg.id, pkg]))
+  const nodes = new Map(metadata.resolve.nodes.map(node => [node.id, node]))
+  const queue = new Set([metadata.resolve.root])
+  for (const id of queue) {
+    const pkg = packages.get(id)
+    if (pkg.targets.some(target => target.kind.includes('proc-macro'))) continue
+    for (const edge of nodes.get(id).deps) {
+      if (edge.dep_kinds.some(kind => kind.kind === null)) queue.add(edge.pkg)
     }
-  } finally {
-    await temp.cleanup()
+    if (!pkg.source) continue
+    const directory = dirname(pkg.manifest_path)
+    const files = readdirSync(directory, { withFileTypes: true })
+      .filter(entry => entry.isFile() && isLicenseName(entry.name))
+      .map(entry => entry.name).sort()
+    if (pkg.license_file && !files.includes(pkg.license_file)) files.push(pkg.license_file)
+    const texts = files.map(file => readText(join(directory, file))).filter(Boolean)
+    const name = 'Rust crate ' + pkg.name
+    if (!texts.length && !pkg.license) {
+      report('unresolved', name, 'Missing crate license')
+      continue
+    }
+    if (!texts.length) report('manifest', name, pkg.license)
+    addEntry(name, pkg.version, [pkg.license, ...texts].filter(Boolean).join('\n\n'), 'platform')
   }
 }
 
-// ---------------------------------------------------------------------------
-// 树 2：平台运行时
-// ---------------------------------------------------------------------------
-
 function collectPlatformRuntime() {
-  const electronDir = join(ROOT, 'node_modules', 'electron')
-  const electronVersion = JSON.parse(readFileSync(join(electronDir, 'package.json'), 'utf8')).version
-  const electronLicense = readText(join(electronDir, 'LICENSE'))
-  if (electronLicense === null) {
-    report('unresolved', 'electron', 'node_modules/electron/LICENSE 不可读')
-  } else {
-    addEntry('Electron', electronVersion, electronLicense, 'platform')
-  }
+  collectCargoPackages()
+  const ffmpeg = join(ROOT, 'node_modules', 'ffmpeg-static', process.platform === 'win32' ? 'ffmpeg.exe' : 'ffmpeg')
+  const license = readText(ffmpeg + '.LICENSE')
+  const release = JSON.parse(readFileSync(join(dirname(ffmpeg), 'package.json'), 'utf8'))['ffmpeg-static']['binary-release-tag']
+  if (!license || !release) report('unresolved', 'FFmpeg', 'Missing packaged FFmpeg license or release')
+  else addEntry('FFmpeg', release, license, 'platform')
 
-  addEntry('Chromium', CHROMIUM_VERSION, CHROMIUM_LICENSE, 'platform')
-  report('embedded', `Chromium ${CHROMIUM_VERSION}`, 'BSD-3 正文内嵌，取自 https://chromium.googlesource.com/chromium/src/+/refs/tags/150.0.7871.114/LICENSE')
-  addEntry('Node.js', NODE_VERSION, NODE_LICENSE, 'platform')
-  report('embedded', `Node.js ${NODE_VERSION}`, 'MIT 正文内嵌，取自 https://raw.githubusercontent.com/nodejs/node/v24.18.0/LICENSE（Electron 43.1.1 内置版本）')
-
-  // 浏览器宿主由 `PyInstaller --onefile` 打包，bootloader 随 EXE 进入安装包（extraResources）。
-  // 版本从 .venv 的 dist-info 读，跟随 build-browser-host.ps1 实际使用的解释器。
-  if (CHECK_RENDERER) return
+  // Windows distributes the browser host with the PyInstaller bootloader.
+  if (process.platform !== 'win32') return
   const pyinstallerDist = readDistInfo('pyinstaller', PYINSTALLER_SITE_PACKAGES)
   const pyinstallerMetadata = pyinstallerDist ? readText(join(pyinstallerDist.dir, 'METADATA')) : null
   const pyinstallerVersion = pyinstallerMetadata?.match(/^Version:\s*(.+)$/m)?.[1]?.trim()
-  if (pyinstallerVersion) {
+  if (pyinstallerVersion === '6.21.0') {
     addEntry('PyInstaller', pyinstallerVersion, PYINSTALLER_LICENSE, 'platform')
     report('embedded', `PyInstaller ${pyinstallerVersion}`, 'COPYING.txt 正文内嵌，取自 https://raw.githubusercontent.com/pyinstaller/pyinstaller/v6.21.0/COPYING.txt（wheel 内不带许可证文件）')
   } else {
-    report('unresolved', 'PyInstaller', '.venv 里没有可读的 pyinstaller METADATA，无法确认版本；浏览器宿主构建需要它')
+    report('unresolved', 'PyInstaller', 'Verify the browser host bootloader version against the embedded PyInstaller 6.21.0 license')
   }
 }
 
-function collectLlamaRuntime() {
-  const catalog = JSON.parse(readFileSync(join(ROOT, 'build', 'runtime-catalog.json'), 'utf8'))
-  const version = 'b12651'
-  const bundled = catalog.packages.find(item =>
-    item.id === `llama-${version}-vulkan` && item.version === version
-    && item.kind === 'llama' && item.architecture === 'x64' && item.backend === 'vulkan',
-  )
-  if (!bundled) {
-    report('unresolved', 'llama.cpp', 'verify the license for the configured Vulkan runtime version')
-    return
+function runtimePackages() {
+  const read = path => JSON.parse(readFileSync(join(ROOT, path), 'utf8'))
+  const targets = [
+    {
+      ...read('build/runtime-recipes.json'),
+      ...read('build/runtime-catalog.json'),
+      onnx: read('src/shared/onnx-runtime-wheels.json'),
+      crisp: [...read('src/shared/crisp-runtime-wheels.json'), { version: '0.8.43' }],
+    },
+    ...Object.values(read('src/shared/runtime-platforms.json')),
+  ]
+  const packages = new Set()
+  for (const target of targets) {
+    for (const entry of target.packages) {
+      addEntry('llama.cpp', entry.version, LLAMA_CPP_LICENSE, 'platform')
+    }
+    for (const entry of target.crisp) packages.add('crispasr==' + entry.version)
+    for (const recipe of target.recipes) {
+      for (const requirement of recipe.requirements) packages.add(requirement)
+    }
+    for (const part of [...target.onnx, ...target.recipes.flatMap(item => [item.wheel, ...item.companions])]) {
+      const [pkg, version] = part.filename.split('-')
+      packages.add(pkg.replaceAll('_', '-') + '==' + version.split('+')[0])
+    }
   }
-  addEntry('llama.cpp', bundled.version, LLAMA_CPP_LICENSE, 'platform')
+  return [...packages].sort()
+}
+
+// Direct runtime pins are downloaded separately. Keep reviewed license metadata
+// from https://pypi.org/pypi/{name}/{version}/json and the corresponding wheels.
+// A new version must be reviewed before a notice can be generated.
+const runtimeLicenses = new Map([
+  [[
+    'accelerate==1.1.1', 'accelerate==1.15.0', 'compressed-tensors==0.19.0',
+    'sentencepiece==0.2.1', 'transformers==4.46.3', 'transformers==5.17.0',
+  ], APACHE_2_0],
+  [['bitsandbytes==0.45.5', 'bitsandbytes==0.50.2'], "MIT License\n\nCopyright (c) Facebook, Inc. and its affiliates.\n\nPermission is hereby granted, free of charge, to any person obtaining a copy\nof this software and associated documentation files (the \"Software\"), to deal\nin the Software without restriction, including without limitation the rights\nto use, copy, modify, merge, publish, distribute, sublicense, and/or sell\ncopies of the Software, and to permit persons to whom the Software is\nfurnished to do so, subject to the following conditions:\n\nThe above copyright notice and this permission notice shall be included in all\ncopies or substantial portions of the Software.\n\nTHE SOFTWARE IS PROVIDED \"AS IS\", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR\nIMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,\nFITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE\nAUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER\nLIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,\nOUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE\nSOFTWARE."],
+  [['crispasr==0.8.43', 'crispasr==0.8.54', 'crispasr==0.8.55'], LLAMA_CPP_LICENSE],
+  [['funasr==1.4.16'], "MIT License\nCopyright (c) 2025 FunASR\n\nPermission is hereby granted, free of charge, to any person obtaining a copy\nof this software and associated documentation files (the \"Software\"), to deal\nin the Software without restriction, including without limitation the rights\nto use, copy, modify, merge, publish, distribute, sublicense, and/or sell\ncopies of the Software, and to permit persons to whom the Software is\nfurnished to do so, subject to the following conditions:\n\nThe above copyright notice and this permission notice shall be included in\nall copies or substantial portions of the Software.\n\nTHE SOFTWARE IS PROVIDED \"AS IS\", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR\nIMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,\nFITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE\nAUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER\nLIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,\nOUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN\nTHE SOFTWARE."],
+  [['librosa==1.0.0'], "## ISC License\n\nCopyright (c) 2013--2026, librosa development team.\n\nPermission to use, copy, modify, and/or distribute this software for any\npurpose with or without fee is hereby granted, provided that the above\ncopyright notice and this permission notice appear in all copies.\n\nTHE SOFTWARE IS PROVIDED \"AS IS\" AND THE AUTHOR DISCLAIMS ALL WARRANTIES\nWITH REGARD TO THIS SOFTWARE INCLUDING ALL IMPLIED WARRANTIES OF\nMERCHANTABILITY AND FITNESS. IN NO EVENT SHALL THE AUTHOR BE LIABLE FOR\nANY SPECIAL, DIRECT, INDIRECT, OR CONSEQUENTIAL DAMAGES OR ANY DAMAGES\nWHATSOEVER RESULTING FROM LOSS OF USE, DATA OR PROFITS, WHETHER IN AN\nACTION OF CONTRACT, NEGLIGENCE OR OTHER TORTIOUS ACTION, ARISING OUT OF\nOR IN CONNECTION WITH THE USE OR PERFORMANCE OF THIS SOFTWARE."],
+  [[
+    'onnxruntime-directml==1.23.0', 'onnxruntime-directml==1.24.3',
+    'onnxruntime-directml==1.24.4', 'onnxruntime-gpu==1.20.0', 'onnxruntime-gpu==1.20.1',
+    'onnxruntime-gpu==1.28.0', 'onnxruntime-gpu==1.29.0', 'onnxruntime-gpu==1.31.1',
+    'onnxruntime-gpu==1.32.0', 'onnxruntime-openvino==1.23.0', 'onnxruntime-openvino==1.24.1',
+    'onnxruntime-qnn==1.24.3', 'onnxruntime-qnn==1.24.4', 'onnxruntime-webgpu==1.25.1',
+    'onnxruntime-webgpu==1.27.0', 'onnxruntime==1.23.2', 'onnxruntime==1.31.1',
+    'onnxruntime==1.32.0',
+  ], "MIT License\n\nCopyright (c) Microsoft Corporation\n\nPermission is hereby granted, free of charge, to any person obtaining a copy\nof this software and associated documentation files (the \"Software\"), to deal\nin the Software without restriction, including without limitation the rights\nto use, copy, modify, merge, publish, distribute, sublicense, and/or sell\ncopies of the Software, and to permit persons to whom the Software is\nfurnished to do so, subject to the following conditions:\n\nThe above copyright notice and this permission notice shall be included in all\ncopies or substantial portions of the Software.\n\nTHE SOFTWARE IS PROVIDED \"AS IS\", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR\nIMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,\nFITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE\nAUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER\nLIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,\nOUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE\nSOFTWARE."],
+  [['torch-directml==0.2.4.dev240815', 'torch-directml==0.2.5.dev240914'], "MIT"],
+  [[
+    'torch==2.10.0', 'torch==2.11.0', 'torch==2.12.0', 'torch==2.12.1',
+    'torch==2.2.2', 'torch==2.3.1', 'torch==2.4.0', 'torch==2.4.1',
+    'torch==2.5.0', 'torch==2.5.1', 'torch==2.6.0', 'torch==2.7.0',
+    'torch==2.7.1', 'torch==2.8.0', 'torch==2.9.0', 'torch==2.9.1',
+  ], "BSD-3-Clause"],
+  [['torch==2.13.0', 'torch==2.14.0', 'torch==2.14.1'], "Apache-2.0 AND Apache-2.0 WITH LLVM-exception AND BSD-2-Clause AND BSD-3-Clause AND BSL-1.0 AND MIT"],
+  [['torch==2.15.0'], "Apache-2.0 AND Apache-2.0 WITH LLVM-exception AND BSD-2-Clause AND BSD-3-Clause AND BSL-1.0 AND ISC AND MIT AND Zlib"],
+  [[
+    'torchvision==0.17.2', 'torchvision==0.19.1', 'torchvision==0.24.1',
+    'torchvision==0.25.0', 'torchvision==0.26.0', 'torchvision==0.27.0',
+    'torchvision==0.27.1', 'torchvision==0.28.0', 'torchvision==0.29.1',
+    'torchvision==0.29.2',
+  ], "BSD"],
+  [[
+    'xformers==0.0.27', 'xformers==0.0.27.post2', 'xformers==0.0.28.post1',
+    'xformers==0.0.28.post2', 'xformers==0.0.28.post3', 'xformers==0.0.29.post3',
+    'xformers==0.0.30', 'xformers==0.0.31.post1', 'xformers==0.0.32.post2',
+    'xformers==0.0.33', 'xformers==0.0.33.post2', 'xformers==0.0.35',
+  ], "BSD License"],
+].flatMap(([pins, text]) => pins.map(pin => [pin, text])))
+
+function collectOptionalRuntimes() {
+  const included = new Set([...entries.values()].filter(item => item.origin === 'python')
+    .map(item => item.name.toLowerCase().replaceAll('_', '-') + '==' + item.version))
+  for (const pin of runtimePackages()) {
+    if (included.has(pin)) continue
+    const text = runtimeLicenses.get(pin)
+    const [name, version] = pin.split('==')
+    if (!text) report('unresolved', pin, 'Review the license for this runtime recipe')
+    else {
+      if (!text.includes('\n')) report('manifest', pin, text)
+      addEntry(name, version, text, 'python')
+    }
+  }
+  const loader = [...entries.values()].find(entry => entry.name === 'espeakng-loader')
+  if (loader) {
+    const gpl = readText(join(ROOT, 'build/game-hook/licenses/LunaTranslator-GPL-3.0.txt'))
+    if (!gpl) report('unresolved', 'eSpeak NG', 'Missing GPL-3.0 text')
+    else addEntry('eSpeak NG', 'espeakng-loader ' + loader.version, gpl, 'python')
+  }
 }
 
 function collectGameHook() {
@@ -1294,89 +1241,6 @@ function collectGameHook() {
 // 树 3：Python 引擎运行时闭包
 // ---------------------------------------------------------------------------
 
-const PEP508_NAME = /^[A-Za-z0-9]([A-Za-z0-9._-]*[A-Za-z0-9])?/
-
-/** 取 Requires-Dist 里的包名：先剥 extras，再在分隔符处断开。 */
-function parseRequirementName(requirement) {
-  const withoutExtras = requirement.split('[')[0].trim()
-  const match = withoutExtras.match(PEP508_NAME)
-  return match ? match[0] : null
-}
-
-/**
- * 发布轮次是 CPU / x64 / cp312 / win32 的单一组合。pyvenv.cfg 里的开发用解释器（当前是
- * 3.13.x）与它无关，marker 必须按发布轮次而不是开发机求值。
- */
-const RELEASE_PYTHON_VERSION = '3.12'
-const RELEASE_PLATFORM = {
-  sys_platform: 'win32',
-  platform_system: 'Windows',
-  os_name: 'nt',
-  platform_machine: 'AMD64',
-  platform_python_implementation: 'CPython',
-}
-
-/** 逐段比较版本号，缺失的段按 0 处理，这样 `3.12` 与 `3.12.0` 相等。 */
-function compareRelease(left, right) {
-  const l = left.split('.').map(Number)
-  const r = right.split('.').map(Number)
-  for (let i = 0; i < Math.max(l.length, r.length); i += 1) {
-    const a = l[i] ?? 0
-    const b = r[i] ?? 0
-    if (a !== b) return a < b ? -1 : 1
-  }
-  return 0
-}
-
-/** 求值单个 marker 原子条件；无法识别的写法保守放行，以免漏掉真正的依赖。 */
-function atomApplies(atom) {
-  const match = atom.match(/^([a-zA-Z_][a-zA-Z0-9_]*)\s*(==|!=|<=|>=|~=|<|>)\s*"([^"]*)"$/)
-  if (!match) return true
-  const [, key, operator, value] = match
-  if (key === 'extra') return false
-
-  const isVersion = key === 'python_version' || key === 'python_full_version'
-  const actual = isVersion ? RELEASE_PYTHON_VERSION : RELEASE_PLATFORM[key]
-  if (actual === undefined) return true
-
-  if (!isVersion) {
-    if (operator === '==') return actual === value
-    if (operator === '!=') return actual !== value
-    return true
-  }
-
-  const order = compareRelease(actual, value)
-  switch (operator) {
-    case '==': return order === 0
-    case '!=': return order !== 0
-    case '<': return order < 0
-    case '<=': return order <= 0
-    case '>': return order > 0
-    case '>=': return order >= 0
-    default: return order >= 0
-  }
-}
-
-/**
- * 展开 PEP 508 marker。`extra == "..."` 恒为假，因为发布安装不带 optional extra；
- * 版本与平台条件按发布轮次求值 —— `python_version < "3.9"` 这类条件依赖在 CPython 3.12 下
- * 根本不会安装，放行它们会让闭包多出 dist-info 查不到的包。
- */
-function markerApplies(marker) {
-  if (!marker) return true
-  const normalized = marker.replace(/'/g, '"').trim()
-  return normalized.split(/\s+or\s+/).some((branch) =>
-    branch.split(/\s+and\s+/).every((atom) => atomApplies(atom.trim())),
-  )
-}
-
-
-/**
- * 按 METADATA 声明的 Name 精确匹配 dist-info。
- * 目录名只是「规范化名-版本.dist-info」，靠前缀匹配会让互为前缀的名字互相命中：
- * `pyinstaller-6.21.0` 与 `pyinstaller-hooks-contrib-2026.6`、`torch-2.3.1` 与 `torch-complex-0.4.4`
- * 都是这种关系，取错目录会直接把一个包的许可证标到另一个包头上。
- */
 function readDistInfo(name, sitePackages = SITE_PACKAGES) {
   const wanted = name.toLowerCase().replace(/[-_.]+/g, '-')
   let entries
@@ -1398,42 +1262,85 @@ function readDistInfo(name, sitePackages = SITE_PACKAGES) {
   return null
 }
 
-function collectPythonTree() {
-  const baseSitePackages = join(CPYTHON_ENGINE_DIR, 'Lib', 'site-packages')
-  const pyproject = readFileSync(join(ROOT, 'engine', 'pyproject.toml'), 'utf8')
-  // 只取 [project].dependencies 这一段；[project.optional-dependencies] 下的 extra 不参与发布安装。
-  const projectSection = pyproject.split('[project.optional-dependencies]')[0]
-  const dependencyBlock = projectSection.split('dependencies = [')[1]
-  if (!dependencyBlock) {
-    throw new Error('engine/pyproject.toml 里找不到 [project].dependencies')
-  }
-  const roots = [...dependencyBlock.matchAll(/"([^"]+)"/g)]
-    .map((match) => match[1])
-    .filter((requirement) => markerApplies(requirement.split(';').slice(1).join(';')))
-    .map((requirement) => parseRequirementName(requirement))
-    .filter((name) => name !== null)
+// Read the same wheel list used by the component installer. Optional wheels are
+// installed with --no-deps, so traversing their Requires-Dist includes unused tools.
+function componentNotices() {
+  const result = execFileSync(PYTHON, ['-I', '-B', '-c', String.raw`
+from concurrent.futures import ThreadPoolExecutor
+from email.parser import BytesParser
+import hashlib
+import json
+from pathlib import Path
+import platform
+import re
+import sys
+from urllib.request import urlopen
+from zipfile import ZipFile
+from nola_translator_engine.optional_components import COMPONENTS
 
+cache = Path(".cache/notices")
+cache.mkdir(exist_ok=True, parents=True)
+
+def read_wheel(entry):
+    path, size, sha = entry
+    filename = Path(path).name
+    file = cache / filename
+    for base in (Path("artifacts/tts-wheels"), cache):
+        candidate = base / filename
+        if candidate.is_file():
+            file = candidate
+            break
+    if not file.exists():
+        with urlopen("https://files.pythonhosted.org/packages/" + path, timeout=120) as response:
+            data = response.read(size + 1)
+        if len(data) != size or hashlib.sha256(data).hexdigest() != sha:
+            raise ValueError("Component wheel failed SHA-256 verification: " + filename)
+        file.write_bytes(data)
+    with file.open("rb") as stream:
+        if file.stat().st_size != size or hashlib.file_digest(stream, "sha256").hexdigest() != sha:
+            raise ValueError("Component wheel failed SHA-256 verification: " + filename)
+    with ZipFile(file) as wheel:
+        meta = BytesParser().parsebytes(wheel.read(next(p for p in wheel.namelist() if p.endswith(".dist-info/METADATA"))))
+        licenses = []
+        for p in sorted(wheel.namelist()):
+            if re.search(r"(^|/)(licen[cs]e|copying|notice)([._-][^/]*)?$", p, re.I):
+                text = wheel.read(p).decode("utf-8-sig").replace("\r\n", "\n").strip()
+                if text and text not in licenses:
+                    licenses.append(text)
+        return [meta["Name"], meta["Version"], "\n\n".join(licenses), meta["License-Expression"] or meta["License"]]
+
+with ThreadPoolExecutor(max_workers=4) as pool:
+    wheels = sorted({wheel for component in COMPONENTS.values() for wheel in component.wheels})
+    print(json.dumps([platform.python_version(), list(pool.map(read_wheel, wheels))]))
+`], { cwd: ROOT, encoding: 'utf8', maxBuffer: 32 * 1024 * 1024 })
+  const [version, wheels] = JSON.parse(result)
+  for (const [name, release, body, license] of wheels) {
+    const fallback = UPSTREAM_LICENSES.get(name)
+    const text = body || fallback?.text || license
+    if (!text?.trim()) report('unresolved', name, 'Missing optional component license')
+    else {
+      if (!body) report(fallback ? 'embedded' : 'manifest', name, fallback?.url || license)
+      addEntry(name, release, text.replace(/[\t ]+$/gm, ''), 'python')
+    }
+  }
+  return version
+}
+
+function collectPythonTree() {
+  const baseSitePackages = join(CPYTHON_ENGINE_DIR, process.platform === 'win32' ? 'Lib' : 'lib/python3.12', 'site-packages')
+  for (const file of ['optional_components.py', 'component-wheels.json']) {
+    const installed = readText(join(baseSitePackages, 'nola_translator_engine', file))
+    if (!installed || installed !== readText(join(ROOT, 'engine', 'nola_translator_engine', file))) {
+      throw new Error('Rebuild the Tauri Python runtime. The packaged ' + file + ' is out of date.')
+    }
+  }
+  const manifest = JSON.parse(readFileSync(join(CPYTHON_ENGINE_DIR, 'runtime-base.json'), 'utf8'))
+  const cpythonVersion = componentNotices()
+  const required = new Set(manifest.dependencies.map(dep => dep.toLowerCase().replaceAll('_', '-')))
   for (const entry of readdirSync(baseSitePackages, { withFileTypes: true })) {
     if (!entry.isDirectory() || !entry.name.endsWith('.dist-info')) continue
-    const metadata = readText(join(baseSitePackages, entry.name, 'METADATA'))
-    const name = metadata?.match(/^Name:\s*(.+)$/m)?.[1]?.trim()
-    if (name) roots.push(name)
-  }
-
-  const seen = new Map()
-  const queue = roots
-  while (queue.length > 0) {
-    const name = queue.shift()
-    const key = name.toLowerCase().replace(/[-_.]+/g, '-')
-    if (seen.has(key)) continue
-    seen.set(key, name)
-
-    const distInfo = readDistInfo(name, baseSitePackages) ?? readDistInfo(name)
-    if (!distInfo) {
-      report('unresolved', name, '运行时依赖闭包里的包在 .venv 中没有安装，取不到许可证正文')
-      continue
-    }
-
+    const distInfo = { name: entry.name, dir: join(baseSitePackages, entry.name) }
+    const name = entry.name
     const metadataText = readText(join(distInfo.dir, 'METADATA'))
     if (metadataText === null) {
       report('unresolved', name, `${distInfo.name}/METADATA 不可读`)
@@ -1442,16 +1349,14 @@ function collectPythonTree() {
     const metadata = metadataText.split(/\r?\n\r?\n/)[0]
 
     const declaredName = (metadata.match(/^Name:\s*(.+)$/m)?.[1] ?? name).trim()
-    const packageName = declaredName === 'onnxruntime-directml' ? 'onnxruntime' : declaredName
-    const packageDirectory = distInfo.dir.startsWith(baseSitePackages) ? baseSitePackages : SITE_PACKAGES
+    const packageName = declaredName
+    const packageDirectory = baseSitePackages
     const version = (metadata.match(/^Version:\s*(.+)$/m)?.[1] ?? '').trim()
     if (!version) {
       report('unresolved', name, `${distInfo.name}/METADATA 里没有 Version 字段`)
       continue
     }
-    // torch 在 .venv 里装的是 CUDA 轮次，版本号带 +cu126；发布时装的是 CPU 轮次，
-    // 归属声明里不能出现加速器相关的字样，因此只保留上游版本号。
-    const displayVersion = version.replace(/\+.*$/, '')
+    required.delete(declaredName.toLowerCase().replaceAll('_', '-') + '==' + version)
 
     let licenseText = null
     const licenseField = (metadata.match(/^License-Expression:\s*(.+)$/m)?.[1]
@@ -1528,61 +1433,37 @@ function collectPythonTree() {
       continue
     }
 
-    addEntry(declaredName, displayVersion, licenseText, 'python')
-
-    for (const line of metadata.split(/\r?\n/)) {
-      if (!line.startsWith('Requires-Dist:')) continue
-      const requirement = line.slice('Requires-Dist:'.length).trim()
-      if (!markerApplies(requirement.split(';').slice(1).join(';'))) continue
-      const dependencyName = parseRequirementName(requirement)
-      if (dependencyName) queue.push(dependencyName)
-    }
+    addEntry(declaredName, version, licenseText, 'python')
   }
-
-  // 引擎根目录的 LICENSE.txt 由 build-python-runtime.py 从 base prefix 复制而来，是随包分发的那一份；
-  // artifacts/python312 是它的构建来源，内容一致，仅在引擎尚未构建时作为退路。
-  let cpythonLicense = null
-  for (const candidate of [
-    join(CPYTHON_ENGINE_DIR, 'LICENSE.txt'),
-    join(ROOT, 'artifacts', 'python312', 'tools', 'LICENSE.txt'),
+  for (const pin of required) report('unresolved', pin, 'Missing from the packaged Python runtime')
+  const license = ['LICENSE_PYTHON.txt', 'LICENSE.txt', 'LICENSE']
+    .map(file => readText(join(CPYTHON_ENGINE_DIR, file))).find(Boolean)
+  if (!license) report('unresolved', 'CPython', 'Missing license in the packaged Python runtime')
+  else addEntry('CPython', cpythonVersion, license, 'python')
+  const recognition = join(baseSitePackages, 'nola_translator_engine', 'recognition')
+  const speaker = JSON.parse(readFileSync(join(recognition, 'speaker_campplus.json'), 'utf8'))
+  for (const [name, file, version] of [
+    [speaker.model, speaker.license_file, speaker.source_revision],
+    ['Silero VAD', 'silero_vad.LICENSE', 'ONNX'],
   ]) {
-    cpythonLicense = readText(candidate)
-    if (cpythonLicense !== null) break
+    const text = readText(join(recognition, file))
+    if (text) addEntry(name, version, text, 'python')
+    else report('unresolved', name, 'Missing license for bundled model')
   }
-  if (cpythonLicense === null) {
-    report('unresolved', 'CPython', 'engine/dist 与 artifacts/python312 下都没有 LICENSE.txt，引擎尚未构建')
-    return
-  }
-  addEntry('CPython', CPYTHON_VERSION, cpythonLicense, 'python')
-
-  // 版本号是内嵌常量，用引擎里 ABI dll 的数字段兜一道，升级 Python 后不至于静默错位。
-  let abiDll = null
-  try {
-    abiDll = readdirSync(CPYTHON_ENGINE_DIR).find((name) => /^python3\d+\.dll$/i.test(name)) ?? null
-  } catch {
-    abiDll = null
-  }
-  if (abiDll !== null) {
-    const expectedAbi = CPYTHON_VERSION.split('.').slice(0, 2).join('')
-    if (!abiDll.toLowerCase().includes(expectedAbi)) {
-      throw new Error(`${abiDll} 的 ABI 与 CPYTHON_VERSION ${CPYTHON_VERSION} 不一致`)
-    }
-  }
+  collectOptionalRuntimes()
 }
 
 // ---------------------------------------------------------------------------
 
 await collectRendererTree()
-await collectPackagedNodeModules()
 const tweakcnLicense = readText(join(ROOT, 'assets', 'licenses', 'tweakcn-Apache-2.0.txt'))
 if (tweakcnLicense === null) {
   report('unresolved', 'tweakcn theme presets', 'assets/licenses/tweakcn-Apache-2.0.txt is missing')
 } else {
   addEntry('tweakcn theme presets', '26028ebcc1229f1b8e6f3f41220538a9faedc541', tweakcnLicense.trimEnd(), 'platform')
 }
-collectPlatformRuntime()
+if (!CHECK_RENDERER) collectPlatformRuntime()
 if (!CHECK_RENDERER) collectGameHook()
-if (!CHECK_RENDERER) collectLlamaRuntime()
 if (!CHECK_RENDERER) collectPythonTree()
 
 // 字母序；`@` 前缀的包按原样参与排序。同名同版本已按 name+version 去重，
@@ -1604,7 +1485,7 @@ const blocks = sorted.map((entry) => [
   entry.licenseText,
 ].join('\n'))
 
-const javascriptEntries = sorted.filter(entry => entry.origin === 'renderer' || ['Electron', 'Chromium', 'Node.js'].includes(entry.name)).map(entry => `${entry.name}@${entry.version}`)
+const javascriptEntries = sorted.filter(entry => entry.origin === 'renderer').map(entry => `${entry.name}@${entry.version}`)
 const document = `${HEADER}\n\n${blocks.join('\n---\n\n').trimEnd()}\n`
 const javascriptSnapshot = `${JSON.stringify(javascriptEntries, null, 2)}\n`
 

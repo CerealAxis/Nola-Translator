@@ -1,33 +1,5 @@
-; The selected install root owns App/ (replaceable program) and Data/ (persistent data).
-; Keep Data outside $INSTDIR: electron-builder empties the program directory on updates.
-!define NOLA_APP_DIR_NAME "App"
-!define NOLA_DATA_DIR_NAME "Data"
-!define NOLA_DATA_ROOT "$INSTDIR\..\${NOLA_DATA_DIR_NAME}"
-
-; Keep these entries aligned with nsis.installerLanguages in package.json. electron-builder
-; otherwise enables all bundled languages, and missing LangStrings fail compilation with -WX.
-; LCIDs match electron-builder's nsisLang.js; MUI2.nsh and its LANG_* constants arrive later.
-LangString nolaUninstallDeleteData 1033 "Also delete the Data folder? It holds your meetings, models and settings.$\r$\n$\r$\nChoose No to keep it."
-LangString nolaUninstallKeepingData 1033 "Keeping the Data folder"
-LangString nolaUninstallRemovingData 1033 "Removing the Data folder"
 LangString nolaRuntimeMigrationFailed 1033 "Could not preserve the installed runtimes. The previous installation is still intact."
-LangString nolaUninstallDeleteData 2052 "是否同时删除 Data 文件夹？其中包含你的会议记录、模型和设置。$\r$\n$\r$\n选择“否”可保留这些数据。"
-LangString nolaUninstallKeepingData 2052 "正在保留 Data 文件夹"
-LangString nolaUninstallRemovingData 2052 "正在删除 Data 文件夹"
 LangString nolaRuntimeMigrationFailed 2052 "无法保留当前运行组件，旧版本仍可使用。"
-
-!ifndef BUILD_UNINSTALLER
-!include "FileFunc.nsh"
-!include "LogicLib.nsh"
-
-Var NolaExistingInstallDir
-
-; Own the directory page so the assisted template does not generate its product-name sanitizer.
-; Restore its flag after declaring our page; later shortcut handling still needs the option.
-!ifdef allowToChangeInstallationDirectory
-  !define NOLA_DIRECTORY_PAGE
-  !undef allowToChangeInstallationDirectory
-!endif
 
 Function nolaStageBundledRuntimes
   ${If} ${FileExists} "$INSTDIR\resources\llama\llama-server.exe"
@@ -35,7 +7,7 @@ Function nolaStageBundledRuntimes
   ${OrIf} ${FileExists} "$INSTDIR\resources\engine\Lib\site-packages\onnxruntime\__init__.py"
     Push $0
     InitPluginsDir
-    File /oname=$PLUGINSDIR\stage-bundled-runtimes.ps1 "${BUILD_RESOURCES_DIR}\..\scripts\stage-bundled-runtimes.ps1"
+    File /oname=$PLUGINSDIR\stage-bundled-runtimes.ps1 "${__FILEDIR__}\..\scripts\stage-bundled-runtimes.ps1"
     nsExec::ExecToLog '"$SYSDIR\WindowsPowerShell\v1.0\powershell.exe" -NoProfile -NonInteractive -ExecutionPolicy Bypass -File "$PLUGINSDIR\stage-bundled-runtimes.ps1" "$INSTDIR"'
     Pop $0
     ${If} $0 != 0
@@ -47,88 +19,29 @@ Function nolaStageBundledRuntimes
   ${EndIf}
 FunctionEnd
 
-Function nolaFixInstallDir
-  ${If} $NolaExistingInstallDir != ""
-    ; Keep the registered executable directory unchanged when this is an upgrade.
-    StrCpy $INSTDIR $NolaExistingInstallDir
-  ${Else}
-    ; Fresh selections use the chosen parent as the install root.
-    Push $0
-    ${GetFileName} "$INSTDIR" $0
-    ${If} $0 != "${NOLA_APP_DIR_NAME}"
-      StrCpy $INSTDIR "$INSTDIR\${NOLA_APP_DIR_NAME}"
-    ${EndIf}
-    Pop $0
+
+!macro NSIS_HOOK_PREINSTALL
+  ${GetFileName} "$INSTDIR" $0
+  ${If} $0 != "App"
+    StrCpy $INSTDIR "$INSTDIR\App"
   ${EndIf}
+  SetOutPath "$INSTDIR"
   Call nolaStageBundledRuntimes
-FunctionEnd
+!macroend
 
-!macro customInit
-  StrCpy $NolaExistingInstallDir ""
-  IfFileExists "$INSTDIR\${APP_EXECUTABLE_FILENAME}" nolaExistingInstallFound
-  Goto nolaExistingInstallChecked
-  nolaExistingInstallFound:
-  StrCpy $NolaExistingInstallDir "$INSTDIR"
-  ; In silent mode the install page callback is skipped, so preserve the payload during init.
-  ${If} ${Silent}
-    ${If} $installMode != "all"
-    ${OrIf} ${UAC_IsAdmin}
-      Call nolaStageBundledRuntimes
+!macro NSIS_HOOK_POSTINSTALL
+  CreateDirectory "$INSTDIR\..\Data"
+!macroend
+
+; Keep custom data roots intact. Only the bundled Data directory belongs to this install.
+!macro NSIS_HOOK_POSTUNINSTALL
+  ${If} $UpdateMode <> 1
+  ${AndIf} $DeleteAppDataCheckboxState = 1
+  ${AndIfNot} ${Silent}
+    ${GetFileName} "$INSTDIR" $0
+    ${If} $0 == "App"
+    ${AndIf} ${FileExists} "$INSTDIR\..\Data\settings.json"
+      RMDir /r "$INSTDIR\..\Data"
     ${EndIf}
-  ${EndIf}
-  nolaExistingInstallChecked:
-!macroend
-
-!macro customPageAfterChangeDir
-  !ifdef NOLA_DIRECTORY_PAGE
-    !insertmacro skipPageIfUpdated
-    !insertmacro MUI_PAGE_DIRECTORY
-    !define allowToChangeInstallationDirectory
-  !endif
-  ; MUI_PAGE_INSTFILES consumes this callback immediately after the hook. Finalize the path once,
-  ; without a custom page that mutates it on Back or a sanitizer that appends APP_FILENAME.
-  !define MUI_PAGE_CUSTOMFUNCTION_PRE nolaFixInstallDir
-!macroend
-!endif
-
-!macro customInstall
-  CreateDirectory "${NOLA_DATA_ROOT}"
-  !ifdef ZIP_COMPRESSION
-    !ifndef APP_BUILD_DIR
-      ; Extraction has finished; release the embedded payload before the finish page.
-      ; NSIS removes the remaining plugin temporary directory when the installer exits.
-      Delete "$PLUGINSDIR\app-$packageArch.zip"
-    !endif
-  !endif
-!macroend
-
-; Declared here rather than with LogicLib's ${Var}: the uninstaller build does not pull in the whole
-; LogicLib rule set. A plain NSIS Var is what the surrounding templates use as well.
-!ifdef BUILD_UNINSTALLER
-Var /GLOBAL NolaDeleteData
-!endif
-
-!macro customUnInstall
-  ; ${isUpdated} is how the uninstaller tells a newer installer's run apart from the user's own
-  ; (installUtil.nsh passes --updated). The updater runs it with /S, where a prompt would stall an
-  ; unattended update; a user-driven silent uninstall has nobody to answer either. Both keep Data,
-  ; so the prompt is reserved for an interactive uninstall.
-  ${If} ${isUpdated}
-    StrCpy $NolaDeleteData "0"
-  ${ElseIf} ${Silent}
-    StrCpy $NolaDeleteData "0"
-  ${Else}
-    MessageBox MB_YESNO|MB_ICONQUESTION "$(nolaUninstallDeleteData)" /SD IDYES IDYES nolaDataDelete
-    DetailPrint "$(nolaUninstallKeepingData)"
-    StrCpy $NolaDeleteData "0"
-    Goto nolaDataDecisionMade
-    nolaDataDelete:
-    DetailPrint "$(nolaUninstallRemovingData)"
-    StrCpy $NolaDeleteData "1"
-    nolaDataDecisionMade:
-  ${EndIf}
-
-  ${If} $NolaDeleteData == "1"
-    RMDir /r "${NOLA_DATA_ROOT}"
   ${EndIf}
 !macroend

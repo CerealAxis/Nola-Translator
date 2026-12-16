@@ -34,19 +34,18 @@
 
 | 领域 | 技术与架构 |
 | --- | --- |
-| 桌面端 | Electron + React + TypeScript，electron-vite |
+| 桌面端 | Tauri 2 + React + TypeScript，Vite |
 | UI | Tailwind CSS v4 + shadcn/ui（Base UI） + Assistant-UI + MagicUI |
-| 后端 | Electron + Python 3.12 + FastAPI|
+| 后端 | Rust + Python 3.12 + FastAPI|
 
 ### 2.2 目录索引
 
 
 ```text
-src/main/                  Electron 主进程：backend-*（v2 后端启动、会话、音频、浏览器接入）、
-                           model-gateway.ts、screen-translation.ts、video-translation.ts、game-*（档案、Hook、浮动字幕、Unity）、
-                           comic*.ts、workbench.ts、meeting-mode.ts、performance-monitor-window.ts、
-                           glossary-store.ts、word-rules-store.ts、desktop-data*.ts、offline-*、agent-*
-src/preload/               contextBridge
+src-tauri/src/             Rust 桌面宿主、窗口、存储、模型运行时、音视频、浏览器和本地引擎通信
+src/tauri/                 Tauri 事件与命令、实时会话、语音服务适配器、各功能控制器
+src/preload/               页面共用的 window.nolaTranslator 接口与播放事件
+native/audio-resample/     Python 音频处理调用的 Rust 重采样库
 src/shared/                类型、Zod、默认值与协议、多语言窗口名称、video-translation.ts（视频翻译任务协议）
 src/renderer/              application.tsx（容器、页面与导航注册）、available-models.ts（模型目录与回退）、
                            bridge/、store/、i18n/、theme/（设计 token 与排版样式）

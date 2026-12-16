@@ -3,11 +3,10 @@ import crispWheels from './crisp-runtime-wheels.json'
 import platforms from './runtime-platforms.json'
 import { z } from 'zod'
 
-const host = typeof window !== 'undefined' ? window.nolaTranslator : undefined
-export const runtimeTarget = host?.runtimeTarget ??
-  (typeof process !== 'undefined' ? process.platform + '-' + process.arch : 'win32-x64')
-const macVersion = host?.macOSMajor ?? (typeof process !== 'undefined' && process.platform === 'darwin'
-    ? Number(process.getSystemVersion?.().split('.')[0] ?? 13) : 0)
+const host = typeof window !== 'undefined' ? window.nolaHost : undefined
+export const runtimeTarget = host ? host.platform + '-' + host.arch
+  : typeof process !== 'undefined' ? process.platform + '-' + process.arch : 'win32-x64'
+const macVersion = host?.macOSMajor ?? (runtimeTarget.startsWith('darwin-') ? 13 : 0)
 export const platformRuntimes = Object.hasOwn(platforms, runtimeTarget)
   ? platforms[runtimeTarget as keyof typeof platforms] : undefined
 

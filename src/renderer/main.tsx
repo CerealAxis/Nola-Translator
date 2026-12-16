@@ -1,3 +1,4 @@
+import '../preload/index'
 import { ModelCapabilityNotices } from './features/models/ModelCapabilityNotices'
 import { ModelDownloadNotice } from './features/models/ModelDownloadNotice'
 import { OfflineFailureNotice } from './features/offline/OfflineFailureNotice'

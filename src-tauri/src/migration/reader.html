@@ -1,0 +1,37 @@
+<!doctype html>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; base-uri 'none'">
+<script>
+  const { keys, prefixes } = __NOLA_STORAGE_KEYS__
+  const files = []
+  async function load() {
+    const storage = Object.keys(localStorage)
+      .filter(key => keys.includes(key) || prefixes.some(prefix => key.startsWith(prefix)))
+      .map(key => [key, localStorage.getItem(key)])
+    const session = await new Promise((resolve, reject) => {
+      const open = indexedDB.open('nola-document-drafts', 1)
+      open.onupgradeneeded = () => open.result.createObjectStore('sessions')
+      open.onerror = reject
+      open.onsuccess = () => {
+        const db = open.result
+        const get = db.transaction('sessions').objectStore('sessions').get('current')
+        get.onerror = reject
+        get.onsuccess = () => { db.close(); resolve(get.result) }
+      }
+    })
+    for (const entry of session?.files ?? []) {
+      const file = entry.file
+      files.push(file)
+      entry.file = { name: file.name, size: file.size, type: file.type, lastModified: file.lastModified }
+    }
+    return { storage, session }
+  }
+  window.readChunk = (index, offset) => {
+    window.chunk = null
+    const reader = new FileReader()
+    reader.onload = () => { window.chunk = reader.result.split(',')[1] }
+    reader.onerror = () => { window.chunk = false }
+    reader.readAsDataURL(files[index].slice(offset, offset + 1024 * 1024))
+  }
+  load().then(value => { window.snapshot = value }, () => { window.snapshot = false })
+</script>

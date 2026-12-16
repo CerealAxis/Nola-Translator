@@ -4,16 +4,15 @@ from __future__ import annotations
 
 import asyncio
 from collections import deque
-from math import gcd
 import sys
 from threading import Lock
 
 import numpy as np
 if sys.platform == "win32":
     import pyaudiowpatch as pyaudio
-from scipy.signal import resample_poly
 
 from ..audio.devices import AudioDeviceUnavailableError, _stable_device_id
+from ..audio.polyphase import resample_pcm
 from ..audio.resample import TARGET_SAMPLE_RATE
 
 
@@ -22,8 +21,7 @@ def _resample(samples: np.ndarray, source_rate: int, target_rate: int) -> np.nda
         return samples
     if samples.size == 1:
         return np.repeat(samples, round(target_rate / source_rate))
-    common = gcd(source_rate, target_rate)
-    return resample_poly(samples, target_rate // common, source_rate // common, padtype="line")
+    return resample_pcm(samples, source_rate, target_rate, linear_edges=True)
 
 
 class MeetingOutput:

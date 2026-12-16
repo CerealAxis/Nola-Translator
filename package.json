@@ -7,14 +7,20 @@
   "author": "CerealAxis",
   "private": true,
   "type": "module",
-  "main": "out/main/index.js",
   "scripts": {
-    "dev": "electron-vite dev",
-    "build": "npm run typecheck && electron-vite build",
+    "dev": "npm run dev:tauri",
+    "tauri": "node scripts/tauri.mjs",
+    "dev:tauri": "npm run tauri -- dev",
+    "dev:tauri-ui": "vite --config vite.tauri.config.ts",
+    "build:tauri-ui": "vite build --config vite.tauri.config.ts",
+    "build:audio": "node scripts/tauri.mjs audio",
+    "build:tauri": "npm run tauri -- build --no-bundle",
+    "dist:tauri": "npm run tauri -- build",
+    "build": "npm run typecheck && npm run build:tauri",
     "build:python": "node scripts/build-python.mjs",
     "fetch:llama-vulkan": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/fetch-llama-vulkan.ps1",
-    "dist:win": "npm run build && npm run build:browser-host && npm run build:game-hook && npm run build:game-unity && npm run build:python && electron-builder --win nsis --x64",
-    "preview": "electron-vite preview",
+    "dist:win": "npm run typecheck && npm run dist:tauri",
+    "preview": "npm run dev:tauri",
     "test": "vitest run",
     "gen:notices": "node scripts/gen-third-party-notices.mjs",
     "sync:glossaries": "node scripts/sync-game-glossaries.mjs",
@@ -26,8 +32,8 @@
     "build:game-hook": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/build-game-hook.ps1",
     "build:game-unity": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/build-game-unity.ps1",
     "build:screen-target": "node scripts/build-screen-target.mjs",
-    "dist:linux": "npm run build && npm run build:python && npm run build:browser-host && npm run build:screen-target && node scripts/build-game-unity.mjs && electron-builder --linux --x64 --publish never",
-    "dist:mac": "npm run build && npm run build:python && npm run build:browser-host && npm run build:screen-target && node scripts/build-game-unity.mjs && electron-builder --mac --publish never"
+    "dist:linux": "npm run typecheck && npm run dist:tauri",
+    "dist:mac": "npm run typecheck && npm run dist:tauri"
   },
   "dependencies": {
     "@ai-sdk/anthropic": "^4.0.87",
@@ -55,6 +61,7 @@
     "@msgpack/msgpack": "^3.1.3",
     "@pdf-lib/fontkit": "1.1.1",
     "@shadcn/react": "0.3.1",
+    "@tauri-apps/api": "^2.13.0",
     "@tiptap/core": "3.32.0",
     "@tiptap/extension-code-block": "3.32.0",
     "@tiptap/extension-collaboration": "3.32.0",
@@ -85,12 +92,12 @@
     "@zip.js/zip.js": "2.24.0",
     "ai": "^7.0.150",
     "beautiful-mermaid": "^1.1.3",
+    "buffer": "^6.0.3",
     "class-variance-authority": "^0.7.1",
     "clsx": "^2.1.1",
     "cmdk": "^1.1.1",
     "dompurify": "3.4.17",
     "heat-graph": "^0.0.26",
-    "iconv-lite": "^0.6.3",
     "leaflet": "^1.9.4",
     "lucide-react": "^0.468.0",
     "marked": "18.0.14",
@@ -118,7 +125,6 @@
     "tw-shimmer": "^0.4.14",
     "unified": "11.0.5",
     "uqr": "^0.1.3",
-    "ws": "^8.22.0",
     "yaml": "2.9.1",
     "yjs": "13.6.33",
     "zod": "^4.6.7",
@@ -126,6 +132,7 @@
   },
   "devDependencies": {
     "@tailwindcss/vite": "^4.1.11",
+    "@tauri-apps/cli": "^2.13.1",
     "@testing-library/jest-dom": "6.9.1",
     "@testing-library/react": "^16.3.3",
     "@testing-library/user-event": "^14.6.7",
@@ -135,16 +142,14 @@
     "@types/ws": "^8.18.2",
     "@vitejs/plugin-react": "5.2.0",
     "@vitest/coverage-v8": "^4.1.11",
-    "electron": "43.1.1",
-    "electron-builder": "26.15.3",
-    "electron-vite": "5.0.0",
     "ffmpeg-static": "5.3.0",
     "jsdom": "29.1.1",
-    "resedit": "1.7.2",
     "tailwindcss": "^4.1.11",
     "typescript": "7.0.2",
     "vite": "7.3.6",
-    "vitest": "^4.1.11"
+    "vitest": "^4.1.11",
+    "ws": "^8.22.0",
+    "esbuild": "0.28.1"
   },
   "packageManager": "npm@11.17.0",
   "engines": {
@@ -153,253 +158,7 @@
   },
   "allowScripts": {
     "ffmpeg-static@5.3.0": true,
-    "electron@43.1.1": true,
-    "esbuild@0.25.12": true,
     "esbuild@0.28.1": true
-  },
-  "build": {
-    "appId": "com.nola-translator.app",
-    "productName": "Nola Translator",
-    "asar": true,
-    "npmRebuild": false,
-    "buildDependenciesFromSource": false,
-    "electronDist": "node_modules/electron/dist",
-    "directories": {
-      "output": "release"
-    },
-    "files": [
-      "out/**/*",
-      "!**/node_modules/{pdfjs-dist,pdf-lib,@pdf-lib/fontkit,@pdf-lib/standard-fonts,@pdf-lib/upng,@napi-rs/canvas,@napi-rs/canvas-*}/**",
-      "!**/node_modules/@expo-google-fonts/{arimo,noto-sans-sc}/**/*.{ttf,png}",
-      "!**/node_modules/{mermaid,@mermaid-js/parser,@lobehub/icons,lucide-react,prettier}/**"
-    ],
-    "extraResources": [
-      {
-        "from": "build/tray.png",
-        "to": "tray.png"
-      },
-      {
-        "from": "engine/dist/NolaPythonEngine",
-        "to": "engine",
-        "filter": [
-          "**/*",
-          "!lib/python3.12/**/__pycache__/**",
-          "!lib/python3.12/test/**",
-          "!lib/libpython*.a",
-          "!lib/python3.12/config-*/libpython*.a"
-        ]
-      },
-      {
-        "from": "build/runtime-catalog.json",
-        "to": "runtime-catalog.json"
-      },
-      {
-        "from": "build/runtime-recipes.json",
-        "to": "runtime-recipes.json"
-      }
-    ],
-    "win": {
-      "icon": "build/icon.ico",
-      "electronLanguages": [
-        "en-US",
-        "en-GB",
-        "zh-CN",
-        "zh-TW",
-        "ja",
-        "ko"
-      ],
-      "target": [
-        {
-          "target": "nsis",
-          "arch": [
-            "x64"
-          ]
-        }
-      ],
-      "artifactName": "Nola-Translator-${version}-Windows-${arch}-Setup.${ext}",
-      "extraResources": [
-        {
-          "from": "node_modules/ffmpeg-static",
-          "to": "media",
-          "filter": [
-            "ffmpeg.exe",
-            "ffmpeg.exe.LICENSE",
-            "ffmpeg.exe.README"
-          ]
-        },
-        {
-          "from": "build/game-hook",
-          "to": "game-hook"
-        },
-        {
-          "from": "build/game-unity",
-          "to": "game-unity"
-        },
-        {
-          "from": "build/icon.ico",
-          "to": "icon.ico"
-        },
-        {
-          "from": "scripts/extract-runtime.ps1",
-          "to": "runtime/extract-runtime.ps1"
-        },
-        {
-          "from": "artifacts/browser-host/NolaBrowserHost.exe",
-          "to": "browser/NolaBrowserHost.exe"
-        }
-      ]
-    },
-    "nsis": {
-      "installerIcon": "build/icon.ico",
-      "uninstallerIcon": "build/icon.ico",
-      "installerLanguages": [
-        "en_US",
-        "zh_CN"
-      ],
-      "differentialPackage": false,
-      "oneClick": false,
-      "allowToChangeInstallationDirectory": true,
-      "perMachine": false,
-      "allowElevation": false,
-      "createDesktopShortcut": true,
-      "createStartMenuShortcut": true,
-      "include": "build/installer.nsh"
-    },
-    "linux": {
-      "electronLanguages": ["en-US", "en-GB", "zh-CN", "zh-TW", "ja", "ko"],
-      "files": [
-        "package.json",
-        "!**/node_modules/**/*.map",
-        "!**/node_modules/{@base-ui,@shikijs,@tiptap,@codemirror,@zip.js,@reduxjs}/**",
-        "!**/node_modules/{cytoscape*,elkjs,react-dom,recharts,opencc-js,framer-motion,motion-dom,katex,leaflet,beautiful-mermaid}/**"
-      ],
-      "icon": "assets/brand/nola-logo.svg",
-      "target": [
-        "deb",
-        "rpm"
-      ],
-      "category": "Utility",
-      "maintainer": "CerealAxis <CerealAxis@users.noreply.github.com>",
-      "artifactName": "Nola-Translator-${version}-Linux-x64-Setup.${ext}",
-      "extraResources": [
-        {
-          "from": "node_modules/ffmpeg-static",
-          "to": "media",
-          "filter": [
-            "ffmpeg",
-            "ffmpeg.LICENSE",
-            "ffmpeg.README"
-          ]
-        },
-        {
-          "from": "artifacts/browser-host",
-          "to": "browser",
-          "filter": [
-            "NolaBrowserHost",
-            "host.py"
-          ]
-        },
-        {
-          "from": "build/screen-target",
-          "to": "screen-target"
-        },
-        {
-          "from": "build/game-unity/mono-x64",
-          "to": "game-unity/mono-x64"
-        }
-      ]
-    },
-    "deb": {
-      "depends": [
-        "libgtk-3-0",
-        "libgtk-3-bin",
-        "libnotify4",
-        "libnss3",
-        "libxss1",
-        "libxtst6",
-        "xdg-utils",
-        "libatspi2.0-0",
-        "libuuid1",
-        "libsecret-1-0",
-        "pulseaudio-utils",
-        "libasound2 | libasound2t64",
-        "libgbm1",
-        "libx11-6",
-        "fontconfig"
-      ]
-    },
-    "rpm": {
-      "depends": [
-        "gtk3",
-        "mesa-libgbm",
-        "libXi",
-        "libsecret",
-        "libnotify",
-        "nss",
-        "libXScrnSaver",
-        "(libXtst or libXtst6)",
-        "xdg-utils",
-        "at-spi2-core",
-        "(libuuid or libuuid1)",
-        "pulseaudio-utils",
-        "alsa-lib",
-        "libX11",
-        "fontconfig"
-      ]
-    },
-    "dmg": {
-      "format": "UDBZ"
-    },
-    "mac": {
-      "electronLanguages": ["en", "en_GB", "en_US", "zh_CN", "zh_TW", "zh_HK", "ja", "ko"],
-      "files": [
-        "package.json",
-        "!**/node_modules/**/*.map",
-        "!**/node_modules/{@base-ui,@shikijs,@tiptap,@codemirror,@zip.js,@reduxjs}/**",
-        "!**/node_modules/{cytoscape*,elkjs,react-dom,recharts,opencc-js,framer-motion,motion-dom,katex,leaflet,beautiful-mermaid}/**"
-      ],
-      "icon": "assets/brand/nola-logo.svg",
-      "target": [
-        "dmg"
-      ],
-      "artifactName": "Nola-Translator-${version}-macOS-${arch}-Setup.${ext}",
-      "category": "public.app-category.productivity",
-      "identity": "-",
-      "hardenedRuntime": false,
-      "notarize": false,
-      "extraResources": [
-        {
-          "from": "node_modules/ffmpeg-static",
-          "to": "media",
-          "filter": [
-            "ffmpeg",
-            "ffmpeg.LICENSE",
-            "ffmpeg.README"
-          ]
-        },
-        {
-          "from": "artifacts/browser-host",
-          "to": "browser",
-          "filter": [
-            "NolaBrowserHost",
-            "host.py"
-          ]
-        },
-        {
-          "from": "build/screen-target",
-          "to": "screen-target"
-        },
-        {
-          "from": "build/game-unity/mono-x64",
-          "to": "game-unity/mono-x64"
-        }
-      ],
-      "extendInfo": {
-        "NSMicrophoneUsageDescription": "Nola uses the selected microphone for live translation.",
-        "NSScreenCaptureUsageDescription": "Nola captures the selected screen or window to translate its text.",
-        "NSAudioCaptureUsageDescription": "Nola transcribes audio from the selected application or system output."
-      }
-    }
   },
   "homepage": "https://nolax.org"
 }

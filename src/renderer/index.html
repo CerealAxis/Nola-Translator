@@ -10,12 +10,12 @@
         base-uri 'none'      —— 禁掉 <base> 改写相对路径
         form-action 'none'   —— 禁掉表单外发
 
-      **不要**把 connect-src 从 localhost 改成 127.0.0.1：electron-vite dev 的 HMR
+      **不要**把 connect-src 从 localhost 改成 127.0.0.1：Vite dev 的 HMR
       WebSocket 连的是 localhost，改了会直接断掉热更新（而且不报任何错，只是热更新静默失效）。
     -->
     <meta
       http-equiv="Content-Security-Policy"
-      content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: http: https:; font-src 'self'; media-src 'self' data: blob: nola-audio:; connect-src 'self' data: blob: ws://localhost:* http://localhost:* https://models.dev/api.json; object-src 'none'; base-uri 'none'; form-action 'none'"
+      content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: http: https:; font-src 'self'; media-src 'self' http://nola-audio.localhost data: blob: nola-audio:; connect-src 'self' ipc: http://ipc.localhost data: blob: ws://localhost:* http://localhost:* https://models.dev/api.json; object-src 'none'; base-uri 'none'; form-action 'none'"
     >
     <title>Nola Translator</title>
 
@@ -33,16 +33,7 @@
       启动画面（Splash）
       ══════════════════════════════════════════════════════════════════════════
 
-      为什么必须是静态 HTML + 纯 CSS，一行 JS 都不能有：
-
-      `<script type="module">` 默认是 deferred，**会阻塞 DOMContentLoaded**。所以
-      Electron 的 dom-ready 与 ready-to-show 两个信号，都在整张模块图编译完的那一刻
-      才一起到。早期版本把 splash 交给 React 渲染，结果是它和应用同一帧出现 ——
-      等待的几十秒里屏幕上一个像素都没有，等于白做。
-
-      利用浏览器的渐进渲染：HTML 落地只要 150ms（实测），浏览器会在模块图还在编译的
-      时候就把这段静态 DOM 画出来。配合主进程里提前 `show()`，窗口约 1s 可见，
-      Logo 从此一直在呼吸，直到 React 接管。
+      静态启动页在脚本加载前显示，React 挂载后自动隐藏。
 
       为什么样式内联在 <style> 而不是外链 .css：
       外链要等 Vite 把 CSS 过一遍 Tailwind，那条路曾经要 22.9s，splash 不能排在它后面。
@@ -182,7 +173,7 @@
          transform 失败时，用户看到的会是一片"Logo 一直在呼吸"，而不是真正的
          报错 —— 这比没有启动画面糟糕得多。
          vite 启动失败时它把 <vite-error-overlay> 追加到 body，这里用 :has() 让
-         splash 自动让位，零 JS。Chromium 105+ 支持 :has()，Electron 43 远超。 */
+         splash 自动让位，零 JS。 */
       body:has(vite-error-overlay) #splash {
         display: none;
       }

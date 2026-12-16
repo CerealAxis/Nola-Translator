@@ -197,6 +197,7 @@ class LocalModelWorker:
         self._process = await asyncio.create_subprocess_exec(
             sys.executable,
             "-I",
+            "-B",
             "-X",
             "utf8",
             "-c",

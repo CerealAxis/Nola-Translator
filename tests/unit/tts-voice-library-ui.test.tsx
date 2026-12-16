@@ -6,7 +6,7 @@ import { VoiceLibraryPage } from '../../src/renderer/features/voices/VoiceLibrar
 import { I18nProvider } from '../../src/renderer/i18n'
 import { ttsCatalogCapabilities } from '../../src/shared/tts/catalog'
 import { ttsLanguageCompatibility } from '../../src/shared/tts/compatibility'
-import { resolveTtsRequest } from '../../src/main/tts/tts-request-resolver'
+import { TtsResolution } from '../../src/tauri/tts/tts-resolution'
 import { notifyError, notifySuccess } from '../../src/renderer/components/primitives/notify'
 import { TtsVoiceSelector } from '../../src/renderer/components/tts/TtsVoiceSelector'
 vi.hoisted(() => {
@@ -55,11 +55,13 @@ it('shows preparation only on a model that accepts custom voices', async () => {
 it('rejects a saved custom profile on preset-only MiMo before checking its preparation', async () => {
   const binding = 'cloud:preset'
   const profile = vi.fn()
-  await expect(resolveTtsRequest({ schemaVersion: 1, requestId: '00000000-0000-4000-8000-000000000001', modelBinding: binding,
-    voiceRef: { kind: 'profile', profileId: 'draft' }, text: 'Hello', targetLanguage: 'en' }, {
+  const runtime = new TtsResolution({
     capabilities: async () => ttsCatalogCapabilities('mimo', 'mimo-v2.5-tts', binding),
     profile, asset: vi.fn(), bindings: vi.fn(), scopeId: 'test',
-  })).rejects.toMatchObject({ code: 'VOICE_CONDITIONING_UNSUPPORTED' })
+  })
+  await expect(runtime.resolve({ schemaVersion: 1, requestId: '00000000-0000-4000-8000-000000000001', modelBinding: binding,
+    voiceRef: { kind: 'profile', profileId: 'draft' }, text: 'Hello', targetLanguage: 'en' }))
+    .rejects.toMatchObject({ code: 'VOICE_CONDITIONING_UNSUPPORTED' })
   expect(profile).not.toHaveBeenCalled()
 })
 it('recognizes MiMo presets against each output language', () => {

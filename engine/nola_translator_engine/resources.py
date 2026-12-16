@@ -91,7 +91,7 @@ from .models.qwen_gguf_catalog import QWEN3_ASR_GGUF_NAMES, QWEN3_ASR_GGUF_SPECS
 from .models.kokoro_catalog import KOKORO_LANGUAGES, KOKORO_NAMES, KOKORO_PYTORCH_SPEC, KOKORO_SPECS
 from .models.piper_onnx_catalog import PIPER_ONNX_LANGUAGES, PIPER_ONNX_NAMES, PIPER_ONNX_SPECS
 from .optional_components import (
-    COMPONENTS, OPENCV, cleanup_removed_opencv, component_ready, install_component, piper_components, remove_opencv,
+    COMPONENTS, OPENCV, cleanup_removed_opencv, component_ready, install_component, remove_opencv, tts_components,
 )
 from .models.speech_vision_expansion_catalog import (
     MANGA_OCR_PYTORCH,
@@ -742,8 +742,8 @@ class ResourceManager:
     def _components(definition: ResourceDefinition) -> tuple[str, ...]:
         if definition.kind in ("ocrModel", "detectModel", "inpaintModel"):
             return (OPENCV,)
-        if definition.provider == "piper-onnx":
-            return piper_components(definition.resource_id)
+        if definition.kind == "ttsModel":
+            return tts_components(definition.resource_id, definition.provider)
         return ()
 
     def is_installed(self, resource_id: str) -> bool:
@@ -770,7 +770,7 @@ class ResourceManager:
 
         operation = self.operations.get(resource_id)
         download_bytes = definition.download_bytes
-        if definition.provider == "piper-onnx":
+        if definition.kind == "ttsModel" and self._components(definition):
             spec = self._spec(resource_id)
             missing_bytes = sum(COMPONENTS[component].bytes for component in self._components(definition)
                                 if not component_ready(self.model_root, component))

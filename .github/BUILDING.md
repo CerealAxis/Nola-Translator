@@ -1,31 +1,32 @@
 # Desktop builds
 
-Use Node.js 24 and npm 11. Run `npm ci` in the desktop repository. Each build runs on
+Use Node.js 24, npm 11 and stable Rust. Run `npm ci` in the desktop repository. Each build runs on
 its target OS and CPU architecture. The packaged Python interpreter is private to the app.
 Install inference runtimes and models from Settings after launch.
 
 | Host | Command | Output |
 | --- | --- | --- |
-| Windows x64 | `npm run dist:win` | NSIS EXE |
-| Ubuntu x64 | `npm run dist:linux` | DEB and RPM |
-| Intel Mac | `npm run dist:mac` | x64 DMG |
-| Apple Silicon Mac | `npm run dist:mac` | arm64 DMG |
+| Windows x64 | `npm run dist:tauri` | NSIS EXE |
+| Ubuntu x64 | `npm run dist:tauri` | DEB and RPM |
+| Intel Mac | `npm run dist:tauri` | x64 DMG |
+| Apple Silicon Mac | `npm run dist:tauri` | arm64 DMG |
 
-Windows uses CPython 3.12, PyInstaller for the browser host, and the native game build
-tools in `scripts/ci-build-windows.ps1`. Use a standard x64 Python installation.
-The build script explicitly runs Electron's binary installer and checks its version before building. This supports clean runners where npm lifecycle policy does not run Electron's postinstall; a matching existing binary is reused.
+Windows needs the Visual Studio C++ build tools, CMake and x64 CPython 3.12.
+Create `.venv` and install the PyInstaller version from `engine/pyproject.toml` there for the browser host.
+The Tauri CLI writes installers to `src-tauri/target/release/bundle`.
 
-The private runtime flattens nested dependency license files inside each `.dist-info/licenses` directory to avoid WiX legacy path limits. All notice contents are preserved, `original-paths.json` maps filenames to original paths, and package `RECORD` entries are updated. Installed dependency environments are not modified.
+The private runtime flattens nested dependency license files inside each `.dist-info/licenses` directory to avoid installer path limits. All notice contents are preserved, `original-paths.json` maps filenames to original paths, and package `RECORD` entries are updated. Installed dependency environments are not modified.
 
 
 On Linux and macOS, use Python 3.12 or newer to prepare the pinned standalone CPython
-archive, plus curl and a native compiler. Linux builds need the X11 headers and rpm.
+archive, plus curl and a native compiler. Linux needs WebKitGTK 4.1, PipeWire and the
+other development packages listed in `workflows/build.yml`.
 macOS builds require Xcode command line tools. The DMGs use ad hoc signing and have no
 Developer ID notarization. Test on a separate Mac before announcing general availability.
 
 For development on a non-Windows host, run `npm run build:python`,
 `npm run build:browser-host`, `npm run build:screen-target`, and
-`node scripts/build-game-unity.mjs` before `npm run dev`.
+`node scripts/build-game-unity.mjs` before `npm run dev:tauri`.
 
 ## GitHub Actions
 

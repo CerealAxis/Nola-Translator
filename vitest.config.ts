@@ -9,7 +9,7 @@ export default defineConfig({
   // 少它的话组件能渲染、断言能跑，但产物里一个 `.bg-red-500` 都没有。
   plugins: [react(), tailwindcss()],
   resolve: {
-    // 与 electron.vite.config.ts 保持一致 —— Vite 不读 tsconfig 的 paths。
+    // 与 vite.tauri.config.ts 保持一致 —— Vite 不读 tsconfig 的 paths。
     alias: {
       '@renderer': resolve('src/renderer'),
       '@': resolve('src/renderer')

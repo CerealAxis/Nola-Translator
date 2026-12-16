@@ -1,3 +1,4 @@
+import '../preload/index'
 import './index.css'
 import './theme/desktop-material'
 import { StrictMode } from 'react'

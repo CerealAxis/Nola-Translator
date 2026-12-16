@@ -18,7 +18,7 @@ import numpy as np
 
 from ..backend.gateway.operations import SynthesisChunk, SynthesisResult
 from ..models.speech_vision_expansion_catalog import PIPER_G2PW_ARCHIVE, PIPER_G2PW_TOKENIZER_FILES
-from ..optional_components import PIPER, PIPER_JAPANESE, activate_component
+from ..optional_components import PIPER, PIPER_CHINESE, PIPER_JAPANESE, activate_component
 from ..recognition.base import ModelUnavailable
 from ..translation.onnx_causal import open_onnx_session
 
@@ -121,6 +121,8 @@ class PiperOnnxRuntime:
                         import pyopenjtalk
                     except ModuleNotFoundError as error:
                         raise PiperOnnxUnavailable("请在「模型管理」中安装日语 Piper 音色，以补齐发音词典。") from error
+                if metadata.get("phoneme_type") == "pinyin":
+                    activate_component(PIPER_CHINESE)
                 download_dir = self._pinyin_assets() if metadata.get("phoneme_type") == "pinyin" else self.model_dir
                 self._voice = PiperVoice(
                     config=PiperConfig.from_dict(metadata),
