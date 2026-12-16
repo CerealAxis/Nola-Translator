@@ -12,6 +12,7 @@ import { meetingState } from '@/meeting-format'
 import { fallbackTitle, formatDateTime, formatClock } from './recordLogic'
 
 interface RecordsTableProps {
+  hits?: Map<string, import('../../../shared/meeting-record').RecordHit>
   meetings: readonly MeetingMeta[]
   onOpen: (id: string) => void
   onRename?: (meeting: MeetingMeta) => void
@@ -33,10 +34,11 @@ const MENU_ITEM_CLASS = 'nola-menu-item flex cursor-pointer items-center gap-3 r
 const CHECKBOX_CLASS = 'flex size-4 shrink-0 cursor-pointer items-center justify-center rounded-nola-ui-md border border-nola-ui-input bg-nola-ui-secondary text-nola-ui-primary-foreground transition-colors data-[checked]:border-nola-ui-primary data-[checked]:bg-nola-ui-primary data-[indeterminate]:border-nola-ui-primary data-[indeterminate]:bg-nola-ui-primary data-[disabled]:cursor-not-allowed data-[disabled]:opacity-50'
 const CHECKBOX_INDICATOR_CLASS = 'flex size-3 items-center justify-center'
 
-export function RecordsTable({ meetings, onOpen, onRename, onExport, onDelete, pendingIds = [], sortAscending = false, onSortChange, selectedKeys, onSelectionChange }: RecordsTableProps): ReactNode {
+export function RecordsTable({ meetings, hits, onOpen, onRename, onExport, onDelete, pendingIds = [], sortAscending = false, onSortChange, selectedKeys, onSelectionChange }: RecordsTableProps): ReactNode {
   const { t, language } = useI18n()
   const selectable = !!onSelectionChange
-  const rowIds = useMemo(() => meetings.map((meeting) => meeting.meetingId), [meetings])
+  const rowIds = useMemo(() => meetings.filter(row => row.sourceKind !== 'conversation' || row.state !== 'running')
+    .map(row => row.meetingId), [meetings])
   /*
    * 'all' means every row of this table, which is how the selection state it
    * replaces read it; materialising it keeps the header box and the rows in step.
@@ -77,7 +79,7 @@ export function RecordsTable({ meetings, onOpen, onRename, onExport, onDelete, p
                   checked={allSelected}
                   indeterminate={headerIndeterminate}
                   disabled={rowIds.length === 0}
-                  onCheckedChange={(checked) => { if (checked) onSelectionChange?.('all'); else onSelectionChange?.(new Set<string>()) }}
+                  onCheckedChange={checked => onSelectionChange?.(checked ? new Set(rowIds) : new Set<string>())}
                   aria-label={t('records.selectAllPage')}>
                   <Checkbox.Indicator className={CHECKBOX_INDICATOR_CLASS}>
                     {headerIndeterminate ? <Minus aria-hidden="true" size={12} strokeWidth={3} /> : <Check aria-hidden="true" size={12} strokeWidth={3} />}
@@ -114,29 +116,35 @@ export function RecordsTable({ meetings, onOpen, onRename, onExport, onDelete, p
               // A row already under a rename or a delete has an unconfirmed write
               // behind it; selecting it would queue a second one against the same id.
               const pending = pendingIds.includes(meeting.meetingId)
+              const locked = pending || live && meeting.sourceKind === 'conversation'
               const selected = selectedIds.has(meeting.meetingId)
               return (
                 <tr key={meeting.meetingId} className="table__row" data-selected={selected ? 'true' : undefined} data-testid={'recent-' + meeting.meetingId}
-                  onClick={(event) => onRowClick(event, meeting.meetingId, pending)}>
+                  onClick={(event) => onRowClick(event, meeting.meetingId, locked)}>
                   {selectable ? <td className="nola-records-table__select table__cell">
                     <Checkbox.Root
                       className={CHECKBOX_CLASS}
                       checked={selected}
-                      disabled={pending}
+                      disabled={locked}
                       onCheckedChange={(checked) => setRowSelected(meeting.meetingId, checked)}
                       aria-label={t('records.selectRecord', { name: title })}>
                       <Checkbox.Indicator className={CHECKBOX_INDICATOR_CLASS}><Check aria-hidden="true" size={12} strokeWidth={3} /></Checkbox.Indicator>
                     </Checkbox.Root>
                   </td> : null}
-                  <td role="rowheader" className="nola-records-table__name table__cell"><div className="nola-records-table__title">{live ? <Mic aria-hidden="true" className="text-primary" /> : <FileText aria-hidden="true" />}<Button variant="secondary" onClick={() => onOpen(meeting.meetingId)} className="nola-records-table__open">{title}</Button></div></td>
+                  <td role="rowheader" className="nola-records-table__name table__cell"><div className="nola-records-table__title">{live ? <Mic aria-hidden="true" className="text-primary" /> : <FileText aria-hidden="true" />}<Button variant="secondary" onClick={() => onOpen(meeting.meetingId)} className="nola-records-table__open">{title}</Button></div>
+                    {hits?.has(meeting.meetingId) && <Button variant="bare" size="sm" className="max-w-full min-w-0 text-muted-foreground"
+                      onClick={() => onOpen(meeting.meetingId)} tooltip={hits.get(meeting.meetingId)?.fragment}>
+                      <span className="truncate">{hits.get(meeting.meetingId)?.fragment}</span>
+                    </Button>}
+                  </td>
                   <td className="nola-records-table__time table__cell">{formatDateTime(meeting.endedAtMs ?? meeting.startedAtMs)}</td>
-                  <td className="nola-records-table__duration table__cell">{formatClock(meeting.durationMs)}</td>
+                  <td className="nola-records-table__duration table__cell">{meeting.untimed ? '—' : formatClock(meeting.durationMs)}</td>
                   <td className="nola-records-table__language table__cell">{languageLabel(meeting.sourceLanguage)} → {languageLabel(meeting.targetLanguage)}</td>
                   <td className="nola-records-table__status table__cell"><span className={statusClass}><i aria-hidden="true" />{statusLabel}</span></td>
                   <td className="nola-records-table__actions table__cell"><div className="nola-records-table__action-group">
-                    {onRename ? <Button variant="secondary" size="icon" aria-label={t('homeRecordsUi.detail')} className="nola-records-table__view nola-records-table__icon-action" onClick={() => onOpen(meeting.meetingId)}><Eye aria-hidden="true" size={18} /></Button> : null}
+                    {onRename ? <Button variant="secondary" size="icon" tooltip={t('homeRecordsUi.detail')} aria-label={t('homeRecordsUi.detail')} className="nola-records-table__view nola-records-table__icon-action" onClick={() => onOpen(meeting.meetingId)}><Eye aria-hidden="true" size={18} /></Button> : null}
                     <Menu.Root>
-                      <Menu.Trigger render={<Button size="icon" variant="secondary" className="nola-records-table__icon-action" aria-label={t('homeRecordsUi.moreActions', { name: title })}><MoreHorizontal aria-hidden="true" size={18} /></Button>} />
+                      <Menu.Trigger render={<Button size="icon" variant="secondary" className="nola-records-table__icon-action" tooltip={t('homeRecordsUi.moreActions', { name: title })} aria-label={t('homeRecordsUi.moreActions', { name: title })}><MoreHorizontal aria-hidden="true" size={18} /></Button>} />
                       <Menu.Portal>
                         <Menu.Positioner className="z-dropdown" sideOffset={4}>
                           <Menu.Popup data-slot="dropdown-menu-content" className={MENU_POPUP_CLASS}>
@@ -144,7 +152,7 @@ export function RecordsTable({ meetings, onOpen, onRename, onExport, onDelete, p
                               <Menu.Item id="view" label={t('homeRecordsUi.detail')} className={MENU_ITEM_CLASS} onClick={() => onOpen(meeting.meetingId)}><Eye aria-hidden="true" size={18} />{t('homeRecordsUi.detail')}</Menu.Item>
                               {onRename ? <Menu.Item id="rename" label={t('records.rename')} disabled={pending} className={MENU_ITEM_CLASS} onClick={() => onRename(meeting)}><Pencil aria-hidden="true" size={18} />{t('records.rename')}</Menu.Item> : null}
                               {onExport ? <Menu.Item id="export" label={t('records.export')} className={MENU_ITEM_CLASS} onClick={() => onExport(meeting)}><Download aria-hidden="true" size={18} />{t('records.export')}</Menu.Item> : null}
-                              {onDelete ? <Menu.Item id="delete" label={t('records.delete')} disabled={pending} className={`${MENU_ITEM_CLASS} text-nola-ui-destructive`} onClick={() => onDelete(meeting)}><Trash2 aria-hidden="true" size={18} />{t('records.delete')}</Menu.Item> : null}
+                              {onDelete ? <Menu.Item id="delete" label={t('records.delete')} disabled={locked} className={`${MENU_ITEM_CLASS} text-nola-ui-destructive`} onClick={() => onDelete(meeting)}><Trash2 aria-hidden="true" size={18} />{t('records.delete')}</Menu.Item> : null}
                             </Menu.List>
                           </Menu.Popup>
                         </Menu.Positioner>

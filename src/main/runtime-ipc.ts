@@ -38,7 +38,7 @@ export async function recheckRuntimeEnvironment(manager: Pick<RuntimeManager, 'r
 }
 
 export function registerRuntimeIpc(manager: RuntimeManager, window: () => BrowserWindow | null,
-  prepare: (components?: readonly RuntimeKind[]) => Promise<void>, isSessionBusy: () => boolean,
+  prepare: (components?: readonly RuntimeKind[]) => Promise<void>, assertRuntimeIdle: () => void,
   whenRuntimeReady: () => Promise<void> = async () => {},
   install: (id: string, repair: boolean) => Promise<void> = (id, repair) => manager.install(id, repair),
   uninstall: (kind: RuntimeKind) => Promise<void> = kind => manager.uninstall(kind)): () => void {
@@ -54,20 +54,20 @@ export function registerRuntimeIpc(manager: RuntimeManager, window: () => Browse
   loggedHandle(channels[0], async () => { await whenRuntimeReady(); return manager.snapshot() })
   loggedHandle(channels[1], async (_event, id: unknown, repair: unknown) => {
     await whenRuntimeReady()
-    if (isSessionBusy()) throw new Error('sessionAlreadyRunning')
+    assertRuntimeIdle()
     if (typeof id !== 'string' || !/^[a-z0-9][a-z0-9-]{0,79}$/.test(id)) throw new Error('INVALID_ARGUMENT')
     if (repair !== undefined && typeof repair !== 'boolean') throw new Error('INVALID_ARGUMENT')
     return install(id, repair === true)
   })
   loggedHandle(channels[6], async (_event, kind: unknown) => {
     await whenRuntimeReady()
-    if (isSessionBusy()) throw new Error('sessionAlreadyRunning')
+    assertRuntimeIdle()
     if (!isRuntimeKind(kind)) throw new Error('INVALID_ARGUMENT')
     return uninstall(kind)
   })
   loggedHandle(channels[2], async () => {
     await whenRuntimeReady()
-    if (isSessionBusy()) throw new Error('sessionAlreadyRunning')
+    assertRuntimeIdle()
     const parent = window()
     if (!parent) return false
     const result = await dialog.showOpenDialog(parent, {

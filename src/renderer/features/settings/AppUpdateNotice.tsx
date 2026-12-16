@@ -11,7 +11,7 @@ import type { AppUpdateCheckResult } from '@/bridge'
 import { Button, Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui'
 import { notifyError } from '@/components/primitives/notify'
 import { useI18n } from '@/i18n'
-import { actions, stores, useStore } from '@/store'
+import { actions } from '@/store'
 import { useRoute } from '@/routes'
 
 import './release-notes-markdown.css'
@@ -142,14 +142,15 @@ export interface AppUpdateNoticeProps {
 
 export function AppUpdateNotice({ isAppReady }: AppUpdateNoticeProps): React.JSX.Element | null {
   const { t } = useI18n()
-  const result = useStore(stores.settings, (state) => state.appUpdate)
+  const [result, setResult] = useState<AppUpdateCheckResult | null>(null)
   const { route } = useRoute()
   const [isOpen, setIsOpen] = useState(false)
   const [opening, setOpening] = useState(false)
   const [startupSettled, setStartupSettled] = useState(false)
 
   useEffect(() => {
-    void actions.settings.checkForAppUpdate()
+    // Manual checks in Settings already have their own toast and release action.
+    void actions.settings.checkForAppUpdate().then(setResult)
   }, [])
 
   useEffect(() => {

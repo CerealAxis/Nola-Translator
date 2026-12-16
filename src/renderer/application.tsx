@@ -1,4 +1,6 @@
 import { lazy, Suspense, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
+import { BrowserSubtitles } from './features/workspace/BrowserSubtitles'
+import { StopSharing } from './features/workspace/ShareCaptions'
 import { syncObs } from './features/workspace/ObsCaptions'
 import { notifyError } from './components/primitives/notify'
 import { AppShell } from './components/primitives/AppShell'
@@ -25,7 +27,6 @@ const ModelGatewayPage = lazy(() => import('./features/model-gateway/ModelGatewa
 const OverlayPage = lazy(() => import('./features/overlay/OverlayPage').then(module => ({ default: module.OverlayPage })))
 const WorkspacePage = lazy(() => import('./features/workspace/WorkspacePage').then(module => ({ default: module.WorkspacePage })))
 const MeetingModePage = lazy(() => import('./features/meeting/MeetingModePage').then(module => ({ default: module.MeetingModePage })))
-const MeetingReader = lazy(() => import('./features/meeting/MeetingReader').then(module => ({ default: module.MeetingReader })))
 const DocumentTranslationPage = lazy(() => import('./features/document/DocumentTranslationPage'))
 const VideoTranslationPage = lazy(() => import('./features/video/VideoTranslationPage'))
 const ScreenTranslationPage = lazy(() => import('./features/screen/ScreenTranslationPage').then(module => ({ default: module.ScreenTranslationPage })))
@@ -66,7 +67,8 @@ export function ApplicationShell({ children, pages = APPLICATION_PAGES }: { chil
   const shell = <AppShell navigation={navigation} title={title} className={onboarding ? 'hidden' : active ? 'nola-app-shell--workbench' : ''}
     sidebarContent={active ? <div ref={setSidebar} className="nola-workbench-sidebar-slot" /> : undefined}
     heading={active ? <div ref={setHeading} /> : undefined}
-    actions={active ? <div ref={setActions} className="nola-no-drag" /> : undefined}>
+    actions={<><StopSharing />{active && <div ref={setActions} className="nola-no-drag" />}</>}>
+    <BrowserSubtitles />
     <ScreenTranslationNotice />
     <GameTranslationNotice />
     <GameUnityNotice />
@@ -93,7 +95,7 @@ export const APPLICATION_PAGES = {
   home: () => <HomePage />,
   workspace: () => <WorkspacePage />,
   overlay: () => <OverlayPage />,
-  meeting: () => <MeetingRoutePage />,
+  meeting: () => <MeetingModePage />,
   'document-translation': () => <DocumentTranslationPage />,
   'video-translation': () => <VideoTranslationPage />,
   'screen-translation': () => <ScreenTranslationPage />,
@@ -108,11 +110,6 @@ export const APPLICATION_PAGES = {
   settings: () => <SettingsPage />,
   workbench: () => null, // ApplicationShell owns the persistent instance.
 } satisfies RoutesProps['pages']
-
-function MeetingRoutePage() {
-  const { reader } = useRoute()
-  return reader ? <MeetingReader /> : <MeetingModePage />
-}
 
 function ComicRoutePage() {
   const { projectId, pageId, reader } = useRoute()

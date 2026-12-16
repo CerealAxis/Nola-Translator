@@ -62,9 +62,9 @@ export interface SettingsState {
   computeChecking: boolean
   computeError: string | null
   runtimeBusy: boolean
-  runtimeAction: { type: 'install'; kind: RuntimeKind; id: string; startedAt: number } | { type: 'uninstall'; kind: RuntimeKind } | null
+  runtimeAction: { type: 'install'; kind: RuntimeKind; id: string; startedAt: number; reinstall: boolean } | { type: 'uninstall'; kind: RuntimeKind } | null
   runtimeChecking: boolean
-  runtimeError: string | null
+  runtimeError: Error | null
   appUpdate: AppUpdateCheckResult | null
   appUpdateChecking: boolean
   appUpdateError: boolean
@@ -97,13 +97,20 @@ export const settingsStore = createStore<SettingsState>(initialState)
 
 export async function loadRuntimeComponents(recheck = false, components?: readonly RuntimeKind[]): Promise<RuntimeSnapshot> {
   if (!bridge) throw new Error('IPC bridge unavailable')
+  const action = settingsStore.getState().runtimeAction
   if (recheck) settingsStore.setState({ runtimeChecking: true, runtimeError: null })
   try {
     const runtimes = await (recheck && components?.length !== 0 ? bridge.runtimes.prepare(components) : bridge.runtimes.list())
+    if (action !== settingsStore.getState().runtimeAction) return runtimes
     settingsStore.setState({ runtimes })
+    if (!action && runtimes.python?.reason && !runtimes.python.ready) throw new Error(runtimes.python.reason)
+    if (settingsStore.getState().runtimeError) settingsStore.setState({ runtimeError: null })
     return runtimes
   } catch (error) {
-    settingsStore.setState({ runtimeError: errorMessage(error) })
+    const current = settingsStore.getState()
+    if (!current.runtimeBusy && action === current.runtimeAction && current.runtimeError?.message !== errorMessage(error)) {
+      settingsStore.setState({ runtimeError: error instanceof Error ? error : new Error(String(error)) })
+    }
     throw error
   } finally { if (recheck) settingsStore.setState({ runtimeChecking: false }) }
 }
@@ -132,38 +139,36 @@ export function refreshComputeDevices(): Promise<void> {
   return task
 }
 
-export async function installRuntimeComponent(kind: RuntimeKind, id: string, reinstall = false): Promise<void> {
-  if (!bridge) throw new Error('IPC bridge unavailable')
+async function changeRuntime(action: NonNullable<SettingsState['runtimeAction']>): Promise<void> {
   if (settingsStore.getState().runtimeBusy) return
-  settingsStore.setState({ runtimeBusy: true, runtimeAction: { type: 'install', kind, id, startedAt: Date.now() }, runtimeError: null })
-  const poll = setInterval(() => { void loadRuntimeComponents().catch(() => undefined) }, 1000)
+  settingsStore.setState({ runtimeBusy: true, runtimeAction: action, runtimeError: null })
+  const poll = action.type === 'install'
+    ? setInterval(() => { void loadRuntimeComponents().catch(() => undefined) }, 1000)
+    : undefined
+  let runtimeError: Error | null = null
   try {
-    await bridge.runtimes.install(id, reinstall)
-    await loadRuntimeComponents()
-    await refreshComputeDevices()
+    if (!bridge) throw new Error('IPC bridge unavailable')
+    if (action.type === 'install') await bridge.runtimes.install(action.id, action.reinstall)
+    else await bridge.runtimes.uninstall(action.kind)
   } catch (error) {
-    settingsStore.setState({ runtimeError: errorMessage(error) })
+    runtimeError = error instanceof Error ? error : new Error(String(error))
   } finally {
     clearInterval(poll)
-    settingsStore.setState({ runtimeBusy: false })
-    await loadRuntimeComponents().catch(() => undefined)
+    if (runtimeError) await loadRuntimeComponents().catch(() => undefined)
+    settingsStore.setState({ runtimeBusy: false, runtimeAction: null, runtimeError })
   }
+  // A failed status refresh must not replay a successful installation on retry.
+  if (runtimeError) return
+  await loadRuntimeComponents().catch(() => undefined)
+  await refreshComputeDevices().catch(() => undefined)
 }
 
-export async function uninstallRuntimeComponent(kind: RuntimeKind): Promise<void> {
-  if (!bridge) throw new Error('IPC bridge unavailable')
-  if (settingsStore.getState().runtimeBusy) return
-  settingsStore.setState({ runtimeBusy: true, runtimeAction: { type: 'uninstall', kind }, runtimeError: null })
-  try {
-    await bridge.runtimes.uninstall(kind)
-    await loadRuntimeComponents()
-    await refreshComputeDevices()
-  } catch (error) {
-    settingsStore.setState({ runtimeError: errorMessage(error) })
-  } finally {
-    settingsStore.setState({ runtimeBusy: false })
-    await loadRuntimeComponents().catch(() => undefined)
-  }
+export function installRuntimeComponent(kind: RuntimeKind, id: string, reinstall = false): Promise<void> {
+  return changeRuntime({ type: 'install', kind, id, reinstall, startedAt: Date.now() })
+}
+
+export function uninstallRuntimeComponent(kind: RuntimeKind): Promise<void> {
+  return changeRuntime({ type: 'uninstall', kind })
 }
 
 export async function cancelRuntimeInstallation(): Promise<void> { await bridge?.runtimes.cancel() }

@@ -3,6 +3,7 @@ import { ChevronRight } from 'lucide-react'
 
 import { useNolaTheme } from '@/components/primitives'
 import { notifyError, notifyInfo } from '@/components/primitives/notify'
+import { reportSettingsFailure } from '../settingsErrorChannel'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible'
@@ -112,7 +113,7 @@ export function InterfaceTab({ settings }: SettingsPanelProps) {
       await updateSettings({ appearance: patch })
       return true
     } catch (cause) {
-      notifyError(t('settings.appearanceSaveFailed'), { cause })
+      reportSettingsFailure(t('settings.appearanceSaveFailed'), cause)
       return false
     }
   }
@@ -120,7 +121,7 @@ export function InterfaceTab({ settings }: SettingsPanelProps) {
   function resetAppearance() {
     clearDesktopAppearancePreview()
     void updateSettings({ theme: DEFAULT_SETTINGS.theme, appearance: DEFAULT_APPEARANCE }).catch(cause => {
-      notifyError(t('settings.appearanceSaveFailed'), { cause })
+      reportSettingsFailure(t('settings.appearanceSaveFailed'), cause)
     })
   }
 

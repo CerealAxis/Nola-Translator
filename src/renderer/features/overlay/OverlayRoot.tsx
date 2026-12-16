@@ -1,5 +1,6 @@
 import { useWordRules } from '../settings/word-rules/useWordRules'
 import { useTextProcessingEnabled } from '../settings/text-processing/text-processing-preview'
+import { useDisplayLanguage } from '../workspace/display-language'
 import { maskSubtitleTracks } from '../../../shared/subtitle-word-rules'
 /**
  * Root of the caption window. `main.tsx` renders it for `?overlay=1`, outside
@@ -60,9 +61,12 @@ export function OverlayRoot() {
   const menuOpen = useStore(stores.settings, state => state.overlayMenuOpen)
   const { t } = useI18n()
   const overlay = useStore(stores.settings, (state) => state.settings?.overlay)
-  const sourceOnly = useStore(stores.settings, state => state.settings?.translation.targetLanguage === NO_TRANSLATION_LANGUAGE)
-  const sourceLanguage = useStore(stores.settings, state => state.settings?.recognition.sourceLanguage ?? DEFAULT_SETTINGS.recognition.sourceLanguage)
+  const defaultSourceOnly = useStore(stores.settings, state => state.settings?.translation.targetLanguage === NO_TRANSLATION_LANGUAGE)
+  const defaultSourceLanguage = useStore(stores.settings, state => state.settings?.recognition.sourceLanguage ?? DEFAULT_SETTINGS.recognition.sourceLanguage)
   const quick = useStore(sessionStore, (state) => state)
+  const activeConfig = quick.status === 'running' || quick.status === 'paused' ? quick.liveConfig : undefined
+  const sourceLanguage = activeConfig?.sourceLanguage ?? defaultSourceLanguage
+  const sourceOnly = activeConfig ? !activeConfig.targetLanguages.length : defaultSourceOnly
   const meetingSettings = useStore(stores.settings, state => state.settings?.meetingMode) ?? DEFAULT_MEETING_MODE
   const meeting = quick.meeting
   const meetingActive = !!meeting && ['running', 'starting', 'stopping', 'unknown'].includes(meeting.state)
@@ -165,6 +169,7 @@ export function OverlayRoot() {
   }
 
   const active = session.status === 'running' || session.status === 'paused' || session.status === 'starting'
+  const [displayLanguage] = useDisplayLanguage(meetingActive ? null : session.sessionId)
   const hasCaption = session.segments.length > 0 || session.interim !== null
 
   /* Source and translation tracks advance independently and retain per-segment revisions. */
@@ -197,11 +202,11 @@ export function OverlayRoot() {
   const sourceTrackLines = orderedSegments.flatMap((segment): TrackLine[] =>
     segment.sourceText ? [{ key: segment.segmentId, ...speakerOf(segment as typeof meetingRows[number]), text: `${meetingActive && !gameVoice ? `${labelOf(segment as typeof meetingRows[number])} · ` : ''}${formatChineseCaption(segment.sourceText, segment.sourceLanguage ?? sourceLanguage)}` }] : [])
   const translatedTrackLines = orderedSegments.map((segment): TrackLine => {
-    const entry = segment.translations.find((item) => item.state !== 'failed' && item.text)
+    const entry = segment.translations.find((item) => item.state !== 'failed' && item.text && (!displayLanguage || item.targetLanguage === displayLanguage))
     if (entry?.text) return { key: segment.segmentId, ...speakerOf(segment as typeof meetingRows[number]), text: `${meetingActive && !gameVoice ? `${labelOf(segment as typeof meetingRows[number])} · ` : ''}${entry.text}`, stableText: meetingActive ? undefined : entry.stableText }
     return { key: segment.segmentId, text: '' }
   })
-  const originalOnly = !!current && current.translations.length === 0
+  const originalOnly = !displayLanguage && !!current && current.translations.length === 0
   const effectiveTranslationTrackLines = originalOnly && !config.showSource ? sourceTrackLines : translatedTrackLines
 
   /*
@@ -535,7 +540,7 @@ function GhostButton({
       variant="secondary"
       size={children ? 'icon' : 'sm'}
       onClick={onClick}
-      aria-label={label}
+      tooltip={label} aria-label={label}
       aria-pressed={active}
       data-active={active ? 'true' : 'false'}
       className={['nola-caption-action', className ?? ''].filter(Boolean).join(' ')}

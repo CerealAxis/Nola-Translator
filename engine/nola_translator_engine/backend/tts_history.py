@@ -39,6 +39,29 @@ class TtsGenerationHistory:
                 (identity, json.dumps(snapshot), "queued", None, None, now, now))
         self.pending.add(identity)
 
+    def check_voice(self, job: TtsJob) -> None:
+        # A queued sentence may outlive its voice profile or provider authorization.
+        options = job.synthesis_options
+        profile = options.get("profile_id")
+        if not profile:
+            return
+        with sqlite3.connect(self.database, timeout=1) as db:
+            row = db.execute("SELECT revision, consent_json FROM voice_profiles WHERE id=? AND deleted_at IS NULL",
+                             (profile,)).fetchone()
+            if not row or row[0] != options.get("profile_revision") or (row[1] and not json.loads(row[1]).get("verified")):
+                raise ValueError("voiceProfileUnavailable")
+            voice = options.get("conditioning", {})
+            if voice.get("kind") == "provider-voice":
+                current = db.execute(
+                    "SELECT snapshot_json FROM voice_bindings WHERE id=? AND profile_id=? ORDER BY revision DESC LIMIT 1",
+                    (voice["bindingId"], profile),
+                ).fetchone()
+                binding = json.loads(current[0]) if current else {}
+                if binding.get("status") != "ready" or binding.get("voiceId") != voice["voiceId"]:
+                    raise ValueError("voiceBindingUnavailable")
+                if binding.get("languages") and job.target_language not in binding["languages"]:
+                    raise ValueError("voiceLanguageUnsupported")
+
     def complete(self, job: TtsJob, result: SynthesisResult) -> None:
         from .direct_inference import _tts_wav
         identity, asset_id = self.identity(job), str(uuid4())

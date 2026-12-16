@@ -1,184 +1,163 @@
-import { useWordRules } from '../settings/word-rules/useWordRules'
-import { useEffect, useRef, useState, type KeyboardEvent } from 'react'
-import { Captions, CircleHelp, Download, FileVideo, FileUp, Languages, ListVideo, PanelBottomClose, PanelBottomOpen, PanelRightOpen, Play, Plus, Trash2, Volume2, X } from 'lucide-react'
+import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
+import { ArrowRight, Captions, CircleHelp, Download, Ellipsis, FileUp, Languages, LockKeyhole, PanelBottomClose, PanelBottomOpen, PanelRightOpen, Play, Plus, Search, Square, Trash2, Volume2, X } from 'lucide-react'
 import { getBridge, stores, useStore } from '@/store'
-import { matchesShortcut } from '../../../shared/keyboard-shortcuts'
+import { useI18n } from '@/i18n'
+import { PageHeader } from '@/components/primitives'
+import { LanguageDirectionSelect } from '@/components/primitives/LanguageDirectionSelect'
 import { ShortcutKeys } from '@/components/primitives/ShortcutKeys'
+import { notifyError, notifyGatewayStartIssue } from '@/components/primitives/notify'
+import { Button } from '@/components/ui/button'
+import { Card, CardAction, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { TooltipHint } from '@/components/ui/tooltip'
+import { Checkbox } from '@/components/ui/checkbox'
+import { Menu } from '@base-ui/react/menu'
+import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
+import { Input } from '@/components/ui/input'
+import { Textarea } from '@/components/ui/textarea'
+import { matchesShortcut } from '../../../shared/keyboard-shortcuts'
 import { DEFAULT_SETTINGS, VIDEO_SHORTCUT_COMMANDS } from '../../../shared/settings'
 import { followGatewayBinding } from '../../../shared/model-policy'
 import { synthesisVoiceRef } from '../../../shared/tts/settings-migration'
 import { fontFamilyCss } from '../../../shared/desktop-appearance'
-import { useTextProcessingEnabled } from '../settings/text-processing/text-processing-preview'
-import { captionPlacement, maskVideoCue, type VideoRequest } from '../../../shared/video-translation'
-import { Spinner } from '@/components/ui/spinner'
 import { LANGUAGE_CODES } from '../../../shared/languages'
-import { useI18n } from '@/i18n'
-import { PageHeader } from '@/components/primitives'
-import { LanguageDirectionSelect } from '@/components/primitives/LanguageDirectionSelect'
-import { dismissNotice, notifyError, notifyLoading, notifySuccess, notifyUpdate } from '@/components/primitives/notify'
-import { Button } from '@/components/ui/button'
-import { Card, CardAction, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
-import { Dialog, DialogCloseButton, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
-import { Input } from '@/components/ui/input'
-import { Textarea } from '@/components/ui/textarea'
-import { defaults, VideoSettings } from './VideoSettings'
-import { captionText, editCaption, parseTime, readCaptions, saveCaptions, timestamp, type Cue } from './subtitles'
+import { captionPlacement, maskVideoCue, type VideoCue } from '../../../shared/video-translation'
+import { missing, parseSubtitles } from '../../../shared/video-subtitles'
+import { switchTrack } from '../../../shared/video-jobs'
+import type { GlossaryDocument } from '../../../shared/glossary'
+import { useWordRules } from '../settings/word-rules/useWordRules'
+import { usePreviewSetting, useTextProcessingEnabled } from '../settings/text-processing/text-processing-preview'
+import { VideoSettings } from './VideoSettings'
+import { editCaption, parseTime, timestamp } from './subtitles'
+import { videoText } from './video-text'
+import { useVideoProject } from './useVideoProject'
+import { VideoImports } from './VideoImports'
+import { VideoExportDialog } from './VideoExportDialog'
+import { VideoReview, type ReviewTool } from './VideoReview'
+import { VideoWaveform } from './VideoWaveform'
+import { checkRows } from './video-checks'
 import './video.css'
 
 const sources = ['auto', ...LANGUAGE_CODES]
-const initial = { source: 'auto', target: 'zh', options: defaults, completed: false, cues: [] as Cue[], file: null as File | null, name: '' }
-type Task = typeof initial
-let session: { draft: Task; queue: Task[] } | undefined
+const accept = 'video/*,.mkv,.mov,.srt,.vtt,.ass,.ssa,.lrc,.sbv'
+const fields = ['source', 'target'] as const
+
+function VideoMenu({ label, children, inline }: { label: string; children: ReactNode; inline?: boolean }) {
+  return <Menu.Root>
+    <Menu.Trigger render={<Button variant="bare" size={inline ? 'sm' : 'icon-sm'} aria-label={label} tooltip={inline ? undefined : label}>
+      {inline && label}<Ellipsis />
+    </Button>} />
+    <Menu.Portal>
+      <Menu.Positioner align="end" sideOffset={4} className="z-dropdown">
+        <Menu.Popup data-slot="dropdown-menu-content" className="video-menu rounded-nola-ui-xl bg-overlay p-1 text-overlay-foreground shadow-overlay">
+          {children}
+        </Menu.Popup>
+      </Menu.Positioner>
+    </Menu.Portal>
+  </Menu.Root>
+}
 
 export default function VideoTranslationPage() {
-  const { t } = useI18n()
+  const { t, language } = useI18n()
+  const l = videoText(language)
+  const c = useVideoProject()
+  const { project, running, command, patch, edit, replace, report } = c
+  const { source, target, name, options, cues, media, raw } = project
   const settings = useStore(stores.settings, state => state.settings) ?? DEFAULT_SETTINGS
-  const [draft, setDraft] = useState(() => session?.draft ?? {
-    ...initial,
-    source: sources.includes(settings.recognition.sourceLanguage) ? settings.recognition.sourceLanguage : 'auto',
-    target: LANGUAGE_CODES.includes(settings.translation.targetLanguage) ? settings.translation.targetLanguage : 'zh',
-  })
-  const [queue, setQueue] = useState<Task[]>(() => session?.queue ?? [])
-  useEffect(() => { session = { draft, queue } }, [draft, queue])
-  const [showQueue, setShowQueue] = useState(false)
+  const [output, setOutput] = useState<'export' | 'render'>()
+  const [selection, setSelection] = useState<{ id: string; field: 'source' | 'target'; term: string }>()
+  const [tool, setTool] = useState<ReviewTool>()
+  const [selected, setSelected] = useState<string[]>([])
+  const [filter, setFilter] = useState<'all' | 'edited' | 'failed' | 'review' | 'missing'>('all')
+  const [search, setSearch] = useState('')
+  const [find, setFind] = useState(false)
+  const [follow, setFollow] = useState(true)
+  const [editing, setEditing] = useState(false)
+  const [playing, setPlaying] = useState(false)
   const [subsCollapsed, setSubsCollapsed] = useState(false)
   const [settingsCollapsed, setSettingsCollapsed] = useState(false)
   const [time, setTime] = useState(0)
   const [dragging, setDragging] = useState(false)
+  const [focus, setFocus] = useState('')
+  const [levels, setLevels] = useState<number[]>()
+  const [library, setLibrary] = useState<GlossaryDocument>()
+  const [installedFonts, setInstalledFonts] = useState<Set<string>>()
+  const [frame, setFrame] = useState({ width: 0, height: 0 })
   const player = useRef<HTMLVideoElement>(null)
   const files = useRef<HTMLInputElement>(null)
-  const subs = useRef<HTMLInputElement>(null)
-  const { file, name, options, cues, source, target } = draft
-  const { document: words } = useWordRules()
-  const placement = captionPlacement(options)
-  const [frame, setFrame] = useState({ width: 0, height: 0 })
-  const active = cues.findIndex(cue => time >= cue.start && time < cue.end)
+  const attach = useRef<HTMLInputElement>(null)
   const list = useRef<HTMLDivElement>(null)
-  const shortcuts = settings.videoShortcuts ?? DEFAULT_SETTINGS.videoShortcuts
-  const pendingEdits = useRef(new Set<Cue>())
-  const lastMerge = useRef<{ cue: Cue; time: number } | null>(null)
-  const [busy, setBusy] = useState('')
-  const request = useRef<AbortController | null>(null)
   const speech = useRef<HTMLAudioElement | null>(null)
+  const lastMerge = useRef<{ cue: VideoCue; time: number } | null>(null)
+  const shortcuts = settings.videoShortcuts ?? DEFAULT_SETTINGS.videoShortcuts
   const voice = options.voice ?? synthesisVoiceRef(settings)
   const binding = (kind: 'asr' | 'mt' | 'tts') => options[kind] || followGatewayBinding(settings, kind)
+  const { document: words } = useWordRules()
   const optimize = useTextProcessingEnabled('video', binding('mt'))
-  const masked = (cue: Cue) => optimize ? maskVideoCue(cue, words, source, target) : cue
-
-  useEffect(() => () => {
-    request.current?.abort()
-    speech.current?.pause()
-  }, [file])
-
-  const [closing, setClosing] = useState(false)
-
-  function closeTask() {
-    player.current?.pause()
-    speech.current?.pause()
-    patch({ file: null, name: '', cues: [], completed: false })
-    setClosing(false)
-  }
-
-  async function processTasks(action: VideoRequest['action'], batch = false) {
-    const api = getBridge()
-    const video = api?.video
-    if (!video) return notifyError(t('workbench.runtimeUnavailable'))
-    const controller = new AbortController()
-    request.current = controller
-    const tasks = batch ? queue : [draft]
-    let id = ''
-    let position = ''
-    const notice = notifyLoading(t('suite.videoTitle'))
-    const unsubscribe = video.onVideoProgress(event => {
-      if (event.id !== id) return
-      const stage = event.stage === 'speaker' ? t('videoTranslation.speakerStage')
-        : event.stage === 'punct' ? t('videoTranslation.llm') : t(`videoTranslation.${event.stage}`)
-      const count = event.total ? `${event.done + 1}/${event.total}` : ''
-      notifyUpdate(notice, [position, stage, count].filter(Boolean).join(' · '), { variant: 'loading' })
-    })
-    controller.signal.addEventListener('abort', () => void api.app.cancelLanguageModel?.(id).catch(cause => notifyError(t('workbench.taskFailed'), { cause })), { once: true })
-    setBusy(action)
-    setShowQueue(false)
-    speech.current?.pause()
-    try {
-      for (const [index, task] of tasks.entries()) {
-        id = crypto.randomUUID()
-        if (batch) position = (index + 1) + '/' + tasks.length
-        const opts = task.options
-        let inputCues = task.cues
-        if (action === 'translate' && task.completed) {
-          inputCues = task.file ? [] : task.cues.map(row => ({ ...row, target: '' }))
-        }
-        const result = await video.processVideo({
-          id, action, cues: inputCues, source: task.source, target: task.target,
-          options: { ...opts, splitModel: opts.splitModel || followGatewayBinding(settings, 'llm'), asr: opts.asr || followGatewayBinding(settings, 'asr'),
-            mt: opts.mt || followGatewayBinding(settings, 'mt'), tts: opts.tts || followGatewayBinding(settings, 'tts'),
-            voice: opts.voice ?? synthesisVoiceRef(settings) },
-        }, task.file)
-        if (result.cancelled || controller.signal.aborted) break
-        if (batch) setQueue(current => current.filter(item => item !== task))
-        else {
-          patch({ cues: result.cues, completed: action === 'translate' || task.completed || (!task.cues.length && result.cues.length > 0) })
-          setSubsCollapsed(false)
-        }
-        if (!result.path) notifySuccess(t('videoTranslation.done'))
-        if (result.path) notifySuccess(t('videoTranslation.saved'), { description: result.path })
-      }
-    } catch (cause) {
-      if (controller.signal.aborted) return
-      notifyError(t('workbench.taskFailed'), { cause })
-    } finally {
-      unsubscribe()
-      request.current = null
-      dismissNotice(notice)
-      setBusy('')
+  const [mask] = usePreviewSetting('scene:video', true)
+  const masked = (row: VideoCue) => mask ? maskVideoCue(row, words, source, target) : row
+  const active = cues.find(row => time >= row.start && time < row.end)
+  const row = cues.find(item => item.id === focus) ?? active ?? cues[0]
+  const current = c.url ? active : row
+  const placement = captionPlacement(options)
+  const subtitleOnly = !!cues.length && !c.url
+  const doc = useMemo(() => raw ? parseSubtitles(raw) : undefined, [raw])
+  const speakers = useMemo(() => Array.from(new Set(cues.flatMap(cue => cue.speaker ? [cue.speaker] : []))), [cues])
+  const issues = useMemo(() => checkRows(cues, source, target, words, options.glossary && optimize ? library : undefined),
+    [cues, source, target, words, library, options.glossary, optimize])
+  const gaps = cues.filter(missing)
+  const edited = cues.filter(cue => cue.locked)
+  const stats = { all: cues.length, edited: edited.length, review: issues.filter(item => item.issues.length).length,
+    failed: cues.filter(cue => cue.failed).length, missing: gaps.length }
+  const visible = useMemo(() => cues.flatMap((cue, index) => {
+    const match = filter === 'all' || filter === 'edited' && cue.locked || filter === 'review' && issues[index].issues.length ||
+      filter === 'failed' && cue.failed || filter === 'missing' && missing(cue)
+    return match && (!search || [cue.source, cue.target].some(value => value.toLocaleLowerCase().includes(search.toLocaleLowerCase()))) ? [index] : []
+  }), [cues, filter, search, issues])
+  const inspect = useMemo(() => {
+    const canvas = document.createElement('canvas')
+    const context = canvas.getContext('2d')
+    const available = frame.height ? 540 * frame.width / frame.height : 960
+    const overflow = new Set<string>()
+    const fonts = new Set<string>()
+    if (context) for (const cue of cues) for (const key of fields) {
+      if (options.display !== 'both' && key !== options.display) continue
+      const translated = key === 'target' && options.display === 'both'
+      const size = translated && options.targetSize || options.size
+      const font = translated && options.targetFont || options.font
+      context.font = size + 'px "' + font + '"'
+      if (installedFonts?.size && !installedFonts.has(font.toLocaleLowerCase()) || !document.fonts.check(context.font, cue[key])) fonts.add(font)
+      if (cue[key].split('\n').some(line => context.measureText(line).width > available * .9)) overflow.add(cue.id!)
     }
-  }
-
-  async function run(kind: 'mt' | 'tts', index: number) {
-    const api = getBridge()
-    const model = binding(kind)
-    if (!model) return notifyError(t('gateway.modelNoneHint'))
-    if (!api?.app.directModel) return notifyError(t('workbench.runtimeUnavailable'))
-    const id = crypto.randomUUID()
-    const controller = new AbortController()
-    const { signal } = controller
-    request.current = controller
-    signal.addEventListener('abort', () => void api.app.cancelLanguageModel?.(id).catch(cause => notifyError(t('workbench.taskFailed'), { cause })), { once: true })
-    setBusy(kind + index)
-    speech.current?.pause()
-    try {
-      const cue = cues[index]
-      const text = kind === 'mt' ? cue.source : cue.target
-      const result = await api.app.directModel({ id, kind, scenario: 'video', model, source, target, text,
-        ...(kind === 'tts' ? { voiceRef: voice }
-          : { glossary: options.glossary ? undefined : [], skipUnsupportedGlossary: true }),
-      })
-      signal.throwIfAborted()
-      if (kind === 'tts') {
-        if (!result.audio) return notifyError(t('workbench.noAudioResult'))
-        player.current?.pause()
-        speech.current = new Audio(result.audio)
-        speech.current.playbackRate = options.rate
-        await speech.current.play()
-      } else {
-        if (!result.text.trim()) return notifyError(t('workbench.emptyResult'))
-        setDraft(current => ({ ...current, cues: current.cues.map(row => row === cue ? { ...row, target: result.text } : row) }))
-      }
-    } catch (cause) {
-      if (!signal.aborted) notifyError(t('workbench.taskFailed'), { cause })
-    } finally {
-      request.current = null
-      setBusy('')
-    }
-  }
+    return { overflow, fonts: Array.from(fonts) }
+  }, [cues, frame, installedFonts, options])
 
   useEffect(() => {
-    const video = player.current
+    void getBridge()?.settings.listInstalledFonts?.()
+      .then(names => setInstalledFonts(new Set(names.map(name => name.toLocaleLowerCase())))).catch(() => {})
+    const api = getBridge()?.glossary
+    if (!api) return
+    const update = () => void api.snapshot().then(setLibrary).catch(report)
+    update()
+    return api.onChanged(update)
+  }, [])
+  useEffect(() => {
+    setSelected([])
+    setSelection(undefined)
+    setFilter('all')
+    setSearch('')
+    setLastFocus()
+    setSubsCollapsed(false)
+    setFind(false)
+    setLevels(undefined)
     setTime(0)
-    if (!video || !file) return
-    const url = URL.createObjectURL(file)
+    setEditing(false)
+    setPlaying(false)
+    return () => { speech.current?.pause(); speech.current = null }
+  }, [project.id])
+  function setLastFocus() { setFocus(''); setFollow(true) }
+  useEffect(() => {
+    const video = player.current
+    if (!video || !c.url) return
     const measure = () => {
       if (!video.videoWidth || !video.videoHeight) return
       const scale = Math.min(video.clientWidth / video.videoWidth, video.clientHeight / video.videoHeight)
@@ -187,289 +166,407 @@ export default function VideoTranslationPage() {
     const observer = new ResizeObserver(measure)
     observer.observe(video)
     video.addEventListener('loadedmetadata', measure)
-    video.src = url
+    measure()
     return () => {
       observer.disconnect()
       video.removeEventListener('loadedmetadata', measure)
-      URL.revokeObjectURL(url)
     }
-  }, [file])
+  }, [c.url])
+  function locate(id?: string, smooth = false) {
+    const panel = list.current
+    if (!panel || !id) return
+    const item = panel.querySelector<HTMLElement>('[data-row="' + CSS.escape(id) + '"]')
+    if (!item) return
+    const view = panel.getBoundingClientRect()
+    const bounds = item.getBoundingClientRect()
+    if (bounds.top >= view.top && bounds.bottom <= view.bottom) return
+    const top = panel.scrollTop + bounds.top - view.top - Math.max(0, (panel.clientHeight - bounds.height) / 2)
+    const reduceMotion = document.documentElement.dataset.reduceMotion === 'true' || matchMedia('(prefers-reduced-motion: reduce)').matches
+    panel.scrollTo({ top, behavior: smooth && !reduceMotion ? 'smooth' : 'instant' })
+  }
+
+  const followId = !playing && running && c.last ? c.last : active?.id
+  useEffect(() => {
+    if (!follow || editing || subsCollapsed || !followId) return
+    const frame = requestAnimationFrame(() => locate(followId, playing))
+    return () => cancelAnimationFrame(frame)
+  }, [followId, playing, editing, subsCollapsed, follow, filter, search])
 
   useEffect(() => {
-    if (player.current?.paused === false && active >= 0) {
-      list.current?.children[active]?.scrollIntoView({ block: 'nearest' })
+    const video = player.current
+    if (!playing || !video?.requestVideoFrameCallback) return
+    // Native timeupdate alone can skip short cues between two frames.
+    let handle = 0
+    const tick: VideoFrameRequestCallback = (_, { mediaTime }) => {
+      if (active ? mediaTime < active.start || mediaTime >= active.end
+        : cues.some(cue => mediaTime >= cue.start && mediaTime < cue.end)) setTime(mediaTime)
+      handle = video.requestVideoFrameCallback(tick)
     }
-  }, [active])
+    handle = video.requestVideoFrameCallback(tick)
+    return () => video.cancelVideoFrameCallback(handle)
+  }, [playing, active, cues])
 
-  function patch(changes: Partial<Task>) {
-    setDraft(current => ({ ...current, ...changes }))
+  const openTool = (name: ReviewTool) => {
+    if (name !== 'lookup') setSelection(undefined)
+    setTool(name)
   }
-
-  async function loadSubs(input: File) {
-    request.current?.abort()
-    try {
-      const rows = readCaptions(await input.text())
-      if (!rows.length) return notifyError(t('videoTranslation.invalid'))
-      patch({ cues: rows, name: file?.name ?? input.name, completed: false })
-      setSubsCollapsed(false)
-    } catch {
-      notifyError(t('videoTranslation.invalid'))
-    }
+  const seek = (at: number) => {
+    setLastFocus()
+    setTime(at)
+    if (player.current) player.current.currentTime = at
   }
-
-  function loadVideo(input: File) {
-    if (/\.(vtt|srt)$/i.test(input.name)) return void loadSubs(input)
-    patch({ file: input, name: input.name, cues: file ? [] : cues, completed: false })
+  async function ask(rows: VideoCue[], action: string = l('apply'), danger = false) {
+    if (!rows.length) return true
+    return c.confirm({ title: l('impact') + ' (' + rows.length + ')', action, danger,
+      detail: rows.slice(0, 8).map(cue => cue.source.slice(0, 60) + ' → ' + cue.target.slice(0, 60)).join('\n') })
   }
-
-  function edit(index: number, change: Partial<Cue>) {
-    patch({ cues: cues.map((cue, i) => i === index ? { ...cue, ...change } : cue) })
+  async function translate(redo = false, only?: VideoCue) {
+    const rows = only ? [only] : cues
+    if (redo && !await ask(rows.filter(item => item.target || item.locked), l('retranslate'))) return
+    if (c.summary?.pending && !await c.confirm({ title: l('unknown'), detail: name, action: l('resume') })) return
+    await command({ action: 'run', selected: only ? [only.id!] : undefined, redo })
+    setFollow(true)
   }
-
-  useEffect(() => {
-    const pending = pendingEdits.current
-    for (const row of pending) {
-      const index = cues.indexOf(row)
-      if (index < 0 || !row.source.trim()) { pending.delete(row); continue }
-      if (busy || request.current) break
-      pending.delete(row)
-      void run('mt', index)
-      break
-    }
-  }, [cues, busy])
-
-  function onSourceKey(event: KeyboardEvent<HTMLTextAreaElement>, index: number) {
+  async function listen(cue: VideoCue) {
+    const api = getBridge()?.app
+    if (!api?.directModel) return notifyError(t('workbench.runtimeUnavailable'))
+    const model = binding('tts')
+    if (!model) return notifyGatewayStartIssue(t, 'tts')
+    speech.current?.pause()
+    const audio = new Audio()
+    speech.current = audio
+    const result = await api.directModel({ id: crypto.randomUUID(), kind: 'tts', model, source, target, text: masked(cue).target,
+      scenario: 'video', voiceRef: cue.speaker && options.speakerVoices?.[cue.speaker] || voice })
+    if (speech.current !== audio) return
+    if (!result.audio) return notifyError(t('workbench.noAudioResult'))
+    player.current?.pause()
+    audio.src = result.audio
+    audio.playbackRate = options.rate
+    try { await audio.play() }
+    catch (error) { if (speech.current === audio) throw error }
+  }
+  async function onSourceKey(event: KeyboardEvent<HTMLTextAreaElement>, index: number) {
     if (['Shift', 'Control', 'Alt', 'Meta'].includes(event.key)) return
     const previous = lastMerge.current
     lastMerge.current = null
-    const command = VIDEO_SHORTCUT_COMMANDS.find(key => matchesShortcut(shortcuts[key], event.nativeEvent))
-    if (!command) return
+    const key = VIDEO_SHORTCUT_COMMANDS.find(item => matchesShortcut(shortcuts[item], event.nativeEvent))
+    if (!key) return
     const { selectionStart, selectionEnd } = event.currentTarget
-    if (command === 'mergeCue' && (selectionStart || selectionEnd || !index)) return
+    if (cues[index].protected || key === 'mergeCue' && (selectionStart || selectionEnd || !index || cues[index - 1].protected)) return
     event.preventDefault()
     if (event.repeat) return
-    if (command === 'mergeCue' && (previous?.cue !== cues[index] || event.timeStamp - previous.time > 500)) {
+    if (key === 'mergeCue' && (previous?.cue !== cues[index] || event.timeStamp - previous.time > 500)) {
       lastMerge.current = { cue: cues[index], time: event.timeStamp }
       return
     }
-    const change = editCaption(cues, index, command, selectionStart, selectionEnd)
+    const change = editCaption(cues, index, key, selectionStart, selectionEnd)
     if (!change) return
-    const next = [...cues]
-    next.splice(change.index, command === 'mergeCue' ? 2 : 1, ...change.rows)
-    for (const row of change.rows) pendingEdits.current.add(row)
-    patch({ cues: next })
+    const count = key === 'mergeCue' ? 2 : 1
+    const affected = cues.slice(change.index, change.index + count)
+    const ids = new Set(affected.map(item => item.id))
+    if (!await ask([cues, ...Object.values(project.tracks)].flatMap(track => track.filter(item => ids.has(item.id) && item.locked)), t('videoTranslation.' + key as 'videoTranslation.lineBreak'))) return
+    const next = [...c.current().cues]
+    if (affected.some((row, i) => next[change.index + i]?.id !== row.id || next[change.index + i]?.revision !== row.revision)) return notifyError(l('conflict'))
+    const rows = change.rows.map((item, i) => ({ ...item, id: i ? crypto.randomUUID() : item.id,
+      revision: (item.revision ?? 0) + 2, locked: false, keepEmpty: false, cacheKey: undefined, failed: false }))
+    next.splice(change.index, count, ...rows)
+    replace(next)
     requestAnimationFrame(() => {
-      const input = list.current?.children[change.index + change.rows.length - 1]?.querySelector('textarea')
+      const input = list.current?.querySelector<HTMLTextAreaElement>('[data-row="' + rows.at(-1)?.id + '"] textarea')
       input?.focus()
       input?.setSelectionRange(change.caret, change.caret)
     })
   }
-
-  function addCue() {
+  function add() {
     const start = player.current?.currentTime ?? cues.at(-1)?.end ?? 0
-    const index = cues.filter(cue => cue.start <= start).length
     const rows = [...cues]
-    rows.splice(index, 0, { start, end: start + 2, source: '', target: '' })
-    patch({ cues: rows })
-    requestAnimationFrame(() => list.current?.children[index]?.querySelector('textarea')?.focus())
+    const id = crypto.randomUUID()
+    rows.splice(cues.filter(item => item.start <= start).length, 0, { id, start, end: start + 2, source: '', target: '' })
+    replace(rows)
+    requestAnimationFrame(() => locate(id))
   }
+  // Playback only changes the row highlight. Reuse the inputs and their event handlers.
+  const editors = useMemo(() => visible.map(index => {
+    const cue = cues[index]
+    const id = cue.id!
+    const changeTarget = (value: string) => edit(cue, { target: value, old: cue.old ?? cue.target, locked: !!value,
+      cacheKey: undefined, keepEmpty: false, review: false, failed: false, ignored: false })
+    return <>
+      <div className="video-row-header">
+        <Checkbox aria-label={l('selected') + ' ' + (index + 1)} checked={selected.includes(id)}
+          onCheckedChange={checked => setSelected(checked ? [...selected, id] : selected.filter(item => item !== id))} />
+        <span className="video-row-number">#{cue.line ?? index + 1}</span>
+        {c.url && <Button size="icon-xs" variant="bare" aria-label={l('playCue') + ' · ' + timestamp(cue.start)} tooltip={l('playCue')} onClick={() => {
+          seek(cue.start)
+          void player.current?.play().catch(error => {
+            if (error.name !== 'AbortError' && !player.current?.error) report(error)
+          })
+        }}><Play /></Button>}
+        <div className="video-row-times">
+          {(['start', 'end'] as const).map(key => <Input key={key + cue[key]} disabled={cue.protected}
+            aria-label={t('videoTranslation.' + key as 'videoTranslation.start')} defaultValue={timestamp(cue[key])}
+            onKeyDown={event => { if (event.key === 'Enter') event.currentTarget.blur() }}
+            onBlur={event => {
+              const next = parseTime(event.currentTarget.value)
+              if (next === cue[key]) return
+              if (key === 'start' ? next >= 0 && next < cue.end : next > cue.start) edit(cue, { [key]: next })
+              else { event.currentTarget.value = timestamp(cue[key]); notifyError(t('videoTranslation.timing')) }
+            }} />)}
+          <ArrowRight aria-hidden="true" className="size-3.5 text-muted" />
+        </div>
+        {cue.speaker && <span className="type-muted">{t('meeting.speaker', { number: cue.speaker })}</span>}
+        {cue.locked && <TooltipHint content={l('locked')}><span tabIndex={0}><LockKeyhole aria-label={l('locked')} /></span></TooltipHint>}
+        {cue.protected && <span className="type-muted">{l('protect')}</span>}
+        {cue.keepEmpty && <span className="type-muted">{l('keep')}</span>}
+        {issues[index].issues.length > 0 && <TooltipHint content={issues[index].terms.join('\n') || issues[index].issues.map(key => l(key)).join(' · ')}>
+          <span tabIndex={0} className="text-muted"><CircleHelp className="size-3.5" aria-label={l('review')} /></span>
+        </TooltipHint>}
+        <div className="video-row-actions">
+          <Button variant="bare" size="icon-sm" tooltip={running ? l('wait') : cue.protected ? l('protect') : !cue.source.trim() ? l('sourceEmpty') : t('suite.translate')} aria-label={t('suite.translate')}
+            disabled={running || cue.protected || !cue.source.trim()} onClick={() => void translate(true, cue).catch(report)}><Languages /></Button>
+          <Button variant="bare" size="icon-sm" tooltip={cue.target.trim() ? t('tts.preview') : l('noTarget')} aria-label={t('tts.preview')}
+            disabled={!cue.target.trim()} onClick={() => void listen(cue).catch(report)}><Volume2 /></Button>
+          <Button variant="bare" size="icon-sm" aria-label={t('videoTranslation.delete')} tooltip={cue.protected ? l('protect') : t('videoTranslation.delete')}
+            disabled={cue.protected} onClick={async () => {
+              const locked = [cues, ...Object.values(project.tracks)].flatMap(track => track.filter(item => item.id === id && item.locked))
+              if (!await ask(locked, t('videoTranslation.delete'), true)) return
+              replace(c.current().cues.filter(item => item.id !== id))
+              setSelected(items => items.filter(item => item !== id))
+              setSelection(value => value?.id === id ? undefined : value)
+            }}><Trash2 /></Button>
+        </div>
+      </div>
+      {fields.map(key => <Textarea key={key} rows={1} value={cue[key]} readOnly={cue.protected}
+        aria-label={t('videoTranslation.' + key as 'videoTranslation.source')}
+        onSelect={event => {
+          const field = event.currentTarget
+          const term = field.value.slice(field.selectionStart, field.selectionEnd).trim()
+          if (term) setSelection({ id, field: key, term })
+        }}
+        onKeyDown={key === 'source' ? event => onSourceKey(event, index) : undefined}
+        onBlur={() => { lastMerge.current = null }}
+        placeholder={t('videoTranslation.' + key as 'videoTranslation.source')}
+        onChange={async event => {
+          const value = event.target.value
+          if (key === 'target') return changeTarget(value)
+          const locked = [cue, ...Object.values(project.tracks).flatMap(track => track.filter(item => item.id === id))].filter(item => item.locked)
+          if (!cue.review && locked.length && !await ask(locked, l('edit'))) return
+          edit(cue, { source: value, review: !!cue.target || !!locked.length, ignored: false })
+        }} />)}
+    </>
+  }), [visible, project, issues, c.url, c.summary, selected, settings, language, mask, words])
 
-  function enqueue() {
-    setQueue([...queue, draft])
-    patch({ file: null, name: '', cues: [], completed: false })
-    notifySuccess(t('videoTranslation.added'))
+  const tools: ReviewTool[] = ['paste']
+  if (cues.length) tools.push('pair', 'extract', 'terms', 'memory')
+  if (project.previous[target]?.length) tools.push('revision')
+  if (c.url && options.embed === 'hard' && cues.length) tools.push('preview')
+  const missingCount = gaps.length
+  function chooseTarget(code: string) { patch(switchTrack(project, code)) }
+  const disabled = !!running && !cues.length
+  function importFile(files: FileList | null) {
+    if (!files?.length) return
+    if (files.length !== 1) return notifyError(l('oneFile'))
+    void c.load(files[0]).catch(report)
   }
-
-  function openTask(task: Task) {
-    const remaining = queue.filter(item => item !== task)
-    if (file || cues.length) remaining.push(draft)
-    setQueue(remaining)
-    setDraft(task)
-    setShowQueue(false)
-  }
-
-  return <div className="video-page">
+  return <div className="video-page" onDragOver={event => { event.preventDefault(); setDragging(true) }}
+    onDragLeave={event => { if (!event.currentTarget.contains(event.relatedTarget as Node)) setDragging(false) }}
+    onDrop={event => { event.preventDefault(); setDragging(false); importFile(event.dataTransfer.files) }}
+    onPaste={event => {
+      if ((event.target as Element).closest('textarea,input')) return
+      if (event.clipboardData.files.length) {
+        event.preventDefault()
+        importFile(event.clipboardData.files)
+        return
+      }
+      const text = event.clipboardData.getData('text/plain')
+      if (text) { event.preventDefault(); void c.load(new File([text], 'subtitle.' + parseSubtitles(text).format)).catch(report) }
+    }}>
     <PageHeader title={t('suite.videoTitle')} actions={<>
-      {subsCollapsed && <Button variant="secondary" aria-controls="video-editor" onClick={() => setSubsCollapsed(false)}>
-        <PanelBottomOpen />{t('videoTranslation.subs')}
-      </Button>}
-      {settingsCollapsed && <Button variant="secondary" aria-controls="video-settings" onClick={() => setSettingsCollapsed(false)}>
-        <PanelRightOpen />{t('videoTranslation.settings')}
-      </Button>}
-      <Button disabled={!!busy} variant="secondary" onClick={() => setShowQueue(true)}><ListVideo />{t('videoTranslation.queue')} ({queue.length})</Button>
-      {busy ? <>
-        <Button variant="danger" onClick={() => { pendingEdits.current.clear(); request.current?.abort() }}>{t('common.cancel')}</Button>
-      </> : <>
-        {file && <Button variant="secondary" onClick={enqueue}><Plus />{t('videoTranslation.add')}</Button>}
-        {file && <Button variant="secondary" onClick={() => void processTasks('export')}>
-          <Download />{t('videoTranslation.export')}
-        </Button>}
-        {(file || cues.length > 0) && <Button onClick={() => void processTasks('translate')}>
-          <Play />{t('videoTranslation.translate')}
-        </Button>}
+      {subsCollapsed && <Button variant="secondary" onClick={() => setSubsCollapsed(false)}><PanelBottomOpen />{t('videoTranslation.subs')}</Button>}
+      {settingsCollapsed && <Button variant="secondary" onClick={() => setSettingsCollapsed(false)}><PanelRightOpen />{t('videoTranslation.settings')}</Button>}
+      {running && <Button variant="secondary" disabled={c.cancelling} onClick={() => void command({ action: 'pause' }).catch(report)}>{l('stop')}</Button>}
+      {(project.version > 0 || !!media || !!cues.length || running) &&
+        <Button variant={running ? 'default' : 'secondary'} disabled={c.cancelling} onClick={() => {
+          player.current?.pause()
+          speech.current?.pause()
+          speech.current = null
+          void c.cancel().catch(report)
+        }}>{running ? <Square /> : <X />}{t('common.cancel')}</Button>}
+      {!running && !c.cancelling && <>
+        {c.url && (cues.length > 0 || options.embed === 'none' && !options.dub) && <Button variant="secondary" onClick={() => setOutput('render')}><Download />{l('video')}</Button>}
+        {cues.length && !missingCount ? <Button onClick={() => setOutput('export')}><Download />{t('videoTranslation.save')}</Button>
+          : (c.url || cues.length > 0) && <Button onClick={() => void translate().catch(report)}><Play />
+            {c.summary?.state === 'paused' ? l('resume') : cues.length && gaps.length < cues.length ? l('fill') + ' ' + gaps.length : t('videoTranslation.mt')}
+          </Button>}
       </>}
     </>} />
-    <input hidden ref={files} type="file" accept="video/*,.mkv,.mov" onChange={event => {
-      const input = event.target.files?.[0]
-      if (input) loadVideo(input)
+    <input ref={files} hidden type="file" accept={accept} onChange={event => {
+      importFile(event.target.files)
       event.target.value = ''
     }} />
-    <input hidden ref={subs} type="file" accept=".srt,.vtt" onChange={event => {
-      const input = event.target.files?.[0]
-      if (input) void loadSubs(input)
+    <input ref={attach} hidden type="file" accept="video/*,.mkv,.mov" onChange={event => {
+      const file = event.target.files?.[0]
+      if (file) void c.attach(file).catch(report)
       event.target.value = ''
     }} />
-    <div className="video-layout" inert={!!busy && !busy.startsWith('mt') && !busy.startsWith('tts')}>
-      <div className="video-workspace">
-        <Card className="video-preview">
+    <div className="video-layout">
+      <div className="video-workspace" data-text-only={subtitleOnly}>
+        {!subtitleOnly && <Card className="video-preview">
           <CardContent>
-            <div className="video-canvas" data-dragging={dragging} data-loaded={!!file}
-              onDragOver={event => { event.preventDefault(); setDragging(true) }}
-              onDragLeave={() => setDragging(false)}
-              onDrop={event => {
-                event.preventDefault()
-                setDragging(false)
-                const input = event.dataTransfer.files[0]
-                if (input) loadVideo(input)
-              }}>
-              {file ? <>
-                <video controls ref={player} aria-label={file.name} onTimeUpdate={event => setTime(event.currentTarget.currentTime)}
-                  onVolumeChange={event => patch({ options: { ...options, volume: Math.round(event.currentTarget.volume * 100) } })}
+            <div className="video-canvas" data-dragging={dragging} data-loaded={!!c.url}>
+              {c.url ? <>
+                <video controls ref={player} src={c.url} aria-label={name}
+                  onTimeUpdate={event => {
+                    const at = event.currentTarget.currentTime
+                    if (!active || at < active.start || at >= active.end) setTime(at)
+                  }}
+                  onPlay={event => {
+                    speech.current?.pause()
+                    speech.current = null
+                    setLastFocus()
+                    setTime(event.currentTarget.currentTime)
+                    setPlaying(true)
+                  }}
+                  onPause={event => { setPlaying(false); setTime(event.currentTarget.currentTime) }}
+                  onSeeking={event => { setLastFocus(); setTime(event.currentTarget.currentTime) }}
+                  onSeeked={event => setTime(event.currentTarget.currentTime)}
+                  onVolumeChange={event => {
+                    const volume = Math.round(event.currentTarget.volume * 100)
+                    if (volume !== options.volume) patch({ options: { ...options, volume } })
+                  }}
                   onLoadedMetadata={event => { event.currentTarget.volume = options.volume / 100 }}
                   onError={() => notifyError(t('videoTranslation.error'))} />
-                {active >= 0 && frame.width > 0 && <div className="video-frame" style={frame}>
+                {current && frame.width > 0 && <div className="video-frame" style={frame}>
                   <div className="video-caption" style={{
                     left: placement.x + '%', top: placement.y + '%', textAlign: options.align,
                     transform: 'translate(-50%, -' + placement.anchorY + '%)',
                     fontSize: options.size * frame.height / 540, fontFamily: fontFamilyCss(options.font), color: options.foreground,
-                  }}><span style={options.opacity ? {
-                    backgroundColor: options.background + Math.round(options.opacity * 255 / 100).toString(16).padStart(2, '0'),
-                    textShadow: 'none',
-                  } : undefined}>{captionText(masked(cues[active]), options.display)}</span></div>
+                  }}>
+                    {(options.targetFirst ? [...fields].reverse() : fields).filter(key => options.display === 'both' || key === options.display).map(key =>
+                      <div key={key}><span style={{
+                        ...(key === 'target' && options.display === 'both' ? { fontSize: (options.targetSize ?? options.size) * frame.height / 540,
+                          fontFamily: fontFamilyCss(options.targetFont ?? options.font), color: options.targetColor ?? options.foreground } : {}),
+                        ...(options.opacity ? { backgroundColor: options.background + Math.round(options.opacity * 255 / 100).toString(16).padStart(2, '0'), textShadow: 'none' } : {}),
+                      }}>{masked(current)[key]}</span></div>)}
+                  </div>
                 </div>}
               </> : <>
-                <svg className="video-art" viewBox="0 0 216 128" aria-hidden="true">
-                  <g transform="rotate(-10 99 64)" fill="currentColor">
-                    <rect x="29" y="14" width="146" height="92" rx="13" opacity=".16" />
-                    <path d="M29 73 65 46 104 79 142 47 175 68V94Q175 106 163 106H42Q29 106 29 94Z" opacity=".29" />
-                  </g>
-                  <g transform="rotate(6 121 70)">
-                    <rect x="48" y="22" width="148" height="94" rx="13" fill="var(--surface)" />
-                    <rect x="49" y="23" width="146" height="92" rx="12" fill="currentColor" />
-                    <path stroke="var(--surface)" strokeDasharray="8 6" strokeWidth="4" d="M62 32h121M62 106h121" />
-                    <path d="M112 53Q112 48 117 51L142 66Q147 69 142 72L117 87Q112 90 112 85Z" fill="var(--surface)" />
-                  </g>
-                </svg>
-                <Button onClick={() => files.current?.click()}><FileUp />{t('videoTranslation.import')}</Button>
-                <span className="type-body text-muted">{t('videoTranslation.drop')}</span>
-                <span className="type-muted text-muted">MP4 · MKV · MOV · WebM</span>
+                <Captions className="video-art" aria-hidden />
+                <Button onClick={() => (media ? attach : files).current?.click()}><FileUp />{media ? l('attach') : l('load')}</Button>
+                <Button variant="bare" onClick={() => openTool('paste')}>{l('drop')}</Button>
+                <span className="type-muted text-muted">MP4 · MKV · MOV · WebM · SRT · VTT · ASS · SSA · SBV · LRC</span>
               </>}
-              {!busy && (file || cues.length > 0) && <Button variant="secondary" size="icon-sm"
-                className="video-close" tooltip={t('videoTranslation.close')} aria-label={t('videoTranslation.close')}
-                onClick={() => cues.length ? setClosing(true) : closeTask()}><X /></Button>}
             </div>
+            {levels && row && !row.protected && <VideoWaveform key={row.id} levels={levels} row={row} seek={seek} commit={change => replace(cues.map(item =>
+              item.id === row.id ? { ...item, ...change, revision: (item.revision ?? 0) + 2 } : item))} />}
           </CardContent>
-        </Card>
-        <Card className="video-editor" id="video-editor" inert={subsCollapsed}>
+        </Card>}
+        <Card className="video-editor" id="video-editor" inert={subsCollapsed && !subtitleOnly}>
           <CardHeader>
-            <CardTitle compact className="flex items-center gap-1">
-              {t('videoTranslation.subs')}
+            <CardTitle compact className="flex min-w-0 items-center gap-1">
+              <span className="truncate" title={name}>{cues.length ? name : t('videoTranslation.subs')}</span>
               <TooltipHint content={<div className="grid gap-1">
                 {VIDEO_SHORTCUT_COMMANDS.map(id => <div key={id} className="flex items-center justify-between gap-3">
-                  {t(`videoTranslation.${id}`)}
+                  {t('videoTranslation.' + id as 'videoTranslation.lineBreak')}
                   {shortcuts[id] ? <ShortcutKeys value={shortcuts[id]} /> : t('shortcuts.unassigned')}
                 </div>)}
               </div>}>
                 <Button variant="bare" size="icon-xs" aria-label={t('shortcuts.title')}><CircleHelp /></Button>
               </TooltipHint>
+              {!!cues.length && <span className="type-muted whitespace-nowrap">{doc?.format.toUpperCase()} {cues.length} · {timestamp(cues.at(-1)!.end)}</span>}
             </CardTitle>
             <CardAction className="flex flex-wrap items-center gap-1">
-              <Button size="sm" variant="bare" onClick={() => subs.current?.click()}><FileUp />{t('videoTranslation.load')}</Button>
-              <Button size="icon-sm" variant="bare" disabled={!!busy} tooltip={t('videoTranslation.new')} aria-label={t('videoTranslation.new')} onClick={addCue}><Plus /></Button>
-              <Button size="icon-sm" variant="bare" tooltip={t('videoTranslation.save')} aria-label={t('videoTranslation.save')}
-                disabled={!cues.some(row => captionText(row, options.display).trim())}
-                onClick={() => saveCaptions(name || t('videoTranslation.subs'), cues.map(masked), options.display)}><Download /></Button>
-              <Button size="icon-sm" variant="bare" tooltip={t('videoTranslation.collapseSubs')}
-                aria-label={t('videoTranslation.collapseSubs')} onClick={() => setSubsCollapsed(true)}><PanelBottomClose /></Button>
+              {!!cues.length && <Button size="sm" variant="bare" onClick={() => { setFind(!find); setSearch(''); setFilter('all') }}>
+                <Search />{l('review')} {stats.review}
+              </Button>}
+              {subtitleOnly && <Button variant="bare" size="sm" onClick={() => attach.current?.click()}>{l('attach')}</Button>}
+              <Button size="icon-sm" variant="bare" aria-label={l('load')} tooltip={l('load')} onClick={() => files.current?.click()}><FileUp /></Button>
+              <Button size="icon-sm" variant="bare" disabled={disabled} tooltip={disabled ? l('wait') : t('videoTranslation.new')} aria-label={t('videoTranslation.new')} onClick={add}><Plus /></Button>
+              {missingCount > 0 && <Button size="icon-sm" variant="bare" tooltip={running ? l('wait') : t('videoTranslation.save')} aria-label={t('videoTranslation.save')}
+                disabled={running} onClick={() => setOutput('export')}><Download /></Button>}
+              <VideoMenu label={l('tools')}>
+                  {selection && cues.some(cue => cue.id === selection.id && cue[selection.field].includes(selection.term)) &&
+                    <Menu.Item className="nola-menu-item" onClick={() => { setSelected([selection.id]); openTool('lookup') }}>{l('lookup')}</Menu.Item>}
+                  {!!cues.length && <>
+                    <Menu.Item className="nola-menu-item" disabled={running} onClick={() => setOutput('export')}>{l('convert')}</Menu.Item>
+                    <Menu.Item className="nola-menu-item" onClick={() => { setFilter('review'); setFind(true); setSearch('') }}>{l('inspectRows')}</Menu.Item>
+                  </>}
+                  {tools.map(key => <Menu.Item className="nola-menu-item" key={key} onClick={() => openTool(key)}>{l(key)}</Menu.Item>)}
+                  {c.url && !!cues.length && <Menu.Item className="nola-menu-item" onClick={() => {
+                    if (levels) setLevels(undefined)
+                    else void command({ action: 'wave' }).then(reply => setLevels(reply.levels)).catch(report)
+                  }}>{l('wave')}</Menu.Item>}
+                  {!!cues.length && <Menu.Separator className="my-1 h-px bg-border" />}
+                  {c.url && !!cues.length && <Menu.Item className="nola-menu-item" disabled={running} onClick={() => {
+                    void command({ action: 'run', recognize: true }).catch(report)
+                  }}>{l('recognize')}</Menu.Item>}
+                  {!!cues.length && <>
+                    <Menu.Item className="nola-menu-item" disabled={running} onClick={() => void translate(true).catch(report)}>{l('retranslate')}</Menu.Item>
+                    <Menu.Item className="nola-menu-item" disabled={running} onClick={() => void command({ action: 'copy' }).catch(report)}>{l('duplicateDraft')}</Menu.Item>
+                  </>}
+                </VideoMenu>
+              {!subtitleOnly && <Button size="icon-sm" variant="bare" tooltip={t('videoTranslation.collapseSubs')}
+                aria-label={t('videoTranslation.collapseSubs')} onClick={() => setSubsCollapsed(true)}><PanelBottomClose /></Button>}
             </CardAction>
           </CardHeader>
-          <CardContent ref={list}>
-            {!cues.length && <div className="video-empty"><Captions className="size-6" />{t('videoTranslation.noSubs')}</div>}
-            {cues.map((cue, index) => <div className="video-row" key={index} data-active={index === active}>
-              <div className="flex items-center gap-1">
-                <Button size="icon-xs" variant="bare" aria-label={timestamp(cue.start)} onClick={() => {
-                  setTime(cue.start)
-                  if (player.current) {
-                    player.current.currentTime = cue.start
-                    void player.current.play().catch(cause => notifyError(t('videoTranslation.error'), { cause }))
-                  }
-                }}><Play /></Button>
-                {(['start', 'end'] as const).map(key => <Input key={key + cue[key]} aria-label={t(`videoTranslation.${key}`)}
-                  defaultValue={timestamp(cue[key])} onKeyDown={event => { if (event.key === 'Enter') event.currentTarget.blur() }}
-                  onBlur={event => {
-                    const next = parseTime(event.currentTarget.value)
-                    if (key === 'start' ? next < cue.end : next > cue.start) edit(index, { [key]: next })
-                    else {
-                      event.currentTarget.value = timestamp(cue[key])
-                      notifyError(t('videoTranslation.timing'))
-                    }
-                  }} />)}
-                {cue.speaker && <span className="type-muted text-muted">{t('meeting.speaker', { number: cue.speaker })}</span>}
+          {find && <div className="video-find">
+            <Input autoFocus value={search} placeholder={l('find')} aria-label={l('find')} onChange={event => setSearch(event.target.value)} />
+            <Select value={filter} onValueChange={key => { if (key) setFilter(key as typeof filter) }}>
+              <SelectTrigger aria-label={l('inspectRows')}><SelectValue>{l(filter)} · {stats[filter]}</SelectValue></SelectTrigger>
+              <SelectContent><SelectGroup>
+                {(['all', 'edited', 'failed', 'review', 'missing'] as const).map(key =>
+                  <SelectItem key={key} value={key}>{l(key)} · {stats[key]}</SelectItem>)}
+              </SelectGroup></SelectContent>
+            </Select>
+          </div>}
+          {(selected.length > 0 || (running || playing) && !follow) && <div className="video-find type-muted">
+            {!!selected.length && <>
+              <VideoMenu label={l('selected') + ' ' + selected.length} inline>
+                {(['trial', 'replace', 'clean', 'shift'] as const).map(key =>
+                  <Menu.Item className="nola-menu-item" key={key} onClick={() => openTool(key)}>{l(key)}</Menu.Item>)}
+              </VideoMenu>
+              <Button size="icon-xs" variant="bare" aria-label={t('common.cancel')} tooltip={t('common.cancel')} onClick={() => setSelected([])}><X /></Button>
+            </>}
+            {(running || playing) && !follow && <Button size="sm" variant="bare" onClick={() => {
+              setLastFocus()
+              setFilter('all')
+              setSearch('')
+            }}>{l('follow')}</Button>}
+          </div>}
+          <CardContent ref={list}
+            onWheel={event => { if (running && !playing && event.deltaY < 0) setFollow(false) }}
+            onFocus={event => setEditing(event.target.matches('input, textarea'))}
+            onBlur={() => setEditing(false)}>
+            {!cues.length && <div className="video-empty"><Captions />{c.summary?.progress ? c.summary.progress.done + ' / ' + c.summary.progress.total : l('drop')}</div>}
+            {!!cues.length && !visible.length && <div className="video-empty type-muted">{l('noResults')}</div>}
+            {visible.map((index, i) => {
+              const id = cues[index].id!
+              const highlighted = id === current?.id
+              return <div className="video-row" key={id} data-row={id} data-active={highlighted}
+                aria-current={highlighted ? 'true' : undefined} onFocus={() => setFocus(id)}>
+                {editors[i]}
               </div>
-              {(['source', 'target'] as const).map(key => <Textarea key={key} rows={1} value={cue[key]} aria-label={t(`videoTranslation.${key}`)}
-                onKeyDown={key === 'source' ? event => onSourceKey(event, index) : undefined}
-                onBlur={() => { lastMerge.current = null }}
-                placeholder={t(`videoTranslation.${key}`)} onChange={event => edit(index, { [key]: event.target.value })} />)}
-              <div className="video-row-actions">
-                <Button variant="bare" size="icon-sm" tooltip={t('suite.translate')} aria-label={t('suite.translate')}
-                  disabled={!!busy || !cue.source.trim()} onClick={() => void run('mt', index)}>{busy === 'mt' + index ? <Spinner /> : <Languages />}</Button>
-                <Button variant="bare" size="icon-sm" tooltip={t('tts.preview')} aria-label={t('tts.preview')}
-                  disabled={!!busy || !cue.target.trim()} onClick={() => void run('tts', index)}>{busy === 'tts' + index ? <Spinner /> : <Volume2 />}</Button>
-                <Button variant="bare" size="icon-sm" aria-label={t('videoTranslation.delete')} onClick={() => patch({ cues: cues.filter(row => row !== cue) })}><Trash2 /></Button>
-              </div>
-            </div>)}
+            })}
           </CardContent>
         </Card>
       </div>
-      <VideoSettings collapsed={settingsCollapsed} onCollapse={() => setSettingsCollapsed(true)}
-        value={options} busy={!!busy} asrBinding={binding('asr')} mtBinding={binding('mt')} voice={voice} binding={binding('tts')} target={target} onChange={options => {
-          patch({ options })
-          if (player.current) player.current.volume = options.volume / 100
+      <VideoSettings speakers={speakers} collapsed={settingsCollapsed} onCollapse={() => setSettingsCollapsed(true)}
+        value={options} busy={!!running} asrBinding={binding('asr')} mtBinding={binding('mt')} voice={voice} binding={binding('tts')}
+        target={target} onChange={value => {
+          patch({ options: value })
+          if (player.current) player.current.volume = value.volume / 100
         }}>
         <LanguageDirectionSelect source={source} target={target} sourceCodes={sources} targetCodes={LANGUAGE_CODES}
-          onSourceChange={source => patch({ source })} onTargetChange={target => patch({ target })}
-          onSwap={source === 'auto' ? undefined : () => patch({ source: target, target: source })} />
+          onSourceChange={source => patch({ source })} onTargetChange={chooseTarget}
+          onSwap={source === 'auto' ? undefined : () => patch({ ...switchTrack(project, source), source: target })} />
       </VideoSettings>
     </div>
-    <Dialog open={closing} onOpenChange={setClosing}>
-      <DialogContent>
-        <DialogHeader>
-          <DialogTitle>{t('videoTranslation.close')}</DialogTitle>
-          <DialogDescription>{t('videoTranslation.discard')}</DialogDescription>
-        </DialogHeader>
-        <DialogFooter>
-          <Button variant="secondary" onClick={() => setClosing(false)}>{t('common.cancel')}</Button>
-          <Button variant="danger" onClick={closeTask}>{t('videoTranslation.close')}</Button>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
-    <Dialog open={showQueue} onOpenChange={setShowQueue}>
-      <DialogContent>
-        <DialogHeader><DialogTitle>{t('videoTranslation.queue')}</DialogTitle><DialogCloseButton /></DialogHeader>
-        <CardContent className="flex flex-col gap-2 overflow-auto">
-          {!queue.length && <div className="video-empty"><ListVideo />{t('videoTranslation.empty')}</div>}
-          {queue.map((task, index) => <div key={index} className="flex min-w-0 items-center gap-2">
-            <button className="flex min-w-0 flex-1 items-center gap-2" onClick={() => openTask(task)}>
-              <FileVideo className="size-4 shrink-0" /><span className="truncate">{task.name}</span>
-              <span className="ms-auto shrink-0 type-muted text-muted">{task.source} → {task.target} · {task.options.container}</span>
-            </button>
-            <Button variant="bare" size="icon-sm" aria-label={t('videoTranslation.remove')} onClick={() => setQueue(queue.filter(item => item !== task))}><X /></Button>
-          </div>)}
-          {queue.length > 0 && <Button onClick={() => void processTasks('export', true)}>
-            <Download />{t('videoTranslation.batch')}
-          </Button>}
-        </CardContent>
-      </DialogContent>
-    </Dialog>
+    <VideoImports controls={c} />
+    {output && <VideoExportDialog mode={output} controls={c} inspect={inspect} masked={masked} close={() => setOutput(undefined)} />}
+    {tool && <VideoReview controls={c} tool={tool} selected={selected} time={row ? (row.start + row.end) / 2 : time}
+      masked={masked} selection={selection}
+      check={rows => checkRows(rows, source, target, words, options.glossary && optimize ? library : undefined)}
+      close={() => setTool(undefined)} />}
+    {c.confirmation}
   </div>
 }

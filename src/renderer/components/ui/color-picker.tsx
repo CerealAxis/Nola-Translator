@@ -104,7 +104,7 @@ export function ColorPicker({ label, value, presets, onChange, container, inline
       }} aria-hidden="true" />
       {showValue && <span className="nola-color-picker__value tabular">{value}</span>}
     </Popover.Trigger>
-    <Popover.Portal container={container}><Popover.Positioner className="z-dropdown" sideOffset={8}><Popover.Popup className="nola-color-picker" aria-label={label} initialFocus={false}>
+    <Popover.Portal container={container}><Popover.Positioner className="isolate z-popup" sideOffset={8}><Popover.Popup className="nola-color-picker" aria-label={label} initialFocus={false}>
       <Popover.Title className="sr-only">{label}</Popover.Title>
       {controls}
       {opacity?.control}

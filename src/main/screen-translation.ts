@@ -34,6 +34,9 @@ type ScreenOperation = 'start' | 'resume' | 'capture' | 'ocr' | 'translate' | 'w
 const ocrErrors = ['ocrMissing', 'ocrNotReady', 'ocrCorrupt', 'ocrRuntimeUnavailable', 'backendUnavailable', 'invalidConfig'] as const
 const retiredM2m100Models = new Set(['m2m100-418m', 'resource:m2m100-418m'])
 const m2m100Replacement = 'resource:hy-mt2-1.8b-q3-k-m'
+const fixedAreaSchema = screenConfigSchema.pick({
+  sourceId: true, sourceName: true, display: true, regions: true, presetId: true, reviewRequired: true,
+})
 const translationCauses = new Map([
   ['rate_limited', 'translationRateLimited'],
   ['request_timeout', 'translationTimeout'],
@@ -67,6 +70,7 @@ export class ScreenTranslation {
   private editReturn: ScreenSnapshot['status'] = 'ready'
   private presets: ScreenRegionPreset[] = []
   private draft?: ScreenRegionSet
+  private fixedArea?: ReturnType<typeof fixedAreaSchema.parse>
   private pipeline?: ScreenPipeline
   private sampling = false
   private captureTimer?: ReturnType<typeof setTimeout>
@@ -120,6 +124,7 @@ export class ScreenTranslation {
       if (this.state.config.sourceId.startsWith('window:') && this.state.config.regions.length) this.state.config.reviewRequired = true
       this.presets = stored.version === 2 ? (stored.presets ?? []).map((item: unknown) => screenPresetSchema.parse(item)) : []
       this.draft = stored.draft ? screenRegionSetSchema.parse(stored.draft) : undefined
+      this.fixedArea = stored.fixedArea ? fixedAreaSchema.parse(stored.fixedArea) : undefined
     }).catch(() => {}).then(() => { if (!this.disposed) { this.registerShortcuts(); this.publish() } })
     const handle = (channel: string, handler: (event: IpcMainInvokeEvent, raw?: unknown) => unknown) =>
       loggedHandle(channel, handler, event => this.assertTrusted(event))
@@ -488,19 +493,66 @@ export class ScreenTranslation {
 
   async configure(config: ScreenConfig): Promise<void> {
     await this.ready
+    await this.stopping
     if (this.shortcutRecorder) throw new Error('Finish recording the shortcut first')
-    if (this.editor) throw new Error('Finish editing the translation regions first')
-    const sourceChanged = config.sourceId !== this.state.config.sourceId
+    if (this.editor || this.state.status === 'starting' || this.disposed) throw new Error('invalidConfig')
     const previous = this.state.config
-    const gameId = this.state.gameId, saved = this.savedScreenConfig
+    const running = this.state.status === 'running' || this.state.status === 'waiting'
+    const paused = this.state.status === 'paused'
+    const targetChanged = config.captureMode !== previous.captureMode
+      || config.captureMode === 'window' && config.sourceId !== previous.sourceId
+    if (!targetChanged) {
+      // The capture controller owns the target and regions, including cursor display changes.
+      const next = { ...previous, sourceLanguage: config.sourceLanguage, targetLanguage: config.targetLanguage,
+        processingMode: config.processingMode, model: config.model, ocrMode: config.ocrMode,
+        intervalMs: config.intervalMs, textChangeThreshold: config.textChangeThreshold, fontFamily: config.fontFamily }
+      if (running || paused) {
+        if (next.sourceLanguage === next.targetLanguage) throw new Error('sameLanguage')
+        if (previous.model !== next.model || previous.processingMode !== next.processingMode) {
+          const settings = this.options.settings()
+          const issue = translationEntryIssue(screenTranslationModel(next, settings), settings, this.options.gatewaySnapshot())
+          if (issue) throw new Error(issue)
+        }
+        if (previous.sourceLanguage !== next.sourceLanguage && this.releaseOcr) {
+          const release = await this.options.prepareOcr(this.ocrLanguage(next))
+          release()
+        }
+      }
+      if (this.state.config !== previous || this.editor) throw new Error('targetChanged')
+      await this.save(next)
+      if (this.state.config !== previous || this.editor || this.disposed) return
+      this.state.config = next
+      if (this.pipeline && (previous.sourceLanguage !== next.sourceLanguage || previous.targetLanguage !== next.targetLanguage
+          || previous.model !== next.model || previous.processingMode !== next.processingMode
+          || previous.ocrMode !== next.ocrMode || previous.textChangeThreshold !== next.textChangeThreshold)) {
+        this.resetPipeline()
+      }
+      this.publish()
+      return
+    }
+    if (this.state.gameId) throw new Error('invalidConfig')
+    if (config.captureMode === 'window') {
+      const selected = (await this.sources()).find(item => item.kind === 'window' && item.id === config.sourceId)
+      if (!selected || this.state.config !== previous || this.editor) throw new Error('targetUnavailable')
+    }
+    const fixedArea = this.fixedArea
+    if (previous.captureMode === 'regions') this.fixedArea = fixedAreaSchema.parse(previous)
+    const area = config.captureMode === 'regions' && this.fixedArea ? this.fixedArea : {
+      regions: [], presetId: '', reviewRequired: false, display: undefined,
+      sourceId: config.captureMode === 'window' ? config.sourceId : '',
+      sourceName: config.captureMode === 'window' ? config.sourceName : '',
+    }
+    const next = screenConfigSchema.parse({ ...config, ...area, windowIdentity: '' })
+    try { await this.save(next) } catch (error) { this.fixedArea = fixedArea; throw error }
+    if (this.state.config !== previous || this.editor || this.disposed) return
+    const restart = ['running', 'waiting'].includes(this.state.status)
+    const remainPaused = this.state.status === 'paused'
     const toolbar = this.toolbar; this.toolbar = undefined
     await this.stop()
     this.toolbar = toolbar
-    this.state.gameId = gameId; this.savedScreenConfig = saved
-    this.state.config = screenConfigSchema.parse({ ...config, ...(sourceChanged ? { regions: [], windowIdentity: '' } : {}) })
-    this.registerShortcuts()
-    try { await this.save() }
-    catch (error) { this.state.config = previous; this.registerShortcuts(); this.publish(); throw error }
+    this.state.config = next
+    if (remainPaused) { this.state.status = 'paused'; this.userPaused = true }
+    if (restart) await this.start()
     this.publish()
   }
 
@@ -829,8 +881,8 @@ export class ScreenTranslation {
 
   private canRun(): boolean { return this.sourceAvailable && !this.userPaused }
 
-  private ocrLanguage(): string {
-    return this.state.config.sourceLanguage === 'zh-Hant' ? 'zh' : this.state.config.sourceLanguage
+  private ocrLanguage(config = this.state.config): string {
+    return config.sourceLanguage === 'zh-Hant' ? 'zh' : config.sourceLanguage
   }
 
   private clearFailure(): void {
@@ -1016,8 +1068,8 @@ export class ScreenTranslation {
     }
   }
 
-  private save(): Promise<void> {
-    const data = JSON.stringify({ version: 2, config: this.savedScreenConfig ?? this.state.config, presets: this.presets, draft: this.draft })
+  private save(config = this.state.config): Promise<void> {
+    const data = JSON.stringify({ version: 2, config: this.savedScreenConfig ?? config, presets: this.presets, draft: this.draft, fixedArea: this.fixedArea })
     const path = this.options.configPath
     this.writeQueue = this.writeQueue.catch(() => {}).then(async () => {
       await mkdir(dirname(path), { recursive: true })

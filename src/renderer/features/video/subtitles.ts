@@ -28,42 +28,8 @@ export function editCaption(cues: Cue[], index: number, command: 'lineBreak' | '
   ] }
 }
 
-export function timestamp(seconds: number) {
-  const ms = Math.round(seconds * 1000)
-  const parts = [Math.floor(ms / 3600000), Math.floor(ms / 60000) % 60, Math.floor(ms / 1000) % 60]
-  return parts.map(n => String(n).padStart(2, '0')).join(':') + ',' + String(ms % 1000).padStart(3, '0')
-}
-
-export function parseTime(text: string) {
-  if (!/^(?:\d+:)?[0-5]\d:[0-5]\d[,.]\d{3}$/.test(text)) return NaN
-  return text.replace(',', '.').split(':').reduce((sum, n) => sum * 60 + Number(n), 0)
-}
-
+export { timestamp, parseTime, captionText } from '../../../shared/video-subtitles'
+import { parseSubtitles } from '../../../shared/video-subtitles'
 export function readCaptions(text: string): Cue[] {
-  return text.trim().replace(/\r/g, '').split(/\n[ \t]*\n+/).flatMap(block => {
-    const lines = block.split('\n')
-    const i = lines.findIndex(line => line.includes('-->'))
-    if (i < 0) return []
-    const [from, to] = lines[i].trim().split(/\s*-->\s*/)
-    const start = parseTime(from)
-    const end = parseTime(to.split(/\s/)[0])
-    return end > start ? [{ start, end, source: lines.slice(i + 1).join('\n'), target: '' }] : []
-  })
-}
-
-export function captionText(cue: Cue, display: string) {
-  if (display === 'source') return cue.source
-  if (display === 'target') return cue.target
-  return [cue.source, cue.target].filter(Boolean).join('\n')
-}
-
-export function saveCaptions(name: string, cues: Cue[], display: string) {
-  const text = cues.filter(cue => captionText(cue, display).trim()).map((cue, index) =>
-    [index + 1, timestamp(cue.start) + ' --> ' + timestamp(cue.end), captionText(cue, display)].join('\n')
-  ).join('\n\n')
-  const link = document.createElement('a')
-  link.download = name.replace(/\.[^.]+$/, '') + '.srt'
-  link.href = URL.createObjectURL(new Blob([text], { type: 'text/plain;charset=utf-8' }))
-  link.click()
-  setTimeout(() => URL.revokeObjectURL(link.href), 1000)
+  return parseSubtitles(text).cues
 }

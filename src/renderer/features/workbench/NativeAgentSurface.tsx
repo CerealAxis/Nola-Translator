@@ -40,6 +40,7 @@ import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover
 import { Breadcrumb, BreadcrumbItem, BreadcrumbList, BreadcrumbPage, BreadcrumbSeparator } from '@/components/ui/breadcrumb'
 import { useAttachmentSrc } from '@/hooks/use-attachment-src'
 import { ghostButton, iconSwap, iconSwapIn, iconSwapOut } from '@/components/assistant-ui/native/surfaces'
+import { liveText } from '@/i18n/live-translation'
 import { useI18n } from '@/i18n'
 import type { TranslationKey } from '@/i18n'
 import { notifyError } from '@/components/primitives/notify'
@@ -191,7 +192,7 @@ export function NativeAgentSurface(props: NativeAgentSurfaceProps) {
       : <span className="block truncate">{memoryOpen ? t('workbench.memory') : title || t('workbench.newThread')}</span>, props.heading)}
     {props.active && props.actions && createPortal(<>
         <Popover open={props.active && headerMenu} onOpenChange={setHeaderMenu}>
-          <PopoverTrigger render={<Button variant="bare" size="icon" className="nola-titlebar-icon" aria-label={t('workbench.moreOptions')} aria-expanded={headerMenu} />}><Ellipsis className="size-4" aria-hidden="true" /></PopoverTrigger>
+          <PopoverTrigger render={<Button variant="bare" size="icon" className="nola-titlebar-icon" tooltip={t('workbench.moreOptions')} aria-label={t('workbench.moreOptions')} aria-expanded={headerMenu} />}><Ellipsis className="size-4" aria-hidden="true" /></PopoverTrigger>
           <PopoverContent align="end" side="bottom" sideOffset={6} className="w-64 gap-0.5 rounded-2xl p-1.5">
             <ComposerMenuItem onClick={() => { void aui.threads.switchToNewThread(); setHeaderMenu(false) }}><Plus className="size-4" aria-hidden="true" />{t('workbench.newThread')}</ComposerMenuItem>
             <ComposerMenuItem disabled={visibleItems.findIndex(item => item.id === activeId) <= 0} onClick={() => { switchRelative(-1); setHeaderMenu(false) }}><ChevronLeft className="size-4" aria-hidden="true" />{t('workbench.previousThread')}</ComposerMenuItem>
@@ -272,7 +273,7 @@ function NativeUserEditComposer() {
     {attachments.length > 0 && <div className="flex flex-wrap gap-2"><ComposerPrimitive.Attachments components={{ Attachment: NativeComposerAttachment }} /></div>}
     <ComposerPrimitive.Input autoFocus aria-label={t('workbench.editMessage')} className="min-h-16 w-full resize-y bg-transparent px-1 py-1 type-body outline-none" />
     <div className="flex items-center gap-2">
-      <Button type="button" variant="bare" size="icon-sm" aria-label={t('workbench.addAttachment')} onClick={() => inputRef.current?.click()}><Plus aria-hidden="true" /></Button>
+      <Button type="button" variant="bare" size="icon-sm" tooltip={t('workbench.addAttachment')} aria-label={t('workbench.addAttachment')} onClick={() => inputRef.current?.click()}><Plus aria-hidden="true" /></Button>
       <input ref={inputRef} type="file" multiple className="hidden" onChange={event => { for (const file of event.target.files ?? []) void aui.composer.addAttachment(file).catch(error => notifyError(t('workbench.actionFailed'), { cause: error })); event.target.value = '' }} />
       <div className="ms-auto flex gap-2">
         <ComposerPrimitive.Cancel render={<Button type="button" variant="secondary" size="sm" />}>{t('workbench.cancel')}</ComposerPrimitive.Cancel>
@@ -610,7 +611,6 @@ function NativeComposer(props: NativeAgentSurfaceProps) {
   const effort = selected ? playgroundReasoningEffort(selected, props.config.effort) : 'auto'
   const send = () => { if (preparing || running) aui.thread.composer().cancel(); else if (props.config.model && (text.trim() || attachments.length)) aui.thread.composer().send() }
   const pick = (change: Partial<PlaygroundConfig>, closeMenu = true) => {
-    if (preparing || running) return
     const model = props.models.find(item => item.id === change.model && item.kind === (change.kind ?? props.config.kind))
     props.onChange({ ...props.config, ...change,
       ...(model?.sourceLanguages?.length && !model.sourceLanguages.includes(props.config.source) ? { source: model.sourceLanguages[0] } : {}),
@@ -637,6 +637,7 @@ function NativeComposer(props: NativeAgentSurfaceProps) {
   )
   const languageTrigger = (anchor: 'source' | 'language', label: string, codes: readonly string[]) => {
     const trigger = <ComposerModelTrigger data-menu-anchor={anchor} model={label} disabled={!codes.length}
+      title={props.config.kind === 'mt' ? t('shellUi.languageDirectionHint') : label}
       open={menu === anchor} onClick={() => setMenu(menu === anchor ? '' : anchor)} />
     return codes.length ? trigger : <Tooltip>
       <TooltipTrigger render={<span className="inline-flex" tabIndex={0}>{trigger}</span>} />
@@ -656,7 +657,7 @@ function NativeComposer(props: NativeAgentSurfaceProps) {
       </ComposerMenuItem>
       return <div key={model.id}>{item}</div>
     })}</div>)}</TooltipProvider><ComposerMenuItem className="nola-menu-item" onClick={props.onConfigure}><Settings2 className="size-4" aria-hidden="true" />{t('nav.modelGateway')}</ComposerMenuItem></ComposerMenu>}
-    {menu === 'effort' && effortOptions.length > 0 && <ComposerMenu open anchor="effort" className="w-72 p-3"><ReasoningEffort levels={effortOptions} selectedKey={effort} title={t('workbench.reasoningTokens')} onSelect={effort => pick({ effort }, false)} disabled={preparing || running} /></ComposerMenu>}
+    {menu === 'effort' && effortOptions.length > 0 && <ComposerMenu open anchor="effort" className="w-72 p-3"><ReasoningEffort levels={effortOptions} selectedKey={effort} title={t('workbench.reasoningTokens')} onSelect={effort => pick({ effort }, false)} /></ComposerMenu>}
     {menu === 'language' && languageMenuCodes.length > 0 && languageMenu('language', languageMenuCodes,
       props.config.kind === 'mt' ? props.config.target : props.config.source,
       code => props.config.kind === 'mt' ? pick({ target: code }) : chooseSource(code))}
@@ -702,8 +703,8 @@ function NativeComposer(props: NativeAgentSurfaceProps) {
         {props.config.kind === 'mt' && <TextProcessingSceneField scene="tool" model={props.config.model} compact disabled={running || preparing} />}
         {props.config.kind === 'tts' && <TtsVoiceSelector modelBinding={props.config.model} targetLanguage={props.config.target}
           value={props.config.voiceRef ?? (settings ? synthesisVoiceRef(settings) : { kind: 'engine-default' })}
-          renderTrigger={(label, open) => <ComposerModelTrigger model={label} open={open} />}
-          onChange={voiceRef => pick({ voiceRef }, false)} disabled={running || preparing} />}
+          renderTrigger={(label, open) => <ComposerModelTrigger model={label} open={open} title={liveText(language, 'voiceHint')} />}
+          onChange={voiceRef => pick({ voiceRef }, false)} />}
       </ComposerActions><ComposerActions className="ms-auto shrink-0">
         {props.config.kind === 'llm' && <div><ComposerContext labels={{ context: t('workbench.contextUsage'), system: t('workbench.contextSystem'), tools: t('workbench.contextTools'), messages: t('workbench.contextMessages'), total: t('workbench.contextTotal') }} usage={{ system: 0, tools: 0, messages: (usage?.totalTokens ?? 0) / 1000, total: contextWindow / 1000 }} /></div>}
         <ComposerVoiceButton active={!!dictation} aria-label={t(dictation ? 'workbench.stopDictation' : 'workbench.record')} onClick={() => { if (dictation) aui.thread.composer().stopDictation(); else aui.thread.composer().startDictation() }} />

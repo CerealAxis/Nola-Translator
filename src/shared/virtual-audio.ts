@@ -14,10 +14,16 @@ export function vbCablePair(name: string, end: 'Input' | 'Output'): string | und
   if (match?.[2]?.toLowerCase() === end.toLowerCase()) return match[1]?.toUpperCase() ?? 'standard'
 }
 
-export function meetingCable(devices: readonly AudioDevice[]) {
+export function meetingCables(devices: readonly AudioDevice[]) {
+  const pairs: { playback: AudioDevice; microphone: AudioDevice }[] = []
   for (const pair of ['standard', 'A', 'B', 'nola', 'blackhole']) {
     const playback = devices.find(device => device.kind === 'systemOutput' && vbCablePair(device.name, 'Input') === pair)
     const microphone = devices.find(device => device.kind === 'microphone' && vbCablePair(device.name, 'Output') === pair)
-    if (playback && microphone) return { playback, microphone }
+    if (playback && microphone) pairs.push({ playback, microphone })
   }
+  return pairs
+}
+
+export function meetingCable(devices: readonly AudioDevice[]) {
+  return meetingCables(devices).at(0)
 }

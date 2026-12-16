@@ -41,6 +41,7 @@ const initialState: MeetingsState = {
 }
 
 export const meetingsStore = createStore<MeetingsState>(initialState)
+export const recordFocus = new Map<string, import('../../shared/meeting-record').RecordHit>()
 
 let bridge: NolaBridge | null = null
 let meetingDetailRequestId = 0
@@ -112,6 +113,7 @@ export async function loadMeetingDetail(id: string): Promise<MeetingDetail | nul
       return null
     }
     const detail: MeetingDetail = { meta, segments, audioUrl }
+    if (!confirmed.some(row => row.meetingId === id)) confirmed = [...confirmed, meta]
     meetingsStore.setState({ detail, detailLoading: false })
     return detail
   } catch (error) {
@@ -163,6 +165,8 @@ export async function setMeetingNotes(id: string, notes: string): Promise<Meetin
     try {
       const saved = await bridge!.meetings.setNotes(id, notes)
       confirmed = confirmed.map((meeting) => (meeting.meetingId === id ? saved : meeting))
+      const { detail } = meetingsStore.getState()
+      if (detail?.meta.meetingId === id) meetingsStore.setState({ detail: { ...detail, meta: saved } })
       return saved
     } finally {
       inFlight = inFlight.filter((item) => item !== record)
@@ -267,11 +271,11 @@ export async function removeMeetings(ids: readonly string[]): Promise<BatchRemov
 }
 
 /** Export. Returns the written path; null means the user cancelled the save dialog. */
-export async function exportMeeting(id: string, format: ExportFormat): Promise<string | null> {
+export async function exportMeeting(id: string, format: ExportFormat, options?: import('../../shared/meeting-record').RecordExport): Promise<string | null> {
   if (!bridge) throw new Error('initStores 还没注入 bridge')
   meetingsStore.setState({ exporting: true, error: null, exportedPath: null })
   try {
-    const path = await bridge.meetings.export(id, format)
+    const path = await bridge.meetings.export(id, format, options)
     meetingsStore.setState({ exporting: false, exportedPath: path })
     return path
   } catch (error) {
@@ -310,6 +314,7 @@ export function detachMeetingsStore(): void {
   unsubscribe = null
   bridge = null
   confirmed = []
+  recordFocus.clear()
   inFlight = []
   meetingsStore.setState(initialState)
 }

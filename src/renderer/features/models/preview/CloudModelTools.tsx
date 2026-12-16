@@ -10,6 +10,8 @@ import { Field, FieldLabel } from '@/components/ui/field'
 import { Input } from '@/components/ui/input'
 import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Textarea } from '@/components/ui/textarea'
+import { liveText } from '@/i18n/live-translation'
+import { ChoiceLabel } from '@/components/primitives/ChoiceField'
 import { useI18n } from '@/i18n'
 import { getBridge, stores, useStore } from '@/store'
 import { astrBotSpeechBinding, astrBotSpeechPreset } from '../../../../shared/astrbot-speech-presets'
@@ -211,7 +213,7 @@ function CloudVoicePreview({ connection, model, onClose, generate }: {
         onChange={setTargetLanguage} />
     </Field>
     <Field>
-      <FieldLabel htmlFor={voiceId}>{t('workbench.voice')}</FieldLabel>
+      <ChoiceLabel id={voiceId} label={t('workbench.voice')} hint={liveText(language, 'voiceHint')} />
       <TtsVoiceSelector id={voiceId} modelBinding={binding} targetLanguage={targetLanguage} value={voice} onChange={setVoice} disabled={loading} />
     </Field>
     {audio && <AudioPlayer src={audio} title={copy('audition')} className="max-w-none" />}

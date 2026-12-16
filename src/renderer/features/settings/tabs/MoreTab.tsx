@@ -65,11 +65,12 @@ export function MoreTab() {
       } : {})
       return
     }
-    notifySuccess(t('appUpdate.upToDateStatus', { version: result.latestVersion }))
-    if (result.releaseUrl) {
-      setAnnouncement(result)
-      setAnnouncementOpen(true)
-    }
+    notifySuccess(t('appUpdate.upToDateStatus', { version: result.latestVersion }), result.releaseUrl ? {
+      action: { label: t('appUpdate.viewAnnouncement'), onPress: () => {
+        setAnnouncement(result)
+        setAnnouncementOpen(true)
+      } },
+    } : {})
   }
 
   async function openAnnouncement(url: string) {
@@ -115,7 +116,7 @@ export function MoreTab() {
     <div className="settings-panel settings-more">
       <SettingGroup legend={t('onboarding.title')}>
         <SettingsRow label={t('more.initialSetup')} desc={t('onboarding.replayHint')}>
-          <Button variant="secondary" size="sm" disabled={sessionBusy || runtimeBusy}
+          <Button variant="secondary" size="sm" tooltip={sessionBusy ? t('runtime.busy') : undefined} disabled={sessionBusy || runtimeBusy}
             aria-label={t('onboarding.replay')} onClick={() => navigate(ONBOARDING_PATH)}>{t('more.reopen')}</Button>
         </SettingsRow>
       </SettingGroup>

@@ -23,6 +23,9 @@ from .tts_pipeline import TtsPipeline
 
 class MeetingRequest(BaseModel):
     command_id: UUID
+    offline: bool = False
+    paused: bool = False
+    started_at_ms: int | None = Field(default=None, ge=0)
     uplink: SessionConfig | None = None
     downlink: SessionConfig | None = None
     uplink_output_id: str = Field(default="", max_length=512)
@@ -121,6 +124,7 @@ class _Route:
         self.owner = str(uuid4())
         self.stream = f"meeting-{self.owner}"
         self.capture = self.output = self.capture_task = None
+        self.shared_route = None
         self.input_since = self.original_since = float("inf")
         self.sequence = self.sample = 0
         self.input_peak = 0.0
@@ -131,11 +135,16 @@ class _Route:
         self.transcript_seq = 0
         self.started_at_ms = int(time() * 1000)
         self.epoch_offsets = {}
+        self.archive = False
+        self.subscription = None
+        self.pending = {}
+        self.cursor = 0
+        self.missing_events = False
 
     def error(self, code, stage, key):
         return _error(code, stage, key, self.name)
 
-    async def open(self) -> None:
+    async def open(self, shared_input=None) -> None:
         from .meeting_audio import MeetingOutput
 
         if self.output_id:
@@ -143,6 +152,9 @@ class _Route:
                 self.output = MeetingOutput(self.output_id)
             except (OSError, RuntimeError, ValueError) as exc:
                 raise SessionError(self.error("PLAYBACK_DEVICE_LOST", "playback", "audioOutputUnavailable")) from exc
+        if shared_input is not None:
+            self.capture_task = shared_input.capture_task
+            return
         try:
             self.capture = _desktop_backend(self.session.config.input)
             if self.capture is None:
@@ -160,40 +172,64 @@ class _Route:
         self.capture_task = asyncio.create_task(self._capture())
 
     async def _capture(self) -> None:
-        ingestion = self.registry.ingestion(self.session)
         async for frame in self.capture.frames():
-            self.input_peak = float(max(abs(frame.samples.min()), abs(frame.samples.max()))) if frame.samples.size else 0.0
-            self.input_at = monotonic()
-            if self.output is not None and frame.started_at_ms >= self.original_since:
-                self.output.add_original(frame.samples)
-            if frame.started_at_ms < self.input_since:
-                continue
-            self.sample += frame.lost_samples_before
-            result = ingestion.accept(InputAudioFrame(
-                session_id=ingestion.session_id, stream_id=self.stream, epoch=self.session.epoch,
-                audio_seq=self.sequence, sample_start=self.sample, sample_count=frame.samples.size,
-                format=_CAPTURE_FORMAT, payload=frame.samples.astype("<f4", copy=False).tobytes(),
-            ))
-            if result.status == "rejected":
-                raise RuntimeError(f"Meeting capture rejected: {result.reason}")
-            self.sequence += 1
-            self.sample += frame.samples.size
+            self.accept_frame(frame)
+            if self.shared_route is not None:
+                self.shared_route.accept_frame(frame)
+
+    def accept_frame(self, frame) -> None:
+        self.input_peak = float(max(abs(frame.samples.min()), abs(frame.samples.max()))) if frame.samples.size else 0.0
+        self.input_at = monotonic()
+        if self.output is not None and frame.started_at_ms >= self.original_since:
+            self.output.add_original(frame.samples)
+        if frame.started_at_ms < self.input_since:
+            return
+        ingestion = self.registry.ingestion(self.session)
+        self.sample += frame.lost_samples_before
+        result = ingestion.accept(InputAudioFrame(
+            session_id=ingestion.session_id, stream_id=self.stream, epoch=self.session.epoch,
+            audio_seq=self.sequence, sample_start=self.sample, sample_count=frame.samples.size,
+            format=_CAPTURE_FORMAT, payload=frame.samples.astype("<f4", copy=False).tobytes(),
+        ))
+        if result.status == "rejected":
+            raise RuntimeError(f"Meeting capture rejected: {result.reason}")
+        self.sequence += 1
+        self.sample += frame.samples.size
+
+    def enable_archive(self) -> None:
+        # A burst may roll the display ring before the next watcher tick.
+        self.subscription = self.session._log.subscribe(
+            self.stream, ("source_text", "translated_text"), max_queue=0,
+        )
+        self.archive = True
+
+    def transcript_events(self):
+        if self.subscription is None:
+            yield from self.session._log._ring
+            return
+        while not self.subscription.queue.empty():
+            event = self.subscription.queue.get_nowait()
+            if event is None:
+                return
+            yield event
 
     def update_transcript(self) -> None:
-        for event in self.session._log._ring:
+        for event in self.transcript_events():
             if event.event_seq <= self.transcript_seq:
                 continue
+            if self.archive and self.subscription is None and event.event_seq > self.transcript_seq + 1:
+                self.missing_events = True
             self.transcript_seq = event.event_seq
             payload = event.payload
             segment_id = payload.get("segment_id")
-            if event.event_type in ("translated_text", "translation_committed") and "source_refs" in payload:
+            if event.event_type in ("translated_text", "translation_committed") and payload.get("source_refs"):
                 refs = payload["source_refs"]
                 if len(refs) != 1:
                     continue
                 segment_id = refs[0]
             if not segment_id:
                 continue
-            key = f"{self.session.session_id}:{event.epoch}:{segment_id}"
+            key = f"{self.name}:{self.session.session_id}:{event.epoch}:{segment_id}"
             if event.event_type not in ("source_text", "source_committed", "translated_text", "translation_committed", "speaker_changed"):
                 continue
             row = self.rows.setdefault(key, {
@@ -204,10 +240,18 @@ class _Route:
                 revision = payload.get("source_revision", 0)
                 if revision < row["_source_revision"] or row["isFinal"] and revision == row["_source_revision"] and event.event_type == "source_text":
                     continue
+                if revision > row["_source_revision"]:
+                    row["_targets"].clear()
+                    row["translations"] = []
+                    row["captureTimed"] = False
+                    row.pop("endedAtMs", None)
                 row.update(sourceText=payload.get("text", ""), sourceLanguage=payload.get("language", "auto"),
                            isFinal=event.event_type == "source_committed", _source_revision=revision)
                 if span := payload.get("audio_span"):
                     row["startedAtMs"] = self.epoch_offsets.get(event.epoch, 0) + span["start_sample"] / 16
+                    row["captureTimed"] = event.epoch in self.epoch_offsets
+                    if span.get("end_sample", 0) > span["start_sample"]:
+                        row["endedAtMs"] = self.epoch_offsets.get(event.epoch, 0) + span["end_sample"] / 16
             elif event.event_type in ("translated_text", "translation_committed"):
                 revision = payload.get("based_on_source_revision", payload.get("source_revision", 0))
                 if revision != row["_source_revision"]:
@@ -230,12 +274,24 @@ class _Route:
                 row.update(speakerId=speaker, speakerNumber=self.speaker_numbers[speaker],
                            speakerMetadataRevision=payload.get("speaker_metadata_revision", 0))
             row["revision"] += 1
-            while len(self.rows) > 2048:
+            if self.archive and row["isFinal"] and row["sourceText"] and event.event_type != "translated_text":
+                self.cursor += 1
+                self.pending[self.cursor] = {k: v for k, v in row.items() if not k.startswith("_")}
+            while not self.archive and len(self.rows) > 2048:
                 del self.rows[next(iter(self.rows))]
+
+    def changes(self, ack: int):
+        for seq in list(self.pending):
+            if seq > ack:
+                break
+            del self.pending[seq]
+        return {"cursor": self.cursor, "missing": self.missing_events,
+                "entries": [{"seq": seq, "row": row} for seq, row in self.pending.items()]}
 
     def transcript(self) -> list[dict]:
         self.update_transcript()
-        return [{key: value for key, value in row.items() if not key.startswith("_")} for row in self.rows.values() if row["sourceText"]]
+        return [{key: value for key, value in row.items() if not key.startswith("_")}
+                for row in list(self.rows.values())[-2048:] if row["sourceText"]]
 
     def telemetry(self) -> dict:
         self.update_transcript()
@@ -355,11 +411,11 @@ class Meeting:
         self.state = "preparing"
         self.last_error = None
         self.passthrough = False
-        self.paused = False
+        self.paused = config.paused
         self.startup = self.watch = self.restore = None
         self.lock = asyncio.Lock()
 
-    def snapshot(self) -> dict:
+    def snapshot(self, uplink_ack: int = 0, downlink_ack: int = 0) -> dict:
         server = self.ctx.server_instance_id
         last_error = self.last_error or next((route.session.last_error.model_copy(update={"safe_details": {"direction": route.name}})
             for route in self.routes if route.session.last_error and route.session.last_error.scope == "task"), None)
@@ -368,6 +424,10 @@ class Meeting:
             "last_error": last_error.model_dump(mode="json") if last_error else None,
             "telemetry": {route.name: route.telemetry() for route in self.routes},
             "segments": sorted((row for route in self.routes for row in route.transcript()), key=lambda row: row["startedAtMs"]),
+            "archive": {route.name: route.changes(uplink_ack if route.name == "uplink" else downlink_ack)
+                        for route in self.routes if route.archive},
+            **{f"{route.name}ClockMs": route.epoch_offsets[route.session.epoch] + route.sample / 16
+               for route in self.routes if route.session.epoch in route.epoch_offsets},
             **{route.name: route.session.snapshot(server).model_dump(mode="json") for route in self.routes},
         }
 
@@ -378,15 +438,24 @@ class Meeting:
             self.startup = asyncio.current_task()
             try:
                 async with asyncio.timeout(160):
-                    for route in self.routes:
-                        await route.open()
+                    if self.config.offline and len(self.routes) == 2:
+                        first, second = self.routes
+                        first.shared_route = second
+                        await first.open()
+                        await second.open(first)
+                    else:
+                        for route in self.routes:
+                            await route.open()
                     for route in self.routes:
                         await self._command(route, "start")
                         route.attach()
-                    started_at_ms = int(time() * 1000)
+                    started_at_ms = self.config.started_at_ms or int(time() * 1000)
                     for route in self.routes:
                         route.started_at_ms = started_at_ms
                         route.check()
+                        if self.paused:
+                            await self._command(route, "pause")
+                            continue
                         if route.output is not None:
                             route.output.set_route(True)
                         route.start_input()
@@ -500,11 +569,16 @@ class Meeting:
         await asyncio.gather(*tasks, return_exceptions=True)
         try:
             await asyncio.gather(*(route.close() for route in self.routes), return_exceptions=True)
-            await asyncio.gather(*(
-                self._command(route, "stop") for route in self.routes if route.session.state != "closed"
-            ), return_exceptions=True)
+            active = [route for route in self.routes if route.session.state != "closed"]
+            results = await asyncio.gather(*(self._command(route, "stop") for route in active), return_exceptions=True)
+            for route, result in zip(active, results):
+                if isinstance(result, BaseException):
+                    route.missing_events = True
         finally:
             for route in self.routes:
+                route.update_transcript()
+                if route.archive:
+                    route.rows = dict(list(route.rows.items())[-2048:])
                 key = route.session.session_id
                 self.ctx.ingestions.pop(key, None)
                 self.ctx.pipeline_registry.provider_connections.pop(key, None)
@@ -519,12 +593,18 @@ def validate_route(config: MeetingRequest, gateway) -> None:
     up, down = config.uplink, config.downlink
     lanes = [lane for lane in (up, down) if lane is not None]
     invalid = any(lane.recording_path for lane in lanes)
-    invalid |= bool(up and ("audio" not in up.required_outputs or up.input.kind != "microphone"
-                            or up.input.capture_backend not in (None, "device") or not config.uplink_output_id))
-    invalid |= bool(down and (down.input.kind != "process_audio" or
-                             ("audio" in down.required_outputs) != bool(config.downlink_output_id) or
-                             not config.downlink_output_id and "translated_text" not in down.required_outputs or
-                             down.input.capture_backend != "windows_process_include" or not down.input.process_selection_id))
+    for lane, output in ((up, config.uplink_output_id), (down, config.downlink_output_id)):
+        if lane:
+            invalid |= ("audio" in lane.required_outputs) != bool(output)
+            invalid |= not output and "translated_text" not in lane.required_outputs
+    invalid |= bool(config.passthrough_key and (config.offline or not up or not config.uplink_output_id))
+    invalid |= bool(up and (up.input.kind != "microphone" or up.input.capture_backend not in (None, "device")))
+    if config.offline:
+        invalid |= bool(down and (down.input.kind != "microphone" or down.input.capture_backend not in (None, "device")))
+        invalid |= bool(up and down and up.input.device_id != down.input.device_id)
+    else:
+        invalid |= bool(down and (down.input.kind != "process_audio" or
+                                 down.input.capture_backend != "windows_process_include" or not down.input.process_selection_id))
     if invalid:
         raise SessionError(_error("INVALID_CONFIG", "routing", "invalidRoute"), status=400)
     try:
@@ -533,20 +613,25 @@ def validate_route(config: MeetingRequest, gateway) -> None:
         raise SessionError(_error("AUDIO_SOURCE_UNAVAILABLE", "capture", "audioInputUnavailable")) from exc
     by_id = {device.device_id: device for device in devices}
     for name, lane, output in (("uplink", up, config.uplink_output_id), ("downlink", down, config.downlink_output_id)):
-        if lane is None or not output:
+        if lane is None:
+            continue
+        if config.offline or name == "uplink":
+            microphone = by_id.get(lane.input.device_id)
+            if microphone is None or microphone.kind != "microphone":
+                raise SessionError(_error("AUDIO_SOURCE_UNAVAILABLE", "capture", "audioInputUnavailable", name), status=400)
+            if _is_vb_cable_endpoint(microphone.name):
+                raise SessionError(_error("INVALID_CONFIG", "routing", "invalidRoute", name), status=400)
+        if not output:
             continue
         selected = by_id.get(output)
         if selected is None or selected.kind != "systemOutput":
             raise SessionError(_error("PLAYBACK_DEVICE_LOST", "playback", "audioOutputUnavailable", name), status=400)
-        if name == "downlink":
+        if config.offline or name == "downlink":
             if _is_vb_cable_endpoint(selected.name):
                 raise SessionError(_error("INVALID_CONFIG", "routing", "invalidRoute", name), status=400)
             continue
-        microphone = by_id.get(lane.input.device_id)
-        if microphone is None or microphone.kind != "microphone":
-            raise SessionError(_error("AUDIO_SOURCE_UNAVAILABLE", "capture", "audioInputUnavailable", name), status=400)
         pair = _vb_pair(selected.name, "Input")
-        if (_is_vb_cable_endpoint(microphone.name) or pair not in ("standard", "a", "b")
+        if (pair not in ("standard", "a", "b")
                 or not any(device.kind == "microphone" and _vb_pair(device.name, "Output") == pair for device in devices)):
             raise SessionError(_error("INVALID_CONFIG", "routing", "invalidRoute", name), status=400)
     if up and down and up.pipeline.kind == down.pipeline.kind == "cascade" and up.pipeline.asr_model == down.pipeline.asr_model:

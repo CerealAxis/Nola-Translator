@@ -10,7 +10,7 @@ export function useLiquidGlass<T extends HTMLElement>(mode?: AppearancePrefs['gl
   const preference = useStore(settingsStore, state => state.settings?.appearance?.glass ?? 'off')
   const glass = mode ?? preference
   const ref = useCallback((element: T | null) => {
-    if (!element || glass !== 'ultra' || !refract) return
+    if (!element || glass !== 'ultra' || !refract || typeof globalThis.CSS?.supports !== 'function') return
 
     const solidSurface = window.matchMedia?.(solidSurfaceQuery)
     let lens: ReturnType<typeof attachLiquidLens> = null

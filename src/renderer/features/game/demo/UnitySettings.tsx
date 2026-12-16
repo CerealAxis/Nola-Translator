@@ -343,7 +343,9 @@ export function useUnitySetup(active = true, sourceLanguage = 'auto', targetLang
     translationOptions: progress.translationOptions, setTranslationOptions }
 }
 
-export function UnitySettings({ unity, running, original, onOriginalChange, onSwitchToOcr }: {
+export function UnitySettings({ unity, running, lockHint, resumeHint, original, onOriginalChange, onSwitchToOcr }: {
+  lockHint?: string
+  resumeHint?: string
   unity: ReturnType<typeof useUnitySetup>
   running: boolean
   original: boolean
@@ -408,7 +410,7 @@ export function UnitySettings({ unity, running, original, onOriginalChange, onSw
   }
 
   return <>
-    <Field className="nola-settings-field">
+    <Field className="nola-settings-field" data-tooltip-text={lockHint}>
       <div className="settings-row__title">
         <FieldLabel htmlFor="game-unity-directory">{label('directory')}</FieldLabel>
         {directoryNameOnly && <UnityHelp name={label('directory')}>{label('directoryNameOnly')}</UnityHelp>}
@@ -423,7 +425,7 @@ export function UnitySettings({ unity, running, original, onOriginalChange, onSw
             if (event.key === 'Escape') { event.preventDefault(); event.currentTarget.value = directory?.name ?? ''; event.currentTarget.blur() }
           }} />
         <InputGroupAddon align="inline-end">
-          <Button variant="bare" size="icon-sm" disabled={disabled} aria-label={label('choose')} tooltip={label('choose')}
+          <Button variant="bare" size="icon-sm" disabled={disabled} aria-label={label('choose')} tooltip={lockHint ?? label('choose')}
             onClick={() => void chooseDirectory()}><FolderOpen aria-hidden="true" /></Button>
         </InputGroupAddon>
       </InputGroup>
@@ -440,7 +442,7 @@ export function UnitySettings({ unity, running, original, onOriginalChange, onSw
         setDirectoryEditing(false)
       }} />
     </Field>
-    {setup && <Field className="nola-settings-field">
+    {setup && <Field className="nola-settings-field" data-tooltip-text={lockHint}>
       <div className="settings-row__title">
         <span className="type-body font-medium">{label('compatibility')}</span>
         {stage !== 'checking' && compatibilityDetails && <UnityHelp name={label('compatibility')}>{compatibilityDetails}</UnityHelp>}
@@ -460,7 +462,7 @@ export function UnitySettings({ unity, running, original, onOriginalChange, onSw
         </>}
       </div>
     </Field>}
-    {showComponents && <Field className="nola-settings-field">
+    {showComponents && <Field className="nola-settings-field" data-tooltip-text={lockHint}>
       <div className="settings-row__title">
         <span className="type-body font-medium">{label('components')}</span>
         {!!snapshot?.installation.conflicts.length &&
@@ -476,7 +478,7 @@ export function UnitySettings({ unity, running, original, onOriginalChange, onSw
           onClick={() => setConfirmation('restore')}>{label('restore')}</Button>}
       </div>
     </Field>}
-    {prepared && <Field className="nola-settings-field">
+    {prepared && <Field className="nola-settings-field" data-tooltip-text={lockHint}>
       <div className="settings-row__title">
         <span className="type-body font-medium">{label('connection')}</span>
         {settingsPending && <UnityHelp name={label('connection')}>{label('connectionSettingsChanged')}</UnityHelp>}
@@ -488,7 +490,7 @@ export function UnitySettings({ unity, running, original, onOriginalChange, onSw
           onClick={() => desktop ? connect() : changeStage('waitingConnection')}>{label('checkConnection')}</Button>}
       </div>
     </Field>}
-    <Field className="nola-settings-field">
+    <Field className="nola-settings-field" data-tooltip-text={lockHint}>
       <FieldLabel htmlFor="game-unity-frameworks">{label('textFrameworks')}</FieldLabel>
       <Select multiple disabled={disabled} items={textFrameworks}
         value={textFrameworks.filter(item => translationOptions[item.value]).map(item => item.value)}
@@ -501,7 +503,7 @@ export function UnitySettings({ unity, running, original, onOriginalChange, onSw
           <SelectItem key={item.value} value={item.value}>{item.label}</SelectItem>)}</SelectGroup></SelectContent>
       </Select>
     </Field>
-    <Field className="nola-settings-field">
+    <Field className="nola-settings-field" data-tooltip-text={lockHint}>
       <div className="settings-row__title">
         <FieldLabel htmlFor="game-unity-max-characters">{label('maxCharacters')}</FieldLabel>
         <UnityHelp name={label('maxCharacters')}>{label('characterLimit')}</UnityHelp>
@@ -520,7 +522,7 @@ export function UnitySettings({ unity, running, original, onOriginalChange, onSw
           if (event.key === 'Escape') { event.preventDefault(); event.currentTarget.value = String(translationOptions.maxCharacters); event.currentTarget.blur() }
         }} />
     </Field>
-    {running && <Field className="nola-settings-field">
+    {running && <Field className="nola-settings-field" data-tooltip-text={snapshot?.status === 'paused' ? resumeHint : undefined}>
       <FieldLabel htmlFor="game-unity-original">{pageText(language, 'originals')}</FieldLabel>
       <Switch id="game-unity-original" checked={original} disabled={busy || desktop && snapshot?.status === 'paused'} onCheckedChange={onOriginalChange}><SwitchThumb /></Switch>
     </Field>}

@@ -254,6 +254,18 @@ class PlaybackQueue:
                 WHERE pipeline_id = ? AND owner_id = ? AND state IN ('claimed', 'playing')
             """, (self.pipeline_id, owner_id)).rowcount == 1
 
+    def catch_up(self) -> int:
+        with self._write():
+            self._db.execute("""
+                UPDATE playback_pipeline SET generation = generation + 1 WHERE pipeline_id = ?
+            """, (self.pipeline_id,))
+            self._db.execute("""
+                UPDATE playback_job SET state = CASE WHEN state IN ('claimed', 'playing')
+                    THEN 'interrupted' ELSE 'cancelled' END
+                WHERE pipeline_id = ? AND state NOT IN ('finished', 'interrupted', 'cancelled')
+            """, (self.pipeline_id,))
+            return self._pipeline()["generation"]
+
     def pause(self) -> int:
         return self._fence(stop=False)
 

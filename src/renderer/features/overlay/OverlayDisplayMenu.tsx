@@ -1,3 +1,4 @@
+import { TooltipHint } from '@/components/ui/tooltip'
 import { Menu } from '@base-ui/react/menu'
 import { Check, ChevronDown } from 'lucide-react'
 
@@ -6,6 +7,7 @@ import type { AppSettingsPatch, OverlaySettings } from '@/bridge'
 import { useMenuMaxHeight } from './OverlayControls'
 import { OverlayDropdown } from './OverlayDropdown'
 import { actions, stores, useStore } from '@/store'
+import { liveText } from '@/i18n/live-translation'
 import { useI18n } from '@/i18n'
 import type { TranslationKey } from '@/i18n'
 import { notifyError } from '@/components/primitives/notify'
@@ -73,16 +75,18 @@ export function OverlayLayoutMenu({ isDisabled = false }: { isDisabled?: boolean
  * the whole Menu and can only be derived from which option is active.
  */
 function OverlayPill({ kind, label, value, options, isDisabled = false }: { kind: 'display' | 'layout'; label: string; value: string; options: readonly OptionSpec[]; isDisabled?: boolean }) {
-  const { t } = useI18n()
+  const { t, language } = useI18n()
   const maxHeight = useMenuMaxHeight()
   return (
     <OverlayDropdown kind={kind}>
-      <Menu.Trigger disabled={isDisabled} className="nola-caption-pill" aria-label={label}>
-        {/* The pill shows the active option, not a group heading: a heading
-            reads as navigation, and then pressing it appears to do nothing. */}
-        <span className="max-w-24 truncate">{value}</span>
-        <ChevronDown aria-hidden="true" />
-      </Menu.Trigger>
+      <TooltipHint content={liveText(language, kind === 'layout' ? 'layoutHint' : 'displayHint')}>
+        <Menu.Trigger disabled={isDisabled} className="nola-caption-pill" aria-label={label}>
+          {/* The pill shows the active option, not a group heading: a heading
+              reads as navigation, and then pressing it appears to do nothing. */}
+          <span className="max-w-24 truncate">{value}</span>
+          <ChevronDown aria-hidden="true" />
+        </Menu.Trigger>
+      </TooltipHint>
       <Menu.Portal>
         <Menu.Positioner className="z-dropdown" style={{ maxHeight }}>
           <Menu.Popup className="nola-caption-menu">

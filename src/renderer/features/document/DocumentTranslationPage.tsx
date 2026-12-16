@@ -1,11 +1,11 @@
 import { useEffect, useRef, useState } from 'react'
-import { FileText, FileUp, Languages, Square, X } from 'lucide-react'
+import { CircleHelp, FileText, FileUp, Languages, Square, X } from 'lucide-react'
 import { useTextProcessingEnabled } from '../settings/text-processing/text-processing-preview'
 import { TextProcessingSceneField } from '../settings/text-processing/TextProcessingSceneField'
 import { formatBytes } from '../models/ModelCard'
 import { useAvailableModels } from '@/available-models'
 import { PageHeader } from '@/components/primitives'
-import { ChoiceField } from '@/components/primitives/ChoiceField'
+import { ChoiceField, ChoiceLabel } from '@/components/primitives/ChoiceField'
 import { LanguageDirectionSelect } from '@/components/primitives/LanguageDirectionSelect'
 import { notifyError, notifyWarning } from '@/components/primitives/notify'
 import { Button } from '@/components/ui/button'
@@ -15,31 +15,44 @@ import { Field, FieldGroup, FieldLabel } from '@/components/ui/field'
 import { Input } from '@/components/ui/input'
 import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Switch, SwitchThumb } from '@/components/ui/switch'
+import { TooltipHint } from '@/components/ui/tooltip'
 import { useI18n } from '@/i18n'
 import { DocumentReader } from './DocumentReader'
 import { followGatewayBinding } from '../../../shared/model-policy'
 import { getBridge, stores, useStore } from '@/store'
-import { LANGUAGE_CODES } from '../../../shared/languages'
+import { LANGUAGE_CODES, languageName } from '../../../shared/languages'
 import { DEFAULT_SETTINGS } from '../../../shared/settings'
-import { parseDocument, splitText } from './document-text'
+import { editorLabels } from '../../../shared/editor-labels'
+import { subtitleFormats } from '../../../shared/video-subtitles'
+import { openVideoDraft } from '../video/video-handoff'
+import { videoText } from '../video/video-text'
+import { documentQueue, patchDocument, publishDocument, restoreSession, updateDocument, useDocumentSession, type DocumentEntry } from './document-session'
+import { isSubtitleFile, parseDocument, splitText } from './document-text'
 import type { ParsedDocument } from './document-units'
 import { pdfText, type PdfSource } from './document-pdf'
 import '../video/video.css'
 import './document.css'
 
-const textFormats = ['txt', 'md', 'markdown', 'csv', 'tsv', 'html', 'htm', 'xml', 'json', 'yaml', 'yml', 'srt', 'vtt', 'po', 'xlf', 'xliff', 'tex']
+const textFormats = ['txt', 'md', 'markdown', 'csv', 'tsv', 'html', 'htm', 'xml', 'json', 'yaml', 'yml', ...subtitleFormats, 'po', 'xlf', 'xliff', 'tex']
 const formats = ['pdf', 'docx', 'xlsx', 'pptx', 'odt', 'ods', 'odp', 'epub', 'rtf', ...textFormats]
 const sources = ['auto', ...LANGUAGE_CODES]
 const extension = (file: File) => file.name.split('.').pop()?.toLowerCase() ?? ''
-type Entry = { file: File; range: string; page: number; translations: Record<number, string> }
-const initial = { files: [] as Entry[], selected: 0, source: 'auto', target: 'zh', model: '', glossary: true, context: true, original: true, output: 'target' }
-let session: typeof initial | undefined
+function readDocument(file: File, signal: AbortSignal) {
+  const format = extension(file)
+  return format === 'pdf' ? pdfText(file, signal, pages => {
+    const print = getBridge()?.app.printDocumentText
+    if (!print) throw new Error('PDF_PRINT_UNAVAILABLE')
+    return print(pages)
+  }) : parseDocument(file, format, signal)
+}
 
 export default function DocumentTranslationPage() {
-  const { t } = useI18n()
+  const { t, language } = useI18n()
+  const copy = editorLabels(language)
   const models = useAvailableModels()
   const settings = useStore(stores.settings, state => state.settings) ?? DEFAULT_SETTINGS
-  const [state, setState] = useState(() => session ?? { ...initial, target: settings.translation.targetLanguage })
+  const { state, busy, paused, job } = useDocumentSession(settings.translation.targetLanguage)
+  const hint = videoText(language)
   const { files, selected, source, target, model, output } = state
   const mtBinding = model || followGatewayBinding(settings, 'mt')
   const optimize = useTextProcessingEnabled('document', mtBinding)
@@ -48,41 +61,38 @@ export default function DocumentTranslationPage() {
   const [dragging, setDragging] = useState(false)
   const [loaded, setLoaded] = useState<ParsedDocument & { file: File; pdf?: PdfSource }>()
   const [exporting, setExporting] = useState(false)
-  const [busy, setBusy] = useState(false)
-  const request = useRef<AbortController | null>(null)
   const [replace, setReplace] = useState(false)
-  useEffect(() => () => request.current?.abort(), [])
+  useEffect(() => { void restoreSession().catch(() => notifyError(t('documents.read'))) }, [t])
   const [removing, setRemoving] = useState<number | null>(null)
   const page = active?.page ?? 0
-  const edited = (entry: Entry) => Object.values(entry.translations).some(value => value.trim())
+  const edited = (entry: DocumentEntry) => Object.values(entry.translations).some(value => value.trim())
+  const hasDraft = (entry: DocumentEntry) => edited(entry) || Object.values(entry.drafts ?? {}).some(
+    draft => Object.values(draft).some(value => value.trim()))
   const file = active?.file
+  const translating = !!file && job?.source === source && job.target === target && job.files.includes(file)
   const preview = loaded?.file === file ? loaded?.chunks ?? [] : []
   const format = file ? extension(file) : ''
   const sheets = ['xlsx', 'ods'].includes(format)
   const pages = ['pdf', 'pptx', 'odp'].includes(format)
-  useEffect(() => { session = state }, [state])
+  const subtitle = isSubtitleFile(format)
   useEffect(() => {
     const controller = new AbortController()
     const { signal } = controller
     setLoaded(undefined)
     if (file) {
-      const content = format === 'pdf' ? pdfText(file, signal, pages => {
-        const print = getBridge()?.app.printDocumentText
-        if (!print) throw new Error('PDF_PRINT_UNAVAILABLE')
-        return print(pages)
-      }) : parseDocument(file, format, signal)
+      const content = readDocument(file, signal)
       void content.then(result => {
         if (signal.aborted) return
         if (format === 'pdf' && !result.chunks.some(chunk => /\p{L}/u.test(chunk))) {
           notifyWarning(t('documents.noPdfText'), {
             action: { label: t('suite.comicTitle'), onPress: () => { window.location.hash = '/comic-translation' } },
           })
-          remove(selected)
+          if (!hasDraft(active)) remove(selected)
           return
         }
-        if (!result.chunks.some(chunk => chunk.trim())) {
+        if (!isSubtitleFile(format) && !result.chunks.some(chunk => chunk.trim())) {
           notifyWarning(t('documents.noText'))
-          remove(selected)
+          if (!hasDraft(active)) remove(selected)
           return
         }
         setLoaded({ file, ...result })
@@ -90,71 +100,88 @@ export default function DocumentTranslationPage() {
         if (signal.aborted) return
         const compound = cause instanceof Error && cause.message === 'OFFICE_COMPOUND_FILE'
         notifyWarning(compound ? t('documents.officeProtected', { format: format.toUpperCase() }) : t('documents.read'))
-        remove(selected)
+        if (!isSubtitleFile(format) && !hasDraft(active)) remove(selected)
       })
     }
     return () => controller.abort()
   }, [file, format, t])
 
-  function patch(change: Partial<typeof initial>) {
-    setState(prev => ({ ...prev, ...change }))
+  const saveError = () => notifyError(t('suite.actionFailed'))
+  function patch(change: Partial<typeof state>) {
+    patchDocument(change, saveError)
   }
-  function update(change: Partial<Entry>) {
-    patch({ files: files.map(item => item === active ? { ...item, ...change } : item) })
+  function update(change: Partial<DocumentEntry>) {
+    updateDocument(active.file, change, saveError)
   }
-  async function translate() {
+
+  async function translate(all = false) {
     const api = getBridge()?.app
     if (!mtBinding) return notifyError(t('gateway.modelNoneHint'))
     if (!api?.directModel) return notifyError(t('workbench.runtimeUnavailable'))
-    if (request.current) return
-    const ranges = active.range.trim().split(/[,，]/).map(value => value.trim().split('-').map(Number))
-    if (active.range.trim() && ranges.some(([start, end = start, ...rest]) => rest.length || !Number.isInteger(start) ||
-      !Number.isInteger(end) || start < 1 || end < start || end > preview.length)) {
-      return notifyError(t('documents.invalidRange'))
-    }
-    const controller = new AbortController()
-    request.current = controller
-    setBusy(true)
+    const entries = (all ? files : [active]).filter(item => !isSubtitleFile(extension(item.file)))
+    const controller = documentQueue.start(entries.map(item => item.file))
+    if (!controller) return
     const { signal } = controller
-    const translations = { ...active.translations }
     let id = ''
     signal.addEventListener('abort', () => {
       if (id) void api.cancelLanguageModel?.(id).catch(cause => notifyError(t('workbench.taskFailed'), { cause }))
     }, { once: true })
+    let incomplete = 0
     try {
-      for (const [index, chunk] of preview.entries()) {
-        if (!chunk.trim()) continue
-        if (active.range.trim() && !ranges.some(([start, end = start]) => index + 1 >= start && index + 1 <= end)) continue
-        update({ page: index, translations: { ...translations } })
-        const lines: string[] = []
-        for (const part of splitText(chunk)) {
-          if (!part.trim()) {
-            lines.push(part)
-            continue
+      for (const item of entries) {
+        await documentQueue.ready(signal)
+        let parsed: ParsedDocument & { pdf?: PdfSource } | undefined
+        try {
+          parsed = loaded?.file === item.file ? loaded : await readDocument(item.file, signal)
+          if (!parsed.chunks.some(text => text.trim())) throw new Error('DOCUMENT_EMPTY')
+          const translations = { ...item.translations }
+          publishDocument(item, { complete: false }, saveError)
+          const ranges = item.range.trim().split(/[,，]/).map(value => value.trim().split('-').map(Number))
+          if (item.range.trim() && ranges.some(([start, end = start, ...rest]) => rest.length || !Number.isInteger(start) ||
+            !Number.isInteger(end) || start < 1 || end < start || end > parsed!.chunks.length)) {
+            notifyError(t('documents.invalidRange')); incomplete++; continue
           }
-          id = crypto.randomUUID()
-          const result = await api.directModel({
-            id, kind: 'mt', scenario: 'document', documentContext: state.context, taskMode: 'offline',
-            model: mtBinding, source, target, text: part,
-            glossary: state.glossary ? undefined : [], skipUnsupportedGlossary: true,
-          })
-          signal.throwIfAborted()
-          if (!result.text.trim()) return notifyError(t('workbench.emptyResult'))
-          lines.push(result.text)
+          for (const [index, chunk] of parsed.chunks.entries()) {
+            if (!chunk.trim() || (all && translations[index]?.trim())) continue
+            if (item.range.trim() && !ranges.some(([start, end = start]) => index + 1 >= start && index + 1 <= end)) continue
+            publishDocument(item, { page: index, translations: { ...translations } }, saveError)
+            const lines: string[] = []
+            for (const part of splitText(chunk)) {
+              if (!part.trim()) {
+                lines.push(part)
+                continue
+              }
+              await documentQueue.ready(signal)
+              id = crypto.randomUUID()
+              const result = await api.directModel!({
+                id, kind: 'mt', scenario: 'document', documentContext: state.context, taskMode: 'offline',
+                model: mtBinding, source, target, text: part,
+                glossary: state.glossary && optimize ? undefined : [], skipUnsupportedGlossary: true,
+              })
+              signal.throwIfAborted()
+              if (!result.text.trim()) throw new Error('DOCUMENT_EMPTY_RESULT')
+              lines.push(result.text)
+            }
+            translations[index] = lines.join('')
+            publishDocument(item, { page: index, translations: { ...translations } }, saveError)
+          }
+          publishDocument(item, { complete: true }, saveError)
+        } catch (cause) {
+          if (signal.aborted) break
+          incomplete++
+          if (!all) notifyError(t('workbench.taskFailed'), { cause })
+        } finally {
+          if (parsed && parsed !== loaded) void parsed.pdf?.doc.loadingTask.destroy()
         }
-        translations[index] = lines.join('')
-        update({ page: index, translations: { ...translations } })
       }
+      if (all && incomplete && !signal.aborted) notifyWarning(copy.failed)
     } catch (cause) {
       if (!signal.aborted) notifyError(t('workbench.taskFailed'), { cause })
-    } finally {
-      request.current = null
-      setBusy(false)
-    }
+    } finally { documentQueue.finish() }
   }
 
   function add(list: FileList) {
-    if (request.current) return
+    if (documentQueue.active || exporting) return
     const incoming = Array.from(list).filter(file => file.name.includes('.') && formats.includes(extension(file)))
     if (incoming.length !== list.length) notifyError(t('documents.invalid'))
     if (incoming.length) patch({ files: [...files, ...incoming.map(file => ({ file, range: '', page: 0, translations: {} }))], selected: files.length })
@@ -162,33 +189,50 @@ export default function DocumentTranslationPage() {
   function remove(index: number) {
     patch({ files: files.filter((_, i) => i !== index), selected: Math.max(0, selected - Number(index < selected || selected === files.length - 1)) })
   }
-  async function download() {
-    if (!loaded || exporting || loaded.file !== file) return
+  async function download(all = false) {
+    if (exporting) return
     setExporting(true)
     try {
-      const blob = state.original
-        ? await loaded.exportFile(active.translations, output === 'bilingual')
-        : new Blob([preview.map((source, index) => {
-          const value = active.translations[index] ?? ''
-          return output === 'bilingual' ? source + '\n' + value : value
-        }).join('\n\n')], { type: 'text/plain;charset=utf-8' })
-      const link = document.createElement('a')
-      link.download = file.name.replace(/\.[^.]+$/, '') + '.' + target + '.' + (state.original ? format : 'txt')
-      link.href = URL.createObjectURL(blob)
-      link.click()
-      setTimeout(() => URL.revokeObjectURL(link.href), 1000)
+      const jobs = all ? files.filter(item => item.complete && edited(item)) : [active]
+      const failed: string[] = []
+      for (const item of jobs) {
+        let parsed: (ParsedDocument & { pdf?: PdfSource }) | undefined
+        try {
+          parsed = loaded?.file === item.file ? loaded : await readDocument(item.file, new AbortController().signal)
+          const blob = state.original
+            ? await parsed.exportFile(item.translations, output === 'bilingual')
+            : new Blob([parsed.chunks.map((source, index) => {
+              const value = item.translations[index] ?? ''
+              return output === 'bilingual' ? source + '\n' + value : value
+            }).join('\n\n')], { type: 'text/plain;charset=utf-8' })
+          const link = document.createElement('a')
+          link.download = item.file.name.replace(/\.[^.]+$/, '') + '.' + target + '.' + (state.original ? extension(item.file) : 'txt')
+          link.href = URL.createObjectURL(blob)
+          link.click()
+          setTimeout(() => URL.revokeObjectURL(link.href), 1000)
+          const count = parsed.rejectedCount?.()
+          if (count) notifyWarning(copy.preserve + ' · ' + count)
+        } catch (cause) {
+          if (!all) throw cause
+          failed.push(item.file.name)
+        } finally {
+          if (parsed && parsed !== loaded) void parsed.pdf?.doc.loadingTask.destroy()
+        }
+      }
+      if (failed.length) notifyWarning(copy.failed, { description: failed.join('、') })
     } catch (cause) {
       notifyError(t(cause instanceof Error && cause.message === 'DOCUMENT_LINE_COUNT' ? 'documents.lineCount' : 'suite.actionFailed'), { cause })
-    } finally {
-      setExporting(false)
-    }
+    } finally { setExporting(false) }
   }
   function toggle(key: 'context' | 'glossary' | 'original') {
     const disabled = key === 'glossary' && !optimize
-    return <FieldLabel className="flex items-center justify-between gap-2">
-      {t(key === 'original' ? 'documents.original' : `videoTranslation.${key}`)}
-      <Switch disabled={disabled} checked={!disabled && state[key]} onCheckedChange={checked => patch({ [key]: checked })}><SwitchThumb /></Switch>
-    </FieldLabel>
+    const id = `document-${key}`
+    const control = <Switch id={id} disabled={disabled} checked={!disabled && state[key]} onCheckedChange={checked => patch({ [key]: checked })}><SwitchThumb /></Switch>
+    return <div className="flex items-center justify-between gap-2">
+      <ChoiceLabel id={id} label={t(key === 'original' ? 'documents.original' : `videoTranslation.${key}`)}
+        hint={disabled ? hint('needsOptimization') : key === 'original' ? undefined : hint(`${key}Hint`)} />
+      {disabled ? <TooltipHint content={hint('needsOptimization')}><span tabIndex={0} className="inline-flex">{control}</span></TooltipHint> : control}
+    </div>
   }
 
   return <section className="document-page" data-dragging={dragging} onDragOver={event => {
@@ -206,21 +250,25 @@ export default function DocumentTranslationPage() {
     }} />
     <div className="document-stage">
       <PageHeader title={t('documents.title')} actions={file && <>
-        {files.length > 1 && <Select disabled={busy || exporting} value={selected} onValueChange={index => {
+        {files.length > 1 && <Select disabled={exporting} value={selected} onValueChange={index => {
           if (index !== null) patch({ selected: index })
         }}>
           <SelectTrigger className="max-w-48" aria-label={t('documents.files')}><SelectValue>{file.name}</SelectValue></SelectTrigger>
           <SelectContent><SelectGroup>
-            {files.map(({ file }, index) => <SelectItem key={index} value={index}>{file.name}</SelectItem>)}
+            {files.map(({ file }, index) => <SelectItem key={index} value={index}>{file.name}{files[index].complete ? ' ✓' : ''}</SelectItem>)}
           </SelectGroup></SelectContent>
         </Select>}
-        {busy ? <Button onClick={() => request.current?.abort()}><Square />{t('common.cancel')}</Button> : <>
-          <Button variant="secondary" disabled={exporting} onClick={() => edited(active) ? setRemoving(selected) : remove(selected)}>
+        {busy ? <>
+          <Button variant="secondary" onClick={documentQueue.pause}>{t(paused ? 'workspace.resume' : 'workspace.pause')}</Button>
+          <Button onClick={documentQueue.cancel}><Square />{t('common.cancel')}</Button>
+        </> : <>
+          <Button variant="secondary" disabled={exporting} onClick={() => hasDraft(active) ? setRemoving(selected) : remove(selected)}>
             <X />{t('common.cancel')}
           </Button>
+          {subtitle ? <Button disabled={exporting} onClick={() => openVideoDraft(file)}>{copy.review}</Button> :
           <Button disabled={exporting || !preview.some(chunk => chunk.trim())} onClick={() => edited(active) ? setReplace(true) : void translate()}>
             <Languages />{t('documents.start')}
-          </Button>
+          </Button>}
         </>}
       </>} />
       {!file ? <Card className="document-import">
@@ -244,7 +292,8 @@ export default function DocumentTranslationPage() {
         </CardContent>
       </Card> : <>
         {preview.length ? <DocumentReader key={selected} chunks={preview} pdf={loaded?.pdf} document={loaded} format={format}
-          page={page} translations={active.translations} busy={busy} canExport={!exporting && edited(active)} onExport={download}
+          page={page} translations={active.translations} busy={translating} readOnlyReason={subtitle ? copy.review : undefined}
+          canExport={!exporting && edited(active)} onExport={() => void download()}
           exportFormat={state.original ? format.toUpperCase() : 'TXT'}
           onPageChange={page => update({ page })}
           onEdit={(index, value) => update({ translations: { ...active.translations, [index]: value } })} />
@@ -254,24 +303,38 @@ export default function DocumentTranslationPage() {
       </>}
     </div>
     {file && <div className="document-settings">
-      <Card className="nola-section-card nola-settings-card" inert={busy}>
+      <Card className="nola-section-card nola-settings-card">
         <CardContent className="nola-settings-content">
           <FieldGroup className="nola-settings-fields">
-            <h4 className="nola-settings-heading">{t('videoTranslation.settings')}</h4>
-            <div className="nola-settings-field nola-language-pair-field"><span>{t('shellUi.languageDirection')}</span>
+            <h4 className="nola-settings-heading flex items-center gap-1">{t('videoTranslation.settings')}
+              {job && <TooltipHint content={hint('nextJob')}><span tabIndex={0} className="inline-flex items-center gap-1 type-muted">
+                {languageName(job.source, language)} → {languageName(job.target, language)} <CircleHelp className="size-4" />
+              </span></TooltipHint>}
+            </h4>
+            {!!loaded?.protectedCount && <span className="type-muted">{copy.preserve} · {loaded.protectedCount}</span>}
+            {!busy && files.length === 1 && !subtitle && !active.complete && edited(active) &&
+              <Button variant="secondary" disabled={exporting} onClick={() => void translate(true)}>{t('workspace.resume')}</Button>}
+            {files.length > 1 && <div className="flex flex-wrap gap-(--label-gap)">
+              {!busy && files.some(item => !isSubtitleFile(extension(item.file))) &&
+                <Button variant="secondary" disabled={exporting} onClick={() => void translate(true)}>{copy.all}</Button>}
+              <Button variant="secondary" disabled={exporting || !files.some(item => item.complete && edited(item))}
+                onClick={() => void download(true)}>{copy.export} ({files.filter(item => item.complete && edited(item)).length})</Button>
+            </div>}
+            <div className="nola-settings-field nola-language-pair-field">
+              <ChoiceLabel label={t('shellUi.languageDirection')} hint={hint('fileDirection')} />
               <LanguageDirectionSelect source={source} target={target} sourceCodes={sources} targetCodes={LANGUAGE_CODES}
                 onSourceChange={source => patch({ source })} onTargetChange={target => patch({ target })}
                 onSwap={source === 'auto' ? undefined : () => patch({ source: target, target: source })} />
             </div>
-            <ChoiceField id="document-model" label={t('videoTranslation.model')} value={model} onChange={model => patch({ model })}
+            <ChoiceField id="document-model" label={t('videoTranslation.model')} hint={t('gateway.mtHint')} value={model} onChange={model => patch({ model })}
               items={[{ value: '', label: t('session.followDefault') }, ...models.mt.map(item => ({ value: item.binding, label: item.name }))]} />
             <ChoiceField id="document-output" label={t('documents.output')} value={output} onChange={output => patch({ output })}
               items={[{ value: 'target', label: t('videoTranslation.target') }, { value: 'bilingual', label: t('documents.bilingual') }]} />
             {(sheets || pages) && <Field>
               <FieldLabel htmlFor="document-range">{t(sheets ? 'documents.sheets' : 'documents.pages')}</FieldLabel>
-              <Input id="document-range" value={active.range} onChange={event => update({ range: event.target.value })} placeholder={t('documents.all')} />
+              <Input id="document-range" value={active.range} onChange={event => update({ range: event.target.value, complete: false })} placeholder={t('documents.all')} />
             </Field>}
-            <TextProcessingSceneField scene="document" model={mtBinding} disabled={busy} />
+            <TextProcessingSceneField scene="document" model={mtBinding} disabled={busy} disabledReason={busy ? hint('wait') : undefined} />
             {toggle('glossary')}
             {toggle('context')}
             {toggle('original')}

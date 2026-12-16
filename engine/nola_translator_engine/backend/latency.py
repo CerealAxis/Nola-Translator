@@ -35,7 +35,7 @@ class LatencyCapture:
         duration_ms = canonical_ms(end_sample - start)
         if duration_ms >= 100:
             self.emit("latency_observation", {
-                "kind": "input", "at_ms": bin_at_ms, "duration_ms": duration_ms,
+                "kind": "input", "at_ms": bin_at_ms, "duration_ms": duration_ms, "through_sample": end_sample,
                 "min": minimum, "max": maximum,
             })
             self.peak = None

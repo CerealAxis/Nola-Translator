@@ -7,7 +7,7 @@
  * three-step table: a step shows between rows 3 and 4 and readers notice the step.
  */
 
-import { memo, useId, type CSSProperties } from 'react'
+import { createContext, Fragment, memo, useContext, useId, type CSSProperties } from 'react'
 import type { SubtitleCopySpan } from '../../../shared/subtitle-word-rules'
 
 /** Floor for the ramp: earlier lines stop fading here rather than becoming unreadable. */
@@ -67,6 +67,22 @@ export function lineOpacity(distance: number): number {
   return Math.max(FOCUS_FLOOR, 1 - FOCUS_DECAY * steps)
 }
 
+export const LiveLineBreaks = createContext<number | null>(null)
+
+function sentenceLines(text: string, stableEnd = text.length) {
+  if (text.length < 96) return text
+  const lines = []
+  let start = 0
+  for (const match of text.matchAll(/[。！？；]|[.!?;](?=\s)/gu)) {
+    const end = match.index + 1
+    if (end > stableEnd) break
+    if (end - start < 56 || end >= text.length) continue
+    lines.push(<Fragment key={start}>{text.slice(start, end)}<br /></Fragment>)
+    start = end
+  }
+  return lines.length ? [...lines, text.slice(start)] : text
+}
+
 export const CaptionLine = memo(function CaptionLine({
   distance = 0,
   interim = false,
@@ -83,6 +99,9 @@ export const CaptionLine = memo(function CaptionLine({
   copySpans,
 }: CaptionLineProps) {
   const copyId = useId()
+  const stable = useContext(LiveLineBreaks)
+  const split = stable !== null && (!interim || kind === 'source' && stable > 0)
+  const limit = split && interim ? Array.from(text).slice(0, stable).join('').length : undefined
   const message = appearance === 'message'
   const current = !message && distance <= 0 && !interim
   const opacity = lineOpacity(distance) * (interim ? INTERIM_FADE : 1)
@@ -126,10 +145,10 @@ export const CaptionLine = memo(function CaptionLine({
       {current ? <span className="absolute inset-y-1 left-0 w-[2px] rounded-full bg-primary" aria-hidden="true" /> : null}
       {unconfirmed
         ? <>
-          {confirmed ? <span className="nola-caption-confirmed" data-part="confirmed">{confirmed}</span> : null}
+          {confirmed ? <span className="nola-caption-confirmed" data-part="confirmed">{split ? sentenceLines(confirmed, limit) : confirmed}</span> : null}
           <span className="nola-caption-tail" data-part="tail" style={{ color: 'var(--nola-ui-muted-foreground)' }}>{unconfirmed}</span>
         </>
-        : confirmed}
+        : split ? sentenceLines(confirmed, limit) : confirmed}
     </p>
   )
 })

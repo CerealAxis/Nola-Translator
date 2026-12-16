@@ -1,3 +1,4 @@
+import { sharingLabels } from '../shared/sharing-labels'
 import { app, Menu, nativeImage, Tray, type BrowserWindow } from 'electron'
 import { join } from 'node:path'
 import type { AppSettings } from '../shared/settings'
@@ -12,6 +13,7 @@ export interface NolaTrayOptions {
   show(): void
   stop(): Promise<void>
   quit(): void
+  sharing?: { active(): boolean; stop(): void }
   screenTranslation?: {
     status(): string
     open(): void
@@ -46,6 +48,9 @@ export class NolaTray {
     const activity = this.options.getActivity()
     this.tray?.setContextMenu(Menu.buildFromTemplate([
       { label: t.trayOpen, click: () => this.options.show() },
+      ...(this.options.sharing?.active() ? [{
+        label: sharingLabels(this.language()).stop, click: () => this.options.sharing?.stop(),
+      }] : []),
       ...(this.options.screenTranslation ? [
         { label: t.screen.title, click: () => this.options.screenTranslation!.open() },
         ...(['running', 'waiting', 'paused'].includes(this.options.screenTranslation.status()) ? [

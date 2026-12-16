@@ -1,3 +1,6 @@
+import { useModelOptions } from '@/model-options'
+import { canSpeak } from '@/components/tts/use-voice-compatibility'
+import { defaultDesktopS2s, quickTargets, isDirectTranslator, directSpeechSlot, directTargets } from '../../../shared/live-translation'
 import { ALIYUN_S2S_SPEECH_LANGUAGES, recognitionFieldsOf, remoteSourceLanguages } from '../../../shared/cloud-config'
 
 import { useModelSelection, useAvailableModels, modelBindingPatch, savedBindingOf, type AvailableModel } from '@/available-models'
@@ -30,7 +33,6 @@ import {
 } from '@/bridge'
 import type { AppSettings, AudioDevice, AudioSourceOption, RecognitionModelId, SessionConfig } from '@/bridge'
 import { audioSourceFrom } from '@/features/workspace/SessionSetupDialog'
-import { defaultRealtimeS2s } from '../../../shared/settings'
 import { quickGatewayBinding } from '../../../shared/model-policy'
 import { vbCablePair } from '../../../shared/virtual-audio'
 import { supportErrorCodeForCause } from '../../../shared/error-catalog'
@@ -95,25 +97,26 @@ export function useMenuMaxHeight(): number {
  * assembled by hand: the audio source goes through `audioSourceFrom` and the
  * translation fields through `translationFieldsOf`, which own the rules.
  */
-function startConfigOf(settings: AppSettings, devices: readonly AudioDevice[], outputMode: 'source' | 'translation' | 'speech', speechModelId: string, targetLanguage: string, translationBinding: string): SessionConfig {
-  const s2sModel = outputMode === 'source' ? null : settings.realtime?.quickS2sModel === undefined ? defaultRealtimeS2s(settings) : settings.realtime.quickS2sModel
-  const recognition = s2sModel ? { ...settings.recognition, provider: 'aliyun' as const, aliyunModel: s2sModel } : settings.recognition
+function startConfigOf(settings: AppSettings, devices: readonly AudioDevice[], outputMode: 'source' | 'translation' | 'speech', speechModelId: string, targetLanguage: string, translationBinding: string, available: readonly string[]): SessionConfig {
+  const s2sModel = outputMode === 'source' ? null : settings.realtime?.quickS2sModel === undefined ? defaultDesktopS2s(settings) : settings.realtime.quickS2sModel
+  const recognition = s2sModel && !isDirectTranslator(s2sModel) ? { ...settings.recognition, provider: 'aliyun' as const, aliyunModel: s2sModel } : settings.recognition
   const translationPatch = modelBindingPatch('mt', translationBinding, settings).translation
   const translation = { ...settings.translation, ...translationPatch, fallback: { ...settings.translation.fallback, ...translationPatch?.fallback } }
   const virtualInputDeviceId = settings.realtime?.virtualInputDeviceId
+  const { targets, speechLanguage } = quickTargets(settings, targetLanguage, !!s2sModel, available)
   return {
     audioSource: virtualInputDeviceId ? { kind: 'virtualInput', deviceId: virtualInputDeviceId } : audioSourceFrom(optionOf(settings.recognition.audioSource, devices), settings.recognition.audioSource),
     // Kept for protocol compatibility; realtime is the only mode the app runs.
     recognitionMode: 'realtime',
     recognitionModelId: settings.recognition.modelId,
     ...recognitionFieldsOf(recognition),
-    sourceLanguage: s2sModel && !remoteSourceLanguages(recognition).includes(recognition.sourceLanguage) ? 'auto' : recognition.sourceLanguage,
-    // No target language: the setting's `translation.targetLanguage` applies,
-    // and the pill is what edits it.
-    ...(s2sModel ? { targetLanguages: [targetLanguage], translationProvider: 'recognition' as const } : translationFieldsOf(translation, { enabled: outputMode !== 'source', targetLanguage })),
+    sourceLanguage: isDirectTranslator(s2sModel) || s2sModel && !remoteSourceLanguages(recognition).includes(recognition.sourceLanguage) ? 'auto' : recognition.sourceLanguage,
+    ...(s2sModel ? { targetLanguages: targets, translationProvider: 'recognition' as const }
+      : { ...translationFieldsOf(translation, { enabled: outputMode !== 'source', targetLanguage }),
+          ...(outputMode !== 'source' && { targetLanguages: targets }) }),
     outputMode,
     s2sModel: s2sModel ?? null,
-    ...(outputMode === 'speech' ? { speechOutputDeviceId: settings.realtime?.speechOutputDeviceId } : {}),
+    ...(outputMode === 'speech' ? { speechTargetLanguage: speechLanguage, speechOutputDeviceId: settings.realtime?.speechOutputDeviceId } : {}),
     ...(outputMode === 'speech' && !s2sModel ? {
       speechModelId: speechModelId.startsWith('resource:') ? speechModelId.slice(9) : speechModelId,
       speechVoiceRef: synthesisVoiceRef(settings),
@@ -197,7 +200,7 @@ export function OverlayControls({ active, locked }: OverlayControlsProps) {
     observe()
     return () => { resize.disconnect(); children.disconnect() }
   }, [locked])
-  const { t } = useI18n()
+  const { t, language } = useI18n()
   /**
    * The whole settings object rather than one subscription per field.
    *
@@ -209,6 +212,7 @@ export function OverlayControls({ active, locked }: OverlayControlsProps) {
    * better a default than a session that cannot start.
    */
   const settings = useStore(stores.settings, (state) => state.settings) ?? DEFAULT_SETTINGS
+  const { targetLanguages } = useModelOptions(quickGatewayBinding(settings, 'asr'), quickGatewayBinding(settings, 'mt'))
   const target = settings.translation.targetLanguage
   const translationDisabled = target === NO_TRANSLATION_LANGUAGE
   const outputMode = translationDisabled ? 'source' : settings.realtime?.outputMode === 'speech' ? 'speech' : 'translation'
@@ -224,7 +228,7 @@ export function OverlayControls({ active, locked }: OverlayControlsProps) {
   const catalog = useAvailableModels()
   const reportSwitch = (model: AvailableModel) => notifyInfo(t('gateway.modelSwitched', { name: model.name }))
   const s2sModel = translationDisabled ? null
-    : settings.realtime?.quickS2sModel === undefined ? defaultRealtimeS2s(settings) : settings.realtime.quickS2sModel
+    : settings.realtime?.quickS2sModel === undefined ? defaultDesktopS2s(settings) : settings.realtime.quickS2sModel
   const asr = useModelSelection('asr', catalog.asr, settings, reportSwitch, !!s2sModel, quickGatewayBinding(settings, 'asr'))
   const mt = useModelSelection('mt', catalog.mt, settings, reportSwitch, translationDisabled || !!s2sModel, quickGatewayBinding(settings, 'mt'))
   const tts = useModelSelection('tts', catalog.tts, settings, reportSwitch, outputMode !== 'speech' || !!s2sModel, quickGatewayBinding(settings, 'tts'))
@@ -284,11 +288,13 @@ export function OverlayControls({ active, locked }: OverlayControlsProps) {
       return
     }
     if (status === 'idle' || status === 'error') {
-      if (s2sModel && !aliyunConnectionReady(settings, await checkCredential('aliyun-asr').catch(() => false))) {
-        notifyError(t('session.s2sSetupHint'))
+      const slot = directSpeechSlot(s2sModel)
+      if (slot ? !await checkCredential(slot).catch(() => false)
+        : s2sModel && !aliyunConnectionReady(settings, await checkCredential('aliyun-asr').catch(() => false))) {
+        notifyError(t(slot ? 'session.s2sModelRequired' : 'session.s2sSetupHint'))
         return
       }
-      if (s2sModel && outputMode === 'speech' && !ALIYUN_S2S_SPEECH_LANGUAGES.includes(target)) {
+      if (isDirectTranslator(s2sModel) ? !directTargets(s2sModel).includes(target) : s2sModel && outputMode === 'speech' && !ALIYUN_S2S_SPEECH_LANGUAGES.includes(target)) {
         notifyError(t('session.speechLanguageUnavailable'))
         return
       }
@@ -306,7 +312,9 @@ export function OverlayControls({ active, locked }: OverlayControlsProps) {
         return
       }
       setLastIntent('start')
-      const config = { ...startConfigOf(settings, devices, outputMode, tts.binding, target, mt.binding), ...(!s2sModel ? { recognitionBinding: asr.binding } : {}), ...(needsMt ? { translationBinding: mt.binding } : {}) }
+      const config = { ...startConfigOf(settings, devices, outputMode, tts.binding, target, mt.binding, targetLanguages), ...(!s2sModel ? { recognitionBinding: asr.binding } : {}), ...(needsMt ? { translationBinding: mt.binding } : {}) }
+      if (needsTts && config.speechVoiceRef &&
+        !await canSpeak(language, tts.binding, config.speechTargetLanguage ?? target, config.speechVoiceRef)) return
       void actions.session.startSession(config).catch((error: unknown) => {
         if (isSessionAlreadyRunningError(error)) {
           notifyError(sessionConflictMessage(t, error))

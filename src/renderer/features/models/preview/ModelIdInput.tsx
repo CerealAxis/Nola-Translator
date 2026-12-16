@@ -16,7 +16,7 @@ export function ModelIdInput({ id, value, options, disabledOptions, label, onCha
     onValueChange={next => { if (typeof next === 'string') onChange(next) }}>
     <InputGroup ref={anchor}>
       <Combobox.Input id={id} aria-label={label} maxLength={256} autoComplete="off" spellCheck={false} render={<InputGroupInput />} />
-      <InputGroupAddon align="inline-end"><Combobox.Trigger render={<Button variant="bare" size="icon-xs" aria-label={ttsText(language, 'modelOptions')} />}><ChevronDown aria-hidden="true" /></Combobox.Trigger></InputGroupAddon>
+      <InputGroupAddon align="inline-end"><Combobox.Trigger render={<Button variant="bare" size="icon-xs" tooltip={ttsText(language, 'modelOptions')} aria-label={ttsText(language, 'modelOptions')} />}><ChevronDown aria-hidden="true" /></Combobox.Trigger></InputGroupAddon>
     </InputGroup>
     <Combobox.Portal><Combobox.Positioner anchor={anchor} sideOffset={4} className="z-popup">
       <Combobox.Popup data-slot="combobox-content" className="select__popover settings-select-content">

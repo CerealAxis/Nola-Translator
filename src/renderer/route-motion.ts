@@ -7,47 +7,40 @@ import './route-motion.css'
 
 const navigationOrder = ['home', 'models', 'model-gateway', 'voices', 'workspace', 'meeting', 'screen-translation', 'game-translation', 'video-translation', 'document-translation', 'comic-translation', 'records', 'workbench', 'settings', 'downloads']
 const scrollPositions = new Map<string, { main: number; table: number }>()
-let stopTransition: (() => void) | undefined
-let generation = 0
+let activeTransition: Animation | undefined
 const origins = new Map<string, string>()
 const modelViewOrder = ['sources', 'search']
 
 export function stopRouteTransition(): void {
-  stopTransition?.()
+  activeTransition?.cancel()
+  activeTransition = undefined
+  delete document.documentElement.dataset.routeMotion
 }
 
 export function transitionPage(style: AppearancePrefs['pageTransition'] | undefined, backward: boolean, update: () => void): void {
-  const current = ++generation
   stopRouteTransition()
-  const commit = () => {
-    if (current === generation) update()
-  }
-  if (!style || !document.startViewTransition || document.hidden || prefersReducedMotion()) {
-    commit()
-    return
-  }
-
-  const root = document.documentElement
-  root.dataset.routeMotion = style
-  if (style === 'slide') root.style.setProperty('--route-forward', backward ? '-100%' : '100%')
   stopThemeTransition()
+  // Commit the sidebar, title and body together. Only animate the incoming page.
+  update()
+  if (!style || document.hidden || prefersReducedMotion()) return
 
-  const active = document.startViewTransition(commit)
-  const clearSnapshot = () => {
-    clearTimeout(releaseSnapshot)
-    if (stopTransition !== stop) return
-    stopTransition = undefined
-    delete root.dataset.routeMotion
-    root.style.removeProperty('--route-forward')
+  const page = document.querySelector<HTMLElement>(
+    '.nola-onboarding__stage, .nola-main > .nola-route-content, .nola-main > .nola-workbench-page:not([hidden])',
+  )
+  if (!page) return
+  const theme = getComputedStyle(page)
+  const frames = style === 'slide'
+    ? [{ transform: `translateX(${backward ? '-' : ''}100%)` }, { transform: 'none' }]
+    : [{ opacity: 0 }, { opacity: 1 }]
+  const animation = page.animate(frames, {
+    duration: parseFloat(theme.getPropertyValue('--dur-page')),
+    easing: theme.getPropertyValue('--ease-nola').trim(),
+  })
+  activeTransition = animation
+  document.documentElement.dataset.routeMotion = style
+  animation.onfinish = animation.oncancel = () => {
+    if (activeTransition === animation) stopRouteTransition()
   }
-  const stop = () => {
-    active.skipTransition()
-    clearSnapshot()
-  }
-  const releaseSnapshot = setTimeout(stop, 500)
-  stopTransition = stop
-  void active.ready.catch(() => undefined)
-  void active.finished.then(clearSnapshot, clearSnapshot)
 }
 
 export function observeRouteSurface(route: Route, navigate: (path: string) => void) {

@@ -83,8 +83,11 @@ export const settingsPatchSchema = z.object({
   realtime: z.object({
     outputMode: z.enum(['source', 'translation', 'speech']),
     speechOutputDeviceId: z.string().max(512),
+    extraTargets: z.array(z.enum(LANGUAGE_CODES)).max(2),
+    speechTargetLanguage: z.enum(LANGUAGE_CODES),
     s2sModel: z.enum(REALTIME_S2S_MODELS).nullable(),
-    quickS2sModel: z.enum(REALTIME_S2S_MODELS).nullable(),
+    desktopS2sModel: z.enum(['gpt-realtime-translate', 'gemini-4-live-translate']).nullable(),
+    quickS2sModel: z.enum([...REALTIME_S2S_MODELS, 'gpt-realtime-translate', 'gemini-4-live-translate']).nullable(),
     workspaceS2sModel: z.enum(REALTIME_S2S_MODELS).nullable(),
     browserS2sModel: z.enum(REALTIME_S2S_MODELS).nullable(),
     defaultPipeline: z.enum(['cascade', 's2s']),

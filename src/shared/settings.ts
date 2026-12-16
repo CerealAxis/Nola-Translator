@@ -143,8 +143,12 @@ export type RealtimeS2sModel = typeof REALTIME_S2S_MODELS[number]
 export type RealtimeSettings = {
   outputMode?: 'source' | 'translation' | 'speech'
   speechOutputDeviceId?: string
+  extraTargets?: string[]
+  speechTargetLanguage?: string
   s2sModel?: RealtimeS2sModel | null
-  quickS2sModel?: RealtimeS2sModel | null
+  // 省略时沿用原同传默认模型，显式置空时不自动切换服务。
+  desktopS2sModel?: import('./live-translation').DirectTranslator | null
+  quickS2sModel?: import('./live-translation').DesktopS2sModel | null
   workspaceS2sModel?: RealtimeS2sModel | null
   browserS2sModel?: RealtimeS2sModel | null
   defaultPipeline?: 'cascade' | 's2s'
@@ -361,8 +365,8 @@ export const MIMO_TTS_MODEL = 'mimo-v2.5-tts'
 export const MIMO_TTS_BINDING = `cloud:${MIMO_TTS_MODEL}`
 export const MIMO_TTS_NAME = 'MiMo TTS(API)'
 export const MIMO_TTS_LANGUAGES = ['zh', 'zh-Hant', 'en'] as const
-export type CredentialProvider = 'cloud' | 'fallback-cloud' | 'microsoft' | 'google' | 'fallback-google' | 'aliyun-asr' | 'minimax-asr' | 'mimo-tts' | `cloud-model:${string}`
-export const CREDENTIAL_PROVIDERS: readonly CredentialProvider[] = ['cloud', 'fallback-cloud', 'aliyun-asr', 'minimax-asr', 'mimo-tts']
+export type CredentialProvider = 'cloud' | 'fallback-cloud' | 'microsoft' | 'google' | 'fallback-google' | 'aliyun-asr' | 'minimax-asr' | 'mimo-tts' | `cloud-model:${string}` | `live-s2s:${string}`
+export const CREDENTIAL_PROVIDERS: readonly CredentialProvider[] = ['cloud', 'fallback-cloud', 'aliyun-asr', 'minimax-asr', 'mimo-tts', 'live-s2s:openai', 'live-s2s:gemini']
 
 export function isCredentialProvider(value: unknown): value is CredentialProvider {
   return typeof value === 'string' && (CREDENTIAL_PROVIDERS.includes(value as CredentialProvider) || /^cloud-model:[a-zA-Z0-9_-]{1,64}$/.test(value))

@@ -14,23 +14,24 @@ interface SceneProps {
   scene: string
   model: string
   disabled?: boolean
+  disabledReason?: string
   compact?: boolean
   onConfigure?: () => void
 }
 
-function RuleField({ label, hint, path, setting, initial, supported, disabled, compact, onConfigure }: {
+function RuleField({ label, hint, path, setting, initial, supported, disabled, disabledReason, compact, onConfigure }: {
   label: string
   hint: string
   path: string
   setting: string
   initial: boolean
   supported: boolean
-} & Pick<SceneProps, 'disabled' | 'compact' | 'onConfigure'>) {
+} & Pick<SceneProps, 'disabled' | 'disabledReason' | 'compact' | 'onConfigure'>) {
   const id = useId()
   const { t } = useI18n()
   const [enabled, setEnabled] = usePreviewSetting(setting, initial)
   const href = '#/settings/text-processing' + path
-  const description = supported ? hint : hint + ' ' + t('suite.ruleUnavailable')
+  const description = [hint, !supported && t('suite.ruleUnavailable'), disabled && disabledReason].filter(Boolean).join(' ')
   return <Field className={compact ? 'inline-flex w-auto flex-row items-center gap-2' : 'nola-settings-field text-processing-scene'}>
     <div className="inline-flex items-center gap-1">
       <FieldLabel htmlFor={id}>{label}</FieldLabel>

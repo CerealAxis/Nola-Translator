@@ -84,7 +84,7 @@ export function TtsVoiceConfiguration({ rows, onChange, selected, onSelect, capa
             }}><X aria-hidden="true" /></Button>
           </InputGroupAddon>
         </InputGroup>)}
-        <Button variant="secondary" size="icon-sm" aria-label={text('addVoice')} onClick={() => setEditing({ index: rows.length, voice: { id: '', name: '', configured: true }, isNew: true })}><Plus aria-hidden="true" /></Button>
+        <Button variant="secondary" size="icon-sm" tooltip={text('addVoice')} aria-label={text('addVoice')} onClick={() => setEditing({ index: rows.length, voice: { id: '', name: '', configured: true }, isNew: true })}><Plus aria-hidden="true" /></Button>
       </div>
     </Field>
     <Field><FieldLabel htmlFor={uid + '-default'}>{text('defaultVoice')}</FieldLabel><SettingSelect id={uid + '-default'} ariaLabel={text('defaultVoice')} value={value} options={options} isDisabled={!options.length} onChange={key => onSelect(parseVoiceRefKey(key))} /></Field>

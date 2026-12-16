@@ -43,23 +43,12 @@ html[data-bottom-bar="floating"] .nola-workbench-dock {
   scroll-padding-block-start: var(--nola-titlebar-h);
 }
 
-/* Route snapshots are painted above the live title bar. */
-:root[data-route-motion] .nola-app-body > .nola-main {
-  clip-path: inset(var(--nola-titlebar-h) 0 0);
-}
-
 .nola-glass-surface:has(> .nola-glass-backdrop) {
   isolation: isolate;
 }
 
-.nola-glass-surface:is([data-slot="dropdown-menu-content"], [data-slot="popover-content"], .screen-toolbar, .comic-workflow__editor-bar, .comic-workflow__tool-rail) {
+.nola-glass-surface:is(.screen-toolbar, .comic-workflow__editor-bar, .comic-workflow__tool-rail) {
   position: relative;
-}
-
-.nola-glass-surface:is([data-slot="dropdown-menu-content"], [data-slot="popover-content"]) {
-  --nola-glass-color: var(--overlay);
-  --nola-glass-standard-opacity: 94%;
-  --nola-glass-ultra-opacity: 86%;
 }
 
 :is(.screen-editor__toolbar, .screen-toolbar) {
@@ -106,7 +95,7 @@ html[data-bottom-bar="floating"] .nola-workbench-dock {
     --nola-control-glass-shade: color-mix(in oklab, black 8%, transparent);
     --nola-control-glass-edge: 1px;
     --nola-control-glass-blur: blur(var(--space-1)) saturate(1.15);
-    --nola-control-glass-popup-opacity: 96%;
+    --nola-control-glass-popup-opacity: 84%;
     --nola-control-glass-selection-opacity: 90%;
   }
 
@@ -115,7 +104,7 @@ html[data-bottom-bar="floating"] .nola-workbench-dock {
     --nola-control-glass-shade: color-mix(in oklab, black 18%, transparent);
     --nola-control-glass-edge: 2px;
     --nola-control-glass-blur: blur(var(--space-1)) saturate(1.35);
-    --nola-control-glass-popup-opacity: 86%;
+    --nola-control-glass-popup-opacity: 72%;
     --nola-control-glass-selection-opacity: 78%;
   }
 
@@ -139,10 +128,20 @@ html[data-bottom-bar="floating"] .nola-workbench-dock {
   }
 
   @supports (backdrop-filter: blur(1px)) {
-    html:is([data-glass="standard"], [data-glass="ultra"]) .select__popover[data-slot="select-content"] {
+    html:is([data-glass="standard"], [data-glass="ultra"]) :is(
+      [data-slot="select-content"], [data-slot="combobox-content"], [data-slot="popover-content"],
+      [data-slot="dropdown-menu-content"], [data-slot="context-menu-content"],
+      .nola-caption-menu, .nola-color-picker:not(.nola-color-picker--inline)
+    ) {
       background-color: color-mix(in oklab, var(--overlay) var(--nola-control-glass-popup-opacity), transparent);
+      backdrop-filter: var(--nola-control-glass-blur);
+
+      /* Keep the backdrop on the moving surface at its final tint throughout entry. */
+      &[data-starting-style] { opacity: 1; }
+    }
+
+    html:is([data-glass="standard"], [data-glass="ultra"]) .select__popover[data-slot="select-content"] {
       box-shadow: inset 0 1px 0 var(--nola-control-glass-light), var(--overlay-shadow);
-      backdrop-filter: var(--lq-lens, var(--nola-control-glass-blur));
     }
 
     html:is([data-glass="standard"], [data-glass="ultra"]) :is(.tabs__list > [data-slot="prism-tab-indicator"], .prism-toggle-indicator) {

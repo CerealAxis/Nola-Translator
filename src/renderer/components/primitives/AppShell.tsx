@@ -15,7 +15,6 @@ import { useIsMobile } from '@/hooks/use-mobile'
 import { useI18n } from '@/i18n'
 import { useRoute } from '@/routes'
 import nolaLogoSvg from '../../../../assets/brand/nola-logo.svg?raw'
-import { GlassBackdrop } from './GlassBackdrop'
 import { SidebarAccount } from './SidebarAccount'
 import { FeatureActivityNotice } from './FeatureActivityNotice'
 import { TitleBar } from './TitleBar'
@@ -77,8 +76,7 @@ function FeatureNavigation({ items }: { items: AppShellNavigationItem[] }) {
           <span className="nola-nav-label" aria-hidden="true">{more}</span>
         </PopoverTrigger>
         <PopoverContent side="inline-end" align="start" sideOffset={8} aria-label={more}
-          className="nola-glass-surface max-h-[var(--available-height)] w-56 max-w-[var(--available-width)] gap-0.5 overflow-y-auto p-1.5">
-          <GlassBackdrop refract={false} />
+          className="max-h-[var(--available-height)] w-56 max-w-[var(--available-width)] gap-0.5 overflow-y-auto p-1.5">
           {optional.map(item => {
             const isPinned = pinnedIds.includes(item.id)
             const pinLabel = t(isPinned ? 'shellUi.moveFeatureToMore' : 'shellUi.pinFeature')

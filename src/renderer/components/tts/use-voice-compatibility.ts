@@ -1,10 +1,25 @@
 import { useEffect, useRef, useState } from 'react'
 import { getBridge } from '@/store'
 import { notifyError } from '@/components/primitives/notify'
-import { useI18n } from '@/i18n'
+import { ttsCompatibilityReason } from './tts-error-copy'
+import { useI18n, type UiLanguage } from '@/i18n'
 import { ttsText } from '@/i18n/tts-ui'
 import { voiceRefKey, type TtsVoiceRef } from '../../../shared/tts/voice-ref'
 import type { TtsUsage, TtsVoiceCompatibility } from '../../../shared/tts/voice-library-api'
+
+export async function canSpeak(language: UiLanguage, binding: string, target: string, voice: TtsVoiceRef) {
+  const voices = getBridge()?.voices
+  if (!voices) return true
+  const failed = ttsText(language, 'compatibilityFailed')
+  try {
+    const [result] = await voices.compatibility(binding, target, [voice], 'realtime')
+    if (result.compatible) return true
+    notifyError(ttsCompatibilityReason(language, result.code, result.details, target) ?? failed)
+  } catch (cause) {
+    notifyError(failed, { cause })
+  }
+  return false
+}
 
 export function useVoiceCompatibility(binding: string, languages: Array<string | null>, refs: TtsVoiceRef[], refreshKey = '', usage: TtsUsage = 'synthesis') {
   const { language: uiLanguage } = useI18n()

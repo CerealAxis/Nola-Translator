@@ -5,6 +5,7 @@ import { isModelEnabled, followGatewayBinding } from '../shared/model-policy'
 import { needsPreloadedModel, type ModelGatewaySnapshot } from '../shared/model-gateway'
 import { app, BrowserWindow, ipcMain, nativeTheme } from 'electron'
 import { createServer, type Server, type Socket } from 'node:net'
+import { BrowserSubtitles } from './browser-subtitles'
 import { randomBytes, randomUUID, timingSafeEqual } from 'node:crypto'
 import { logActivity, logDiagnostic } from './session-log'
 import { supportErrorCodeForCause } from '../shared/error-catalog'
@@ -99,6 +100,7 @@ function publicErrorCode(error: unknown): BrowserWireErrorCode {
 interface Client { socket: Socket; browser: BrowserKind; extensionId?: string; extensionVersion?: string; protocolVersion?: number; helloReceived: boolean; sessionId: string | null; starting: boolean; closed: boolean; pending: number; pendingAudioMs: number; epoch: number; paused: boolean; audioGeneration: number; audioRequestPrefix: string; audioWindow: AudioWindow; translations: Map<string, AbortController> }
 interface AudioWindow { count: number; lastBytes: number; lastAudioMs: number; loggedAtMs: number }
 export interface BrowserConnectionOptions {
+  receiveSubtitles?: (draft: import('../shared/meeting-record').RecordInput) => void
   inferCapability?(request: BrowserCapabilityRequest, signal: AbortSignal): Promise<BrowserCapabilityResult>
   openAsrStream?(request: Extract<BrowserRequest, { type: 'streamStart' }>, signal: AbortSignal, emit: (data: Record<string, unknown>) => void): Promise<{ request(data: Record<string, unknown>): Promise<unknown>; close(): void }>
 
@@ -553,6 +555,8 @@ export class BrowserConnection {
       if (buffer.length > MAX_MESSAGE) socket.destroy()
     })
   }
+  private readonly drafts = new BrowserSubtitles()
+
   private send(client: Client, response: BrowserResponse): void {
     if (client.closed) return
     if (client.socket.writableLength > 2 * 1024 * 1024) { client.socket.destroy(); return }
@@ -624,7 +628,7 @@ export class BrowserConnection {
         const textTranslation = this.options.textTranslationAvailable?.() ?? (this.options.translateText ? true : 'browserTextModelUnavailable')
         this.send(client, { type: 'result', id: request.id, value: {
           protocolVersion: compatible ? Math.min(client.protocolVersion ?? 2, BROWSER_PROTOCOL_VERSION) as 2 | 3 | typeof BROWSER_PROTOCOL_VERSION : 1,
-          features: { matchedGlossaryV1: compatible && (client.protocolVersion ?? 2) >= 4, desktopAppearanceV1: compatible && (client.protocolVersion ?? 2) >= 4 },
+          features: { captionDraftV1: compatible && client.protocolVersion === 4 && !!this.options.receiveSubtitles, matchedGlossaryV1: compatible && (client.protocolVersion ?? 2) >= 4, desktopAppearanceV1: compatible && (client.protocolVersion ?? 2) >= 4 },
           capabilities: { mt: textTranslation === true, asr: Boolean(this.options.inferCapability), tts: Boolean(this.options.inferCapability), llm: Boolean(this.options.inferCapability), s2s: Boolean(this.options.useGateway) },
           extensionVersion: BROWSER_EXTENSION_VERSION, extensionCompatible: compatible,
           textTranslation: textTranslation === true,
@@ -637,6 +641,12 @@ export class BrowserConnection {
         return
       }
       if ((client.protocolVersion ?? 2) < 2 || (client.protocolVersion ?? 2) > BROWSER_PROTOCOL_VERSION) throw new Error('browserProtocolMismatch')
+      if (request.type === 'captionDraft') {
+        if (!client.helloReceived || client.protocolVersion !== 4 || !this.options.receiveSubtitles) throw new Error('browserProtocolMismatch')
+        this.drafts.accept(client, request, this.options.receiveSubtitles)
+        this.send(client, { type: 'result', id: request.id })
+        return
+      }
       if (request.type === 'subscribeAppearance') {
         if (!client.helloReceived || (client.protocolVersion ?? 2) < 4) throw new Error('browserProtocolMismatch')
         this.appearanceSubscribers.set(client, '')

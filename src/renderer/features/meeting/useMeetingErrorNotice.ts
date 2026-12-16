@@ -8,6 +8,7 @@ import type { MeetingModeSnapshot } from '../../../shared/meeting-mode'
 function errorCopy(error: MeetingModeSnapshot['error']): TranslationKey | undefined {
   const key = error?.key
   if (key?.startsWith('meeting.') && hasDesktopTranslation(key)) return key
+  if (key === 'session.speechLanguageUnavailable') return key
   if (key === 'session.slotBusy') return 'meeting.busy'
   if (error?.code === 'modelNotLoaded') return 'meeting.modelNotReady'
   const code = supportErrorCodeForCause(error?.code)

@@ -12,14 +12,16 @@ import { Captions } from 'lucide-react'
 
 import type { SessionState } from '@/store'
 import { actions, getBridge, sessionStore, stores, useStore } from '@/store'
-import { unsupportedRecognitionLanguageOf } from '@/store/sessionStore'
-import { CaptionStage } from '@/components/caption'
-import { notifyError, notifySuccess, notifyWarning, sessionConflictMessage } from '@/components/primitives/notify'
+import { findMissingResource, unsupportedRecognitionLanguageOf } from '@/store/sessionStore'
+import { LiveTranscript, PlaybackTools, useInputStatus } from './LiveControls'
+import { liveText } from '@/i18n/live-translation'
+import { probeAudioDevices } from '@/store/modelStore'
+import { notifyError, notifyGatewayStartIssue, notifySuccess, notifyWarning, sessionConflictMessage } from '@/components/primitives/notify'
 import { FeatureActivityNotice, requestFeatureStart } from '@/components/primitives/FeatureActivityNotice'
 import { useI18n } from '@/i18n'
 import { pathOf, recordPath, useRoute, WORKSPACE_START_PATH } from '@/routes'
 import { NO_TRANSLATION_LANGUAGE } from '@/bridge'
-import type { DiagnosticCopyContext } from '@/bridge'
+import type { DiagnosticCopyContext, SessionConfig } from '@/bridge'
 import { audioDeviceNameOf } from '@/session-config'
 
 import { SessionBar } from './SessionBar'
@@ -31,6 +33,20 @@ import { SessionErrorDialog, StopSessionDialog } from './WorkspaceDialogs'
 import { WorkspaceToolbar, useWorkspaceOverlay } from './WorkspaceToolbar'
 
 export { errorCopyOf } from './error-copy'
+
+async function checkAudioDevices(config: SessionConfig) {
+  const source = config.audioSource
+  const inputs = await probeAudioDevices()
+  if ('deviceId' in source && source.kind !== 'processAudio'
+      && !inputs.some(device => device.deviceId === source.deviceId)) {
+    throw new Error('audioDeviceUnavailable')
+  }
+  const sink = config.speechOutputDeviceId
+  if (sink && sink !== 'default' && !(await navigator.mediaDevices.enumerateDevices())
+    .some(device => device.kind === 'audiooutput' && device.deviceId === sink)) {
+    throw new Error('audioPlaybackUnavailable')
+  }
+}
 
 export function WorkspacePage() {
   const { t, language } = useI18n()
@@ -45,10 +61,10 @@ export function WorkspacePage() {
   const [pendingConfig, setPendingConfig] = useState<Parameters<typeof actions.session.startSession>[0] | null>(null)
   const [setupOpen, setSetupOpen] = useState(false)
   const [stopConfirmOpen, setStopConfirmOpen] = useState(false)
-  const targetLanguage = !['idle', 'error'].includes(session.status) && pendingConfig
-    ? pendingConfig.targetLanguages[0] ?? NO_TRANSLATION_LANGUAGE
+  const targetLanguage = !['idle', 'error'].includes(session.status) && session.liveConfig
+    ? session.liveConfig.targetLanguages[0] ?? NO_TRANSLATION_LANGUAGE
     : settings?.translation.targetLanguage ?? 'zh'
-  const subtitle = useSubtitleSegments(session.segments, session.interim, settings?.recognition.sourceLanguage)
+  const subtitle = useSubtitleSegments(session.segments, session.interim, session.liveConfig?.sourceLanguage ?? settings?.recognition.sourceLanguage)
   const floating = useWorkspaceOverlay()
 
   const status = session.status
@@ -57,7 +73,8 @@ export function WorkspacePage() {
   useEffect(() => {
     if (errorRequestId === lastPlaybackNotice.current || status !== 'running') return
     lastPlaybackNotice.current = errorRequestId
-    if (!floating.visible && (errorCode === 'AUDIOPLAYBACKUNAVAILABLE' || errorCode === 'PLAYBACKUNCONFIRMED' || errorCode === 'SYNTHESISFAILED')) {
+    if (!floating.visible && (errorCode === 'AUDIOPLAYBACKUNAVAILABLE' || errorCode === 'AUDIODEVICEDISCONNECTED'
+      || errorCode === 'PLAYBACKUNCONFIRMED' || errorCode === 'SYNTHESISFAILED')) {
       notifyWarning(t(errorCopyOf(errorCode, 'stop').message), { supportCode: supportErrorCodeForCause(errorCode) })
     }
   }, [errorCode, errorRequestId, floating.visible, status, t])
@@ -74,7 +91,9 @@ export function WorkspacePage() {
 
   // -- Open the session details dialog ------------------------------------
   const openSetup = useCallback(() => {
-    setDraft({ title: '', keepAudio: settings?.recording.keepAudio ?? true })
+    const { sessionId, status } = sessionStore.getState()
+    const replaceId = sessionId && (status === 'running' || status === 'paused') ? sessionId : undefined
+    setDraft({ title: '', keepAudio: settings?.recording.keepAudio ?? true, replaceId })
     setSetupOpen(true)
   }, [settings])
 
@@ -82,31 +101,42 @@ export function WorkspacePage() {
   useEffect(() => {
     if (path !== WORKSPACE_START_PATH || handledStart.current) return
     handledStart.current = true
-    if (status === 'idle') void openSetup()
+    if (status === 'idle' || status === 'running' || status === 'paused') openSetup()
   }, [openSetup, path, status])
 
   // -- Start / pause / resume / end ----------------------------------------
   const configRef = useRef(pendingConfig)
   configRef.current = pendingConfig
 
-  const start = useCallback(async (config = configRef.current) => {
+  const start = useCallback(async (config = configRef.current, replaceId?: string) => {
     if (config === null) return
-    if (draft) {
-      /*
-       * The recording toggle is a global preference rather than part of this
-       * session: it writes `settings.recording.keepAudio`, and the main process
-       * uses that to decide whether to hand the engine a `recordingPath`. No path
-       * means no audio file at all, so toggling it also changes the default for later
-       * sessions.
-       */
+    if (replaceId) {
       try {
-        await actions.settings.updateSettings({ recording: { keepAudio: draft.keepAudio } })
-      } catch (error) {
-        notifyError(t('workspaceUi.recordingPreferenceFailed'), { cause: error })
+        await checkAudioDevices(config)
+      } catch (cause) {
+        notifyError(t('overlay.audioDeviceOpenFailed', {
+          device: audioDeviceNameOf(config.audioSource, devices, t('overlay.selectedAudioDevice')),
+        }), { cause })
+        return
+      }
+      try {
+        const snapshot = await getBridge()?.engine.listResources()
+        const missing = snapshot && findMissingResource(snapshot, config)
+        if (missing) {
+          await notifyGatewayStartIssue(t, missing.kind === 'translation' ? 'mt' : 'asr', 'resource:' + missing.resourceId)
+          return
+        }
+      } catch (cause) {
+        notifyError(t('errors.startFailedTitle'), { cause })
         return
       }
     }
     try {
+      if (replaceId) {
+        const current = sessionStore.getState()
+        if (current.sessionId !== replaceId || current.pausePending || !['running', 'paused'].includes(current.status)) return
+        await actions.session.stopSession()
+      }
       await requestFeatureStart(() => actions.session.startSession(config), 'interpretation')
       if (sessionStore.getState().status !== 'running') return
       const meetingId = sessionStore.getState().meetingId
@@ -146,8 +176,8 @@ export function WorkspacePage() {
     setPendingConfig(config)
     setSetupOpen(false)
     configRef.current = config
-    void start(config)
-  }, [start])
+    void start(config, draft?.replaceId)
+  }, [start, draft?.replaceId])
 
   const stop = useCallback(async () => {
     // Read before stopping: a successful stop clears the id before the record route is opened.
@@ -199,11 +229,33 @@ export function WorkspacePage() {
     if (meetingId) navigate(recordPath(meetingId))
   }, [navigate])
 
-  const currentConfig = !['idle', 'error'].includes(status) ? pendingConfig : null
+  const inputStatus = useInputStatus(session)
+  const recover = async () => {
+    const config = session.liveConfig
+    if (!config || !session.interrupted) return
+    try {
+      await checkAudioDevices(config)
+      setPendingConfig(config)
+      await start(config)
+    } catch (cause) {
+      notifyError(t('overlay.audioDeviceOpenFailed', {
+        device: audioDeviceNameOf(config.audioSource, devices, t('overlay.selectedAudioDevice')),
+      }), { cause, action: { label: t('nav.settings'), onPress: () => navigate(pathOf('overlay')) } })
+    }
+  }
+  const currentConfig = !['idle', 'error'].includes(status) ? session.liveConfig ?? pendingConfig : null
   const audioSource = currentConfig?.audioSource.kind === 'defaultOutput' ? 'defaultOutput' : currentConfig && 'deviceId' in currentConfig.audioSource ? currentConfig.audioSource.deviceId : settings?.realtime?.virtualInputDeviceId || settings?.recognition.audioSource || 'defaultOutput'
   const audioLabel = audioSource === 'defaultOutput' ? t('workspaceUi.systemAudio')
     : devices.find(device => device.deviceId === audioSource)?.name ?? (audioSource.startsWith('process:') ? t('session.applicationAudioUnavailable') : audioSource)
-  const timer = <SessionBar status={status} pausePending={session.pausePending} elapsedMs={session.elapsedMs} audioLabel={audioLabel} playbackPhase={session.playbackPhase} waitingSpeechCount={session.waitingSpeechCount} playbackJob={session.playbackJob} onResolvePlayback={(jobId, action) => { void actions.session.resolvePlayback(jobId, action).catch(error => notifyError(t('session.playbackActionFailed'), { cause: error })) }} onPause={() => { void actions.session.pauseSession().catch(error => notifyError(t('notice.pause'), { cause: error })) }} onResume={() => { void actions.session.resumeSession().catch(error => notifyError(t('notice.resume'), { cause: error })) }} onStop={() => setStopConfirmOpen(true)} />
+  const timer = <SessionBar
+    tools={<PlaybackTools key={session.sessionId} session={session} />}
+    backlogMs={session.backlogMs} status={status} pausePending={session.pausePending} elapsedMs={session.elapsedMs}
+    audioLabel={inputStatus ? audioLabel + ' · ' + inputStatus : audioLabel}
+    playbackPhase={session.playbackPhase} waitingSpeechCount={session.waitingSpeechCount} playbackJob={session.playbackJob}
+    onResolvePlayback={(jobId, action) => { void actions.session.resolvePlayback(jobId, action).catch(error => notifyError(t('session.playbackActionFailed'), { cause: error })) }}
+    onPause={() => { void actions.session.pauseSession().catch(error => notifyError(t('notice.pause'), { cause: error })) }}
+    onResume={() => { void actions.session.resumeSession().catch(error => notifyError(t('notice.resume'), { cause: error })) }}
+    onStop={() => setStopConfirmOpen(true)} />
 
   return (
     <div
@@ -221,22 +273,25 @@ export function WorkspacePage() {
 
       <Card className="nola-workspace-transcript">
         {active ? (
-          <CaptionStage
-            key={session.sessionId}
-            segments={subtitle.segments}
-            interim={subtitle.interim}
-            sourceOnly={targetLanguage === NO_TRANSLATION_LANGUAGE}
-            paused={status === 'paused'}
-            showSpeaker
-            emptyState={<Empty className="nola-workspace-empty"><EmptyHeader><EmptyTitle>{t('workspace.nothingYet')}</EmptyTitle></EmptyHeader></Empty>}
-          />
+          <LiveTranscript key={session.sessionId} subtitle={subtitle} session={session} sourceOnly={targetLanguage === NO_TRANSLATION_LANGUAGE} />
+        ) : session.interrupted && session.liveConfig && status !== 'starting' ? (
+          <Empty className="nola-workspace-empty">
+            <EmptyHeader>
+              <EmptyTitle>{liveText(language, 'interrupted')}</EmptyTitle>
+              <EmptyDescription>{audioDeviceNameOf(session.liveConfig.audioSource, devices, t('overlay.selectedAudioDevice'))}</EmptyDescription>
+            </EmptyHeader>
+            <EmptyContent className="flex-row justify-center">
+              <Button variant="secondary" onClick={openSetup}>{t('nav.settings')}</Button>
+              <Button disabled={status !== 'idle' || session.engineStatus === 'recovering'} onClick={() => void recover()}>{t('workspace.resume')}</Button>
+            </EmptyContent>
+          </Empty>
         ) : <IdleGuide starting={status === 'starting'} engineStatus={session.engineStatus} onStart={openSetup} />}
       </Card>
 
       {active ? timer : null}
 
       <SessionSetupDialog
-        isOpen={setupOpen && draft !== null}
+        isOpen={setupOpen && draft !== null && (!draft.replaceId || draft.replaceId === session.sessionId)}
         onOpenChange={setSetupOpen}
         draft={draft ?? EMPTY_DRAFT}
         onDraftChange={setDraft}

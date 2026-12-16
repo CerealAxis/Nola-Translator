@@ -4,20 +4,22 @@ import { Input } from '@/components/ui/input'
 import { Button } from '@/components/ui/button'
 import { Switch, SwitchThumb } from '@/components/ui/switch'
 import { Dialog, DialogCloseButton, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
-import { notifyError, notifySuccess } from '@/components/primitives/notify'
+import { notifySuccess } from '@/components/primitives/notify'
+import { liveText } from '@/i18n/live-translation'
 import { useI18n } from '@/i18n'
 import { actions, stores, updateSettings, useStore } from '@/store'
 import { CLOUD_API_FORMATS, CLOUD_FORMAT_DEFAULTS, DEFAULT_SETTINGS, SOURCE_LANGUAGE_OPTIONS, type CustomTranslationModel, type CloudApiFormat } from '../../../shared/settings'
 import { customCredentialSlot, customModelPatch, customModelsOf, customModelSchema } from '../../../shared/custom-models'
 import { LANGUAGE_CODES } from '../../../shared/languages'
 import { SettingSelect } from '../settings/SettingsPage'
+import { reportSettingsFailure } from '../settings/settingsErrorChannel'
 import { SettingsRow } from '../settings/SettingsRow'
 import { NumberRow } from '../settings/tabs/TranslationTab'
 
 export interface CustomModelDialogProps { modelId?: string; onClose: () => void }
 
 export function CustomModelDialog({ modelId, onClose }: CustomModelDialogProps) {
-  const { t } = useI18n()
+  const { t, language } = useI18n()
   const settings = useStore(stores.settings, state => state.settings)
   const credentials = useStore(stores.models, state => state.credentials)
   const [draft, setDraft] = useState<CustomTranslationModel>(() => {
@@ -49,7 +51,7 @@ export function CustomModelDialog({ modelId, onClose }: CustomModelDialogProps) 
       } })
       notifySuccess(t('modelConfig.saved'))
       onClose()
-    } catch (cause) { notifyError(t('modelConfig.saveFailed'), { cause }) }
+    } catch (cause) { reportSettingsFailure(t('modelConfig.saveFailed'), cause) }
     finally { setSaving(false) }
   }
   const remove = async () => {
@@ -66,7 +68,7 @@ export function CustomModelDialog({ modelId, onClose }: CustomModelDialogProps) 
       if (!customModels.some(model => customCredentialSlot(model.id, settings.modelWorkspace) === slot)) await actions.models.setTranslationCredential(slot, '')
       notifySuccess(t('common.done'))
       onClose()
-    } catch (cause) { notifyError(t('modelsSettingsUi.removeFailed'), { cause }) }
+    } catch (cause) { reportSettingsFailure(t('modelsSettingsUi.removeFailed'), cause) }
     finally { setSaving(false) }
   }
   const formats = {
@@ -80,9 +82,9 @@ export function CustomModelDialog({ modelId, onClose }: CustomModelDialogProps) 
       <div className="model-configuration-dialog__body models-family-dialog__body">
         <SettingsRow label={t('settings.apiName')}><Input aria-label={t('settings.apiName')} className="settings-control-field" maxLength={64} value={draft.name} onValueChange={name => patch({ name })} /></SettingsRow>
         <SettingsRow label={t('settings.endpoint')}><Input aria-label={t('settings.endpoint')} className="settings-control-field" value={draft.endpoint} onValueChange={endpoint => patch({ endpoint })} /></SettingsRow>
-        <SettingsRow label={t('settings.apiKey')}><div className="model-api-key-field">
+        <SettingsRow label={t('settings.apiKey')} desc={liveText(language, 'keyHint')} descriptionTooltip><div className="model-api-key-field">
           <Input aria-label={t('settings.apiKey')} type={keyVisible ? 'text' : 'password'} autoComplete="off" className="settings-control-field" value={key} onValueChange={setKey} placeholder={stored ? t('modelsSettingsUi.savedKeyPlaceholder') : t('settings.apiKeyPlaceholder')} />
-          <Button type="button" variant="bare" size="icon" className="model-api-key-field__toggle" aria-label={t(keyVisible ? 'modelsSettingsUi.hideApiKey' : 'modelsSettingsUi.showApiKey')} aria-pressed={keyVisible} onClick={() => setKeyVisible(visible => !visible)}>
+          <Button type="button" variant="bare" size="icon" className="model-api-key-field__toggle" tooltip={t(keyVisible ? 'modelsSettingsUi.hideApiKey' : 'modelsSettingsUi.showApiKey')} aria-label={t(keyVisible ? 'modelsSettingsUi.hideApiKey' : 'modelsSettingsUi.showApiKey')} aria-pressed={keyVisible} onClick={() => setKeyVisible(visible => !visible)}>
             {keyVisible ? <EyeOff aria-hidden="true" /> : <Eye aria-hidden="true" />}
           </Button>
         </div></SettingsRow>

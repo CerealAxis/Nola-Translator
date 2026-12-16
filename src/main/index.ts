@@ -28,6 +28,9 @@ import { diagnoseGameFailure } from './game-diagnostics'
 import { glossaryMutationSchema, glossaryTestSchema } from '../shared/glossary'
 import { resolveGlossaryTerms } from '../shared/glossary-match'
 import { printDocumentText } from './document-pdf'
+import { defaultDesktopS2s, directSpeechSlot } from '../shared/live-translation'
+import { powerMonitor } from 'electron'
+import { CaptionSharingServer } from './caption-sharing'
 import { ObsCaptionsServer } from './obs-captions'
 import { configureIpcSenderValidation, loggedHandle } from './logged-ipc'
 import { modelEngines, supportsSelectedEngine, translationRuntimeKind, type TranslationRuntimeKind } from '../shared/model-engines'
@@ -833,15 +836,21 @@ if (!hasSingleInstanceLock) {
       })().finally(() => { preparation = null })
       return preparation
     }
+    const assertRuntimeIdle = () => {
+      if (componentInstalling) throw new Error('runtimeInstallInProgress')
+      const owner = activity.snapshot().owner
+      if (owner) throw new Error(`FEATURE_CONFLICT:${owner}`)
+      if (sessionActive || sessionStarting) throw new Error('sessionAlreadyRunning')
+    }
     disposeRuntimeIpc = registerRuntimeIpc(runtimes, () => mainWindow, async components => {
-      if (activity.snapshot().owner || sessionActive || sessionStarting || componentInstalling) throw new Error('sessionAlreadyRunning')
+      assertRuntimeIdle()
       componentInstalling = true
       try {
         await backend?.stop()
         currentDirectories = JSON.stringify(await recheckRuntimeEnvironment(runtimes, engine!, components))
       } finally { componentInstalling = false }
     },
-      () => !!activity.snapshot().owner || sessionActive || sessionStarting || componentInstalling, whenRuntimeReady, async (id, repair) => {
+      assertRuntimeIdle, whenRuntimeReady, async (id, repair) => {
         componentInstalling = true
         try {
           await Promise.all([engine!.stop(), backend?.stop()])
@@ -903,8 +912,8 @@ if (!hasSingleInstanceLock) {
     loggedHandle('realtime:playback-device-lost', (event, token: unknown) => {
       const endpoint = playbackEndpoint
       if (!endpoint || event.sender !== endpoint.target || token !== endpoint.token) return
-      desktopEngine.emit('event', { protocolVersion: 1, type: 'error', requestId: 'realtime-playback-device-lost', code: 'audioPlaybackUnavailable', recoverable: false })
-      return endpoint.client.stop()
+      desktopEngine.emit('event', { protocolVersion: 1, type: 'error', requestId: 'realtime-playback-device-lost', code: 'audioPlaybackUnavailable', recoverable: true })
+      return endpoint.client.disableAudio()
     })
     const readMtCredential = (slot: CredentialProvider) => credentials.get(slot)
     const openPlanTranslation: OpenPlanTranslation = async profile => {
@@ -915,7 +924,7 @@ if (!hasSingleInstanceLock) {
         apiFormat: 'chat-completions', contextWindow: profile.contextWindow, maxOutputTokens: profile.maxOutputTokens }, release: relay.release }
     }
     const prepareRealtimeCredentials = async (config: SessionConfig, current: AppSettings,
-      translationReleases: Array<() => void>, s2sModel?: string) => {
+      translationReleases: Array<() => void>, s2sModel?: string, allowSpeechSwitch = true) => {
       if (!s2sModel) {
         const requireModel = (kind: 'asr' | 'mt' | 'tts', binding?: string) => {
           if (!binding) throw new Error('invalidConfiguration')
@@ -934,10 +943,17 @@ if (!hasSingleInstanceLock) {
         resolved.speechSnapshot = await ttsRuntime.orchestrator.resolve({ schemaVersion: 1, requestId: randomUUID(),
           modelBinding: binding, voiceRef: config.speechVoiceRef ?? (config.speechVoice
             ? migrateLegacyVoice(config.speechVoice, binding).voiceRef : synthesisVoiceRef(current)),
-          text: ' ', targetLanguage: config.targetLanguages[0] ?? current.translation.targetLanguage }, 'realtime')
-        if (binding.startsWith('cloud:') && resolved.speechSnapshot.providerId !== 'mimo') resolved.speechRelay = await ttsRuntime.realtimeRelay(resolved.speechSnapshot)
+          text: ' ', targetLanguage: config.speechTargetLanguage ?? config.targetLanguages[0] ?? current.translation.targetLanguage }, 'realtime')
+        if (binding.startsWith('cloud:') && resolved.speechSnapshot.providerId !== 'mimo') resolved.speechRelay = await ttsRuntime.realtimeRelay(resolved.speechSnapshot, allowSpeechSwitch ? config.targetLanguages : undefined)
       }
       if (s2sModel) {
+        const slot = directSpeechSlot(s2sModel)
+        if (slot) {
+          const apiKey = await credentials.get(slot)
+          if (!apiKey) throw new Error('S2S_CONFIGURATION_MISSING')
+          resolved.recognitionOptions = { model: s2sModel, apiKey }
+          return resolved
+        }
         const apiKey = await credentials.get('aliyun-asr')
         if (!aliyunConnectionReady(current, !!apiKey.trim())) throw new Error('S2S_CONFIGURATION_MISSING')
         const recognition = recognitionFieldsOf({ ...current.recognition, provider: 'aliyun' }).recognitionOptions
@@ -1002,6 +1018,7 @@ if (!hasSingleInstanceLock) {
       if (!response.ok) throw new Error('realtimeGlossarySyncFailed')
 
     }
+    let workspaceTargets: string[] = []
     const sessions: SessionController = new SessionController({
       engine: desktopEngine, meetings, activity, useGateway: true,
       getSettings: () => settings.current(), getCredential: provider => credentials.get(provider),
@@ -1015,7 +1032,7 @@ if (!hasSingleInstanceLock) {
         const speech = config.outputMode === 'speech'
         if (speech && config.audioSource.kind === 'systemOutput') throw new Error('systemAudioSpeechUnavailable')
         const s2sModel = config.outputMode === 'source' ? undefined
-          : (config.s2sModel === undefined ? defaultRealtimeS2s(current) : config.s2sModel) ?? nativeRealtimeModel(config, current)
+          : (config.s2sModel === undefined ? defaultDesktopS2s(current) : config.s2sModel) ?? nativeRealtimeModel(config, current)
         const translationReleases: Array<() => void> = []
         const releaseTranslation = () => { for (const release of translationReleases.splice(0)) release() }
         const directConfig = s2sModel ? await prepareRealtimeCredentials(config, current, translationReleases, s2sModel) : undefined
@@ -1090,6 +1107,7 @@ if (!hasSingleInstanceLock) {
           })
           if (!mapped) throw new Error('invalidConfiguration')
           if (!s2sModel && config.targetLanguages.length && config.outputMode !== 'source') await syncRealtimeGlossary(backend, await glossary.snapshot())
+          workspaceTargets = config.outputMode === 'source' ? ['source'] : [...config.targetLanguages]
           return { client, mapped }
         } catch (error) {
           client.close()
@@ -1132,12 +1150,40 @@ if (!hasSingleInstanceLock) {
       assertFeatureSender(event, true)
       return printDocumentText(raw)
     })
+    const sharing = new CaptionSharingServer(() => wordRules.snapshot(), id =>
+      sessions.getBackendSession(id)?.captureClockMs, () => {
+        tray?.refresh()
+        if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send('share:changed')
+      })
+    ipcMain.handle('share:command', (event, raw: unknown) => {
+      assertFeatureSender(event, true)
+      if (raw && typeof raw === 'object' && 'action' in raw && raw.action === 'start') {
+        const state = sharing.snapshot()
+        if (!state.session) throw new Error('SHARE_UNAVAILABLE')
+        if (state.scene === 'workspace') sessions.assertOwner(state.session, 'desktop')
+        else if (state.scene === 'meeting' && meetingMode.snapshot().meetingId !== state.session) throw new Error('SHARE_UNAVAILABLE')
+      }
+      return sharing.command(raw)
+    })
+    powerMonitor.on('suspend', () => sharing.stop())
+    powerMonitor.on('lock-screen', () => sharing.stop())
+    app.on('render-process-gone', (_event, contents) => {
+      if (contents === mainWindow?.webContents) sharing.stop()
+    })
+    app.on('browser-window-created', (_event, window) => {
+      window.on('hide', () => { if (mainWindow === window && !tray) sharing.stop() })
+      window.on('close', () => { if (mainWindow === window && !tray) sharing.stop() })
+      window.on('closed', () => { if (!mainWindow || mainWindow === window) sharing.stop() })
+    })
+    app.once('will-quit', () => sharing.stop())
     ipcMain.handle('obs:configure', (event, raw: unknown) => {
       assertFeatureSender(event, true)
       return obs.configure(raw)
     })
     app.once('will-quit', () => obs.stop())
     const meetingMode = new MeetingMode(activity, async (mode, surface) => {
+      const offline = surface === 'meeting' && mode.offline
+      const speech = surface === 'game' || mode.speechEnabled !== false
       if (sessions.busy || browserSessions.busy || componentInstalling) throw new MeetingModeError({ key: 'meeting.busy' })
       const audioIssue = meetingAudioIssue(mode, surface)
       if (audioIssue) throw new MeetingModeError({ key: audioIssue })
@@ -1149,12 +1195,14 @@ if (!hasSingleInstanceLock) {
       const current = settings.current()
       const s2sModel = mode.pipeline === 's2s' || mode.pipeline === 'auto' && defaultRealtimeS2s(current)
         ? current.realtime?.s2sModel ?? REALTIME_S2S_MODELS[0] : undefined
+      const extras = surface === 'game' || s2sModel ? [] : [...new Set(mode.extraTargets)]
+        .filter(code => code !== mode.localLanguage && code !== mode.remoteLanguage)
       const speechTargets = [
-        ...(surface === 'meeting' || mode.uplinkEnabled ? [mode.remoteLanguage] : []),
-        ...(surface === 'meeting' || mode.downlinkEnabled ? [mode.localLanguage] : []),
+        ...(speech && mode.uplinkEnabled ? [mode.remoteLanguage] : []),
+        ...(speech && surface === 'meeting' && mode.downlinkEnabled ? [mode.localLanguage] : []),
       ]
       if (s2sModel && !speechTargets.every(code => ALIYUN_S2S_SPEECH_LANGUAGES.includes(code))) {
-        throw new MeetingModeError({ key: 'meeting.languageUnsupported' })
+        throw new MeetingModeError({ key: 'session.speechLanguageUnavailable' })
       }
       if (s2sModel && !aliyunConnectionReady(current, await credentials.has('aliyun-asr'))) {
         throw new MeetingModeError({ key: 'meeting.s2sCredentials' })
@@ -1179,13 +1227,13 @@ if (!hasSingleInstanceLock) {
         if (s2sModel && !enabled.has(s2sModel)) throw new MeetingModeError({ key: 'meeting.s2sModelUnavailable' })
         const speechModel = followGatewayBinding(current, 'tts')
         const synthesis = { ...current.synthesis, modelId: speechModel.replace(/^resource:/, '') }
-        const ttsApiKey = !s2sModel && synthesis.modelId.startsWith(MIMO_TTS_BINDING) ? await credentials.get('mimo-tts') : undefined
+        const ttsApiKey = speechTargets.length > 0 && !s2sModel && synthesis.modelId.startsWith(MIMO_TTS_BINDING) ? await credentials.get('mimo-tts') : undefined
         const config = resolveSessionModelBindings({
           ...recognitionFieldsOf(current.recognition), ...fallbackTranslationFieldsOf(current.translation),
-          audioSource: mode.uplinkEnabled ? { kind: 'microphone', deviceId: mode.microphoneId }
+          audioSource: mode.uplinkEnabled || offline ? { kind: 'microphone', deviceId: mode.microphoneId }
             : { kind: 'processAudio', deviceId: mode.applicationId },
           sourceLanguage: sourceOf(mode.uplinkEnabled ? sendSource : receiveSource),
-          targetLanguages: [mode.uplinkEnabled ? mode.remoteLanguage : mode.localLanguage], recognitionMode: 'realtime', compute: current.compute,
+          targetLanguages: [mode.uplinkEnabled ? mode.remoteLanguage : mode.localLanguage, ...extras], recognitionMode: 'realtime', compute: current.compute,
           recognitionModelId: current.recognition.modelId, recognitionBinding: followGatewayBinding(current, 'asr'),
           translationBinding: followGatewayBinding(current, 'mt'),
           translationProvider: current.translation.provider, translationModelId: current.translation.localModelId,
@@ -1196,13 +1244,13 @@ if (!hasSingleInstanceLock) {
             return mapSessionConfig(prepared, current, enabled, { output: 'translation', s2sModel })
           }
           const prepared = await prepareRealtimeCredentials({ ...direction, outputMode: 'speech', speechModelId: speechModel,
-            speechVoiceRef: voiceRef ?? mode.voiceRef }, current, translationReleases, s2sModel)
+            speechVoiceRef: voiceRef ?? mode.voiceRef }, current, translationReleases, s2sModel, false)
           if (prepared.speechRelay) speechRelayTokens.push(prepared.speechRelay.token)
           return mapSessionConfig(prepared, { ...current, synthesis }, enabled, { output: 'speech', s2sModel, ttsApiKey })
         }
-        const uplink = mode.uplinkEnabled ? await mapDirection(config, mode.uplinkVoiceRef) : undefined
-        const downlink = mode.downlinkEnabled ? await mapDirection({ ...config, audioSource: { kind: 'processAudio', deviceId: mode.applicationId },
-          sourceLanguage: sourceOf(receiveSource), targetLanguages: [mode.localLanguage] }, mode.downlinkVoiceRef, surface === 'game') : undefined
+        const uplink = mode.uplinkEnabled ? await mapDirection(config, mode.uplinkVoiceRef, !speech) : undefined
+        const downlink = mode.downlinkEnabled ? await mapDirection({ ...config, audioSource: offline ? config.audioSource : { kind: 'processAudio', deviceId: mode.applicationId },
+          sourceLanguage: sourceOf(receiveSource), targetLanguages: [mode.localLanguage, ...extras] }, mode.downlinkVoiceRef, !speech || surface === 'game') : undefined
         if (mode.uplinkEnabled && !uplink || mode.downlinkEnabled && !downlink) throw new MeetingModeError({ key: 'meeting.modelConfiguration' })
         if (downlink?.config.input.capture_backend === 'windows_process_include') await client.preflightProcess(downlink.config.input.process_selection_id!)
         if (!s2sModel) await syncRealtimeGlossary(backend, await glossary.snapshot())
@@ -1214,12 +1262,13 @@ if (!hasSingleInstanceLock) {
         }
         return { backend, uplink, downlink, releaseTts: releaseProviders }
       } catch (error) { releaseProviders(); throw error } finally { client.close() }
-    }, snapshot => {
+    }, (snapshot, targets) => {
       obs.meeting(snapshot)
+      sharing.meeting(snapshot, targets)
       for (const window of [mainWindow, overlayWindow]) {
         if (window && !window.isDestroyed()) window.webContents.send('meeting-mode:changed', snapshot)
       }
-    })
+    }, meetings)
     let inputPreview: { id: string; abort: AbortController; done: Promise<void> } | undefined
     loggedHandle('audio:preview-input', (event, value: unknown, previewId: unknown) => {
       assertFeatureSender(event, true)
@@ -1286,8 +1335,18 @@ if (!hasSingleInstanceLock) {
       const target = z.enum(['meeting', 'game']).default('meeting').parse(surface)
       return meetingMode.start(meetingModeSettingsSchema.parse(value), target)
     })
-    loggedHandle('meeting-mode:stop', event => { assertFeatureSender(event); return meetingMode.stop() })
-    loggedHandle('meeting-mode:set-paused', (event, value: unknown) => { assertFeatureSender(event); return meetingMode.setPaused(z.boolean().parse(value)) })
+    loggedHandle('meeting-mode:update', (event, value: unknown, surface: unknown, id: unknown) => {
+      assertFeatureSender(event, true)
+      return meetingMode.update(meetingModeSettingsSchema.parse(value), z.enum(['game', 'meeting']).parse(surface), z.uuid().parse(id))
+    })
+    loggedHandle('meeting-mode:stop', (event, id: unknown) => {
+      assertFeatureSender(event)
+      return meetingMode.stop(z.uuid().optional().parse(id))
+    })
+    loggedHandle('meeting-mode:set-paused', (event, value: unknown, id: unknown) => {
+      assertFeatureSender(event)
+      return meetingMode.setPaused(z.boolean().parse(value), z.uuid().optional().parse(id))
+    })
     stopSessions = async () => {
       inputPreview?.abort.abort()
       await Promise.all([sessions.stopCurrent(), browserSessions.stopCurrent(), meetingMode.stop()])
@@ -1388,7 +1447,11 @@ if (!hasSingleInstanceLock) {
       return needsPreloadedModel(current.modelGateway, followGatewayBinding(current, 'mt')) && !gateway?.isRunning
         ? 'gatewayNotRunning' as const : 'browserTextModelUnavailable' as const
     }
-    browserConnection = new BrowserConnection({ engine: browserEngine, sessions: browserSessions, activity, useGateway: true, getSystemTextScale,
+    browserConnection = new BrowserConnection({ receiveSubtitles: draft => {
+      if (!mainWindow || mainWindow.isDestroyed() || mainWindow.webContents.isLoadingMainFrame()) throw new Error('browserConnectionUnavailable')
+      showMainWindow()
+      mainWindow.webContents.send('browser:subtitles', draft)
+    }, engine: browserEngine, sessions: browserSessions, activity, useGateway: true, getSystemTextScale,
       inferCapability: async (request, signal) => {
         if (!gateway) throw new Error('realtimeBackendUnavailable')
         if (request.type === 'generate') {
@@ -1648,10 +1711,11 @@ if (!hasSingleInstanceLock) {
           (model, probe) => gateway!.acquireLanguageModel(model, probe), signal)
         return {}
       }
-      if (capability === 'S2S' && REALTIME_S2S_MODELS.some(model => model === binding)) {
-        const key = (await credentials.get('aliyun-asr')).trim()
+      const directSlot = directSpeechSlot(binding)
+      if (capability === 'S2S' && (directSlot || REALTIME_S2S_MODELS.some(model => model === binding))) {
+        const key = (await credentials.get(directSlot ?? 'aliyun-asr')).trim()
         if (!key) throw cloudModelError('CLOUD_MODEL_KEY_REQUIRED')
-        if (!settings.current().recognition.aliyunWorkspaceId) throw cloudModelError('CLOUD_MODEL_WORKSPACE_REQUIRED')
+        if (!directSlot && !settings.current().recognition.aliyunWorkspaceId) throw cloudModelError('CLOUD_MODEL_WORKSPACE_REQUIRED')
         await ensureRealtimeBackend()
         if (!backend?.ready) throw new Error('realtimeBackendUnavailable')
         await probeBackendS2s(backend, binding, settings.current().recognition, key, signal)
@@ -1912,6 +1976,7 @@ if (!hasSingleInstanceLock) {
       selectRoot: writeDataRootPointer,
     })
     disposeAppIpc = registerAppIpc({
+      meetingModel: binding => gateway!.acquireLanguageModel(binding),
       isDevelopmentBuild: !app.isPackaged,
       settings,
       initialSettings,
@@ -1961,7 +2026,14 @@ if (!hasSingleInstanceLock) {
       },
     })
     desktopEngine.on('event', (event) => {
-      if (event.type === 'caption' && !sessions.isBrowserEvent(event)) obs.workspace(event.sessionId, event.segment)
+      if (event.type === 'liveInput') sharing.syncClock(event.sessionId)
+      if (event.type === 'caption' && !sessions.isBrowserEvent(event)) {
+        obs.workspace(event.sessionId, event.segment)
+        if (sessions.activeSessionId === event.sessionId) sharing.caption(event.sessionId, event.segment)
+      }
+      if (event.type === 'sessionStarted' && !sessions.isBrowserEvent(event)) sharing.begin('workspace', event.sessionId, workspaceTargets)
+      if (event.type === 'sessionStopped' || event.type === 'status' && ['stopping', 'idle'].includes(event.code)) sharing.finish('workspace')
+      if (event.type === 'status' && ['paused', 'listening'].includes(event.code)) sharing.pause('workspace', event.code === 'paused')
       if (event.type === 'sessionStopped' || event.type === 'sessionStarted' ||
         (event.type === 'status' && ['paused', 'stopping', 'idle'].includes(event.code))) obs.workspace()
       if (event.type === 'sessionStarted') {
@@ -1982,10 +2054,17 @@ if (!hasSingleInstanceLock) {
     desktopEngine.on('state', state => {
       if (state === 'failed' || state === 'recovering' || state === 'stopped') {
         obs.workspace()
+        sharing.finish('workspace')
         sessionActive = false
       }
     })
     const workbench = registerWorkbench(() => mainWindow, __dirname, {
+      videoRoot: dataRoot,
+      videoVoice: request => ttsRuntime!.orchestrator.resolve(request),
+      videoActivity: () => ['interpretation', 'meeting', 'game-translation', 'browser-captions'].some(owner => activity.snapshot().activities?.some(item => item.owner === owner)),
+      videoGlossary: () => glossary.snapshot('enabled'),
+      videoPrepare: textProcessing.prepare.bind(textProcessing),
+      videoProcessing: async () => textProcessing.snapshot(),
       videoWordRules: async () => {
         const rules = await wordRules.snapshot()
         return textProcessing.snapshot().values['scene:video'] === false ? { ...rules, maskEnabled: false } : rules
@@ -2047,6 +2126,7 @@ if (!hasSingleInstanceLock) {
       if (mainWindow && event.sender === mainWindow.webContents) app.quit()
     })
     tray = new NolaTray({ getSettings: () => settings.current(), getActivity: () => activity.snapshot(), show: showMainWindow, stop: () => activity.stop(), quit: () => requestQuit(),
+      sharing: { active: () => sharing.active, stop: () => sharing.stop() },
       screenTranslation: {
         status: () => screenTranslation?.snapshot().status ?? 'ready',
         open: () => { showMainWindow(); mainWindow?.webContents.send('app:main-page-requested', '#/screen-translation') },

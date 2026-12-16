@@ -26,7 +26,8 @@ export type AudioPreviewSource = Exclude<AudioSource, { kind: 'browserTab' }>
 
 export type SessionConfig = {
   outputMode?: 'source' | 'translation' | 'speech'
-  s2sModel?: import('./settings').RealtimeS2sModel | null
+  s2sModel?: import('./live-translation').DesktopS2sModel | null
+  speechTargetLanguage?: string
   speechOutputDeviceId?: string
   speechVoice?: string
   speechVoiceRef?: import('./tts/voice-ref').TtsVoiceRef
@@ -158,7 +159,10 @@ export type Translation = {
  * and `daySequence`, so switching the UI language relabels every meeting without touching disk.
  */
 export type MeetingMeta = {
-  sourceKind?: 'meeting' | 'game'
+  sourceKind?: 'meeting' | 'game' | 'browser' | 'conversation'
+  audioClock?: 'capture'
+  untimed?: boolean
+  editVersion?: number
   gameId?: string
   meetingId: string
   title: string
@@ -196,6 +200,12 @@ export type MeetingMeta = {
 }
 
 export type CaptionSegment = {
+  direction?: 'uplink' | 'downlink'
+  captureTimed?: boolean
+  sourceStableEnd?: number
+  speakerName?: string
+  review?: boolean
+  corrected?: boolean
   segmentId: string
   revision: number
   startedAtMs: number
@@ -427,6 +437,8 @@ export type EngineEvent =
     })
   | (Envelope<'modelsReleased'> & { deferred: boolean })
   | (Envelope<'sessionStopped'> & { sessionId: string })
+  | (Envelope<'liveSpeech'> & { sessionId: string; segmentId?: string; backlogMs: number; muted?: boolean })
+  | (Envelope<'liveInput'> & { sessionId: string; signal: 'silent' | 'sound' | 'missing' })
   | (Envelope<'realtimePlayback'> & { sessionId: string; phase: 'waiting' | 'synthesizing' | 'playing' | 'idle' | 'failed'; waitingCount?: number; playbackJob?: { jobId: string; state: 'failed' | 'unknown' } })
   | (Envelope<'caption'> & { sessionId: string; segment: CaptionSegment; streamEpoch?: number; videoStartedAtMs?: number; videoEndedAtMs?: number })
   | (Envelope<'audioAccepted'> & { sessionId: string; epoch: number; sequence: number })

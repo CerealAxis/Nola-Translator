@@ -1,4 +1,4 @@
-"""Map Qwen provider observations onto the realtime event contracts."""
+"""Map direct translation events onto the realtime caption and audio contracts."""
 
 from __future__ import annotations
 
@@ -15,6 +15,7 @@ import numpy as np
 from ..audio.resample import AudioFrame, TARGET_SAMPLE_RATE
 from ..recognition.speaker import BufferedSpeakerTracker
 from .latency import unix_ms
+from .live_translation import LiveTranslationSession
 from .s2s_provider import LANGUAGE_ALIASES, MODELS, QwenS2SSession, S2SObservation, S2SProtocolError
 from .sessions import Session
 
@@ -39,7 +40,7 @@ class TargetSegment:
 
 
 class S2SPipeline:
-    def __init__(self, session: Session, provider: QwenS2SSession, emit: EventSink, *,
+    def __init__(self, session: Session, provider: QwenS2SSession | LiveTranslationSession, emit: EventSink, *,
                  on_audio: AudioSink | None = None, latency_detection: bool = False) -> None:
         self.session = session
         self.provider = provider
@@ -56,7 +57,7 @@ class S2SPipeline:
         self._speaker_revision = 0
         self._buffered_speakers = (
             BufferedSpeakerTracker(emit)
-            if session.owner in ("quick_interpret", "meeting") and session.config.pipeline.s2s_model != MODELS[0]
+            if session.owner in ("quick_interpret", "meeting") and session.config.pipeline.s2s_model in MODELS[1:]
             else None
         )
         self._targets: dict[str, dict[str, TargetSegment]] = {}
@@ -112,7 +113,10 @@ class S2SPipeline:
                     self._target(observation, target)
                 elif self.on_audio:
                     source = self._sources.get(observation.source_ids[0]) if len(observation.source_ids) == 1 else None
-                    await self.on_audio(observation, target.translation_id, source.segment_id if source else None)
+                    segment_id = source.segment_id if source else None
+                    if isinstance(self.provider, LiveTranslationSession):
+                        segment_id = observation.item_id
+                    await self.on_audio(observation, target.translation_id, segment_id)
             elif observation.kind == "response":
                 self._targets.pop(observation.response_id, None)
                 if self.on_audio:
@@ -122,6 +126,8 @@ class S2SPipeline:
         segment = self._sources.get(observation.item_id)
         if segment is None:
             segment = SourceSegment(index=self._segment_index)
+            if isinstance(self.provider, LiveTranslationSession):
+                segment.segment_id = observation.item_id
             self._segment_index += 1
             self._sources[observation.item_id] = segment
             if len(self._sources) > 2048:
@@ -192,7 +198,8 @@ class S2SPipeline:
         language = config.target_languages[0] if config.target_languages else config.speech_target_language or "en"
         payload = {
             "translation_id": target.translation_id,
-            "segment_id": source.segment_id if source else target.translation_id,
+            "segment_id": source.segment_id if source else (
+                observation.item_id if isinstance(self.provider, LiveTranslationSession) else target.translation_id),
             "target_language": language, "target_revision": target.revision,
             "text": observation.text, "based_on_source_revision": source_revision, "origin": "s2s",
             "source_refs": tuple(item.segment_id for item in sources),

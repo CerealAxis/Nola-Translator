@@ -139,6 +139,8 @@ export const SUPPORT_ERROR_CATALOG = {
   'RNT-001': { messageKey: 'errors.torchRuntimeUnavailable', retryable: true, causes: ['RUNTIMETORCH'] },
   'RNT-002': { messageKey: 'errors.llamaRuntimeUnavailable', retryable: true, causes: ['RUNTIMELLAMA'] },
   'RNT-003': { messageKey: 'errors.crispRuntimeUnavailable', retryable: true, causes: ['RUNTIMECRISP'] },
+  'RNT-004': { messageKey: 'offline.busy', retryable: true, causes: ['runtimeInstallInProgress'] },
+  'RNT-005': { messageKey: 'runtime.pipDependencyTimeout', retryable: true, causes: ['PYTORCH_DEPENDENCY_TIMEOUT'] },
   'SES-004': { messageKey: 'errors.startFailed', retryable: true, causes: ['SESSIONERROR', 'startFailed'] },
   'SCR-001': { messageKey: 'screen.errors.captureFailed', retryable: true, causes: ['captureFailed', 'captureUnavailable'] },
   'SCR-002': { messageKey: 'screen.errors.targetUnavailable', retryable: true, causes: ['targetUnavailable'] },

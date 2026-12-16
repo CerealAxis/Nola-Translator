@@ -1,6 +1,9 @@
+import { parseSubtitles, writeSubtitles, subtitleFormats } from '../../../shared/video-subtitles'
 import { DocumentUnits, type ParsedDocument, type Values } from './document-units'
 import { parseArchive, xmlWriter } from './document-xml'
 import { parseRtf } from './document-rtf'
+
+export const isSubtitleFile = (format: string) => subtitleFormats.some(ext => ext === format)
 
 export function splitText(content: string) {
   const chunks: string[] = []
@@ -26,12 +29,23 @@ async function markdown(source: string, span: Span) {
   const [{ unified }, { default: remark }, { default: gfm }] = await Promise.all([
     import('unified'), import('remark-parse'), import('remark-gfm'),
   ])
-  const root = unified().use(remark).use(gfm).parse(source)
+  // Parse the masked copy so formula delimiters cannot turn into Markdown emphasis.
+  const front = /^(?:---|\+\+\+)[ \t]*\r?\n[\s\S]*?\r?\n(?:---|\+\+\+|\.\.\.)[ \t]*(?:\r?\n|$)/.exec(source)?.[0] ?? ''
+  const safe = (part: string) => part.replace(/[^\r\n]/g, '\u0001')
+  const masked = safe(front) + source.slice(front.length).replace(
+    /\$\$[\s\S]*?\$\$|(?<!\\)\$(?!\s)(?:\\.|[^$\r\n\\])+\$|\\\[[\s\S]*?\\\]|\\\([^\r\n]*?\\\)|\{\{[^\r\n]*?}}|\$\{[^}\r\n]+}|{%[^\r\n]*?%}/g, safe)
+  const root = unified().use(remark).use(gfm).parse(masked)
   function visit(node: import('mdast').Nodes) {
     if (node.type === 'text' && node.position) {
       const { start, end } = node.position
       if (start.offset !== undefined && end.offset !== undefined) {
-        span(start.offset, end.offset, node.value, text => text.replace(/[\\\x60*_[\]<>|~]/g, '\\$&'))
+        const raw = masked.slice(start.offset, end.offset)
+        for (const run of raw.matchAll(/[^\u0001\r\n]+/g)) {
+          const offset = start.offset + run.index
+          const value = source.slice(offset, offset + run[0].length)
+          if (/^(?:https?:\/\/|mailto:|www\.)\S+$/.test(value.trim())) continue
+          span(offset, offset + value.length, value, text => text.replace(/[\\\x60*_[\]<>|~$]/g, '\\$&'))
+        }
       }
     }
     if ('children' in node) node.children.forEach(visit)
@@ -99,29 +113,6 @@ export function delimited(source: string, span: Span, separator: string, cell?: 
   }
 }
 
-function subtitle(source: string, span: Span) {
-  let cue = false
-  let metadata = false
-  for (const match of source.matchAll(/^.+$/gm)) {
-    const line = match[0]
-    if (!match.index || /\r?\n[ \t]*\r?\n$/.test(source.slice(Math.max(0, match.index - 16), match.index))) {
-      cue = false
-      metadata = /^(NOTE\b|STYLE\b|REGION\b|WEBVTT)/.test(line)
-    }
-    if (metadata) continue
-    if (/^\s*(?:\d+:)?\d{2}:\d{2}[.,]\d+\s*-->/u.test(line)) {
-      cue = true
-      continue
-    }
-    if (!cue) continue
-    for (const part of line.matchAll(/<[^>]*>|\{\\[^}]*\}|[^<{]+/g)) {
-      if (part[0].startsWith('<') || part[0].startsWith('{')) continue
-      const start = match.index + part.index
-      span(start, start + part[0].length, part[0], escapeHtml)
-    }
-  }
-}
-
 function gettext(source: string, span: Span) {
   const string = (body: string) => Array.from(body.matchAll(/"(?:[^"\\]|\\.)*"/g), token => JSON.parse(token[0])).join('')
   let singular = ''
@@ -160,6 +151,22 @@ export async function parseDocument(file: File, format: string, signal: AbortSig
   if (format === 'rtf') return parseRtf(file)
   const bytes = new Uint8Array(await file.arrayBuffer())
   signal.throwIfAborted()
+  if (isSubtitleFile(format)) {
+    const doc = parseSubtitles(bytes)
+    const cues = doc.cues.filter(cue => !cue.protected)
+    return {
+      chunks: cues.map(cue => cue.source),
+      protectedCount: doc.issues.length + doc.cues.length - cues.length,
+      exportFile: async (translations, bilingual) => {
+        let i = 0
+        const rows = doc.cues.map(cue => cue.protected ? cue : { ...cue, target: translations[i++] ?? '' })
+        const content = writeSubtitles(doc, rows, bilingual ? 'both' : 'target')
+        return new Blob([content], { type: file.type })
+      },
+    }
+  }
+  let protectedCount = 0
+  let rejectedCount = 0
   const bom = bytes[0] === 0xef && bytes[1] === 0xbb && bytes[2] === 0xbf ? '\uFEFF' : ''
   const source = new TextDecoder('utf-8', { fatal: true }).decode(bytes)
   const blob = (value: string) => new Blob([bom, value], { type: file.type })
@@ -197,18 +204,35 @@ export async function parseDocument(file: File, format: string, signal: AbortSig
       for (const match of source.matchAll(/"(?:[^"\\]|\\.)*"\s*:?/g)) {
         if (match[0].endsWith(':')) continue
         const token = match[0].trimEnd()
-        span(match.index, match.index + token.length, JSON.parse(token), JSON.stringify)
+        const raw: string = JSON.parse(token)
+        // ICU plurals and selectors contain nested submessages. Keep the complete value intact.
+        if (/\{\s*[^,{}]+,\s*(?:plural|select|selectordinal)\s*,/i.test(raw)) {
+          protectedCount++
+          continue
+        }
+        const variables = (value: string) => Array.from(value.matchAll(/\{\{[^{}]+}}|\$?\{[^{}]+}|%(?:\d+\$)?[sdif]|\$t\([^)]+\)/g), m => m[0]).sort()
+        const expected = variables(raw)
+        const replace = units.lines(raw)
+        edits.push({ start: match.index, end: match.index + token.length, render: values => {
+          const translated = replace(values)
+          if (translated === undefined) return token
+          const actual = variables(translated)
+          const same = JSON.stringify(actual) === JSON.stringify(expected)
+          const doubled = translated.startsWith(raw + ' / ') && JSON.stringify(actual) === JSON.stringify([...expected, ...expected].sort())
+          if (!same && !doubled) { rejectedCount++; return token }
+          return JSON.stringify(translated)
+        } })
       }
       break
     case 'csv': case 'tsv': delimited(source, span, format === 'csv' ? ',' : '\t'); break
-    case 'srt': case 'vtt': subtitle(source, span); break
     case 'po': gettext(source, span); break
     case 'tex': tex(source, span); break
     default: throw new Error('Unsupported document format')
   }
   signal.throwIfAborted()
   edits.sort((a, b) => a.start - b.start)
-  return units.finish(async values => {
+  const result = units.finish(async values => {
+    rejectedCount = 0
     const parts = []
     let pos = 0
     for (const edit of edits) {
@@ -217,6 +241,9 @@ export async function parseDocument(file: File, format: string, signal: AbortSig
       pos = edit.end
     }
     parts.push(source.slice(pos))
-    return blob(parts.join(''))
+    const output = parts.join('')
+    if (format === 'json') JSON.parse(output)
+    return blob(output)
   }, true)
+  return { ...result, protectedCount, rejectedCount: () => rejectedCount }
 }

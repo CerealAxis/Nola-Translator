@@ -39,7 +39,7 @@ export function ProviderVoicesDialog({ binding, onClose, onSaved, children }: {
           onValueChange={id => setRows(items => items.map(item => item.key === row.key ? { ...item, id } : item))} />
         <Input className="min-w-0 flex-1" aria-label={`${text('name')} ${index + 1}`} placeholder={text('name')} value={row.name} disabled={busy}
           onValueChange={name => setRows(items => items.map(item => item.key === row.key ? { ...item, name } : item))} />
-        <Button variant="bare" size="icon-sm" aria-label={`${text('remove')} ${index + 1}`} disabled={busy || rows.length === 1}
+        <Button variant="bare" size="icon-sm" tooltip={`${text('remove')} ${index + 1}`} aria-label={`${text('remove')} ${index + 1}`} disabled={busy || rows.length === 1}
           onClick={() => setRows(items => items.filter(item => item.key !== row.key))}><Trash2 aria-hidden="true" /></Button>
       </div>)}
       <Button variant="secondary" className="self-start" disabled={busy} onClick={() => setRows(items => [...items, { key: crypto.randomUUID(), id: '', name: '' }])}><Plus aria-hidden="true" />{text('addVoice')}</Button>

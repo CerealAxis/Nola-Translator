@@ -50,14 +50,16 @@ export interface SessionBarProps {
   onResume: () => void
   onStop: () => void
   className?: string
+  tools?: React.ReactNode
   audioLabel?: string
   playbackPhase?: 'waiting' | 'synthesizing' | 'playing' | 'idle' | 'failed'
+  backlogMs?: number
   waitingSpeechCount?: number
   playbackJob?: { jobId: string; state: 'failed' | 'unknown' }
   onResolvePlayback?: (jobId: string, action: 'retry' | 'skip') => void
 }
 
-export function SessionBar({ status, pausePending, elapsedMs, onPause, onResume, onStop, className, audioLabel, playbackPhase, waitingSpeechCount, playbackJob, onResolvePlayback }: SessionBarProps) {
+export function SessionBar({ tools, status, pausePending, elapsedMs, onPause, onResume, onStop, className, audioLabel, playbackPhase, waitingSpeechCount, backlogMs, playbackJob, onResolvePlayback }: SessionBarProps) {
   const { t } = useI18n()
   const playbackCopy = playbackPhase === 'waiting' ? 'session.playbackWaiting'
     : playbackPhase === 'synthesizing' ? 'session.playbackSynthesizing'
@@ -75,7 +77,7 @@ export function SessionBar({ status, pausePending, elapsedMs, onPause, onResume,
         .join(' ')}
     >
       {audioLabel ? <div className="nola-workspace-audio-status"><span className="nola-workspace-mic"><Mic aria-hidden="true" /></span><span>{audioLabel}</span></div> : null}
-      {playbackCopy ? <span className="type-muted text-muted" aria-live="polite">{t(playbackCopy)}{waitingSpeechCount ? ` · ${t('session.playbackQueueCount', { count: waitingSpeechCount })}` : ''}</span> : null}
+      {playbackCopy || backlogMs ? <span className="type-muted text-muted" aria-live="polite">{playbackCopy ? t(playbackCopy) : t('session.playbackWaiting')}{backlogMs ? ' · ' + (backlogMs / 1000).toFixed(1) + ' s' : ''}{waitingSpeechCount ? ` · ${t('session.playbackQueueCount', { count: waitingSpeechCount })}` : ''}</span> : null}
       {playbackJob && onResolvePlayback ? <div className="flex flex-wrap items-center gap-(--label-gap)">
         {playbackJob.state === 'failed' ? <Button variant="secondary" disabled={busy} onClick={() => onResolvePlayback(playbackJob.jobId, 'retry')}>{t('session.retryPlayback')}</Button> : null}
         <Button variant="secondary" disabled={busy} onClick={() => onResolvePlayback(playbackJob.jobId, 'skip')}>{t('session.skipPlayback')}</Button>
@@ -101,6 +103,7 @@ export function SessionBar({ status, pausePending, elapsedMs, onPause, onResume,
       <div className="nola-workspace-bar-spacer" />
 
       <div className="flex flex-wrap items-center gap-(--label-gap)">
+        {tools}
         {paused ? (
           <Button variant="secondary" onClick={onResume} disabled={busy} tooltip={t('workspace.resume')}>
             {pausePending ? <Spinner /> : <Play data-icon="inline-start" aria-hidden="true" />}

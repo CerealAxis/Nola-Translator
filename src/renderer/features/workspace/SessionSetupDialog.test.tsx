@@ -19,6 +19,7 @@ beforeEach(() => {
   stores.settings.setState({ settings: {
     ...DEFAULT_SETTINGS,
     uiLanguage: 'zh-CN',
+    realtime: { ...DEFAULT_SETTINGS.realtime, quickS2sModel: null },
     recognition: { ...DEFAULT_SETTINGS.recognition, modelId: 'sense-voice-small', sourceLanguage: 'en' },
     translation: { ...DEFAULT_SETTINGS.translation, targetLanguage: 'none' },
   } })

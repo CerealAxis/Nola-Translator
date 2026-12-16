@@ -1,5 +1,6 @@
 
 export interface PlaybackChunk {
+  speedControl?: boolean
   claimId: string
   generation: number
   audioStreamId: string
@@ -31,6 +32,8 @@ interface ScheduledChunk {
 }
 
 interface ActiveClaim {
+  parts?: ArrayBuffer[]
+  audio?: HTMLAudioElement
   claimId: string
   generation: number
   audioStreamId: string
@@ -55,7 +58,38 @@ function validCounter(value: number): boolean {
   return Number.isSafeInteger(value) && value >= 0
 }
 
+function sentenceAudio(claim: ActiveClaim) {
+  const header = new DataView(new ArrayBuffer(44))
+  const bytes = claim.nextSample * claim.channels * 2
+  header.setUint32(0, 0x52494646) // RIFF
+  header.setUint32(4, 36 + bytes, true)
+  header.setUint32(8, 0x57415645) // WAVE
+  header.setUint32(12, 0x666d7420) // fmt
+  header.setUint32(16, 16, true)
+  header.setUint16(20, 1, true)
+  header.setUint16(22, claim.channels, true)
+  header.setUint32(24, claim.sampleRate, true)
+  header.setUint32(28, claim.sampleRate * claim.channels * 2, true)
+  header.setUint16(32, claim.channels * 2, true)
+  header.setUint16(34, 16, true)
+  header.setUint32(36, 0x64617461) // data
+  header.setUint32(40, bytes, true)
+  return URL.createObjectURL(new Blob([header.buffer, ...(claim.parts ?? [])], { type: 'audio/wav' }))
+}
+
+function releaseAudio(claim: ActiveClaim) {
+  const audio = claim.audio
+  if (!audio) return
+  audio.onplaying = audio.onended = audio.onerror = null
+  audio.pause()
+  URL.revokeObjectURL(audio.src)
+  audio.removeAttribute('src')
+  claim.audio = undefined
+}
+
 export class RealtimePlaybackOwner {
+  private rate = 1
+  private sinkId = ''
   private generation = 0
   private active?: ActiveClaim
   private readonly settled = new Set<string>()
@@ -70,6 +104,13 @@ export class RealtimePlaybackOwner {
     if (this.closed) throw new Error('Playback owner is closed')
     if (!this.context.setSinkId) throw new Error('Audio output selection is unavailable')
     await this.context.setSinkId(sinkId)
+    this.sinkId = sinkId
+  }
+
+  setRate(rate: number) {
+    if (![.75, 1, 1.25, 1.5].includes(rate) || this.closed) return
+    this.rate = rate
+    if (this.active?.audio) this.active.audio.playbackRate = rate
   }
 
   async accept(chunk: PlaybackChunk): Promise<void> {
@@ -80,7 +121,8 @@ export class RealtimePlaybackOwner {
     if (this.context.state === 'suspended') await this.context.resume()
     if (this.closed || chunk.generation !== this.generation || this.settled.has(chunk.claimId)) return
 
-    const claim = this.active ?? {
+    const claim: ActiveClaim = this.active ?? {
+      parts: chunk.speedControl && typeof Audio === 'function' && 'preservesPitch' in HTMLMediaElement.prototype ? [] : undefined,
       claimId: chunk.claimId, generation: chunk.generation, audioStreamId: chunk.audioStreamId,
       sampleRate: chunk.sampleRate, channels: chunk.channels, nextSeq: 0, nextSample: 0,
       nextTime: this.context.currentTime, playedSeq: -1, playedSamples: 0, terminal: false,
@@ -104,6 +146,11 @@ export class RealtimePlaybackOwner {
     claim.nextSeq += 1
     claim.nextSample = sampleEnd
     claim.terminal = chunk.isLast
+    if (claim.parts) {
+      if (frames) claim.parts.push(chunk.pcm)
+      if (claim.terminal) await this.playSentence(claim)
+      return
+    }
     if (!frames) {
       this.finishIfDrained(claim)
       return
@@ -134,6 +181,34 @@ export class RealtimePlaybackOwner {
       claim.nextTime = startsAt + frames / chunk.sampleRate
       if (chunk.chunkSeq === 0) this.report(claim, 'started')
     } catch (error) {
+      this.cancelActive('unknown')
+      throw error
+    }
+  }
+
+  private async playSentence(claim: ActiveClaim) {
+    const audio = claim.audio = new Audio()
+    audio.preservesPitch = true
+    audio.src = sentenceAudio(claim)
+    claim.parts = undefined
+    audio.onplaying = () => {
+      audio.onplaying = null
+      if (this.active === claim) this.report(claim, 'started')
+    }
+    audio.onended = () => {
+      if (this.active !== claim) return
+      claim.playedSamples = claim.nextSample
+      releaseAudio(claim)
+      this.finishIfDrained(claim)
+    }
+    audio.onerror = () => { if (this.active === claim) this.cancelActive('unknown') }
+    try {
+      if (this.sinkId) await audio.setSinkId(this.sinkId)
+      if (this.active !== claim) return
+      audio.playbackRate = this.rate
+      await audio.play()
+    } catch (error) {
+      if (this.active !== claim) return
       this.cancelActive('unknown')
       throw error
     }
@@ -191,6 +266,7 @@ export class RealtimePlaybackOwner {
     if (!claim) return
     this.active = undefined
     this.settled.add(claim.claimId)
+    releaseAudio(claim)
     for (const node of claim.nodes.values()) {
       node.source.onended = null
       if (!node.ended) {

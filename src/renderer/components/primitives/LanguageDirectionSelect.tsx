@@ -21,21 +21,29 @@ export function languageOptionLabel(code: string, locale: UiLanguage, includeNat
   return native && native !== localized ? `${localized} (${native})` : localized
 }
 
-export function LanguageSelect({ value, codes, label, onChange, disabled }: {
+export function LanguageSelect({ value, codes, label, onChange, disabled, multiple }: {
+  multiple?: { values: string[]; change(values: string[]): void }
   value: string; codes: readonly string[]; label: string; onChange(value: string): void; disabled?: boolean
 }) {
   const { t, language } = useI18n()
   const name = (code: string) => languageOptionLabel(code, language)
-  return <Combobox.Root items={codes} itemToStringLabel={name} value={value} disabled={disabled || !codes.length} modal={false}
-    onValueChange={next => { if (next) onChange(next) }}>
-    <TooltipHint content={name(value)}><Combobox.Trigger className="select__trigger nola-language-trigger" aria-label={label}>
-      <span className="select__value">{languageOptionLabel(value, language, false)}</span><ChevronDown aria-hidden="true" />
+  const values = multiple?.values ?? [value]
+  const text = values.map(code => languageOptionLabel(code, language, false)).join(' · ')
+  return <Combobox.Root<string, boolean> multiple={!!multiple} items={codes} itemToStringLabel={name} value={multiple ? values : value} disabled={disabled || !codes.length} modal={false}
+    onValueChange={next => {
+      if (!Array.isArray(next)) { if (next) onChange(next); return }
+      if (next.at(-1) === 'none') multiple?.change(['none'])
+      else if (next.length) multiple?.change(next.filter(code => code !== 'none'))
+    }}>
+    <TooltipHint content={multiple ? text : name(value)}><Combobox.Trigger className="select__trigger nola-language-trigger" aria-label={label}>
+      <span className="select__value">{text}</span><ChevronDown aria-hidden="true" />
     </Combobox.Trigger></TooltipHint>
     <Combobox.Portal><Combobox.Positioner className="z-popup" sideOffset={4}>
       <Combobox.Popup data-slot="combobox-content" className="select__popover nola-language-popup" initialFocus={false}>
         <Combobox.Input render={<Input />} placeholder={t('modelConfig.searchLanguages')} aria-label={t('modelConfig.searchLanguages')} />
         <Combobox.Empty className="nola-language-empty">{t('modelConfig.noLanguages')}</Combobox.Empty>
-        <Combobox.List className="nola-language-list">{(code: string) => <Combobox.Item key={code} value={code} className="select__item">
+        <Combobox.List className="nola-language-list">{(code: string) => <Combobox.Item key={code} value={code}
+          disabled={!!multiple && !values.includes(code) && code !== 'none' && values.length >= 3} className="select__item">
           <span className="select__item-text">{name(code)}</span><Combobox.ItemIndicator className="select__item-indicator"><Check aria-hidden="true" /></Combobox.ItemIndicator>
         </Combobox.Item>}</Combobox.List>
       </Combobox.Popup>
@@ -43,7 +51,8 @@ export function LanguageSelect({ value, codes, label, onChange, disabled }: {
   </Combobox.Root>
 }
 
-export function LanguageDirectionSelect({ source, target, sourceCodes, targetCodes, onSourceChange, onTargetChange, onSwap, disabled, sourceLabel, targetLabel, unavailable, requiredModels }: {
+export function LanguageDirectionSelect({ source, target, sourceCodes, targetCodes, multiple, onSourceChange, onTargetChange, onSwap, disabled, sourceLabel, targetLabel, unavailable, requiredModels }: {
+  multiple?: { values: string[]; change(values: string[]): void }
   source: string; target: string; sourceCodes: readonly string[]; targetCodes: readonly string[]
   onSourceChange(value: string): void; onTargetChange(value: string): void; onSwap?: () => void; disabled?: boolean
   sourceLabel?: string; targetLabel?: string
@@ -60,7 +69,7 @@ export function LanguageDirectionSelect({ source, target, sourceCodes, targetCod
   const controls = <div className="nola-language-direction" role="group" aria-label={t('shellUi.languageDirection')}>
     <LanguageSelect value={source} codes={sourceCodes} label={sourceLabel ?? t('session.sourceLanguage')} disabled={blocked} onChange={onSourceChange} />
     <Button variant="bare" size="icon-sm" disabled={blocked || !onSwap} aria-label={t('session.swapLanguages')} onClick={onSwap}><ArrowRightLeft aria-hidden="true" /></Button>
-    <LanguageSelect value={target} codes={targetCodes} label={targetLabel ?? t('session.targetLanguage')} disabled={blocked} onChange={onTargetChange} />
+    <LanguageSelect multiple={multiple} value={target} codes={targetCodes} label={targetLabel ?? t('session.targetLanguage')} disabled={blocked} onChange={onTargetChange} />
   </div>
   return unavailable && !disabled ? <Tooltip>
     <TooltipTrigger render={controls} tabIndex={0} delay={0} />

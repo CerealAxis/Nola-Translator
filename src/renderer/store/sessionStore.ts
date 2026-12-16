@@ -69,6 +69,14 @@ const ENGINE_PROCESS_STATE_TO_UI: Record<EngineProcessState, EngineStatus> = {
 
 
 export interface SessionState {
+  liveConfig?: SessionConfig
+  interrupted?: boolean
+  inputAt?: number
+  soundAt?: number
+  captionAt?: number
+  playingSegment?: string
+  backlogMs?: number
+  speechMuted?: boolean
   meeting?: MeetingModeSnapshot
   status: SessionStatus
   pausePending: boolean
@@ -220,6 +228,7 @@ function abandonSessionOnEngineLoss(): void {
     // Diagnostic only: exit code and signal live in the main process, not on this edge.
     error: '本地引擎进程已退出',
     errorCode: ENGINE_LOST_CODE,
+    interrupted: true,
     errorRequestId: null,
     sessionId: null,
     meetingId: null,
@@ -242,6 +251,7 @@ export function findMissingResource(
 }
 
 function findMissingSessionResource(snapshot: Parameters<typeof findMissingResource>[0], config: SessionConfig): MissingResource | null {
+  if (config.s2sModel) return null
   // No target language, or not a local provider: no local model to preflight.
   const translationResourceId = config.targetLanguages.length === 0 || config.translationProvider !== 'local' && config.fallbackTranslationProvider !== 'local'
     ? null
@@ -359,7 +369,7 @@ export async function startSession(config: SessionConfig): Promise<void> {
   try {
     const snapshot = await bridge.engine.listResources()
     let effectiveConfig = resolveSessionModelBindings(config)
-    if ((effectiveConfig.recognitionProvider ?? 'local') === 'local') {
+    if (!effectiveConfig.s2sModel && (effectiveConfig.recognitionProvider ?? 'local') === 'local') {
       const model = snapshot.resources.find(item => item.resourceId === effectiveConfig.recognitionModelId)
       const capability = configurationOf(model)
       if (capability?.slot === 'recognition') {
@@ -407,6 +417,8 @@ export async function startSession(config: SessionConfig): Promise<void> {
     sessionStore.setState({
       status: 'running',
       sessionId: started.sessionId,
+      liveConfig: config, interrupted: false, inputAt: undefined, soundAt: undefined,
+      captionAt: undefined, playingSegment: undefined, backlogMs: 0, speechMuted: false,
       meetingId: started.meetingId,
       startedAtMs: Date.now(),
       elapsedMs: 0,
@@ -614,10 +626,21 @@ export function attachSessionStore(next: NolaBridge): void {
         }
         break
       }
+      case 'liveInput':
+        if (sessionStore.getState().sessionId === event.sessionId) sessionStore.setState({
+          inputAt: Date.now(), ...(event.signal === 'sound' ? { soundAt: Date.now() } : {}),
+        })
+        break
+      case 'liveSpeech':
+        if (sessionStore.getState().sessionId === event.sessionId) sessionStore.setState({
+          playingSegment: event.segmentId, backlogMs: event.backlogMs, speechMuted: event.muted,
+        })
+        break
       case 'caption': {
         const { sessionId } = sessionStore.getState()
         // A late event from an older session must not pollute this one's captions.
         if (sessionId === null || event.sessionId !== sessionId) return
+        sessionStore.setState({ captionAt: Date.now() })
         if (event.segment.isFinal) {
           if (interimTimer !== null && pendingInterim?.segmentId === event.segment.segmentId
               && pendingInterim.revision <= event.segment.revision) {
@@ -636,7 +659,7 @@ export function attachSessionStore(next: NolaBridge): void {
         break
       case 'error':
         sessionStore.setState({
-          status: (event.recoverable && (event.details?.scope === 'task' || event.details?.scope === 'consumer')) || sessionStore.getState().sessionId === null ? sessionStore.getState().status : 'error',
+          status: (event.recoverable && (event.details?.scope === 'task' || event.details?.scope === 'consumer' || event.code === 'audioPlaybackUnavailable')) || sessionStore.getState().sessionId === null ? sessionStore.getState().status : 'error',
           error: event.code,
           errorCode: event.code.toUpperCase(),
           errorRequestId: typeof event.details?.correlationId === 'string' && event.details.correlationId ? event.details.correlationId : event.requestId,
@@ -659,7 +682,7 @@ export function attachSessionStore(next: NolaBridge): void {
 
         if (next === 'paused') {
           if (pausedAtMs === null) pausedAtMs = Date.now()
-          sessionStore.setState({ status: 'paused', elapsedMs: elapsedNow() })
+          sessionStore.setState({ status: 'paused', elapsedMs: elapsedNow(), playingSegment: undefined, backlogMs: 0 })
           stopTicker()
         } else {
           if (pausedAtMs !== null) {
@@ -678,7 +701,9 @@ export function attachSessionStore(next: NolaBridge): void {
         stopTicker()
         // The main process stopped the session, so this window never ran `stopSession` and clears captions itself.
         clearSessionTranscript()
-        sessionStore.setState({ status: 'idle', sessionId: null, meetingId: null, startedAtMs: null, playbackPhase: undefined, waitingSpeechCount: undefined, playbackJob: undefined })
+        sessionStore.setState({ status: 'idle', sessionId: null, meetingId: null, startedAtMs: null,
+          interrupted: !!sessionStore.getState().liveConfig && sessionStore.getState().status !== 'stopping',
+          playbackPhase: undefined, waitingSpeechCount: undefined, playbackJob: undefined })
         pausedAtMs = null
         pausedTotalMs = 0
         break

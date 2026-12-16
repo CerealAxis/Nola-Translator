@@ -24,6 +24,7 @@ import {
   DialogCloseButton,
   DialogContent,
   DialogHeader,
+  DialogFooter,
   DialogTitle,
 } from '@/components/ui/dialog'
 import { Empty, EmptyHeader, EmptyTitle } from '@/components/ui/empty'
@@ -39,7 +40,8 @@ import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip
 import { ProcessingBackButton, ProcessingIconButton, ProcessingNotFound, ProcessingPageHeading, ProcessingRowLink, ProcessingScopeSelect, scopeLabels, scopeOptions, textProcessingPath, type BreadcrumbEntry } from '../text-processing/ProcessingPage'
 import { LANGUAGE_CODES, LANGUAGE_LABELS } from '../../../../shared/languages'
 import { glossaryLibrarySchema, glossaryEntrySchema, type GlossaryCommand, type GlossaryContext, type GlossaryDocument, type GlossaryEntry, type GlossaryLibrary, type GlossaryMatch } from '../../../../shared/glossary'
-import { exportGlossaryCsv, parseGlossaryCsv, planGlossaryImport, type GlossaryCsvResult } from '../../../../shared/glossary-csv'
+import { editorLabels } from '../../../../shared/editor-labels'
+import { exportTermsTsv, exportGlossaryCsv, parseGlossaryCsv, planGlossaryImport, type GlossaryCsvResult } from '../../../../shared/glossary-csv'
 import { glossaryDirections, glossaryEntryKey, glossaryNames } from '../../../../shared/glossary-match'
 
 type Forms = NonNullable<GlossaryEntry['forms']>
@@ -277,6 +279,8 @@ export function GlossaryTab({ libraryId }: { libraryId?: string }) {
   const [directions, setDirections] = useState<GlossaryEntry[]>()
   const [formRevision, setFormRevision] = useState(0)
   const [deleting, setDeleting] = useState<{ name: string; command: GlossaryCommand }>()
+  const [tsvPreview, setTsvPreview] = useState(false)
+  const copy = editorLabels(language)
   const [csv, setCsv] = useState<GlossaryCsvResult>()
   const [csvPolicy, setCsvPolicy] = useState<'skip' | 'replace'>('skip')
   const [testing, setTesting] = useState(false)
@@ -376,9 +380,9 @@ export function GlossaryTab({ libraryId }: { libraryId?: string }) {
   useEffect(() => { setPage(value => Math.min(value, Math.max(0, Math.ceil(entries.length / 50) - 1))) }, [entries.length])
   const label = (code: string) => code === '*' ? t('suite.allLanguages') : LANGUAGE_LABELS[code]?.[language === 'zh-CN' ? 'zh' : language === 'zh-TW' ? 'zhTW' : language === 'zh-HK' ? 'zhHK' : language] ?? code
   const newLibrary = () => { setFormRevision(document!.revision); setLibraryDraft({ id: crypto.randomUUID(), name: '', version: '1.0.0', description: '', enabled: true, scope: { mode: 'global' } }) }
-  const download = (kind: 'csv' | 'json') => {
+  const download = (kind: 'csv' | 'json' | 'tsv') => {
     if (!library) return
-    const url = URL.createObjectURL(new Blob([kind === 'csv' ? exportGlossaryCsv(library.entries) : JSON.stringify({ ...library, version: library.version ?? '1.0.0' }, null, 2)], { type: kind === 'csv' ? 'text/csv;charset=utf-8' : 'application/json' }))
+    const url = URL.createObjectURL(new Blob([kind === 'tsv' ? exportTermsTsv(library.entries).text : kind === 'csv' ? exportGlossaryCsv(library.entries) : JSON.stringify({ ...library, version: library.version ?? '1.0.0' }, null, 2)], { type: kind === 'tsv' ? 'text/tab-separated-values;charset=utf-8' : kind === 'csv' ? 'text/csv;charset=utf-8' : 'application/json' }))
     const link = window.document.createElement('a'); link.href = url; link.download = `${library.name}.${kind}`; link.click(); setTimeout(() => URL.revokeObjectURL(url), 1000)
   }
   const base = textProcessingPath + '/glossary'
@@ -561,6 +565,8 @@ export function GlossaryTab({ libraryId }: { libraryId?: string }) {
                 } />
                 <TooltipContent>{t('suite.exportCsv')}</TooltipContent>
               </Tooltip>
+              <Button variant="bare" size="sm" disabled={busy || !library.entries.length} aria-label={copy.tsv}
+                onClick={() => setTsvPreview(true)}>TSV</Button>
               <Tooltip>
                 <TooltipTrigger render={
                   <ProcessingIconButton label={t('suite.exportJson')} disabled={busy} onClick={() => download('json')}><Braces /></ProcessingIconButton>
@@ -569,11 +575,11 @@ export function GlossaryTab({ libraryId }: { libraryId?: string }) {
               </Tooltip>
               <Tooltip>
                 <TooltipTrigger render={
-                  <ProcessingIconButton label={t('suite.importCsv')} disabled={busy} onClick={() => {
+                  <ProcessingIconButton label={t('suite.importCsv') + ' / TSV'} disabled={busy} onClick={() => {
                     setFormRevision(document.revision); setCsvPolicy('skip'); setCsv({ entries: [], errors: [] })
                   }}><Upload /></ProcessingIconButton>
                 } />
-                <TooltipContent>{t('suite.importCsv')}</TooltipContent>
+                <TooltipContent>{t('suite.importCsv')} / TSV</TooltipContent>
               </Tooltip>
               <Button size="sm" disabled={busy} onClick={() => editConcept()}>
                 <Plus data-icon="inline-start" />{t('suite.addTerm')}
@@ -808,18 +814,29 @@ export function GlossaryTab({ libraryId }: { libraryId?: string }) {
         </AlertDialogContent>
       </AlertDialog>
 
+      <Dialog open={tsvPreview} onOpenChange={setTsvPreview}>
+        <DialogContent>
+          <DialogHeader><DialogTitle>{copy.tsv}</DialogTitle><DialogCloseButton /></DialogHeader>
+          <p>{copy.resetScope}</p>
+          <p>{library?.name} · {t('suite.terms', { count: tsvPreview && library ? exportTermsTsv(library.entries).count : 0 })}</p>
+          <DialogFooter>
+            <Button variant="secondary" onClick={() => setTsvPreview(false)}>{t('common.cancel')}</Button>
+            <Button onClick={() => { download('tsv'); setTsvPreview(false) }}>{copy.tsv}</Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
       <Dialog open={Boolean(csv)} onOpenChange={open => { if (!open && !busy) setCsv(undefined) }}>
         <DialogContent>
           <DialogHeader>
-            <DialogTitle>{t('suite.importCsv')}</DialogTitle>
+            <DialogTitle>{t('suite.importCsv')} / TSV</DialogTitle>
             <DialogCloseButton disabled={busy} />
           </DialogHeader>
           {csv && (
             <>
               <CardContent className="flex flex-col gap-[var(--field-gap)] px-0 pb-4">
                 <Field>
-                  <FieldLabel htmlFor="glossary-csv">{t('suite.importCsv')}</FieldLabel>
-                  <Input id="glossary-csv" type="file" accept=".csv,text/csv" disabled={busy} onChange={event => {
+                  <FieldLabel htmlFor="glossary-csv">{t('suite.importCsv')} / TSV</FieldLabel>
+                  <Input id="glossary-csv" type="file" accept=".csv,.tsv,text/csv,text/tab-separated-values" disabled={busy} onChange={event => {
                     const file = event.target.files?.[0]; if (!file) return
                     setCsv({ entries: [], errors: [] })
                     if (file.size > 40 * 1024 * 1024) { notifyError(t('notice.csvLimit')); return }

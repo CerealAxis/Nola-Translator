@@ -93,7 +93,7 @@ export type ResourceState = 'absent' | 'queued' | 'downloading' | 'paused' | 've
 export type DiagnosticsPayload = Record<string, string | number>
 
 /** Formats `meetings.export()` accepts. */
-export type ExportFormat = 'txt' | 'srt' | 'vtt'
+export type ExportFormat = 'txt' | 'srt' | 'vtt' | 'md'
 
 /**
  * One entry of the audio source picker. `AudioDevice` cannot express the

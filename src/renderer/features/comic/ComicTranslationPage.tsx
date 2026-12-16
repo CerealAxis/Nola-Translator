@@ -328,6 +328,7 @@ function ComicReader({
               variant="bare"
               size="icon-sm"
               aria-label={t('suite.bookshelf')}
+              tooltip={t('suite.bookshelf')}
               onClick={() => {
                 location.hash = '/comic-translation'
               }}

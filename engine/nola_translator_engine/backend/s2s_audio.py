@@ -69,6 +69,12 @@ class S2SAudioOutput:
         self._idle = asyncio.Event()
         self._idle.set()
         self._stopped = False
+        self.muted = False
+        self._discard_response: str | None = None
+        self._incoming_response: str | None = None
+        self._pending: asyncio.Queue = asyncio.Queue(maxsize=128)
+        self.queued_ms = 0.0
+        self._worker: asyncio.Task | None = None
 
     def attach(self, owner_id: str, sink: AudioSink) -> bool:
         if self._stopped or not owner_id or (self.owner_id is not None and self.owner_id != owner_id):
@@ -86,17 +92,59 @@ class S2SAudioOutput:
         self._report("PLAYBACK_DEVICE_LOST", "s2sAudioOwnerDetached", {"owner_id": owner_id})
         return True
 
+    async def enqueue(self, observation: S2SObservation, translation_id: str | None, segment_id: str | None = None):
+        if self.muted or self._stopped:
+            return
+        self._incoming_response = observation.response_id if observation.kind == "audio" else None
+        if observation.response_id == self._discard_response:
+            return
+        if self._pending.full():
+            self.catch_up()
+            self._report("PLAYBACK_UNKNOWN", "s2sPlaybackAckTimeout", {})
+            return
+        duration = len(observation.pcm) * 500 / observation.sample_rate if observation.sample_rate else 0.0
+        self.queued_ms += duration
+        arrival = unix_ms() if self.latency_detection and observation.chunk_seq == 0 else None
+        self._pending.put_nowait((observation, translation_id, segment_id, duration, arrival))
+        if not self._worker or self._worker.done():
+            self._worker = asyncio.create_task(self._pump())
+
+    async def _pump(self):
+        while not self._pending.empty():
+            item = self._pending.get_nowait()
+            try:
+                await self.accept(*item[:3], arrived_at=item[4])
+                self.queued_ms = max(0.0, self.queued_ms - item[3])
+            except Exception:
+                self.catch_up(mute=True)
+                self._report("PLAYBACK_DEVICE_LOST", "s2sAudioOwnerMissing", {})
+                return
+
+    def catch_up(self, *, mute=False):
+        self.muted = mute
+        self._discard_response = self._incoming_response
+        if self._worker and self._worker is not asyncio.current_task():
+            self._worker.cancel()
+        self._worker = None
+        self.queued_ms = 0.0
+        while not self._pending.empty():
+            self._pending.get_nowait()
+        self._drop_all()
+        return self._fence()
+
     async def accept(self, observation: S2SObservation, translation_id: str | None,
-                     segment_id: str | None = None) -> None:
+                     segment_id: str | None = None, *, arrived_at: float | None = None) -> None:
         if self._stopped:
             return
         if observation.kind == "audio":
-            await self._audio(observation, translation_id, segment_id)
+            await self._audio(observation, translation_id, segment_id, arrived_at)
         elif observation.kind == "response":
             await self._response_done(observation)
 
-    async def _audio(self, observation: S2SObservation, translation_id: str | None, segment_id: str | None) -> None:
-        arrived_at = unix_ms() if self.latency_detection and observation.chunk_seq == 0 else None
+    async def _audio(self, observation: S2SObservation, translation_id: str | None,
+                     segment_id: str | None, arrived_at: float | None) -> None:
+        if arrived_at is None and self.latency_detection and observation.chunk_seq == 0:
+            arrived_at = unix_ms()
         response_id = observation.response_id
         if not response_id or not observation.item_id or observation.sample_rate <= 0:
             self._report("PROTOCOL_ERROR", "s2sAudioObservationInvalid", {"response_id": response_id})
@@ -150,6 +198,7 @@ class S2SAudioOutput:
         if arrived_at is not None and observation.pcm and self.event_sink:
             notification = self.event_sink("latency_observation", {
                 "kind": "audio_ready", "at_ms": arrived_at,
+                "audio_ms": len(observation.pcm) * 500 / observation.sample_rate,
                 "audio_stream_id": stream.stream_id, "segment_id": segment_id,
             })
             if inspect.isawaitable(notification):
@@ -290,6 +339,8 @@ class S2SAudioOutput:
     def stop(self) -> int:
         if not self._stopped:
             self._stopped = True
+            if self._worker:
+                self._worker.cancel()
             generation = self._fence()
             self._drop_all()
             return generation
@@ -300,6 +351,8 @@ class S2SAudioOutput:
         self.owner_id = self.sink = None
 
     async def wait_idle(self) -> None:
+        if self._worker:
+            await asyncio.gather(self._worker, return_exceptions=True)
         await self._idle.wait()
 
     def _report(self, code: str, message_key: str, details: dict[str, Any]) -> None:

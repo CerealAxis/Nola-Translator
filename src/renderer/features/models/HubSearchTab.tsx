@@ -429,7 +429,7 @@ export function DetailDrawer({ hit, description, onClose, onInstall }: {
       <Drawer.Viewport className="prism-drawer-viewport">
       <Drawer.Popup data-prism-drawer="" className="model-detail-drawer nola-dialog-content z-overlay" render={<Card data-slot="dialog-content" />}>
         {bottom && <Button type="button" className="prism-drawer-grip" variant="bare" size="icon-xs"
-          aria-label={t('models.details')} aria-expanded={expanded} aria-controls={detailsId}
+          tooltip={t('models.details')} aria-label={t('models.details')} aria-expanded={expanded} aria-controls={detailsId}
           onClick={() => setSnapPoint(MODEL_DRAWER_SNAP_POINTS[expanded ? 0 : 1])}
         ><GripHorizontal aria-hidden="true" /></Button>}
         <DialogHeader>

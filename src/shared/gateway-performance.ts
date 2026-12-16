@@ -32,7 +32,18 @@ export interface HardwareReading {
   gpus: GpuReading[]
 }
 
+export interface LiveMeasure {
+  stage: 'first' | 'packet' | 'played' | 'final'
+  applicable: boolean
+  total: number
+  count: number
+  p50?: number
+  p95?: number
+  failed?: number
+}
+
 export interface GatewayPerformanceSnapshot {
+  live?: LiveMeasure[]
   end: number
   calls: PerformanceCall[]
   tasks: PerformanceTasks[]

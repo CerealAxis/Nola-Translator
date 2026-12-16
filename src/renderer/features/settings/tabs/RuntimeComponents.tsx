@@ -6,12 +6,10 @@ import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip
 import { Button } from '@/components/ui/button'
 import { AlertDialogContent, DialogHeader, DialogFooter } from '@/components/ui/dialog'
 import { Check, CircleHelp } from 'lucide-react'
-import { notifyRetryableFailure, notifySuccess } from '@/components/primitives/notify'
+import { notifySuccess } from '@/components/primitives/notify'
 import { useI18n } from '@/i18n'
-import { pathOf } from '@/routes'
 import { actions, stores, useStore } from '@/store'
 import { CRISP_RUNTIME_VERSIONS, DEFAULT_ONNX_RUNTIME_ID, isRuntimeKind, ONNX_RUNTIME_BACKENDS, ONNX_RUNTIME_VERSIONS, supportedRuntimeKinds as KINDS, type LocalRuntime, type OnnxBackend, type RuntimeKind, type RuntimeSnapshot } from '../../../../shared/compute'
-import { claimRuntimeFailure, releaseRuntimeFailure } from '../settingsErrorChannel'
 import { SettingsRow } from '../SettingsRow'
 import { SettingGroup, SettingSelect, SettingSwitch } from '../SettingsPage'
 
@@ -55,6 +53,7 @@ export function RuntimeComponents() {
   const [force, setForce] = useState({ engine: false, llama: false, crisp: false, onnx: false })
   const [confirmKind, setConfirmKind] = useState<RuntimeKind | null>(null)
   const busy = state.runtimeBusy || !!runtimes?.operation || state.runtimeChecking || sessionBusy
+  const busyHint = sessionBusy ? t('runtime.busy') : undefined
   const local = runtimes?.local
   useEffect(() => {
     const focus = () => {
@@ -99,34 +98,9 @@ export function RuntimeComponents() {
     const recipe = kind === 'engine' ? runtimes?.recipes.find(r => r.id === component.id) : runtimes?.packages.find(p => p.id === component.id)
     return recipe?.name ?? `${kind === 'engine' ? 'Torch' : 'llama.cpp'} ${component.version} (${component.backend === 'directml' ? 'DirectML' : component.backend.toUpperCase()})${component.xformersVersion ? ` + xFormers ${component.xformersVersion}` : ''}`
   }
-  const installOne = async (kind: RuntimeKind, id: string, reinstall: boolean) => {
-    claimRuntimeFailure()
-    try {
-      await actions.settings.installRuntimeComponent(kind, id, reinstall)
-      const error = stores.settings.getState().runtimeError
-      if (error) notifyRetryableFailure(t('notice.install'), {
-        cause: error,
-        description: error.startsWith('PYTORCH_DEPENDENCY_TIMEOUT:') ? t('runtime.pipDependencyTimeout') : t('runtime.operationFailedDescription'),
-        action: { label: t('runtime.retryOperation'), onPress: () => { void installOne(kind, id, reinstall) } },
-      })
-    } finally {
-      releaseRuntimeFailure()
-    }
-  }
-  const uninstall = async (kind: RuntimeKind) => {
+  const uninstall = (kind: RuntimeKind) => {
     setConfirmKind(null)
-    claimRuntimeFailure()
-    try {
-      await actions.settings.uninstallRuntimeComponent(kind)
-      const error = stores.settings.getState().runtimeError
-      if (error) notifyRetryableFailure(t('notice.uninstall'), {
-        cause: error,
-        description: t('runtime.operationFailedDescription'),
-        action: { label: t('runtime.retryOperation'), onPress: () => { void uninstall(kind) } },
-      })
-    } finally {
-      releaseRuntimeFailure()
-    }
+    void actions.settings.uninstallRuntimeComponent(kind)
   }
   /**
    * Checks the runtime environment and the devices again.
@@ -156,15 +130,14 @@ export function RuntimeComponents() {
     onnx: ONNX_INSTALL_CHOICES,
   }
   return <>
-    <SettingGroup legend={t('runtime.components')} headingAction={<Button variant="secondary" size="sm" disabled={busy}
+    <SettingGroup legend={t('runtime.components')} headingAction={<Button variant="secondary" size="sm" disabled={busy} tooltip={busyHint}
       aria-busy={state.runtimeChecking} onClick={() => void recheck()}>{t('runtime.recheck')}</Button>}>
-      <SettingsRow label={t('runtime.python')} desc={runtimes?.python?.reason || undefined}><span>{t('runtime.builtInPython')}</span></SettingsRow>
+      <SettingsRow label={t('runtime.python')}><span>{t('runtime.builtInPython')}</span></SettingsRow>
       {versions.map(({ kind, version }) => <SettingsRow key={kind}
         label={BRANDS[kind]}
         desc={sourceHint(local?.[kind])} descriptionTooltip={!!sourceHint(local?.[kind])}><span>{kind === 'onnx' && local?.onnx ? description(kind, local.onnx) : version}</span></SettingsRow>)}
       {local?.onnx && local.onnx.status !== 'ready' ? <SettingsRow label={BRANDS.onnx}><span>{status(local.onnx)}</span></SettingsRow> : null}
     </SettingGroup>
-    {sessionBusy ? <p className="compute-hint">{t('runtime.busy')}</p> : null}
     <SettingGroup id="runtime-engines-section" legend={t('runtime.engines')} legendHint={<Tooltip>
       <TooltipTrigger render={<Button variant="secondary" size="icon" />} aria-label={t('runtime.enginesHint')} className="settings-row__help"><CircleHelp aria-hidden="true" /></TooltipTrigger>
       <TooltipContent side="top" className="settings-row__tooltip z-popup">{t('runtime.enginesHint')}</TooltipContent>
@@ -212,9 +185,9 @@ export function RuntimeComponents() {
             onChange={choose} /></SettingsRow>
           <SettingsRow label={t('runtime.force')}><SettingSwitch isSelected={force[kind]} isDisabled={busy || !owned} ariaLabel={t('runtime.force')}
             onChange={value => setForce(previous => ({ ...previous, [kind]: value }))} /></SettingsRow>
-          <div className="runtime-actions gap-2">{uninstallable ? <Button variant="danger" size="sm" disabled={busy}
-            onClick={() => setConfirmKind(kind)}>{t('runtime.uninstall')}</Button> : null}<Button variant="default" size="sm" disabled={busy || !selectedId || selectedId === 'current' || (same && !force[kind])}
-            onClick={() => void installOne(kind, selectedId, force[kind])}>{same && !force[kind] ? <><Check aria-hidden="true" />{t('runtime.installed')}</> : force[kind] ? t('runtime.reinstall') : t('runtime.install')}</Button></div>
+          <div className="runtime-actions gap-2">{uninstallable ? <Button variant="danger" size="sm" disabled={busy} tooltip={busyHint}
+            onClick={() => setConfirmKind(kind)}>{t('runtime.uninstall')}</Button> : null}<Button variant="default" size="sm" tooltip={busyHint} disabled={busy || !selectedId || selectedId === 'current' || (same && !force[kind])}
+            onClick={() => void actions.settings.installRuntimeComponent(kind, selectedId, force[kind])}>{same && !force[kind] ? <><Check aria-hidden="true" />{t('runtime.installed')}</> : force[kind] ? t('runtime.reinstall') : t('runtime.install')}</Button></div>
         </div>
       })}
     </SettingGroup>
@@ -230,17 +203,12 @@ export function RuntimeComponents() {
             </AlertDialog.Description>
             <DialogFooter className="flex justify-end gap-2">
               <Button variant="secondary" size="sm" onClick={() => setConfirmKind(null)}>{t('common.cancel')}</Button>
-              <Button variant="danger" size="sm" disabled={state.runtimeBusy} onClick={() => { if (confirmKind) void uninstall(confirmKind) }}>
+              <Button variant="danger" size="sm" disabled={busy} tooltip={busyHint} onClick={() => { if (confirmKind) uninstall(confirmKind) }}>
                 {t('runtime.uninstall')}
               </Button>
             </DialogFooter>
           </AlertDialogContent>
       </AlertDialog.Portal>
     </AlertDialog.Root>
-    {runtimes?.operation || (state.runtimeBusy && state.runtimeAction?.type === 'install')
-      ? <Button variant="secondary" size="sm" nativeButton={false} render={<a href={pathOf('downloads')} />}>
-          {t('runtime.viewProgress')}
-        </Button>
-      : null}
   </>
 }

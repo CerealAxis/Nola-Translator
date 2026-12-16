@@ -106,6 +106,9 @@ export type NolaTranslatorApi = {
   releaseDirectModel?(): Promise<void>
   agentWorkspace?(action: import('./agent-workspace').WorkspaceAction): Promise<import('./agent-workspace').AgentWorkspaceSnapshot>
   printDocumentText?: import('./document-pdf').PrintDocumentText
+  onBrowserSubtitles?: (cb: (input: import('./meeting-record').RecordInput) => void) => () => void
+  shareCaptions?: import('./caption-sharing').CaptionSharing
+  onShareChanged?: (cb: () => void) => () => void
   configureObs?: import('./obs-captions').ConfigureObs
   directModel?(request: import('./agent-workspace').DirectModelRequest, inspect?: boolean): Promise<import('./agent-workspace').DirectModelResult>
   listCloudModels?(request: import('./cloud-model-tools').CloudModelListRequest): Promise<import('./cloud-model-tools').RemoteChatModel[]>
@@ -179,6 +182,8 @@ export type NolaTranslatorApi = {
   ensureEngineReady(): Promise<EngineProcessState>
   stopSession(sessionId: string): Promise<void>
   setSessionPaused(sessionId: string, paused: boolean): Promise<void>
+  setSpeechRate(rate: number): void
+  controlSpeech(sessionId: string, action: 'live' | 'language' | 'mute', language?: string): Promise<void>
   resolvePlayback(sessionId: string, jobId: string, action: 'retry' | 'skip'): Promise<void>
   onEngineEvent(listener: (event: EngineChannelEvent) => void): () => void
   /**
@@ -218,13 +223,17 @@ export type NolaTranslatorApi = {
   updateSettings(patch: AppSettingsPatch): Promise<AppSettings>
   onSettingsChanged(listener: (settings: AppSettings) => void): () => void
   listMeetings(): Promise<MeetingMeta[]>
+  searchMeetings?(query: string): Promise<import('./meeting-record').RecordHit[]>
+  draftMeeting?(binding: string, transcript: string): Promise<string>
+  editMeeting?(meetingId: string, edit: import('./meeting-record').RecordEdit): Promise<MeetingMeta>
+  saveConversation?(input: import('./meeting-record').RecordInput): Promise<MeetingMeta>
   getMeeting(meetingId: string): Promise<MeetingMeta | null>
   readMeeting(meetingId: string): Promise<CaptionSegment[]>
   renameMeeting(meetingId: string, title: string): Promise<MeetingMeta>
   /** An empty string clears the note. */
   setMeetingNotes(meetingId: string, notes: string): Promise<MeetingMeta>
   deleteMeeting(meetingId: string): Promise<boolean>
-  exportMeeting(meetingId: string, format: 'txt' | 'srt' | 'vtt'): Promise<string | null>
+  exportMeeting(meetingId: string, format: 'txt' | 'srt' | 'vtt' | 'md', options?: import('./meeting-record').RecordExport): Promise<string | null>
   getMeetingAudioUrl(meetingId: string): Promise<string | null>
   getDiagnostics(): Promise<Record<string, string | number>>
   copyDiagnostics(context?: DiagnosticCopyContext): Promise<void>

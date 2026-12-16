@@ -136,7 +136,7 @@ export async function createTtsRuntime(root: string, dependencies: {
         endpoint: connection.endpoint, apiFamily: `${connection.service}:voice-v1`, voiceId, modelIds: [model.id],
         status: status === 'ready' ? 'ready' : 'processing', sourceAssetHashes: [], createdAt: now, lastVerifiedAt: now })
   }
-  const realtimeRelay = async (snapshot: ResolvedTtsRequest) => {
+  const realtimeRelay = async (snapshot: ResolvedTtsRequest, languages: string[] = []) => {
     const connection = workspaceSpeechConnection(dependencies.settings().modelWorkspace, 'tts', snapshot.modelBinding)
     const selected = connection && workspaceSpeechModel(connection, snapshot.modelBinding)
     if (!connection || !selected) throw new Error('voiceModelMissing')
@@ -147,11 +147,28 @@ export async function createTtsRuntime(root: string, dependencies: {
         const asset = library.asset(id)
         return `data:${asset.mime};base64,${(await assets.read(asset)).toString('base64')}`
       }, execute: (request, signal) => inferAstrBotSpeech(frozen, request, key, signal, model) })
-    return relay.register(snapshot, async (request, signal) => {
+    const register = (targetLanguage: string) => relay.register({ ...snapshot, targetLanguage }, async (request, signal) => {
+      if (request.profileId) {
+        const current = library.profile(request.profileId)
+        if (!current || current.deletedAt || current.revision !== request.profileRevision
+            || current.consent?.verified === false) throw new Error('voiceMissing')
+        const condition = request.conditioning
+        if (condition.kind === 'provider-voice' && !library.bindings(current.id, current.revision).some(item =>
+          item.id === condition.bindingId && item.status === 'ready' && item.voiceId === condition.voiceId
+          && (!item.expiresAt || Date.parse(item.expiresAt) > Date.now()))) throw new Error('voiceBindingUnavailable')
+      }
       const result = await adapter.synthesize(request, signal)
       library.activateBinding(request)
       return result
     })
+    if (languages.length < 2) return register(snapshot.targetLanguage)
+    const tokens: string[] = []
+    try {
+      for (const language of new Set(languages)) tokens.push((await register(language)).token)
+      return await relay.combine(tokens)
+    } finally {
+      for (const token of tokens) relay.release(token)
+    }
   }
   return { library, assets, registry, capabilities, orchestrator, scopeFor, prepare, refreshBinding, sessionVoices, compatibility, addProviderVoice, relay, realtimeRelay }
 }

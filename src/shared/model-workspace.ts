@@ -10,7 +10,7 @@ export const workspaceCapabilities = ['LLM', 'ASR', 'MT', 'TTS', 'S2S'] as const
 const workspaceServices = [
   ...astrBotSpeechPresets.map(preset => preset.id),
   ...astrBotChatPresets.map(preset => preset.id), 'ollama',
-  CHATGPT_PLAN_SERVICE, 'compatible', 'aliyun', 'minimax', 'index', 'mymemory', 'microsoft', 'google',
+  CHATGPT_PLAN_SERVICE, 'compatible', 'aliyun', 'openai-realtime', 'gemini-live', 'minimax', 'index', 'mymemory', 'microsoft', 'google',
 ] as const
 export type WorkspaceService = typeof workspaceServices[number]
 
@@ -54,6 +54,10 @@ const connection = z.object({
 
 export const modelWorkspaceSchema = z.object({
   connections: z.array(connection.refine(item => {
+    if (item.service === 'openai-realtime' || item.service === 'gemini-live') {
+      return item.capability === 'S2S' && item.models.length <= 1 && item.models.every(model =>
+        model.id === (item.service === 'openai-realtime' ? 'gpt-realtime-translate' : 'gemini-4-live-translate'))
+    }
     if (item.service === CHATGPT_PLAN_SERVICE) {
       return item.capability === 'LLM' && item.endpoint === CHATGPT_PLAN_ENDPOINT && item.protocol === 'chat-responses'
         && /^provider_[a-f0-9]{24}$/.test(item.id)

@@ -12,6 +12,7 @@ import { presetVoiceId } from '../../../../shared/tts/settings-migration'
 import { ttsText } from '@/i18n/tts-ui'
 import { astrBotSpeechPreset } from '../../../../shared/astrbot-speech-presets'
 import { CHATGPT_PLAN_SERVICE } from '../../../../shared/chatgpt-plan'
+import { liveService } from '../../../../shared/live-translation'
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react'
 import { notifyError, notifyInfo, notifySuccess } from '@/components/primitives/notify'
 import { Download, Eye, EyeOff, Image, Pencil, Plus, Trash2 } from 'lucide-react'
@@ -20,6 +21,7 @@ import { Badge } from '@/components/ui/badge'
 import { Field, FieldLabel } from '@/components/ui/field'
 import { Input } from '@/components/ui/input'
 import { Switch, SwitchThumb } from '@/components/ui/switch'
+import { liveText } from '@/i18n/live-translation'
 import { useI18n } from '@/i18n'
 import { SettingSelect } from '../../settings/SettingsPage'
 import { SettingsRow } from '../../settings/SettingsRow'
@@ -103,7 +105,7 @@ export function CloudSourceHeader({ connection, onIdentityChange, disabled, chil
           }} />}
       </h4>
       {renameInput === null && <Button ref={renameButton} variant="bare" size="icon-sm" type="button"
-        disabled={disabled} aria-label={t('settings.apiName')} onClick={() => setRenameInput(name)}><Pencil /></Button>}
+        tooltip={t('settings.apiName')} disabled={disabled} aria-label={t('settings.apiName')} onClick={() => setRenameInput(name)}><Pencil /></Button>}
     </div>
     {children && <div className="cpv-actions">{children}</div>}
   </header>
@@ -147,7 +149,8 @@ export function CloudDetails({ connection, creating, onSave, onCancel, saving, s
   const [search, setSearch] = useState('')
   const llm = connection.capability === 'LLM'
   const speechAccount = connection.service === 'aliyun' && !llm
-  const editableEndpoint = connection.service !== 'edge-tts'
+  const live = liveService(connection.service)
+  const editableEndpoint = connection.service !== 'edge-tts' && !live
   const optionalEndpoint = !!speech?.fallback || connection.service === 'aliyun' || connection.service === 'azure-tts' || connection.service === 'dashscope-tts'
   const websocket = connection.service === 'aliyun' || connection.service === 'dashscope-tts' && !/^qwen.*tts/i.test(draft.models[0]?.id ?? '')
   const endpointProtocols = websocket ? ['ws:', 'wss:'] : ['http:', 'https:']
@@ -178,7 +181,7 @@ export function CloudDetails({ connection, creating, onSave, onCancel, saving, s
     }
   }
   const canStore = (value: Connection) => {
-    const requiresKey = production && (speechAccount || !!speech && !speech.keyless || connection.service === 'minimax'
+    const requiresKey = production && (speechAccount || !!live || !!speech && !speech.keyless || connection.service === 'minimax'
       || ['anthropic', 'google-native', 'azure-openai'].includes(value.protocol))
     return (value.name.trim() || nameOf(value)) && validEndpoint(value.endpoint.trim()) && (!speechAccount || value.workspace.trim())
       && (!requiresKey || storedKey || value.key.trim())
@@ -238,14 +241,15 @@ export function CloudDetails({ connection, creating, onSave, onCancel, saving, s
         }
       }}>
       <p className="model-settings__heading type-body font-semibold">{copy('connection')}</p>
-      {connection.capability !== 'MT' && !speech?.keyless && <SettingsRow label={t('settings.apiKey')}><div className="cpv-key settings-control-field">
+      {connection.capability !== 'MT' && !speech?.keyless && <SettingsRow label={t('settings.apiKey')} desc={creating ? liveText(language, 'keyHint') : t('settings.apiKeyHint')} descriptionTooltip><div className="cpv-key settings-control-field">
           <Input aria-label={t('settings.apiKey')} type={keyVisible ? 'text' : 'password'} autoComplete="off" placeholder={t(storedKey ? 'modelsSettingsUi.savedKeyPlaceholder' : 'settings.apiKeyPlaceholder')} value={draft.key} onValueChange={key => patch({ key })} />
           <Button type="button" variant="bare" size="icon-sm" aria-pressed={keyVisible}
-            aria-label={t(keyVisible ? 'modelsSettingsUi.hideApiKey' : 'modelsSettingsUi.showApiKey')} onClick={() => setKeyVisible(!keyVisible)}>
+            tooltip={t(keyVisible ? 'modelsSettingsUi.hideApiKey' : 'modelsSettingsUi.showApiKey')} aria-label={t(keyVisible ? 'modelsSettingsUi.hideApiKey' : 'modelsSettingsUi.showApiKey')} onClick={() => setKeyVisible(!keyVisible)}>
             {keyVisible ? <EyeOff /> : <Eye />}
           </Button>
         </div></SettingsRow>}
       {editableEndpoint && <SettingsRow label={t('settings.endpoint')}><Input aria-label={t('settings.endpoint')} className="settings-control-field" required={!optionalEndpoint} type="url" value={draft.endpoint} aria-invalid={!validEndpoint(draft.endpoint.trim())} placeholder={speech?.fallback ?? (websocket ? "wss://…" : "https://…")} onValueChange={endpoint => patch({ endpoint })} /></SettingsRow>}
+      {live && <SettingsRow label={t('settings.endpoint')}><Input aria-label={t('settings.endpoint')} className="settings-control-field" readOnly value={live.endpoint} /></SettingsRow>}
       {llm && <SettingsRow label={t('settings.apiFormat')}><SettingSelect ariaLabel={t('settings.apiFormat')} value={draft.protocol} options={protocols} onChange={protocol => commit({ protocol })} /></SettingsRow>}
       {draft.protocol === 'azure-openai' && <SettingsRow label="API Version">
         <Input aria-label="API Version" className="settings-control-field" value={draft.workspace}
@@ -351,7 +355,7 @@ function PresetModelEditor({ model, connection, onSave, onCancel }: {
   const uid = useId()
   const presets = templates[connection.service].models[connection.capability] ?? []
   const choices = [...new Set(model ? [model.id, ...presets] : presets)]
-  const initialId = model?.id ?? ''
+  const initialId = model?.id ?? (connection.capability === 'S2S' ? presets[0] : '')
   const speech = astrBotSpeechPreset(connection.service)
   const binding = speech ? astrBotSpeechBinding(speech.id, model?.profileId) : ''
   const initialRef: TtsVoiceRef = model?.tts?.defaultVoiceRef ?? { kind: 'engine-default' }
@@ -412,8 +416,11 @@ function PresetModelEditor({ model, connection, onSave, onCancel }: {
     {tts && <Field className="flex-row items-center justify-between"><FieldLabel htmlFor={uid + '-smart'}>{llmPreviewCopy[language].smart}</FieldLabel><Switch id={uid + '-smart'} checked={smart} onCheckedChange={checked => { edited.current = false; setSmart(checked); setLookupId(checked ? id.trim() : '') }}><SwitchThumb /></Switch></Field>}
     {<Field>
       <FieldLabel htmlFor={uid + '-model'}>{t('settings.modelId')}</FieldLabel>
-      <ModelIdInput id={uid + '-model'} label={t('settings.modelId')} value={id} options={choices}
-        disabledOptions={connection.models.filter(item => item !== model).map(item => item.id)} onChange={changeId} />
+      {connection.capability === 'S2S'
+        ? <SettingSelect id={uid + '-model'} ariaLabel={t('settings.modelId')} value={id}
+          options={presets.map(value => ({ value, label: value }))} onChange={changeId} />
+        : <ModelIdInput id={uid + '-model'} label={t('settings.modelId')} value={id} options={choices}
+          disabledOptions={connection.models.filter(item => item !== model).map(item => item.id)} onChange={changeId} />}
     </Field>}
     {tts && (requiresProfile ? <Field>
       <FieldLabel>{text(base.supports.voiceDesign === true ? 'designs' : 'clones')}</FieldLabel>

@@ -25,7 +25,8 @@ import {
 import type { GatewayCapability, ModelGatewaySnapshot } from '../../../shared/model-gateway'
 import { gatewayConcurrency, bindingIsLocal, normalizeModelBinding } from '../../../shared/model-gateway'
 import { gatewayModelBinding, modelEnablePatch } from '../../../shared/model-policy'
-import { defaultRealtimeS2s, MIMO_TTS_BINDING, MIMO_TTS_NAME, REALTIME_S2S_MODELS } from '../../../shared/settings'
+import { MIMO_TTS_BINDING, MIMO_TTS_NAME } from '../../../shared/settings'
+import { defaultDesktopS2s, desktopS2sChoices, isDirectTranslator, type DesktopS2sModel } from '../../../shared/live-translation'
 import { synthesisVoiceRef } from '../../../shared/tts/settings-migration'
 import { SettingSelect } from '../settings/SettingsPage'
 import { reportSettingsFailure } from '../settings/settingsErrorChannel'
@@ -225,11 +226,15 @@ export function ModelGatewayPage() {
     <PageHeader title={t('gateway.title')} actions={<>{requestsLink}{performanceMonitorButton}</>} />
   </div>
   const config = settings.modelGateway
-  const defaultS2sModel = defaultRealtimeS2s(settings)
-  const translationMode = settings.realtime?.defaultPipeline ?? (defaultS2sModel ? 's2s' : 'cascade')
+  const configuredS2sModel = defaultDesktopS2s(settings)
+  const translationMode = configuredS2sModel ? 's2s' : settings.realtime?.desktopS2sModel === null
+    ? 'cascade' : settings.realtime?.defaultPipeline ?? 'cascade'
   const direct = translationMode === 's2s'
-  const configuredS2sModel = settings.realtime?.s2sModel ?? defaultS2sModel
-  const s2sReady = configuredCloudModels.some(model => model.id === 'aliyun')
+  const s2sChoices = desktopS2sChoices(settings, credentials)
+  const s2sReady = !!configuredS2sModel && s2sChoices.includes(configuredS2sModel)
+  const selectS2s = (model?: DesktopS2sModel) => updateSettings({ realtime: isDirectTranslator(model)
+    ? { desktopS2sModel: model }
+    : { desktopS2sModel: undefined, defaultPipeline: 's2s', s2sModel: model ?? null } })
   const rows = direct ? DIRECT_MODELS : CASCADE_MODELS
   // Gateway candidates are ready local models and usable cloud connections; selection enables them.
   const localChoices = installedPlaygroundModels(resources, settings, credentials, t).flatMap(model => {
@@ -288,7 +293,7 @@ export function ModelGatewayPage() {
     try { await action() } catch (error) {
       console.error('[gateway.action]', error)
       if (error instanceof Error && error.message.includes('S2S_CONFIGURATION_MISSING')) {
-        notifyError(t('session.s2sSetupHint'))
+        notifyError(t('session.s2sModelRequired'))
         return
       }
       if (operation === 'settings') {
@@ -375,15 +380,14 @@ export function ModelGatewayPage() {
       <SettingSelect
         id="gateway-model-s2s"
         ariaLabel={modelLabel(row)}
-        isDisabled={changing || !s2sReady}
+        isDisabled={changing || !s2sChoices.length}
         value={s2sReady ? configuredS2sModel ?? '' : ''}
         options={[
           { value: '', label: t('gateway.modelNoneShort') },
-          ...REALTIME_S2S_MODELS.map(value => ({ value, label: realtimeS2sNames[value] })),
+          ...s2sChoices.map(value => ({ value, label: realtimeS2sNames[value] })),
         ]}
         onChange={value => {
-          const model = REALTIME_S2S_MODELS.find(item => item === value)
-          void perform(() => updateSettings({ realtime: { s2sModel: model ?? null } }), 'settings')
+          void perform(() => selectS2s(s2sChoices.find(item => item === value)), 'settings')
         }}
       />
     )
@@ -483,7 +487,7 @@ socket.on('open', async () => {
           disabled={pendingSettings > 0 || changing}
           onClick={() => void perform(async () => {
             if (!running && direct && (!configuredS2sModel || !s2sReady)) {
-              notifyWarning(t(s2sReady ? 'session.s2sModelRequired' : 'session.s2sSetupHint'))
+              notifyWarning(t('session.s2sModelRequired'))
               return
             }
             if (!running && config.externalEnabled === false && !direct && !CAPABILITIES.some(kind => config[kind])) {
@@ -517,11 +521,12 @@ socket.on('open', async () => {
                 onChange={value => {
                   if (value !== 'cascade' && value !== 's2s') return
                   void perform(async () => {
-                    await updateSettings({ realtime: {
-                      defaultPipeline: value,
-                      ...(value === 's2s' && { s2sModel: configuredS2sModel ?? null }),
-                    } })
-                    if (value === 's2s' && !s2sReady) notifyWarning(t('session.s2sSetupHint'))
+                    if (value === 'cascade') await updateSettings({ realtime: { defaultPipeline: value, desktopS2sModel: undefined } })
+                    else {
+                      const saved = settings.realtime?.s2sModel
+                      await selectS2s(saved && s2sChoices.includes(saved) ? saved : s2sChoices[0])
+                      if (!s2sChoices.length) notifyWarning(t('session.s2sModelRequired'))
+                    }
                   }, 'settings')
                 }}
               />

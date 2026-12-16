@@ -283,7 +283,6 @@ function safeDecode(value: string): string {
 // -- 订阅 ---------------------------------------------------------------------
 
 const listeners = new Set<() => void>()
-let pendingHash: string | null = null
 let cachedHash: string | null = null
 let cachedRoute: Route | null = null
 
@@ -302,14 +301,12 @@ function getSnapshot(): Route {
 
 function notify(): void {
   const hash = readHash()
-  if (hash === pendingHash || (pendingHash === null && hash === cachedHash)) return
+  if (hash === cachedHash) return
   const next = parseRoute(hash)
   const previous = cachedRoute ?? next
-  pendingHash = hash
   changeRoute(previous, next, settingsStore.getState().settings?.appearance.pageTransition ?? 'fade', SETTINGS_TABS, () => {
     cachedHash = hash
     cachedRoute = next
-    pendingHash = null
     for (const listener of [...listeners]) listener()
   })
 }
@@ -401,7 +398,7 @@ export function Routes({ pages }: RoutesProps): ReactNode {
 
   return (
     <div
-      key={route === 'models' || route === 'game-translation-demo' || route === 'model-gateway' ? route : path}
+      key={route === 'meeting' || route === 'models' || route === 'game-translation-demo' || route === 'model-gateway' ? route : path}
       ref={content}
       data-page={route}
       className="nola-route-content"

@@ -1,6 +1,7 @@
 import { z } from 'zod'
 import { randomUUID } from 'node:crypto'
 import { WebSocket } from 'ws'
+import { isDirectTranslator } from '../shared/live-translation'
 import type { DirectModelRequest, DirectModelResult } from '../shared/agent-workspace'
 import { gatewayConcurrency, normalizeModelBinding } from '../shared/model-gateway'
 import { MIMO_TTS_BINDING, MIMO_TTS_MODEL, type AppSettings, type CredentialProvider, type CustomTranslationModel, type RecognitionSettings } from '../shared/settings'
@@ -35,8 +36,10 @@ export async function probeBackendS2s(backend: BackendConnection, model: string,
   const response = await fetch(new URL('/api/v2/gateway/s2s-probe', backend.baseUrl), {
     method: 'POST', signal,
     headers: { ...backend.authorizationHeader(), 'Content-Type': 'application/json',
-      'x-nola-provider-key': apiKey, 'x-nola-provider-workspace': recognition.aliyunWorkspaceId ?? '',
-      'x-nola-provider-region': recognition.aliyunRegion ?? '', 'x-nola-provider-endpoint': recognition.aliyunS2sEndpoint ?? '' },
+      'x-nola-provider-key': apiKey, ...(!isDirectTranslator(model) && {
+        'x-nola-provider-workspace': recognition.aliyunWorkspaceId ?? '',
+        'x-nola-provider-region': recognition.aliyunRegion ?? '', 'x-nola-provider-endpoint': recognition.aliyunS2sEndpoint ?? '',
+      }) },
     body: JSON.stringify({ model }),
   })
   if (!response.ok) await rejectBackendModel(response)

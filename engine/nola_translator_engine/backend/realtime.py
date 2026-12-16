@@ -85,8 +85,18 @@ class RealtimePipelines:
         if session.owner == "meeting":
             return None
         observe = None
-        if latency_detection and "audio" in session.config.required_outputs:
-            observe = LatencyCapture(session._log.submit).observe
+        if latency_detection:
+            recorder = self.recorders.get(session.session_id)
+            offset = recorder.samples_written if recorder is not None else None
+
+            def emit(kind, payload):
+                if offset is not None:
+                    payload["recording_offset_sample"] = offset
+                playback = self.playbacks.get(session.session_id)
+                if isinstance(playback, S2SAudioOutput):
+                    payload["audio_ms"] = playback.queued_ms
+                session._log.submit(kind, payload)
+            observe = LatencyCapture(emit).observe
         return await start_desktop_capture(
             session.config.input, self.ingestion(session), session.epoch, observe=observe,
         )
@@ -119,14 +129,24 @@ class RealtimePipelines:
                     "state": "interrupted" if command == "pause" else "cancelled",
                     "playback_generation": session.playback_generation,
                 })
-            if command == "pause":
+            if command == "pause" or (command == "stop" and session.owner == "quick_interpret"
+                                      and key in self.captures and key in self.active):
                 capture = self.captures.get(key)
                 if capture is not None:
                     await capture.stop()
                 self.ingestion(session).seal_input()
                 task = self.active.get(key)
                 if task is not None:
-                    await task
+                    if command == "stop":
+                        try:
+                            await asyncio.wait_for(task, timeout=15)
+                        except TimeoutError:
+                            self._report(session, S2SProtocolError("provider_finish_timeout"))
+                            session._log.submit("error", {"error": session.last_error.model_dump(mode="json")})
+                    else:
+                        await task
+                if command == "stop":
+                    self.translation_contexts.pop(key, None)
             else:
                 await self._stop(key)
                 self.translation_contexts.pop(key, None)
@@ -168,7 +188,7 @@ class RealtimePipelines:
                         session.last_error = ErrorPayload.model_validate(payload["error"])
                     elif event == "translation_committed" and session.last_error and session.last_error.scope == "task":
                         session.last_error = None
-                if playback is not None and event == "translation_committed" and payload["target_language"] == speech_language:
+                if playback is not None and event == "translation_committed" and payload["target_language"] == (playback.language or speech_language):
                     playback.translation_committed(payload)
 
             def emit_playback(event, payload):
@@ -284,7 +304,9 @@ class RealtimePipelines:
         latency_detection = self._latency_enabled(session)
         connection = self.provider_connections.get(key)
         outputs = set(config.required_outputs)
-        if not connection or connection.get("provider") != "aliyun" or len(config.target_languages) != 1:
+        from .live_translation import PROVIDERS
+        expected = PROVIDERS.get(config.pipeline.s2s_model, "aliyun")
+        if not connection or connection.get("provider") != expected or len(config.target_languages) != 1:
             session.last_error = ErrorPayload(
                 code="INVALID_CONFIG", stage="pipeline", message_key="pipeline.s2sConfigurationUnavailable",
             )
@@ -349,7 +371,7 @@ class RealtimePipelines:
 
         pipeline = S2SPipeline(
             session, provider, session._log.submit,
-            on_audio=playback.accept if playback is not None else None,
+            on_audio=(playback.enqueue if session.owner == "quick_interpret" else playback.accept) if playback else None,
             latency_detection=latency_detection,
         )
         if capture is not None:
@@ -460,7 +482,7 @@ class RealtimePipelines:
                         await pipeline.accept(frame, start)
                 await asyncio.sleep(0)
             elif ingestion.input_finished:
-                pausing = session.state == "pausing"
+                pausing = session.state in ("pausing", "stopping")
                 await pipeline.finish()
                 if not pausing:
                     self.manager.drain_session(session.session_id)

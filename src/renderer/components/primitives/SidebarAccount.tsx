@@ -10,7 +10,6 @@ import { useAccountFeedback } from '@/features/feedback/FeedbackProvider'
 import { useI18n } from '@/i18n'
 import { useRoute } from '@/routes'
 import type { NolaAccountMembership, NolaAccountProfile } from '../../../shared/nola-account'
-import { GlassBackdrop } from './GlassBackdrop'
 
 const MENU_ITEM = 'nola-menu-item flex cursor-pointer items-center gap-3 rounded-nola-ui-xl px-3 py-2 type-body'
 
@@ -65,8 +64,7 @@ export function SidebarAccount() {
     </div>
     <Menu.Portal>
       <Menu.Positioner className="z-dropdown" side="top" align="start" sideOffset={4}>
-        <Menu.Popup data-slot="dropdown-menu-content" className="nola-glass-surface z-dropdown min-w-56 max-w-xs rounded-nola-ui-xl bg-overlay p-1 text-overlay-foreground shadow-overlay">
-          <GlassBackdrop refract={false} />
+        <Menu.Popup data-slot="dropdown-menu-content" className="z-dropdown min-w-56 max-w-xs rounded-nola-ui-xl bg-overlay p-1 text-overlay-foreground shadow-overlay">
           <div className="flex items-center gap-2 px-3 py-2">
             {avatar}
             <div className="min-w-0">

@@ -1,10 +1,14 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react'
-import { ArrowDown, UserRound } from 'lucide-react'
+import { lazy, Suspense, useEffect, useRef, useState, type ReactNode } from 'react'
+import { ArrowDown, Pencil, UserRound } from 'lucide-react'
 import { usePrefersReducedMotion } from '@/theme/motion-preferences'
 
 import type { CaptionSegment, Translation } from '@/bridge'
 import { Avatar, AvatarFallback } from '@/components/ui/avatar'
 import { Badge } from '@/components/ui/badge'
+import { Button } from '@/components/ui/button'
+import { notifyError, notifySuccess } from '@/components/primitives/notify'
+import { getBridge } from '@/store'
+import { useMeetingCopy } from '@/features/meeting/meeting-copy'
 import { Bubble, BubbleContent } from '@/components/ui/bubble'
 import { Message, MessageContent, MessageHeader } from '@/components/ui/message'
 import {
@@ -20,8 +24,13 @@ import { splitTranslationText, type TranslationTextParts } from './translationTe
 import { useSubtitleCopy } from './useSubtitleCopy'
 
 type CaptionMessage = CaptionSegment & SubtitleCopyMetadata & { direction?: 'uplink' | 'downlink' }
+const RecordCorrection = lazy(() => import('@/features/records/RecordCorrection').then(module => ({ default: module.RecordCorrection })))
 
 export interface CaptionStageProps {
+  recordId?: string
+  targetLanguage?: string
+  rowTools?: (row: CaptionMessage, time: string, speaker?: string) => ReactNode
+  sides?: [string, string]
   segments: readonly CaptionMessage[]
   interim?: CaptionMessage | null
   sourceOnly?: boolean
@@ -76,17 +85,36 @@ export function CaptionSpeakerAvatar({ number, label, hidden = false }: { number
 }
 
 export function CaptionStage({
+  rowTools, sides, recordId, targetLanguage,
   segments, interim, sourceOnly = false, live = true, activeSegmentId, paused = false, emptyState, showSpeaker = false,
 }: CaptionStageProps) {
   const { t } = useI18n()
+  const copy = useMeetingCopy()
   const reduceMotion = usePrefersReducedMotion()
   const scrollRef = useRef<HTMLDivElement>(null)
   const [selecting, setSelecting] = useState(false)
+  const [selectedId, setSelectedId] = useState<string>()
+  const [edit, setEdit] = useState<{ id: string; target: string; row: CaptionSegment; rows: CaptionSegment[]; term: string }>()
+
+  async function correct(segment: CaptionMessage) {
+    if (!recordId) return
+    const term = document.getSelection()?.toString().trim() ?? ''
+    try {
+      const rows = await getBridge()?.meetings.read(recordId)
+      const row = rows?.find(item => item.segmentId === segment.segmentId)
+      if (!rows || !row) throw new Error('MEETING_LINE_UNAVAILABLE')
+      setEdit({ id: recordId, term, row, rows, target: targetLanguage || usableTranslation(segment)?.targetLanguage || '' })
+    } catch (cause) { notifyError(t('errors.meetingsLoadFailed'), { cause }) }
+  }
 
   useEffect(() => {
     const updateSelection = () => {
       const selection = document.getSelection()
-      setSelecting(!!selection && !selection.isCollapsed && !!scrollRef.current?.contains(selection.anchorNode))
+      const inside = !!selection && !selection.isCollapsed && !!scrollRef.current?.contains(selection.anchorNode)
+      setSelecting(inside)
+      const line = (node: Node | null) => node?.parentElement?.closest('[data-segment-id]')
+      const anchor = inside ? line(selection.anchorNode) : null
+      setSelectedId(inside && anchor && anchor === line(selection.focusNode) ? anchor.getAttribute('data-segment-id') ?? undefined : undefined)
     }
     document.addEventListener('selectionchange', updateSelection)
     return () => document.removeEventListener('selectionchange', updateSelection)
@@ -126,7 +154,7 @@ export function CaptionStage({
   const bilingual = !sourceOnly && (live || rows.some(row => row.translation))
 
   return (
-    <div className="nola-caption-stage">
+    <div className="nola-caption-stage" style={rowTools ? { '--caption-metadata-width': 'var(--caption-tools-width, calc(var(--space-8) * 2))' } as React.CSSProperties : undefined}>
       {paused ? <div className="nola-workspace-paused" role="status">
         <Badge variant="warning">{t('workspace.paused')}</Badge>
       </div> : null}
@@ -140,10 +168,9 @@ export function CaptionStage({
               <MessageScrollerContent className="nola-caption-messages" role="list" aria-live="off">
                 {rows.map(({ segment, speakerNumber, translation, source }) => {
                   const self = segment.direction === 'uplink'
-                  const speaker = speakerNumber ? t('meeting.speaker', { number: speakerNumber }) : undefined
-                  const label = speaker
-                    ? self ? `${t('meeting.me')} · ${speaker}` : speaker
-                    : t('meeting.unknownSpeaker')
+                  const speaker = segment.speakerName || (speakerNumber ? t('meeting.speaker', { number: speakerNumber }) : t('meeting.unknownSpeaker'))
+                  const side = segment.direction && sides ? sides[self ? 0 : 1] : self ? t('meeting.me') : ''
+                  const label = side ? `${side} · ${speaker}` : speaker
                   const target = usableTranslation(segment)
                   const parts = translationPartsOf(segment)
                   return (
@@ -156,11 +183,17 @@ export function CaptionStage({
                       <Message>
                         <Bubble variant="outline" className="w-full">
                           <BubbleContent data-segment-id={segment.segmentId} data-current={segment.segmentId === activeSegmentId ? 'true' : undefined}>
-                            <MessageHeader>
-                              <CaptionSpeakerAvatar number={speakerNumber} label={showSpeaker ? label : undefined} hidden={!showSpeaker} />
-                              <time className="nola-caption-message-time" dateTime={`PT${Math.max(0, Math.floor(segment.startedAtMs / 1000))}S`}>
-                                {captionTime(segment.startedAtMs)}
-                              </time>
+                            <MessageHeader className={rowTools ? 'flex flex-wrap items-center gap-1' : undefined}>
+                              {!rowTools && <CaptionSpeakerAvatar number={speakerNumber} label={showSpeaker ? label : undefined} hidden={!showSpeaker} />}
+                              {rowTools ? rowTools(segment, captionTime(segment.startedAtMs), showSpeaker ? label : side) : <>
+                                {side && <span className="type-muted">{showSpeaker ? label : side}</span>}
+                                <time className="nola-caption-message-time" dateTime={`PT${Math.max(0, Math.floor(segment.startedAtMs / 1000))}S`}>
+                                  {captionTime(segment.startedAtMs)}
+                                </time>
+                              </>}
+                              {live && recordId && segment.isFinal && selectedId === segment.segmentId &&
+                                <Button variant="secondary" size="icon-xs" aria-label={copy('correct')} tooltip={copy('correct')}
+                                  onMouseDown={event => event.preventDefault()} onClick={() => void correct(segment)}><Pencil /></Button>}
                             </MessageHeader>
                             <MessageContent data-bilingual={bilingual}>
                               {source ? <CaptionLine
@@ -195,6 +228,14 @@ export function CaptionStage({
           </MessageScroller>
         </MessageScrollerProvider>
       ) : emptyState}
+      {edit && recordId === edit.id && <Suspense fallback={null}>
+        <RecordCorrection {...edit} speaker={false} close={() => setEdit(undefined)} onSave={async change => {
+          const api = getBridge()?.meetings
+          if (!api?.edit) throw new Error('MEETING_UNAVAILABLE')
+          await api.edit(edit.id, change)
+          notifySuccess(copy('recordUpdated'))
+        }} />
+      </Suspense>}
     </div>
   )
 }

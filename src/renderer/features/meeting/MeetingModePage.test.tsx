@@ -27,6 +27,10 @@ const mode = { ...DEFAULT_MEETING_MODE, microphoneId: 'mic', headphonesId: 'ears
 const settings = {
   ...DEFAULT_SETTINGS,
   uiLanguage: 'zh-CN' as const,
+  modelGateway: {
+    ...DEFAULT_SETTINGS.modelGateway, asr: true, mt: true, tts: true,
+    asrModel: 'resource:qwen3-asr-1.7b-hf', mtModel: 'resource:hy-mt2-1.8b-q4-k-m', ttsModel: 'resource:tts',
+  },
   modelPolicy: {
     enabled: { 'asr:resource:qwen3-asr-1.7b-hf': true, 'mt:resource:hy-mt2-1.8b-q4-k-m': true, 'tts:resource:tts': true },
     defaults: {},

@@ -71,6 +71,7 @@ ipcRenderer.on('realtime:playback-chunk', (_event, token: string, chunk: Playbac
       state: 'unknown', chunkSeq: -1, playedSampleOffset: 0,
     }).catch(() => {})
     closeRealtimePlayback()
+    void ipcRenderer.invoke('realtime:playback-device-lost', token).catch(() => {})
   })
 })
 ipcRenderer.on('realtime:playback-fence', (_event, token: string, generation: number) => {
@@ -140,6 +141,8 @@ const channels = {
   listMeetings: 'meeting:list', getMeeting: 'meeting:get', readMeeting: 'meeting:read',
   renameMeeting: 'meeting:rename', setMeetingNotes: 'meeting:set-notes', deleteMeeting: 'meeting:delete', exportMeeting: 'meeting:export',
   meetingAudioUrl: 'meeting:audio-url',
+  searchMeetings: 'meeting:search', editMeeting: 'meeting:edit', saveConversation: 'meeting:conversation',
+  draftMeeting: 'meeting:draft',
   getDiagnostics: 'diagnostics:get', copyDiagnostics: 'diagnostics:copy', openLogs: 'diagnostics:open-logs',
   hasTranslationCredential: 'translation:has-credential', setTranslationCredential: 'translation:set-credential',
   setCaptionService: 'browser:caption-service',
@@ -201,6 +204,12 @@ const api: NolaTranslatorApi = {
   },
   listComics: () => invoke('language-model:comics'),
   video: {
+    job: (request, file) => invoke('video:job', request, file ? webUtils.getPathForFile(file) : ''),
+    onJobs: callback => {
+      const listener = (_event: unknown, data: import('../shared/video-jobs').VideoUpdate) => callback(data)
+      ipcRenderer.on('video:jobs', listener)
+      return () => ipcRenderer.removeListener('video:jobs', listener)
+    },
     processVideo: (request, file) => invoke('video:process', request, file ? webUtils.getPathForFile(file) : ''),
     onVideoProgress: callback => {
       const listener = (_event: Electron.IpcRendererEvent, data: import('../shared/video-translation').VideoProgress) => callback(data)
@@ -339,8 +348,9 @@ const api: NolaTranslatorApi = {
   meetingMode: {
     snapshot: () => invoke('meeting-mode:snapshot'),
     start: (settings, surface) => invoke('meeting-mode:start', settings, surface),
-    stop: () => invoke('meeting-mode:stop'),
-    setPaused: paused => invoke('meeting-mode:set-paused', paused),
+    update: (settings, surface, id) => invoke('meeting-mode:update', settings, surface, id),
+    stop: id => invoke('meeting-mode:stop', id),
+    setPaused: (paused, id) => invoke('meeting-mode:set-paused', paused, id),
     onChanged: callback => {
       const listener = (_event: Electron.IpcRendererEvent, value: Parameters<typeof callback>[0]) => callback(value)
       ipcRenderer.on('meeting-mode:changed', listener)
@@ -351,6 +361,17 @@ const api: NolaTranslatorApi = {
   releaseDirectModel: () => invoke('app:direct-model:release'),
   agentWorkspace: action => invoke('app:agent-workspace', action),
   printDocumentText: pages => invoke('document:print-text', pages),
+  onBrowserSubtitles: cb => {
+    const handler = (_event: unknown, data: import('../shared/meeting-record').RecordInput) => cb(data)
+    ipcRenderer.on('browser:subtitles', handler)
+    return () => ipcRenderer.removeListener('browser:subtitles', handler)
+  },
+  shareCaptions: request => invoke('share:command', request),
+  onShareChanged: cb => {
+    const handler = () => cb()
+    ipcRenderer.on('share:changed', handler)
+    return () => ipcRenderer.removeListener('share:changed', handler)
+  },
   configureObs: options => invoke('obs:configure', options),
   directModel: (request, inspect) => invoke('app:direct-model', request, inspect),
   listCloudModels: request => invoke('cloud-model:list', request),
@@ -427,6 +448,8 @@ const api: NolaTranslatorApi = {
   stopSession: (sessionId: string) => invoke(channels.stopSession, sessionId),
   setSessionPaused: (sessionId: string, paused: boolean) =>
     invoke(channels.setSessionPaused, sessionId, paused),
+  setSpeechRate: (rate: number) => realtimePlayback?.owner.setRate(rate),
+  controlSpeech: (sessionId, action, language) => invoke('engine:control-speech', sessionId, action, language),
   resolvePlayback: (sessionId: string, jobId: string, action: 'retry' | 'skip') =>
     invoke(channels.resolvePlayback, sessionId, jobId, action),
   /*
@@ -493,12 +516,16 @@ const api: NolaTranslatorApi = {
     return () => ipcRenderer.off(channels.settingsChanged, wrapped)
   },
   listMeetings: () => invoke(channels.listMeetings),
+  searchMeetings: query => invoke(channels.searchMeetings, query),
+  draftMeeting: (binding, transcript) => invoke(channels.draftMeeting, binding, transcript),
+  editMeeting: (id, edit) => invoke(channels.editMeeting, id, edit),
+  saveConversation: input => invoke(channels.saveConversation, input),
   getMeeting: (meetingId) => invoke(channels.getMeeting, meetingId),
   readMeeting: (meetingId) => invoke(channels.readMeeting, meetingId),
   renameMeeting: (meetingId, title) => invoke(channels.renameMeeting, meetingId, title),
   setMeetingNotes: (meetingId, notes) => invoke(channels.setMeetingNotes, meetingId, notes),
   deleteMeeting: (meetingId) => invoke(channels.deleteMeeting, meetingId),
-  exportMeeting: (meetingId, format) => invoke(channels.exportMeeting, meetingId, format),
+  exportMeeting: (meetingId, format, options) => invoke(channels.exportMeeting, meetingId, format, options),
   getMeetingAudioUrl: (meetingId) => invoke(channels.meetingAudioUrl, meetingId),
   getDiagnostics: () => invoke(channels.getDiagnostics),
   copyDiagnostics: (context) => invoke(channels.copyDiagnostics, context),

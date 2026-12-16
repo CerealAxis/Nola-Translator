@@ -186,12 +186,27 @@ function WorkbenchChat({ snapshot, onAction, busy, ...page }: WorkbenchChatProps
   modelsRef.current = models
   const [config, setConfig] = useState<PlaygroundConfig>({ model: '', kind: 'llm', effort: 'auto', source: 'auto', target: 'zh', projectId: snapshot?.selectedProject ?? null })
   const [requestRunning, setRequestRunning] = useState(false)
+  const [nextConfig, setNextConfig] = useState<PlaygroundConfig | null>(null)
+  const applyConfig = useCallback((next: PlaygroundConfig) => {
+    setConfig(next)
+    if (next.model === config.model && next.kind === config.kind) return
+    const batch = models.some(model => model.id === next.model && model.kind === next.kind && model.batchSpeech)
+    if (settings && next.model && !batch) void selectModelBinding(next.kind, next.model, settings).catch(error => notifyError(t('errors.settingsSaveFailed'), { cause: error }))
+  }, [config.model, config.kind, models, settings, t])
+
+  // Keep tool continuations on the original model while editing the next message.
+  useEffect(() => {
+    if (!requestRunning && nextConfig) {
+      applyConfig(nextConfig)
+      setNextConfig(null)
+    }
+  }, [requestRunning, nextConfig, applyConfig])
 
   const [memories, setMemories] = useState<string[]>(() => { try { const saved: unknown = JSON.parse(localStorage.getItem('nola.playground.memories') || '[]'); return Array.isArray(saved) ? saved.filter((item): item is string => typeof item === 'string') : [] } catch { return [] } })
   const memoriesRef = useRef(memories)
   memoriesRef.current = memories
   useEffect(() => {
-    if (!settings || requestRunning) return
+    if (!settings || requestRunning || nextConfig) return
     const saved = config.model || savedBindingOf(config.kind, settings)
     const resolution = resolveModelBinding(config.kind, saved, available[config.kind])
     const batch = models.find(model => model.batchSpeech && model.kind === config.kind && model.id === saved)
@@ -200,7 +215,7 @@ function WorkbenchChat({ snapshot, onAction, busy, ...page }: WorkbenchChatProps
       setConfig(previous => ({ ...previous, model: selected?.id ?? '', images: selected?.images }))
       if (!batch && resolution.replaced && config.model) notifyInfo(t('gateway.modelSwitched', { name: resolution.replaced.name }))
     }
-  }, [settings, models, available, requestRunning, config.kind, config.model, config.images, t])
+  }, [settings, models, available, requestRunning, nextConfig, config.kind, config.model, config.images, t])
   const configRef = useRef(config)
   configRef.current = config
   const transport = useMemo(() => new AssistantChatTransport({ api: '/nola-chat', fetch: createPlaygroundFetch(() => configRef.current, t, () => memoriesRef.current, () => modelsRef.current) }), [t])
@@ -273,24 +288,18 @@ function WorkbenchChat({ snapshot, onAction, busy, ...page }: WorkbenchChatProps
   })
   runtimeRef.current = runtime
   const agentConfig = useMemo(() => AuiConfig({ tools: Tools({ toolkit: config.kind === 'llm' ? agentTools : defineToolkit({}) }) }), [config.kind])
-  const placeholder = t(config.kind === 'asr' ? 'workbench.asrPrompt' : config.kind === 'tts' ? 'workbench.ttsPrompt'
-    : config.kind === 'mt' ? config.images ? 'workbench.imagePrompt' : 'workbench.mtPrompt' : 'workbench.prompt')
+  const draft = nextConfig ?? config
+  const placeholder = t(draft.kind === 'asr' ? 'workbench.asrPrompt' : draft.kind === 'tts' ? 'workbench.ttsPrompt'
+    : draft.kind === 'mt' ? draft.images ? 'workbench.imagePrompt' : 'workbench.mtPrompt' : 'workbench.prompt')
   const openConfiguration = () => { void actions.settings.openMainPage('#/model-gateway').catch(error => notifyError(t('workbench.actionFailed'), { cause: error })) }
   return <AssistantRuntimeProvider runtime={runtime} config={agentConfig}>
     <div className="flex h-full min-h-0 flex-col">
     <WorkbenchRequestLifecycle onRunningChange={setRequestRunning} />
     <AgentInstructions active={config.kind === 'llm'} />
     <DictationLifecycle adapter={audioDictation} />
-    <NativeAgentSurface {...page} config={config} profiles={profiles} models={models} modelCatalog={modelCatalog} onConfigure={openConfiguration}
-      onChange={next => {
-        if (requestRunning) return
-        setConfig(next)
-        if (next.model !== config.model) {
-          const batch = models.some(model => model.id === next.model && model.kind === next.kind && model.batchSpeech)
-          if (settings && next.model && !batch) void selectModelBinding(next.kind, next.model, settings).catch(error => notifyError(t('errors.settingsSaveFailed'), { cause: error }))
-        }
-      }}
-      snapshot={snapshot} onAction={onAction} busy={busy} placeholder={config.model ? placeholder : t('workbench.noModels')}
+    <NativeAgentSurface {...page} config={draft} profiles={profiles} models={models} modelCatalog={modelCatalog} onConfigure={openConfiguration}
+      onChange={requestRunning ? setNextConfig : applyConfig}
+      snapshot={snapshot} onAction={onAction} busy={busy} placeholder={draft.model ? placeholder : t('workbench.noModels')}
       memories={memories} onMemories={next => { try { localStorage.setItem('nola.playground.memories', JSON.stringify(next)); setMemories(next) } catch (error) { notifyError(t('workbench.actionFailed'), { cause: error }) } }} />
     </div>
   </AssistantRuntimeProvider>

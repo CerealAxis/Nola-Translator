@@ -9,6 +9,7 @@ import { ALIYUN_ASR_MODELS, DEFAULT_SETTINGS, MINIMAX_RECOGNITION_MODELS, MIMO_T
 import { newConnection, templates, type CloudModel, type Connection, type Service } from './cloud-preview-data'
 import { CHATGPT_PLAN_SERVICE } from '../../../../shared/chatgpt-plan'
 import { synthesisVoiceRef } from '../../../../shared/tts/settings-migration'
+import { defaultDesktopS2s, directSpeechSlot, liveService } from '../../../../shared/live-translation'
 
 export const emptyWorkspace: ModelWorkspace = { connections: [], localSources: {} }
 
@@ -31,6 +32,7 @@ export function createWorkspaceConnection(service: Service, capability: Connecti
 export function credentialSlot(connection: Connection): CredentialProvider | undefined {
   if (connection.service === CHATGPT_PLAN_SERVICE) return undefined
   if (connection.capability === 'LLM') return customCredentialSlot(connection.id)
+  if (connection.capability === 'S2S' && connection.service !== 'aliyun') return directSpeechSlot(liveService(connection.service)?.model)
   if (connection.service === 'mimo') return 'mimo-tts'
   const speech = astrBotSpeechPreset(connection.service)
   if (speech) return speech.keyless ? undefined : customCredentialSlot(connection.id)
@@ -40,7 +42,7 @@ export function credentialSlot(connection: Connection): CredentialProvider | und
 }
 
 const fixedSources = [
-  ['aliyun', 'ASR'], ['minimax', 'ASR'], ['aliyun', 'S2S'], ['mimo', 'TTS'],
+  ['aliyun', 'ASR'], ['minimax', 'ASR'], ['aliyun', 'S2S'], ['openai-realtime', 'S2S'], ['gemini-live', 'S2S'], ['mimo', 'TTS'],
   ['index', 'MT'], ['mymemory', 'MT'], ['microsoft', 'MT'], ['google', 'MT'],
 ] as const
 
@@ -54,14 +56,15 @@ function fixedModel(settings: AppSettings, connection: Connection, saved: Worksp
     case 'ASR':
       return connection.service === 'aliyun' ? settings.recognition.aliyunModel ?? ALIYUN_ASR_MODELS[0]
         : settings.recognition.minimaxModel ?? MINIMAX_RECOGNITION_MODELS[0]
-    case 'S2S': return settings.realtime?.s2sModel ?? defaultRealtimeS2s(settings) ?? saved?.models[0]?.id ?? REALTIME_S2S_MODELS[0]
+    case 'S2S': return liveService(connection.service)?.model ?? settings.realtime?.s2sModel
+      ?? defaultRealtimeS2s(settings) ?? saved?.models[0]?.id ?? REALTIME_S2S_MODELS[0]
     default: return connection.service === 'index' ? settings.translation.providerOverrides?.['index-translate']?.model
       ?? templates.index.models.MT?.[0] : templates[connection.service].models[connection.capability]?.[0]
   }
 }
 
 function fixedEnabled(settings: AppSettings, connection: Connection) {
-  if (connection.capability === 'S2S') return Boolean(defaultRealtimeS2s(settings))
+  if (connection.capability === 'S2S') return !!liveService(connection.service) || Boolean(defaultRealtimeS2s(settings))
   const kind = fixedKind(connection)
   const binding = fixedBinding(connection)
   return kind === 'tts' ? isModelEnabled(settings, kind, binding) : !isCloudModelDisabled(settings, kind, binding)
@@ -108,10 +111,11 @@ export function configuredConnections(settings: AppSettings, credentials: Readon
     const metadata = saved.find(entry => entry.id === template.id)
     if (service === 'mimo' && !metadata && saved.some(entry => entry.service === 'mimo')) continue
     const slot = credentialSlot(template)
-    const enabled = fixedEnabled(settings, template)
+    const direct = liveService(service)
+    const enabled = capability === 'S2S' && metadata ? !!metadata.models[0]?.enabled : fixedEnabled(settings, template)
     const binding = fixedBinding(template)
     const kind = fixedKind(template)
-    const registered = capability === 'S2S' ? enabled : isModelEnabled(settings, kind, binding)
+    const registered = direct ? !!slot && credentials[slot] : capability === 'S2S' ? enabled : isModelEnabled(settings, kind, binding)
     const hasLegacyCredential = slot && capability !== 'S2S' && credentials[slot] && !isCloudModelDisabled(settings, kind, binding)
     if (!metadata && !registered && !hasLegacyCredential) continue
     const connection = { ...template, ...metadata, key: '' }
@@ -181,14 +185,27 @@ function llmPatch(settings: AppSettings, connection: Connection, previous: Conne
   }
 }
 
-function fixedPatch(settings: AppSettings, connection: Connection): AppSettingsPatch {
+function fixedPatch(settings: AppSettings, connection: Connection, previous?: Connection): AppSettingsPatch {
   const model = connection.models[0]
   if (connection.capability === 'S2S') {
+    const direct = liveService(connection.service)
+    if (direct) {
+      const realtime: NonNullable<AppSettingsPatch['realtime']> = {}
+      if (model?.enabled) {
+        if (!previous?.models[0]?.enabled && !defaultDesktopS2s(settings)) realtime.desktopS2sModel = direct.model
+      } else {
+        if (settings.realtime?.desktopS2sModel === direct.model) realtime.desktopS2sModel = null
+        if (settings.realtime?.quickS2sModel === direct.model) realtime.quickS2sModel = null
+      }
+      return { realtime }
+    }
     const s2sModel = REALTIME_S2S_MODELS.find(id => id === model?.id)
-    const disabledModel = !model?.enabled ? (s2sModel ?? settings.realtime?.s2sModel ?? defaultRealtimeS2s(settings)) : null
     const overrides: NonNullable<AppSettingsPatch['realtime']> = {}
+    if (settings.realtime?.desktopS2sModel === null && model?.enabled && !previous?.models[0]?.enabled) {
+      overrides.desktopS2sModel = undefined
+    }
     for (const field of ['quickS2sModel', 'workspaceS2sModel', 'browserS2sModel'] as const) {
-      if (disabledModel && settings.realtime?.[field] === disabledModel) overrides[field] = null
+      if (!model?.enabled && REALTIME_S2S_MODELS.some(id => id === settings.realtime?.[field])) overrides[field] = null
     }
     return { recognition: { aliyunS2sEndpoint: connection.endpoint, aliyunWorkspaceId: connection.workspace, aliyunRegion: connection.region === 'ap-southeast-1' ? connection.region : 'cn-beijing' },
       realtime: { s2sModel: model?.enabled && s2sModel ? s2sModel : null, defaultPipeline: model?.enabled ? 's2s' : 'cascade',
@@ -231,7 +248,7 @@ export async function saveWorkspaceConnection(connection: Connection, previous?:
   })
   const { key, ...saved } = { ...connection, models }
   const slot = credentialSlot(previous ?? connection)
-  const patch = connection.capability === 'LLM' ? llmPatch(settings, connection, previous ?? connection, models) : connection.service !== 'mimo' && astrBotSpeechPreset(connection.service) ? {} : fixedPatch(settings, { ...saved, key })
+  const patch = connection.capability === 'LLM' ? llmPatch(settings, connection, previous ?? connection, models) : connection.service !== 'mimo' && astrBotSpeechPreset(connection.service) ? {} : fixedPatch(settings, { ...saved, key }, previous)
   const workspace = settings.modelWorkspace ?? emptyWorkspace
   const existing = workspace.connections.some(entry => entry.id === saved.id)
   const connections = removing ? workspace.connections.filter(entry => entry.id !== saved.id)

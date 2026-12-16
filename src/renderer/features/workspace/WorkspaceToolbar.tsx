@@ -6,6 +6,7 @@ import { useI18n } from '@/i18n'
 import { useRoute } from '@/routes'
 import { actions, getBridge } from '@/store'
 import { ObsCaptions } from './ObsCaptions'
+import { ShareCaptions } from './ShareCaptions'
 
 export function useWorkspaceOverlay() {
   const { t } = useI18n()
@@ -66,6 +67,7 @@ export function WorkspaceToolbar({ title, settingsPath, overlay, meeting }: Work
           {t('workspaceUi.openOverlay')}
         </Button>
         <ObsCaptions meeting={meeting} />
+        <ShareCaptions meeting={meeting} />
     </>} />
   )
 }

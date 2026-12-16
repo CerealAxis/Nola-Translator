@@ -233,11 +233,11 @@ export function VoiceLibraryPage() {
               {bindings.length === 0 && <span className="type-muted">{text('pending')}</span>}
               {bindings.map(item => <div key={item.id} className="flex min-w-0 items-center gap-[var(--label-gap)]">
                 <TooltipHint content={text(item.status === 'ready' ? 'ready' : item.status === 'processing' || item.status === 'creating' ? 'processing' : 'expired')}><span className="min-w-0 flex-1 truncate type-small">{item.voiceId ?? item.providerId}</span></TooltipHint>
-                {capability?.voiceRegistration?.inspect && <Button variant="bare" size="icon-sm" aria-label={text('refresh')} disabled={busy} onClick={() => void run(async () => {
+                {capability?.voiceRegistration?.inspect && <Button variant="bare" size="icon-sm" tooltip={text('refresh')} aria-label={text('refresh')} disabled={busy} onClick={() => void run(async () => {
                   await api?.refreshBinding(item.profileId, item.profileRevision, item.id)
                   setBindings(await api!.bindings(item.profileId, item.profileRevision)); await refresh()
                 })}><RefreshCw aria-hidden="true" /></Button>}
-                {capability?.voiceRegistration?.delete && item.status !== 'deleted' && <Button variant="bare" size="icon-sm" aria-label={text('remoteDelete')} disabled={busy} onClick={() => setRemoteDeleting(item)}><Trash2 aria-hidden="true" /></Button>}
+                {capability?.voiceRegistration?.delete && item.status !== 'deleted' && <Button variant="bare" size="icon-sm" tooltip={text('remoteDelete')} aria-label={text('remoteDelete')} disabled={busy} onClick={() => setRemoteDeleting(item)}><Trash2 aria-hidden="true" /></Button>}
               </div>)}
             </PopoverContent>
           </Popover>}

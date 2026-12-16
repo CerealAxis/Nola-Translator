@@ -8,6 +8,7 @@ import { ReaderControls, type ReaderZoom } from '@/components/reading/ReaderCont
 import { Button } from '@/components/ui/button'
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
 import { useI18n } from '@/i18n'
+import { videoText } from '../video/video-text'
 import type { ParsedDocument } from './document-units'
 import { previewMarkup, previewPages, type PreviewPage } from './document-preview'
 
@@ -20,6 +21,7 @@ type ReaderProps = {
   translations: Record<number, string>
   page: number
   busy: boolean
+  readOnlyReason?: string
   canExport: boolean
   onPageChange: (page: number) => void
   onEdit: (page: number, value: string) => void
@@ -137,8 +139,10 @@ function usePreview(doc: ReaderProps['document'], format: string, translations?:
 }
 
 export function DocumentReader({ document: doc, format, chunks, pdf, exportFormat, translations, page: chunkPage,
-  busy, canExport, onPageChange: changeChunk, onEdit, onExport }: ReaderProps) {
-  const { t } = useI18n()
+  busy, readOnlyReason, canExport, onPageChange: changeChunk, onEdit, onExport }: ReaderProps) {
+  const { t, language } = useI18n()
+  const hint = videoText(language)
+  const locked = readOnlyReason ?? (busy ? hint('wait') : undefined)
   const host = useRef<HTMLDivElement>(null)
   const [view, setView] = useState('dual')
   const [editing, setEditing] = useState(false)
@@ -216,13 +220,14 @@ export function DocumentReader({ document: doc, format, chunks, pdf, exportForma
         </div>
         <ReaderControls scale={scale} setZoom={setZoom} pageIndex={page} pageCount={pageCount} jump={jump} />
         <div className="comic-toolbar-group comic-toolbar-end">
-          <Button size="sm" variant="bare" disabled={busy} aria-pressed={editing} onClick={() => {
+          <Button size="sm" variant="bare" disabled={!!locked} tooltip={locked} aria-pressed={editing} onClick={() => {
             if (view === 'source') setView('dual')
             setEditing(!editing)
           }}>
             {editing ? <Check /> : <Pencil />}{t(editing ? 'suite.save' : 'suite.edit')}
           </Button>
-          <Button size="sm" variant="secondary" disabled={busy || !canExport} onClick={onExport}>
+          <Button size="sm" variant="secondary" disabled={!!locked || !canExport}
+            tooltip={locked ?? (!canExport ? Object.values(translations).some(value => value.trim()) ? hint('wait') : hint('noTarget') : undefined)} onClick={onExport}>
             <Download />{t('videoTranslation.export')} {exportFormat}
           </Button>
         </div>
@@ -263,7 +268,7 @@ export function DocumentReader({ document: doc, format, chunks, pdf, exportForma
                   ? mounted &&
                     <PdfPage pdf={pdf} index={index} scale={ratio} text={translated} />
                 : <div className="document-paper-content" style={{ zoom: ratio }}>
-                  {editing && !busy ? <EditablePage value={translated} label={t('documents.targetPreview')}
+                  {editing && !locked ? <EditablePage value={translated} label={t('documents.targetPreview')}
                     onChange={value => onEdit(index, value)} />
                     : <div className="document-paper-text type-body">{translated}</div>}
                 </div>}

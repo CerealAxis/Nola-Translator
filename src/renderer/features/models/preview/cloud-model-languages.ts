@@ -1,5 +1,6 @@
 import { ttsCatalogCapabilities } from '../../../../shared/tts/catalog'
 import { ALIYUN_LANGUAGES, ALIYUN_S2S_SPEECH_LANGUAGES, MINIMAX_LANGUAGES } from '../../../../shared/cloud-config'
+import { directTargets, isDirectTranslator } from '../../../../shared/live-translation'
 import { INDEX_TRANSLATE_LANGUAGES, INDEX_TRANSLATE_PUBLIC_MODEL } from '../../../../shared/index-translate'
 import { LANGUAGE_CODES } from '../../../../shared/languages'
 import { SOURCE_LANGUAGE_OPTIONS } from '../../../../shared/settings'
@@ -18,6 +19,10 @@ export function cloudModelLanguages(connection: Pick<Connection, 'capability' | 
     const target = service === 'index' ? INDEX_TRANSLATE_LANGUAGES : LANGUAGE_CODES
     const source = service === 'index' ? ['auto', ...target] : service === 'mymemory' ? target : SOURCE_LANGUAGE_OPTIONS
     return { source, target }
+  }
+  if (capability === 'S2S' && isDirectTranslator(modelId)) {
+    const target = directTargets(modelId)
+    return { source: ['auto'], target, audio: target }
   }
   if (capability === 'S2S') return {
     source: modelId === 'qwen3.8-livetranslate-flash-realtime' ? ['auto'] : ['auto', ...ALIYUN_LANGUAGES],

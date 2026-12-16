@@ -76,6 +76,8 @@ export interface NolaBridge {
     manageResource(resourceId: string, action: 'install' | 'remove' | 'cancel' | 'pause' | 'resume', source?: ModelDownloadSource): Promise<ResourceRecord>
     startSession(config: SessionConfig): Promise<SessionStartResult>
     stopSession(sessionId: string): Promise<void>
+    setSpeechRate?(rate: number): void
+    controlSpeech?(sessionId: string, action: 'live' | 'language' | 'mute', language?: string): Promise<void>
     resolvePlayback?(sessionId: string, jobId: string, action: 'retry' | 'skip'): Promise<void>
     /**
      * Loads the configured recognition and translation weights and answers once
@@ -144,6 +146,10 @@ export interface NolaBridge {
   }
   storage: { get(): Promise<ModelStorageInfo>; choose(): Promise<ModelStorageInfo | null>; restartApp(): Promise<void> }
   meetings: {
+    search?(query: string): Promise<import('../../shared/meeting-record').RecordHit[]>
+    draft?(binding: string, transcript: string): Promise<string>
+    edit?(id: string, edit: import('../../shared/meeting-record').RecordEdit): Promise<MeetingMeta>
+    saveConversation?(input: import('../../shared/meeting-record').RecordInput): Promise<MeetingMeta>
     list(): Promise<MeetingMeta[]>
     get(id: string): Promise<MeetingMeta | null>
     read(id: string): Promise<CaptionSegment[]>
@@ -152,7 +158,7 @@ export interface NolaBridge {
     setNotes(id: string, notes: string): Promise<MeetingMeta>
     remove(id: string): Promise<boolean>
     /** The path of the file the main process wrote, not its text. */
-    export(id: string, format: ExportFormat): Promise<string | null>
+    export(id: string, format: ExportFormat, options?: import('../../shared/meeting-record').RecordExport): Promise<string | null>
     audioUrl(id: string): Promise<string | null>
   }
   diagnostics: { get(): Promise<Record<string, string | number>>; copy(context?: DiagnosticCopyContext): Promise<void>; openLogs?(): Promise<void> }
@@ -167,6 +173,9 @@ export interface NolaBridge {
     releaseDirectModel?(): Promise<void>
     agentWorkspace?(action: import('../../shared/agent-workspace').WorkspaceAction): Promise<import('../../shared/agent-workspace').AgentWorkspaceSnapshot>
     printDocumentText?: import('../../shared/document-pdf').PrintDocumentText
+    onBrowserSubtitles?: (cb: (input: import('../../shared/meeting-record').RecordInput) => void) => () => void
+    shareCaptions?: import('../../shared/caption-sharing').CaptionSharing
+    onShareChanged?: (cb: () => void) => () => void
     configureObs?: import('../../shared/obs-captions').ConfigureObs
     directModel?(request: import('../../shared/agent-workspace').DirectModelRequest, inspect?: boolean): Promise<import('../../shared/agent-workspace').DirectModelResult>
     listCloudModels?(request: import('../../shared/cloud-model-tools').CloudModelListRequest): Promise<import('../../shared/cloud-model-tools').RemoteChatModel[]>
@@ -249,6 +258,9 @@ export const BRIDGE_TIERS: Record<string, 'ipc' | 'ipc-new'> = {
   'app.releaseDirectModel': 'ipc',
     'app.agentWorkspace': 'ipc',
     'app.printDocumentText': 'ipc',
+    'app.onBrowserSubtitles': 'ipc',
+    'app.shareCaptions': 'ipc',
+    'app.onShareChanged': 'ipc',
     'app.configureObs': 'ipc',
     'app.directModel': 'ipc',
   'app.streamLanguageModel': 'ipc',
@@ -284,6 +296,10 @@ export const BRIDGE_TIERS: Record<string, 'ipc' | 'ipc-new'> = {
   'meetings.rename': 'ipc',
   'meetings.remove': 'ipc',
   'meetings.export': 'ipc',
+  'meetings.search': 'ipc',
+  'meetings.draft': 'ipc',
+  'meetings.edit': 'ipc',
+  'meetings.saveConversation': 'ipc',
   'meetings.audioUrl': 'ipc',
   'diagnostics.get': 'ipc',
   'diagnostics.copy': 'ipc',
@@ -319,6 +335,7 @@ export const BRIDGE_TIERS: Record<string, 'ipc' | 'ipc-new'> = {
   'feedback.submit': 'ipc-new',
   'meetingMode.snapshot': 'ipc',
   'meetingMode.start': 'ipc',
+  'meetingMode.update': 'ipc',
   'meetingMode.stop': 'ipc',
   'meetingMode.setPaused': 'ipc',
   'meetingMode.onChanged': 'ipc',
@@ -354,6 +371,10 @@ export const BRIDGE_ADAPTER_NOTES: Record<string, string> = {
   'overlay.minimize': 'preload: minimizeOverlay() · overlay:minimize（真最小化到任务栏）',
   'meetings.remove': 'preload: deleteMeeting(meetingId) · meeting:delete（bridge 上叫 remove：delete 是保留字）',
   'meetings.export': 'preload: exportMeeting(meetingId, format) · meeting:export（返回写好的文件路径，不是文本）',
+  'meetings.search': 'preload: searchMeetings(query) · meeting:search',
+  'meetings.draft': 'preload: draftMeeting(binding, transcript) · meeting:draft',
+  'meetings.edit': 'preload: editMeeting(id, edit) · meeting:edit',
+  'meetings.saveConversation': 'preload: saveConversation(input) · meeting:conversation',
   'events.onOverlayRequest':
     'preload: onOpenAppearance(listener) · app:appearance-requested — 载荷类型不同：主仓发 OverlayTargetPage，界面用 RouteId + 目标 hash；ipcBridge 负责映射',
   'overlay.setLocked': 'preload: setOverlayLocked(locked) · overlay:set-locked — 会话级状态，不进设置文件；返回值是主进程当前生效的值',

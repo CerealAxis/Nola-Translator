@@ -1,3 +1,4 @@
+import { liveMeasures } from './live-timing'
 import type { GatewayPerformanceSnapshot, PerformanceCall, PerformanceTasks } from '../shared/gateway-performance'
 import type { BackendSupervisor } from './backend-supervisor'
 
@@ -85,7 +86,7 @@ export async function gatewayPerformanceSnapshot(host: Pick<BackendSupervisor, '
   const running = [0, 0]
   let queued = 0
   return {
-    ...snapshot, end, calls: [...snapshot.calls, ...calls].sort((a, b) => a.at - b.at),
+    ...snapshot, live: liveMeasures(), end, calls: [...snapshot.calls, ...calls].sort((a, b) => a.at - b.at),
     tasks: changes.map(({ point, source }) => {
       running[source] = point.active
       if (source === 0) queued = point.queued

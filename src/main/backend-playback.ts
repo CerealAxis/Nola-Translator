@@ -154,20 +154,21 @@ export class BackendPlayback {
     if (unexpected) this.callbacks.onDisconnect?.()
   }
 
-  acknowledge(ack: PlaybackAck): void {
+  acknowledge(ack: PlaybackAck): boolean {
     const parsed = ackSchema.safeParse(ack)
-    if (!parsed.success || this.closed || this.socket.readyState !== WebSocket.OPEN || !this.stream) return
+    if (!parsed.success || this.closed || this.socket.readyState !== WebSocket.OPEN || !this.stream) return false
     const value = parsed.data
     if (value.claimId !== this.claimId || value.audioStreamId !== this.stream.audio_stream_id
         || value.generation !== this.generation || value.generation !== this.stream.playback_generation
         || value.chunkSeq >= this.nextSeq || value.playedSampleOffset > this.nextSample
         || (value.state === 'finished' && (!this.terminal || value.playedSampleOffset !== this.nextSample
-          || value.chunkSeq !== this.nextSeq - 1))) return
+          || value.chunkSeq !== this.nextSeq - 1))) return false
     this.socket.send(JSON.stringify({
       frame: 'playback_ack', owner_id: this.ownerId, claim_id: value.claimId,
       playback_generation: value.generation, audio_stream_id: value.audioStreamId,
       chunk_seq: value.chunkSeq, state: value.state, played_sample_offset: value.playedSampleOffset,
     }))
+    return true
   }
 
   private receiveEvent(type: string | undefined, payload: unknown): void {

@@ -7,7 +7,6 @@ import { actions, stores, updateSettings, useStore } from '@/store'
 import { encodeHardwarePreference, preferredHardwareId, sameAdapterName } from '../../../../shared/device-selection'
 import { DEFAULT_COMPUTE_SETTINGS, ONNX_RUNTIME_PROVIDERS } from '../../../../shared/compute'
 import type { AppSettingsPatch } from '../../../../shared/settings'
-import { claimRuntimeFailure, releaseRuntimeFailure } from '../settingsErrorChannel'
 import { SettingsRow } from '../SettingsRow'
 import { SettingGroup, SettingSelect, SettingSwitch, type SettingsPanelProps } from '../SettingsPage'
 import { RuntimeComponents } from './RuntimeComponents'
@@ -29,38 +28,18 @@ export function ComputeTab({ settings }: SettingsPanelProps) {
   const hardwareLabel = (adapter: (typeof hardware)[number]) =>
     hardware.filter(item => item.name === adapter.name).length > 1
       ? adapter.name + ' · ' + adapter.hardwareId.slice(-8) : adapter.name
-  /**
-   * Reads the runtime list for the refresh button.
-   *
-   * Claim the runtime operation error so it does not duplicate this refresh failure.
-   */
-  const loadRuntimes = useCallback(async (): Promise<boolean> => {
-    claimRuntimeFailure()
-    try {
-      await actions.settings.loadRuntimeComponents(true, ['onnx'])
-      return true
-    } catch (error) {
-      notifyError(t('common.refreshFailed'), { cause: error })
-      return false
-    } finally {
-      releaseRuntimeFailure()
-    }
-  }, [t])
   const refresh = useCallback(async () => {
     setRefreshing(true)
     try {
-      if (!await loadRuntimes()) return
-      try {
-        await actions.settings.refreshComputeDevices()
-      } catch {
-        // The device failure is reported by the compute notice below.
-        return
-      }
+      await actions.settings.loadRuntimeComponents(true, ['onnx'])
+      await actions.settings.refreshComputeDevices()
       notifySuccess(t('common.refreshed'))
+    } catch {
+      // RuntimeOperationNotice and the device notice below report their own failures.
     } finally {
       setRefreshing(false)
     }
-  }, [loadRuntimes])
+  }, [t])
   function save(patch: AppSettingsPatch): void {
     pendingSave.current = pendingSave.current.catch(() => undefined).then(() => updateSettings(patch))
     void pendingSave.current.catch(() => undefined)
@@ -108,12 +87,11 @@ export function ComputeTab({ settings }: SettingsPanelProps) {
     reportedComputeError.current = computeError
     notifyError(t('compute.deviceCheckFailed'), {
       cause: computeError,
-      description: t('compute.deviceCheckFailedDescription'),
       action: { label: t('models.retry'), onPress: () => void refresh() },
     })
   }, [computeError, refresh, t])
   return <div className="settings-panel">
-    <SettingGroup legend={t('compute.devices')} headingAction={<Button variant="secondary" size="sm" disabled={loading || refreshing || runtimeBusy || sessionBusy}
+    <SettingGroup legend={t('compute.devices')} headingAction={<Button variant="secondary" size="sm" tooltip={sessionBusy ? t('runtime.busy') : undefined} disabled={loading || refreshing || runtimeBusy || sessionBusy}
       aria-busy={loading || refreshing} onClick={() => void refresh()}>{t('runtime.recheck')}</Button>}>
       <SettingsRow label={t('compute.recognition')} descriptionTooltip desc={t('compute.assignmentHint')}><SettingSelect value={recognition.normalized} options={recognition.choices} ariaLabel={t('compute.recognition')} onChange={recognitionDevice => save({ compute: { recognitionDevice } })} /></SettingsRow>
       <SettingsRow label={t('compute.translation')} descriptionTooltip desc={t('compute.assignmentHint')}><SettingSelect value={translation.normalized} options={translation.choices} ariaLabel={t('compute.translation')} onChange={translationDevice => save({ compute: { translationDevice } })} /></SettingsRow>

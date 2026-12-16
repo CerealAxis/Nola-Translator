@@ -1,10 +1,12 @@
 import { randomUUID } from 'node:crypto'
 import { WebSocket } from 'ws'
 import { z } from 'zod'
+import { directSpeechSlot } from '../shared/live-translation'
 
 import type { PlaybackAck, PlaybackChunk } from '../renderer/bridge/realtime-playback'
 import type { CaptionSegment, EngineEvent, SessionConfig, Translation } from '../shared/contracts'
 import { MIMO_TTS_BINDING, MIMO_TTS_MODEL, type AppSettings } from '../shared/settings'
+import { LiveTiming } from './live-timing'
 import { BackendPlayback } from './backend-playback'
 import { BackendBrowserInput } from './backend-browser-input'
 import type { BackendSupervisor } from './backend-supervisor'
@@ -83,17 +85,20 @@ export function mapSessionConfig(
   const speech = options.output === 'speech'
   const targets = options.output === 'source' ? [] : config.targetLanguages
   if ((speech || options.output === 'translation') && targets.length === 0) return
-  const speechLanguage = options.speechLanguage || targets[0]
+  const speechLanguage = options.speechLanguage || config.speechTargetLanguage || targets[0]
   if (speech && !targets.includes(speechLanguage)) return
   const headers: Record<string, string> = {}
   let pipeline: MappedBackendSession['config']['pipeline']
   if (options.s2sModel) {
     const credentials = config.recognitionOptions
-    if (!enabledModelIds.has(options.s2sModel) || targets.length !== 1 || !credentials?.apiKey || !credentials.workspaceId) return
+    if (!enabledModelIds.has(options.s2sModel) || targets.length !== 1 || !credentials?.apiKey) return
     headers['x-nola-provider-key'] = credentials.apiKey
-    headers['x-nola-provider-workspace'] = credentials.workspaceId
-    if (credentials.region) headers['x-nola-provider-region'] = credentials.region
-    if (settings.recognition.aliyunS2sEndpoint) headers['x-nola-provider-endpoint'] = settings.recognition.aliyunS2sEndpoint
+    if (!directSpeechSlot(options.s2sModel)) {
+      if (!credentials.workspaceId) return
+      headers['x-nola-provider-workspace'] = credentials.workspaceId
+      if (credentials.region) headers['x-nola-provider-region'] = credentials.region
+      if (settings.recognition.aliyunS2sEndpoint) headers['x-nola-provider-endpoint'] = settings.recognition.aliyunS2sEndpoint
+    }
     pipeline = { kind: 's2s', s2s_model: options.s2sModel }
   } else {
     const recognition = config.recognitionProvider ?? 'local'
@@ -194,6 +199,7 @@ interface BackendSessionCallbacks {
 const count = z.number().int().nonnegative()
 const sourceText = z.object({
   segment_id: z.string().min(1), source_revision: count, text: z.string(), language: z.string().optional(),
+  stable_end_offset: count.optional(), timing_quality: z.string().optional(),
   audio_span: z.object({ start_sample: count, end_sample: count }).nullish(),
   speaker_id: z.string().max(128).nullish(), speaker_metadata_revision: count.optional(),
 })
@@ -203,6 +209,7 @@ const speakerChange = z.object({
 const targetText = z.object({
   segment_id: z.string().min(1), target_language: z.string(), target_revision: count, text: z.string(),
   state: z.enum(['draft', 'provisional', 'committed']).optional(),
+  origin: z.enum(['cascade', 's2s']).optional(),
 })
 const incoming = z.object({
   schema_version: z.literal(2), server_instance_id: z.string(), session_id: z.string(),
@@ -249,9 +256,19 @@ export class BackendSession {
   private captionEndMs = 0
   private stopped = false
   private paused = false
+  private muted = false
+  private lastSpeech?: { backlogMs: number; segmentId?: string; muted: boolean }
+  private timing?: LiveTiming
+
+  get captureClockMs(): number | undefined {
+    const elapsed = this.timing?.clock
+    if (this.paused || this.stopping || this.stopped || this.closed || elapsed === undefined) return
+    return this.epochOffsetMs + elapsed
+  }
   private s2sAudio = false
   private recoveringPlayback = false
   private stopping?: Promise<void>
+  private drainEvents?: () => void
   private provider = ''
   private resourceIds: string[] = []
   private readonly early: EngineEvent[] = []
@@ -322,7 +339,7 @@ export class BackendSession {
     if (this.closed) throw new Error('Backend session closed during start')
     const created = z.object({ session_id: z.uuid() }).parse(await this.request('/sessions', {
       command_id: randomUUID(), owner: mapped.browserTimeline ? 'browser_captions' : 'quick_interpret',
-      config: { ...mapped.config, input, ...(recordingPath ? { recording_path: recordingPath } : {}) },
+      config: { ...mapped.config, input, latency_detection: !mapped.browserTimeline, ...(recordingPath ? { recording_path: recordingPath } : {}) },
     }))
     this.id = created.session_id
     if (mapped.browserTimeline) {
@@ -330,6 +347,8 @@ export class BackendSession {
       this.browserStreamId = mapped.config.input.browser_stream_id
       if (mapped.config.input.kind === 'browser_tab') this.browserInput = new BackendBrowserInput(this.backend, created.session_id)
     }
+    if (!mapped.browserTimeline) this.timing = new LiveTiming(mapped.config.required_outputs.includes('audio'),
+      mapped.config.required_outputs.includes('translated_text'))
     this.s2sAudio = mapped.config.pipeline.kind === 's2s' && mapped.config.required_outputs.includes('audio')
     this.provider = mapped.config.pipeline.kind === 'cascade' ? mapped.config.pipeline.translation_model ?? '' : mapped.config.pipeline.s2s_model
     try {
@@ -356,7 +375,10 @@ export class BackendSession {
 
   async pause(paused: boolean): Promise<void> {
     if (paused === this.paused) return
-    if (paused) this.fencePlayback(this.s2sAudio)
+    if (paused) {
+      this.timing?.pause()
+      this.fencePlayback(this.s2sAudio)
+    }
     if (this.browserTimeline) {
       this.resetBrowserInput()
       if (!paused) this.inputEpoch += 1
@@ -450,12 +472,15 @@ export class BackendSession {
     if (!onChunk || !onFence) throw new Error('Playback owner unavailable')
     const playback = this.playback = new BackendPlayback(this.backend, sessionId, {
       onChunk: chunk => {
-        if (chunk.generation < this.playbackGeneration) return
+        if (this.muted || chunk.generation < this.playbackGeneration) return
+        if (!this.s2sAudio && !this.browserTimeline) chunk.speedControl = true
+        if (this.s2sAudio) this.timing?.streamChunk(chunk.audioStreamId, chunk.pcm.byteLength * 500 / chunk.channels / chunk.sampleRate)
         if (this.active) onChunk(chunk)
         else if (this.earlyAudio.length < MAX_BUFFERED_EVENTS) this.earlyAudio.push(chunk)
         else throw new Error('Backend session audio buffer overflow')
       },
       onFence: generation => {
+        if (generation > this.playbackGeneration) this.clearSpeech()
         this.earlyAudio.length = 0
         this.playbackGeneration = Math.max(generation, this.playbackGeneration)
         onFence(this.playbackGeneration)
@@ -465,9 +490,8 @@ export class BackendSession {
         void this.connectPlayback(sessionId, true).catch(() => {
           if (this.closed || this.stopped || this.stopping) return
           this.emit({ protocolVersion: 1, type: 'error', requestId: 'backend-playback-loss',
-            code: 'audioDeviceDisconnected', recoverable: false })
-          void this.stop().catch(() => this.callbacks.onLoss?.())
-          this.notifyStopped()
+            code: 'audioDeviceDisconnected', recoverable: true, details: { scope: 'consumer' } })
+          void this.disableAudio()
         })
       },
     })
@@ -490,12 +514,61 @@ export class BackendSession {
       return Promise.resolve()
     }
     return this.stopping = this.command('stop', 'closed')
-      .then(() => this.notifyStopped())
+      .then(async () => {
+        // The REST acknowledgement can race the final caption on the separate event socket.
+        if (!this.stopped && this.active && this.socket?.readyState === WebSocket.OPEN) {
+          await new Promise<void>(resolve => {
+            const timeout = setTimeout(resolve, 1000)
+            this.drainEvents = () => { clearTimeout(timeout); resolve() }
+          })
+        }
+        if (!this.stopped && this.active) this.emit({ protocolVersion: 1, requestId: 'backend-final-events',
+          type: 'error', code: 'engineTransportUnavailable', recoverable: false })
+        this.notifyStopped()
+      })
       .finally(() => this.close())
   }
 
   acknowledge(ack: PlaybackAck): void {
-    this.playback?.acknowledge(ack)
+    if (this.muted || !this.playback?.acknowledge(ack)) return
+    this.timing?.ack(ack)
+    this.emitSpeech()
+  }
+
+  private emitSpeech() {
+    if (!this.id || !this.timing || this.closed) return
+    const next = { ...this.timing.speechState, muted: this.muted }
+    if (this.lastSpeech && this.lastSpeech.muted === next.muted && this.lastSpeech.segmentId === next.segmentId
+      && Math.floor(next.backlogMs / 100) === Math.floor(this.lastSpeech.backlogMs / 100)) return
+    this.lastSpeech = next
+    this.emit({ protocolVersion: 1, requestId: 'speech', type: 'liveSpeech', sessionId: this.id, ...next })
+  }
+
+  private clearSpeech() {
+    this.timing?.clearSpeech()
+    this.emitSpeech()
+  }
+
+  async controlSpeech(action: 'live' | 'language' | 'mute', language?: string) {
+    const owner = this.playback?.playbackOwnerId
+    if (!owner || !this.id || this.closed || this.stopping || this.paused) throw new Error('sessionNotRunning')
+    if (action !== 'language') {
+      this.fencePlayback(false)
+      this.clearSpeech()
+    }
+    const result = z.object({ generation: count }).parse(await this.request('/sessions/' + this.id + '/speech', {
+      owner_id: owner, action, language,
+    }))
+    this.playback?.fence(result.generation)
+    this.muted = action === 'mute'
+    this.emitSpeech()
+  }
+
+  async disableAudio() {
+    this.muted = true
+    this.clearSpeech()
+    await this.controlSpeech('mute').catch(() => {})
+    this.fencePlayback(true, false)
   }
 
   usesResource(resourceId: string): boolean {
@@ -511,6 +584,7 @@ export class BackendSession {
   close(): void {
     if (this.closed) return
     this.closed = true
+    this.timing?.close()
     this.callbacks.onClose?.()
     this.resetBrowserInput()
     this.browserInput?.close()
@@ -655,12 +729,23 @@ export class BackendSession {
   private notifyStopped(): void {
     if (this.stopped || !this.id) return
     this.stopped = true
+    this.drainEvents?.()
+    this.timing?.close()
     this.finishInput?.resolve()
     this.emit({ protocolVersion: 1, type: 'sessionStopped', requestId: 'backend-stopped', sessionId: this.id })
   }
 
   private receiveEvent(sessionId: string, kind: string | undefined, payload: unknown, epoch: number): void {
     const envelope = { protocolVersion: 1 as const, requestId: `backend-${this.eventCursor}` }
+    if (kind === 'latency_observation') {
+      if (!this.timing || epoch < this.epoch || this.paused) return
+      if (epoch > this.epoch) this.advanceEpoch(epoch)
+      const signal = this.timing.observe(payload)
+      if (this.timing.recordingOffsetMs !== undefined) this.epochOffsetMs = this.timing.recordingOffsetMs
+      if (signal) this.emit({ ...envelope, type: 'liveInput', sessionId, signal })
+      if (this.playback && !this.muted) this.emitSpeech()
+      return
+    }
     if (kind === 'synthesis_state' || kind === 'playback_state') {
       const { state, job_id, audio_stream_id, claim_id } = z.object({
         state: z.string(), job_id: z.string().nullish(), audio_stream_id: z.string().nullish(), claim_id: z.string().nullish(),
@@ -714,6 +799,22 @@ export class BackendSession {
     if (kind === 'error') {
       const { error } = z.object({ error: backendError }).parse(payload)
       if (error.message_key === 's2sPlaybackFenced') return
+      if (error.stage === 'mt' && error.scope === 'task' && epoch === this.epoch) {
+        const failure = z.object({ error: z.object({ segment_id: z.string(),
+          safe_details: z.object({ target_language: z.string() }) }) }).safeParse(payload)
+        if (failure.success) {
+          const { segment_id, safe_details: { target_language } } = failure.data.error
+          const row = this.rows.get(segment_id)
+          if (row && row.targets.get(target_language)?.value.state !== 'complete') {
+            row.targets.set(target_language, { revision: -1, value: { targetLanguage: target_language,
+              provider: this.provider, state: 'failed', errorCode: backendErrorCode(error) } })
+            row.segment.revision++
+            this.emit({ ...envelope, type: 'caption', sessionId, segment: {
+              ...row.segment, translations: [...row.targets.values()].map(item => item.value),
+            } })
+          }
+        }
+      }
       logDiagnostic('backend.session.event.error', { sessionId, requestId: envelope.requestId, error: backendFailure(error, envelope.requestId) })
       this.emit({ ...envelope, type: 'error', code: backendErrorCode(error),
         recoverable: !error.fatal && (error.retryable || error.scope === 'task' || error.scope === 'consumer'),
@@ -728,12 +829,7 @@ export class BackendSession {
     if (!segmentId) return
     if (this.browserTimeline && epoch !== this.inputEpoch) return
     if (epoch < this.epoch) return
-    if (epoch > this.epoch) {
-      this.epoch = epoch
-      this.epochOffsetMs = this.captionEndMs
-      this.rows.clear()
-      this.speakerChanges.clear()
-    }
+    if (epoch > this.epoch) this.advanceEpoch(epoch)
     let row = this.rows.get(segmentId)
     if (change) {
       const revision = change.speaker_metadata_revision
@@ -747,7 +843,8 @@ export class BackendSession {
     if (!row) {
       if (this.rows.size >= MAX_BUFFERED_EVENTS) this.rows.delete(this.rows.keys().next().value!)
       row = { sourceRevision: -1, targets: new Map(), segment: {
-        segmentId, revision: 0, startedAtMs: this.captionEndMs, sourceText: '', isFinal: false, translations: [],
+        segmentId, revision: 0, captureTimed: false, startedAtMs: this.captureClockMs ?? this.captionEndMs,
+        sourceText: '', isFinal: false, translations: [],
       } }
       this.rows.set(segmentId, row)
     }
@@ -757,12 +854,15 @@ export class BackendSession {
           || (source.source_revision === row.sourceRevision && kind !== 'source_committed')) return
       row.sourceRevision = source.source_revision
       segment.sourceText = source.text
+      segment.sourceStableEnd = source.stable_end_offset
       segment.sourceLanguage = source.language
       const speaker = this.speakerChanges.get(segmentId)
       if (speaker) this.applySpeaker(segment, speaker.speakerId, speaker.revision)
       if (source.speaker_id) this.applySpeaker(segment, source.speaker_id, source.speaker_metadata_revision ?? 0)
       segment.isFinal = kind === 'source_committed'
+      this.timing?.source(segmentId, source.audio_span?.start_sample, segment.isFinal)
       if (source.audio_span) {
+        segment.captureTimed = source.timing_quality !== 'unknown'
         segment.startedAtMs = this.epochOffsetMs + source.audio_span.start_sample / 16
         segment.endedAtMs = this.epochOffsetMs + source.audio_span.end_sample / 16
         this.captionEndMs = Math.max(this.captionEndMs, segment.endedAtMs)
@@ -772,6 +872,8 @@ export class BackendSession {
       const final = kind === 'translation_committed' || target.state === 'committed'
       if (previous && (previous.value.state === 'complete' || previous.revision > target.target_revision
           || (previous.revision === target.target_revision && !final))) return
+      if (target.text.trim()) this.timing?.target(segmentId, final)
+      if (final && target.origin === 's2s' && row.sourceRevision < 0) segment.isFinal = true
       row.targets.set(target.target_language, { revision: target.target_revision, value: {
         targetLanguage: target.target_language, text: target.text, provider: this.provider,
         state: final ? 'complete' : 'pending', ...(final ? { stableText: target.text } : {}),
@@ -789,6 +891,14 @@ export class BackendSession {
       } : {}), segment: {
       ...segment, translations: [...row.targets.values()].map(target => target.value),
     } })
+  }
+
+  private advanceEpoch(epoch: number) {
+    this.epoch = epoch
+    this.epochOffsetMs = Math.max(this.captionEndMs, this.epochOffsetMs + (this.timing?.elapsedMs ?? 0))
+    this.timing?.resetEpoch()
+    this.rows.clear()
+    this.speakerChanges.clear()
   }
 
   private applySpeaker(segment: CaptionSegment, speakerId: string, revision: number): boolean {

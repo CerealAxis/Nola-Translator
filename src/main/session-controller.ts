@@ -3,6 +3,7 @@ import { logDiagnostic } from './session-log'
 import type { EngineEvent, PrewarmConfig, PrewarmResult, SessionConfig } from '../shared/contracts'
 import { sessionConfigSchema } from '../shared/schemas'
 import { NO_TRANSLATION_LANGUAGE, type AppSettings, type CredentialProvider, type RecognitionProvider } from '../shared/settings'
+import { isDirectTranslator } from '../shared/live-translation'
 import { supportsIntermediateTranslation, translationOptionsOf } from '../shared/cloud-config'
 import { customCredentialSlot } from '../shared/custom-models'
 import { resolveSessionModelBindings } from '../shared/model-gateway'
@@ -190,6 +191,11 @@ export class SessionController {
       parsed.speechOutputDeviceId ??= startSettings.realtime?.speechOutputDeviceId
     }
     if (parsed.outputMode === 'source') parsed.targetLanguages = []
+    if (parsed.speechTargetLanguage && !parsed.targetLanguages.includes(parsed.speechTargetLanguage)) throw new Error('invalidConfiguration')
+    if (owner === 'desktop' && (parsed.targetLanguages.length > 3
+      || new Set(parsed.targetLanguages).size !== parsed.targetLanguages.length)) throw new Error('invalidConfiguration')
+    if (owner !== 'desktop' && isDirectTranslator(parsed.s2sModel)) throw new Error('invalidConfiguration')
+    if (parsed.s2sModel && parsed.targetLanguages.length !== 1) throw new Error('invalidConfiguration')
     parsed.compute = { ...startSettings.compute }
     parsed.max_segment_ms = startSettings.recognition.max_segment_ms ?? 10000
     parsed.silence_end_ms = startSettings.recognition.silence_end_ms ?? 800

@@ -8,6 +8,7 @@ import { astrBotChatPresets, type AstrBotChatService } from '../../../../shared/
 import { workspaceCapabilities, type WorkspaceConnection, type WorkspaceService } from '../../../../shared/model-workspace'
 import type { ProviderIconId } from './ProviderIconPicker'
 import { CHATGPT_PLAN_ENDPOINT, CHATGPT_PLAN_SERVICE } from '../../../../shared/chatgpt-plan'
+import { LIVE_SERVICES } from '../../../../shared/live-translation'
 
 export const capabilities = workspaceCapabilities
 export type Capability = typeof capabilities[number]
@@ -46,6 +47,8 @@ export const templates: Record<Service, Template> = {
   ollama: llmTemplate('ollama'),
   compatible: { name: '', endpoint: '', models: { LLM: [] } },
   aliyun: { name: 'Alibaba Cloud', endpoint: '', models: { ASR: ALIYUN_ASR_MODELS, S2S: REALTIME_S2S_MODELS } },
+  'openai-realtime': { ...LIVE_SERVICES['openai-realtime'], models: { S2S: [LIVE_SERVICES['openai-realtime'].model] } },
+  'gemini-live': { ...LIVE_SERVICES['gemini-live'], models: { S2S: [LIVE_SERVICES['gemini-live'].model] } },
   minimax: { name: 'MiniMax', endpoint: DEFAULT_SETTINGS.recognition.minimaxEndpoint!, models: { ASR: MINIMAX_RECOGNITION_MODELS } },
   index: { name: 'Index Translate', endpoint: INDEX_TRANSLATE_ENDPOINT, models: { MT: [INDEX_TRANSLATE_PUBLIC_MODEL] } },
   mymemory: { name: 'MyMemory', endpoint: DEFAULT_SETTINGS.translation.mymemoryEndpoint!, models: { MT: ['MyMemory'] } },

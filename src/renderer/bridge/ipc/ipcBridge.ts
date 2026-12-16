@@ -151,8 +151,9 @@ export function createIpcBridge(): NolaBridge {
     meetingMode: injectedApi()?.meetingMode ? {
       snapshot: () => call('meetingMode', api => api.meetingMode!.snapshot()),
       start: (settings, surface) => call('meetingMode', api => api.meetingMode!.start(settings, surface)),
-      stop: () => call('meetingMode', api => api.meetingMode!.stop()),
-      setPaused: paused => call('meetingMode', api => api.meetingMode!.setPaused(paused)),
+      update: (settings, surface, id) => call('meetingMode', api => api.meetingMode!.update(settings, surface, id)),
+      stop: id => call('meetingMode', api => api.meetingMode!.stop(id)),
+      setPaused: (paused, id) => call('meetingMode', api => api.meetingMode!.setPaused(paused, id)),
       onChanged: cb => subscribe('meetingMode', api => api.meetingMode?.onChanged ?? (() => () => undefined), cb),
     } : undefined,
     offline: {
@@ -197,6 +198,8 @@ export function createIpcBridge(): NolaBridge {
       prewarmModels: () => call('prewarmModels', (injected) => injected.prewarmModels()),
       ensureEngineReady: () => call('ensureEngineReady', (injected) => injected.ensureEngineReady()),
       stopSession: (sessionId) => call('stopSession', (injected) => injected.stopSession(sessionId)),
+      setSpeechRate: rate => { void call('setSpeechRate', async injected => injected.setSpeechRate(rate)) },
+      controlSpeech: (sessionId, action, language) => call('controlSpeech', injected => injected.controlSpeech(sessionId, action, language)),
       resolvePlayback: (sessionId, jobId, action) => call('resolvePlayback', injected => injected.resolvePlayback(sessionId, jobId, action)),
       setPaused: (sessionId, paused) => call('setSessionPaused', injected => injected.setSessionPaused(sessionId, paused)),
       /*
@@ -238,6 +241,10 @@ export function createIpcBridge(): NolaBridge {
       restartApp: () => call('restartApp', (injected) => injected.restartApp()),
     },
     meetings: {
+      search: query => call('searchMeetings', api => api.searchMeetings!(query)),
+      draft: (binding, transcript) => call('draftMeeting', api => api.draftMeeting!(binding, transcript)),
+      edit: (id, edit) => call('editMeeting', api => api.editMeeting!(id, edit)),
+      saveConversation: input => call('saveConversation', api => api.saveConversation!(input)),
       list: () => call('listMeetings', (injected) => injected.listMeetings()),
       get: (id) => call('getMeeting', (injected) => injected.getMeeting(id)),
       read: (id) => call('readMeeting', (injected) => injected.readMeeting(id)),
@@ -248,7 +255,7 @@ export function createIpcBridge(): NolaBridge {
        * The main process writes the file and returns its path; the UI opens it
        * from there.
        */
-      export: (id, format) => call('exportMeeting', (injected) => injected.exportMeeting(id, format)),
+      export: (id, format, options) => call('exportMeeting', (injected) => injected.exportMeeting(id, format, options)),
       audioUrl: (id) => call('getMeetingAudioUrl', (injected) => injected.getMeetingAudioUrl(id)),
     },
     diagnostics: {
@@ -269,6 +276,12 @@ export function createIpcBridge(): NolaBridge {
           if (!injected.printDocumentText) throw new MissingIpcApiError('printDocumentText')
           return injected.printDocumentText(pages)
         }),
+        onBrowserSubtitles: cb => injectedApi()?.onBrowserSubtitles?.(cb) ?? (() => {}),
+        shareCaptions: request => call('shareCaptions', api => {
+          if (!api.shareCaptions) throw new MissingIpcApiError('shareCaptions')
+          return api.shareCaptions(request)
+        }),
+        onShareChanged: cb => injectedApi()?.onShareChanged?.(cb) ?? (() => {}),
         configureObs: options => call('configureObs', injected => {
           if (!injected.configureObs) throw new MissingIpcApiError('configureObs')
           return injected.configureObs(options)

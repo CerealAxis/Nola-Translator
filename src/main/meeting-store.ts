@@ -4,6 +4,7 @@ import { join } from 'node:path'
 import { createHash, randomUUID } from 'node:crypto'
 
 import type { CaptionSegment, MeetingMeta } from '../shared/contracts'
+import { recordEdit, recordInput, type RecordEdit, type RecordHit, type RecordInput } from '../shared/meeting-record'
 
 const META_FILE = 'meeting.json'
 const SEGMENTS_FILE = 'segments.jsonl'
@@ -51,6 +52,11 @@ function lines(segment: CaptionSegment): string[] {
 
 export function exportText(segments: CaptionSegment[]): string {
   return segments.map((segment) => lines(segment).join('\n')).join('\n\n')
+}
+
+export function exportMarkdown(segments: CaptionSegment[], untimed = false): string {
+  return segments.map(row => (untimed ? '' : `**[${timestamp(row.startedAtMs, '.')}]**  \n`)
+    + lines(row).join('\n').replace(/\n/g, '  \n')).join('\n\n')
 }
 
 export function exportSrt(segments: CaptionSegment[]): string {
@@ -121,7 +127,41 @@ async function writeMeta(directory: string, meta: MeetingMeta): Promise<void> {
   await rename(temporary, target)
 }
 
+function applyEdits(rows: CaptionSegment[], edits: RecordEdit[]) {
+  const byId = new Map(rows.map(row => [row.segmentId, row]))
+  for (const edit of edits) {
+    if (edit.kind === 'undo') continue
+    for (const id of edit.ids) {
+      const row = byId.get(id)
+      if (!row) continue
+      if (edit.kind === 'flag') row.review = edit.value
+      if (edit.kind === 'speaker') {
+        row.speakerName = edit.name
+        if (edit.speaker) {
+          row.speakerId = edit.speaker
+          row.speakerNumber = edit.number
+        }
+      }
+      if (edit.kind === 'correct') {
+        if (edit.find && row.corrected) continue
+        const target = row.translations.find(t => t.targetLanguage === edit.language)
+        const original = edit.inSource ? row.sourceText : target?.text ?? ''
+        if (edit.find && !original.includes(edit.find)) continue
+        const text = edit.find ? original.split(edit.find).join(edit.value) : edit.value
+        if (edit.source !== undefined) row.sourceText = edit.source
+        if (edit.inSource) row.sourceText = text
+        else if (edit.language) row.translations = [...row.translations.filter(t => t !== target),
+          { targetLanguage: edit.language, text, state: 'complete', provider: 'manual' }]
+        if (!edit.find) row.corrected = true
+        row.revision++
+      }
+    }
+  }
+  return rows
+}
+
 export class MeetingStore {
+  private readonly index = new Map<string, { meta: MeetingMeta; speaker: string; lines: Omit<RecordHit, 'meetingId'>[] }>()
   private readonly cache = new Map<string, MeetingMeta>()
   private readonly queues = new Map<string, Promise<unknown>>()
   /** sessionId -> meetingId, for meetings still recording. */
@@ -164,7 +204,7 @@ export class MeetingStore {
           try {
             const raw = await readFile(join(this.root, String(entry.name), META_FILE), 'utf8')
             const meta = JSON.parse(raw) as MeetingMeta
-            return typeof meta?.meetingId === 'string' ? meta : null
+            return meta?.meetingId === entry.name ? meta : null
           } catch {
             return null
           }
@@ -191,16 +231,13 @@ export class MeetingStore {
       const state = meta.state ?? (meta.endedAtMs === undefined ? 'running' : 'completed')
       if (state !== 'running') continue
       const next: MeetingMeta = { ...meta, state: 'interrupted' }
-      // Game session metadata is finalized on stop; recover its duration and count from durable dialogue after a crash.
-      if (meta.sourceKind === 'game') {
-        const segments = await this.segments(meta.meetingId)
-        next.segmentCount = segments.length
-        if (segments.length) {
-          next.contentStartedAtMs = segments[0].startedAtMs
-          next.contentEndedAtMs = segments.reduce((end, item) => Math.max(end, item.endedAtMs ?? item.startedAtMs), 0)
-          next.durationMs = Math.max(0, next.contentEndedAtMs - next.contentStartedAtMs)
-          next.endedAtMs = next.startedAtMs + next.contentEndedAtMs
-        }
+      const segments = await this.segments(meta.meetingId)
+      next.segmentCount = segments.length
+      if (segments.length) {
+        next.contentStartedAtMs = segments[0].startedAtMs
+        next.contentEndedAtMs = segments.reduce((end, item) => Math.max(end, item.endedAtMs ?? item.startedAtMs), 0)
+        next.durationMs = Math.max(0, next.contentEndedAtMs - next.contentStartedAtMs)
+        next.endedAtMs = next.startedAtMs + next.contentEndedAtMs
       }
       this.cache.set(meta.meetingId, next)
       try {
@@ -278,6 +315,7 @@ export class MeetingStore {
     sourceLanguage: string
     targetLanguage: string
     recordAudio: boolean
+    sourceKind?: 'conversation' | 'browser'
     game?: { id: string; name: string }
   }): Promise<MeetingMeta> {
     const startedAtMs = Date.now()
@@ -287,6 +325,8 @@ export class MeetingStore {
       title: input.game?.name ?? '',
       titleIsCustom: !!input.game,
       ...(input.game && { sourceKind: 'game' as const, gameId: input.game.id }),
+      ...(input.sourceKind && { sourceKind: input.sourceKind }),
+      ...(input.recordAudio && { audioClock: 'capture' as const }),
       startedAtMs,
       state: 'running',
       durationMs: 0,
@@ -352,7 +392,7 @@ export class MeetingStore {
     })
   }
 
-  async finish(sessionId: string): Promise<MeetingMeta | null> {
+  async finish(sessionId: string, interrupted = false): Promise<MeetingMeta | null> {
     const meetingId = this.open.get(sessionId)
     if (!meetingId) return null
     return this.serialize(meetingId, async () => {
@@ -385,7 +425,7 @@ export class MeetingStore {
       const next: MeetingMeta = {
         ...meta,
         endedAtMs,
-        state: 'completed',
+        state: interrupted ? 'interrupted' : 'completed',
         durationMs: Math.max(0, durationMs),
         ...audio,
       }
@@ -472,11 +512,101 @@ export class MeetingStore {
     return this.cache.get(meetingId) ?? null
   }
 
-  async segments(meetingId: string): Promise<CaptionSegment[]> {
+  private async edits(meetingId: string): Promise<RecordEdit[]> {
     try {
-      return parseSegments(await readFile(join(this.directory(meetingId), SEGMENTS_FILE), 'utf8'))
-    } catch {
-      return []
+      return recordEdit.array().parse(JSON.parse(await readFile(join(this.directory(meetingId), 'edits.json'), 'utf8')))
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code === 'ENOENT') return []
+      throw error
+    }
+  }
+
+  async segments(meetingId: string): Promise<CaptionSegment[]> {
+    if (!this.cache.has(meetingId)) return []
+    try {
+      const rows = parseSegments(await readFile(join(this.directory(meetingId), SEGMENTS_FILE), 'utf8'))
+      return applyEdits(rows, await this.edits(meetingId))
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code === 'ENOENT') return []
+      throw error
+    }
+  }
+
+  async edit(meetingId: string, edit: RecordEdit) {
+    return this.serialize(meetingId, async () => {
+      const meta = this.get(meetingId)
+      if (!meta) throw new Error('MEETING_NOT_FOUND')
+      const history = await this.edits(meetingId)
+      if (edit.kind === 'undo') history.pop()
+      else history.push(edit)
+      const file = join(this.directory(meetingId), 'edits.json')
+      await writeFile(file + '.tmp', JSON.stringify(history), 'utf8')
+      await rename(file + '.tmp', file)
+      const next = { ...meta, editVersion: history.length }
+      this.cache.set(meetingId, next)
+      await writeMeta(this.directory(meetingId), next)
+      return next
+    })
+  }
+
+  async search(query: string, speaker = 'Speaker {number}', unknown = 'Unknown speaker') {
+    const needle = query.trim().toLowerCase()
+    const hits: RecordHit[] = []
+    if (!needle) return hits
+    for (const meta of this.list()) {
+      const meetingId = meta.meetingId
+      let entry = this.index.get(meetingId)
+      if (entry?.meta !== meta || entry.speaker !== speaker) {
+        const lines: Omit<RecordHit, 'meetingId'>[] = []
+        if (meta.notes) lines.push({ fragment: meta.notes })
+        for (const row of await this.segments(meetingId)) {
+          const id = row.segmentId
+          lines.push({ id, fragment: row.sourceText })
+          lines.push({ id, fragment: row.speakerName || (row.speakerNumber
+            ? speaker.replace('{number}', String(row.speakerNumber)) : unknown) })
+          for (const target of row.translations) {
+            if (target.text) lines.push({ id, fragment: target.text, language: target.targetLanguage })
+          }
+        }
+        entry = { meta, speaker, lines }
+        if (this.cache.get(meetingId) === meta) this.index.set(meetingId, entry)
+      }
+      for (const line of entry.lines) {
+        const pos = line.fragment.toLowerCase().indexOf(needle)
+        if (pos < 0) continue
+        hits.push({ meetingId, ...line, fragment: line.fragment.slice(Math.max(0, pos - 30), pos + needle.length + 40) })
+        break
+      }
+    }
+    return hits
+  }
+
+  async importCaptions(input: RecordInput): Promise<MeetingMeta> {
+    const { title, sourceLanguage, targetLanguage, cues } = recordInput.parse(input)
+    const meta = await this.begin({ sourceLanguage, targetLanguage, recordAudio: false,
+      sourceKind: cues.some(row => row.direction) ? 'conversation' : 'browser' })
+    try {
+      const rows: CaptionSegment[] = cues.map((cue, i) => ({
+        segmentId: String(i), revision: 1, isFinal: true, direction: cue.direction,
+        startedAtMs: Math.round(cue.start * 1000), endedAtMs: Math.round(cue.end * 1000),
+        sourceText: cue.source, sourceLanguage: cue.sourceLanguage ?? (cue.direction === 'downlink' ? targetLanguage : sourceLanguage),
+        translations: cue.target ? [{ text: cue.target, provider: 'caption', state: 'complete',
+          targetLanguage: cue.targetLanguage ?? (cue.direction === 'downlink' ? sourceLanguage : targetLanguage) }] : [],
+      }))
+      const first = rows.reduce((t, row) => Math.min(t, row.startedAtMs), Infinity)
+      const last = rows.reduce((t, row) => Math.max(t, row.endedAtMs ?? row.startedAtMs), 0)
+      const next: MeetingMeta = { ...meta, title: title.trim().slice(0, 120), titleIsCustom: !!title.trim(),
+        ...(last === 0 && { untimed: true }),
+        segmentCount: rows.length, contentStartedAtMs: first, contentEndedAtMs: last, durationMs: last - first,
+        endedAtMs: Date.now(), state: 'completed' }
+      const dir = this.directory(meta.meetingId)
+      await writeFile(join(dir, SEGMENTS_FILE), rows.map(row => JSON.stringify(row)).join('\n') + '\n', 'utf8')
+      await writeMeta(dir, next)
+      this.cache.set(meta.meetingId, next)
+      return next
+    } catch (error) {
+      await this.abandon(meta.meetingId)
+      throw error
     }
   }
 
@@ -506,9 +636,12 @@ export class MeetingStore {
   }
 
   async remove(meetingId: string): Promise<void> {
+    const meta = this.cache.get(meetingId)
+    if (meta?.sourceKind === 'conversation' && meta.state === 'running') throw new Error('MEETING_IN_PROGRESS')
     this.open.delete([...this.open.entries()].find(([, value]) => value === meetingId)?.[0] ?? '')
     await this.serialize(meetingId, async () => {
       this.cache.delete(meetingId)
+      this.index.delete(meetingId)
       await rm(this.directory(meetingId), { recursive: true, force: true })
     })
   }

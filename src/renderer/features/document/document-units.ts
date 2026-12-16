@@ -1,4 +1,6 @@
 export interface ParsedDocument {
+  protectedCount?: number
+  rejectedCount?: () => number
   chunks: string[]
   exportFile: (translations: Record<number, string>, bilingual: boolean) => Promise<Blob>
 }

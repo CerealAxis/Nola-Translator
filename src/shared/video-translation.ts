@@ -3,12 +3,17 @@ import { z } from 'zod'
 import { ttsVoiceRefSchema } from './tts/voice-ref'
 
 export function supportsVideoContext(binding: string) {
-  return binding.startsWith('mt-custom:') || binding.startsWith('resource:qwen35-')
+  return binding.startsWith('structured:') || binding.startsWith('mt-custom:') || binding.startsWith('resource:qwen35-')
     || binding.startsWith('resource:hy-mt') || binding === 'cloud:index-translate'
 }
 
 const color = z.string().regex(/^#[0-9a-f]{6}$/i)
-const cue = z.object({
+export const cue = z.object({
+  id: z.string().max(96).optional(), line: z.number().int().nonnegative().optional(),
+  protected: z.boolean().optional(), locked: z.boolean().optional(), keepEmpty: z.boolean().optional(),
+  review: z.boolean().optional(), ignored: z.boolean().optional(), failed: z.boolean().optional(),
+  cacheKey: z.string().max(128).optional(), old: z.string().max(64000).optional(),
+  revision: z.number().int().nonnegative().optional(),
   start: z.number().nonnegative(), end: z.number().positive(),
   source: z.string().max(64000), target: z.string().max(64000), speaker: z.number().int().positive().optional(),
 }).refine(row => row.end > row.start)
@@ -23,6 +28,9 @@ export const videoRequestSchema = z.object({
     speaker: z.boolean(), punct: z.enum(['off', 'rules', 'llm']), splitModel: z.string().max(512), glossary: z.boolean(), context: z.boolean(),
     dub: z.boolean(), rate: z.number().min(0.5).max(2), speed: z.boolean(), slow: z.boolean(),
     noise: z.boolean(), music: z.boolean(), volume: z.number().min(0).max(100),
+    targetFirst: z.boolean().optional(), speakerVoices: z.record(z.string().regex(/^\d+$/), ttsVoiceRefSchema).optional(),
+    targetColor: color.optional(), targetSize: z.number().min(12).max(48).optional(),
+    targetFont: z.string().min(1).max(128).regex(/^[\p{L}\p{M}\p{N} ._()-]+$/u).optional(),
     display: z.enum(['both', 'source', 'target']), position: z.enum(['top', 'bottom', 'custom']),
     align: z.enum(['left', 'center', 'right']), x: z.number().min(0).max(100), y: z.number().min(0).max(100),
     font: z.string().min(1).max(128).regex(/^[\p{L}\p{M}\p{N} ._()-]+$/u),
@@ -55,6 +63,8 @@ export type VideoStage = 'asr' | 'mt' | 'tts' | 'sync' | 'audio' | 'output' | 's
 export interface VideoProgress { id: string; stage: VideoStage; done: number; total: number }
 export interface VideoResult { cues: VideoCue[]; path?: string; cancelled?: boolean }
 export interface VideoBridge {
+  job(request: import('./video-jobs').VideoCommand, file?: File): Promise<import('./video-jobs').VideoReply>
+  onJobs(listener: (event: import('./video-jobs').VideoUpdate) => void): () => void
   processVideo(request: VideoRequest, file: File | null): Promise<VideoResult>
   onVideoProgress(listener: (event: VideoProgress) => void): () => void
 }

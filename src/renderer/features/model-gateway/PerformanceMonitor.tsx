@@ -8,6 +8,8 @@ import { Switch, SwitchThumb } from '@/components/ui/switch'
 import { ChartContainer, ChartTooltip, ChartTooltipContent } from '@/components/ui/chart'
 import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { performanceWindow, type Sample } from './performance-monitor-data'
+import { useI18n } from '@/i18n'
+import { liveText } from '@/i18n/live-translation'
 import { useMonitorCopy } from './performance-monitor-copy'
 import type { GatewayPerformanceSnapshot } from '../../../shared/gateway-performance'
 
@@ -103,6 +105,7 @@ function TaskProportion({ active, queued, activeLabel, queuedLabel }: {
 
 export function PerformanceMonitor({ read }: { read?: () => Promise<GatewayPerformanceSnapshot> }) {
   const c = useMonitorCopy()
+  const { language } = useI18n()
   const [model, setModel] = useState('all')
   const [gpu, setGpu] = useState('all')
   const [minutes, setMinutes] = useState('5')
@@ -193,6 +196,19 @@ export function PerformanceMonitor({ read }: { read?: () => Promise<GatewayPerfo
         </Popover>
       </div>
     </header>
+    {!!snapshot.live?.length && <section className="monitor-tile">
+      <table className="w-full text-start type-muted tabular-nums">
+        <thead><tr>
+          <th className="text-start">{liveText(language, 'timing')}</th>
+          <th>P50 · ms</th><th>P95 · ms</th><th>n</th><th>{liveText(language, 'failed')}</th>
+        </tr></thead>
+        <tbody>{snapshot.live.map(row => <tr key={row.stage} className="text-center">
+          <th className="text-start font-normal">{liveText(language, row.stage)}</th>
+          <td>{row.p50 ?? '—'}</td><td>{row.p95 ?? '—'}</td><td>{row.applicable ? row.count : 'N/A'}</td>
+          <td>{!row.applicable ? 'N/A' : row.failed === undefined ? '—' : row.failed + ' / ' + row.total}</td>
+        </tr>)}</tbody>
+      </table>
+    </section>}
     <Appearance.Provider value={{ grid, legend, start: data.start, end: data.end }}>
     <div className="monitor-tiles" data-compact={scale === 0} style={{ '--monitor-columns': columns, '--monitor-chart-height': `${height}rem` } as CSSProperties}>
       <Plot title={c('latency')} data={data.eventData} series={modelLines} events unit="ms" bucketMs={data.bucketMs} headingValue={`ms · ${c('logScale')}`} />

@@ -3,7 +3,7 @@ import type { VideoCue } from '../shared/video-translation'
 
 // SenseVoice returns text without word timestamps. Keep the original pause boundaries
 // through recognition, even when music fills the gaps between phrases.
-export async function detectSpeech(path: string, rate: number, signal: AbortSignal) {
+export async function audioLevels(path: string, rate: number, signal: AbortSignal) {
   const frame = rate * 0.04
   const levels: number[] = []
   let energy = 0
@@ -21,6 +21,11 @@ export async function detectSpeech(path: string, rate: number, signal: AbortSign
   }
   if (samples % frame) levels.push(10 * Math.log10(energy / (samples % frame) + 1e-9))
 
+  return { levels, samples }
+}
+
+export async function detectSpeech(path: string, rate: number, signal: AbortSignal) {
+  const { levels, samples } = await audioLevels(path, rate, signal)
   const spans: Array<{ start: number; end: number }> = []
   let start = -1
   let last = -1

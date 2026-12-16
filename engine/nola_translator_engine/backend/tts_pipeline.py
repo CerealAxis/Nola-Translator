@@ -66,6 +66,9 @@ class TtsPipeline:
         self._ready: dict[str, tuple[TtsJob, SynthesisResult, int]] = {}
         self._failures: dict[str, ErrorPayload] = {}
         self._order = 0
+        self.muted = False
+        self.language: str | None = None
+        self._ignored_segments: set[str] = set()
         self._closed = False
         self._attachment = 0
 
@@ -88,6 +91,8 @@ class TtsPipeline:
         return True
 
     def translation_committed(self, payload: dict[str, Any]) -> bool:
+        if self._closed or self.muted or payload.get("segment_id") in self._ignored_segments:
+            return False
         text = payload.get("text")
         commit_id = payload.get("commit_id")
         if not isinstance(text, str) or not text.strip() or not isinstance(commit_id, str) or not payload.get("target_language"):
@@ -135,6 +140,8 @@ class TtsPipeline:
             try:
                 await self._emit("synthesis_state", self._state(job, "running"))
                 started = unix_ms() if self.latency_detection and job.origin_epoch == self.epoch else None
+                if self.history:
+                    self.history.check_voice(job)
                 result = await asyncio.wait_for(self.gateway.synthesize(
                     CallContext(operation=Operation.SYNTHESIZE, task_id=job.job_id,
                                 pipeline_id=self.pipeline_id, epoch=self.epoch,
@@ -145,6 +152,7 @@ class TtsPipeline:
                     request=MatchRequest(operation=Operation.SYNTHESIZE, model_id=job.model_id,
                                          target_language=job.target_language, required_outputs=["speech"]),
                 ), timeout=self.deadline_s)
+                ready = unix_ms() if started is not None else None
                 samples = sum(len(chunk.pcm) // (2 * chunk.channels) for chunk in result.chunks)
                 if samples <= 0:
                     raise ValueError("Synthesis returned no audio")
@@ -172,10 +180,10 @@ class TtsPipeline:
             if self.queue.mark_ready(job.job_id, job.synthesis_attempt):
                 self._ready[job.job_id] = (job, result, samples)
                 if started is not None and job.origin_epoch == self.epoch:
-                    ready = unix_ms()
                     fields = {"segment_id": job.segment_id, "provider": job.model_id, "audio_stream_id": job.job_id}
                     await self._emit("latency_observation", {**fields, "kind": "synthesis_started", "at_ms": started})
-                    await self._emit("latency_observation", {**fields, "kind": "audio_ready", "at_ms": ready})
+                    await self._emit("latency_observation", {**fields, "kind": "audio_ready", "at_ms": ready,
+                                                               "audio_ms": samples * 1000 / result.chunks[0].sample_rate})
                 await self._emit("synthesis_state", self._state(job, "complete"))
                 self._play_wake.set()
 
@@ -191,7 +199,11 @@ class TtsPipeline:
                     payload = self._state(job, state)
                     if state == "failed" and job.job_id in self._failures:
                         payload["failure"] = self._failures[job.job_id].model_dump(mode="json")
-                    await self._emit("synthesis_state" if state == "failed" else "playback_state", payload)
+                    if state == "failed":
+                        await self._emit("synthesis_state", payload)
+                    else:
+                        await self._emit("playback_state", {"state": state, "job_id": job.job_id,
+                                                            "playback_generation": self.queue.generation})
                     last_blocked = key
                     continue
             else:
@@ -224,6 +236,22 @@ class TtsPipeline:
         if accepted and state in ("finished", "interrupted", "unknown"):
             self._play_wake.set()
         return accepted
+
+    def catch_up(self, segments, *, language=None, mute=False) -> int:
+        generation = self.queue.catch_up()
+        self.language = language or self.language
+        self.muted = mute
+        self._ignored_segments = set(segments)
+        if self.history:
+            self.history.close()
+        self._ready.clear()
+        self._failures.clear()
+        if self._synth_task:
+            self._synth_task.cancel()
+            self._synth_task = asyncio.create_task(self._synthesize())
+        self._play_wake.set()
+        self._idle.set()
+        return generation
 
     def pause(self) -> int:
         generation = self.queue.pause()

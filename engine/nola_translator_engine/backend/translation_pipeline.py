@@ -622,7 +622,10 @@ class TranslationScheduler:
         }
 
     def _error_payload(self, task: _Task, error: Exception) -> dict[str, Any]:
-        return self._error_event_payload(task.key[2], error, task.task_id)
+        payload = self._error_event_payload(task.key[2], error, task.task_id)
+        payload["error"]["scope"] = "task"
+        payload["error"]["safe_details"]["target_language"] = task.key[3]
+        return payload
 
     def _error_event_payload(self, segment_id: str, error: Exception, task_id: str | None = None) -> dict[str, Any]:
         from ..debug_log import log_exception

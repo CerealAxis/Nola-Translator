@@ -16,7 +16,7 @@ export const DEFAULT_STORAGE_POLICY: StoragePolicy = { cacheLimitGb: 0, cacheDay
 export interface DesktopDataEntry { name: string; kind: DesktopDataKind }
 export const DESKTOP_DATA_ENTRIES: readonly DesktopDataEntry[] = [
   ...['settings.json', 'screen-translation.json', 'glossary.json', 'word-rules.json', 'text-processing.json', 'game-translation.json', 'workspace-window.json'].map(name => ({ name, kind: 'configuration' as const })),
-  ...['history.jsonl', 'meetings', 'comics', 'local-call'].map(name => ({ name, kind: 'content' as const })),
+  ...['history.jsonl', 'meetings', 'video-projects', 'comics', 'local-call'].map(name => ({ name, kind: 'content' as const })),
   { name: 'voices.sqlite3', kind: 'content' }, { name: 'voices', kind: 'audio' },
   { name: 'credentials.json', kind: 'credentials' }, { name: 'session-journal', kind: 'runtime' },
   { name: 'models', kind: 'models' }, { name: 'runtimes', kind: 'models' },

@@ -1,16 +1,17 @@
 import type { WordRulesDocument } from '../shared/word-rules'
 import { execFile } from 'node:child_process'
-import { randomUUID } from 'node:crypto'
-import { mkdtemp, open, readFile, rename, rm, stat, writeFile } from 'node:fs/promises'
+import { randomUUID, createHash } from 'node:crypto'
+import { constants } from 'node:fs'
+import { copyFile, mkdtemp, open, readFile, link, mkdir, rm, stat, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { promisify } from 'node:util'
-import { supportsTranslationOptimization } from '../shared/text-processing'
-import { captionPlacement, maskVideoCue, supportsVideoContext } from '../shared/video-translation'
+import { captionText, writeSubtitles } from '../shared/video-subtitles'
+import { captionPlacement, maskVideoCue } from '../shared/video-translation'
 import type { VideoCue, VideoProgress, VideoRequest, VideoStage } from '../shared/video-translation'
 import type { DirectModelRequest, DirectModelResult } from '../shared/agent-workspace'
 import type { EngineLaunchSpec } from './engine-process'
-import { detectSpeech, segmentCues } from './video-segmentation'
+import { audioLevels, detectSpeech, segmentCues } from './video-segmentation'
 import { pcmWav } from './tts/adapters/audio-utils'
 
 const exec = promisify(execFile)
@@ -30,7 +31,11 @@ const pcm = (rate: number) => ['-f', 's16le', '-ar', String(rate), '-ac', '1']
 const voiceRate = 24000
 const speechRate = 16000
 
-type MediaServices = {
+export type MediaServices = {
+  voice?: (request: import('../shared/tts/synthesis').TtsSynthesisRequest) => Promise<import('../shared/tts/synthesis').ResolvedTtsRequest>
+  cache?: string
+  checkpoint?: (rows: VideoCue[]) => void
+  resume?: VideoCue[]
   wordRules?: () => Promise<WordRulesDocument>
   ffmpeg: string
   segment: (binding: string, texts: string[], progress: (index: number) => void) => Promise<string[][]>
@@ -64,7 +69,7 @@ function speechSpans(log: string, duration: number) {
   return joined
 }
 
-function styledCaptions(cues: VideoCue[], { options }: VideoRequest, scale: number, width: number) {
+export function styledCaptions(cues: VideoCue[], { options }: VideoRequest, scale: number, width: number) {
   const { x, y, alignment } = captionPlacement(options)
   const position = '{\\pos(' + Math.round(width * x / 100) + ',' + Math.round(540 * y / 100) + ')}'
   const color = (hex: string, opacity = 100) => {
@@ -88,24 +93,25 @@ function styledCaptions(cues: VideoCue[], { options }: VideoRequest, scale: numb
     '[Events]', 'Format: Layer,Start,End,Style,Name,MarginL,MarginR,MarginV,Effect,Text',
   ]
   for (const row of cues) {
-    const text = options.display === 'both' ? [row.source, row.target].filter(Boolean).join('\n') : row[options.display]
+    const text = captionText(row, options.display, options.targetFirst)
     if (!text.trim()) continue
-    const escaped = text.replace(/\\/g, '\\\u2060').replace(/[{}]/g, '\\$&').replace(/\r\n?|\n/g, '\\N')
+    const escape = (text: string) => text.replace(/\\/g, '\\\u2060').replace(/[{}]/g, '\\$&').replace(/\r\n?|\n/g, '\\N')
+    const translated = '{\\fn' + (options.targetFont || options.font) + '\\fs' + (options.targetSize || options.size) +
+      '\\1c' + color(options.targetColor || options.foreground) + '}' + escape(row.target) + '{\\r}'
+    const escaped = options.display === 'both' && row.target
+      ? (options.targetFirst ? [translated, escape(row.source)] : [escape(row.source), translated]).filter(Boolean).join('\\N')
+      : escape(text)
     lines.push(['Dialogue: 0', time(row.start), time(row.end), 'Default', '', 0, 0, 0, '', position + escaped].join(','))
   }
   return lines.join('\n')
 }
 
-function subtitleFile(cues: VideoCue[], request: VideoRequest, scale: number) {
-  const time = (seconds: number) => {
-    const ms = Math.round(seconds * scale * 1000)
-    const clock = [Math.floor(ms / 3600000), Math.floor(ms / 60000) % 60, Math.floor(ms / 1000) % 60]
-    return clock.map(n => String(n).padStart(2, '0')).join(':') + ',' + String(ms % 1000).padStart(3, '0')
+export async function publishVideoFile(temp: string, destination: string) {
+  try { await link(temp, destination) }
+  catch (error) {
+    if (!['ENOSYS', 'EPERM', 'ENOTSUP', 'EXDEV', 'EINVAL'].includes((error as NodeJS.ErrnoException).code ?? '')) throw error
+    await copyFile(temp, destination, constants.COPYFILE_EXCL)
   }
-  return cues.map((cue, i) => {
-    const text = request.options.display === 'both' ? [cue.source, cue.target] : [cue[request.options.display]]
-    return [i + 1, time(cue.start) + ' --> ' + time(cue.end), ...text.filter(Boolean)].join('\n')
-  }).join('\n\n')
 }
 
 export async function processVideo(request: VideoRequest, input: string, destination: string | undefined,
@@ -134,7 +140,7 @@ export async function processVideo(request: VideoRequest, input: string, destina
     const spans = options.punct === 'off'
       ? speechSpans(log, duration)
       : await detectSpeech(data, speechRate, signal)
-    const cues: VideoCue[] = []
+    const cues: VideoCue[] = services.resume ? [...services.resume] : []
     let labels: Array<number | null> = []
     if (options.speaker && spans.some(span => span.end - span.start >= 2)) {
       report('speaker')
@@ -146,19 +152,22 @@ export async function processVideo(request: VideoRequest, input: string, destina
     const audio = await open(data, 'r')
     try {
       for (const [index, span] of spans.entries()) {
+        if (index < cues.length) continue
         report('asr', index, spans.length)
         const first = Math.round(span.start * speechRate)
         const samples = Buffer.alloc((Math.round(span.end * speechRate) - first) * 2)
         await audio.read(samples, 0, samples.length, first * 2)
         const result = await infer('asr', { scenario: 'video', audio: 'data:audio/wav;base64,' + pcmWav(samples, speechRate).toString('base64') })
-        if (result.text.trim()) cues.push({ ...span, speaker: labels[index] ?? undefined, source: result.text.trim(), target: '' })
+        cues.push({ ...span, speaker: labels[index] ?? undefined, source: result.text.trim(), target: '' })
+        services.checkpoint?.(cues)
       }
     } finally {
       await audio.close()
     }
-    if (!cues.length) throw new Error('VIDEO_NO_SPEECH')
-    if (options.punct === 'off') return cues
-    return segmentCues(cues, options.punct === 'llm'
+    const valid = cues.filter(cue => cue.source)
+    if (!valid.length) throw new Error('VIDEO_NO_SPEECH')
+    if (options.punct === 'off') return valid
+    return segmentCues(valid, options.punct === 'llm'
       ? texts => services.segment(options.splitModel, texts, index => report('punct', index, texts.length))
       : undefined)
   }
@@ -169,26 +178,9 @@ export async function processVideo(request: VideoRequest, input: string, destina
       if (!result.text.trim()) throw new Error('VIDEO_EMPTY_TRANSLATION')
       return result.text.trim()
     }
-    for (let i = 0; i < cues.length;) {
+    for (const [i, row] of cues.entries()) {
       report('mt', i, cues.length)
-      const first = cues[i]
-      if (first.target.trim() || !first.source.trim()) { i++; continue }
-      const group = [first]
-      while (options.context && supportsVideoContext(options.mt) && group.length < 4) {
-        const next = cues[i + group.length]
-        if (!next?.source.trim() || next.target.trim() || next.speaker !== first.speaker || next.start - group.at(-1)!.end > 3) break
-        group.push(next)
-      }
-      if (group.length > 1) {
-        const lines = (await translateText(group.map(row => row.source.replace(/\s+/g, ' ')).join('\n'))).split(/\r?\n/).filter(s => s.trim())
-        if (lines.length === group.length) {
-          group.forEach((row, n) => { row.target = lines[n].trim() })
-          i += group.length
-          continue
-        }
-      }
-      for (const row of group) row.target = await translateText(row.source)
-      i += group.length
+      if (!row.target.trim() && row.source.trim() && !row.keepEmpty && !row.protected) row.target = await translateText(row.source)
     }
   }
 
@@ -199,11 +191,26 @@ export async function processVideo(request: VideoRequest, input: string, destina
     let scale = 1
     for (const [i, line] of lines.entries()) {
       report('tts', i, lines.length)
-      const { audio } = await infer('tts', { text: line.target, voiceRef: options.voice })
-      if (!audio) throw new Error('VIDEO_NO_AUDIO')
-      await writeFile(local('speech'), Buffer.from(audio.slice(audio.indexOf(',') + 1), 'base64'))
-      const tempo = options.rate === 1 ? [] : ['-af', 'atempo=' + options.rate]
-      await ffmpeg(['-i', 'speech', ...tempo, ...pcm(voiceRate), i + '.pcm'])
+      const voiceRef = line.speaker && options.speakerVoices?.[String(line.speaker)] || options.voice
+      const resolved = voiceRef && await services.voice?.({ schemaVersion: 1, requestId: randomUUID(), modelBinding: options.tts,
+        voiceRef, text: line.target, targetLanguage: target })
+      const cacheable = services.cache && (resolved || voiceRef?.kind === 'preset' || voiceRef?.kind === 'engine-default')
+      const key = createHash('sha256').update(JSON.stringify([options.tts, voiceRef, line.target, line.speaker, target, options.rate,
+        resolved?.profileRevision, resolved?.voiceEpoch, resolved?.capabilityRevision, resolved?.conditioning])).digest('hex')
+      const cached = cacheable ? join(services.cache!, key + '.pcm') : undefined
+      const path = local(i + '.pcm')
+      const hit = cached && await publishVideoFile(cached, path).then(() => true, () => false)
+      if (!hit) {
+        const { audio } = await infer('tts', { text: line.target,
+          voiceRef: voiceRef?.kind === 'profile' && resolved?.profileRevision ? { ...voiceRef, revision: resolved.profileRevision } : voiceRef })
+        if (!audio) throw new Error('VIDEO_NO_AUDIO')
+        await writeFile(local('speech'), Buffer.from(audio.slice(audio.indexOf(',') + 1), 'base64'))
+        const tempo = options.rate === 1 ? [] : ['-af', 'atempo=' + options.rate]
+        await ffmpeg(['-i', 'speech', ...tempo, ...pcm(voiceRate), i + '.pcm'])
+        if (cached) {
+          await mkdir(services.cache!, { recursive: true }).then(() => publishVideoFile(path, cached)).catch(() => {})
+        }
+      }
       const duration = (await stat(local(i + '.pcm'))).size / (voiceRate * 2)
       durations.push(duration)
       if (options.slow) scale = Math.max(scale, Math.min(2, duration / (line.end - line.start) / (options.speed ? 1.2 : 1)))
@@ -232,6 +239,10 @@ export async function processVideo(request: VideoRequest, input: string, destina
   }
 
   async function render(cues: VideoCue[], output: string) {
+    if (services.wordRules) {
+      const rules = await services.wordRules()
+      cues = cues.map(cue => maskVideoCue(cue, rules, source, target))
+    }
     const { scale, end } = options.dub ? await dub(cues) : { scale: 1, end: 0 }
     report('output')
     const info = await ffmpeg(['-i', input, '-map', '0:v:0', '-frames:v', '1', '-f', 'null', '-'], true)
@@ -246,10 +257,6 @@ export async function processVideo(request: VideoRequest, input: string, destina
       args.push(...pcm(voiceRate), '-i', 'dub.pcm')
       if (duration && end > duration) video.push('tpad=stop_mode=clone:stop_duration=' + (end - duration))
     }
-    if (options.embed !== 'none' && services.wordRules && supportsTranslationOptimization(options.mt)) {
-      const rules = await services.wordRules()
-      cues = cues.map(cue => maskVideoCue(cue, rules, source, target))
-    }
     if (options.embed === 'hard') {
       const dimensions = /Video:[^\n]*?\b([1-9]\d*)x([1-9]\d*)\b/.exec(info)
       const width = dimensions ? Math.round(540 * Number(dimensions[1]) / Number(dimensions[2])) : 960
@@ -258,7 +265,9 @@ export async function processVideo(request: VideoRequest, input: string, destina
       const justify = { left: 1, center: 2, right: 3 }[options.align]
       video.push('subtitles=captions.ass:force_style=Justify=' + justify)
     } else if (options.embed === 'soft') {
-      await writeFile(local('captions.srt'), subtitleFile(cues, request, scale))
+      await writeFile(local('captions.srt'), writeSubtitles(undefined, cues.map(row => ({
+        ...row, start: row.start * scale, end: row.end * scale,
+      })), options.display, 'srt', options.targetFirst))
       args.push('-i', 'captions.srt')
     }
     args.push('-map', '0:v:0')
@@ -284,21 +293,47 @@ export async function processVideo(request: VideoRequest, input: string, destina
     try {
       await ffmpeg([...args, temp])
       signal.throwIfAborted()
-      await rename(temp, output)
+      if (!(await stat(temp)).size) throw new Error('VIDEO_EMPTY_FILE')
+      await publishVideoFile(temp, output)
     } finally {
       await rm(temp, { force: true })
     }
   }
 
   try {
-    const needsText = request.action !== 'export' || options.dub || options.embed !== 'none'
-    const cues = request.cues.length || !needsText ? request.cues : await recognize()
-    if (request.action === 'translate' || (request.action === 'export' && (options.dub || (needsText && options.display !== 'source')))) {
-      await translate(cues)
-    }
+    const cues = request.action === 'recognize' || (request.action === 'translate' && !request.cues.length)
+      ? await recognize() : request.cues
+    if (request.action === 'translate') await translate(cues)
     if (destination) await render(cues, destination)
     return { cues, path: destination }
   } finally {
     await rm(directory, { recursive: true, force: true })
+  }
+}
+
+export async function inspectVideo(input: string, request: VideoRequest, executable: string, at?: number) {
+  const dir = await mkdtemp(join(tmpdir(), 'nola-inspect-'))
+  const signal = AbortSignal.timeout(180000)
+  const run = (args: string[]) => runMediaTool(executable,
+    ['-nostdin', '-hide_banner', '-nostats', '-protocol_whitelist', 'file,pipe', ...args], dir, signal)
+  try {
+    if (at === undefined) {
+      const file = join(dir, 'source.pcm')
+      await run(['-i', input, '-map', '0:a:0', ...pcm(speechRate), file])
+      const { levels } = await audioLevels(file, speechRate, signal)
+      return { levels: levels.map(value => Math.max(0, Math.round(100 + value))) }
+    }
+    const seek = ['-ss', String(at), '-i', input, '-map', '0:v:0', '-frames:v', '1']
+    const { stderr } = await run([...seek, '-f', 'null', '-'])
+    const dimensions = /Video:[^\n]*?\b([1-9]\d*)x([1-9]\d*)\b/.exec(stderr)
+    const width = dimensions ? Math.round(540 * Number(dimensions[1]) / Number(dimensions[2])) : 960
+    const active = request.cues.filter(cue => cue.start <= at && cue.end > at).map(cue => ({ ...cue, start: 0, end: 10 }))
+    await writeFile(join(dir, 'captions.ass'), styledCaptions(active, request, 1, width))
+    const justify = { left: 1, center: 2, right: 3 }[request.options.align]
+    const log = await run([...seek, '-vf', 'subtitles=captions.ass:force_style=Justify=' + justify, '-update', '1', 'preview.png'])
+    const fonts = [...new Set(Array.from(log.stderr.matchAll(/fontselect:\s*(.+)/g), m => m[1].split('->').at(-1)!.trim().split(/[/\\]/).at(-1)!))]
+    return { image: 'data:image/png;base64,' + (await readFile(join(dir, 'preview.png'))).toString('base64'), fonts }
+  } finally {
+    await rm(dir, { recursive: true, force: true })
   }
 }

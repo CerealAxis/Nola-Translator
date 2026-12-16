@@ -203,13 +203,13 @@ export function LlmPreviewEditor({ provider, model, existingIds = [], local = fa
               update('reasoningLevels', reasoningLevels.map((item, position) => position === index ? value : item))
             }} />
           <InputGroupAddon align="inline-end">
-            <Button variant="bare" size="icon-xs" type="button" aria-label={copy.removeLevel + ' ' + (index + 1)}
+            <Button variant="bare" size="icon-xs" type="button" tooltip={copy.removeLevel + ' ' + (index + 1)} aria-label={copy.removeLevel + ' ' + (index + 1)}
               disabled={local && reasoningLevels.length === 1}
               onClick={() => update('reasoningLevels', reasoningLevels.filter((_, position) => position !== index))}><X /></Button>
           </InputGroupAddon>
         </InputGroup>)}
         <Button variant="secondary" size="icon-sm" type="button" disabled={local && !missingLocalLevel}
-          aria-label={copy.addLevel} onClick={() => update('reasoningLevels', local
+          tooltip={copy.addLevel} aria-label={copy.addLevel} onClick={() => update('reasoningLevels', local
             ? LOCAL_REASONING_LEVELS.filter(level => level === missingLocalLevel || reasoningLevels.includes(level))
             : [...reasoningLevels, ''])}><Plus /></Button>
       </div>

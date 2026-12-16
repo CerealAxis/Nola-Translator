@@ -29,6 +29,7 @@ export function planGlossaryImport(existing: readonly GlossaryEntry[], incoming:
 
 export function parseGlossaryCsv(content: string, makeId: () => string = () => crypto.randomUUID()): GlossaryCsvResult {
   if (new TextEncoder().encode(content).length > 40 * 1024 * 1024) throw new Error('capReached')
+  const delimiter = content.split(/\r?\n/, 1)[0].includes('\t') ? '\t' : ','
   const rows: Array<{ line: number; fields: string[] }> = []
   let fields: string[] = [], value = '', quoted = false, closed = false, line = 1, rowLine = 1
   for (let i = 0; i < content.length; i++) {
@@ -41,9 +42,9 @@ export function parseGlossaryCsv(content: string, makeId: () => string = () => c
     } else if (char === '"') {
       if (value || closed) throw new Error(`invalidCsv:${line}`)
       quoted = true
-    } else if (char === ',' || char === '\n' || char === '\r') {
+    } else if (char === delimiter || char === '\n' || char === '\r') {
       fields.push(value); value = ''; closed = false
-      if (char !== ',') {
+      if (char !== delimiter) {
         rows.push({ line: rowLine, fields }); fields = []
         if (char === '\r' && content[i + 1] === '\n') i++
         rowLine = ++line
@@ -55,6 +56,14 @@ export function parseGlossaryCsv(content: string, makeId: () => string = () => c
   }
   if (quoted) throw new Error(`unclosedQuote:${rowLine}`)
   if (value || fields.length || closed) rows.push({ line: rowLine, fields: [...fields, value] })
+  if (delimiter === '\t' && rows.length && rows[0].fields.length <= 3) {
+    if (rows[0].fields[0].toLowerCase() === 'source' && rows[0].fields[1]?.toLowerCase() === 'target') rows.shift()
+    for (const row of rows) {
+      if (row.fields.length === 2) row.fields.push('*')
+      if (row.fields.length === 3) row.fields.push('false')
+    }
+    rows.unshift({ line: 0, fields: header.slice(0, 4) })
+  }
   const names = rows.shift()?.fields.map(field => field.trim().toLowerCase())
   if (!names || ![4, 5, 6].includes(names.length) || names.some((name, index) => name !== header[index].toLowerCase())) throw new Error('invalidHeader')
   if (rows.length > 20000) throw new Error('capReached')
@@ -72,6 +81,13 @@ export function parseGlossaryCsv(content: string, makeId: () => string = () => c
     identities.add(key); entries.push(parsed.data)
   }
   return { entries, errors }
+}
+
+export function exportTermsTsv(entries: readonly GlossaryEntry[]) {
+  const pairs = entries.flatMap(entry => glossaryDirections(entry))
+  const rows = pairs.map(term => [term.source, term.target, term.targetLanguage, String(term.caseSensitive)]
+    .map(value => '"' + value.replaceAll('"', '""') + '"').join('\t'))
+  return { count: rows.length, text: '\ufeff' + [header.slice(0, 4).join('\t'), ...rows].join('\r\n') }
 }
 
 export function exportGlossaryCsv(entries: readonly GlossaryEntry[]): string {

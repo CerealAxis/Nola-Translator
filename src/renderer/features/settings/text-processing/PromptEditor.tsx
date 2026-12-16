@@ -1,3 +1,4 @@
+import { editorLabels } from '../../../../shared/editor-labels'
 import { useRef, useState } from 'react'
 import { notifyError, notifySuccess } from '@/components/primitives/notify'
 import { Badge } from '@/components/ui/badge'
@@ -10,11 +11,11 @@ import { promptVariables, renderPrompt, translationPrompts, validPrompt, type Pr
 import { usePreviewSetting } from './text-processing-preview'
 
 const titles = {
-  general: 'suite.promptGeneral', gameVoice: 'suite.gameVoicePrompt', comicProof: 'suite.promptComicProof',
+  subtitle: 'videoTranslation.subs', general: 'suite.promptGeneral', gameVoice: 'suite.gameVoicePrompt', comicProof: 'suite.promptComicProof',
 } satisfies Record<PromptName, TranslationKey>
 
 const hints = {
-  general: 'suite.promptScope', gameVoice: 'suite.promptHint', comicProof: 'suite.promptProofHint',
+  subtitle: 'suite.promptScope', general: 'suite.promptScope', gameVoice: 'suite.promptHint', comicProof: 'suite.promptProofHint',
 } satisfies Record<PromptName, TranslationKey>
 
 const labels = {
@@ -23,6 +24,10 @@ const labels = {
 } satisfies Record<PromptVariable, TranslationKey>
 
 function example(name: PromptName) {
+  if (name === 'subtitle') return {
+    source: 'English', target: '中文', glossary: 'Robin → 罗宾',
+    text: JSON.stringify([{ id: '1', text: 'Robin, wait!', reference: ['Where is he going?'] }]),
+  }
   if (name === 'gameVoice') return {
     source: '英语', target: '中文', text: 'One A ramp.',
     context: '上文：["We are playing Mirage."]',
@@ -36,7 +41,9 @@ function example(name: PromptName) {
 }
 
 export function PromptEditor() {
-  const { t } = useI18n()
+  const { t, language } = useI18n()
+  const copy = editorLabels(language)
+  const title = (id: PromptName) => id === 'subtitle' ? copy.prompt : t(titles[id])
   const [name, setName] = useState<PromptName>('general')
   const [drafts, setDrafts] = useState<Partial<Record<PromptName, string>>>({})
   const [busy, setBusy] = useState(false)
@@ -76,20 +83,20 @@ export function PromptEditor() {
         <FieldLabel htmlFor="prompt-select">{t('suite.promptTemplate')}</FieldLabel>
         <Select value={name} disabled={busy} onValueChange={value => { if (value) setName(value) }}>
           <SelectTrigger id="prompt-select">
-            <SelectValue>{t(titles[name])}</SelectValue>
+            <SelectValue>{title(name)}</SelectValue>
           </SelectTrigger>
           <SelectContent>
             <SelectGroup>
-              {(Object.keys(titles) as PromptName[]).map(id => <SelectItem key={id} value={id}>{t(titles[id])}</SelectItem>)}
+              {(Object.keys(titles) as PromptName[]).map(id => <SelectItem key={id} value={id}>{title(id)}</SelectItem>)}
             </SelectGroup>
           </SelectContent>
         </Select>
-        <p className="type-muted">{t(hints[name])}</p>
+        <p className="type-muted">{name === 'subtitle' ? copy.hint : t(hints[name])}</p>
       </Field>
       <div className="text-processing-columns">
         <Field>
           <FieldLabel htmlFor="prompt-editor">
-            {t(titles[name])}
+            {title(name)}
             <Badge variant="secondary">{t(draft === translationPrompts[name] ? 'suite.textScriptSummaryDefault' : 'suite.textScriptSummaryCustom')}</Badge>
           </FieldLabel>
           <Textarea ref={editor} id="prompt-editor" className="field-sizing-fixed resize-y" rows={14}

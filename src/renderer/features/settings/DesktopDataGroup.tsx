@@ -20,6 +20,7 @@ import { SettingGroup, SettingSelect, SettingSwitch, type SettingsPanelProps } f
 import { SettingsRow } from './SettingsRow'
 import { formatBytes } from '../models/ModelCard'
 import { notifyError, notifySuccess } from '@/components/primitives/notify'
+import { reportSettingsFailure } from './settingsErrorChannel'
 import { modelManagementPath, settingsPath } from '@/routes'
 
 const chartColors: Record<DesktopDataKind, string> = {
@@ -126,7 +127,7 @@ export function DesktopDataGroup({ settings, location, migrationPending }: Setti
       setDraftPolicy(undefined)
       notifySuccess(t('desktopData.policySaved'))
     } catch (cause) {
-      notifyError(errorText(cause), { cause })
+      reportSettingsFailure(errorText(cause), cause)
     } finally { setBusy(false) }
   }
   return <>

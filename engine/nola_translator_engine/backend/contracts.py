@@ -468,6 +468,9 @@ class ErrorEventPayload(ContractModel):
 
 
 class LatencyObservationPayload(ContractModel):
+    recording_offset_sample: int | None = Field(default=None, ge=0)
+    audio_ms: float | None = Field(default=None, ge=0, allow_inf_nan=False)
+    through_sample: int | None = Field(default=None, ge=0)
     kind: Literal["input", "segment_boundary", "translation_started", "translation_ready", "synthesis_started", "audio_ready"]
     at_ms: float = Field(ge=0, allow_inf_nan=False)
     segment_id: str | None = Field(default=None, min_length=1, max_length=128)

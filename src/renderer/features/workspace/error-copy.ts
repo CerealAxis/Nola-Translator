@@ -171,6 +171,8 @@ const ERROR_ACTIONS: Record<SupportErrorCode, { target: ErrorActionTarget; label
   'RNT-001': { target: { kind: 'runtime', component: 'engine' }, label: 'runtime.goTorch' },
   'RNT-002': { target: { kind: 'runtime', component: 'llama' }, label: 'runtime.goLlama' },
   'RNT-003': { target: { kind: 'runtime', component: 'crisp' }, label: 'runtime.goCrisp' },
+  'RNT-004': { target: { kind: 'reset' }, label: 'errors.startFailedAction' },
+  'RNT-005': { target: { kind: 'runtime', component: 'engine' }, label: 'runtime.goTorch' },
 
   // Session.
   'SES-004': { target: { kind: 'reset' }, label: 'errors.startFailedAction' },

@@ -9,6 +9,10 @@ const deviceId = z.string().max(512)
 const language = z.string().refine(code => LANGUAGE_CODES.includes(code))
 
 export const meetingModeSettingsSchema = z.object({
+  offline: z.boolean().optional(),
+  speechEnabled: z.boolean().optional(),
+  extraTargets: z.array(language).max(2).optional(),
+  saveTranscript: z.boolean().optional(),
   voiceRef: ttsVoiceRefSchema.optional(),
   uplinkVoiceRef: ttsVoiceRefSchema.optional(),
   downlinkVoiceRef: ttsVoiceRefSchema.optional(),
@@ -37,11 +41,17 @@ export const DEFAULT_MEETING_MODE: MeetingModeSettings = {
 export type MeetingSurface = 'meeting' | 'game'
 
 export function meetingAudioIssue(mode: MeetingModeSettings, surface: MeetingSurface = 'meeting') {
+  const speech = surface === 'game' || mode.speechEnabled !== false
   if (!mode.uplinkEnabled && !mode.downlinkEnabled) return 'meeting.directionRequired' as const
+  if (surface === 'meeting' && mode.offline) {
+    if (!mode.microphoneId) return 'meeting.microphoneRequired' as const
+    if (speech && !mode.headphonesId) return 'meeting.outputRequired' as const
+    return
+  }
   if (mode.uplinkEnabled && !mode.microphoneId) return 'meeting.microphoneRequired' as const
-  if (mode.uplinkEnabled && !mode.uplinkOutputId) return 'meeting.cableRequired' as const
+  if (speech && mode.uplinkEnabled && !mode.uplinkOutputId) return 'meeting.cableRequired' as const
   if (mode.downlinkEnabled && !mode.applicationId) return 'meeting.applicationRequired' as const
-  if (surface === 'meeting' && mode.downlinkEnabled && !mode.headphonesId) return 'meeting.outputRequired' as const
+  if (speech && surface === 'meeting' && mode.downlinkEnabled && !mode.headphonesId) return 'meeting.outputRequired' as const
 }
 
 export interface MeetingRouteTelemetry {
@@ -53,6 +63,9 @@ export interface MeetingRouteTelemetry {
 }
 
 export interface MeetingModeSnapshot {
+  uplinkClockMs?: number
+  downlinkClockMs?: number
+  recordId?: string
   captionScope?: MeetingModeSettings['captionScope']
   surface?: MeetingSurface
   paused?: boolean
@@ -67,7 +80,8 @@ export interface MeetingModeSnapshot {
 export interface MeetingModeApi {
   snapshot(): Promise<MeetingModeSnapshot>
   start(settings: MeetingModeSettings, surface?: MeetingSurface): Promise<MeetingModeSnapshot>
-  stop(): Promise<MeetingModeSnapshot>
-  setPaused(paused: boolean): Promise<MeetingModeSnapshot>
+  update(settings: MeetingModeSettings, surface: MeetingSurface, meetingId: string): Promise<MeetingModeSnapshot>
+  stop(meetingId?: string): Promise<MeetingModeSnapshot>
+  setPaused(paused: boolean, meetingId?: string): Promise<MeetingModeSnapshot>
   onChanged(callback: (snapshot: MeetingModeSnapshot) => void): () => void
 }

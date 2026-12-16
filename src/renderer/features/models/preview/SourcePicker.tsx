@@ -31,7 +31,8 @@ export function SourcePicker({ type, families, onCloud, onLocal, onClose }: Sour
   const query = search.trim().toLowerCase()
   const capability = capabilities.find(value => value === type)
   const cloud = capability ? services.filter(service => templates[service].models[capability]
-    && [templateName(service), templates[service].name, service].some(value => value.toLowerCase().includes(query))) : []
+    && [templateName(service), templates[service].name, service, ...(capability === 'S2S' ? templates[service].models[capability] ?? [] : [])]
+      .some(value => value.toLowerCase().includes(query))) : []
   const local = families.filter(family => [localSeriesName(language, family.name), ...family.engines.map(engine => engineNames[engine]), ...family.records.map(record => record.name)]
       .some(value => value.toLowerCase().includes(query)))
 

@@ -13,7 +13,10 @@ import { ErrorBoundary } from '@/components/primitives'
 import { notifyError, notifySuccess, notifyWarning } from '@/components/primitives/notify'
 import { useI18n } from '@/i18n'
 import { pathOf, recordPath, useRoute } from '@/routes'
-import { actions, isEngineConnected, stores, useStore } from '@/store'
+import { actions, getBridge, isEngineConnected, stores, useStore } from '@/store'
+import type { RecordHit } from '../../../shared/meeting-record'
+import { recordFocus } from '@/store/meetingStore'
+import { useMeetingCopy } from '../meeting/meeting-copy'
 import { LANGUAGE_LABELS, languageName } from '@/bridge'
 import type { MeetingMeta } from '@/bridge'
 import { RenameDialog } from './RenameDialog'
@@ -37,6 +40,18 @@ export function RecordsPage(): ReactNode {
   const loadError = useStore(stores.meetings, (state) => state.error)
   const pendingIds = useStore(stores.meetings, (state) => state.pendingIds)
   const [filterText, setFilterText] = useState('')
+  const copy = useMeetingCopy()
+  const [hits, setHits] = useState(new Map<string, RecordHit>())
+  useEffect(() => {
+    const search = getBridge()?.meetings?.search
+    setHits(new Map())
+    if (!filterText.trim() || !search) return
+    let stale = false
+    const timer = setTimeout(() => void search(filterText).then(results => {
+      if (!stale) setHits(new Map(results.map(hit => [hit.meetingId, hit])))
+    }).catch(cause => { if (!stale) notifyError(t('errors.meetingsLoadFailed'), { cause }) }), 200)
+    return () => { stale = true; clearTimeout(timer) }
+  }, [filterText, meetings, t])
   const [page, setPage] = useState(1)
   const [pageSize, setPageSize] = useState(DEFAULT_PAGE_SIZE)
   const [sortAscending, setSortAscending] = useState(false)
@@ -49,8 +64,8 @@ export function RecordsPage(): ReactNode {
 
   useEffect(() => {
     // The store keeps the failure and the effect below reports it; this call only asks again.
-    if (!loaded) void actions.meetings.loadMeetings().catch(() => undefined)
-  }, [loaded])
+    void actions.meetings.loadMeetings().catch(() => undefined)
+  }, [])
 
   const loadFailed = !loaded && !loading && loadError !== null
   const retryLoad = useCallback(() => {
@@ -76,10 +91,10 @@ export function RecordsPage(): ReactNode {
       const label = LANGUAGE_LABELS[code]
       return label ? languageName(code, language) : code
     }
-    return sortByEndTime(meetings.filter((meeting) => matches(meeting, text) ||
+    return sortByEndTime(meetings.filter((meeting) => hits.has(meeting.meetingId) || matches(meeting, text) ||
       languageLabel(meeting.sourceLanguage).toLowerCase().includes(text) ||
       languageLabel(meeting.targetLanguage).toLowerCase().includes(text)), sortAscending)
-  }, [meetings, filterText, sortAscending, language])
+  }, [meetings, filterText, sortAscending, language, hits])
   const pageCount = Math.max(1, Math.ceil(filtered.length / pageSize))
   const safePage = clampPage(page, filtered.length, pageSize)
   const visible = filtered.slice((safePage - 1) * pageSize, safePage * pageSize)
@@ -163,7 +178,7 @@ export function RecordsPage(): ReactNode {
         <header className="nola-record-page__header">
           <h3>{t('records.title')}</h3>
           <InputGroup className="nola-record-page__search-field">
-            <InputGroupInput type="search" value={filterText} onChange={(event) => { setFilterText(event.target.value); setPage(1); setSelection(new Set()) }} aria-label={t('records.search')} placeholder={t('records.searchPlaceholder')} />
+            <InputGroupInput type="search" value={filterText} onChange={(event) => { setFilterText(event.target.value); setPage(1); setSelection(new Set()) }} aria-label={t('records.search')} placeholder={copy('search')} />
             <InputGroupAddon><Search aria-hidden="true" /></InputGroupAddon>
           </InputGroup>
           {selectedCount > 0 ? (
@@ -176,7 +191,11 @@ export function RecordsPage(): ReactNode {
         <Card className="nola-record-card">
           <CardContent className="flex flex-1 flex-col">
             {loadFailed ? null : filtered.length === 0 ? <Empty className="nola-record-empty"><EmptyHeader><EmptyTitle>{isSearching ? t('records.noResults') : t('records.noRecords')}</EmptyTitle><EmptyDescription>{isSearching ? t('records.noResultsHint') : t('records.noRecordsHint')}</EmptyDescription></EmptyHeader><EmptyContent><Button variant="default" onClick={isSearching ? () => setFilterText('') : startSession}>{isSearching ? t('records.clearSearch') : t('records.startFirst')}</Button></EmptyContent></Empty> : <>
-              <RecordsTable meetings={visible} pendingIds={pendingIds} sortAscending={sortAscending} onSortChange={setSortAscending} selectedKeys={selection} onSelectionChange={setSelection} onOpen={(id) => navigate(recordPath(id))} onRename={setRenaming} onExport={setExporting} onDelete={(meeting) => setPendingDelete({ kind: 'single', meeting })} />
+              <RecordsTable meetings={visible} hits={hits} pendingIds={pendingIds} sortAscending={sortAscending} onSortChange={setSortAscending} selectedKeys={selection} onSelectionChange={setSelection} onOpen={(id) => {
+                const hit = hits.get(id)
+                if (hit) recordFocus.set(id, hit)
+                navigate(recordPath(id))
+              }} onRename={setRenaming} onExport={setExporting} onDelete={(meeting) => setPendingDelete({ kind: 'single', meeting })} />
             </>}
           </CardContent>
           {filtered.length > 0 ? <CardFooter className="nola-record-page__footer">

@@ -22,6 +22,7 @@ import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip
 import { SettingsRow } from '../SettingsRow'
 import { notifyError, notifyInfo } from '@/components/primitives/notify'
 import { Button } from '@/components/ui/button'
+import { liveText } from '@/i18n/live-translation'
 import { useI18n } from '@/i18n'
 import { getBridge, stores, updateSettings, useStore } from '@/store'
 import { SettingGroup, SettingSelect } from '../SettingsPage'
@@ -38,7 +39,7 @@ import { useVirtualCableInstaller } from '@/use-virtual-cable-installer'
 const DEFAULT_OUTPUT = 'defaultOutput'
 
 export function AudioTab({ settings }: SettingsPanelProps) {
-  const { t } = useI18n()
+  const { t, language } = useI18n()
   const { installLabel, guide, canInstall, installing, install } = useVirtualCableInstaller()
   const removeCable = getBridge()?.app.removeVirtualCable
   const readCableDriverVersion = getBridge()?.app.getVirtualCableDriverVersion
@@ -69,26 +70,28 @@ export function AudioTab({ settings }: SettingsPanelProps) {
   return (
     <div className="settings-panel">
       <SettingGroup legend={t('settings.audioDevicesGroup')}>
-        <SettingsRow label={t('session.speechOutputDevice')}>
+        <SettingsRow label={t('session.speechOutputDevice')} desc={liveText(language, 'outputHint')} descriptionTooltip>
           <div className="flex w-full min-w-0 flex-wrap items-center gap-[var(--label-gap)]">
-            <SettingSelect className="max-w-full grow basis-48" value={selectedOutput} ariaLabel={t('session.speechOutputDevice')} isDisabled={!!preview.active}
+            <SettingSelect className="max-w-full grow basis-48" value={selectedOutput} ariaLabel={t('session.speechOutputDevice')}
               options={speechOutputOptions(speechOutputs, selectedOutput, t)}
               onChange={value => { preview.cancel(); void updateSettings({ realtime: { speechOutputDeviceId: value === 'default' ? '' : value } }).catch(() => undefined) }} />
             <Button variant={preview.active === 'output' ? 'danger' : 'secondary'} size="sm" disabled={realtimeActive || preview.active === 'input' ||
               (selectedOutput !== 'default' && !speechOutputs.some(device => device.deviceId === selectedOutput))}
+              tooltip={realtimeActive ? liveText(language, 'audioBusy') : t(preview.active === 'output' ? 'settings.stopAudioTest' : 'settings.testSpeaker')}
               aria-label={t(preview.active === 'output' ? 'settings.stopAudioTest' : 'settings.testSpeaker')}
               onClick={preview.testOutput}>{t(preview.active === 'output' ? 'settings.stopAudioTest' : 'settings.test')}</Button>
           </div>
         </SettingsRow>
         <AudioLevelRow label={t('settings.outputLevel')} level={preview.outputLevel} />
         <SettingsRow label={t('settings.inputDevice')}
-          desc={source.kind === 'processAudio' ? t('session.applicationAudioHint') : undefined} descriptionTooltip>
+          desc={source.kind === 'processAudio' ? t('session.applicationAudioHint') : liveText(language, 'inputHint')} descriptionTooltip>
           <div className="flex w-full min-w-0 flex-wrap items-center gap-[var(--label-gap)]">
-            <SettingSelect className="max-w-full grow basis-48" value={selectedSource} options={deviceOptions} isDisabled={!!preview.active}
+            <SettingSelect className="max-w-full grow basis-48" value={selectedSource} options={deviceOptions}
               ariaLabel={t('settings.inputDevice')}
               onChange={value => { preview.cancel(); void updateSettings({ recognition: { audioSource: value }, realtime: { virtualInputDeviceId: '' } }).catch(() => undefined) }} />
             {source.kind !== 'browserTab' && (source.kind !== 'defaultOutput' || selectedSource === DEFAULT_OUTPUT)
               ? <Button variant={preview.active === 'input' ? 'danger' : 'secondary'} size="sm" disabled={realtimeActive || preview.active === 'output'}
+                  tooltip={realtimeActive ? liveText(language, 'audioBusy') : t(preview.active === 'input' ? 'settings.stopAudioTest' : 'settings.testInput')}
                   aria-label={t(preview.active === 'input' ? 'settings.stopAudioTest' : 'settings.testInput')}
                   onClick={() => preview.testInput(source)}>{t(preview.active === 'input' ? 'settings.stopAudioTest' : 'settings.test')}</Button> : null}
           </div>
@@ -98,20 +101,20 @@ export function AudioTab({ settings }: SettingsPanelProps) {
 
       <SettingGroup legend={t('session.virtualCable')}>
         {canInstall && !cable ? <SettingsRow label={installLabel}>
-          <Button size="sm" disabled={installing || realtimeActive || checkingCableDriver} onClick={() => void install().then(refreshCableStatus)}>
+          <Button size="sm" disabled={installing || realtimeActive || checkingCableDriver} tooltip={realtimeActive ? liveText(language, 'audioBusy') : undefined} onClick={() => void install().then(refreshCableStatus)}>
             {installing ? <LoaderCircle className="animate-spin" aria-hidden="true" /> : null}
             {installLabel}
           </Button>
         </SettingsRow> : null}
         {removeCable && cable?.playback.name === 'Nola Virtual Output' && <SettingsRow label={cable.microphone.name}>
-          <Button variant="secondary" size="sm" disabled={installing || realtimeActive || checkingCableDriver}
+          <Button variant="secondary" size="sm" disabled={installing || realtimeActive || checkingCableDriver} tooltip={realtimeActive ? liveText(language, 'audioBusy') : undefined}
             onClick={() => {
               setCheckingCableDriver(true)
               void removeCable().then(refreshCableStatus).catch(cause => notifyError(t('session.removeVirtualFailed'), { cause }))
                 .finally(() => setCheckingCableDriver(false))
             }}>{t('session.removeVirtualMicrophone')}</Button>
         </SettingsRow>}
-        <SettingsRow label={t('session.virtualCableRouting')}>
+        <SettingsRow label={t('session.virtualCableRouting')} desc={t('meeting.virtualMicrophoneHint')} descriptionTooltip>
           <Button nativeButton={false} role="link" variant="secondary" size="sm"
             render={<a href={guide} target="_blank" rel="noreferrer" />}>
             {t('session.virtualCableGuide')}
@@ -212,7 +215,7 @@ export function AliyunConnection({ recognition, stored, nativeTranslationSelecte
 export function MiniMaxConnection({ recognition, stored, onUpdate = updateSettings, credentialField, showNotice = true }: CloudConnectionProps) {
   const { t } = useI18n()
   return <>
-    <SettingsRow label={t('settings.recognitionModel')}>
+    <SettingsRow label={t('settings.recognitionModel')} desc={t('gateway.asrHint')} descriptionTooltip>
       <SettingSelect value={recognition.minimaxModel ?? MINIMAX_RECOGNITION_MODELS[0]} ariaLabel={t('settings.recognitionModel')} options={MINIMAX_RECOGNITION_MODELS.map(value => ({ value, label: value }))} onChange={value => {
         void onUpdate({ recognition: { minimaxModel: value as MinimaxRecognitionModel } }).catch(() => undefined)
       }} />

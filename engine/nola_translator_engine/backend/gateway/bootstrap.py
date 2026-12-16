@@ -502,6 +502,28 @@ def refresh_local_models(registry: ModelRegistry) -> None:
 def register_s2s(registry: ModelRegistry, adapters: AdapterRegistry) -> None:
     from ..s2s_provider import ALIYUN_LANGUAGES, AUDIO_LANGUAGES, LANGUAGE_ALIASES, MODELS, QwenS2SAdapter
 
+    from ..live_translation import LiveTranslationAdapter, PROVIDERS, TARGETS
+
+    live = LiveTranslationAdapter()
+    adapters.register(live)
+    for model, targets in TARGETS.items():
+        capabilities = ModelCapabilities(
+            model_id=model, adapter_id=live.adapter_id, kinds=[ModelKind.S2S],
+            operations=[Operation.S2S_SESSION],
+            operation_profiles={Operation.S2S_SESSION: OperationProfile(
+                streaming_input="true", streaming_output="true", partial_output="true",
+                cancellation="close_session", audio_output="chunks", source_transcript="required",
+            )},
+            languages=LanguageCapabilities(input=["auto"], text_output=targets, speech_output=targets,
+                                           speech_output_available=True, auto_detection=True),
+            context=ContextCapabilities(mode="session_context"),
+            concurrency=ConcurrencyCapabilities(max_active_requests=2, max_streams=2),
+        )
+        registry.register(
+            ModelDefinition(model, [ModelKind.S2S], capabilities, family="livetranslate"),
+            cloud_configuration(model, ModelKind.S2S, endpoint="", credential_ref=f"live-s2s:{PROVIDERS[model]}"),
+        )
+
     adapter = QwenS2SAdapter()
     adapters.register(adapter)
     for index, model in enumerate(MODELS):

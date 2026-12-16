@@ -14,6 +14,7 @@ import { mergeModelPolicy, modelPolicyOf, modelPolicySchema } from '../shared/mo
 import { meetingModeSettingsSchema } from '../shared/meeting-mode'
 import { migrateTtsSettings, persistedTtsSettings } from '../shared/tts/settings-migration'
 import { storagePolicyShape } from '../shared/desktop-data'
+import { isDirectTranslator } from '../shared/live-translation'
 
 // Store-internal patches may also touch fields the IPC schema exposes only through their own channels.
 export type StorePatch = AppSettingsPatch & { modelStoragePath?: string; version?: 3; browserConnection?: { enabled: boolean } }
@@ -35,12 +36,14 @@ const RETIRED_LOCAL_MODELS = {
 
 function realtimeSettings(value: unknown): NonNullable<AppSettings['realtime']> {
   const source = value && typeof value === 'object' && !Array.isArray(value) ? value as Record<string, unknown> : {}
-  const { s2sModel, virtualInputDeviceId, latencyDetection: _latencyDetection, ...other } = source
+  const { s2sModel, desktopS2sModel, virtualInputDeviceId, latencyDetection: _latencyDetection, ...other } = source
   return {
     ...other,
     outputMode: ['source', 'translation', 'speech'].includes(source.outputMode as string) ? source.outputMode as 'source' | 'translation' | 'speech' : 'translation',
     speechOutputDeviceId: typeof source.speechOutputDeviceId === 'string' && source.speechOutputDeviceId.length <= 512 ? source.speechOutputDeviceId : '',
     virtualInputDeviceId: typeof virtualInputDeviceId === 'string' && virtualInputDeviceId.length <= 512 ? virtualInputDeviceId : '',
+    ...(desktopS2sModel === null || typeof desktopS2sModel === 'string' && isDirectTranslator(desktopS2sModel)
+      ? { desktopS2sModel } : {}),
     ...(s2sModel === null || s2sModel === 'qwen3.5-livetranslate-flash-realtime' || s2sModel === 'qwen3.8-livetranslate-flash-realtime'
       ? { s2sModel }
       : {}),

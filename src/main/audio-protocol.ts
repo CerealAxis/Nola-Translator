@@ -1,3 +1,4 @@
+import { videoMediaResponse } from './video-jobs'
 import { createReadStream } from 'node:fs'
 import { stat } from 'node:fs/promises'
 import { Readable } from 'node:stream'
@@ -80,6 +81,7 @@ function audioResponse(path: string, range: string | null): Promise<Response> {
 
 export function handleMeetingAudio(meetings: MeetingStore): void {
   protocol.handle(MEETING_AUDIO_SCHEME, (request) => {
+    if (new URL(request.url).hostname === 'video') return videoMediaResponse(request)
     const meetingId = meetingIdOf(request.url)
     const path = meetingId ? meetings.audioPathFor(meetingId) : null
     if (!path) return new Response('not found', { status: 404 })

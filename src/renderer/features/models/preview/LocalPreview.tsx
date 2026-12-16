@@ -17,7 +17,8 @@ import { Button } from '@/components/ui/button'
 import { Dialog, DialogCloseButton, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { useI18n } from '@/i18n'
 import { stores, updateSettings, useStore } from '@/store'
-import { notifyError, notifySuccess } from '@/components/primitives/notify'
+import { notifySuccess } from '@/components/primitives/notify'
+import { reportSettingsFailure } from '../../settings/settingsErrorChannel'
 import { offlineActions } from '@/store/offlineStore'
 import { DEFAULT_COMPUTE_SETTINGS } from '../../../../shared/compute'
 import { DEFAULT_MODEL_DOWNLOAD_SOURCE, downloadSourceFor, downloadSourcesFor } from '../../../../shared/model-download-sources'
@@ -127,7 +128,7 @@ function LocalChatEditor({ record, onClose }: { record: ResourceRecord; onClose:
         notifySuccess(t('modelConfig.saved'))
         onClose()
       } catch (cause) {
-        notifyError(t('modelConfig.saveFailed'), { cause })
+        reportSettingsFailure(t('modelConfig.saveFailed'), cause)
       } finally {
         setSaving(false)
       }
@@ -286,7 +287,7 @@ function LocalTtsEditor({ record, onClose }: { record: ResourceRecord; onClose()
         } } } })
       })
       notifySuccess(t('modelConfig.saved')); onClose()
-    } catch (cause) { notifyError(t('modelConfig.saveFailed'), { cause }) }
+    } catch (cause) { reportSettingsFailure(t('modelConfig.saveFailed'), cause) }
     finally { setSaving(false) }
   }}>
     <Field className="flex-row items-center justify-between"><FieldLabel htmlFor="local-tts-smart">{llmPreviewCopy[language].smart}</FieldLabel><Switch id="local-tts-smart" checked={smart} onCheckedChange={checked => { setSmart(checked); setEdited(checked); if (checked) { setRows(ttsVoiceDrafts(caps)); notifySuccess(llmPreviewCopy[language].matched) } }}><SwitchThumb /></Switch></Field>

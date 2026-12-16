@@ -1,10 +1,11 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { AudioLines, AudioWaveform, Brush, Languages, MessagesSquare, Mic, Plus, ScanLine, ScanText, Trash2 } from 'lucide-react'
+import { AudioLines, AudioWaveform, Box, Brush, Languages, MessagesSquare, Mic, Plus, ScanLine, ScanText, Trash2 } from 'lucide-react'
 import type { ModelDownloadSource } from '@/bridge'
 import { notifyError, notifySuccess } from '@/components/primitives/notify'
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from '@/components/ui/alert-dialog'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
+import { Empty, EmptyDescription, EmptyHeader, EmptyMedia } from '@/components/ui/empty'
 import { TabsContent, TabsList, TabsRoot, TabsTrigger } from '@/components/ui/tabs'
 import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { useI18n } from '@/i18n'
@@ -16,6 +17,7 @@ import { notifyModelDownloadFailure } from '../ModelDownloadNotice'
 import { PageHeader } from '@/components/primitives'
 import { useIndexTranslateVisionSupplement } from '../index-translate-vision-supplement'
 import { LocalModelImport } from '../../offline/OfflineResources'
+import { reportSettingsFailure } from '../../settings/settingsErrorChannel'
 import { CloudDetails, useConnectionName } from './CloudPreview'
 import { CloudMark } from './ProviderIconPicker'
 import { LocalDetails, LocalDownloadDialog, LocalMark } from './LocalPreview'
@@ -63,12 +65,11 @@ export default function ModelPreviewPage() {
   const loading = useStore(stores.models, state => state.loading)
   const modelError = useStore(stores.models, state => state.error)
   const reportedLoadError = useRef<string | null>(null)
-  const loadError = settingsError || (!loading && !loaded ? modelError : null)
-  const loadErrorTitle = modelWorkspaceText(language, settingsError ? 'sourceLoadFailed' : 'localModelsLoadFailed')
+  const loadError = !loading && !loaded ? modelError : null
+  const loadErrorTitle = modelWorkspaceText(language, 'localModelsLoadFailed')
   const retryLoad = useCallback(() => {
-    if (!settings) void actions.settings.loadSettings().catch(() => undefined)
     if (!loaded) void actions.models.loadModels({ includeDevices: false }).catch(() => undefined)
-  }, [loaded, settings])
+  }, [loaded])
 
   useEffect(() => {
     if (loadError && reportedLoadError.current !== loadError) {
@@ -84,7 +85,7 @@ export default function ModelPreviewPage() {
     if (!loaded && !stores.models.getState().loading) void actions.models.loadModels({ includeDevices: false }).catch(() => undefined)
   }, [loaded])
 
-  if (modelManagementView === 'sources' && (!settings || !loaded) && !loadError) return <ModelWorkspaceSkeleton />
+  if (modelManagementView === 'sources' && (!settings || !loaded) && !settingsError && !loadError) return <ModelWorkspaceSkeleton />
 
   const CategoryIcon = (categories.find(category => category.id === type) ?? categories[0]).Icon
   return <TabsRoot className="model-workspace" data-slot="model-workspace" data-route-tabs="" data-view={modelManagementView}
@@ -147,7 +148,7 @@ function ModelSources({ type, saving, setSaving }: { type: ModelType; saving: bo
       const workspace = stores.settings.getState().settings?.modelWorkspace ?? emptyWorkspace
       await updateSettings({ modelWorkspace: { ...workspace, localSources: { ...workspace.localSources, [key]: added } } })
     }
-    catch (cause) { notifyError(modelWorkspaceText(language, added ? 'sourceAddFailed' : 'sourceRemoveFailed'), { cause }) }
+    catch (cause) { reportSettingsFailure(modelWorkspaceText(language, added ? 'sourceAddFailed' : 'sourceRemoveFailed'), cause) }
   })
 
   const saveConnection: CategoryProps['onSave'] = (connection, removing = false, edit) => enqueueModelWorkspaceSave(async () => {
@@ -172,7 +173,7 @@ function ModelSources({ type, saving, setSaving }: { type: ModelType; saving: bo
       const title = removing ? modelWorkspaceText(language, 'sourceRemoveFailed')
         : !edit ? modelWorkspaceText(language, 'sourceAddFailed')
         : t(removingModel ? 'modelsSettingsUi.removeFailed' : 'modelConfig.saveFailed')
-      notifyError(title, { cause })
+      reportSettingsFailure(title, cause)
       throw cause
     } finally {
       if (interactive) setSaving(false)
@@ -214,6 +215,16 @@ interface CategoryProps {
   onRemoveModel: (id: string) => Promise<void>
 }
 
+function SourceEmpty() {
+  const { language } = useI18n()
+  return <Empty className="min-h-full p-0 text-muted-foreground">
+    <EmptyHeader>
+      <EmptyMedia variant="icon"><Box aria-hidden="true" className="size-8" /></EmptyMedia>
+      <EmptyDescription>{modelWorkspaceText(language, 'empty')}</EmptyDescription>
+    </EmptyHeader>
+  </Empty>
+}
+
 function CategoryWorkspace({ type, connections, families, installed, localSources, settingsReady, saving, credentials, busyIds, onSetLocalSource, onSave, onInstall, onRemoveModel }: CategoryProps) {
   const { t, language } = useI18n()
   const nameOf = useConnectionName()
@@ -252,7 +263,7 @@ function CategoryWorkspace({ type, connections, families, installed, localSource
           <Plus data-icon="inline-start" />{modelWorkspaceText(language, 'add')}
         </Button>
       </div>
-      <ul className="model-workspace__sources">
+      {!current ? <SourceEmpty /> : <ul className="model-workspace__sources">
         {shown.map(item => {
           const id = sourceId(item)
           const active = current && sourceId(current) === id
@@ -265,11 +276,11 @@ function CategoryWorkspace({ type, connections, families, installed, localSource
               {item.kind === 'cloud' ? <CloudMark service={item.connection.service} icon={item.connection.icon} /> : <LocalMark family={item.family} />}
               <span className="model-workspace__source-name">
                 <span className="type-body">{name}</span>
-                <Badge variant="outline" aria-hidden="true">{sourceLabel}</Badge>
+                {type !== 'S2S' && <Badge variant="outline" aria-hidden="true">{sourceLabel}</Badge>}
               </span>
             </Button>
             {item !== draft && <Button variant="bare" size="icon-sm" disabled={saving} className="model-workspace__remove"
-              aria-label={modelWorkspaceText(language, 'remove') + ' ' + sourceName(item)}
+              tooltip={modelWorkspaceText(language, 'remove') + ' ' + sourceName(item)} aria-label={modelWorkspaceText(language, 'remove') + ' ' + sourceName(item)}
               onClick={() => setRemoving({
                 name: sourceName(item),
                 confirm: () => item.kind === 'cloud' ? onSave(item.connection, true).catch(() => undefined) : onSetLocalSource(item.family.key, false),
@@ -278,7 +289,7 @@ function CategoryWorkspace({ type, connections, families, installed, localSource
             </Button>}
           </li>
         })}
-      </ul>
+      </ul>}
     </aside>
     <section id="model-source-details" data-slot="source-details" className="model-workspace__details" aria-label={current ? sourceName(current) : modelWorkspaceText(language, 'title')}>
       {current?.kind === 'cloud' && current.connection.service === CHATGPT_PLAN_SERVICE
@@ -297,7 +308,7 @@ function CategoryWorkspace({ type, connections, families, installed, localSource
           busyIds={busyIds}
           onAdd={() => setDownloadKey(current.family.key)}
           onRemove={record => void onRemoveModel(record.resourceId)} />
-        : <p className="model-workspace__empty type-muted">{modelWorkspaceText(language, 'empty')}</p>}
+        : <SourceEmpty />}
     </section>
     {picker && <SourcePicker type={type} families={categoryFamilies} onClose={() => setPicker(false)}
       onCloud={(service, capability) => openSource({ kind: 'cloud', connection: createWorkspaceConnection(service, capability) })}

@@ -63,6 +63,12 @@ class TextProcessingInput(BaseModel):
     context: dict | None = None
 
 
+class SpeechControl(BaseModel):
+    owner_id: str = Field(min_length=1, max_length=128)
+    action: Literal["live", "language", "mute"]
+    language: str | None = Field(default=None, max_length=32)
+
+
 class PlaybackResolution(BaseModel):
     owner_id: str = Field(min_length=1, max_length=128)
 from .sessions import Session, SessionError
@@ -129,6 +135,13 @@ def _configure_realtime_provider(registry, session, headers):
     pipeline = session.config.pipeline
     if pipeline.kind == "s2s":
         api_key = headers.get("x-nola-provider-key", "")
+        from .live_translation import PROVIDERS
+        if pipeline.s2s_model in PROVIDERS:
+            if 0 < len(api_key) <= 4096:
+                registry.provider_connections.setdefault(session.session_id, {
+                    "provider": PROVIDERS[pipeline.s2s_model], "api_key": api_key,
+                })
+            return
         workspace = headers.get("x-nola-provider-workspace", "")
         region = headers.get("x-nola-provider-region", "")
         if 0 < len(api_key) <= 4096 and 0 < len(workspace) <= 128 and len(region) <= 32:
@@ -329,6 +342,9 @@ def build_router() -> APIRouter:
                         raise SessionError(meeting_error("INVALID_CONFIG", "input", "shortcutUnavailable")) from exc
                     sessions = await ctx.session_manager.reserve_meeting(body.uplink, body.downlink)
                     meeting = ctx.meetings[body.command_id] = Meeting(ctx, body, sessions, read_key)
+                    if request.headers.get("x-nola-meeting-surface") == "meeting" and request.headers.get("x-nola-archive") == "1":
+                        for route in meeting.routes:
+                            route.enable_archive()
                     for session in sessions:
                         if request.headers.get("x-nola-meeting-surface") == "game":
                             session.meeting_surface = "game"
@@ -358,12 +374,12 @@ def build_router() -> APIRouter:
         return meeting.snapshot()
 
     @router.get("/meetings/{meeting_id}")
-    async def get_meeting(request: Request, meeting_id: UUID):
+    async def get_meeting(request: Request, meeting_id: UUID, uplink_ack: int = 0, downlink_ack: int = 0):
         ctx = backend(request)
         meeting = ctx.meetings.get(meeting_id)
         if meeting is None:
             return _error_response(404, meeting_error("SESSION_NOT_FOUND", "session", "notFound"), ctx.server_instance_id)
-        return meeting.snapshot()
+        return meeting.snapshot(uplink_ack, downlink_ack)
 
     @router.patch("/meetings/{meeting_id}")
     async def pause_meeting(request: Request, meeting_id: UUID, body: MeetingPauseRequest):
@@ -378,13 +394,46 @@ def build_router() -> APIRouter:
         return meeting.snapshot()
 
     @router.delete("/meetings/{meeting_id}")
-    async def stop_meeting(request: Request, meeting_id: UUID):
+    async def stop_meeting(request: Request, meeting_id: UUID, uplink_ack: int = 0, downlink_ack: int = 0):
         ctx = backend(request)
         meeting = ctx.meetings.get(meeting_id)
         if meeting is None:
             return _error_response(404, meeting_error("SESSION_NOT_FOUND", "session", "notFound"), ctx.server_instance_id)
         await meeting.close()
-        return meeting.snapshot()
+        return meeting.snapshot(uplink_ack, downlink_ack)
+
+    @router.post("/sessions/{session_id}/speech", status_code=202)
+    async def control_speech(request: Request, session_id: UUID, body: SpeechControl):
+        from .tts_pipeline import TtsPipeline
+
+        ctx = backend(request)
+        try:
+            session = ctx.session_manager.get(session_id)
+        except SessionError as error:
+            return _error_response(error.status, error.payload, ctx.server_instance_id)
+        playback = ctx.pipeline_registry.playbacks.get(session_id) if ctx.realtime_enabled else None
+        language = body.language if body.action == "language" else None
+        invalid = body.action == "language" and (
+            not isinstance(playback, TtsPipeline) or language not in session.config.target_languages)
+        if not playback or session.owner != "quick_interpret" or session.state != "running" or invalid or body.owner_id != _owner_id(session):
+            return _error_response(409, ErrorPayload(
+                code="INVALID_CONFIG", stage="playback", message_key="playback.actionUnavailable",
+            ), ctx.server_instance_id)
+        if isinstance(playback, TtsPipeline):
+            if language:
+                try:
+                    ctx.gateway.match(MatchRequest(operation=Operation.SYNTHESIZE, model_id=playback.model_id,
+                                                   target_language=language, required_outputs=["speech"]))
+                except GatewayError as error:
+                    return _gateway_error_response(error, ctx.server_instance_id)
+            segments = (event.payload.get("segment_id") for event in session._log._ring
+                        if event.epoch == session.epoch and event.event_type in ("source_committed", "translation_committed"))
+            generation = playback.catch_up(segments, language=language, mute=body.action == "mute")
+            session.playback_generation = generation
+            session._log.submit("playback_state", {"state": "cancelled", "playback_generation": generation})
+        else:
+            generation = playback.catch_up(mute=body.action == "mute")
+        return {"generation": generation}
 
     @router.post("/sessions/{session_id}/playback/{job_id}/{action}", status_code=202)
     async def resolve_playback(request: Request, session_id: UUID, job_id: str, action: Literal["retry", "skip"], body: PlaybackResolution):
@@ -532,7 +581,8 @@ def build_router() -> APIRouter:
         from .s2s_provider import MODELS, S2SProtocolError
 
         ctx = backend(request)
-        if ctx.gateway is None or body.model not in MODELS:
+        from .live_translation import PROVIDERS
+        if ctx.gateway is None or body.model not in (*MODELS, *PROVIDERS):
             return _error_response(422, ErrorPayload(
                 code="INVALID_CONFIG", stage="gateway", message_key="pipeline.s2sConfigurationUnavailable",
             ), ctx.server_instance_id)

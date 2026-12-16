@@ -402,6 +402,13 @@ html[data-overlay-toast="true"] #splash {
   gap: var(--space-2) var(--space-3);
 }
 
+@container settings (max-width: 58rem) {
+  .nola-overlay-page .nola-settings-fields,
+  [data-slot="meeting-settings"] .nola-settings-fields {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
 @container settings (max-width: 40rem) {
   .nola-settings-fields {
     grid-template-columns: minmax(0, 1fr);
@@ -6905,3 +6912,11 @@ html[data-reduce-motion="true"] .dev-motion-dot[data-running="true"] {
 [data-slot="game-settings"] .nola-inline-field-controls > span { overflow-wrap: anywhere; }
 .game-text-picker > :is([data-slot="dialog-header"], [data-slot="dialog-footer"]) { flex-shrink: 0; }
 .game-text-picker > [data-slot="card-content"] { min-block-size: 0; overflow-y: auto; }
+
+.obs-dialog.nola-dialog-content {
+  width: min(var(--container-2xl), calc(100vw - var(--space-4)));
+}
+
+.obs-dialog .switch::after {
+  inset-inline-end: 0;
+}

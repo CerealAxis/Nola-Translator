@@ -44,6 +44,8 @@ import {
   X,
 } from 'lucide-react'
 import { useI18n } from '@/i18n'
+import { ChoiceLabel } from '@/components/primitives/ChoiceField'
+import { videoText } from '../video/video-text'
 import { gatewayAvailabilityIssue, modelAvailabilityLabel, useAvailableModels, useGatewaySnapshot } from '@/available-models'
 import { intersectLanguages, modelTranslationLanguages } from '@/model-options'
 import { bindingIsLocal } from '../../../shared/model-gateway'
@@ -140,6 +142,7 @@ import { ComicChoiceField } from './ComicChoiceField'
 import {
   comicApi,
   comicSaveError,
+  comicSaving,
   discardComicSaves,
   flushComicSaves,
   loadComicBook,
@@ -190,7 +193,7 @@ export function ComicTranslationWorkspace({
   pageId?: string
   onBook: () => void
 }) {
-  const { t } = useI18n(),
+  const { t, language } = useI18n(),
     p = useComicPrototypeText()
   const books = useComicBooks(projectId),
     jobs = useComicTasks()
@@ -312,7 +315,13 @@ export function ComicTranslationWorkspace({
     new Map<string, { status: string; progress: number; notice?: string }>(),
   )
   const saveFailure = comicSaveError(projectId)
-  const reportedSaveFailure = useRef<unknown>(undefined)
+  const report = (error: unknown) => {
+    // The save effect owns the retry notice, including when another action waits for that save.
+    if (error && error === comicSaveError(projectId)) return
+    notifyError(comicErrorMessage(error, p) || t('suite.actionFailed'), {
+      cause: error,
+    })
+  }
   const reviewedProofs = useRef(new Set<string>())
   const [batchFont, setBatchFont] = useState(true)
   const [batchColor, setBatchColor] = useState(true)
@@ -380,7 +389,7 @@ export function ComicTranslationWorkspace({
     try {
       await flushComicSaves(projectId)
     } catch (error) {
-      notifyError(t('suite.actionFailed'), { cause: error })
+      report(error)
       return
     }
     setCurrentId(id)
@@ -463,10 +472,6 @@ export function ComicTranslationWorkspace({
       setSelected([])
     }
   }
-  const report = (error: unknown) =>
-    notifyError(comicErrorMessage(error, p) || t('suite.actionFailed'), {
-      cause: error,
-    })
   const run = (
     kind: ComicWorkflow = workflow,
     ids = targetPages,
@@ -550,25 +555,23 @@ export function ComicTranslationWorkspace({
         })
     }
   }, [jobs, projectId, t, p])
+  const saveFailureTitle = comicSaving(projectId) ? p('saveFailed') : t('suite.actionFailed')
+  const retryLabel = t('suite.retry')
   useEffect(() => {
-    if (!saveFailure) {
-      reportedSaveFailure.current = undefined
-      return
-    }
-    if (reportedSaveFailure.current === saveFailure) return
-    reportedSaveFailure.current = saveFailure
-    notifyError(book ? p('saveFailed') : t('suite.actionFailed'), {
+    if (!saveFailure) return
+    const notice = notifyError(saveFailureTitle, {
       cause: saveFailure,
       action: {
-        label: t('suite.retry'),
+        label: retryLabel,
         onPress: () => {
           void (
-            book ? flushComicSaves(projectId) : loadComicBook(projectId)
+            comicSaving(projectId) ? flushComicSaves(projectId) : loadComicBook(projectId)
           ).catch(() => {})
         },
       },
     })
-  }, [saveFailure, book, projectId, t, p])
+    return () => dismissNotice(notice)
+  }, [saveFailure, projectId, saveFailureTitle, retryLabel])
   const selectedIssues =
     region?.qa
       .filter((issue) => issue === 'textOverflow' || issue === 'missingGlyph')
@@ -760,6 +763,38 @@ export function ComicTranslationWorkspace({
     { value: 'pages', label: p('pageNumbers') },
     { value: 'failed', label: `${p('retryFailed')} (${failedPages.length})` },
   ]
+  const exportPages = ['png', 'jpg'].includes(format) ? [page.id] : targetPages
+  const rangeHint = !targetPages.length
+    ? range === 'selected' ? p('selectPage') : range === 'failed' ? selectedRangeItems[4].label : t('suite.invalidPageRange')
+    : undefined
+  const rangeFields = (id: string) => (
+    <>
+      <ComicChoiceField
+        id={id}
+        label={p('range')}
+        value={range}
+        items={selectedRangeItems}
+        onChange={setRange}
+      />
+      {range === 'pages' && (
+        <Field data-invalid={pageNumberError || undefined}>
+          <FieldLabel htmlFor={id + '-pages'}>
+            {p('pageNumbers')}
+          </FieldLabel>
+          <Input
+            id={id + '-pages'}
+            value={pageNumbers}
+            aria-invalid={pageNumberError}
+            onChange={(event) => setPageNumbers(event.target.value)}
+            onBlur={() => {
+              if (pageNumberError)
+                notifyError(t('suite.invalidPageRange'))
+            }}
+          />
+        </Field>
+      )}
+    </>
+  )
   const numericField = (
     name: string,
     value: number,
@@ -1040,12 +1075,12 @@ export function ComicTranslationWorkspace({
         projectId,
         kind: format,
         layer: 'rendered',
-        pageIds: ['png', 'jpg'].includes(format) ? [page.id] : targetPages,
+        pageIds: exportPages,
       })
       if (!exported) return
       notifySuccess(t('suite.export'))
     } catch (error) {
-      notifyError(t('suite.actionFailed'), { cause: error })
+      report(error)
     } finally {
       setExporting(false)
     }
@@ -1083,6 +1118,7 @@ export function ComicTranslationWorkspace({
           variant="bare"
           size="icon"
           aria-label={t('suite.bookshelf')}
+          tooltip={t('suite.bookshelf')}
           onClick={() => {
             void flushComicSaves(projectId)
               .then(() => {
@@ -1464,28 +1500,31 @@ export function ComicTranslationWorkspace({
           <aside className="comic-workflow__settings">
             <p className="type-body font-semibold">{p('translation')}</p>
             <FieldGroup>
-              <LanguageDirectionSelect
-                source={book.config.sourceLanguage}
-                target={book.config.targetLanguage}
-                sourceCodes={sourceCodes}
-                targetCodes={targetsFor(book.config.sourceLanguage)}
-                unavailable={languageUnavailable}
-                requiredModels={[...(!translator && (!translationBinding || bindingIsLocal(translationBinding)) ? [usesLlm ? 'LLM' : 'MT'] : []), ...(!ocrResources.length ? ['OCR'] : [])]}
-                onSourceChange={(sourceLanguage) => {
-                  const targets = targetsFor(sourceLanguage)
-                  const targetLanguage = targets.includes(book.config.targetLanguage) ? book.config.targetLanguage : targets[0] ?? book.config.targetLanguage
-                  saveComicBook({
-                    ...book,
-                    config: { ...book.config, sourceLanguage, targetLanguage },
-                  })
-                }}
-                onTargetChange={(targetLanguage) =>
-                  saveComicBook({
-                    ...book,
-                    config: { ...book.config, targetLanguage },
-                  })
-                }
-              />
+              <Field>
+                <ChoiceLabel label={t('shellUi.languageDirection')} hint={videoText(language)('fileDirection')} />
+                <LanguageDirectionSelect
+                  source={book.config.sourceLanguage}
+                  target={book.config.targetLanguage}
+                  sourceCodes={sourceCodes}
+                  targetCodes={targetsFor(book.config.sourceLanguage)}
+                  unavailable={languageUnavailable}
+                  requiredModels={[...(!translator && (!translationBinding || bindingIsLocal(translationBinding)) ? [usesLlm ? 'LLM' : 'MT'] : []), ...(!ocrResources.length ? ['OCR'] : [])]}
+                  onSourceChange={(sourceLanguage) => {
+                    const targets = targetsFor(sourceLanguage)
+                    const targetLanguage = targets.includes(book.config.targetLanguage) ? book.config.targetLanguage : targets[0] ?? book.config.targetLanguage
+                    saveComicBook({
+                      ...book,
+                      config: { ...book.config, sourceLanguage, targetLanguage },
+                    })
+                  }}
+                  onTargetChange={(targetLanguage) =>
+                    saveComicBook({
+                      ...book,
+                      config: { ...book.config, targetLanguage },
+                    })
+                  }
+                />
+              </Field>
               <ComicChoiceField
                 id="comic-workflow-mode"
                 label={p('mode')}
@@ -1493,30 +1532,7 @@ export function ComicTranslationWorkspace({
                 items={workflows.map((value) => ({ value, label: p(value) }))}
                 onChange={(value) => setWorkflow(value as ComicWorkflow)}
               />
-              <ComicChoiceField
-                id="comic-workflow-range"
-                label={p('range')}
-                value={range}
-                items={selectedRangeItems}
-                onChange={setRange}
-              />
-              {range === 'pages' && (
-                <Field data-invalid={pageNumberError || undefined}>
-                  <FieldLabel htmlFor="comic-page-numbers">
-                    {p('pageNumbers')}
-                  </FieldLabel>
-                  <Input
-                    id="comic-page-numbers"
-                    value={pageNumbers}
-                    aria-invalid={pageNumberError}
-                    onChange={(event) => setPageNumbers(event.target.value)}
-                    onBlur={() => {
-                      if (pageNumberError)
-                        notifyError(t('suite.invalidPageRange'))
-                    }}
-                  />
-                </Field>
-              )}
+              {rangeFields('comic-workflow-range')}
               <TextProcessingSceneField key={projectId} model={translationBinding} scene={`comic:${projectId}`} />
             </FieldGroup>
             <Separator />
@@ -1698,7 +1714,7 @@ export function ComicTranslationWorkspace({
             >
               {p('applyAll')}
             </Button>
-            <Button disabled={!targetPages.length} onClick={() => run()}>
+            <Button disabled={!targetPages.length} tooltip={rangeHint} onClick={() => run()}>
               {range === 'failed' ? <><Play data-icon="inline-start" />{p('retryFailed')}</> : <RunActionLabel />}
             </Button>
           </aside>
@@ -1973,7 +1989,8 @@ export function ComicTranslationWorkspace({
                           <Button
                             variant="bare"
                             size="icon-sm"
-                            aria-label={`${p('bubble')} ${index + 1} ↑`}
+                            aria-label={`${t('suite.textMoveUp')} · ${p('bubble')} ${index + 1}`}
+                            tooltip={t('suite.textMoveUp')}
                             disabled={index === 0}
                             onClick={() => {
                               const regions = [...page.regions]
@@ -2120,9 +2137,7 @@ export function ComicTranslationWorkspace({
                     <TabsContent key={tab} value={tab}>
                       <FieldGroup>
                         <Field>
-                          <FieldLabel htmlFor={`comic-model-${tab}`}>
-                            {p('model')}
-                          </FieldLabel>
+                          <ChoiceLabel id={`comic-model-${tab}`} label={p('model')} hint={t(`gateway.${modelKind}Hint`)} />
                           <Select
                             items={[
                               { value: '', label: p('noModel') },
@@ -2266,13 +2281,7 @@ export function ComicTranslationWorkspace({
                     setFormat(value as ComicExportRequest['kind'])
                   }}
                 />
-                <ComicChoiceField
-                  id="comic-export-range"
-                  label={p('range')}
-                  value={range}
-                  items={selectedRangeItems}
-                  onChange={setRange}
-                />
+                {!['png', 'jpg'].includes(format) && rangeFields('comic-export-range')}
                 <div className="comic-workflow__export-summary">
                   <ComicFrontendImage
                     projectId={projectId}
@@ -2283,13 +2292,14 @@ export function ComicTranslationWorkspace({
                     <strong>{book.title}</strong>
                     <p>
                       {format.toUpperCase()} ·{' '}
-                      {['png', 'jpg'].includes(format) ? 1 : targetPages.length}{' '}
+                      {exportPages.length}{' '}
                       {p('page')}
                     </p>
                   </div>
                 </div>
                 <Button
-                  disabled={exporting || !targetPages.length}
+                  disabled={exporting || !exportPages.length}
+                  tooltip={exporting ? processingLabel : !exportPages.length ? rangeHint : undefined}
                   onClick={() => void exportNow()}
                 >
                   <Download data-icon="inline-start" />
@@ -2441,13 +2451,7 @@ export function ComicTranslationWorkspace({
               ))}
             {dialog === 'style' && (
               <FieldGroup>
-                <ComicChoiceField
-                  id="comic-style-range"
-                  label={p('range')}
-                  value={range}
-                  items={selectedRangeItems}
-                  onChange={setRange}
-                />
+                {rangeFields('comic-style-range')}
                 {[
                   [p('font'), batchFont, setBatchFont],
                   [t('suite.textColor'), batchColor, setBatchColor],
@@ -2465,6 +2469,7 @@ export function ComicTranslationWorkspace({
                 ))}
                 <Button
                   disabled={!region || !targetPages.length}
+                  tooltip={!region ? p('selection') : rangeHint}
                   onClick={() => {
                     if (!region) return
                     saveComicBook({

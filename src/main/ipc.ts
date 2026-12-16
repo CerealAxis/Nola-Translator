@@ -36,6 +36,7 @@ export const IPC_CHANNELS = {
   ensureEngineReady: 'engine:ensure-ready',
   stopSession: 'engine:stop-session',
   setSessionPaused: 'engine:set-session-paused',
+  controlSpeech: 'engine:control-speech',
   resolvePlayback: 'engine:resolve-playback',
   event: 'engine:event',
   getEngineState: 'engine:get-state',
@@ -305,6 +306,14 @@ export function registerEngineIpc(
     if (typeof sessionId !== 'string' || typeof paused !== 'boolean') throw new Error('INVALID_ARGUMENT')
     controller.assertOwner(sessionId, 'desktop')
     await controller.pause(sessionId, paused)
+  })
+  loggedHandle(IPC_CHANNELS.controlSpeech, async (_event, sessionId: unknown, action: unknown, language: unknown) => {
+    if (typeof sessionId !== 'string' || (action !== 'live' && action !== 'language' && action !== 'mute')
+        || (action === 'language' && (typeof language !== 'string' || language.length > 32))) throw new Error('INVALID_ARGUMENT')
+    controller.assertOwner(sessionId, 'desktop')
+    const session = controller.getBackendSession(sessionId)
+    if (!session) throw new Error('playbackActionUnavailable')
+    await session.controlSpeech(action, typeof language === 'string' ? language : undefined)
   })
   loggedHandle(IPC_CHANNELS.resolvePlayback, async (_event, sessionId: unknown, jobId: unknown, action: unknown) => {
     if (typeof sessionId !== 'string' || typeof jobId !== 'string' || !/^tts-[a-f0-9]{32}$/.test(jobId) || (action !== 'retry' && action !== 'skip')) throw new Error('INVALID_ARGUMENT')

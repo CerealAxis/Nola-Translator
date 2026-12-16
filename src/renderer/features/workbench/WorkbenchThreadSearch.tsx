@@ -47,7 +47,7 @@ export function WorkbenchThreadSearch({ value, onChange }: {
           onChange={event => onChange(event.target.value)} placeholder={label} aria-label={label} />
         <Search className="nola-workbench-thread-search__icon" aria-hidden="true" />
         <Button variant="bare" size="icon-xs" className="nola-workbench-thread-search__close"
-          aria-label={t('common.close')} onClick={close}>
+          tooltip={t('common.close')} aria-label={t('common.close')} onClick={close}>
           <X aria-hidden="true" />
         </Button>
       </div>

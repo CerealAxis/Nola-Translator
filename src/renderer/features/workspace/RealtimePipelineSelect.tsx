@@ -1,10 +1,12 @@
 import { useI18n } from '@/i18n'
 import { notifyWarning } from '@/components/primitives/notify'
-import { REALTIME_S2S_MODELS, type RealtimeS2sModel } from '../../../shared/settings'
+import { OPENAI_TRANSLATE, GEMINI_TRANSLATE, type DesktopS2sModel } from '../../../shared/live-translation'
 import { SettingSelect } from '../settings/SettingsPage'
 import { ModelAvailabilityLabel } from './ModelAvailabilityLabel'
 
-export const realtimeS2sNames: Record<RealtimeS2sModel, string> = {
+export const realtimeS2sNames: Record<DesktopS2sModel, string> = {
+  [OPENAI_TRANSLATE]: 'OpenAI Realtime Translate',
+  [GEMINI_TRANSLATE]: 'Gemini 4 Live Translate',
   'qwen3.8-livetranslate-flash-realtime': 'Qwen3.8 LiveTranslate',
   'qwen3.5-livetranslate-flash-realtime': 'Qwen3.5 LiveTranslate',
 }
@@ -38,31 +40,33 @@ export function RealtimeProcessingField({ value, onChange, disabled, className, 
   </div>
 }
 
-export function RealtimePipelineFields({ model, gatewayModel, s2sReady, onChange, disabled, className, hideInheritedModel }: {
-  model: RealtimeS2sModel | null | undefined
-  gatewayModel: RealtimeS2sModel | null
-  s2sReady: boolean
-  onChange: (model: RealtimeS2sModel | null | undefined) => void
+export function RealtimePipelineFields({ model, gatewayModel, choices, onChange, disabled, className, hideInheritedModel }: {
+  model: DesktopS2sModel | null | undefined
+  gatewayModel: DesktopS2sModel | null
+  choices: readonly DesktopS2sModel[]
+  onChange: (model: DesktopS2sModel | null | undefined) => void
   disabled?: boolean
   className?: string
   hideInheritedModel?: boolean
 }) {
   const { t } = useI18n()
   const effectiveModel = model === undefined ? gatewayModel : model
+  const s2sReady = choices.length > 0
   return <>
     <RealtimeProcessingField className={className} disabled={disabled} value={model === undefined ? 'default' : model ? 's2s' : 'cascade'} onChange={value => {
       if (!s2sReady && (value === 's2s' || value === 'default' && gatewayModel)) {
         notifyWarning(t('session.s2sModelRequired'))
         return
       }
-      onChange(value === 'default' ? undefined : value === 's2s' ? effectiveModel ?? REALTIME_S2S_MODELS[0] : null)
+      onChange(value === 'default' ? undefined : value === 's2s' ? effectiveModel && choices.includes(effectiveModel)
+        ? effectiveModel : choices[0] : null)
     }} />
     {s2sReady && effectiveModel && (!hideInheritedModel || model !== undefined) ? <div className={className}>
       <ModelAvailabilityLabel label={t('models.s2sModels')} hint={t('models.s2sModelsHint')} />
       {model === undefined ? <span>{realtimeS2sNames[effectiveModel]} · {t('session.followDefault')}</span>
         : <SettingSelect ariaLabel={t('models.s2sModels')} isDisabled={disabled} value={effectiveModel}
-          options={REALTIME_S2S_MODELS.map(value => ({ value, label: realtimeS2sNames[value] }))}
-          onChange={value => { const selected = REALTIME_S2S_MODELS.find(item => item === value); if (selected) onChange(selected) }} />}
+          options={choices.map(value => ({ value, label: realtimeS2sNames[value] }))}
+          onChange={value => { const selected = choices.find(item => item === value); if (selected) onChange(selected) }} />}
     </div> : null}
   </>
 }

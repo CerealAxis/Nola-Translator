@@ -3,12 +3,14 @@ import { app, BrowserWindow, dialog, ipcMain, type WebContents } from 'electron'
 import { isAbsolute, join, parse, resolve } from 'node:path'
 import { videoRequestSchema } from '../shared/video-translation'
 import { splitLongSentence } from './video-segmentation'
+import { registerVideoJobs } from './video-jobs'
 import { processVideo } from './video-translation'
 import type { EngineLaunchSpec } from './engine-process'
 import type { AppSettings, CredentialProvider } from '../shared/settings'
 import { languageModelStreamRequestSchema } from '../shared/language-model'
 import { resolveLanguageModelAudio, streamSavedLanguageModel } from './language-model-stream'
 import { directModelRequestSchema, workspaceActionSchema } from '../shared/agent-workspace'
+import { setTimeout as wait } from 'node:timers/promises'
 import { runDirectModel, type DirectModelServices } from './direct-model'
 import type { AgentWorkspace } from './agent-workspace'
 import { generateGatewayText, type GatewayLanguageModel } from './gateway-language-model'
@@ -17,6 +19,12 @@ import { encodeIpcError, normalizeThrownError } from '../shared/ipc-error'
 import { logDiagnostic } from './session-log'
 
 export interface LanguageModelServices extends DirectModelServices {
+  videoRoot?: string
+  videoActivity?: () => boolean
+  videoVoice?: (request: import('../shared/tts/synthesis').TtsSynthesisRequest) => Promise<import('../shared/tts/synthesis').ResolvedTtsRequest>
+  videoPrepare?: import('./text-processing').TextProcessing['prepare']
+  videoGlossary?: () => Promise<import('../shared/glossary').GlossaryDocument>
+  videoProcessing?: () => Promise<import('../shared/text-processing').TextProcessingConfig>
   videoWordRules?: () => Promise<WordRulesDocument>
   videoSpeaker?: () => EngineLaunchSpec
   getSettings: () => AppSettings
@@ -33,6 +41,7 @@ export interface LanguageModelServices extends DirectModelServices {
 export function registerLanguageModelIpc(services: LanguageModelServices, allowed: (sender: WebContents) => boolean,
   onRunningChange?: (running: boolean) => void) {
   const trusted = (event: Electron.IpcMainInvokeEvent) => allowed(event.sender) && event.senderFrame === event.sender.mainFrame
+  registerVideoJobs(services, trusted)
   ipcMain.handle('language-model:comics', async event => {
     if (!trusted(event) || !services.comicReader) throw new Error('Comic reader unavailable')
     return services.comicReader.listProjects()
@@ -138,7 +147,12 @@ export function registerLanguageModelIpc(services: LanguageModelServices, allowe
     pending.set(id, controller)
     track(id)
     event.sender.once('destroyed', stop)
-    try { return await runDirectModel(services, request, controller.signal, inspect === true) }
+    try {
+      while (request.scenario === 'document' && services.videoActivity?.()) {
+        await wait(350, undefined, { signal: controller.signal })
+      }
+      return await runDirectModel(services, request, controller.signal, inspect === true)
+    }
     catch (error) {
       if (controller.signal.aborted) throw error
       const classification = normalizeThrownError(error, { correlationId: request.id })

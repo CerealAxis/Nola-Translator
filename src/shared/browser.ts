@@ -33,6 +33,10 @@ const model = z.string().min(1).max(512).optional()
 const audio = z.string().min(4).max(102400).regex(/^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/)
 export const browserRequestSchema = z.discriminatedUnion('type', [
   z.object({ ...identity, type: z.literal('hello'), browser: z.enum(['chrome', 'edge', 'firefox']).optional(), extensionVersion: z.string().min(1).max(32).optional(), protocolVersion: z.number().int().min(1).max(100).optional() }).strict(),
+  z.object({ ...identity, type: z.literal('captionDraft'), transfer: z.string().regex(/^[a-zA-Z0-9-]{8,80}$/),
+    index: z.number().int().min(0).max(127), count: z.number().int().min(1).max(128),
+    digest: z.string().regex(/^[a-f0-9]{64}$/), base64: z.string().min(4).max(131072).regex(/^[a-zA-Z0-9+/]+=*$/),
+  }).strict(),
   z.object({ ...identity, type: z.literal('subscribeAppearance') }).strict(),
   z.object({ ...identity, type: z.literal('generate'), model, messages: z.array(z.object({ role: z.enum(['system', 'user', 'assistant']), content: z.string().max(16000) }).strict()).min(1).max(32) }).strict(),
   z.object({ ...identity, type: z.literal('synthesize'), model, text: z.string().trim().min(1).max(4000), voice: z.string().max(256).optional() }).strict(),
@@ -117,7 +121,7 @@ export interface BrowserCaptionConfig {
 }
 export interface BrowserSummary {
   protocolVersion: 1 | 2 | 3 | typeof BROWSER_PROTOCOL_VERSION
-  features?: { matchedGlossaryV1: boolean; desktopAppearanceV1?: boolean }
+  features?: { captionDraftV1?: boolean; matchedGlossaryV1: boolean; desktopAppearanceV1?: boolean }
   capabilities?: Record<'asr' | 'mt' | 'tts' | 's2s' | 'llm', boolean>
   textTranslation?: boolean
   textTranslationConcurrency?: number
