@@ -15,7 +15,7 @@ dependencies = [
   "funasr==1.4.16",
   "kaldi-native-fbank==1.22.3",
   "lameenc==1.8.4",
-  "librosa==1.0.0",
+  "librosa==0.11.0",
   "numpy==1.26.4",
   "onnxruntime-directml==1.24.4; sys_platform == 'win32' and platform_machine == 'AMD64'",
   "onnxruntime==1.23.2; sys_platform != 'win32' or platform_machine != 'AMD64'",

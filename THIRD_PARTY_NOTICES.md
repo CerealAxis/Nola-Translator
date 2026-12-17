@@ -81527,12 +81527,12 @@ SOFTWARE.
 
 ---
 
-The following software may be included in this product: librosa (1.0.0)
+The following software may be included in this product: librosa (0.11.0)
 This software contains the following license and notice below:
 
 ## ISC License
 
-Copyright (c) 2013--2026, librosa development team.
+Copyright (c) 2013--2023, librosa development team.
 
 Permission to use, copy, modify, and/or distribute this software for any
 purpose with or without fee is hereby granted, provided that the above

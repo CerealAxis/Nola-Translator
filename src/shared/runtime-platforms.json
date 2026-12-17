@@ -220,7 +220,7 @@
         "requirements": [
           "numpy==1.26.4",
           "sentencepiece==0.2.1",
-          "librosa==1.0.0",
+          "librosa==0.11.0",
           "transformers==5.17.0",
           "accelerate==1.15.0",
           "funasr==1.4.16",
@@ -251,7 +251,7 @@
         "requirements": [
           "numpy==1.26.4",
           "sentencepiece==0.2.1",
-          "librosa==1.0.0",
+          "librosa==0.11.0",
           "transformers==5.17.0",
           "accelerate==1.15.0",
           "funasr==1.4.16",
@@ -283,7 +283,7 @@
         "requirements": [
           "numpy==1.26.4",
           "sentencepiece==0.2.1",
-          "librosa==1.0.0",
+          "librosa==0.11.0",
           "transformers==5.17.0",
           "accelerate==1.15.0",
           "funasr==1.4.16",
@@ -315,7 +315,7 @@
         "requirements": [
           "numpy==1.26.4",
           "sentencepiece==0.2.1",
-          "librosa==1.0.0",
+          "librosa==0.11.0",
           "transformers==5.17.0",
           "accelerate==1.15.0",
           "funasr==1.4.16",
@@ -346,7 +346,7 @@
         "requirements": [
           "numpy==1.26.4",
           "sentencepiece==0.2.1",
-          "librosa==1.0.0",
+          "librosa==0.11.0",
           "transformers==5.17.0",
           "accelerate==1.15.0",
           "funasr==1.4.16",
@@ -405,7 +405,7 @@
         "requirements": [
           "numpy==1.26.4",
           "sentencepiece==0.2.1",
-          "librosa==1.0.0",
+          "librosa==0.11.0",
           "transformers==4.46.3",
           "accelerate==1.1.1"
         ]
@@ -485,7 +485,7 @@
         "requirements": [
           "numpy==1.26.4",
           "sentencepiece==0.2.1",
-          "librosa==1.0.0",
+          "librosa==0.11.0",
           "transformers==5.17.0",
           "accelerate==1.15.0",
           "funasr==1.4.16",
@@ -516,7 +516,7 @@
         "requirements": [
           "numpy==1.26.4",
           "sentencepiece==0.2.1",
-          "librosa==1.0.0",
+          "librosa==0.11.0",
           "transformers==5.17.0",
           "accelerate==1.15.0",
           "funasr==1.4.16"

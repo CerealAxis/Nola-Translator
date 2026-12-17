@@ -27,7 +27,7 @@
         "accelerate==1.15.0",
         "bitsandbytes==0.50.2",
         "funasr==1.4.16",
-        "librosa==1.0.0",
+        "librosa==0.11.0",
         "sentencepiece==0.2.1",
         "transformers==5.17.0",
         "compressed-tensors==0.19.0"
@@ -59,7 +59,7 @@
         "accelerate==1.15.0",
         "bitsandbytes==0.50.2",
         "funasr==1.4.16",
-        "librosa==1.0.0",
+        "librosa==0.11.0",
         "sentencepiece==0.2.1",
         "transformers==5.17.0",
         "compressed-tensors==0.19.0"
@@ -91,7 +91,7 @@
         "accelerate==1.15.0",
         "bitsandbytes==0.50.2",
         "funasr==1.4.16",
-        "librosa==1.0.0",
+        "librosa==0.11.0",
         "sentencepiece==0.2.1",
         "transformers==5.17.0",
         "compressed-tensors==0.19.0"
@@ -123,7 +123,7 @@
         "accelerate==1.15.0",
         "bitsandbytes==0.50.2",
         "funasr==1.4.16",
-        "librosa==1.0.0",
+        "librosa==0.11.0",
         "sentencepiece==0.2.1",
         "transformers==5.17.0",
         "compressed-tensors==0.19.0"
@@ -155,7 +155,7 @@
         "accelerate==1.15.0",
         "bitsandbytes==0.50.2",
         "funasr==1.4.16",
-        "librosa==1.0.0",
+        "librosa==0.11.0",
         "sentencepiece==0.2.1",
         "transformers==5.17.0",
         "compressed-tensors==0.19.0"
@@ -193,7 +193,7 @@
         "accelerate==1.15.0",
         "bitsandbytes==0.50.2",
         "funasr==1.4.16",
-        "librosa==1.0.0",
+        "librosa==0.11.0",
         "sentencepiece==0.2.1",
         "transformers==5.17.0",
         "compressed-tensors==0.19.0"
@@ -226,7 +226,7 @@
         "accelerate==1.15.0",
         "bitsandbytes==0.50.2",
         "funasr==1.4.16",
-        "librosa==1.0.0",
+        "librosa==0.11.0",
         "sentencepiece==0.2.1",
         "transformers==5.17.0",
         "compressed-tensors==0.19.0"
@@ -264,7 +264,7 @@
         "accelerate==1.15.0",
         "bitsandbytes==0.50.2",
         "funasr==1.4.16",
-        "librosa==1.0.0",
+        "librosa==0.11.0",
         "sentencepiece==0.2.1",
         "transformers==5.17.0",
         "compressed-tensors==0.19.0"
@@ -297,7 +297,7 @@
         "accelerate==1.15.0",
         "bitsandbytes==0.50.2",
         "funasr==1.4.16",
-        "librosa==1.0.0",
+        "librosa==0.11.0",
         "sentencepiece==0.2.1",
         "transformers==5.17.0",
         "compressed-tensors==0.19.0"
@@ -329,7 +329,7 @@
         "accelerate==1.15.0",
         "bitsandbytes==0.50.2",
         "funasr==1.4.16",
-        "librosa==1.0.0",
+        "librosa==0.11.0",
         "sentencepiece==0.2.1",
         "transformers==5.17.0",
         "compressed-tensors==0.19.0"
@@ -361,7 +361,7 @@
         "accelerate==1.15.0",
         "bitsandbytes==0.50.2",
         "funasr==1.4.16",
-        "librosa==1.0.0",
+        "librosa==0.11.0",
         "sentencepiece==0.2.1",
         "transformers==5.17.0",
         "compressed-tensors==0.19.0"
@@ -393,7 +393,7 @@
         "accelerate==1.15.0",
         "bitsandbytes==0.50.2",
         "funasr==1.4.16",
-        "librosa==1.0.0",
+        "librosa==0.11.0",
         "sentencepiece==0.2.1",
         "transformers==5.17.0",
         "compressed-tensors==0.19.0"
@@ -431,7 +431,7 @@
         "accelerate==1.15.0",
         "bitsandbytes==0.50.2",
         "funasr==1.4.16",
-        "librosa==1.0.0",
+        "librosa==0.11.0",
         "sentencepiece==0.2.1",
         "transformers==5.17.0",
         "compressed-tensors==0.19.0"
@@ -464,7 +464,7 @@
         "accelerate==1.15.0",
         "bitsandbytes==0.50.2",
         "funasr==1.4.16",
-        "librosa==1.0.0",
+        "librosa==0.11.0",
         "sentencepiece==0.2.1",
         "transformers==5.17.0",
         "compressed-tensors==0.19.0"
@@ -502,7 +502,7 @@
         "accelerate==1.15.0",
         "bitsandbytes==0.50.2",
         "funasr==1.4.16",
-        "librosa==1.0.0",
+        "librosa==0.11.0",
         "sentencepiece==0.2.1",
         "transformers==5.17.0",
         "compressed-tensors==0.19.0"
@@ -535,7 +535,7 @@
         "accelerate==1.15.0",
         "bitsandbytes==0.50.2",
         "funasr==1.4.16",
-        "librosa==1.0.0",
+        "librosa==0.11.0",
         "sentencepiece==0.2.1",
         "transformers==5.17.0",
         "compressed-tensors==0.19.0"
@@ -567,7 +567,7 @@
         "accelerate==1.15.0",
         "bitsandbytes==0.50.2",
         "funasr==1.4.16",
-        "librosa==1.0.0",
+        "librosa==0.11.0",
         "sentencepiece==0.2.1",
         "transformers==5.17.0",
         "compressed-tensors==0.19.0"
@@ -599,7 +599,7 @@
         "accelerate==1.15.0",
         "bitsandbytes==0.50.2",
         "funasr==1.4.16",
-        "librosa==1.0.0",
+        "librosa==0.11.0",
         "sentencepiece==0.2.1",
         "transformers==5.17.0",
         "compressed-tensors==0.19.0"
@@ -631,7 +631,7 @@
         "accelerate==1.15.0",
         "bitsandbytes==0.50.2",
         "funasr==1.4.16",
-        "librosa==1.0.0",
+        "librosa==0.11.0",
         "sentencepiece==0.2.1",
         "transformers==5.17.0",
         "compressed-tensors==0.19.0"
@@ -669,7 +669,7 @@
         "accelerate==1.15.0",
         "bitsandbytes==0.50.2",
         "funasr==1.4.16",
-        "librosa==1.0.0",
+        "librosa==0.11.0",
         "sentencepiece==0.2.1",
         "transformers==5.17.0",
         "compressed-tensors==0.19.0"
@@ -702,7 +702,7 @@
         "accelerate==1.15.0",
         "bitsandbytes==0.50.2",
         "funasr==1.4.16",
-        "librosa==1.0.0",
+        "librosa==0.11.0",
         "sentencepiece==0.2.1",
         "transformers==5.17.0",
         "compressed-tensors==0.19.0"
@@ -740,7 +740,7 @@
         "accelerate==1.15.0",
         "bitsandbytes==0.50.2",
         "funasr==1.4.16",
-        "librosa==1.0.0",
+        "librosa==0.11.0",
         "sentencepiece==0.2.1",
         "transformers==5.17.0",
         "compressed-tensors==0.19.0"
@@ -773,7 +773,7 @@
         "accelerate==1.15.0",
         "bitsandbytes==0.50.2",
         "funasr==1.4.16",
-        "librosa==1.0.0",
+        "librosa==0.11.0",
         "sentencepiece==0.2.1",
         "transformers==5.17.0",
         "compressed-tensors==0.19.0"
@@ -805,7 +805,7 @@
         "accelerate==1.15.0",
         "bitsandbytes==0.50.2",
         "funasr==1.4.16",
-        "librosa==1.0.0",
+        "librosa==0.11.0",
         "sentencepiece==0.2.1",
         "transformers==5.17.0",
         "compressed-tensors==0.19.0"
@@ -837,7 +837,7 @@
         "accelerate==1.15.0",
         "bitsandbytes==0.50.2",
         "funasr==1.4.16",
-        "librosa==1.0.0",
+        "librosa==0.11.0",
         "sentencepiece==0.2.1",
         "transformers==5.17.0",
         "compressed-tensors==0.19.0"
@@ -869,7 +869,7 @@
         "accelerate==1.15.0",
         "bitsandbytes==0.50.2",
         "funasr==1.4.16",
-        "librosa==1.0.0",
+        "librosa==0.11.0",
         "sentencepiece==0.2.1",
         "transformers==5.17.0",
         "compressed-tensors==0.19.0"
@@ -907,7 +907,7 @@
         "accelerate==1.15.0",
         "bitsandbytes==0.50.2",
         "funasr==1.4.16",
-        "librosa==1.0.0",
+        "librosa==0.11.0",
         "sentencepiece==0.2.1",
         "transformers==5.17.0",
         "compressed-tensors==0.19.0"
@@ -940,7 +940,7 @@
         "accelerate==1.15.0",
         "bitsandbytes==0.50.2",
         "funasr==1.4.16",
-        "librosa==1.0.0",
+        "librosa==0.11.0",
         "sentencepiece==0.2.1",
         "transformers==5.17.0",
         "compressed-tensors==0.19.0"
@@ -978,7 +978,7 @@
         "accelerate==1.15.0",
         "bitsandbytes==0.50.2",
         "funasr==1.4.16",
-        "librosa==1.0.0",
+        "librosa==0.11.0",
         "sentencepiece==0.2.1",
         "transformers==5.17.0",
         "compressed-tensors==0.19.0"
@@ -1011,7 +1011,7 @@
         "accelerate==1.15.0",
         "bitsandbytes==0.50.2",
         "funasr==1.4.16",
-        "librosa==1.0.0",
+        "librosa==0.11.0",
         "sentencepiece==0.2.1",
         "transformers==5.17.0",
         "compressed-tensors==0.19.0"
@@ -1043,7 +1043,7 @@
         "accelerate==1.15.0",
         "bitsandbytes==0.50.2",
         "funasr==1.4.16",
-        "librosa==1.0.0",
+        "librosa==0.11.0",
         "sentencepiece==0.2.1",
         "transformers==5.17.0",
         "compressed-tensors==0.19.0"
@@ -1075,7 +1075,7 @@
         "accelerate==1.15.0",
         "bitsandbytes==0.50.2",
         "funasr==1.4.16",
-        "librosa==1.0.0",
+        "librosa==0.11.0",
         "sentencepiece==0.2.1",
         "transformers==5.17.0",
         "compressed-tensors==0.19.0"
@@ -1107,7 +1107,7 @@
         "accelerate==1.15.0",
         "bitsandbytes==0.50.2",
         "funasr==1.4.16",
-        "librosa==1.0.0",
+        "librosa==0.11.0",
         "sentencepiece==0.2.1",
         "transformers==5.17.0",
         "compressed-tensors==0.19.0"
@@ -1145,7 +1145,7 @@
         "accelerate==1.15.0",
         "bitsandbytes==0.50.2",
         "funasr==1.4.16",
-        "librosa==1.0.0",
+        "librosa==0.11.0",
         "sentencepiece==0.2.1",
         "transformers==5.17.0",
         "compressed-tensors==0.19.0"
@@ -1178,7 +1178,7 @@
         "accelerate==1.15.0",
         "bitsandbytes==0.50.2",
         "funasr==1.4.16",
-        "librosa==1.0.0",
+        "librosa==0.11.0",
         "sentencepiece==0.2.1",
         "transformers==5.17.0",
         "compressed-tensors==0.19.0"
@@ -1216,7 +1216,7 @@
         "accelerate==1.15.0",
         "bitsandbytes==0.50.2",
         "funasr==1.4.16",
-        "librosa==1.0.0",
+        "librosa==0.11.0",
         "sentencepiece==0.2.1",
         "transformers==5.17.0",
         "compressed-tensors==0.19.0"
@@ -1249,7 +1249,7 @@
         "accelerate==1.15.0",
         "bitsandbytes==0.50.2",
         "funasr==1.4.16",
-        "librosa==1.0.0",
+        "librosa==0.11.0",
         "sentencepiece==0.2.1",
         "transformers==5.17.0",
         "compressed-tensors==0.19.0"
@@ -1281,7 +1281,7 @@
         "accelerate==1.15.0",
         "bitsandbytes==0.50.2",
         "funasr==1.4.16",
-        "librosa==1.0.0",
+        "librosa==0.11.0",
         "sentencepiece==0.2.1",
         "transformers==5.17.0",
         "compressed-tensors==0.19.0"
@@ -1313,7 +1313,7 @@
         "accelerate==1.15.0",
         "bitsandbytes==0.50.2",
         "funasr==1.4.16",
-        "librosa==1.0.0",
+        "librosa==0.11.0",
         "sentencepiece==0.2.1",
         "transformers==5.17.0",
         "compressed-tensors==0.19.0"
@@ -1351,7 +1351,7 @@
         "accelerate==1.15.0",
         "bitsandbytes==0.50.2",
         "funasr==1.4.16",
-        "librosa==1.0.0",
+        "librosa==0.11.0",
         "sentencepiece==0.2.1",
         "transformers==5.17.0",
         "compressed-tensors==0.19.0"
@@ -1384,7 +1384,7 @@
         "accelerate==1.15.0",
         "bitsandbytes==0.50.2",
         "funasr==1.4.16",
-        "librosa==1.0.0",
+        "librosa==0.11.0",
         "sentencepiece==0.2.1",
         "transformers==5.17.0",
         "compressed-tensors==0.19.0"
@@ -1422,7 +1422,7 @@
         "accelerate==1.15.0",
         "bitsandbytes==0.50.2",
         "funasr==1.4.16",
-        "librosa==1.0.0",
+        "librosa==0.11.0",
         "sentencepiece==0.2.1",
         "transformers==5.17.0",
         "compressed-tensors==0.19.0"
@@ -1455,7 +1455,7 @@
         "accelerate==1.15.0",
         "bitsandbytes==0.50.2",
         "funasr==1.4.16",
-        "librosa==1.0.0",
+        "librosa==0.11.0",
         "sentencepiece==0.2.1",
         "transformers==5.17.0",
         "compressed-tensors==0.19.0"
@@ -1493,7 +1493,7 @@
         "accelerate==1.15.0",
         "bitsandbytes==0.50.2",
         "funasr==1.4.16",
-        "librosa==1.0.0",
+        "librosa==0.11.0",
         "sentencepiece==0.2.1",
         "transformers==5.17.0",
         "compressed-tensors==0.19.0"
@@ -1526,7 +1526,7 @@
         "accelerate==1.15.0",
         "bitsandbytes==0.50.2",
         "funasr==1.4.16",
-        "librosa==1.0.0",
+        "librosa==0.11.0",
         "sentencepiece==0.2.1",
         "transformers==5.17.0",
         "compressed-tensors==0.19.0"
@@ -1558,7 +1558,7 @@
         "accelerate==1.15.0",
         "bitsandbytes==0.50.2",
         "funasr==1.4.16",
-        "librosa==1.0.0",
+        "librosa==0.11.0",
         "sentencepiece==0.2.1",
         "transformers==5.17.0",
         "compressed-tensors==0.19.0"
@@ -1590,7 +1590,7 @@
         "accelerate==1.15.0",
         "bitsandbytes==0.50.2",
         "funasr==1.4.16",
-        "librosa==1.0.0",
+        "librosa==0.11.0",
         "sentencepiece==0.2.1",
         "transformers==5.17.0",
         "compressed-tensors==0.19.0"
@@ -1628,7 +1628,7 @@
         "accelerate==1.15.0",
         "bitsandbytes==0.50.2",
         "funasr==1.4.16",
-        "librosa==1.0.0",
+        "librosa==0.11.0",
         "sentencepiece==0.2.1",
         "transformers==5.17.0",
         "compressed-tensors==0.19.0"
@@ -1661,7 +1661,7 @@
         "accelerate==1.15.0",
         "bitsandbytes==0.50.2",
         "funasr==1.4.16",
-        "librosa==1.0.0",
+        "librosa==0.11.0",
         "sentencepiece==0.2.1",
         "transformers==5.17.0",
         "compressed-tensors==0.19.0"
@@ -1699,7 +1699,7 @@
         "accelerate==1.15.0",
         "bitsandbytes==0.50.2",
         "funasr==1.4.16",
-        "librosa==1.0.0",
+        "librosa==0.11.0",
         "sentencepiece==0.2.1",
         "transformers==5.17.0",
         "compressed-tensors==0.19.0"
@@ -1732,7 +1732,7 @@
         "accelerate==1.15.0",
         "bitsandbytes==0.50.2",
         "funasr==1.4.16",
-        "librosa==1.0.0",
+        "librosa==0.11.0",
         "sentencepiece==0.2.1",
         "transformers==5.17.0",
         "compressed-tensors==0.19.0"
@@ -1770,7 +1770,7 @@
         "accelerate==1.15.0",
         "bitsandbytes==0.50.2",
         "funasr==1.4.16",
-        "librosa==1.0.0",
+        "librosa==0.11.0",
         "sentencepiece==0.2.1",
         "transformers==5.17.0",
         "compressed-tensors==0.19.0"
@@ -1803,7 +1803,7 @@
         "accelerate==1.15.0",
         "bitsandbytes==0.50.2",
         "funasr==1.4.16",
-        "librosa==1.0.0",
+        "librosa==0.11.0",
         "sentencepiece==0.2.1",
         "transformers==5.17.0",
         "compressed-tensors==0.19.0"
@@ -1835,7 +1835,7 @@
         "accelerate==1.15.0",
         "bitsandbytes==0.50.2",
         "funasr==1.4.16",
-        "librosa==1.0.0",
+        "librosa==0.11.0",
         "sentencepiece==0.2.1",
         "transformers==5.17.0",
         "compressed-tensors==0.19.0"
@@ -1860,7 +1860,7 @@
         "accelerate==1.15.0",
         "bitsandbytes==0.50.2",
         "funasr==1.4.16",
-        "librosa==1.0.0",
+        "librosa==0.11.0",
         "sentencepiece==0.2.1",
         "transformers==5.17.0"
       ]
@@ -1891,7 +1891,7 @@
         "accelerate==1.15.0",
         "bitsandbytes==0.50.2",
         "funasr==1.4.16",
-        "librosa==1.0.0",
+        "librosa==0.11.0",
         "sentencepiece==0.2.1",
         "transformers==5.17.0"
       ],
@@ -1916,7 +1916,7 @@
         "accelerate==1.15.0",
         "bitsandbytes==0.50.2",
         "funasr==1.4.16",
-        "librosa==1.0.0",
+        "librosa==0.11.0",
         "sentencepiece==0.2.1",
         "transformers==5.17.0"
       ]
@@ -1947,7 +1947,7 @@
         "accelerate==1.15.0",
         "bitsandbytes==0.50.2",
         "funasr==1.4.16",
-        "librosa==1.0.0",
+        "librosa==0.11.0",
         "sentencepiece==0.2.1",
         "transformers==5.17.0"
       ],
@@ -1972,7 +1972,7 @@
         "accelerate==1.15.0",
         "bitsandbytes==0.50.2",
         "funasr==1.4.16",
-        "librosa==1.0.0",
+        "librosa==0.11.0",
         "sentencepiece==0.2.1",
         "transformers==5.17.0"
       ]
@@ -2003,7 +2003,7 @@
         "accelerate==1.15.0",
         "bitsandbytes==0.50.2",
         "funasr==1.4.16",
-        "librosa==1.0.0",
+        "librosa==0.11.0",
         "sentencepiece==0.2.1",
         "transformers==5.17.0"
       ],
@@ -2028,7 +2028,7 @@
         "accelerate==1.15.0",
         "bitsandbytes==0.50.2",
         "funasr==1.4.16",
-        "librosa==1.0.0",
+        "librosa==0.11.0",
         "sentencepiece==0.2.1",
         "transformers==5.17.0"
       ]
@@ -2052,7 +2052,7 @@
         "accelerate==1.15.0",
         "bitsandbytes==0.50.2",
         "funasr==1.4.16",
-        "librosa==1.0.0",
+        "librosa==0.11.0",
         "sentencepiece==0.2.1",
         "transformers==5.17.0"
       ]
@@ -2076,7 +2076,7 @@
         "accelerate==1.15.0",
         "bitsandbytes==0.50.2",
         "funasr==1.4.16",
-        "librosa==1.0.0",
+        "librosa==0.11.0",
         "sentencepiece==0.2.1",
         "transformers==5.17.0"
       ]
@@ -2107,7 +2107,7 @@
         "accelerate==1.15.0",
         "bitsandbytes==0.50.2",
         "funasr==1.4.16",
-        "librosa==1.0.0",
+        "librosa==0.11.0",
         "sentencepiece==0.2.1",
         "transformers==5.17.0"
       ],
@@ -2132,7 +2132,7 @@
         "accelerate==1.15.0",
         "bitsandbytes==0.50.2",
         "funasr==1.4.16",
-        "librosa==1.0.0",
+        "librosa==0.11.0",
         "sentencepiece==0.2.1",
         "transformers==5.17.0"
       ]
@@ -2163,7 +2163,7 @@
         "accelerate==1.15.0",
         "bitsandbytes==0.50.2",
         "funasr==1.4.16",
-        "librosa==1.0.0",
+        "librosa==0.11.0",
         "sentencepiece==0.2.1",
         "transformers==5.17.0"
       ],
@@ -2188,7 +2188,7 @@
         "accelerate==1.15.0",
         "bitsandbytes==0.50.2",
         "funasr==1.4.16",
-        "librosa==1.0.0",
+        "librosa==0.11.0",
         "sentencepiece==0.2.1",
         "transformers==5.17.0"
       ]
@@ -2219,7 +2219,7 @@
         "accelerate==1.15.0",
         "bitsandbytes==0.50.2",
         "funasr==1.4.16",
-        "librosa==1.0.0",
+        "librosa==0.11.0",
         "sentencepiece==0.2.1",
         "transformers==5.17.0"
       ],
@@ -2244,7 +2244,7 @@
         "accelerate==1.15.0",
         "bitsandbytes==0.50.2",
         "funasr==1.4.16",
-        "librosa==1.0.0",
+        "librosa==0.11.0",
         "sentencepiece==0.2.1",
         "transformers==5.17.0"
       ]
@@ -2268,7 +2268,7 @@
         "accelerate==1.15.0",
         "bitsandbytes==0.50.2",
         "funasr==1.4.16",
-        "librosa==1.0.0",
+        "librosa==0.11.0",
         "sentencepiece==0.2.1",
         "transformers==5.17.0"
       ]
@@ -2292,7 +2292,7 @@
         "accelerate==1.15.0",
         "bitsandbytes==0.50.2",
         "funasr==1.4.16",
-        "librosa==1.0.0",
+        "librosa==0.11.0",
         "sentencepiece==0.2.1",
         "transformers==5.17.0"
       ]
@@ -2316,7 +2316,7 @@
         "accelerate==1.15.0",
         "bitsandbytes==0.50.2",
         "funasr==1.4.16",
-        "librosa==1.0.0",
+        "librosa==0.11.0",
         "sentencepiece==0.2.1",
         "transformers==5.17.0"
       ]
@@ -2347,7 +2347,7 @@
         "accelerate==1.15.0",
         "bitsandbytes==0.50.2",
         "funasr==1.4.16",
-        "librosa==1.0.0",
+        "librosa==0.11.0",
         "sentencepiece==0.2.1",
         "transformers==5.17.0"
       ],
@@ -2372,7 +2372,7 @@
         "accelerate==1.15.0",
         "bitsandbytes==0.50.2",
         "funasr==1.4.16",
-        "librosa==1.0.0",
+        "librosa==0.11.0",
         "sentencepiece==0.2.1",
         "transformers==5.17.0"
       ]
@@ -2403,7 +2403,7 @@
         "accelerate==1.15.0",
         "bitsandbytes==0.50.2",
         "funasr==1.4.16",
-        "librosa==1.0.0",
+        "librosa==0.11.0",
         "sentencepiece==0.2.1",
         "transformers==5.17.0"
       ],
@@ -2428,7 +2428,7 @@
         "accelerate==1.15.0",
         "bitsandbytes==0.50.2",
         "funasr==1.4.16",
-        "librosa==1.0.0",
+        "librosa==0.11.0",
         "sentencepiece==0.2.1",
         "transformers==5.17.0"
       ]
@@ -2459,7 +2459,7 @@
         "accelerate==1.15.0",
         "bitsandbytes==0.50.2",
         "funasr==1.4.16",
-        "librosa==1.0.0",
+        "librosa==0.11.0",
         "sentencepiece==0.2.1",
         "transformers==5.17.0"
       ],
@@ -2484,7 +2484,7 @@
         "accelerate==1.15.0",
         "bitsandbytes==0.50.2",
         "funasr==1.4.16",
-        "librosa==1.0.0",
+        "librosa==0.11.0",
         "sentencepiece==0.2.1",
         "transformers==5.17.0"
       ]
@@ -2508,7 +2508,7 @@
         "accelerate==1.15.0",
         "bitsandbytes==0.50.2",
         "funasr==1.4.16",
-        "librosa==1.0.0",
+        "librosa==0.11.0",
         "sentencepiece==0.2.1",
         "transformers==5.17.0"
       ]
@@ -2532,7 +2532,7 @@
         "accelerate==1.15.0",
         "bitsandbytes==0.50.2",
         "funasr==1.4.16",
-        "librosa==1.0.0",
+        "librosa==0.11.0",
         "sentencepiece==0.2.1",
         "transformers==5.17.0"
       ]
@@ -2563,7 +2563,7 @@
         "accelerate==1.15.0",
         "bitsandbytes==0.50.2",
         "funasr==1.4.16",
-        "librosa==1.0.0",
+        "librosa==0.11.0",
         "sentencepiece==0.2.1",
         "transformers==5.17.0"
       ],
@@ -2588,7 +2588,7 @@
         "accelerate==1.15.0",
         "bitsandbytes==0.50.2",
         "funasr==1.4.16",
-        "librosa==1.0.0",
+        "librosa==0.11.0",
         "sentencepiece==0.2.1",
         "transformers==5.17.0"
       ]
@@ -2619,7 +2619,7 @@
         "accelerate==1.15.0",
         "bitsandbytes==0.50.2",
         "funasr==1.4.16",
-        "librosa==1.0.0",
+        "librosa==0.11.0",
         "sentencepiece==0.2.1",
         "transformers==5.17.0"
       ],
@@ -2644,7 +2644,7 @@
         "accelerate==1.15.0",
         "bitsandbytes==0.50.2",
         "funasr==1.4.16",
-        "librosa==1.0.0",
+        "librosa==0.11.0",
         "sentencepiece==0.2.1",
         "transformers==5.17.0"
       ]
@@ -2668,7 +2668,7 @@
         "accelerate==1.15.0",
         "bitsandbytes==0.50.2",
         "funasr==1.4.16",
-        "librosa==1.0.0",
+        "librosa==0.11.0",
         "sentencepiece==0.2.1",
         "transformers==5.17.0"
       ]
@@ -2692,7 +2692,7 @@
         "accelerate==1.15.0",
         "bitsandbytes==0.50.2",
         "funasr==1.4.16",
-        "librosa==1.0.0",
+        "librosa==0.11.0",
         "sentencepiece==0.2.1",
         "transformers==5.17.0"
       ]
@@ -2716,7 +2716,7 @@
         "accelerate==1.15.0",
         "bitsandbytes==0.50.2",
         "funasr==1.4.16",
-        "librosa==1.0.0",
+        "librosa==0.11.0",
         "sentencepiece==0.2.1",
         "transformers==5.17.0"
       ]
@@ -2747,7 +2747,7 @@
         "accelerate==1.15.0",
         "bitsandbytes==0.50.2",
         "funasr==1.4.16",
-        "librosa==1.0.0",
+        "librosa==0.11.0",
         "sentencepiece==0.2.1",
         "transformers==5.17.0"
       ],
@@ -2772,7 +2772,7 @@
         "accelerate==1.15.0",
         "bitsandbytes==0.50.2",
         "funasr==1.4.16",
-        "librosa==1.0.0",
+        "librosa==0.11.0",
         "sentencepiece==0.2.1",
         "transformers==5.17.0"
       ]
@@ -2803,7 +2803,7 @@
         "accelerate==1.15.0",
         "bitsandbytes==0.50.2",
         "funasr==1.4.16",
-        "librosa==1.0.0",
+        "librosa==0.11.0",
         "sentencepiece==0.2.1",
         "transformers==5.17.0"
       ],
@@ -2828,7 +2828,7 @@
         "accelerate==1.15.0",
         "bitsandbytes==0.50.2",
         "funasr==1.4.16",
-        "librosa==1.0.0",
+        "librosa==0.11.0",
         "sentencepiece==0.2.1",
         "transformers==5.17.0"
       ]
@@ -2852,7 +2852,7 @@
         "accelerate==1.15.0",
         "bitsandbytes==0.50.2",
         "funasr==1.4.16",
-        "librosa==1.0.0",
+        "librosa==0.11.0",
         "sentencepiece==0.2.1",
         "transformers==5.17.0"
       ]
@@ -2876,7 +2876,7 @@
         "accelerate==1.15.0",
         "bitsandbytes==0.50.2",
         "funasr==1.4.16",
-        "librosa==1.0.0",
+        "librosa==0.11.0",
         "sentencepiece==0.2.1",
         "transformers==5.17.0"
       ]
@@ -2900,7 +2900,7 @@
         "accelerate==1.15.0",
         "bitsandbytes==0.50.2",
         "funasr==1.4.16",
-        "librosa==1.0.0",
+        "librosa==0.11.0",
         "sentencepiece==0.2.1",
         "transformers==5.17.0"
       ]
@@ -2931,7 +2931,7 @@
         "accelerate==1.15.0",
         "bitsandbytes==0.50.2",
         "funasr==1.4.16",
-        "librosa==1.0.0",
+        "librosa==0.11.0",
         "sentencepiece==0.2.1",
         "transformers==5.17.0"
       ],
@@ -2956,7 +2956,7 @@
         "accelerate==1.15.0",
         "bitsandbytes==0.50.2",
         "funasr==1.4.16",
-        "librosa==1.0.0",
+        "librosa==0.11.0",
         "sentencepiece==0.2.1",
         "transformers==5.17.0"
       ]
@@ -2987,7 +2987,7 @@
         "accelerate==1.15.0",
         "bitsandbytes==0.50.2",
         "funasr==1.4.16",
-        "librosa==1.0.0",
+        "librosa==0.11.0",
         "sentencepiece==0.2.1",
         "transformers==5.17.0"
       ],
@@ -3012,7 +3012,7 @@
         "accelerate==1.15.0",
         "bitsandbytes==0.50.2",
         "funasr==1.4.16",
-        "librosa==1.0.0",
+        "librosa==0.11.0",
         "sentencepiece==0.2.1",
         "transformers==5.17.0"
       ]
@@ -3036,7 +3036,7 @@
         "accelerate==1.15.0",
         "bitsandbytes==0.50.2",
         "funasr==1.4.16",
-        "librosa==1.0.0",
+        "librosa==0.11.0",
         "sentencepiece==0.2.1",
         "transformers==5.17.0"
       ]
@@ -3060,7 +3060,7 @@
         "accelerate==1.15.0",
         "bitsandbytes==0.50.2",
         "funasr==1.4.16",
-        "librosa==1.0.0",
+        "librosa==0.11.0",
         "sentencepiece==0.2.1",
         "transformers==5.17.0"
       ]
@@ -3084,7 +3084,7 @@
         "accelerate==1.15.0",
         "bitsandbytes==0.50.2",
         "funasr==1.4.16",
-        "librosa==1.0.0",
+        "librosa==0.11.0",
         "sentencepiece==0.2.1",
         "transformers==5.17.0"
       ]
@@ -3115,7 +3115,7 @@
         "accelerate==1.15.0",
         "bitsandbytes==0.50.2",
         "funasr==1.4.16",
-        "librosa==1.0.0",
+        "librosa==0.11.0",
         "sentencepiece==0.2.1",
         "transformers==5.17.0"
       ],
@@ -3140,7 +3140,7 @@
         "accelerate==1.15.0",
         "bitsandbytes==0.50.2",
         "funasr==1.4.16",
-        "librosa==1.0.0",
+        "librosa==0.11.0",
         "sentencepiece==0.2.1",
         "transformers==5.17.0"
       ]
@@ -3164,7 +3164,7 @@
         "accelerate==1.15.0",
         "bitsandbytes==0.50.2",
         "funasr==1.4.16",
-        "librosa==1.0.0",
+        "librosa==0.11.0",
         "sentencepiece==0.2.1",
         "transformers==5.17.0"
       ]
@@ -3188,7 +3188,7 @@
         "accelerate==1.15.0",
         "bitsandbytes==0.50.2",
         "funasr==1.4.16",
-        "librosa==1.0.0",
+        "librosa==0.11.0",
         "sentencepiece==0.2.1",
         "transformers==5.17.0"
       ]
@@ -3212,7 +3212,7 @@
         "accelerate==1.15.0",
         "bitsandbytes==0.50.2",
         "funasr==1.4.16",
-        "librosa==1.0.0",
+        "librosa==0.11.0",
         "sentencepiece==0.2.1",
         "transformers==5.17.0"
       ]
@@ -3243,7 +3243,7 @@
         "accelerate==1.15.0",
         "bitsandbytes==0.50.2",
         "funasr==1.4.16",
-        "librosa==1.0.0",
+        "librosa==0.11.0",
         "sentencepiece==0.2.1",
         "transformers==5.17.0"
       ],
@@ -3268,7 +3268,7 @@
         "accelerate==1.15.0",
         "bitsandbytes==0.50.2",
         "funasr==1.4.16",
-        "librosa==1.0.0",
+        "librosa==0.11.0",
         "sentencepiece==0.2.1",
         "transformers==5.17.0"
       ]
@@ -3292,7 +3292,7 @@
         "accelerate==1.15.0",
         "bitsandbytes==0.50.2",
         "funasr==1.4.16",
-        "librosa==1.0.0",
+        "librosa==0.11.0",
         "sentencepiece==0.2.1",
         "transformers==5.17.0"
       ]
@@ -3316,7 +3316,7 @@
         "accelerate==1.15.0",
         "bitsandbytes==0.50.2",
         "funasr==1.4.16",
-        "librosa==1.0.0",
+        "librosa==0.11.0",
         "sentencepiece==0.2.1",
         "transformers==5.17.0"
       ]
@@ -3340,7 +3340,7 @@
         "accelerate==1.15.0",
         "bitsandbytes==0.50.2",
         "funasr==1.4.16",
-        "librosa==1.0.0",
+        "librosa==0.11.0",
         "sentencepiece==0.2.1",
         "transformers==4.46.3"
       ]
@@ -3371,7 +3371,7 @@
         "accelerate==1.15.0",
         "bitsandbytes==0.50.2",
         "funasr==1.4.16",
-        "librosa==1.0.0",
+        "librosa==0.11.0",
         "sentencepiece==0.2.1",
         "transformers==4.46.3"
       ],
@@ -3396,7 +3396,7 @@
         "accelerate==1.15.0",
         "bitsandbytes==0.50.2",
         "funasr==1.4.16",
-        "librosa==1.0.0",
+        "librosa==0.11.0",
         "sentencepiece==0.2.1",
         "transformers==4.46.3"
       ]
@@ -3420,7 +3420,7 @@
         "accelerate==1.15.0",
         "bitsandbytes==0.50.2",
         "funasr==1.4.16",
-        "librosa==1.0.0",
+        "librosa==0.11.0",
         "sentencepiece==0.2.1",
         "transformers==4.46.3"
       ]
@@ -3444,7 +3444,7 @@
         "accelerate==1.15.0",
         "bitsandbytes==0.50.2",
         "funasr==1.4.16",
-        "librosa==1.0.0",
+        "librosa==0.11.0",
         "sentencepiece==0.2.1",
         "transformers==4.46.3"
       ]
@@ -3468,7 +3468,7 @@
         "accelerate==1.15.0",
         "bitsandbytes==0.50.2",
         "funasr==1.4.16",
-        "librosa==1.0.0",
+        "librosa==0.11.0",
         "sentencepiece==0.2.1",
         "transformers==4.46.3"
       ]
@@ -3499,7 +3499,7 @@
         "accelerate==1.15.0",
         "bitsandbytes==0.50.2",
         "funasr==1.4.16",
-        "librosa==1.0.0",
+        "librosa==0.11.0",
         "sentencepiece==0.2.1",
         "transformers==4.46.3"
       ],
@@ -3524,7 +3524,7 @@
         "accelerate==1.15.0",
         "bitsandbytes==0.50.2",
         "funasr==1.4.16",
-        "librosa==1.0.0",
+        "librosa==0.11.0",
         "sentencepiece==0.2.1",
         "transformers==4.46.3"
       ]
@@ -3555,7 +3555,7 @@
         "accelerate==1.15.0",
         "bitsandbytes==0.50.2",
         "funasr==1.4.16",
-        "librosa==1.0.0",
+        "librosa==0.11.0",
         "sentencepiece==0.2.1",
         "transformers==4.46.3"
       ],
@@ -3580,7 +3580,7 @@
         "accelerate==1.15.0",
         "bitsandbytes==0.50.2",
         "funasr==1.4.16",
-        "librosa==1.0.0",
+        "librosa==0.11.0",
         "sentencepiece==0.2.1",
         "transformers==4.46.3"
       ]
@@ -3604,7 +3604,7 @@
         "accelerate==1.15.0",
         "bitsandbytes==0.50.2",
         "funasr==1.4.16",
-        "librosa==1.0.0",
+        "librosa==0.11.0",
         "sentencepiece==0.2.1",
         "transformers==4.46.3"
       ]
@@ -3628,7 +3628,7 @@
         "accelerate==1.15.0",
         "bitsandbytes==0.45.5",
         "funasr==1.4.16",
-        "librosa==1.0.0",
+        "librosa==0.11.0",
         "sentencepiece==0.2.1",
         "transformers==4.46.3"
       ]
@@ -3659,7 +3659,7 @@
         "accelerate==1.15.0",
         "bitsandbytes==0.45.5",
         "funasr==1.4.16",
-        "librosa==1.0.0",
+        "librosa==0.11.0",
         "sentencepiece==0.2.1",
         "transformers==4.46.3"
       ],
@@ -3684,7 +3684,7 @@
         "accelerate==1.15.0",
         "bitsandbytes==0.45.5",
         "funasr==1.4.16",
-        "librosa==1.0.0",
+        "librosa==0.11.0",
         "sentencepiece==0.2.1",
         "transformers==4.46.3"
       ]
@@ -3715,7 +3715,7 @@
         "accelerate==1.15.0",
         "bitsandbytes==0.45.5",
         "funasr==1.4.16",
-        "librosa==1.0.0",
+        "librosa==0.11.0",
         "sentencepiece==0.2.1",
         "transformers==4.46.3"
       ],
@@ -3740,7 +3740,7 @@
         "accelerate==1.15.0",
         "bitsandbytes==0.45.5",
         "funasr==1.4.16",
-        "librosa==1.0.0",
+        "librosa==0.11.0",
         "sentencepiece==0.2.1",
         "transformers==4.46.3"
       ]
@@ -3777,7 +3777,7 @@
         "accelerate==1.15.0",
         "bitsandbytes==0.50.2",
         "funasr==1.4.16",
-        "librosa==1.0.0",
+        "librosa==0.11.0",
         "sentencepiece==0.2.1",
         "transformers==4.46.3"
       ],
@@ -3809,7 +3809,7 @@
         "accelerate==1.15.0",
         "bitsandbytes==0.45.5",
         "funasr==1.4.16",
-        "librosa==1.0.0",
+        "librosa==0.11.0",
         "sentencepiece==0.2.1",
         "transformers==4.46.3"
       ],

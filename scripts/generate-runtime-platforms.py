@@ -56,7 +56,7 @@ def recipe(target, channel, version, vision):
     label = {"cu132": "CUDA 13.2", "cu126": "CUDA 12.6", "rocm7.2": "ROCm 7.2"}.get(channel, backend.upper())
     def wheel(package, release):
         return torch_wheel(channel, package, release) if target == "linux-x64" else pypi(package, release, target)
-    requirements = ["numpy==1.26.4", "sentencepiece==0.2.1", "librosa==1.0.0"]
+    requirements = ["numpy==1.26.4", "sentencepiece==0.2.1", "librosa==0.11.0"]
     if target == "darwin-x64":
         requirements.extend(["transformers==4.46.3", "accelerate==1.1.1"])
     else:
