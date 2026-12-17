@@ -10,6 +10,7 @@ from typing import Callable
 
 from .models import catalog
 from .models.asr_expansion_catalog import FUN_ASR_PYTORCH_SPECS
+from .models.workspace_catalog import MOSS_TTS, TRANSLATEGEMMA_ALL, WHISPER_ALL
 from .models.crisp_catalog import ADDITIONAL_TTS_SPECS, CRISP_ASR_SPECS, QWEN3_TTS_SPECS
 from .models.manager import ModelIntegrityError, ModelManager, ModelSpec
 from .models.inpaint_catalog import LAMA_MANGA
@@ -69,7 +70,7 @@ def catalog_specs() -> dict[str, ModelSpec]:
         + INDEX_OMNI_NAILONG_SPECS
         + PIPER_ONNX_SPECS + KOKORO_SPECS
         + PIPER_MULTILINGUAL_ONNX_SPECS + VIBEVOICE_ASR_GGUF_SPECS
-        + (VIBEVOICE_ASR_PYTORCH,)
+        + WHISPER_ALL + TRANSLATEGEMMA_ALL + (VIBEVOICE_ASR_PYTORCH, MOSS_TTS)
     ))
     return {**specs, **VISUAL_SPECS}
 

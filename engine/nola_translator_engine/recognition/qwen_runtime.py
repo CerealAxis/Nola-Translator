@@ -96,7 +96,13 @@ class TransformersAsrRuntime:
         with self._lock:
             self.load()
             audio = np.asarray(samples, dtype=np.float32).reshape(-1)
-            result = self._pipeline({'raw': audio, 'sampling_rate': SAMPLE_RATE})
+            options = {}
+            if self.model_dir.name.startswith("whisper-"):
+                options["task"] = "transcribe"
+                if language and language != "auto":
+                    options["language"] = {"zh-Hant": "zh", "zh-Hans": "zh", "fil": "tl"}.get(language, language)
+            result = self._pipeline({'raw': audio, 'sampling_rate': SAMPLE_RATE},
+                                    **({"generate_kwargs": options} if options else {}))
             if not isinstance(result, dict) or not isinstance(result.get('text'), str):
                 raise ModelUnavailable('Transformers ASR returned no text field')
             return result['text'].strip(), language

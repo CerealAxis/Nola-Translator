@@ -121,6 +121,10 @@ class Transcriber(Protocol):
 
 
 def create_cloud_recognizer(config, *, latency_detection: bool = False):
+    if config.recognitionProvider == "deepseek":
+        from .deepseek import DeepSeekRecognizer
+
+        return DeepSeekRecognizer(config, latency_detection=latency_detection)
     if config.recognitionProvider == "minimax":
         from .minimax import MiniMaxRecognizer
 

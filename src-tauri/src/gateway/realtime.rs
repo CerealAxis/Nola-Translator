@@ -31,7 +31,7 @@ pub(crate) async fn open(app: &AppHandle, binding: &str) -> Result<Channel> {
         .into_client_request()
         .map_err(|_| DISCONNECTED)?;
     request.headers_mut().extend(req.headers().clone());
-    if matches!(model, "aliyun" | "minimax") {
+    if matches!(model, "aliyun" | "minimax" | "deepseek") {
         let key = auth::get(app, &format!("{model}-asr")).map_err(|_| DISCONNECTED)?;
         request
             .headers_mut()

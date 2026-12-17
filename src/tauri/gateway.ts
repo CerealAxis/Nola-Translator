@@ -25,7 +25,7 @@ function attachSpeech(invoke: Invoke) {
 
 async function catalog(invoke: Invoke) {
   const settings = await storeInvoke('app:get-settings', [], invoke) as AppSettings
-  const slots = new Set<CredentialProvider>(['aliyun-asr', 'minimax-asr', 'cloud', 'fallback-cloud', 'mimo-tts'])
+  const slots = new Set<CredentialProvider>(['aliyun-asr', 'minimax-asr', 'deepseek-asr', 'cloud', 'fallback-cloud', 'mimo-tts'])
   for (const model of customModelsOf(settings.translation)) slots.add(customCredentialSlot(model.id, settings.modelWorkspace))
   for (const connection of settings.modelWorkspace?.connections ?? []) slots.add(customCredentialSlot(connection.id))
   const [credentials, inventory] = await Promise.all([

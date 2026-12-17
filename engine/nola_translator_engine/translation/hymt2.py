@@ -91,6 +91,9 @@ class HyMt2TranslationProvider:
 
     def _messages(self, text: str, source: str, target: str) -> list[dict]:
         from ..model_capabilities import normalize
+        if self.name == "translategemma":
+            from .translategemma import prompt
+            return [{"role": "user", "content": prompt(text, source, target)}]
         source_key = next((code for code in self.languages if normalize(code) == normalize(source)), None)
         target_key = next((code for code in self.languages if normalize(code) == normalize(target)), None)
         if source_key is None or target_key is None:

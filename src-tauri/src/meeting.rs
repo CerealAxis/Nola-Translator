@@ -32,6 +32,7 @@ pub(crate) fn headers(
     app: &AppHandle,
     mut req: reqwest::RequestBuilder,
     pipeline: &Value,
+    translation_binding: Option<&str>,
 ) -> Result<reqwest::RequestBuilder, String> {
     let saved = settings(app);
     let rec = &saved["recognition"];
@@ -48,7 +49,7 @@ pub(crate) fn headers(
         }
         return Ok(req);
     }
-    if let Some(model @ ("aliyun" | "minimax")) = pipeline["asr_model"].as_str() {
+    if let Some(model @ ("aliyun" | "minimax" | "deepseek")) = pipeline["asr_model"].as_str() {
         req = req.header("x-nola-asr-key", auth::get(app, &format!("{model}-asr"))?);
         for (key, name) in [
             ("Model", "model"),
@@ -101,8 +102,13 @@ pub(crate) fn headers(
         let mt = &saved["translation"];
         let options = match model {
             "custom-mt" if prefix == "provider" => {
-                let binding = saved["modelGateway"]["mtModel"]
-                    .as_str()
+                let binding = translation_binding
+                    .or_else(|| {
+                        saved["modelGateway"]["mtModel"]
+                            .as_str()
+                            .filter(|s| !s.is_empty())
+                    })
+                    .or_else(|| saved["modelPolicy"]["defaults"]["mt"].as_str())
                     .and_then(|v| v.strip_prefix("mt-custom:"))
                     .unwrap_or("");
                 let (profile, token) = auth::profile(app, binding)?;
@@ -321,7 +327,7 @@ pub async fn handle(app: &AppHandle, ch: &str, args: &[Value]) -> Reply {
         .await?
         .header("x-nola-meeting-surface", surface)
         .timeout(Duration::from_secs(180));
-    let mut req = headers(app, req, &first["pipeline"])?;
+    let mut req = headers(app, req, &first["pipeline"], None)?;
     let mut state = Meeting {
         id: id.clone(),
         surface: surface.to_owned(),

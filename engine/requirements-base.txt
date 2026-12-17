@@ -9,6 +9,7 @@ httpx==0.28.1
 websockets==15.0.1
 numpy==1.26.4
 tokenizers==0.23.1
+sentencepiece==0.2.1
 sentence-stream==1.4.0
 unicode-rbnf==2.5.2
 pydantic==2.13.4

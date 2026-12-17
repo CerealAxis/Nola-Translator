@@ -4,6 +4,9 @@
  * run a model, not who made it, and a hub repo carries an adapter id like `llama.cpp`. Hub ids
  * match on the repo path, local ids on their resourceId, anything else stays `'unknown'`.
  */
+import OpenAI from '@lobehub/icons/es/OpenAI/components/Mono'
+import Gemma from '@lobehub/icons/es/Gemma/components/Mono'
+import GemmaColor from '@lobehub/icons/es/Gemma/components/Color'
 import Alibaba from '@lobehub/icons/es/Alibaba/components/Mono'
 import AlibabaColor from '@lobehub/icons/es/Alibaba/components/Color'
 import Bilibili from '@lobehub/icons/es/Bilibili/components/Mono'
@@ -29,13 +32,15 @@ import mayocream from '@/assets/models/mayocream.webp'
 import opencv from '@/assets/models/opencv.webp'
 import { visualSeriesOf } from './visual-model-display'
 
-export type ModelBrand = 'qwen' | 'alibaba' | 'hunyuan' | 'bilibili' | 'meta' | 'microsoft' | 'xiaomi-mimo' | 'baidu' | 'unknown'
+export type ModelBrand = 'openai' | 'gemma' | 'qwen' | 'alibaba' | 'hunyuan' | 'bilibili' | 'meta' | 'microsoft' | 'xiaomi-mimo' | 'baidu' | 'unknown'
 type KnownBrand = Exclude<ModelBrand, 'unknown'>
 
 type MarkProps = SVGProps<SVGSVGElement> & { size?: string | number; color?: string; title?: string }
 type Mark = ComponentType<MarkProps>
 
 const MARK_BY_BRAND: Record<KnownBrand, Mark> = {
+  openai: OpenAI,
+  gemma: Gemma,
   qwen: Qwen,
   baidu: Baidu,
   alibaba: Alibaba,
@@ -47,6 +52,8 @@ const MARK_BY_BRAND: Record<KnownBrand, Mark> = {
 }
 
 const COLOR_MARK_BY_BRAND: Record<KnownBrand, Mark> = {
+  openai: OpenAI,
+  gemma: GemmaColor,
   qwen: QwenColor,
   baidu: BaiduColor,
   alibaba: AlibabaColor,
@@ -59,6 +66,8 @@ const COLOR_MARK_BY_BRAND: Record<KnownBrand, Mark> = {
 
 /** Brand tokens, first match wins. */
 const REPO_TOKENS: ReadonlyArray<readonly [RegExp, KnownBrand]> = [
+  [/whisper/i, 'openai'],
+  [/translategemma/i, 'gemma'],
   [/qwen/i, 'qwen'],
   [/sensevoice|funaudiollm|fun-asr/i, 'alibaba'],
   [/hy-?mt[23]|hunyuan/i, 'hunyuan'],
@@ -70,6 +79,8 @@ const REPO_TOKENS: ReadonlyArray<readonly [RegExp, KnownBrand]> = [
 
 /** A local resource id is the family name itself, so it needs none of the repo heuristics. */
 const LOCAL_TOKENS: ReadonlyArray<readonly [RegExp, KnownBrand]> = [
+  [/whisper/i, 'openai'],
+  [/translategemma/i, 'gemma'],
   [/qwen/i, 'qwen'],
   [/sensevoice|fun-asr/i, 'alibaba'],
   [/hy-?mt[23]|hunyuan/i, 'hunyuan'],

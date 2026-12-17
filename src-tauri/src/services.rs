@@ -40,7 +40,7 @@ pub async fn direct(app: &AppHandle, request: &Value, inspect: bool) -> Reply {
     let mut fields = vec![];
     match kind {
         "asr" => {
-            if matches!(model, "aliyun" | "minimax") {
+            if matches!(model, "aliyun" | "minimax" | "deepseek") {
                 post = post.header("x-nola-asr-key", auth::get(app, &format!("{model}-asr"))?);
                 let opts = &saved["recognition"][model];
                 for (key, name) in [

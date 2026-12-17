@@ -34,6 +34,7 @@ import { RealtimePipelineLabel, realtimeS2sNames } from '../workspace/RealtimePi
 import { ModelAvailabilityLabel } from '../workspace/ModelAvailabilityLabel'
 import { languageName } from '../../../shared/languages'
 import { useModelOptions } from '@/model-options'
+import { configuredBatchSpeechModels } from '../../../shared/model-availability'
 import { cloudModelsOf } from '../../../shared/cloud-models'
 import { gatewayBindingPatch, modelAvailabilityLabel } from '@/available-models'
 import { installedPlaygroundModels } from '../workbench/installed-models'
@@ -248,15 +249,17 @@ export function ModelGatewayPage() {
   })
   const cloudChoices: Array<{ id: string; name: string; kind: GatewayCapability }> = []
   if (credentials['mimo-tts']) cloudChoices.push({ id: MIMO_TTS_BINDING, name: MIMO_TTS_NAME, kind: 'tts' })
+  for (const model of configuredBatchSpeechModels(settings, credentials)) {
+    if (model.binding === 'cloud:deepseek-tts') cloudChoices.push({ id: model.binding, name: model.name, kind: 'tts' })
+  }
   configuredCloudModels.forEach(model => {
     if (model.profile) {
-      cloudChoices.push(
-        { id: `mt-custom:${model.profile.id}`, name: model.profile.name, kind: 'mt' },
-        { id: `custom:${model.profile.id}`, name: model.profile.name, kind: 'llm' },
-      )
+      cloudChoices.push({ id: `mt-custom:${model.profile.id}`, name: model.profile.name, kind: 'mt' })
+      if (!model.translationOnly) cloudChoices.push({ id: `custom:${model.profile.id}`, name: model.profile.name, kind: 'llm' })
       return
     }
     const name = model.id === 'aliyun' ? t('modelsSettingsUi.aliyunAsr')
+      : model.id === 'deepseek' ? 'DeepSeek ASR'
       : model.id === 'minimax' ? t('settings.providerMiniMax')
       : model.id === 'microsoft' ? t('settings.providerMicrosoft')
       : model.id === 'mymemory' ? t('settings.providerMyMemory')

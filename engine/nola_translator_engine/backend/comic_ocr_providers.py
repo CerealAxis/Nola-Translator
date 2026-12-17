@@ -49,6 +49,103 @@ def _crop_quad(image, quad):
                                borderMode=cv2.BORDER_REPLICATE)
 
 
+class HunyuanOcr(ComicTextRecognizer):
+    """HunyuanOCR operates directly on a screenshot or a cropped comic region."""
+
+    async def load(self):
+        if self._closed or self._lock.locked() or self._inference_gate.active(self.spec.model_id):
+            raise ValueError("resourceBusy")
+        async with self._lock:
+            if self._loaded:
+                return await asyncio.to_thread(self.status)
+            directory = await asyncio.to_thread(self._verify)
+            if self.spec.model_id.endswith("-pytorch"):
+                task = asyncio.create_task(asyncio.to_thread(self._load_torch, directory))
+                try:
+                    self._sessions["torch"] = await asyncio.shield(task)
+                except asyncio.CancelledError:
+                    await task
+                    raise
+            else:
+                from ..translation.llama_server import LlamaServerManager
+
+                model, projector = self.spec.files
+                manager = LlamaServerManager(gguf_path=directory / model.path)
+                manager.mmproj_path = directory / projector.path
+                try:
+                    await manager.start(timeout_s=120)
+                except BaseException:
+                    await manager.stop()
+                    raise
+                self._sessions["llama"] = manager
+            self._loaded = True
+        return await asyncio.to_thread(self.status)
+
+    def _load_torch(self, directory):
+        from transformers import AutoProcessor, HunYuanVLForConditionalGeneration
+        from ..translation.transformers_causal import load_verified_model
+        from ..compute import resolve_dtype
+
+        device = self._automatic_torch_device(directory)
+        processor = AutoProcessor.from_pretrained(str(directory), local_files_only=True,
+                                                  trust_remote_code=False, use_fast=False)
+        model = load_verified_model(HunYuanVLForConditionalGeneration, directory,
+                                    torch_dtype=resolve_dtype(device, "auto"))
+        return processor, model.to(device).eval()
+
+    async def release(self):
+        manager = self._sessions.get("llama")
+        status = await super().release()
+        if manager:
+            await manager.stop()
+        return status
+
+    def _read(self, image):
+        import base64
+        from PIL import Image
+
+        instruction = "提取图中的文字。"
+        if "llama" in self._sessions:
+            ok, data = opencv().imencode(".png", image)
+            if not ok:
+                raise ValueError("invalidImage")
+            url = "data:image/png;base64," + base64.b64encode(data).decode("ascii")
+            messages = [{"role": "user", "content": [
+                {"type": "image_url", "image_url": {"url": url}},
+                {"type": "text", "text": instruction},
+            ]}]
+            return self._sessions["llama"].chat_sync(messages, max_tokens=2048, timeout_s=120).strip()
+
+        import torch
+
+        processor, model = self._sessions["torch"]
+        content = [{"type": "image"}, {"type": "text", "text": instruction}]
+        prompt = processor.apply_chat_template([{"role": "user", "content": content}],
+                                               tokenize=False, add_generation_prompt=True)
+        rgb = Image.fromarray(image[:, :, :3][:, :, ::-1])
+        inputs = processor(text=[prompt], images=[rgb], return_tensors="pt").to(model.device)
+        with torch.inference_mode():
+            result = model.generate(**inputs, max_new_tokens=2048, do_sample=False)
+        return processor.batch_decode(result[:, inputs.input_ids.shape[1]:], skip_special_tokens=True)[0].strip()
+
+    async def infer(self, request):
+        from .screen_ocr import decode_image
+
+        image = decode_image(request.image)
+        height, width = image.shape[:2]
+        text = await self._run_inference(request.language, 1, request.task_mode == "realtime", self._read, image)
+        quad = [[0, 0], [width, 0], [width, height], [0, height]]
+        blocks = [{"id": "0", "text": text, "confidence": 1.0, "quad": quad}] if text else []
+        return {"blocks": blocks, "width": width, "height": height}
+
+    async def recognize_comic(self, image, quads, language):
+        return await self._run_inference(language, 1, False,
+            lambda: [(self._read(_crop_quad(image, quad)), 1.0) for quad in quads])
+
+    async def recognize_comic_box(self, image, quad, language, vertical):
+        return (await self.recognize_comic(image, [quad], language))[0]
+
+
 class BaberuOcr(ComicTextRecognizer):
     """Baberu's three-graph ONNX decoder for multilingual manga text."""
 

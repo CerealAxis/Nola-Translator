@@ -191,6 +191,7 @@ pub fn apply_credentials(app: &AppHandle, config: &mut Value) -> Result<(), Stri
     if let Some(key) = match config["recognitionProvider"].as_str() {
         Some("aliyun") => Some("aliyun-asr"),
         Some("minimax") => Some("minimax-asr"),
+        Some("deepseek") => Some("deepseek-asr"),
         _ => None,
     } {
         let token = get(app, key)?;
@@ -326,6 +327,7 @@ pub async fn handle(app: &AppHandle, ch: &str, args: &[Value]) -> Reply {
                 | "fallback-cloud"
                 | "aliyun-asr"
                 | "minimax-asr"
+                | "deepseek-asr"
                 | "mimo-tts"
                 | "live-s2s:openai"
                 | "live-s2s:gemini"

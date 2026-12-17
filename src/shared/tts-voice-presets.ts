@@ -13,6 +13,7 @@ const byName = {
 } as const
 
 const namedVoices = {
+  'deepseek-tts': { stella: 'Stella', tide: 'Tide' },
   'fishaudio-tts': {
     '9a9cf47702da476aa4629e2506d4a857': 'Hannah', bf322df2096a46f18c579d0baa36f41d: 'Adrian',
     '933563129e564b19a115bedd57b7406a': 'Sarah', '536d3a5e000945adb7038665781a4aca': 'Ethan',

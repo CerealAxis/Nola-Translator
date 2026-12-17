@@ -3420,6 +3420,2278 @@
     }
   },
   {
+    "id": "translategemma-4b-onnx-q4f16",
+    "name": "TranslateGemma 4B Q4F16",
+    "family": "translation",
+    "sources": {
+      "huggingface": {
+        "revision": "f7874a1ac60758872a4f78aac0df95b17b776994",
+        "repositoryUrl": "https://huggingface.co/onnx-community/translategemma-text-4b-it-ONNX/tree/f7874a1ac60758872a4f78aac0df95b17b776994",
+        "files": [
+          {
+            "path": "chat_template.jinja",
+            "size": 16982,
+            "url": "https://huggingface.co/onnx-community/translategemma-text-4b-it-ONNX/resolve/f7874a1ac60758872a4f78aac0df95b17b776994/chat_template.jinja"
+          },
+          {
+            "path": "config.json",
+            "size": 2206,
+            "url": "https://huggingface.co/onnx-community/translategemma-text-4b-it-ONNX/resolve/f7874a1ac60758872a4f78aac0df95b17b776994/config.json"
+          },
+          {
+            "path": "generation_config.json",
+            "size": 155,
+            "url": "https://huggingface.co/onnx-community/translategemma-text-4b-it-ONNX/resolve/f7874a1ac60758872a4f78aac0df95b17b776994/generation_config.json"
+          },
+          {
+            "path": "onnx/model_q4f16.onnx",
+            "size": 614211,
+            "url": "https://huggingface.co/onnx-community/translategemma-text-4b-it-ONNX/resolve/f7874a1ac60758872a4f78aac0df95b17b776994/onnx/model_q4f16.onnx"
+          },
+          {
+            "path": "onnx/model_q4f16.onnx_data",
+            "size": 2090805760,
+            "url": "https://huggingface.co/onnx-community/translategemma-text-4b-it-ONNX/resolve/f7874a1ac60758872a4f78aac0df95b17b776994/onnx/model_q4f16.onnx_data"
+          },
+          {
+            "path": "onnx/model_q4f16.onnx_data_1",
+            "size": 623575040,
+            "url": "https://huggingface.co/onnx-community/translategemma-text-4b-it-ONNX/resolve/f7874a1ac60758872a4f78aac0df95b17b776994/onnx/model_q4f16.onnx_data_1"
+          },
+          {
+            "path": "tokenizer.json",
+            "size": 20323013,
+            "url": "https://huggingface.co/onnx-community/translategemma-text-4b-it-ONNX/resolve/f7874a1ac60758872a4f78aac0df95b17b776994/tokenizer.json"
+          },
+          {
+            "path": "tokenizer_config.json",
+            "size": 20771,
+            "url": "https://huggingface.co/onnx-community/translategemma-text-4b-it-ONNX/resolve/f7874a1ac60758872a4f78aac0df95b17b776994/tokenizer_config.json"
+          }
+        ]
+      },
+      "hf-mirror": {
+        "revision": "f7874a1ac60758872a4f78aac0df95b17b776994",
+        "repositoryUrl": "https://hf-mirror.com/onnx-community/translategemma-text-4b-it-ONNX/tree/f7874a1ac60758872a4f78aac0df95b17b776994",
+        "files": [
+          {
+            "path": "chat_template.jinja",
+            "size": 16982,
+            "url": "https://hf-mirror.com/onnx-community/translategemma-text-4b-it-ONNX/resolve/f7874a1ac60758872a4f78aac0df95b17b776994/chat_template.jinja"
+          },
+          {
+            "path": "config.json",
+            "size": 2206,
+            "url": "https://hf-mirror.com/onnx-community/translategemma-text-4b-it-ONNX/resolve/f7874a1ac60758872a4f78aac0df95b17b776994/config.json"
+          },
+          {
+            "path": "generation_config.json",
+            "size": 155,
+            "url": "https://hf-mirror.com/onnx-community/translategemma-text-4b-it-ONNX/resolve/f7874a1ac60758872a4f78aac0df95b17b776994/generation_config.json"
+          },
+          {
+            "path": "onnx/model_q4f16.onnx",
+            "size": 614211,
+            "url": "https://hf-mirror.com/onnx-community/translategemma-text-4b-it-ONNX/resolve/f7874a1ac60758872a4f78aac0df95b17b776994/onnx/model_q4f16.onnx"
+          },
+          {
+            "path": "onnx/model_q4f16.onnx_data",
+            "size": 2090805760,
+            "url": "https://hf-mirror.com/onnx-community/translategemma-text-4b-it-ONNX/resolve/f7874a1ac60758872a4f78aac0df95b17b776994/onnx/model_q4f16.onnx_data"
+          },
+          {
+            "path": "onnx/model_q4f16.onnx_data_1",
+            "size": 623575040,
+            "url": "https://hf-mirror.com/onnx-community/translategemma-text-4b-it-ONNX/resolve/f7874a1ac60758872a4f78aac0df95b17b776994/onnx/model_q4f16.onnx_data_1"
+          },
+          {
+            "path": "tokenizer.json",
+            "size": 20323013,
+            "url": "https://hf-mirror.com/onnx-community/translategemma-text-4b-it-ONNX/resolve/f7874a1ac60758872a4f78aac0df95b17b776994/tokenizer.json"
+          },
+          {
+            "path": "tokenizer_config.json",
+            "size": 20771,
+            "url": "https://hf-mirror.com/onnx-community/translategemma-text-4b-it-ONNX/resolve/f7874a1ac60758872a4f78aac0df95b17b776994/tokenizer_config.json"
+          }
+        ]
+      }
+    }
+  },
+  {
+    "id": "translategemma-12b-onnx-int4",
+    "name": "TranslateGemma 12B INT4",
+    "family": "translation",
+    "sources": {
+      "huggingface": {
+        "revision": "1a5c40b7dcba90ce95563907f6da2698c92c7430",
+        "repositoryUrl": "https://huggingface.co/Menterium/translategemma-12b-it-onnx-int4-dml/tree/1a5c40b7dcba90ce95563907f6da2698c92c7430",
+        "files": [
+          {
+            "path": "GEMMA_TERMS_OF_USE.txt",
+            "size": 13425,
+            "url": "https://huggingface.co/Menterium/translategemma-12b-it-onnx-int4-dml/resolve/1a5c40b7dcba90ce95563907f6da2698c92c7430/GEMMA_TERMS_OF_USE.txt"
+          },
+          {
+            "path": "NOTICE",
+            "size": 97,
+            "url": "https://huggingface.co/Menterium/translategemma-12b-it-onnx-int4-dml/resolve/1a5c40b7dcba90ce95563907f6da2698c92c7430/NOTICE"
+          },
+          {
+            "path": "chat_template.jinja",
+            "size": 17623,
+            "url": "https://huggingface.co/Menterium/translategemma-12b-it-onnx-int4-dml/resolve/1a5c40b7dcba90ce95563907f6da2698c92c7430/chat_template.jinja"
+          },
+          {
+            "path": "genai_config.json",
+            "size": 1452,
+            "url": "https://huggingface.co/Menterium/translategemma-12b-it-onnx-int4-dml/resolve/1a5c40b7dcba90ce95563907f6da2698c92c7430/genai_config.json"
+          },
+          {
+            "path": "model.onnx",
+            "size": 788254,
+            "url": "https://huggingface.co/Menterium/translategemma-12b-it-onnx-int4-dml/resolve/1a5c40b7dcba90ce95563907f6da2698c92c7430/model.onnx"
+          },
+          {
+            "path": "model.onnx.data",
+            "size": 8776155136,
+            "url": "https://huggingface.co/Menterium/translategemma-12b-it-onnx-int4-dml/resolve/1a5c40b7dcba90ce95563907f6da2698c92c7430/model.onnx.data"
+          },
+          {
+            "path": "tokenizer.json",
+            "size": 33384568,
+            "url": "https://huggingface.co/Menterium/translategemma-12b-it-onnx-int4-dml/resolve/1a5c40b7dcba90ce95563907f6da2698c92c7430/tokenizer.json"
+          },
+          {
+            "path": "tokenizer_config.json",
+            "size": 1206738,
+            "url": "https://huggingface.co/Menterium/translategemma-12b-it-onnx-int4-dml/resolve/1a5c40b7dcba90ce95563907f6da2698c92c7430/tokenizer_config.json"
+          }
+        ]
+      },
+      "hf-mirror": {
+        "revision": "1a5c40b7dcba90ce95563907f6da2698c92c7430",
+        "repositoryUrl": "https://hf-mirror.com/Menterium/translategemma-12b-it-onnx-int4-dml/tree/1a5c40b7dcba90ce95563907f6da2698c92c7430",
+        "files": [
+          {
+            "path": "GEMMA_TERMS_OF_USE.txt",
+            "size": 13425,
+            "url": "https://hf-mirror.com/Menterium/translategemma-12b-it-onnx-int4-dml/resolve/1a5c40b7dcba90ce95563907f6da2698c92c7430/GEMMA_TERMS_OF_USE.txt"
+          },
+          {
+            "path": "NOTICE",
+            "size": 97,
+            "url": "https://hf-mirror.com/Menterium/translategemma-12b-it-onnx-int4-dml/resolve/1a5c40b7dcba90ce95563907f6da2698c92c7430/NOTICE"
+          },
+          {
+            "path": "chat_template.jinja",
+            "size": 17623,
+            "url": "https://hf-mirror.com/Menterium/translategemma-12b-it-onnx-int4-dml/resolve/1a5c40b7dcba90ce95563907f6da2698c92c7430/chat_template.jinja"
+          },
+          {
+            "path": "genai_config.json",
+            "size": 1452,
+            "url": "https://hf-mirror.com/Menterium/translategemma-12b-it-onnx-int4-dml/resolve/1a5c40b7dcba90ce95563907f6da2698c92c7430/genai_config.json"
+          },
+          {
+            "path": "model.onnx",
+            "size": 788254,
+            "url": "https://hf-mirror.com/Menterium/translategemma-12b-it-onnx-int4-dml/resolve/1a5c40b7dcba90ce95563907f6da2698c92c7430/model.onnx"
+          },
+          {
+            "path": "model.onnx.data",
+            "size": 8776155136,
+            "url": "https://hf-mirror.com/Menterium/translategemma-12b-it-onnx-int4-dml/resolve/1a5c40b7dcba90ce95563907f6da2698c92c7430/model.onnx.data"
+          },
+          {
+            "path": "tokenizer.json",
+            "size": 33384568,
+            "url": "https://hf-mirror.com/Menterium/translategemma-12b-it-onnx-int4-dml/resolve/1a5c40b7dcba90ce95563907f6da2698c92c7430/tokenizer.json"
+          },
+          {
+            "path": "tokenizer_config.json",
+            "size": 1206738,
+            "url": "https://hf-mirror.com/Menterium/translategemma-12b-it-onnx-int4-dml/resolve/1a5c40b7dcba90ce95563907f6da2698c92c7430/tokenizer_config.json"
+          }
+        ]
+      }
+    }
+  },
+  {
+    "id": "whisper-tiny-pytorch",
+    "name": "Whisper tiny · PyTorch",
+    "family": "recognition",
+    "sources": {
+      "huggingface": {
+        "revision": "169d4a4341b33bc18d8881c4b69c2e104e1cc0af",
+        "repositoryUrl": "https://huggingface.co/openai/whisper-tiny/tree/169d4a4341b33bc18d8881c4b69c2e104e1cc0af",
+        "files": [
+          {
+            "path": "added_tokens.json",
+            "size": 34604,
+            "url": "https://huggingface.co/openai/whisper-tiny/resolve/169d4a4341b33bc18d8881c4b69c2e104e1cc0af/added_tokens.json"
+          },
+          {
+            "path": "config.json",
+            "size": 1983,
+            "url": "https://huggingface.co/openai/whisper-tiny/resolve/169d4a4341b33bc18d8881c4b69c2e104e1cc0af/config.json"
+          },
+          {
+            "path": "generation_config.json",
+            "size": 3747,
+            "url": "https://huggingface.co/openai/whisper-tiny/resolve/169d4a4341b33bc18d8881c4b69c2e104e1cc0af/generation_config.json"
+          },
+          {
+            "path": "merges.txt",
+            "size": 493869,
+            "url": "https://huggingface.co/openai/whisper-tiny/resolve/169d4a4341b33bc18d8881c4b69c2e104e1cc0af/merges.txt"
+          },
+          {
+            "path": "model.safetensors",
+            "size": 151061672,
+            "url": "https://huggingface.co/openai/whisper-tiny/resolve/169d4a4341b33bc18d8881c4b69c2e104e1cc0af/model.safetensors"
+          },
+          {
+            "path": "normalizer.json",
+            "size": 52666,
+            "url": "https://huggingface.co/openai/whisper-tiny/resolve/169d4a4341b33bc18d8881c4b69c2e104e1cc0af/normalizer.json"
+          },
+          {
+            "path": "preprocessor_config.json",
+            "size": 184990,
+            "url": "https://huggingface.co/openai/whisper-tiny/resolve/169d4a4341b33bc18d8881c4b69c2e104e1cc0af/preprocessor_config.json"
+          },
+          {
+            "path": "special_tokens_map.json",
+            "size": 2194,
+            "url": "https://huggingface.co/openai/whisper-tiny/resolve/169d4a4341b33bc18d8881c4b69c2e104e1cc0af/special_tokens_map.json"
+          },
+          {
+            "path": "tokenizer.json",
+            "size": 2480466,
+            "url": "https://huggingface.co/openai/whisper-tiny/resolve/169d4a4341b33bc18d8881c4b69c2e104e1cc0af/tokenizer.json"
+          },
+          {
+            "path": "tokenizer_config.json",
+            "size": 282683,
+            "url": "https://huggingface.co/openai/whisper-tiny/resolve/169d4a4341b33bc18d8881c4b69c2e104e1cc0af/tokenizer_config.json"
+          },
+          {
+            "path": "vocab.json",
+            "size": 835550,
+            "url": "https://huggingface.co/openai/whisper-tiny/resolve/169d4a4341b33bc18d8881c4b69c2e104e1cc0af/vocab.json"
+          }
+        ]
+      },
+      "hf-mirror": {
+        "revision": "169d4a4341b33bc18d8881c4b69c2e104e1cc0af",
+        "repositoryUrl": "https://hf-mirror.com/openai/whisper-tiny/tree/169d4a4341b33bc18d8881c4b69c2e104e1cc0af",
+        "files": [
+          {
+            "path": "added_tokens.json",
+            "size": 34604,
+            "url": "https://hf-mirror.com/openai/whisper-tiny/resolve/169d4a4341b33bc18d8881c4b69c2e104e1cc0af/added_tokens.json"
+          },
+          {
+            "path": "config.json",
+            "size": 1983,
+            "url": "https://hf-mirror.com/openai/whisper-tiny/resolve/169d4a4341b33bc18d8881c4b69c2e104e1cc0af/config.json"
+          },
+          {
+            "path": "generation_config.json",
+            "size": 3747,
+            "url": "https://hf-mirror.com/openai/whisper-tiny/resolve/169d4a4341b33bc18d8881c4b69c2e104e1cc0af/generation_config.json"
+          },
+          {
+            "path": "merges.txt",
+            "size": 493869,
+            "url": "https://hf-mirror.com/openai/whisper-tiny/resolve/169d4a4341b33bc18d8881c4b69c2e104e1cc0af/merges.txt"
+          },
+          {
+            "path": "model.safetensors",
+            "size": 151061672,
+            "url": "https://hf-mirror.com/openai/whisper-tiny/resolve/169d4a4341b33bc18d8881c4b69c2e104e1cc0af/model.safetensors"
+          },
+          {
+            "path": "normalizer.json",
+            "size": 52666,
+            "url": "https://hf-mirror.com/openai/whisper-tiny/resolve/169d4a4341b33bc18d8881c4b69c2e104e1cc0af/normalizer.json"
+          },
+          {
+            "path": "preprocessor_config.json",
+            "size": 184990,
+            "url": "https://hf-mirror.com/openai/whisper-tiny/resolve/169d4a4341b33bc18d8881c4b69c2e104e1cc0af/preprocessor_config.json"
+          },
+          {
+            "path": "special_tokens_map.json",
+            "size": 2194,
+            "url": "https://hf-mirror.com/openai/whisper-tiny/resolve/169d4a4341b33bc18d8881c4b69c2e104e1cc0af/special_tokens_map.json"
+          },
+          {
+            "path": "tokenizer.json",
+            "size": 2480466,
+            "url": "https://hf-mirror.com/openai/whisper-tiny/resolve/169d4a4341b33bc18d8881c4b69c2e104e1cc0af/tokenizer.json"
+          },
+          {
+            "path": "tokenizer_config.json",
+            "size": 282683,
+            "url": "https://hf-mirror.com/openai/whisper-tiny/resolve/169d4a4341b33bc18d8881c4b69c2e104e1cc0af/tokenizer_config.json"
+          },
+          {
+            "path": "vocab.json",
+            "size": 835550,
+            "url": "https://hf-mirror.com/openai/whisper-tiny/resolve/169d4a4341b33bc18d8881c4b69c2e104e1cc0af/vocab.json"
+          }
+        ]
+      }
+    }
+  },
+  {
+    "id": "whisper-base-pytorch",
+    "name": "Whisper base · PyTorch",
+    "family": "recognition",
+    "sources": {
+      "huggingface": {
+        "revision": "e37978b90ca9030d5170a5c07aadb050351a65bb",
+        "repositoryUrl": "https://huggingface.co/openai/whisper-base/tree/e37978b90ca9030d5170a5c07aadb050351a65bb",
+        "files": [
+          {
+            "path": "added_tokens.json",
+            "size": 34604,
+            "url": "https://huggingface.co/openai/whisper-base/resolve/e37978b90ca9030d5170a5c07aadb050351a65bb/added_tokens.json"
+          },
+          {
+            "path": "config.json",
+            "size": 1983,
+            "url": "https://huggingface.co/openai/whisper-base/resolve/e37978b90ca9030d5170a5c07aadb050351a65bb/config.json"
+          },
+          {
+            "path": "generation_config.json",
+            "size": 3807,
+            "url": "https://huggingface.co/openai/whisper-base/resolve/e37978b90ca9030d5170a5c07aadb050351a65bb/generation_config.json"
+          },
+          {
+            "path": "merges.txt",
+            "size": 493869,
+            "url": "https://huggingface.co/openai/whisper-base/resolve/e37978b90ca9030d5170a5c07aadb050351a65bb/merges.txt"
+          },
+          {
+            "path": "model.safetensors",
+            "size": 290403936,
+            "url": "https://huggingface.co/openai/whisper-base/resolve/e37978b90ca9030d5170a5c07aadb050351a65bb/model.safetensors"
+          },
+          {
+            "path": "normalizer.json",
+            "size": 52666,
+            "url": "https://huggingface.co/openai/whisper-base/resolve/e37978b90ca9030d5170a5c07aadb050351a65bb/normalizer.json"
+          },
+          {
+            "path": "preprocessor_config.json",
+            "size": 184990,
+            "url": "https://huggingface.co/openai/whisper-base/resolve/e37978b90ca9030d5170a5c07aadb050351a65bb/preprocessor_config.json"
+          },
+          {
+            "path": "special_tokens_map.json",
+            "size": 2194,
+            "url": "https://huggingface.co/openai/whisper-base/resolve/e37978b90ca9030d5170a5c07aadb050351a65bb/special_tokens_map.json"
+          },
+          {
+            "path": "tokenizer.json",
+            "size": 2480466,
+            "url": "https://huggingface.co/openai/whisper-base/resolve/e37978b90ca9030d5170a5c07aadb050351a65bb/tokenizer.json"
+          },
+          {
+            "path": "tokenizer_config.json",
+            "size": 282683,
+            "url": "https://huggingface.co/openai/whisper-base/resolve/e37978b90ca9030d5170a5c07aadb050351a65bb/tokenizer_config.json"
+          },
+          {
+            "path": "vocab.json",
+            "size": 835550,
+            "url": "https://huggingface.co/openai/whisper-base/resolve/e37978b90ca9030d5170a5c07aadb050351a65bb/vocab.json"
+          }
+        ]
+      },
+      "hf-mirror": {
+        "revision": "e37978b90ca9030d5170a5c07aadb050351a65bb",
+        "repositoryUrl": "https://hf-mirror.com/openai/whisper-base/tree/e37978b90ca9030d5170a5c07aadb050351a65bb",
+        "files": [
+          {
+            "path": "added_tokens.json",
+            "size": 34604,
+            "url": "https://hf-mirror.com/openai/whisper-base/resolve/e37978b90ca9030d5170a5c07aadb050351a65bb/added_tokens.json"
+          },
+          {
+            "path": "config.json",
+            "size": 1983,
+            "url": "https://hf-mirror.com/openai/whisper-base/resolve/e37978b90ca9030d5170a5c07aadb050351a65bb/config.json"
+          },
+          {
+            "path": "generation_config.json",
+            "size": 3807,
+            "url": "https://hf-mirror.com/openai/whisper-base/resolve/e37978b90ca9030d5170a5c07aadb050351a65bb/generation_config.json"
+          },
+          {
+            "path": "merges.txt",
+            "size": 493869,
+            "url": "https://hf-mirror.com/openai/whisper-base/resolve/e37978b90ca9030d5170a5c07aadb050351a65bb/merges.txt"
+          },
+          {
+            "path": "model.safetensors",
+            "size": 290403936,
+            "url": "https://hf-mirror.com/openai/whisper-base/resolve/e37978b90ca9030d5170a5c07aadb050351a65bb/model.safetensors"
+          },
+          {
+            "path": "normalizer.json",
+            "size": 52666,
+            "url": "https://hf-mirror.com/openai/whisper-base/resolve/e37978b90ca9030d5170a5c07aadb050351a65bb/normalizer.json"
+          },
+          {
+            "path": "preprocessor_config.json",
+            "size": 184990,
+            "url": "https://hf-mirror.com/openai/whisper-base/resolve/e37978b90ca9030d5170a5c07aadb050351a65bb/preprocessor_config.json"
+          },
+          {
+            "path": "special_tokens_map.json",
+            "size": 2194,
+            "url": "https://hf-mirror.com/openai/whisper-base/resolve/e37978b90ca9030d5170a5c07aadb050351a65bb/special_tokens_map.json"
+          },
+          {
+            "path": "tokenizer.json",
+            "size": 2480466,
+            "url": "https://hf-mirror.com/openai/whisper-base/resolve/e37978b90ca9030d5170a5c07aadb050351a65bb/tokenizer.json"
+          },
+          {
+            "path": "tokenizer_config.json",
+            "size": 282683,
+            "url": "https://hf-mirror.com/openai/whisper-base/resolve/e37978b90ca9030d5170a5c07aadb050351a65bb/tokenizer_config.json"
+          },
+          {
+            "path": "vocab.json",
+            "size": 835550,
+            "url": "https://hf-mirror.com/openai/whisper-base/resolve/e37978b90ca9030d5170a5c07aadb050351a65bb/vocab.json"
+          }
+        ]
+      }
+    }
+  },
+  {
+    "id": "whisper-small-pytorch",
+    "name": "Whisper small · PyTorch",
+    "family": "recognition",
+    "sources": {
+      "huggingface": {
+        "revision": "973afd24965f72e36ca33b3055d56a652f456b4d",
+        "repositoryUrl": "https://huggingface.co/openai/whisper-small/tree/973afd24965f72e36ca33b3055d56a652f456b4d",
+        "files": [
+          {
+            "path": "added_tokens.json",
+            "size": 34604,
+            "url": "https://huggingface.co/openai/whisper-small/resolve/973afd24965f72e36ca33b3055d56a652f456b4d/added_tokens.json"
+          },
+          {
+            "path": "config.json",
+            "size": 1967,
+            "url": "https://huggingface.co/openai/whisper-small/resolve/973afd24965f72e36ca33b3055d56a652f456b4d/config.json"
+          },
+          {
+            "path": "generation_config.json",
+            "size": 3868,
+            "url": "https://huggingface.co/openai/whisper-small/resolve/973afd24965f72e36ca33b3055d56a652f456b4d/generation_config.json"
+          },
+          {
+            "path": "merges.txt",
+            "size": 493869,
+            "url": "https://huggingface.co/openai/whisper-small/resolve/973afd24965f72e36ca33b3055d56a652f456b4d/merges.txt"
+          },
+          {
+            "path": "model.safetensors",
+            "size": 966995080,
+            "url": "https://huggingface.co/openai/whisper-small/resolve/973afd24965f72e36ca33b3055d56a652f456b4d/model.safetensors"
+          },
+          {
+            "path": "normalizer.json",
+            "size": 52666,
+            "url": "https://huggingface.co/openai/whisper-small/resolve/973afd24965f72e36ca33b3055d56a652f456b4d/normalizer.json"
+          },
+          {
+            "path": "preprocessor_config.json",
+            "size": 184990,
+            "url": "https://huggingface.co/openai/whisper-small/resolve/973afd24965f72e36ca33b3055d56a652f456b4d/preprocessor_config.json"
+          },
+          {
+            "path": "special_tokens_map.json",
+            "size": 2194,
+            "url": "https://huggingface.co/openai/whisper-small/resolve/973afd24965f72e36ca33b3055d56a652f456b4d/special_tokens_map.json"
+          },
+          {
+            "path": "tokenizer.json",
+            "size": 2480466,
+            "url": "https://huggingface.co/openai/whisper-small/resolve/973afd24965f72e36ca33b3055d56a652f456b4d/tokenizer.json"
+          },
+          {
+            "path": "tokenizer_config.json",
+            "size": 282683,
+            "url": "https://huggingface.co/openai/whisper-small/resolve/973afd24965f72e36ca33b3055d56a652f456b4d/tokenizer_config.json"
+          },
+          {
+            "path": "vocab.json",
+            "size": 835550,
+            "url": "https://huggingface.co/openai/whisper-small/resolve/973afd24965f72e36ca33b3055d56a652f456b4d/vocab.json"
+          }
+        ]
+      },
+      "hf-mirror": {
+        "revision": "973afd24965f72e36ca33b3055d56a652f456b4d",
+        "repositoryUrl": "https://hf-mirror.com/openai/whisper-small/tree/973afd24965f72e36ca33b3055d56a652f456b4d",
+        "files": [
+          {
+            "path": "added_tokens.json",
+            "size": 34604,
+            "url": "https://hf-mirror.com/openai/whisper-small/resolve/973afd24965f72e36ca33b3055d56a652f456b4d/added_tokens.json"
+          },
+          {
+            "path": "config.json",
+            "size": 1967,
+            "url": "https://hf-mirror.com/openai/whisper-small/resolve/973afd24965f72e36ca33b3055d56a652f456b4d/config.json"
+          },
+          {
+            "path": "generation_config.json",
+            "size": 3868,
+            "url": "https://hf-mirror.com/openai/whisper-small/resolve/973afd24965f72e36ca33b3055d56a652f456b4d/generation_config.json"
+          },
+          {
+            "path": "merges.txt",
+            "size": 493869,
+            "url": "https://hf-mirror.com/openai/whisper-small/resolve/973afd24965f72e36ca33b3055d56a652f456b4d/merges.txt"
+          },
+          {
+            "path": "model.safetensors",
+            "size": 966995080,
+            "url": "https://hf-mirror.com/openai/whisper-small/resolve/973afd24965f72e36ca33b3055d56a652f456b4d/model.safetensors"
+          },
+          {
+            "path": "normalizer.json",
+            "size": 52666,
+            "url": "https://hf-mirror.com/openai/whisper-small/resolve/973afd24965f72e36ca33b3055d56a652f456b4d/normalizer.json"
+          },
+          {
+            "path": "preprocessor_config.json",
+            "size": 184990,
+            "url": "https://hf-mirror.com/openai/whisper-small/resolve/973afd24965f72e36ca33b3055d56a652f456b4d/preprocessor_config.json"
+          },
+          {
+            "path": "special_tokens_map.json",
+            "size": 2194,
+            "url": "https://hf-mirror.com/openai/whisper-small/resolve/973afd24965f72e36ca33b3055d56a652f456b4d/special_tokens_map.json"
+          },
+          {
+            "path": "tokenizer.json",
+            "size": 2480466,
+            "url": "https://hf-mirror.com/openai/whisper-small/resolve/973afd24965f72e36ca33b3055d56a652f456b4d/tokenizer.json"
+          },
+          {
+            "path": "tokenizer_config.json",
+            "size": 282683,
+            "url": "https://hf-mirror.com/openai/whisper-small/resolve/973afd24965f72e36ca33b3055d56a652f456b4d/tokenizer_config.json"
+          },
+          {
+            "path": "vocab.json",
+            "size": 835550,
+            "url": "https://hf-mirror.com/openai/whisper-small/resolve/973afd24965f72e36ca33b3055d56a652f456b4d/vocab.json"
+          }
+        ]
+      }
+    }
+  },
+  {
+    "id": "whisper-medium-pytorch",
+    "name": "Whisper medium · PyTorch",
+    "family": "recognition",
+    "sources": {
+      "huggingface": {
+        "revision": "abdf7c39ab9d0397620ccaea8974cc764cd0953e",
+        "repositoryUrl": "https://huggingface.co/openai/whisper-medium/tree/abdf7c39ab9d0397620ccaea8974cc764cd0953e",
+        "files": [
+          {
+            "path": "added_tokens.json",
+            "size": 34604,
+            "url": "https://huggingface.co/openai/whisper-medium/resolve/abdf7c39ab9d0397620ccaea8974cc764cd0953e/added_tokens.json"
+          },
+          {
+            "path": "config.json",
+            "size": 1991,
+            "url": "https://huggingface.co/openai/whisper-medium/resolve/abdf7c39ab9d0397620ccaea8974cc764cd0953e/config.json"
+          },
+          {
+            "path": "generation_config.json",
+            "size": 3755,
+            "url": "https://huggingface.co/openai/whisper-medium/resolve/abdf7c39ab9d0397620ccaea8974cc764cd0953e/generation_config.json"
+          },
+          {
+            "path": "merges.txt",
+            "size": 493869,
+            "url": "https://huggingface.co/openai/whisper-medium/resolve/abdf7c39ab9d0397620ccaea8974cc764cd0953e/merges.txt"
+          },
+          {
+            "path": "model.safetensors",
+            "size": 3055544304,
+            "url": "https://huggingface.co/openai/whisper-medium/resolve/abdf7c39ab9d0397620ccaea8974cc764cd0953e/model.safetensors"
+          },
+          {
+            "path": "normalizer.json",
+            "size": 52666,
+            "url": "https://huggingface.co/openai/whisper-medium/resolve/abdf7c39ab9d0397620ccaea8974cc764cd0953e/normalizer.json"
+          },
+          {
+            "path": "preprocessor_config.json",
+            "size": 184990,
+            "url": "https://huggingface.co/openai/whisper-medium/resolve/abdf7c39ab9d0397620ccaea8974cc764cd0953e/preprocessor_config.json"
+          },
+          {
+            "path": "special_tokens_map.json",
+            "size": 2194,
+            "url": "https://huggingface.co/openai/whisper-medium/resolve/abdf7c39ab9d0397620ccaea8974cc764cd0953e/special_tokens_map.json"
+          },
+          {
+            "path": "tokenizer.json",
+            "size": 2480466,
+            "url": "https://huggingface.co/openai/whisper-medium/resolve/abdf7c39ab9d0397620ccaea8974cc764cd0953e/tokenizer.json"
+          },
+          {
+            "path": "tokenizer_config.json",
+            "size": 282683,
+            "url": "https://huggingface.co/openai/whisper-medium/resolve/abdf7c39ab9d0397620ccaea8974cc764cd0953e/tokenizer_config.json"
+          },
+          {
+            "path": "vocab.json",
+            "size": 835550,
+            "url": "https://huggingface.co/openai/whisper-medium/resolve/abdf7c39ab9d0397620ccaea8974cc764cd0953e/vocab.json"
+          }
+        ]
+      },
+      "hf-mirror": {
+        "revision": "abdf7c39ab9d0397620ccaea8974cc764cd0953e",
+        "repositoryUrl": "https://hf-mirror.com/openai/whisper-medium/tree/abdf7c39ab9d0397620ccaea8974cc764cd0953e",
+        "files": [
+          {
+            "path": "added_tokens.json",
+            "size": 34604,
+            "url": "https://hf-mirror.com/openai/whisper-medium/resolve/abdf7c39ab9d0397620ccaea8974cc764cd0953e/added_tokens.json"
+          },
+          {
+            "path": "config.json",
+            "size": 1991,
+            "url": "https://hf-mirror.com/openai/whisper-medium/resolve/abdf7c39ab9d0397620ccaea8974cc764cd0953e/config.json"
+          },
+          {
+            "path": "generation_config.json",
+            "size": 3755,
+            "url": "https://hf-mirror.com/openai/whisper-medium/resolve/abdf7c39ab9d0397620ccaea8974cc764cd0953e/generation_config.json"
+          },
+          {
+            "path": "merges.txt",
+            "size": 493869,
+            "url": "https://hf-mirror.com/openai/whisper-medium/resolve/abdf7c39ab9d0397620ccaea8974cc764cd0953e/merges.txt"
+          },
+          {
+            "path": "model.safetensors",
+            "size": 3055544304,
+            "url": "https://hf-mirror.com/openai/whisper-medium/resolve/abdf7c39ab9d0397620ccaea8974cc764cd0953e/model.safetensors"
+          },
+          {
+            "path": "normalizer.json",
+            "size": 52666,
+            "url": "https://hf-mirror.com/openai/whisper-medium/resolve/abdf7c39ab9d0397620ccaea8974cc764cd0953e/normalizer.json"
+          },
+          {
+            "path": "preprocessor_config.json",
+            "size": 184990,
+            "url": "https://hf-mirror.com/openai/whisper-medium/resolve/abdf7c39ab9d0397620ccaea8974cc764cd0953e/preprocessor_config.json"
+          },
+          {
+            "path": "special_tokens_map.json",
+            "size": 2194,
+            "url": "https://hf-mirror.com/openai/whisper-medium/resolve/abdf7c39ab9d0397620ccaea8974cc764cd0953e/special_tokens_map.json"
+          },
+          {
+            "path": "tokenizer.json",
+            "size": 2480466,
+            "url": "https://hf-mirror.com/openai/whisper-medium/resolve/abdf7c39ab9d0397620ccaea8974cc764cd0953e/tokenizer.json"
+          },
+          {
+            "path": "tokenizer_config.json",
+            "size": 282683,
+            "url": "https://hf-mirror.com/openai/whisper-medium/resolve/abdf7c39ab9d0397620ccaea8974cc764cd0953e/tokenizer_config.json"
+          },
+          {
+            "path": "vocab.json",
+            "size": 835550,
+            "url": "https://hf-mirror.com/openai/whisper-medium/resolve/abdf7c39ab9d0397620ccaea8974cc764cd0953e/vocab.json"
+          }
+        ]
+      }
+    }
+  },
+  {
+    "id": "whisper-large-v3-turbo-pytorch",
+    "name": "Whisper large-v3-turbo · PyTorch",
+    "family": "recognition",
+    "sources": {
+      "huggingface": {
+        "revision": "41f01f3fe87f28c78e2fbf8b568835947dd65ed9",
+        "repositoryUrl": "https://huggingface.co/openai/whisper-large-v3-turbo/tree/41f01f3fe87f28c78e2fbf8b568835947dd65ed9",
+        "files": [
+          {
+            "path": "added_tokens.json",
+            "size": 34648,
+            "url": "https://huggingface.co/openai/whisper-large-v3-turbo/resolve/41f01f3fe87f28c78e2fbf8b568835947dd65ed9/added_tokens.json"
+          },
+          {
+            "path": "config.json",
+            "size": 1256,
+            "url": "https://huggingface.co/openai/whisper-large-v3-turbo/resolve/41f01f3fe87f28c78e2fbf8b568835947dd65ed9/config.json"
+          },
+          {
+            "path": "generation_config.json",
+            "size": 3772,
+            "url": "https://huggingface.co/openai/whisper-large-v3-turbo/resolve/41f01f3fe87f28c78e2fbf8b568835947dd65ed9/generation_config.json"
+          },
+          {
+            "path": "merges.txt",
+            "size": 493869,
+            "url": "https://huggingface.co/openai/whisper-large-v3-turbo/resolve/41f01f3fe87f28c78e2fbf8b568835947dd65ed9/merges.txt"
+          },
+          {
+            "path": "model.safetensors",
+            "size": 1617824864,
+            "url": "https://huggingface.co/openai/whisper-large-v3-turbo/resolve/41f01f3fe87f28c78e2fbf8b568835947dd65ed9/model.safetensors"
+          },
+          {
+            "path": "normalizer.json",
+            "size": 52666,
+            "url": "https://huggingface.co/openai/whisper-large-v3-turbo/resolve/41f01f3fe87f28c78e2fbf8b568835947dd65ed9/normalizer.json"
+          },
+          {
+            "path": "preprocessor_config.json",
+            "size": 340,
+            "url": "https://huggingface.co/openai/whisper-large-v3-turbo/resolve/41f01f3fe87f28c78e2fbf8b568835947dd65ed9/preprocessor_config.json"
+          },
+          {
+            "path": "special_tokens_map.json",
+            "size": 2186,
+            "url": "https://huggingface.co/openai/whisper-large-v3-turbo/resolve/41f01f3fe87f28c78e2fbf8b568835947dd65ed9/special_tokens_map.json"
+          },
+          {
+            "path": "tokenizer.json",
+            "size": 2710337,
+            "url": "https://huggingface.co/openai/whisper-large-v3-turbo/resolve/41f01f3fe87f28c78e2fbf8b568835947dd65ed9/tokenizer.json"
+          },
+          {
+            "path": "tokenizer_config.json",
+            "size": 282843,
+            "url": "https://huggingface.co/openai/whisper-large-v3-turbo/resolve/41f01f3fe87f28c78e2fbf8b568835947dd65ed9/tokenizer_config.json"
+          },
+          {
+            "path": "vocab.json",
+            "size": 1036558,
+            "url": "https://huggingface.co/openai/whisper-large-v3-turbo/resolve/41f01f3fe87f28c78e2fbf8b568835947dd65ed9/vocab.json"
+          }
+        ]
+      },
+      "hf-mirror": {
+        "revision": "41f01f3fe87f28c78e2fbf8b568835947dd65ed9",
+        "repositoryUrl": "https://hf-mirror.com/openai/whisper-large-v3-turbo/tree/41f01f3fe87f28c78e2fbf8b568835947dd65ed9",
+        "files": [
+          {
+            "path": "added_tokens.json",
+            "size": 34648,
+            "url": "https://hf-mirror.com/openai/whisper-large-v3-turbo/resolve/41f01f3fe87f28c78e2fbf8b568835947dd65ed9/added_tokens.json"
+          },
+          {
+            "path": "config.json",
+            "size": 1256,
+            "url": "https://hf-mirror.com/openai/whisper-large-v3-turbo/resolve/41f01f3fe87f28c78e2fbf8b568835947dd65ed9/config.json"
+          },
+          {
+            "path": "generation_config.json",
+            "size": 3772,
+            "url": "https://hf-mirror.com/openai/whisper-large-v3-turbo/resolve/41f01f3fe87f28c78e2fbf8b568835947dd65ed9/generation_config.json"
+          },
+          {
+            "path": "merges.txt",
+            "size": 493869,
+            "url": "https://hf-mirror.com/openai/whisper-large-v3-turbo/resolve/41f01f3fe87f28c78e2fbf8b568835947dd65ed9/merges.txt"
+          },
+          {
+            "path": "model.safetensors",
+            "size": 1617824864,
+            "url": "https://hf-mirror.com/openai/whisper-large-v3-turbo/resolve/41f01f3fe87f28c78e2fbf8b568835947dd65ed9/model.safetensors"
+          },
+          {
+            "path": "normalizer.json",
+            "size": 52666,
+            "url": "https://hf-mirror.com/openai/whisper-large-v3-turbo/resolve/41f01f3fe87f28c78e2fbf8b568835947dd65ed9/normalizer.json"
+          },
+          {
+            "path": "preprocessor_config.json",
+            "size": 340,
+            "url": "https://hf-mirror.com/openai/whisper-large-v3-turbo/resolve/41f01f3fe87f28c78e2fbf8b568835947dd65ed9/preprocessor_config.json"
+          },
+          {
+            "path": "special_tokens_map.json",
+            "size": 2186,
+            "url": "https://hf-mirror.com/openai/whisper-large-v3-turbo/resolve/41f01f3fe87f28c78e2fbf8b568835947dd65ed9/special_tokens_map.json"
+          },
+          {
+            "path": "tokenizer.json",
+            "size": 2710337,
+            "url": "https://hf-mirror.com/openai/whisper-large-v3-turbo/resolve/41f01f3fe87f28c78e2fbf8b568835947dd65ed9/tokenizer.json"
+          },
+          {
+            "path": "tokenizer_config.json",
+            "size": 282843,
+            "url": "https://hf-mirror.com/openai/whisper-large-v3-turbo/resolve/41f01f3fe87f28c78e2fbf8b568835947dd65ed9/tokenizer_config.json"
+          },
+          {
+            "path": "vocab.json",
+            "size": 1036558,
+            "url": "https://hf-mirror.com/openai/whisper-large-v3-turbo/resolve/41f01f3fe87f28c78e2fbf8b568835947dd65ed9/vocab.json"
+          }
+        ]
+      },
+      "modelscope": {
+        "revision": "5401dbb81e5b4ae81a7045d7b02f022a9288da47",
+        "repositoryUrl": "https://modelscope.cn/models/AI-ModelScope/whisper-large-v3-turbo/files?Revision=5401dbb81e5b4ae81a7045d7b02f022a9288da47",
+        "files": [
+          {
+            "path": "added_tokens.json",
+            "size": 34648,
+            "url": "https://www.modelscope.cn/models/AI-ModelScope/whisper-large-v3-turbo/resolve/5401dbb81e5b4ae81a7045d7b02f022a9288da47/added_tokens.json"
+          },
+          {
+            "path": "config.json",
+            "size": 1256,
+            "url": "https://www.modelscope.cn/models/AI-ModelScope/whisper-large-v3-turbo/resolve/5401dbb81e5b4ae81a7045d7b02f022a9288da47/config.json"
+          },
+          {
+            "path": "generation_config.json",
+            "size": 3772,
+            "url": "https://www.modelscope.cn/models/AI-ModelScope/whisper-large-v3-turbo/resolve/5401dbb81e5b4ae81a7045d7b02f022a9288da47/generation_config.json"
+          },
+          {
+            "path": "merges.txt",
+            "size": 493869,
+            "url": "https://www.modelscope.cn/models/AI-ModelScope/whisper-large-v3-turbo/resolve/5401dbb81e5b4ae81a7045d7b02f022a9288da47/merges.txt"
+          },
+          {
+            "path": "model.safetensors",
+            "size": 1617824864,
+            "url": "https://www.modelscope.cn/models/AI-ModelScope/whisper-large-v3-turbo/resolve/5401dbb81e5b4ae81a7045d7b02f022a9288da47/model.safetensors"
+          },
+          {
+            "path": "normalizer.json",
+            "size": 52666,
+            "url": "https://www.modelscope.cn/models/AI-ModelScope/whisper-large-v3-turbo/resolve/5401dbb81e5b4ae81a7045d7b02f022a9288da47/normalizer.json"
+          },
+          {
+            "path": "preprocessor_config.json",
+            "size": 340,
+            "url": "https://www.modelscope.cn/models/AI-ModelScope/whisper-large-v3-turbo/resolve/5401dbb81e5b4ae81a7045d7b02f022a9288da47/preprocessor_config.json"
+          },
+          {
+            "path": "special_tokens_map.json",
+            "size": 2186,
+            "url": "https://www.modelscope.cn/models/AI-ModelScope/whisper-large-v3-turbo/resolve/5401dbb81e5b4ae81a7045d7b02f022a9288da47/special_tokens_map.json"
+          },
+          {
+            "path": "tokenizer.json",
+            "size": 2710337,
+            "url": "https://www.modelscope.cn/models/AI-ModelScope/whisper-large-v3-turbo/resolve/5401dbb81e5b4ae81a7045d7b02f022a9288da47/tokenizer.json"
+          },
+          {
+            "path": "tokenizer_config.json",
+            "size": 282843,
+            "url": "https://www.modelscope.cn/models/AI-ModelScope/whisper-large-v3-turbo/resolve/5401dbb81e5b4ae81a7045d7b02f022a9288da47/tokenizer_config.json"
+          },
+          {
+            "path": "vocab.json",
+            "size": 1036558,
+            "url": "https://www.modelscope.cn/models/AI-ModelScope/whisper-large-v3-turbo/resolve/5401dbb81e5b4ae81a7045d7b02f022a9288da47/vocab.json"
+          }
+        ]
+      }
+    }
+  },
+  {
+    "id": "whisper-tiny-onnx-int8",
+    "name": "Whisper tiny INT8",
+    "family": "recognition",
+    "sources": {
+      "huggingface": {
+        "revision": "ff4177021cc41f7db950912b73ea4fdf7d01d8e7",
+        "repositoryUrl": "https://huggingface.co/onnx-community/whisper-tiny/tree/ff4177021cc41f7db950912b73ea4fdf7d01d8e7",
+        "files": [
+          {
+            "path": "config.json",
+            "size": 2243,
+            "url": "https://huggingface.co/onnx-community/whisper-tiny/resolve/ff4177021cc41f7db950912b73ea4fdf7d01d8e7/config.json"
+          },
+          {
+            "path": "generation_config.json",
+            "size": 3772,
+            "url": "https://huggingface.co/onnx-community/whisper-tiny/resolve/ff4177021cc41f7db950912b73ea4fdf7d01d8e7/generation_config.json"
+          },
+          {
+            "path": "onnx/decoder_model_merged_quantized.onnx",
+            "size": 30719241,
+            "url": "https://huggingface.co/onnx-community/whisper-tiny/resolve/ff4177021cc41f7db950912b73ea4fdf7d01d8e7/onnx/decoder_model_merged_quantized.onnx"
+          },
+          {
+            "path": "onnx/encoder_model_quantized.onnx",
+            "size": 10124990,
+            "url": "https://huggingface.co/onnx-community/whisper-tiny/resolve/ff4177021cc41f7db950912b73ea4fdf7d01d8e7/onnx/encoder_model_quantized.onnx"
+          },
+          {
+            "path": "preprocessor_config.json",
+            "size": 339,
+            "url": "https://huggingface.co/onnx-community/whisper-tiny/resolve/ff4177021cc41f7db950912b73ea4fdf7d01d8e7/preprocessor_config.json"
+          },
+          {
+            "path": "tokenizer.json",
+            "size": 2480466,
+            "url": "https://huggingface.co/onnx-community/whisper-tiny/resolve/ff4177021cc41f7db950912b73ea4fdf7d01d8e7/tokenizer.json"
+          }
+        ]
+      },
+      "hf-mirror": {
+        "revision": "ff4177021cc41f7db950912b73ea4fdf7d01d8e7",
+        "repositoryUrl": "https://hf-mirror.com/onnx-community/whisper-tiny/tree/ff4177021cc41f7db950912b73ea4fdf7d01d8e7",
+        "files": [
+          {
+            "path": "config.json",
+            "size": 2243,
+            "url": "https://hf-mirror.com/onnx-community/whisper-tiny/resolve/ff4177021cc41f7db950912b73ea4fdf7d01d8e7/config.json"
+          },
+          {
+            "path": "generation_config.json",
+            "size": 3772,
+            "url": "https://hf-mirror.com/onnx-community/whisper-tiny/resolve/ff4177021cc41f7db950912b73ea4fdf7d01d8e7/generation_config.json"
+          },
+          {
+            "path": "onnx/decoder_model_merged_quantized.onnx",
+            "size": 30719241,
+            "url": "https://hf-mirror.com/onnx-community/whisper-tiny/resolve/ff4177021cc41f7db950912b73ea4fdf7d01d8e7/onnx/decoder_model_merged_quantized.onnx"
+          },
+          {
+            "path": "onnx/encoder_model_quantized.onnx",
+            "size": 10124990,
+            "url": "https://hf-mirror.com/onnx-community/whisper-tiny/resolve/ff4177021cc41f7db950912b73ea4fdf7d01d8e7/onnx/encoder_model_quantized.onnx"
+          },
+          {
+            "path": "preprocessor_config.json",
+            "size": 339,
+            "url": "https://hf-mirror.com/onnx-community/whisper-tiny/resolve/ff4177021cc41f7db950912b73ea4fdf7d01d8e7/preprocessor_config.json"
+          },
+          {
+            "path": "tokenizer.json",
+            "size": 2480466,
+            "url": "https://hf-mirror.com/onnx-community/whisper-tiny/resolve/ff4177021cc41f7db950912b73ea4fdf7d01d8e7/tokenizer.json"
+          }
+        ]
+      },
+      "modelscope": {
+        "revision": "4181c73e99dc2ed865e408f9e88fece7aecfa9c4",
+        "repositoryUrl": "https://modelscope.cn/models/onnx-community/whisper-tiny/files?Revision=4181c73e99dc2ed865e408f9e88fece7aecfa9c4",
+        "files": [
+          {
+            "path": "config.json",
+            "size": 2243,
+            "url": "https://www.modelscope.cn/models/onnx-community/whisper-tiny/resolve/4181c73e99dc2ed865e408f9e88fece7aecfa9c4/config.json"
+          },
+          {
+            "path": "generation_config.json",
+            "size": 3772,
+            "url": "https://www.modelscope.cn/models/onnx-community/whisper-tiny/resolve/4181c73e99dc2ed865e408f9e88fece7aecfa9c4/generation_config.json"
+          },
+          {
+            "path": "onnx/decoder_model_merged_quantized.onnx",
+            "size": 30719241,
+            "url": "https://www.modelscope.cn/models/onnx-community/whisper-tiny/resolve/4181c73e99dc2ed865e408f9e88fece7aecfa9c4/onnx/decoder_model_merged_quantized.onnx"
+          },
+          {
+            "path": "onnx/encoder_model_quantized.onnx",
+            "size": 10124990,
+            "url": "https://www.modelscope.cn/models/onnx-community/whisper-tiny/resolve/4181c73e99dc2ed865e408f9e88fece7aecfa9c4/onnx/encoder_model_quantized.onnx"
+          },
+          {
+            "path": "preprocessor_config.json",
+            "size": 339,
+            "url": "https://www.modelscope.cn/models/onnx-community/whisper-tiny/resolve/4181c73e99dc2ed865e408f9e88fece7aecfa9c4/preprocessor_config.json"
+          },
+          {
+            "path": "tokenizer.json",
+            "size": 2480466,
+            "url": "https://www.modelscope.cn/models/onnx-community/whisper-tiny/resolve/4181c73e99dc2ed865e408f9e88fece7aecfa9c4/tokenizer.json"
+          }
+        ]
+      }
+    }
+  },
+  {
+    "id": "whisper-base-onnx-int8",
+    "name": "Whisper base INT8",
+    "family": "recognition",
+    "sources": {
+      "huggingface": {
+        "revision": "27a07b4b52b3a4c5886134bb4320e93e1a4bbc7c",
+        "repositoryUrl": "https://huggingface.co/onnx-community/whisper-base/tree/27a07b4b52b3a4c5886134bb4320e93e1a4bbc7c",
+        "files": [
+          {
+            "path": "config.json",
+            "size": 2243,
+            "url": "https://huggingface.co/onnx-community/whisper-base/resolve/27a07b4b52b3a4c5886134bb4320e93e1a4bbc7c/config.json"
+          },
+          {
+            "path": "generation_config.json",
+            "size": 3832,
+            "url": "https://huggingface.co/onnx-community/whisper-base/resolve/27a07b4b52b3a4c5886134bb4320e93e1a4bbc7c/generation_config.json"
+          },
+          {
+            "path": "onnx/decoder_model_merged_quantized.onnx",
+            "size": 53693315,
+            "url": "https://huggingface.co/onnx-community/whisper-base/resolve/27a07b4b52b3a4c5886134bb4320e93e1a4bbc7c/onnx/decoder_model_merged_quantized.onnx"
+          },
+          {
+            "path": "onnx/encoder_model_quantized.onnx",
+            "size": 23201314,
+            "url": "https://huggingface.co/onnx-community/whisper-base/resolve/27a07b4b52b3a4c5886134bb4320e93e1a4bbc7c/onnx/encoder_model_quantized.onnx"
+          },
+          {
+            "path": "preprocessor_config.json",
+            "size": 339,
+            "url": "https://huggingface.co/onnx-community/whisper-base/resolve/27a07b4b52b3a4c5886134bb4320e93e1a4bbc7c/preprocessor_config.json"
+          },
+          {
+            "path": "tokenizer.json",
+            "size": 2480466,
+            "url": "https://huggingface.co/onnx-community/whisper-base/resolve/27a07b4b52b3a4c5886134bb4320e93e1a4bbc7c/tokenizer.json"
+          }
+        ]
+      },
+      "hf-mirror": {
+        "revision": "27a07b4b52b3a4c5886134bb4320e93e1a4bbc7c",
+        "repositoryUrl": "https://hf-mirror.com/onnx-community/whisper-base/tree/27a07b4b52b3a4c5886134bb4320e93e1a4bbc7c",
+        "files": [
+          {
+            "path": "config.json",
+            "size": 2243,
+            "url": "https://hf-mirror.com/onnx-community/whisper-base/resolve/27a07b4b52b3a4c5886134bb4320e93e1a4bbc7c/config.json"
+          },
+          {
+            "path": "generation_config.json",
+            "size": 3832,
+            "url": "https://hf-mirror.com/onnx-community/whisper-base/resolve/27a07b4b52b3a4c5886134bb4320e93e1a4bbc7c/generation_config.json"
+          },
+          {
+            "path": "onnx/decoder_model_merged_quantized.onnx",
+            "size": 53693315,
+            "url": "https://hf-mirror.com/onnx-community/whisper-base/resolve/27a07b4b52b3a4c5886134bb4320e93e1a4bbc7c/onnx/decoder_model_merged_quantized.onnx"
+          },
+          {
+            "path": "onnx/encoder_model_quantized.onnx",
+            "size": 23201314,
+            "url": "https://hf-mirror.com/onnx-community/whisper-base/resolve/27a07b4b52b3a4c5886134bb4320e93e1a4bbc7c/onnx/encoder_model_quantized.onnx"
+          },
+          {
+            "path": "preprocessor_config.json",
+            "size": 339,
+            "url": "https://hf-mirror.com/onnx-community/whisper-base/resolve/27a07b4b52b3a4c5886134bb4320e93e1a4bbc7c/preprocessor_config.json"
+          },
+          {
+            "path": "tokenizer.json",
+            "size": 2480466,
+            "url": "https://hf-mirror.com/onnx-community/whisper-base/resolve/27a07b4b52b3a4c5886134bb4320e93e1a4bbc7c/tokenizer.json"
+          }
+        ]
+      },
+      "modelscope": {
+        "revision": "214d81235fb38012eaf89cc3eaa23d91761e6cea",
+        "repositoryUrl": "https://modelscope.cn/models/onnx-community/whisper-base/files?Revision=214d81235fb38012eaf89cc3eaa23d91761e6cea",
+        "files": [
+          {
+            "path": "config.json",
+            "size": 2243,
+            "url": "https://www.modelscope.cn/models/onnx-community/whisper-base/resolve/214d81235fb38012eaf89cc3eaa23d91761e6cea/config.json"
+          },
+          {
+            "path": "generation_config.json",
+            "size": 3832,
+            "url": "https://www.modelscope.cn/models/onnx-community/whisper-base/resolve/214d81235fb38012eaf89cc3eaa23d91761e6cea/generation_config.json"
+          },
+          {
+            "path": "onnx/decoder_model_merged_quantized.onnx",
+            "size": 53693315,
+            "url": "https://www.modelscope.cn/models/onnx-community/whisper-base/resolve/214d81235fb38012eaf89cc3eaa23d91761e6cea/onnx/decoder_model_merged_quantized.onnx"
+          },
+          {
+            "path": "onnx/encoder_model_quantized.onnx",
+            "size": 23201314,
+            "url": "https://www.modelscope.cn/models/onnx-community/whisper-base/resolve/214d81235fb38012eaf89cc3eaa23d91761e6cea/onnx/encoder_model_quantized.onnx"
+          },
+          {
+            "path": "preprocessor_config.json",
+            "size": 339,
+            "url": "https://www.modelscope.cn/models/onnx-community/whisper-base/resolve/214d81235fb38012eaf89cc3eaa23d91761e6cea/preprocessor_config.json"
+          },
+          {
+            "path": "tokenizer.json",
+            "size": 2480466,
+            "url": "https://www.modelscope.cn/models/onnx-community/whisper-base/resolve/214d81235fb38012eaf89cc3eaa23d91761e6cea/tokenizer.json"
+          }
+        ]
+      }
+    }
+  },
+  {
+    "id": "whisper-small-onnx-int8",
+    "name": "Whisper small INT8",
+    "family": "recognition",
+    "sources": {
+      "huggingface": {
+        "revision": "36050c46d777d46dc4b5f43f6d90574fc38f8732",
+        "repositoryUrl": "https://huggingface.co/onnx-community/whisper-small/tree/36050c46d777d46dc4b5f43f6d90574fc38f8732",
+        "files": [
+          {
+            "path": "config.json",
+            "size": 2227,
+            "url": "https://huggingface.co/onnx-community/whisper-small/resolve/36050c46d777d46dc4b5f43f6d90574fc38f8732/config.json"
+          },
+          {
+            "path": "generation_config.json",
+            "size": 3893,
+            "url": "https://huggingface.co/onnx-community/whisper-small/resolve/36050c46d777d46dc4b5f43f6d90574fc38f8732/generation_config.json"
+          },
+          {
+            "path": "onnx/decoder_model_merged_quantized.onnx",
+            "size": 156750845,
+            "url": "https://huggingface.co/onnx-community/whisper-small/resolve/36050c46d777d46dc4b5f43f6d90574fc38f8732/onnx/decoder_model_merged_quantized.onnx"
+          },
+          {
+            "path": "onnx/encoder_model_quantized.onnx",
+            "size": 92326160,
+            "url": "https://huggingface.co/onnx-community/whisper-small/resolve/36050c46d777d46dc4b5f43f6d90574fc38f8732/onnx/encoder_model_quantized.onnx"
+          },
+          {
+            "path": "preprocessor_config.json",
+            "size": 339,
+            "url": "https://huggingface.co/onnx-community/whisper-small/resolve/36050c46d777d46dc4b5f43f6d90574fc38f8732/preprocessor_config.json"
+          },
+          {
+            "path": "tokenizer.json",
+            "size": 2480466,
+            "url": "https://huggingface.co/onnx-community/whisper-small/resolve/36050c46d777d46dc4b5f43f6d90574fc38f8732/tokenizer.json"
+          }
+        ]
+      },
+      "hf-mirror": {
+        "revision": "36050c46d777d46dc4b5f43f6d90574fc38f8732",
+        "repositoryUrl": "https://hf-mirror.com/onnx-community/whisper-small/tree/36050c46d777d46dc4b5f43f6d90574fc38f8732",
+        "files": [
+          {
+            "path": "config.json",
+            "size": 2227,
+            "url": "https://hf-mirror.com/onnx-community/whisper-small/resolve/36050c46d777d46dc4b5f43f6d90574fc38f8732/config.json"
+          },
+          {
+            "path": "generation_config.json",
+            "size": 3893,
+            "url": "https://hf-mirror.com/onnx-community/whisper-small/resolve/36050c46d777d46dc4b5f43f6d90574fc38f8732/generation_config.json"
+          },
+          {
+            "path": "onnx/decoder_model_merged_quantized.onnx",
+            "size": 156750845,
+            "url": "https://hf-mirror.com/onnx-community/whisper-small/resolve/36050c46d777d46dc4b5f43f6d90574fc38f8732/onnx/decoder_model_merged_quantized.onnx"
+          },
+          {
+            "path": "onnx/encoder_model_quantized.onnx",
+            "size": 92326160,
+            "url": "https://hf-mirror.com/onnx-community/whisper-small/resolve/36050c46d777d46dc4b5f43f6d90574fc38f8732/onnx/encoder_model_quantized.onnx"
+          },
+          {
+            "path": "preprocessor_config.json",
+            "size": 339,
+            "url": "https://hf-mirror.com/onnx-community/whisper-small/resolve/36050c46d777d46dc4b5f43f6d90574fc38f8732/preprocessor_config.json"
+          },
+          {
+            "path": "tokenizer.json",
+            "size": 2480466,
+            "url": "https://hf-mirror.com/onnx-community/whisper-small/resolve/36050c46d777d46dc4b5f43f6d90574fc38f8732/tokenizer.json"
+          }
+        ]
+      },
+      "modelscope": {
+        "revision": "f8a093aae5c16262b64e8c3cbce963feb9dc60c5",
+        "repositoryUrl": "https://modelscope.cn/models/onnx-community/whisper-small/files?Revision=f8a093aae5c16262b64e8c3cbce963feb9dc60c5",
+        "files": [
+          {
+            "path": "config.json",
+            "size": 2227,
+            "url": "https://www.modelscope.cn/models/onnx-community/whisper-small/resolve/f8a093aae5c16262b64e8c3cbce963feb9dc60c5/config.json"
+          },
+          {
+            "path": "generation_config.json",
+            "size": 3893,
+            "url": "https://www.modelscope.cn/models/onnx-community/whisper-small/resolve/f8a093aae5c16262b64e8c3cbce963feb9dc60c5/generation_config.json"
+          },
+          {
+            "path": "onnx/decoder_model_merged_quantized.onnx",
+            "size": 156750845,
+            "url": "https://www.modelscope.cn/models/onnx-community/whisper-small/resolve/f8a093aae5c16262b64e8c3cbce963feb9dc60c5/onnx/decoder_model_merged_quantized.onnx"
+          },
+          {
+            "path": "onnx/encoder_model_quantized.onnx",
+            "size": 92326160,
+            "url": "https://www.modelscope.cn/models/onnx-community/whisper-small/resolve/f8a093aae5c16262b64e8c3cbce963feb9dc60c5/onnx/encoder_model_quantized.onnx"
+          },
+          {
+            "path": "preprocessor_config.json",
+            "size": 339,
+            "url": "https://www.modelscope.cn/models/onnx-community/whisper-small/resolve/f8a093aae5c16262b64e8c3cbce963feb9dc60c5/preprocessor_config.json"
+          },
+          {
+            "path": "tokenizer.json",
+            "size": 2480466,
+            "url": "https://www.modelscope.cn/models/onnx-community/whisper-small/resolve/f8a093aae5c16262b64e8c3cbce963feb9dc60c5/tokenizer.json"
+          }
+        ]
+      }
+    }
+  },
+  {
+    "id": "whisper-medium-onnx-int8",
+    "name": "Whisper medium INT8",
+    "family": "recognition",
+    "sources": {
+      "huggingface": {
+        "revision": "8c5b90880ab9f79487ab33613413431bf661d595",
+        "repositoryUrl": "https://huggingface.co/Xenova/whisper-medium/tree/8c5b90880ab9f79487ab33613413431bf661d595",
+        "files": [
+          {
+            "path": "config.json",
+            "size": 2256,
+            "url": "https://huggingface.co/Xenova/whisper-medium/resolve/8c5b90880ab9f79487ab33613413431bf661d595/config.json"
+          },
+          {
+            "path": "generation_config.json",
+            "size": 3694,
+            "url": "https://huggingface.co/Xenova/whisper-medium/resolve/8c5b90880ab9f79487ab33613413431bf661d595/generation_config.json"
+          },
+          {
+            "path": "onnx/decoder_model_merged_quantized.onnx",
+            "size": 462661606,
+            "url": "https://huggingface.co/Xenova/whisper-medium/resolve/8c5b90880ab9f79487ab33613413431bf661d595/onnx/decoder_model_merged_quantized.onnx"
+          },
+          {
+            "path": "onnx/encoder_model_quantized.onnx",
+            "size": 313468028,
+            "url": "https://huggingface.co/Xenova/whisper-medium/resolve/8c5b90880ab9f79487ab33613413431bf661d595/onnx/encoder_model_quantized.onnx"
+          },
+          {
+            "path": "preprocessor_config.json",
+            "size": 339,
+            "url": "https://huggingface.co/Xenova/whisper-medium/resolve/8c5b90880ab9f79487ab33613413431bf661d595/preprocessor_config.json"
+          },
+          {
+            "path": "tokenizer.json",
+            "size": 2480466,
+            "url": "https://huggingface.co/Xenova/whisper-medium/resolve/8c5b90880ab9f79487ab33613413431bf661d595/tokenizer.json"
+          }
+        ]
+      },
+      "hf-mirror": {
+        "revision": "8c5b90880ab9f79487ab33613413431bf661d595",
+        "repositoryUrl": "https://hf-mirror.com/Xenova/whisper-medium/tree/8c5b90880ab9f79487ab33613413431bf661d595",
+        "files": [
+          {
+            "path": "config.json",
+            "size": 2256,
+            "url": "https://hf-mirror.com/Xenova/whisper-medium/resolve/8c5b90880ab9f79487ab33613413431bf661d595/config.json"
+          },
+          {
+            "path": "generation_config.json",
+            "size": 3694,
+            "url": "https://hf-mirror.com/Xenova/whisper-medium/resolve/8c5b90880ab9f79487ab33613413431bf661d595/generation_config.json"
+          },
+          {
+            "path": "onnx/decoder_model_merged_quantized.onnx",
+            "size": 462661606,
+            "url": "https://hf-mirror.com/Xenova/whisper-medium/resolve/8c5b90880ab9f79487ab33613413431bf661d595/onnx/decoder_model_merged_quantized.onnx"
+          },
+          {
+            "path": "onnx/encoder_model_quantized.onnx",
+            "size": 313468028,
+            "url": "https://hf-mirror.com/Xenova/whisper-medium/resolve/8c5b90880ab9f79487ab33613413431bf661d595/onnx/encoder_model_quantized.onnx"
+          },
+          {
+            "path": "preprocessor_config.json",
+            "size": 339,
+            "url": "https://hf-mirror.com/Xenova/whisper-medium/resolve/8c5b90880ab9f79487ab33613413431bf661d595/preprocessor_config.json"
+          },
+          {
+            "path": "tokenizer.json",
+            "size": 2480466,
+            "url": "https://hf-mirror.com/Xenova/whisper-medium/resolve/8c5b90880ab9f79487ab33613413431bf661d595/tokenizer.json"
+          }
+        ]
+      },
+      "modelscope": {
+        "revision": "eba6f1d8b335441064fd099f210490cbd04404a5",
+        "repositoryUrl": "https://modelscope.cn/models/Xenova/whisper-medium/files?Revision=eba6f1d8b335441064fd099f210490cbd04404a5",
+        "files": [
+          {
+            "path": "config.json",
+            "size": 2256,
+            "url": "https://www.modelscope.cn/models/Xenova/whisper-medium/resolve/eba6f1d8b335441064fd099f210490cbd04404a5/config.json"
+          },
+          {
+            "path": "generation_config.json",
+            "size": 3694,
+            "url": "https://www.modelscope.cn/models/Xenova/whisper-medium/resolve/eba6f1d8b335441064fd099f210490cbd04404a5/generation_config.json"
+          },
+          {
+            "path": "onnx/decoder_model_merged_quantized.onnx",
+            "size": 462661606,
+            "url": "https://www.modelscope.cn/models/Xenova/whisper-medium/resolve/eba6f1d8b335441064fd099f210490cbd04404a5/onnx/decoder_model_merged_quantized.onnx"
+          },
+          {
+            "path": "onnx/encoder_model_quantized.onnx",
+            "size": 313468028,
+            "url": "https://www.modelscope.cn/models/Xenova/whisper-medium/resolve/eba6f1d8b335441064fd099f210490cbd04404a5/onnx/encoder_model_quantized.onnx"
+          },
+          {
+            "path": "preprocessor_config.json",
+            "size": 339,
+            "url": "https://www.modelscope.cn/models/Xenova/whisper-medium/resolve/eba6f1d8b335441064fd099f210490cbd04404a5/preprocessor_config.json"
+          },
+          {
+            "path": "tokenizer.json",
+            "size": 2480466,
+            "url": "https://www.modelscope.cn/models/Xenova/whisper-medium/resolve/eba6f1d8b335441064fd099f210490cbd04404a5/tokenizer.json"
+          }
+        ]
+      }
+    }
+  },
+  {
+    "id": "whisper-large-v3-turbo-onnx-int8",
+    "name": "Whisper large-v3-turbo INT8",
+    "family": "recognition",
+    "sources": {
+      "huggingface": {
+        "revision": "360ebcde2559d60bb474678be3c1de9ef347d01a",
+        "repositoryUrl": "https://huggingface.co/onnx-community/whisper-large-v3-turbo/tree/360ebcde2559d60bb474678be3c1de9ef347d01a",
+        "files": [
+          {
+            "path": "config.json",
+            "size": 1332,
+            "url": "https://huggingface.co/onnx-community/whisper-large-v3-turbo/resolve/360ebcde2559d60bb474678be3c1de9ef347d01a/config.json"
+          },
+          {
+            "path": "generation_config.json",
+            "size": 3897,
+            "url": "https://huggingface.co/onnx-community/whisper-large-v3-turbo/resolve/360ebcde2559d60bb474678be3c1de9ef347d01a/generation_config.json"
+          },
+          {
+            "path": "onnx/decoder_model_merged_quantized.onnx",
+            "size": 439936716,
+            "url": "https://huggingface.co/onnx-community/whisper-large-v3-turbo/resolve/360ebcde2559d60bb474678be3c1de9ef347d01a/onnx/decoder_model_merged_quantized.onnx"
+          },
+          {
+            "path": "onnx/encoder_model_quantized.onnx",
+            "size": 644822195,
+            "url": "https://huggingface.co/onnx-community/whisper-large-v3-turbo/resolve/360ebcde2559d60bb474678be3c1de9ef347d01a/onnx/encoder_model_quantized.onnx"
+          },
+          {
+            "path": "preprocessor_config.json",
+            "size": 340,
+            "url": "https://huggingface.co/onnx-community/whisper-large-v3-turbo/resolve/360ebcde2559d60bb474678be3c1de9ef347d01a/preprocessor_config.json"
+          },
+          {
+            "path": "tokenizer.json",
+            "size": 2480617,
+            "url": "https://huggingface.co/onnx-community/whisper-large-v3-turbo/resolve/360ebcde2559d60bb474678be3c1de9ef347d01a/tokenizer.json"
+          }
+        ]
+      },
+      "hf-mirror": {
+        "revision": "360ebcde2559d60bb474678be3c1de9ef347d01a",
+        "repositoryUrl": "https://hf-mirror.com/onnx-community/whisper-large-v3-turbo/tree/360ebcde2559d60bb474678be3c1de9ef347d01a",
+        "files": [
+          {
+            "path": "config.json",
+            "size": 1332,
+            "url": "https://hf-mirror.com/onnx-community/whisper-large-v3-turbo/resolve/360ebcde2559d60bb474678be3c1de9ef347d01a/config.json"
+          },
+          {
+            "path": "generation_config.json",
+            "size": 3897,
+            "url": "https://hf-mirror.com/onnx-community/whisper-large-v3-turbo/resolve/360ebcde2559d60bb474678be3c1de9ef347d01a/generation_config.json"
+          },
+          {
+            "path": "onnx/decoder_model_merged_quantized.onnx",
+            "size": 439936716,
+            "url": "https://hf-mirror.com/onnx-community/whisper-large-v3-turbo/resolve/360ebcde2559d60bb474678be3c1de9ef347d01a/onnx/decoder_model_merged_quantized.onnx"
+          },
+          {
+            "path": "onnx/encoder_model_quantized.onnx",
+            "size": 644822195,
+            "url": "https://hf-mirror.com/onnx-community/whisper-large-v3-turbo/resolve/360ebcde2559d60bb474678be3c1de9ef347d01a/onnx/encoder_model_quantized.onnx"
+          },
+          {
+            "path": "preprocessor_config.json",
+            "size": 340,
+            "url": "https://hf-mirror.com/onnx-community/whisper-large-v3-turbo/resolve/360ebcde2559d60bb474678be3c1de9ef347d01a/preprocessor_config.json"
+          },
+          {
+            "path": "tokenizer.json",
+            "size": 2480617,
+            "url": "https://hf-mirror.com/onnx-community/whisper-large-v3-turbo/resolve/360ebcde2559d60bb474678be3c1de9ef347d01a/tokenizer.json"
+          }
+        ]
+      },
+      "modelscope": {
+        "revision": "e373b2573ba46a01f235a0dfe98334edd867bdcc",
+        "repositoryUrl": "https://modelscope.cn/models/onnx-community/whisper-large-v3-turbo/files?Revision=e373b2573ba46a01f235a0dfe98334edd867bdcc",
+        "files": [
+          {
+            "path": "config.json",
+            "size": 1332,
+            "url": "https://www.modelscope.cn/models/onnx-community/whisper-large-v3-turbo/resolve/e373b2573ba46a01f235a0dfe98334edd867bdcc/config.json"
+          },
+          {
+            "path": "generation_config.json",
+            "size": 3897,
+            "url": "https://www.modelscope.cn/models/onnx-community/whisper-large-v3-turbo/resolve/e373b2573ba46a01f235a0dfe98334edd867bdcc/generation_config.json"
+          },
+          {
+            "path": "onnx/decoder_model_merged_quantized.onnx",
+            "size": 439936716,
+            "url": "https://www.modelscope.cn/models/onnx-community/whisper-large-v3-turbo/resolve/e373b2573ba46a01f235a0dfe98334edd867bdcc/onnx/decoder_model_merged_quantized.onnx"
+          },
+          {
+            "path": "onnx/encoder_model_quantized.onnx",
+            "size": 644822195,
+            "url": "https://www.modelscope.cn/models/onnx-community/whisper-large-v3-turbo/resolve/e373b2573ba46a01f235a0dfe98334edd867bdcc/onnx/encoder_model_quantized.onnx"
+          },
+          {
+            "path": "preprocessor_config.json",
+            "size": 340,
+            "url": "https://www.modelscope.cn/models/onnx-community/whisper-large-v3-turbo/resolve/e373b2573ba46a01f235a0dfe98334edd867bdcc/preprocessor_config.json"
+          },
+          {
+            "path": "tokenizer.json",
+            "size": 2480617,
+            "url": "https://www.modelscope.cn/models/onnx-community/whisper-large-v3-turbo/resolve/e373b2573ba46a01f235a0dfe98334edd867bdcc/tokenizer.json"
+          }
+        ]
+      }
+    }
+  },
+  {
+    "id": "translategemma-4b-pytorch",
+    "name": "TranslateGemma 4B · PyTorch",
+    "family": "translation",
+    "sources": {
+      "modelscope": {
+        "revision": "109136e166427105dc469a01f8992ce8b01a0d10",
+        "repositoryUrl": "https://modelscope.cn/models/google/translategemma-4b-it/files?Revision=109136e166427105dc469a01f8992ce8b01a0d10",
+        "files": [
+          {
+            "path": "added_tokens.json",
+            "size": 35,
+            "url": "https://www.modelscope.cn/models/google/translategemma-4b-it/resolve/109136e166427105dc469a01f8992ce8b01a0d10/added_tokens.json"
+          },
+          {
+            "path": "chat_template.jinja",
+            "size": 16982,
+            "url": "https://www.modelscope.cn/models/google/translategemma-4b-it/resolve/109136e166427105dc469a01f8992ce8b01a0d10/chat_template.jinja"
+          },
+          {
+            "path": "config.json",
+            "size": 2618,
+            "url": "https://www.modelscope.cn/models/google/translategemma-4b-it/resolve/109136e166427105dc469a01f8992ce8b01a0d10/config.json"
+          },
+          {
+            "path": "generation_config.json",
+            "size": 156,
+            "url": "https://www.modelscope.cn/models/google/translategemma-4b-it/resolve/109136e166427105dc469a01f8992ce8b01a0d10/generation_config.json"
+          },
+          {
+            "path": "model-00001-of-00002.safetensors",
+            "size": 4961251752,
+            "url": "https://www.modelscope.cn/models/google/translategemma-4b-it/resolve/109136e166427105dc469a01f8992ce8b01a0d10/model-00001-of-00002.safetensors"
+          },
+          {
+            "path": "model-00002-of-00002.safetensors",
+            "size": 3639026128,
+            "url": "https://www.modelscope.cn/models/google/translategemma-4b-it/resolve/109136e166427105dc469a01f8992ce8b01a0d10/model-00002-of-00002.safetensors"
+          },
+          {
+            "path": "model.safetensors.index.json",
+            "size": 90594,
+            "url": "https://www.modelscope.cn/models/google/translategemma-4b-it/resolve/109136e166427105dc469a01f8992ce8b01a0d10/model.safetensors.index.json"
+          },
+          {
+            "path": "preprocessor_config.json",
+            "size": 570,
+            "url": "https://www.modelscope.cn/models/google/translategemma-4b-it/resolve/109136e166427105dc469a01f8992ce8b01a0d10/preprocessor_config.json"
+          },
+          {
+            "path": "processor_config.json",
+            "size": 70,
+            "url": "https://www.modelscope.cn/models/google/translategemma-4b-it/resolve/109136e166427105dc469a01f8992ce8b01a0d10/processor_config.json"
+          },
+          {
+            "path": "special_tokens_map.json",
+            "size": 662,
+            "url": "https://www.modelscope.cn/models/google/translategemma-4b-it/resolve/109136e166427105dc469a01f8992ce8b01a0d10/special_tokens_map.json"
+          },
+          {
+            "path": "tokenizer.json",
+            "size": 33384570,
+            "url": "https://www.modelscope.cn/models/google/translategemma-4b-it/resolve/109136e166427105dc469a01f8992ce8b01a0d10/tokenizer.json"
+          },
+          {
+            "path": "tokenizer.model",
+            "size": 4689074,
+            "url": "https://www.modelscope.cn/models/google/translategemma-4b-it/resolve/109136e166427105dc469a01f8992ce8b01a0d10/tokenizer.model"
+          },
+          {
+            "path": "tokenizer_config.json",
+            "size": 1155415,
+            "url": "https://www.modelscope.cn/models/google/translategemma-4b-it/resolve/109136e166427105dc469a01f8992ce8b01a0d10/tokenizer_config.json"
+          }
+        ]
+      }
+    }
+  },
+  {
+    "id": "translategemma-12b-pytorch",
+    "name": "TranslateGemma 12B · PyTorch",
+    "family": "translation",
+    "sources": {
+      "modelscope": {
+        "revision": "c1a61ac7b12017d6ba29892fca1382bdd193da9f",
+        "repositoryUrl": "https://modelscope.cn/models/google/translategemma-12b-it/files?Revision=c1a61ac7b12017d6ba29892fca1382bdd193da9f",
+        "files": [
+          {
+            "path": "added_tokens.json",
+            "size": 35,
+            "url": "https://www.modelscope.cn/models/google/translategemma-12b-it/resolve/c1a61ac7b12017d6ba29892fca1382bdd193da9f/added_tokens.json"
+          },
+          {
+            "path": "chat_template.jinja",
+            "size": 16982,
+            "url": "https://www.modelscope.cn/models/google/translategemma-12b-it/resolve/c1a61ac7b12017d6ba29892fca1382bdd193da9f/chat_template.jinja"
+          },
+          {
+            "path": "config.json",
+            "size": 2988,
+            "url": "https://www.modelscope.cn/models/google/translategemma-12b-it/resolve/c1a61ac7b12017d6ba29892fca1382bdd193da9f/config.json"
+          },
+          {
+            "path": "generation_config.json",
+            "size": 156,
+            "url": "https://www.modelscope.cn/models/google/translategemma-12b-it/resolve/c1a61ac7b12017d6ba29892fca1382bdd193da9f/generation_config.json"
+          },
+          {
+            "path": "model-00001-of-00005.safetensors",
+            "size": 4979902192,
+            "url": "https://www.modelscope.cn/models/google/translategemma-12b-it/resolve/c1a61ac7b12017d6ba29892fca1382bdd193da9f/model-00001-of-00005.safetensors"
+          },
+          {
+            "path": "model-00002-of-00005.safetensors",
+            "size": 4931296592,
+            "url": "https://www.modelscope.cn/models/google/translategemma-12b-it/resolve/c1a61ac7b12017d6ba29892fca1382bdd193da9f/model-00002-of-00005.safetensors"
+          },
+          {
+            "path": "model-00003-of-00005.safetensors",
+            "size": 4931296656,
+            "url": "https://www.modelscope.cn/models/google/translategemma-12b-it/resolve/c1a61ac7b12017d6ba29892fca1382bdd193da9f/model-00003-of-00005.safetensors"
+          },
+          {
+            "path": "model-00004-of-00005.safetensors",
+            "size": 4931296656,
+            "url": "https://www.modelscope.cn/models/google/translategemma-12b-it/resolve/c1a61ac7b12017d6ba29892fca1382bdd193da9f/model-00004-of-00005.safetensors"
+          },
+          {
+            "path": "model-00005-of-00005.safetensors",
+            "size": 4601000928,
+            "url": "https://www.modelscope.cn/models/google/translategemma-12b-it/resolve/c1a61ac7b12017d6ba29892fca1382bdd193da9f/model-00005-of-00005.safetensors"
+          },
+          {
+            "path": "model.safetensors.index.json",
+            "size": 108642,
+            "url": "https://www.modelscope.cn/models/google/translategemma-12b-it/resolve/c1a61ac7b12017d6ba29892fca1382bdd193da9f/model.safetensors.index.json"
+          },
+          {
+            "path": "preprocessor_config.json",
+            "size": 570,
+            "url": "https://www.modelscope.cn/models/google/translategemma-12b-it/resolve/c1a61ac7b12017d6ba29892fca1382bdd193da9f/preprocessor_config.json"
+          },
+          {
+            "path": "processor_config.json",
+            "size": 70,
+            "url": "https://www.modelscope.cn/models/google/translategemma-12b-it/resolve/c1a61ac7b12017d6ba29892fca1382bdd193da9f/processor_config.json"
+          },
+          {
+            "path": "special_tokens_map.json",
+            "size": 662,
+            "url": "https://www.modelscope.cn/models/google/translategemma-12b-it/resolve/c1a61ac7b12017d6ba29892fca1382bdd193da9f/special_tokens_map.json"
+          },
+          {
+            "path": "tokenizer.json",
+            "size": 33384570,
+            "url": "https://www.modelscope.cn/models/google/translategemma-12b-it/resolve/c1a61ac7b12017d6ba29892fca1382bdd193da9f/tokenizer.json"
+          },
+          {
+            "path": "tokenizer.model",
+            "size": 4689074,
+            "url": "https://www.modelscope.cn/models/google/translategemma-12b-it/resolve/c1a61ac7b12017d6ba29892fca1382bdd193da9f/tokenizer.model"
+          },
+          {
+            "path": "tokenizer_config.json",
+            "size": 1155415,
+            "url": "https://www.modelscope.cn/models/google/translategemma-12b-it/resolve/c1a61ac7b12017d6ba29892fca1382bdd193da9f/tokenizer_config.json"
+          }
+        ]
+      }
+    }
+  },
+  {
+    "id": "hunyuan-ocr-pytorch",
+    "name": "HunyuanOCR 1B · PyTorch",
+    "family": "visual",
+    "sources": {
+      "huggingface": {
+        "revision": "f6af82ee007fe6091b29fb3bb287b491ead41c82",
+        "repositoryUrl": "https://huggingface.co/tencent/HunyuanOCR/tree/f6af82ee007fe6091b29fb3bb287b491ead41c82",
+        "files": [
+          {
+            "path": "config.json",
+            "size": 1893,
+            "url": "https://huggingface.co/tencent/HunyuanOCR/resolve/f6af82ee007fe6091b29fb3bb287b491ead41c82/config.json"
+          },
+          {
+            "path": "generation_config.json",
+            "size": 205,
+            "url": "https://huggingface.co/tencent/HunyuanOCR/resolve/f6af82ee007fe6091b29fb3bb287b491ead41c82/generation_config.json"
+          },
+          {
+            "path": "model-00001-of-00004.safetensors",
+            "size": 439600816,
+            "url": "https://huggingface.co/tencent/HunyuanOCR/resolve/f6af82ee007fe6091b29fb3bb287b491ead41c82/model-00001-of-00004.safetensors"
+          },
+          {
+            "path": "model-00002-of-00004.safetensors",
+            "size": 453346288,
+            "url": "https://huggingface.co/tencent/HunyuanOCR/resolve/f6af82ee007fe6091b29fb3bb287b491ead41c82/model-00002-of-00004.safetensors"
+          },
+          {
+            "path": "model-00003-of-00004.safetensors",
+            "size": 461590008,
+            "url": "https://huggingface.co/tencent/HunyuanOCR/resolve/f6af82ee007fe6091b29fb3bb287b491ead41c82/model-00003-of-00004.safetensors"
+          },
+          {
+            "path": "model-00004-of-00004.safetensors",
+            "size": 637958736,
+            "url": "https://huggingface.co/tencent/HunyuanOCR/resolve/f6af82ee007fe6091b29fb3bb287b491ead41c82/model-00004-of-00004.safetensors"
+          },
+          {
+            "path": "model.safetensors.index.json",
+            "size": 58249,
+            "url": "https://huggingface.co/tencent/HunyuanOCR/resolve/f6af82ee007fe6091b29fb3bb287b491ead41c82/model.safetensors.index.json"
+          },
+          {
+            "path": "preprocessor_config.json",
+            "size": 370,
+            "url": "https://huggingface.co/tencent/HunyuanOCR/resolve/f6af82ee007fe6091b29fb3bb287b491ead41c82/preprocessor_config.json"
+          },
+          {
+            "path": "special_tokens_map.json",
+            "size": 146,
+            "url": "https://huggingface.co/tencent/HunyuanOCR/resolve/f6af82ee007fe6091b29fb3bb287b491ead41c82/special_tokens_map.json"
+          },
+          {
+            "path": "tokenizer.json",
+            "size": 6054315,
+            "url": "https://huggingface.co/tencent/HunyuanOCR/resolve/f6af82ee007fe6091b29fb3bb287b491ead41c82/tokenizer.json"
+          },
+          {
+            "path": "tokenizer_config.json",
+            "size": 167145,
+            "url": "https://huggingface.co/tencent/HunyuanOCR/resolve/f6af82ee007fe6091b29fb3bb287b491ead41c82/tokenizer_config.json"
+          }
+        ]
+      },
+      "hf-mirror": {
+        "revision": "f6af82ee007fe6091b29fb3bb287b491ead41c82",
+        "repositoryUrl": "https://hf-mirror.com/tencent/HunyuanOCR/tree/f6af82ee007fe6091b29fb3bb287b491ead41c82",
+        "files": [
+          {
+            "path": "config.json",
+            "size": 1893,
+            "url": "https://hf-mirror.com/tencent/HunyuanOCR/resolve/f6af82ee007fe6091b29fb3bb287b491ead41c82/config.json"
+          },
+          {
+            "path": "generation_config.json",
+            "size": 205,
+            "url": "https://hf-mirror.com/tencent/HunyuanOCR/resolve/f6af82ee007fe6091b29fb3bb287b491ead41c82/generation_config.json"
+          },
+          {
+            "path": "model-00001-of-00004.safetensors",
+            "size": 439600816,
+            "url": "https://hf-mirror.com/tencent/HunyuanOCR/resolve/f6af82ee007fe6091b29fb3bb287b491ead41c82/model-00001-of-00004.safetensors"
+          },
+          {
+            "path": "model-00002-of-00004.safetensors",
+            "size": 453346288,
+            "url": "https://hf-mirror.com/tencent/HunyuanOCR/resolve/f6af82ee007fe6091b29fb3bb287b491ead41c82/model-00002-of-00004.safetensors"
+          },
+          {
+            "path": "model-00003-of-00004.safetensors",
+            "size": 461590008,
+            "url": "https://hf-mirror.com/tencent/HunyuanOCR/resolve/f6af82ee007fe6091b29fb3bb287b491ead41c82/model-00003-of-00004.safetensors"
+          },
+          {
+            "path": "model-00004-of-00004.safetensors",
+            "size": 637958736,
+            "url": "https://hf-mirror.com/tencent/HunyuanOCR/resolve/f6af82ee007fe6091b29fb3bb287b491ead41c82/model-00004-of-00004.safetensors"
+          },
+          {
+            "path": "model.safetensors.index.json",
+            "size": 58249,
+            "url": "https://hf-mirror.com/tencent/HunyuanOCR/resolve/f6af82ee007fe6091b29fb3bb287b491ead41c82/model.safetensors.index.json"
+          },
+          {
+            "path": "preprocessor_config.json",
+            "size": 370,
+            "url": "https://hf-mirror.com/tencent/HunyuanOCR/resolve/f6af82ee007fe6091b29fb3bb287b491ead41c82/preprocessor_config.json"
+          },
+          {
+            "path": "special_tokens_map.json",
+            "size": 146,
+            "url": "https://hf-mirror.com/tencent/HunyuanOCR/resolve/f6af82ee007fe6091b29fb3bb287b491ead41c82/special_tokens_map.json"
+          },
+          {
+            "path": "tokenizer.json",
+            "size": 6054315,
+            "url": "https://hf-mirror.com/tencent/HunyuanOCR/resolve/f6af82ee007fe6091b29fb3bb287b491ead41c82/tokenizer.json"
+          },
+          {
+            "path": "tokenizer_config.json",
+            "size": 167145,
+            "url": "https://hf-mirror.com/tencent/HunyuanOCR/resolve/f6af82ee007fe6091b29fb3bb287b491ead41c82/tokenizer_config.json"
+          }
+        ]
+      }
+    }
+  },
+  {
+    "id": "whisper-tiny",
+    "name": "Whisper tiny",
+    "family": "recognition",
+    "sources": {
+      "huggingface": {
+        "revision": "5359861c739e955e79d9a303bcbc70fb988958b1",
+        "repositoryUrl": "https://huggingface.co/ggerganov/whisper.cpp/tree/5359861c739e955e79d9a303bcbc70fb988958b1",
+        "files": [
+          {
+            "path": "ggml-tiny.bin",
+            "size": 77691713,
+            "url": "https://huggingface.co/ggerganov/whisper.cpp/resolve/5359861c739e955e79d9a303bcbc70fb988958b1/ggml-tiny.bin"
+          }
+        ]
+      },
+      "hf-mirror": {
+        "revision": "5359861c739e955e79d9a303bcbc70fb988958b1",
+        "repositoryUrl": "https://hf-mirror.com/ggerganov/whisper.cpp/tree/5359861c739e955e79d9a303bcbc70fb988958b1",
+        "files": [
+          {
+            "path": "ggml-tiny.bin",
+            "size": 77691713,
+            "url": "https://hf-mirror.com/ggerganov/whisper.cpp/resolve/5359861c739e955e79d9a303bcbc70fb988958b1/ggml-tiny.bin"
+          }
+        ]
+      }
+    }
+  },
+  {
+    "id": "whisper-base",
+    "name": "Whisper base",
+    "family": "recognition",
+    "sources": {
+      "huggingface": {
+        "revision": "5359861c739e955e79d9a303bcbc70fb988958b1",
+        "repositoryUrl": "https://huggingface.co/ggerganov/whisper.cpp/tree/5359861c739e955e79d9a303bcbc70fb988958b1",
+        "files": [
+          {
+            "path": "ggml-base.bin",
+            "size": 147951465,
+            "url": "https://huggingface.co/ggerganov/whisper.cpp/resolve/5359861c739e955e79d9a303bcbc70fb988958b1/ggml-base.bin"
+          }
+        ]
+      },
+      "hf-mirror": {
+        "revision": "5359861c739e955e79d9a303bcbc70fb988958b1",
+        "repositoryUrl": "https://hf-mirror.com/ggerganov/whisper.cpp/tree/5359861c739e955e79d9a303bcbc70fb988958b1",
+        "files": [
+          {
+            "path": "ggml-base.bin",
+            "size": 147951465,
+            "url": "https://hf-mirror.com/ggerganov/whisper.cpp/resolve/5359861c739e955e79d9a303bcbc70fb988958b1/ggml-base.bin"
+          }
+        ]
+      }
+    }
+  },
+  {
+    "id": "whisper-small",
+    "name": "Whisper small",
+    "family": "recognition",
+    "sources": {
+      "huggingface": {
+        "revision": "5359861c739e955e79d9a303bcbc70fb988958b1",
+        "repositoryUrl": "https://huggingface.co/ggerganov/whisper.cpp/tree/5359861c739e955e79d9a303bcbc70fb988958b1",
+        "files": [
+          {
+            "path": "ggml-small.bin",
+            "size": 487601967,
+            "url": "https://huggingface.co/ggerganov/whisper.cpp/resolve/5359861c739e955e79d9a303bcbc70fb988958b1/ggml-small.bin"
+          }
+        ]
+      },
+      "hf-mirror": {
+        "revision": "5359861c739e955e79d9a303bcbc70fb988958b1",
+        "repositoryUrl": "https://hf-mirror.com/ggerganov/whisper.cpp/tree/5359861c739e955e79d9a303bcbc70fb988958b1",
+        "files": [
+          {
+            "path": "ggml-small.bin",
+            "size": 487601967,
+            "url": "https://hf-mirror.com/ggerganov/whisper.cpp/resolve/5359861c739e955e79d9a303bcbc70fb988958b1/ggml-small.bin"
+          }
+        ]
+      }
+    }
+  },
+  {
+    "id": "whisper-medium",
+    "name": "Whisper medium",
+    "family": "recognition",
+    "sources": {
+      "huggingface": {
+        "revision": "5359861c739e955e79d9a303bcbc70fb988958b1",
+        "repositoryUrl": "https://huggingface.co/ggerganov/whisper.cpp/tree/5359861c739e955e79d9a303bcbc70fb988958b1",
+        "files": [
+          {
+            "path": "ggml-medium.bin",
+            "size": 1533763059,
+            "url": "https://huggingface.co/ggerganov/whisper.cpp/resolve/5359861c739e955e79d9a303bcbc70fb988958b1/ggml-medium.bin"
+          }
+        ]
+      },
+      "hf-mirror": {
+        "revision": "5359861c739e955e79d9a303bcbc70fb988958b1",
+        "repositoryUrl": "https://hf-mirror.com/ggerganov/whisper.cpp/tree/5359861c739e955e79d9a303bcbc70fb988958b1",
+        "files": [
+          {
+            "path": "ggml-medium.bin",
+            "size": 1533763059,
+            "url": "https://hf-mirror.com/ggerganov/whisper.cpp/resolve/5359861c739e955e79d9a303bcbc70fb988958b1/ggml-medium.bin"
+          }
+        ]
+      }
+    }
+  },
+  {
+    "id": "whisper-large-v3-turbo-q5-0",
+    "name": "Whisper large-v3-turbo Q5_0",
+    "family": "recognition",
+    "sources": {
+      "huggingface": {
+        "revision": "5359861c739e955e79d9a303bcbc70fb988958b1",
+        "repositoryUrl": "https://huggingface.co/ggerganov/whisper.cpp/tree/5359861c739e955e79d9a303bcbc70fb988958b1",
+        "files": [
+          {
+            "path": "ggml-large-v3-turbo-q5_0.bin",
+            "size": 574041195,
+            "url": "https://huggingface.co/ggerganov/whisper.cpp/resolve/5359861c739e955e79d9a303bcbc70fb988958b1/ggml-large-v3-turbo-q5_0.bin"
+          }
+        ]
+      },
+      "hf-mirror": {
+        "revision": "5359861c739e955e79d9a303bcbc70fb988958b1",
+        "repositoryUrl": "https://hf-mirror.com/ggerganov/whisper.cpp/tree/5359861c739e955e79d9a303bcbc70fb988958b1",
+        "files": [
+          {
+            "path": "ggml-large-v3-turbo-q5_0.bin",
+            "size": 574041195,
+            "url": "https://hf-mirror.com/ggerganov/whisper.cpp/resolve/5359861c739e955e79d9a303bcbc70fb988958b1/ggml-large-v3-turbo-q5_0.bin"
+          }
+        ]
+      }
+    }
+  },
+  {
+    "id": "translategemma-4b-q4-k-m",
+    "name": "TranslateGemma 4B Q4_K_M",
+    "family": "translation",
+    "sources": {
+      "huggingface": {
+        "revision": "d37868f759d2f817a43d28dd80cf9f982ffa62fd",
+        "repositoryUrl": "https://huggingface.co/mradermacher/translategemma-4b-it-GGUF/tree/d37868f759d2f817a43d28dd80cf9f982ffa62fd",
+        "files": [
+          {
+            "path": "translategemma-4b-it.Q4_K_M.gguf",
+            "size": 2489909760,
+            "url": "https://huggingface.co/mradermacher/translategemma-4b-it-GGUF/resolve/d37868f759d2f817a43d28dd80cf9f982ffa62fd/translategemma-4b-it.Q4_K_M.gguf"
+          }
+        ]
+      },
+      "hf-mirror": {
+        "revision": "d37868f759d2f817a43d28dd80cf9f982ffa62fd",
+        "repositoryUrl": "https://hf-mirror.com/mradermacher/translategemma-4b-it-GGUF/tree/d37868f759d2f817a43d28dd80cf9f982ffa62fd",
+        "files": [
+          {
+            "path": "translategemma-4b-it.Q4_K_M.gguf",
+            "size": 2489909760,
+            "url": "https://hf-mirror.com/mradermacher/translategemma-4b-it-GGUF/resolve/d37868f759d2f817a43d28dd80cf9f982ffa62fd/translategemma-4b-it.Q4_K_M.gguf"
+          }
+        ]
+      }
+    }
+  },
+  {
+    "id": "translategemma-12b-q4-k-m",
+    "name": "TranslateGemma 12B Q4_K_M",
+    "family": "translation",
+    "sources": {
+      "huggingface": {
+        "revision": "41d7c8aa650b26791225ad9d0597e674e680da96",
+        "repositoryUrl": "https://huggingface.co/mradermacher/translategemma-12b-it-GGUF/tree/41d7c8aa650b26791225ad9d0597e674e680da96",
+        "files": [
+          {
+            "path": "translategemma-12b-it.Q4_K_M.gguf",
+            "size": 7300794112,
+            "url": "https://huggingface.co/mradermacher/translategemma-12b-it-GGUF/resolve/41d7c8aa650b26791225ad9d0597e674e680da96/translategemma-12b-it.Q4_K_M.gguf"
+          }
+        ]
+      },
+      "hf-mirror": {
+        "revision": "41d7c8aa650b26791225ad9d0597e674e680da96",
+        "repositoryUrl": "https://hf-mirror.com/mradermacher/translategemma-12b-it-GGUF/tree/41d7c8aa650b26791225ad9d0597e674e680da96",
+        "files": [
+          {
+            "path": "translategemma-12b-it.Q4_K_M.gguf",
+            "size": 7300794112,
+            "url": "https://hf-mirror.com/mradermacher/translategemma-12b-it-GGUF/resolve/41d7c8aa650b26791225ad9d0597e674e680da96/translategemma-12b-it.Q4_K_M.gguf"
+          }
+        ]
+      }
+    }
+  },
+  {
+    "id": "hunyuan-ocr-q8-0",
+    "name": "HunyuanOCR Q8_0",
+    "family": "visual",
+    "sources": {
+      "huggingface": {
+        "revision": "8e070c9ad79e4ca97a9b4daa2f1ce17e8759afb1",
+        "repositoryUrl": "https://huggingface.co/ggml-org/HunyuanOCR-GGUF/tree/8e070c9ad79e4ca97a9b4daa2f1ce17e8759afb1",
+        "files": [
+          {
+            "path": "HunyuanOCR-Q8_0.gguf",
+            "size": 577949408,
+            "url": "https://huggingface.co/ggml-org/HunyuanOCR-GGUF/resolve/8e070c9ad79e4ca97a9b4daa2f1ce17e8759afb1/HunyuanOCR-Q8_0.gguf"
+          },
+          {
+            "path": "mmproj-HunyuanOCR-Q8_0.gguf",
+            "size": 732938240,
+            "url": "https://huggingface.co/ggml-org/HunyuanOCR-GGUF/resolve/8e070c9ad79e4ca97a9b4daa2f1ce17e8759afb1/mmproj-HunyuanOCR-Q8_0.gguf"
+          }
+        ]
+      },
+      "hf-mirror": {
+        "revision": "8e070c9ad79e4ca97a9b4daa2f1ce17e8759afb1",
+        "repositoryUrl": "https://hf-mirror.com/ggml-org/HunyuanOCR-GGUF/tree/8e070c9ad79e4ca97a9b4daa2f1ce17e8759afb1",
+        "files": [
+          {
+            "path": "HunyuanOCR-Q8_0.gguf",
+            "size": 577949408,
+            "url": "https://hf-mirror.com/ggml-org/HunyuanOCR-GGUF/resolve/8e070c9ad79e4ca97a9b4daa2f1ce17e8759afb1/HunyuanOCR-Q8_0.gguf"
+          },
+          {
+            "path": "mmproj-HunyuanOCR-Q8_0.gguf",
+            "size": 732938240,
+            "url": "https://hf-mirror.com/ggml-org/HunyuanOCR-GGUF/resolve/8e070c9ad79e4ca97a9b4daa2f1ce17e8759afb1/mmproj-HunyuanOCR-Q8_0.gguf"
+          }
+        ]
+      },
+      "modelscope": {
+        "revision": "bd1e962bd5f0c7e2ae6c011572dcc6b74248c530",
+        "repositoryUrl": "https://modelscope.cn/models/ggml-org/HunyuanOCR-GGUF/files?Revision=bd1e962bd5f0c7e2ae6c011572dcc6b74248c530",
+        "files": [
+          {
+            "path": "HunyuanOCR-Q8_0.gguf",
+            "size": 577949408,
+            "url": "https://www.modelscope.cn/models/ggml-org/HunyuanOCR-GGUF/resolve/bd1e962bd5f0c7e2ae6c011572dcc6b74248c530/HunyuanOCR-Q8_0.gguf"
+          },
+          {
+            "path": "mmproj-HunyuanOCR-Q8_0.gguf",
+            "size": 732938240,
+            "url": "https://www.modelscope.cn/models/ggml-org/HunyuanOCR-GGUF/resolve/bd1e962bd5f0c7e2ae6c011572dcc6b74248c530/mmproj-HunyuanOCR-Q8_0.gguf"
+          }
+        ]
+      }
+    }
+  },
+  {
+    "id": "tts-moss-tts-nano-100m-onnx",
+    "name": "MOSS-TTS Nano 100M",
+    "family": "tts",
+    "sources": {
+      "huggingface": {
+        "revision": "1a901c370ea95b087bb36ed0b6e227c51c9801ef",
+        "repositoryUrl": "https://huggingface.co/OpenMOSS-Team/MOSS-TTS-Nano-100M-ONNX/tree/1a901c370ea95b087bb36ed0b6e227c51c9801ef",
+        "files": [
+          {
+            "path": "browser_poc_manifest.json",
+            "size": 503354,
+            "url": "https://huggingface.co/OpenMOSS-Team/MOSS-TTS-Nano-100M-ONNX/resolve/1a901c370ea95b087bb36ed0b6e227c51c9801ef/browser_poc_manifest.json"
+          },
+          {
+            "path": "moss_tts_decode_step.onnx",
+            "size": 291483,
+            "url": "https://huggingface.co/OpenMOSS-Team/MOSS-TTS-Nano-100M-ONNX/resolve/1a901c370ea95b087bb36ed0b6e227c51c9801ef/moss_tts_decode_step.onnx"
+          },
+          {
+            "path": "moss_tts_global_shared.data",
+            "size": 440813568,
+            "url": "https://huggingface.co/OpenMOSS-Team/MOSS-TTS-Nano-100M-ONNX/resolve/1a901c370ea95b087bb36ed0b6e227c51c9801ef/moss_tts_global_shared.data"
+          },
+          {
+            "path": "moss_tts_local_cached_step.onnx",
+            "size": 53685,
+            "url": "https://huggingface.co/OpenMOSS-Team/MOSS-TTS-Nano-100M-ONNX/resolve/1a901c370ea95b087bb36ed0b6e227c51c9801ef/moss_tts_local_cached_step.onnx"
+          },
+          {
+            "path": "moss_tts_local_decoder.onnx",
+            "size": 49231,
+            "url": "https://huggingface.co/OpenMOSS-Team/MOSS-TTS-Nano-100M-ONNX/resolve/1a901c370ea95b087bb36ed0b6e227c51c9801ef/moss_tts_local_decoder.onnx"
+          },
+          {
+            "path": "moss_tts_local_fixed_sampled_frame.onnx",
+            "size": 471262,
+            "url": "https://huggingface.co/OpenMOSS-Team/MOSS-TTS-Nano-100M-ONNX/resolve/1a901c370ea95b087bb36ed0b6e227c51c9801ef/moss_tts_local_fixed_sampled_frame.onnx"
+          },
+          {
+            "path": "moss_tts_local_shared.data",
+            "size": 229678080,
+            "url": "https://huggingface.co/OpenMOSS-Team/MOSS-TTS-Nano-100M-ONNX/resolve/1a901c370ea95b087bb36ed0b6e227c51c9801ef/moss_tts_local_shared.data"
+          },
+          {
+            "path": "moss_tts_prefill.onnx",
+            "size": 283305,
+            "url": "https://huggingface.co/OpenMOSS-Team/MOSS-TTS-Nano-100M-ONNX/resolve/1a901c370ea95b087bb36ed0b6e227c51c9801ef/moss_tts_prefill.onnx"
+          },
+          {
+            "path": "tokenizer.model",
+            "size": 470897,
+            "url": "https://huggingface.co/OpenMOSS-Team/MOSS-TTS-Nano-100M-ONNX/resolve/1a901c370ea95b087bb36ed0b6e227c51c9801ef/tokenizer.model"
+          },
+          {
+            "path": "tts_browser_onnx_meta.json",
+            "size": 4487,
+            "url": "https://huggingface.co/OpenMOSS-Team/MOSS-TTS-Nano-100M-ONNX/resolve/1a901c370ea95b087bb36ed0b6e227c51c9801ef/tts_browser_onnx_meta.json"
+          },
+          {
+            "path": "codec_browser_onnx_meta.json",
+            "size": 17036,
+            "url": "https://huggingface.co/OpenMOSS-Team/MOSS-Audio-Tokenizer-Nano-ONNX/resolve/ceff0d0749bfb3fa2d61149794ec6feef0d1e1ae/codec_browser_onnx_meta.json"
+          },
+          {
+            "path": "moss_audio_tokenizer_decode_full.onnx",
+            "size": 681902,
+            "url": "https://huggingface.co/OpenMOSS-Team/MOSS-Audio-Tokenizer-Nano-ONNX/resolve/ceff0d0749bfb3fa2d61149794ec6feef0d1e1ae/moss_audio_tokenizer_decode_full.onnx"
+          },
+          {
+            "path": "moss_audio_tokenizer_decode_shared.data",
+            "size": 44198912,
+            "url": "https://huggingface.co/OpenMOSS-Team/MOSS-Audio-Tokenizer-Nano-ONNX/resolve/ceff0d0749bfb3fa2d61149794ec6feef0d1e1ae/moss_audio_tokenizer_decode_shared.data"
+          },
+          {
+            "path": "moss_audio_tokenizer_decode_step.onnx",
+            "size": 351400,
+            "url": "https://huggingface.co/OpenMOSS-Team/MOSS-Audio-Tokenizer-Nano-ONNX/resolve/ceff0d0749bfb3fa2d61149794ec6feef0d1e1ae/moss_audio_tokenizer_decode_step.onnx"
+          }
+        ]
+      },
+      "hf-mirror": {
+        "revision": "1a901c370ea95b087bb36ed0b6e227c51c9801ef",
+        "repositoryUrl": "https://hf-mirror.com/OpenMOSS-Team/MOSS-TTS-Nano-100M-ONNX/tree/1a901c370ea95b087bb36ed0b6e227c51c9801ef",
+        "files": [
+          {
+            "path": "browser_poc_manifest.json",
+            "size": 503354,
+            "url": "https://hf-mirror.com/OpenMOSS-Team/MOSS-TTS-Nano-100M-ONNX/resolve/1a901c370ea95b087bb36ed0b6e227c51c9801ef/browser_poc_manifest.json"
+          },
+          {
+            "path": "moss_tts_decode_step.onnx",
+            "size": 291483,
+            "url": "https://hf-mirror.com/OpenMOSS-Team/MOSS-TTS-Nano-100M-ONNX/resolve/1a901c370ea95b087bb36ed0b6e227c51c9801ef/moss_tts_decode_step.onnx"
+          },
+          {
+            "path": "moss_tts_global_shared.data",
+            "size": 440813568,
+            "url": "https://hf-mirror.com/OpenMOSS-Team/MOSS-TTS-Nano-100M-ONNX/resolve/1a901c370ea95b087bb36ed0b6e227c51c9801ef/moss_tts_global_shared.data"
+          },
+          {
+            "path": "moss_tts_local_cached_step.onnx",
+            "size": 53685,
+            "url": "https://hf-mirror.com/OpenMOSS-Team/MOSS-TTS-Nano-100M-ONNX/resolve/1a901c370ea95b087bb36ed0b6e227c51c9801ef/moss_tts_local_cached_step.onnx"
+          },
+          {
+            "path": "moss_tts_local_decoder.onnx",
+            "size": 49231,
+            "url": "https://hf-mirror.com/OpenMOSS-Team/MOSS-TTS-Nano-100M-ONNX/resolve/1a901c370ea95b087bb36ed0b6e227c51c9801ef/moss_tts_local_decoder.onnx"
+          },
+          {
+            "path": "moss_tts_local_fixed_sampled_frame.onnx",
+            "size": 471262,
+            "url": "https://hf-mirror.com/OpenMOSS-Team/MOSS-TTS-Nano-100M-ONNX/resolve/1a901c370ea95b087bb36ed0b6e227c51c9801ef/moss_tts_local_fixed_sampled_frame.onnx"
+          },
+          {
+            "path": "moss_tts_local_shared.data",
+            "size": 229678080,
+            "url": "https://hf-mirror.com/OpenMOSS-Team/MOSS-TTS-Nano-100M-ONNX/resolve/1a901c370ea95b087bb36ed0b6e227c51c9801ef/moss_tts_local_shared.data"
+          },
+          {
+            "path": "moss_tts_prefill.onnx",
+            "size": 283305,
+            "url": "https://hf-mirror.com/OpenMOSS-Team/MOSS-TTS-Nano-100M-ONNX/resolve/1a901c370ea95b087bb36ed0b6e227c51c9801ef/moss_tts_prefill.onnx"
+          },
+          {
+            "path": "tokenizer.model",
+            "size": 470897,
+            "url": "https://hf-mirror.com/OpenMOSS-Team/MOSS-TTS-Nano-100M-ONNX/resolve/1a901c370ea95b087bb36ed0b6e227c51c9801ef/tokenizer.model"
+          },
+          {
+            "path": "tts_browser_onnx_meta.json",
+            "size": 4487,
+            "url": "https://hf-mirror.com/OpenMOSS-Team/MOSS-TTS-Nano-100M-ONNX/resolve/1a901c370ea95b087bb36ed0b6e227c51c9801ef/tts_browser_onnx_meta.json"
+          },
+          {
+            "path": "codec_browser_onnx_meta.json",
+            "size": 17036,
+            "url": "https://hf-mirror.com/OpenMOSS-Team/MOSS-Audio-Tokenizer-Nano-ONNX/resolve/ceff0d0749bfb3fa2d61149794ec6feef0d1e1ae/codec_browser_onnx_meta.json"
+          },
+          {
+            "path": "moss_audio_tokenizer_decode_full.onnx",
+            "size": 681902,
+            "url": "https://hf-mirror.com/OpenMOSS-Team/MOSS-Audio-Tokenizer-Nano-ONNX/resolve/ceff0d0749bfb3fa2d61149794ec6feef0d1e1ae/moss_audio_tokenizer_decode_full.onnx"
+          },
+          {
+            "path": "moss_audio_tokenizer_decode_shared.data",
+            "size": 44198912,
+            "url": "https://hf-mirror.com/OpenMOSS-Team/MOSS-Audio-Tokenizer-Nano-ONNX/resolve/ceff0d0749bfb3fa2d61149794ec6feef0d1e1ae/moss_audio_tokenizer_decode_shared.data"
+          },
+          {
+            "path": "moss_audio_tokenizer_decode_step.onnx",
+            "size": 351400,
+            "url": "https://hf-mirror.com/OpenMOSS-Team/MOSS-Audio-Tokenizer-Nano-ONNX/resolve/ceff0d0749bfb3fa2d61149794ec6feef0d1e1ae/moss_audio_tokenizer_decode_step.onnx"
+          }
+        ]
+      },
+      "modelscope": {
+        "revision": "1217aa317eb0018e323f5bf6d2d2d777774b7132",
+        "repositoryUrl": "https://modelscope.cn/models/OpenMOSS/MOSS-TTS-Nano-100M-ONNX/files?Revision=1217aa317eb0018e323f5bf6d2d2d777774b7132",
+        "files": [
+          {
+            "path": "browser_poc_manifest.json",
+            "size": 470720,
+            "url": "https://www.modelscope.cn/models/OpenMOSS/MOSS-TTS-Nano-100M-ONNX/resolve/1217aa317eb0018e323f5bf6d2d2d777774b7132/browser_poc_manifest.json"
+          },
+          {
+            "path": "moss_tts_decode_step.onnx",
+            "size": 291483,
+            "url": "https://www.modelscope.cn/models/OpenMOSS/MOSS-TTS-Nano-100M-ONNX/resolve/1217aa317eb0018e323f5bf6d2d2d777774b7132/moss_tts_decode_step.onnx"
+          },
+          {
+            "path": "moss_tts_global_shared.data",
+            "size": 440813568,
+            "url": "https://www.modelscope.cn/models/OpenMOSS/MOSS-TTS-Nano-100M-ONNX/resolve/1217aa317eb0018e323f5bf6d2d2d777774b7132/moss_tts_global_shared.data"
+          },
+          {
+            "path": "moss_tts_local_cached_step.onnx",
+            "size": 53685,
+            "url": "https://www.modelscope.cn/models/OpenMOSS/MOSS-TTS-Nano-100M-ONNX/resolve/1217aa317eb0018e323f5bf6d2d2d777774b7132/moss_tts_local_cached_step.onnx"
+          },
+          {
+            "path": "moss_tts_local_decoder.onnx",
+            "size": 49231,
+            "url": "https://www.modelscope.cn/models/OpenMOSS/MOSS-TTS-Nano-100M-ONNX/resolve/1217aa317eb0018e323f5bf6d2d2d777774b7132/moss_tts_local_decoder.onnx"
+          },
+          {
+            "path": "moss_tts_local_fixed_sampled_frame.onnx",
+            "size": 471262,
+            "url": "https://www.modelscope.cn/models/OpenMOSS/MOSS-TTS-Nano-100M-ONNX/resolve/1217aa317eb0018e323f5bf6d2d2d777774b7132/moss_tts_local_fixed_sampled_frame.onnx"
+          },
+          {
+            "path": "moss_tts_local_shared.data",
+            "size": 229678080,
+            "url": "https://www.modelscope.cn/models/OpenMOSS/MOSS-TTS-Nano-100M-ONNX/resolve/1217aa317eb0018e323f5bf6d2d2d777774b7132/moss_tts_local_shared.data"
+          },
+          {
+            "path": "moss_tts_prefill.onnx",
+            "size": 283305,
+            "url": "https://www.modelscope.cn/models/OpenMOSS/MOSS-TTS-Nano-100M-ONNX/resolve/1217aa317eb0018e323f5bf6d2d2d777774b7132/moss_tts_prefill.onnx"
+          },
+          {
+            "path": "tokenizer.model",
+            "size": 470897,
+            "url": "https://www.modelscope.cn/models/OpenMOSS/MOSS-TTS-Nano-100M-ONNX/resolve/1217aa317eb0018e323f5bf6d2d2d777774b7132/tokenizer.model"
+          },
+          {
+            "path": "tts_browser_onnx_meta.json",
+            "size": 4302,
+            "url": "https://www.modelscope.cn/models/OpenMOSS/MOSS-TTS-Nano-100M-ONNX/resolve/1217aa317eb0018e323f5bf6d2d2d777774b7132/tts_browser_onnx_meta.json"
+          },
+          {
+            "path": "codec_browser_onnx_meta.json",
+            "size": 16461,
+            "url": "https://www.modelscope.cn/models/OpenMOSS/MOSS-Audio-Tokenizer-Nano-ONNX/resolve/cdc5681db01f898ae287476667debff9b589bdcb/codec_browser_onnx_meta.json"
+          },
+          {
+            "path": "moss_audio_tokenizer_decode_full.onnx",
+            "size": 681902,
+            "url": "https://www.modelscope.cn/models/OpenMOSS/MOSS-Audio-Tokenizer-Nano-ONNX/resolve/cdc5681db01f898ae287476667debff9b589bdcb/moss_audio_tokenizer_decode_full.onnx"
+          },
+          {
+            "path": "moss_audio_tokenizer_decode_shared.data",
+            "size": 44198912,
+            "url": "https://www.modelscope.cn/models/OpenMOSS/MOSS-Audio-Tokenizer-Nano-ONNX/resolve/cdc5681db01f898ae287476667debff9b589bdcb/moss_audio_tokenizer_decode_shared.data"
+          },
+          {
+            "path": "moss_audio_tokenizer_decode_step.onnx",
+            "size": 351400,
+            "url": "https://www.modelscope.cn/models/OpenMOSS/MOSS-Audio-Tokenizer-Nano-ONNX/resolve/cdc5681db01f898ae287476667debff9b589bdcb/moss_audio_tokenizer_decode_step.onnx"
+          }
+        ]
+      }
+    }
+  },
+  {
     "id": "tts-qwen3-tts-crisp-0.6b-base-q4-k",
     "name": "Qwen3-TTS 0.6B Base Q4_K · CrispASR",
     "family": "tts",

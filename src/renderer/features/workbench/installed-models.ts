@@ -85,21 +85,21 @@ export function installedPlaygroundModels(
     cloud: t('modelsSettingsUi.cloudService'), microsoft: t('settings.providerMicrosoft'),
     mymemory: t('settings.providerMyMemory'), google: t('settings.providerGoogle'),
     'index-translate': t('settings.providerIndexTranslate'), aliyun: t('modelsSettingsUi.aliyunAsr'),
-    minimax: t('settings.providerMiniMax'), recognition: t('settings.providerRecognitionTranslation'),
+    minimax: t('settings.providerMiniMax'), deepseek: 'DeepSeek ASR', recognition: t('settings.providerRecognitionTranslation'),
   }
   for (const model of cloudModelsOf(settings, credentials).filter(model => model.id !== 'recognition' && (model.ready || model.profile))) {
     const { profile } = model
     if (profile) {
       const workspace = workspaceChatConnection(settings?.modelWorkspace, profile.id)
       const levels = workspace?.models.find(entry => entry.profileId === profile.id)?.llm?.reasoningLevels
-      models.push({ id: model.id, name: profile.name, kind: 'llm',
+      if (!model.translationOnly) models.push({ id: model.id, name: profile.name, kind: 'llm',
         reasoningLevels: levels && [...new Set(levels.map(level => level.trim()).filter(Boolean))] })
       models.push({ id: `mt-custom:${profile.id}`, name: profile.name, kind: 'mt',
         sourceLanguages: ['auto', ...LANGUAGE_CODES], targetLanguages: LANGUAGE_CODES })
     } else if (model.id in names) {
       models.push({ id: `cloud:${model.id}`, name: names[model.id as keyof typeof names],
         kind: model.kind === 'recognitionModel' ? 'asr' : 'mt', images: model.id === 'index-translate',
-        sourceLanguages: model.kind === 'recognitionModel' && settings && (model.id === 'aliyun' || model.id === 'minimax')
+        sourceLanguages: model.kind === 'recognitionModel' && settings && (model.id === 'aliyun' || model.id === 'minimax' || model.id === 'deepseek')
           ? remoteSourceLanguages({ ...settings.recognition, provider: model.id }) : ['auto', ...LANGUAGE_CODES], targetLanguages: LANGUAGE_CODES })
     }
   }

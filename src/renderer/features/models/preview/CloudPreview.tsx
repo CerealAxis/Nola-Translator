@@ -11,7 +11,7 @@ import type { TtsVoiceRef } from '../../../../shared/tts/voice-ref'
 import { presetVoiceId } from '../../../../shared/tts/settings-migration'
 import { ttsText } from '@/i18n/tts-ui'
 import { astrBotSpeechPreset } from '../../../../shared/astrbot-speech-presets'
-import { CHATGPT_PLAN_SERVICE } from '../../../../shared/chatgpt-plan'
+import { sourcePreset } from '../../../../shared/model-workspace'
 import { liveService } from '../../../../shared/live-translation'
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react'
 import { notifyError, notifyInfo, notifySuccess } from '@/components/primitives/notify'
@@ -70,7 +70,7 @@ export function useConnectionName() {
   const templateName = useCloudTemplateName()
   return (connection: Pick<Connection, 'service' | 'name'>) => {
     if (connection.name === templates[connection.service].name) {
-      return connection.service === CHATGPT_PLAN_SERVICE ? 'ChatGPT' : templateName(connection.service)
+      return templateName(connection.service)
     }
     return connection.name
   }
@@ -121,7 +121,7 @@ export function CloudDetails({ connection, creating, onSave, onCancel, saving, s
   const presets = templates[connection.service].models[connection.capability] ?? []
   const [draft, setDraft] = useState(() => ({
     ...connection,
-    models: creating && connection.capability !== 'TTS' && presets[0] ? [{
+    models: creating && (connection.capability !== 'TTS' || connection.service === 'deepseek-tts') && presets[0] ? [{
       id: presets[0], name: speech?.voiceOnly ? speech.name : presets[0], enabled: true,
       ...(speech?.voice !== undefined ? { tts: { defaultVoiceRef: { kind: 'preset' as const, modelBinding: astrBotSpeechBinding(speech.id), voiceId: speech.voice } } } : {}),
     }] : connection.models,
@@ -150,13 +150,23 @@ export function CloudDetails({ connection, creating, onSave, onCancel, saving, s
   const llm = connection.capability === 'LLM'
   const speechAccount = connection.service === 'aliyun' && !llm
   const live = liveService(connection.service)
-  const editableEndpoint = connection.service !== 'edge-tts' && !live
+  const deepSeekSource = connection.service === 'deepseek' && !llm
+  const preset = sourcePreset(connection.service)
+  const azureSpeech = connection.service === 'azure-s2s'
+  const fixedEndpoint = (deepSeekSource && connection.capability === 'ASR') || (!!preset && !azureSpeech && connection.service !== 'deepl')
+  const editableEndpoint = connection.service !== 'edge-tts' && !live && !fixedEndpoint
   const optionalEndpoint = !!speech?.fallback || connection.service === 'aliyun' || connection.service === 'azure-tts' || connection.service === 'dashscope-tts'
-  const websocket = connection.service === 'aliyun' || connection.service === 'dashscope-tts' && !/^qwen.*tts/i.test(draft.models[0]?.id ?? '')
-  const endpointProtocols = websocket ? ['ws:', 'wss:'] : ['http:', 'https:']
-  const validEndpoint = (endpoint: string) => !editableEndpoint || (optionalEndpoint && !endpoint)
-    || URL.canParse(endpoint) && endpointProtocols.includes(new URL(endpoint).protocol)
-      && !new URL(endpoint).username && !new URL(endpoint).password
+  const websocket = azureSpeech || connection.service === 'aliyun' || connection.service === 'dashscope-tts' && !/^qwen.*tts/i.test(draft.models[0]?.id ?? '')
+  const endpointProtocols = azureSpeech ? ['wss:'] : websocket ? ['ws:', 'wss:'] : ['http:', 'https:']
+  const validEndpoint = (endpoint: string) => {
+    if (!editableEndpoint || (optionalEndpoint && !endpoint)) return true
+    if (!URL.canParse(endpoint)) return false
+    const url = new URL(endpoint)
+    if (!endpointProtocols.includes(url.protocol) || url.username || url.password) return false
+    if (azureSpeech) return url.pathname.replace(/\/$/, '') === '/stt/speech/universal/v2'
+    if (connection.service === 'deepl') return url.protocol === 'https:' && url.pathname.replace(/\/$/, '') === '/v2/translate'
+    return true
+  }
   const fetchModels = async () => {
     if (listRequest.current) return
     const source = draftRef.current
@@ -181,9 +191,9 @@ export function CloudDetails({ connection, creating, onSave, onCancel, saving, s
     }
   }
   const canStore = (value: Connection) => {
-    const requiresKey = production && (speechAccount || !!live || !!speech && !speech.keyless || connection.service === 'minimax'
+    const requiresKey = production && (preset || speechAccount || deepSeekSource || !!live || !!speech && !speech.keyless || connection.service === 'minimax'
       || ['anthropic', 'google-native', 'azure-openai'].includes(value.protocol))
-    return (value.name.trim() || nameOf(value)) && validEndpoint(value.endpoint.trim()) && (!speechAccount || value.workspace.trim())
+    return (!creating || !preset || value.models.length === 1) && (value.name.trim() || nameOf(value)) && validEndpoint(value.endpoint.trim()) && (!speechAccount || value.workspace.trim())
       && (!requiresKey || storedKey || value.key.trim())
   }
   const activeModel = draft.models.find(model => model.id === editor?.modelId)
@@ -241,15 +251,15 @@ export function CloudDetails({ connection, creating, onSave, onCancel, saving, s
         }
       }}>
       <p className="model-settings__heading type-body font-semibold">{copy('connection')}</p>
-      {connection.capability !== 'MT' && !speech?.keyless && <SettingsRow label={t('settings.apiKey')} desc={creating ? liveText(language, 'keyHint') : t('settings.apiKeyHint')} descriptionTooltip><div className="cpv-key settings-control-field">
+      {(connection.capability !== 'MT' || deepSeekSource || !!preset) && !speech?.keyless && <SettingsRow label={t('settings.apiKey')} desc={creating ? liveText(language, 'keyHint') : t('settings.apiKeyHint')} descriptionTooltip><div className="cpv-key settings-control-field">
           <Input aria-label={t('settings.apiKey')} type={keyVisible ? 'text' : 'password'} autoComplete="off" placeholder={t(storedKey ? 'modelsSettingsUi.savedKeyPlaceholder' : 'settings.apiKeyPlaceholder')} value={draft.key} onValueChange={key => patch({ key })} />
           <Button type="button" variant="bare" size="icon-sm" aria-pressed={keyVisible}
             tooltip={t(keyVisible ? 'modelsSettingsUi.hideApiKey' : 'modelsSettingsUi.showApiKey')} aria-label={t(keyVisible ? 'modelsSettingsUi.hideApiKey' : 'modelsSettingsUi.showApiKey')} onClick={() => setKeyVisible(!keyVisible)}>
             {keyVisible ? <EyeOff /> : <Eye />}
           </Button>
         </div></SettingsRow>}
-      {editableEndpoint && <SettingsRow label={t('settings.endpoint')}><Input aria-label={t('settings.endpoint')} className="settings-control-field" required={!optionalEndpoint} type="url" value={draft.endpoint} aria-invalid={!validEndpoint(draft.endpoint.trim())} placeholder={speech?.fallback ?? (websocket ? "wss://…" : "https://…")} onValueChange={endpoint => patch({ endpoint })} /></SettingsRow>}
-      {live && <SettingsRow label={t('settings.endpoint')}><Input aria-label={t('settings.endpoint')} className="settings-control-field" readOnly value={live.endpoint} /></SettingsRow>}
+      {editableEndpoint && <SettingsRow label={t('settings.endpoint')}><Input aria-label={t('settings.endpoint')} className="settings-control-field" required={!optionalEndpoint} type="url" value={draft.endpoint} aria-invalid={!validEndpoint(draft.endpoint.trim())} placeholder={azureSpeech ? "wss://<resource-name>.cognitiveservices.azure.com/stt/speech/universal/v2" : speech?.fallback ?? (websocket ? "wss://…" : "https://…")} onValueChange={endpoint => patch({ endpoint })} /></SettingsRow>}
+      {(live || fixedEndpoint) && <SettingsRow label={t('settings.endpoint')}><Input aria-label={t('settings.endpoint')} className="settings-control-field" readOnly value={live?.endpoint ?? draft.endpoint} /></SettingsRow>}
       {llm && <SettingsRow label={t('settings.apiFormat')}><SettingSelect ariaLabel={t('settings.apiFormat')} value={draft.protocol} options={protocols} onChange={protocol => commit({ protocol })} /></SettingsRow>}
       {draft.protocol === 'azure-openai' && <SettingsRow label="API Version">
         <Input aria-label="API Version" className="settings-control-field" value={draft.workspace}
@@ -317,8 +327,8 @@ export function CloudDetails({ connection, creating, onSave, onCancel, saving, s
               } catch { /* The parent displays the save error. */ }
             }}>{t('common.confirm')}</Button>
           </> : <>
-            <CloudModelTest key={JSON.stringify([model.id, model.profileId, model.tts?.defaultVoiceRef, connection.endpoint, connection.protocol, connection.workspace, connection.region])}
-              connection={connection} model={model} disabled={Boolean(creating || saving)} />
+            {!preset && <CloudModelTest key={JSON.stringify([model.id, model.profileId, model.tts?.defaultVoiceRef, connection.endpoint, connection.protocol, connection.workspace, connection.region])}
+              connection={connection} model={model} disabled={Boolean(creating || saving)} />}
             <Button variant="bare" size="icon-sm" disabled={fetchingModels} tooltip={copy('editModel')} aria-label={copy('editModel') + ' ' + model.id} onClick={() => setEditor({ modelId: model.id })}><Pencil /></Button>
             <Button variant="bare" size="icon-sm" tooltip={t('modelsSettingsUi.deleteModel')} aria-label={t('modelsSettingsUi.deleteModel') + ' ' + model.id} onClick={() => setRemoval(model.id)}><Trash2 /></Button>
             <Switch checked={model.enabled} disabled={saving} aria-label={t('workbench.enable') + ' ' + model.id} onCheckedChange={enabled => void saveModel({ ...model, enabled }, model.id)}><SwitchThumb /></Switch>
@@ -355,7 +365,8 @@ function PresetModelEditor({ model, connection, onSave, onCancel }: {
   const uid = useId()
   const presets = templates[connection.service].models[connection.capability] ?? []
   const choices = [...new Set(model ? [model.id, ...presets] : presets)]
-  const initialId = model?.id ?? (connection.capability === 'S2S' ? presets[0] : '')
+  const fixedChoices = !!sourcePreset(connection.service) || connection.capability === 'S2S' || connection.service === 'deepseek' || connection.service === 'deepseek-tts'
+  const initialId = model?.id ?? (fixedChoices ? presets[0] : '')
   const speech = astrBotSpeechPreset(connection.service)
   const binding = speech ? astrBotSpeechBinding(speech.id, model?.profileId) : ''
   const initialRef: TtsVoiceRef = model?.tts?.defaultVoiceRef ?? { kind: 'engine-default' }
@@ -416,7 +427,7 @@ function PresetModelEditor({ model, connection, onSave, onCancel }: {
     {tts && <Field className="flex-row items-center justify-between"><FieldLabel htmlFor={uid + '-smart'}>{llmPreviewCopy[language].smart}</FieldLabel><Switch id={uid + '-smart'} checked={smart} onCheckedChange={checked => { edited.current = false; setSmart(checked); setLookupId(checked ? id.trim() : '') }}><SwitchThumb /></Switch></Field>}
     {<Field>
       <FieldLabel htmlFor={uid + '-model'}>{t('settings.modelId')}</FieldLabel>
-      {connection.capability === 'S2S'
+      {fixedChoices
         ? <SettingSelect id={uid + '-model'} ariaLabel={t('settings.modelId')} value={id}
           options={presets.map(value => ({ value, label: value }))} onChange={changeId} />
         : <ModelIdInput id={uid + '-model'} label={t('settings.modelId')} value={id} options={choices}

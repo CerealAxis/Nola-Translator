@@ -88,6 +88,11 @@ from .models.asr_expansion_catalog import (
 )
 from .models.qwen35_catalog import QWEN35_NAMES, QWEN35_SPECS
 from .models.qwen_gguf_catalog import QWEN3_ASR_GGUF_NAMES, QWEN3_ASR_GGUF_SPECS
+from .models.workspace_catalog import (
+    HUNYUAN_OCR, HUNYUAN_OCR_PYTORCH, MOSS_TTS, PRESET_NAMES,
+    TRANSLATEGEMMA_LANGUAGES, TRANSLATEGEMMA_ALL, TRANSLATEGEMMA_PYTORCH_SPECS, TRANSLATEGEMMA_ONNX_SPECS,
+    WHISPER_LANGUAGES, WHISPER_ALL, WHISPER_PYTORCH_SPECS, WHISPER_ONNX_SPECS,
+)
 from .models.kokoro_catalog import KOKORO_LANGUAGES, KOKORO_NAMES, KOKORO_PYTORCH_SPEC, KOKORO_SPECS
 from .models.piper_onnx_catalog import PIPER_ONNX_LANGUAGES, PIPER_ONNX_NAMES, PIPER_ONNX_SPECS
 from .optional_components import (
@@ -485,13 +490,17 @@ RESOURCE_DEFINITIONS = _definitions() + tuple(
     ) for spec in QWEN35_SPECS
 ) + tuple(ResourceDefinition(
     spec.model_id, "ocrModel",
-    ("manga-ocr" if spec.model_id == "manga-ocr-onnx" else
+    ("hunyuan-ocr-pytorch" if spec == HUNYUAN_OCR_PYTORCH else
+     "hunyuan-ocr" if spec == HUNYUAN_OCR else
+     "manga-ocr" if spec.model_id == "manga-ocr-onnx" else
      "baberu" if spec.model_id in BABERU_OCR_IDS else
      "pp-ocrv6-pytorch" if spec.model_id in PPOCRV6_IDS and spec.model_id.endswith("-pytorch") else
      "pp-ocrv6" if spec.model_id in PPOCRV6_IDS else
      "paddleocr-vl" if spec.model_id == "paddleocr-vl-1.6-onnx" else "pp-ocrv5"),
     OCR_NAMES[spec.model_id],
-    ("Japanese manga text recognition. Model weights: Apache-2.0." if spec.model_id == "manga-ocr-onnx" else
+    ("HunyuanOCR 1B PyTorch." if spec == HUNYUAN_OCR_PYTORCH else
+     "HunyuanOCR Q8_0 GGUF with vision projector." if spec == HUNYUAN_OCR else
+     "Japanese manga text recognition. Model weights: Apache-2.0." if spec.model_id == "manga-ocr-onnx" else
      "Baberu OCR multilingual manga recognition. Model weights: Apache-2.0." if spec.model_id in BABERU_OCR_IDS else
      ("PP-OCRv6 text recognition via PyTorch Transformers. Model weights: Apache-2.0."
       if spec.model_id.endswith("-pytorch") else
@@ -533,7 +542,23 @@ RESOURCE_DEFINITIONS = _definitions() + tuple(
 ), ResourceDefinition(
     COMIC_YUZU_FONT_ID, "detectModel", "font-classifier", "YuzuMarker Font Detection (ONNX)",
     "Manga font-family and lettering attribute recognition. Model weights: MIT.", (), COMIC_YUZU_FONT.total_bytes,
-))
+), ResourceDefinition(
+    MOSS_TTS.model_id, "ttsModel", "moss-tts-onnx", PRESET_NAMES[MOSS_TTS.model_id],
+    "OpenMOSS Nano speech synthesis with audio tokenizer.", ("zh", "en", "ja"), MOSS_TTS.total_bytes,
+)) + tuple(
+    ResourceDefinition(spec.model_id, "recognitionModel",
+                       "transformers-asr" if spec in WHISPER_PYTORCH_SPECS else
+                       "whisper-onnx" if spec in WHISPER_ONNX_SPECS else "crisp-asr",
+                       PRESET_NAMES[spec.model_id],
+                       "OpenAI Whisper multilingual speech recognition.", WHISPER_LANGUAGES, spec.total_bytes)
+    for spec in WHISPER_ALL
+) + tuple(
+    ResourceDefinition(spec.model_id, "translationModel",
+                       "onnx-causal" if spec in TRANSLATEGEMMA_ONNX_SPECS else
+                       "transformers-causal" if spec in TRANSLATEGEMMA_PYTORCH_SPECS else "llama.cpp",
+                       PRESET_NAMES[spec.model_id], "Google TranslateGemma.", TRANSLATEGEMMA_LANGUAGES, spec.total_bytes)
+    for spec in TRANSLATEGEMMA_ALL
+)
 RESOURCE_BY_ID = {item.resource_id: item for item in RESOURCE_DEFINITIONS}
 
 
@@ -687,6 +712,8 @@ class ResourceManager:
         entry = self.registry.get(resource_id)
         if entry is not None:
             return entry.adapter_id
+        if resource_id in PRESET_NAMES:
+            return RESOURCE_BY_ID[resource_id].provider
         if resource_id == SENSEVOICE_RESOURCE_ID:
             return "sensevoice"
         if resource_id in {spec.model_id for spec in CRISP_ASR_SPECS}:
@@ -1092,7 +1119,8 @@ class ResourceManager:
         if definition.kind == "recognitionModel":
             return recognition_configuration(
                 languages,
-                "crisp" if definition.provider == "crisp-asr"
+                "onnx" if definition.provider == "whisper-onnx"
+                else "crisp" if definition.provider == "crisp-asr"
                 else "llama" if definition.provider == "llama-asr"
                 else "pytorch",
             )
@@ -1178,6 +1206,7 @@ class ResourceManager:
         # read from the module-level constants at call time so tests can swap the catalog spec.
         builtin = {
             **OCR_SPECS,
+            **{spec.model_id: spec for spec in (*WHISPER_ALL, *TRANSLATEGEMMA_ALL, MOSS_TTS)},
             INPAINT_RESOURCE_ID: LAMA_MANGA,
             **{spec.model_id: spec for spec in COMIC_DETECTOR_SPECS},
             **{spec.model_id: spec for spec in RFDETR_SEG_SPECS},

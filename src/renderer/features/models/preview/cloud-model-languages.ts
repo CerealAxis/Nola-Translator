@@ -1,5 +1,6 @@
+import { sourcePreset } from '../../../../shared/model-workspace'
 import { ttsCatalogCapabilities } from '../../../../shared/tts/catalog'
-import { ALIYUN_LANGUAGES, ALIYUN_S2S_SPEECH_LANGUAGES, MINIMAX_LANGUAGES } from '../../../../shared/cloud-config'
+import { ALIYUN_LANGUAGES, ALIYUN_S2S_SPEECH_LANGUAGES, DEEPSEEK_ASR_LANGUAGES, MINIMAX_LANGUAGES } from '../../../../shared/cloud-config'
 import { directTargets, isDirectTranslator } from '../../../../shared/live-translation'
 import { INDEX_TRANSLATE_LANGUAGES, INDEX_TRANSLATE_PUBLIC_MODEL } from '../../../../shared/index-translate'
 import { LANGUAGE_CODES } from '../../../../shared/languages'
@@ -14,6 +15,7 @@ export function cloudModelLanguages(connection: Pick<Connection, 'capability' | 
   source?: readonly string[]; target?: readonly string[]; audio?: readonly string[]; languages?: readonly string[]; dependsOnVoice?: boolean; partial?: boolean;
 } {
   const { capability, service } = connection
+  if (sourcePreset(service)) return {}
   if (capability === 'MT') {
     if (service === 'index' && modelId !== INDEX_TRANSLATE_PUBLIC_MODEL) return {}
     const target = service === 'index' ? INDEX_TRANSLATE_LANGUAGES : LANGUAGE_CODES
@@ -29,6 +31,7 @@ export function cloudModelLanguages(connection: Pick<Connection, 'capability' | 
     target: ALIYUN_LANGUAGES, audio: ALIYUN_S2S_SPEECH_LANGUAGES,
   }
   if (capability === 'ASR') {
+    if (service === 'deepseek') return { languages: ['auto', ...DEEPSEEK_ASR_LANGUAGES] }
     if (service === 'minimax') return { languages: ['auto', ...MINIMAX_LANGUAGES] }
     if (service === 'aliyun') {
       // The engine validates different language lists for the two ASR protocols.

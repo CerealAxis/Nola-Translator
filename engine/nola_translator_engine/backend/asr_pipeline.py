@@ -32,7 +32,7 @@ class CloudAsrPipeline:
     def __init__(self, session, config, emit, *, latency_detection=False, observe=None):
         self.session = session
         self.emit = emit
-        self.final_only = config.recognitionProvider == "minimax"
+        self.final_only = config.recognitionProvider in ("minimax", "deepseek")
         self.latency_detection = latency_detection
         self.recognizer = create_cloud_recognizer(config, latency_detection=latency_detection)
         if observe is not None:

@@ -13,6 +13,7 @@ from nola_translator_engine.models.crisp_catalog import (ADDITIONAL_TTS_NAMES, A
     CRISP_ASR_SPECS, QWEN3_TTS_NAMES, QWEN3_TTS_SPECS)
 from nola_translator_engine.models.asr_expansion_catalog import FUN_ASR_PYTORCH_NAMES, FUN_ASR_PYTORCH_SPECS
 from nola_translator_engine.models.qwen_gguf_catalog import QWEN3_ASR_GGUF_NAMES, QWEN3_ASR_GGUF_SPECS
+from nola_translator_engine.models.workspace_catalog import MOSS_TTS, PRESET_NAMES, WHISPER_ALL
 from nola_translator_engine.models.kokoro_catalog import KOKORO_NAMES, KOKORO_SPECS
 from nola_translator_engine.models.piper_onnx_catalog import PIPER_ONNX_NAMES, PIPER_ONNX_SPECS
 from nola_translator_engine.models.speech_vision_expansion_catalog import (
@@ -76,6 +77,7 @@ NAMES = {
     "mimo-v2.5-asr-q4-k": "MiMo-V2.5-ASR Q4_K",
     "mimo-v2.5-asr-f16": "MiMo-V2.5-ASR F16",
 }
+NAMES.update(PRESET_NAMES)
 NAMES.update(QWEN3_TTS_NAMES)
 NAMES.update(ADDITIONAL_TTS_NAMES)
 NAMES.update(QWEN3_ASR_GGUF_NAMES)
@@ -112,8 +114,8 @@ NAMES.update({
     )
     for spec in VIBEVOICE_ASR_GGUF_SPECS
 })
-RECOGNITION_IDS = {"qwen3-asr-1.7b-hf", "qwen3-asr-0.6b-hf", "sensevoice-small", VIBEVOICE_ASR_PYTORCH.model_id, *(spec.model_id for spec in CRISP_ASR_SPECS), *(spec.model_id for spec in QWEN3_ASR_GGUF_SPECS), *(spec.model_id for spec in FUN_ASR_PYTORCH_SPECS), *(spec.model_id for spec in VIBEVOICE_ASR_GGUF_SPECS)}
-TTS_IDS = {spec.model_id for spec in QWEN3_TTS_SPECS + ADDITIONAL_TTS_SPECS + PIPER_ONNX_SPECS + PIPER_MULTILINGUAL_ONNX_SPECS + KOKORO_SPECS}
+RECOGNITION_IDS = {"qwen3-asr-1.7b-hf", "qwen3-asr-0.6b-hf", "sensevoice-small", VIBEVOICE_ASR_PYTORCH.model_id, *(spec.model_id for spec in CRISP_ASR_SPECS + WHISPER_ALL), *(spec.model_id for spec in QWEN3_ASR_GGUF_SPECS), *(spec.model_id for spec in FUN_ASR_PYTORCH_SPECS), *(spec.model_id for spec in VIBEVOICE_ASR_GGUF_SPECS)}
+TTS_IDS = {spec.model_id for spec in QWEN3_TTS_SPECS + ADDITIONAL_TTS_SPECS + PIPER_ONNX_SPECS + PIPER_MULTILINGUAL_ONNX_SPECS + KOKORO_SPECS + (MOSS_TTS,)}
 
 
 def generate() -> str:
@@ -125,6 +127,8 @@ def generate() -> str:
         spec = specs[model_id]
         sources = {}
         for source in ("huggingface", "hf-mirror", "modelscope"):
+            if source != "modelscope" and not spec.repo:
+                continue
             if source != "modelscope" and isinstance(spec, OcrModelSpec) and not spec.has_hf_snapshot:
                 continue
             if source == "modelscope" and not spec.modelscope_repo:

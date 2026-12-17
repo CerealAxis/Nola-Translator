@@ -1018,8 +1018,10 @@ class EngineRuntime:
 
     @staticmethod
     def _remote_recognizer(config: ModelSelection) -> AliyunRecognizer | AliyunInferenceRecognizer | MiniMaxRecognizer:
-        if config.recognitionProvider == "minimax":
-            return MiniMaxRecognizer(config)
+        if config.recognitionProvider in ("minimax", "deepseek"):
+            from .recognition.base import create_cloud_recognizer
+
+            return create_cloud_recognizer(config)
         if config.recognitionOptions and config.recognitionOptions.model in INFERENCE_ASR_MODELS:
             return AliyunInferenceRecognizer(config)
         return AliyunRecognizer(config)
@@ -1306,6 +1308,10 @@ class EngineRuntime:
                 config.compute.model_copy(update={"cpuThreads": self._llama_threads, "reservedVramMb": reserved_mb}))
             if model_id in INDEX_TRANSLATE_RESOURCE_IDS:
                 return IndexTranslateLocalProvider(self.llama_manager)
+            if model_id.startswith("translategemma-"):
+                from .translation.translategemma import CHAT_TEMPLATE
+                self.llama_manager.chat_template = CHAT_TEMPLATE
+                return HyMt2TranslationProvider(self.llama_manager, name="translategemma")
             capability = self.resources.configuration(model_id)
             languages = {code: self._language_name(code) for code in set(capability.sourceLanguages + capability.targetLanguages)}
             return HyMt2TranslationProvider(
@@ -1393,6 +1399,12 @@ class EngineRuntime:
         # whether the checkpoint layout actually fits.
         compute = command.config.compute
         adapter = self.resources.adapter_for(model_id)
+        if adapter == "whisper-onnx":
+            from .recognition.whisper_onnx import WhisperOnnxRuntime
+            runtime = WhisperOnnxRuntime(model_path)
+            await asyncio.to_thread(runtime.load)
+            self._active_recognition_runtime = runtime
+            return StreamingRecognizer(runtime, **vad_options, source_language=language, on_update=self._emit_update)
         if adapter == "crisp-asr":
             backend = None if self.resources.registry.get(model_id) else self._crisp_backend(model_id)
             runtime = CrispAsrRuntime(self.resources.recognition_weight_path(model_id), backend=backend, threads=self._torch_threads,
@@ -1461,6 +1473,9 @@ class EngineRuntime:
         if self._active_recognition_runtime is not None:
             return self._active_recognition_runtime
         model_path = self.resources.model_path(self.active_model_id)
+        if self.resources.adapter_for(self.active_model_id) == "whisper-onnx":
+            from .recognition.whisper_onnx import WhisperOnnxRuntime
+            return WhisperOnnxRuntime(model_path)
         if self.resources.adapter_for(self.active_model_id) == "crisp-asr":
             backend = None if self.resources.registry.get(self.active_model_id) else self._crisp_backend(self.active_model_id)
             return CrispAsrRuntime(self.resources.recognition_weight_path(self.active_model_id), backend=backend)
@@ -1478,6 +1493,8 @@ class EngineRuntime:
 
     @staticmethod
     def _crisp_backend(model_id: str) -> str:
+        if model_id.startswith("whisper-"):
+            return "whisper"
         if model_id.startswith("fun-"):
             return "funasr"
         if model_id.startswith("vibevoice-"):
@@ -1499,6 +1516,8 @@ class EngineRuntime:
         if config.recognitionProvider != "local":
             # The reported id and `RemoteRecognitionRuntime.describe()` name the provider's own
             # model, so an unset field falls back to that provider's default rather than Aliyun's.
+            if config.recognitionProvider == "deepseek":
+                return "deepseek-asr"
             default = MINIMAX_RECOGNITION_MODELS[0] if config.recognitionProvider == "minimax" else ALIYUN_RECOGNITION_MODELS[0]
             return (config.recognitionOptions.model if config.recognitionOptions else "") or default
         return config.recognitionModelId or QWEN_RESOURCE_ID
@@ -2346,7 +2365,7 @@ class EngineRuntime:
             language = "fil"
         vad_options = {"max_segment_ms": config.max_segment_ms, "silence_end_ms": config.silence_end_ms}
         model_path = self.resources.model_path(self.active_model_id)
-        if self.resources.adapter_for(self.active_model_id) in ("crisp-asr", "llama-asr", "transformers-asr", "funasr"):
+        if self.resources.adapter_for(self.active_model_id) in ("crisp-asr", "whisper-onnx", "llama-asr", "transformers-asr", "funasr"):
             return StreamingRecognizer(self._recognition_runtime(), **vad_options, source_language=language, on_update=self._emit_update)
         factory = (create_sensevoice_recognizer if self.resources.adapter_for(self.active_model_id) == "sensevoice"
                    else create_qwen_recognizer)

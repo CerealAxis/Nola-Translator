@@ -186,7 +186,7 @@ async def run_direct_inference(
                     ctx.hotwords_enabled = current_document().get("values", {}).get("hotwords:" + request.scene, True)
                 match.source_language = request.source
                 segments = await asyncio.to_thread(
-                    _batch_asr_pcm, request.audio, split=request.model not in ("aliyun", "minimax"),
+                    _batch_asr_pcm, request.audio, split=request.model not in ("aliyun", "minimax", "deepseek"),
                 ) if request.batch else [_asr_pcm(request.audio)]
                 if not segments:
                     gateway.match(match)

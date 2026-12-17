@@ -336,14 +336,14 @@ export type RecognitionSettings = {
 }
 
 /** Cloud recognition selects its remote model independently of the saved local model id. */
-export type RecognitionProvider = 'local' | 'aliyun' | 'minimax'
+export type RecognitionProvider = 'local' | 'aliyun' | 'minimax' | 'deepseek'
 export const ALIYUN_ASR_MODELS = ['qwen3-asr-flash-realtime', 'fun-asr-realtime', 'qwen-audio-3.1-asr-flash-streaming'] as const
 export type AliyunRecognitionModel = typeof REALTIME_S2S_MODELS[number] | typeof ALIYUN_ASR_MODELS[number]
 export const ALIYUN_RECOGNITION_MODELS: readonly AliyunRecognitionModel[] = [...ALIYUN_ASR_MODELS, ...REALTIME_S2S_MODELS]
 /** `asr-1.0` is the only model the endpoint enumerates. */
 export type MinimaxRecognitionModel = 'asr-1.0'
 export const MINIMAX_RECOGNITION_MODELS: readonly MinimaxRecognitionModel[] = ['asr-1.0']
-export const RECOGNITION_PROVIDERS: readonly RecognitionProvider[] = ['local', 'aliyun', 'minimax']
+export const RECOGNITION_PROVIDERS: readonly RecognitionProvider[] = ['local', 'aliyun', 'minimax', 'deepseek']
 
 /** Native recognition translation reuses the Aliyun socket; other providers run separately. */
 export type TranslationProvider = 'local' | 'cloud' | 'microsoft' | 'mymemory' | 'google' | 'index-translate' | 'recognition'
@@ -365,8 +365,8 @@ export const MIMO_TTS_MODEL = 'mimo-v2.5-tts'
 export const MIMO_TTS_BINDING = `cloud:${MIMO_TTS_MODEL}`
 export const MIMO_TTS_NAME = 'MiMo TTS(API)'
 export const MIMO_TTS_LANGUAGES = ['zh', 'zh-Hant', 'en'] as const
-export type CredentialProvider = 'cloud' | 'fallback-cloud' | 'microsoft' | 'google' | 'fallback-google' | 'aliyun-asr' | 'minimax-asr' | 'mimo-tts' | `cloud-model:${string}` | `live-s2s:${string}`
-export const CREDENTIAL_PROVIDERS: readonly CredentialProvider[] = ['cloud', 'fallback-cloud', 'aliyun-asr', 'minimax-asr', 'mimo-tts', 'live-s2s:openai', 'live-s2s:gemini']
+export type CredentialProvider = 'cloud' | 'fallback-cloud' | 'microsoft' | 'google' | 'fallback-google' | 'aliyun-asr' | 'minimax-asr' | 'deepseek-asr' | 'mimo-tts' | `cloud-model:${string}` | `live-s2s:${string}`
+export const CREDENTIAL_PROVIDERS: readonly CredentialProvider[] = ['cloud', 'fallback-cloud', 'aliyun-asr', 'minimax-asr', 'deepseek-asr', 'mimo-tts', 'live-s2s:openai', 'live-s2s:gemini']
 
 export function isCredentialProvider(value: unknown): value is CredentialProvider {
   return typeof value === 'string' && (CREDENTIAL_PROVIDERS.includes(value as CredentialProvider) || /^cloud-model:[a-zA-Z0-9_-]{1,64}$/.test(value))
@@ -475,6 +475,9 @@ export const RECOGNITION_MODEL_IDS = [
   'qwen3-asr-1.7b-crisp-q4-k', 'qwen3-asr-1.7b-crisp-q8-0', 'qwen3-asr-1.7b-crisp-f16',
   'fun-asr-nano-q4-k', 'fun-asr-nano-q8-0', 'fun-asr-nano-f16',
   'vibevoice-asr-q4-k', 'vibevoice-asr-q8-0', 'vibevoice-asr-f16',
+  'whisper-tiny-pytorch', 'whisper-base-pytorch', 'whisper-small-pytorch', 'whisper-medium-pytorch', 'whisper-large-v3-turbo-pytorch',
+  'whisper-tiny-onnx-int8', 'whisper-base-onnx-int8', 'whisper-small-onnx-int8', 'whisper-medium-onnx-int8', 'whisper-large-v3-turbo-onnx-int8',
+  'whisper-tiny', 'whisper-base', 'whisper-small', 'whisper-medium', 'whisper-large-v3-turbo-q5-0',
   'mimo-v2.5-asr-q4-k', 'mimo-v2.5-asr-f16',
 ] as const satisfies readonly RecognitionModelId[]
 

@@ -67,7 +67,7 @@ export const modelGatewaySettingsSchema = z.object({
  * capability is bound to" and normalize to the empty string.
  */
 const GATEWAY_MODEL_ALIAS = { asr: 'nola-asr', mt: 'nola-mt', tts: 'nola-tts' } as const
-const CLOUD_RECOGNITION = new Set(['aliyun', 'minimax'])
+const CLOUD_RECOGNITION = new Set(['aliyun', 'minimax', 'deepseek'])
 const CLOUD_TRANSLATION = new Set(['microsoft', 'google', 'mymemory', 'index-translate', 'recognition'])
 
 export function normalizeModelBinding(kind: GatewayCapability, value: unknown): string {

@@ -5,7 +5,7 @@ import { INDEX_TRANSLATE_ENDPOINT, INDEX_TRANSLATE_PUBLIC_MODEL } from '../../..
 import { TRANSLATION_PRESETS } from '../../../../shared/provider-presets'
 import { astrBotSpeechPreset, astrBotSpeechPresets, type AstrBotSpeechService } from '../../../../shared/astrbot-speech-presets'
 import { astrBotChatPresets, type AstrBotChatService } from '../../../../shared/astrbot-chat-presets'
-import { workspaceCapabilities, type WorkspaceConnection, type WorkspaceService } from '../../../../shared/model-workspace'
+import { sourcePresets, workspaceCapabilities, type WorkspaceConnection, type WorkspaceService } from '../../../../shared/model-workspace'
 import type { ProviderIconId } from './ProviderIconPicker'
 import { CHATGPT_PLAN_ENDPOINT, CHATGPT_PLAN_SERVICE } from '../../../../shared/chatgpt-plan'
 import { LIVE_SERVICES } from '../../../../shared/live-translation'
@@ -40,10 +40,16 @@ const speechTemplates = Object.fromEntries(astrBotSpeechPresets.map((preset): [A
   preset.id, { ...preset, endpoint: preset.endpoint || astrBotSpeechPreset(preset.id)?.fallback || '', models: { [preset.capability]: ttsModelCatalog[preset.id]?.models ?? [preset.model] } },
 ])) as Record<AstrBotSpeechService, Template>
 
+const presetTemplates = Object.fromEntries(Object.entries(sourcePresets).map(([service, preset]): [string, Template] => [
+  service, { ...preset, models: { [preset.capability]: [preset.model] } },
+])) as Record<keyof typeof sourcePresets, Template>
+
 export const templates: Record<Service, Template> = {
   [CHATGPT_PLAN_SERVICE]: { name: 'Continue with ChatGPT', icon: 'OpenAI', endpoint: CHATGPT_PLAN_ENDPOINT, protocol: 'chat-responses', models: { LLM: [] } },
   ...chatTemplates,
   ...speechTemplates,
+  ...presetTemplates,
+  deepseek: { ...chatTemplates.deepseek, models: { LLM: [], ASR: ['deepseek-asr'] } },
   ollama: llmTemplate('ollama'),
   compatible: { name: '', endpoint: '', models: { LLM: [] } },
   aliyun: { name: 'Alibaba Cloud', endpoint: '', models: { ASR: ALIYUN_ASR_MODELS, S2S: REALTIME_S2S_MODELS } },
@@ -59,5 +65,6 @@ export const templates: Record<Service, Template> = {
 export function newConnection(service: Service, capability: Capability, id: string): Connection {
   const template = templates[service]
   const protocol = template.protocol ?? TRANSLATION_PRESETS.find(preset => preset.id === service)?.apiFormat ?? 'chat-completions'
-  return { id, capability, service, name: template.name, endpoint: template.endpoint, protocol, key: '', workspace: service === 'azure-openai' ? '2024-05-01-preview' : '', region: 'cn-beijing', models: [] }
+  const endpoint = service === 'deepseek' && capability === 'ASR' ? 'https://api.deepseek.com/v1/tools/asr' : template.endpoint
+  return { id, capability, service, name: template.name, endpoint, protocol, key: '', workspace: service === 'azure-openai' ? '2024-05-01-preview' : '', region: 'cn-beijing', models: [] }
 }

@@ -18,7 +18,7 @@ export function recognitionFieldsOf(settings: RecognitionSettings): Pick<Session
       workspaceId: settings.aliyunWorkspaceId ?? '',
       region: settings.aliyunRegion ?? 'cn-beijing',
       model: settings.aliyunModel ?? ALIYUN_ASR_MODELS[0],
-    } } : provider === 'minimax' ? { recognitionOptions: {
+    } } : provider === 'deepseek' ? { recognitionOptions: { model: 'deepseek-asr' } } : provider === 'minimax' ? { recognitionOptions: {
       endpoint: settings.minimaxEndpoint ?? DEFAULT_SETTINGS.recognition.minimaxEndpoint ?? '',
       model: settings.minimaxModel ?? MINIMAX_RECOGNITION_MODELS[0],
     } } : {}),
@@ -92,6 +92,7 @@ export function fallbackTranslationFieldsOf(settings: TranslationSettings): Part
 
 export function recognitionLabel(settings: RecognitionSettings): string {
   if (settings.provider === 'aliyun') return settings.aliyunModel ?? ALIYUN_ASR_MODELS[0]
+  if (settings.provider === 'deepseek') return 'DeepSeek ASR'
   if (settings.provider === 'minimax') return settings.minimaxModel ?? MINIMAX_RECOGNITION_MODELS[0]
   return settings.modelId
 }
@@ -100,6 +101,8 @@ export function recognitionLabel(settings: RecognitionSettings): string {
 // App codes tl/no are normalized to the provider's fil/nb by the recognizer.
 export const ALIYUN_LANGUAGES = ['zh', 'en', 'ar', 'de', 'fr', 'es', 'pt', 'id', 'it', 'ko', 'ru', 'th', 'vi', 'ja', 'tr', 'hi', 'ms', 'nl', 'ur', 'no', 'sv', 'da', 'he', 'fi', 'pl', 'is', 'cs', 'tl', 'fa', 'yue', 'el', 'af', 'ast', 'be', 'bg', 'bn', 'bs', 'ca', 'ceb', 'et', 'gl', 'gu', 'hr', 'hu', 'jv', 'kk', 'kn', 'ky', 'lv', 'mk', 'ml', 'mr', 'pa', 'ro', 'sk', 'sl', 'sw', 'tg', 'az', 'uk'] as const
 export const ALIYUN_S2S_SPEECH_LANGUAGES: readonly string[] = 'zh en ar de fr es pt id it ko ru th vi ja tr hi ms nl ur no sv da he fi pl is cs tl fa'.split(' ')
+
+export const DEEPSEEK_ASR_LANGUAGES = 'zh yue en ja ko de fr es pt it ru ar hi id vi th tr ms tl pl hu'.split(' ')
 
 // The `language` hint on https://platform.minimax.io/docs/api-reference/speech-to-text accepts only
 // these 20 BCP-47 tags, and it is the whole list rather than a floor — unlike the 62 Aliyun accepts.
@@ -125,6 +128,7 @@ export function supportsIntermediateTranslation(provider: TranslationProvider): 
 
 export function remoteSourceLanguages(settings: RecognitionSettings): readonly string[] {
   const provider = settings.provider ?? 'local'
+  if (provider === 'deepseek') return ['auto', ...DEEPSEEK_ASR_LANGUAGES]
   if (provider === 'minimax') return ['auto', ...MINIMAX_LANGUAGES]
   if (provider !== 'aliyun') return ['auto']
   return settings.aliyunModel === 'qwen3.5-livetranslate-flash-realtime' ? ['auto', ...ALIYUN_LANGUAGES] : ['auto']

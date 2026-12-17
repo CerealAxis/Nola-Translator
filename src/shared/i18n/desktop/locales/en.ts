@@ -2798,6 +2798,9 @@ export const en = {
       "unknown": "a device"
     },
     "familyDescriptions": {
+      "whisper": "OpenAI multilingual speech recognition models ranging from tiny to large-v3-turbo.",
+      "translategemma": "Google multilingual translation models in 4B and 12B sizes.",
+      "moss-tts": "Lightweight speech synthesis from OpenMOSS, including the audio decoder.",
       "qwen": "By Alibaba Qwen: 30 languages and 22 Chinese dialects.",
       "sensevoice": "By Alibaba FunAudioLLM: 5 languages.",
       "funasr": "By Alibaba FunAudioLLM: Chinese, English, Japanese, and several Chinese dialects.",
@@ -4267,6 +4270,7 @@ export const en = {
       "noModels": "No models are available for this account."
     },
     "visualModelDescriptions": {
+      "hunyuan-ocr-q8-0": "Tencent Hunyuan text recognition model with its vision projector.",
       "pp-ocrv5": "PaddleOCR’s multilingual text recognition family includes language-specific v5 Mobile models and v6 Tiny, Small, and Medium sizes.",
       "manga-ocr-onnx": "Recognizes horizontal and vertical Japanese dialogue in manga.",
       "baberu-ocr-onnx": "Recognizes Japanese, Chinese, and English dialogue in comics.",

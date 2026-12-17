@@ -43,14 +43,14 @@ export function buildConfiguredCloudModels(settings: AppSettings, credentials: R
   for (const model of cloudModelsOf(settings, credentials).filter(item => item.ready)) {
     if (model.profile) {
       const profile = model.profile
-      add({ binding: `custom:${profile.id}`, name: profile.name, kind: 'llm', origin: 'cloud', free: false,
+      if (!model.translationOnly) add({ binding: `custom:${profile.id}`, name: profile.name, kind: 'llm', origin: 'cloud', free: false,
         images: profile.images === true,
         sourceLanguages: ['auto', ...LANGUAGE_CODES], targetLanguages: LANGUAGE_CODES })
       add({ binding: `mt-custom:${profile.id}`, name: profile.name, kind: 'mt', origin: 'cloud', free: false,
         sourceLanguages: ['auto', ...LANGUAGE_CODES], targetLanguages: LANGUAGE_CODES })
       continue
     }
-    if (model.kind === 'recognitionModel' && (model.id === 'aliyun' || model.id === 'minimax')) {
+    if (model.kind === 'recognitionModel' && (model.id === 'aliyun' || model.id === 'minimax' || model.id === 'deepseek')) {
       const recognition = { ...settings.recognition, provider: model.id }
       add({ binding: `cloud:${model.id}`, name: recognitionLabel(recognition), kind: 'asr', origin: 'cloud', free: false,
         sourceLanguages: remoteSourceLanguages(recognition) })

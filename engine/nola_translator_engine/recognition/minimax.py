@@ -97,13 +97,15 @@ class _Segment:
 
 
 class MiniMaxRecognizer:
+    provider = "minimax"
+    resolve = staticmethod(resolve_minimax)
     observe_call = None
     observe_wait = None
 
     def __init__(self, config: ModelSelection, *, timeout: float = REQUEST_TIMEOUT_SECONDS,
                  finish_timeout: float = FLUSH_TIMEOUT_SECONDS, max_inflight: int = MAX_INFLIGHT,
                  latency_detection: bool = False) -> None:
-        self.url, self.model, self.api_key, self.language = resolve_minimax(config)
+        self.url, self.model, self.api_key, self.language = self.resolve(config)
         self.timeout = timeout
         self.finish_timeout = finish_timeout
         self.max_inflight = max_inflight
@@ -125,7 +127,7 @@ class MiniMaxRecognizer:
 
     def validate_credentials(self) -> None:
         if not self.api_key:
-            raise ValueError("MiniMax API key is required")
+            raise ValueError(f"{self.provider} API key is required")
 
     async def start(self) -> None:
         """Open the request pool. Credentials are checked, but no audio is billed here: the
@@ -214,7 +216,7 @@ class MiniMaxRecognizer:
             f"{self._prefix}-{self._serial}", segment.start_ms, ended_at_ms, segment.samples,
             boundary_at_ms=time_ns() / 1_000_000 if self.latency_detection else None,
         )
-        task = asyncio.create_task(self._transcribe(state), name=f"minimax-asr-{self._serial}")
+        task = asyncio.create_task(self._transcribe(state), name=f"{self.provider}-asr-{self._serial}")
         self._tasks.add(task)
         task.add_done_callback(self._tasks.discard)
         self.segments_dispatched += 1
@@ -368,7 +370,7 @@ class MiniMaxRecognizer:
 
     def _fail(self, error: CloudRecognitionError) -> None:
         from ..debug_log import log_exception
-        log_exception("engine", "minimax.recognition.failed", error)
+        log_exception("engine", f"{self.provider}.recognition.failed", error)
         self._failure = self._failure or error
         if self._reported:
             return

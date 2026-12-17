@@ -264,13 +264,15 @@ pub(super) async fn probe(app: &AppHandle, input: &Value) -> Reply {
             Ok(json!({}))
         }
         capability @ ("ASR" | "MT") => {
-            if !binding.starts_with("cloud:") {
+            if !binding.starts_with("cloud:")
+                && !(capability == "MT" && binding.starts_with("mt-custom:"))
+            {
                 return Err("invalidConfiguration".into());
             }
             let mut request = json!({"model":binding,"kind":capability.to_lowercase(),"id":Uuid::new_v4().to_string()});
             match capability {
                 "ASR" => {
-                    if matches!(binding, "cloud:aliyun" | "cloud:minimax") {
+                    if matches!(binding, "cloud:aliyun" | "cloud:minimax" | "cloud:deepseek") {
                         let slot = format!("{}-asr", &binding[6..]);
                         if auth::get(app, &slot)?.trim().is_empty() {
                             return Err(NO_KEY.into());

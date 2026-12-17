@@ -122,7 +122,7 @@ class ModelSelection(ProtocolModel):
     # A request may name any model the engine has a loader for, and the resource table is
     # where "is this id real" is decided.
     recognitionModelId: str | None = Field(default=None, min_length=1, max_length=256)
-    recognitionProvider: Literal["local", "aliyun", "minimax"] = "local"
+    recognitionProvider: Literal["local", "aliyun", "minimax", "deepseek"] = "local"
     recognitionOptions: RecognitionOptions | None = None
     max_segment_ms: int = Field(default=10000, ge=3000, le=30000)
     silence_end_ms: int = Field(default=800, ge=300, le=2000)

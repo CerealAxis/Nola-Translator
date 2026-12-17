@@ -25,7 +25,18 @@ export function ttsCatalogCapabilities(providerId: string, modelId: string, mode
   let outputFormats = ['wav']
   let sampleRates: number[] | undefined
   let controlLimits: TtsModelCapabilities['controlLimits']
-  if (providerId === 'mimo') {
+  if (providerId === 'moss-tts-onnx') {
+    languages = { mode: 'finite', values: ['zh', 'en', 'ja'] }
+    sampleRates = [48000]
+    supports.speed = supports.volume = true
+    controlLimits = { speed: { min: 0.5, max: 2 }, volume: { min: 0, max: 2 } }
+    voices = 'Junhao Zhiming Weiguo Xiaoyu Yuewen Lingyu Trump Ava Bella Adam Nathan Soyo Saki Mortis Umiri Mei Anon Arisa'
+      .split(' ').map(id => ({ id, name: id }))
+  } else if (providerId === 'deepseek-tts') {
+    languages = { mode: 'finite', values: 'zh yue en ja ko ms ar id th vi'.split(' ') }
+    sampleRates = [24000]
+    outputFormats = ['wav', 'pcm']
+  } else if (providerId === 'mimo') {
     outputFormats = ['wav', 'mp3', 'pcm']
     languages = { mode: 'finite', values: ['zh', 'en'] }
     supports.emotion = supports.styleInstruction = true

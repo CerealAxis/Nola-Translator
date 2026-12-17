@@ -16,7 +16,7 @@ export function compatibleRuntimeWheel(filename: string): boolean {
 }
 
 export const computeSettingsSchema = z.object({
-  recognitionEngine: z.enum(['pytorch', 'llama', 'crisp']).default('pytorch'),
+  recognitionEngine: z.enum(['pytorch', 'llama', 'crisp', 'onnx']).default('pytorch'),
   translationEngine: z.enum(['auto', 'pytorch', 'llama', 'crisp', 'onnx']).default('auto'),
   recognitionDevice: z.string().min(1).max(512).default('auto'),
   translationDevice: z.string().min(1).max(512).default('auto'),

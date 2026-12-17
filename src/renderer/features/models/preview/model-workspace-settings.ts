@@ -4,7 +4,7 @@ import { TRANSLATION_PRESETS } from '../../../../shared/provider-presets'
 import { customCredentialSlot, customModelPatch, customModelsOf, customModelSchema, providerGroupOf } from '../../../../shared/custom-models'
 import { LANGUAGE_CODES } from '../../../../shared/languages'
 import { isCloudModelDisabled, isModelEnabled, modelPolicyKey, modelPolicyOf } from '../../../../shared/model-policy'
-import { modelWorkspaceSchema, type ModelWorkspace, type WorkspaceConnection } from '../../../../shared/model-workspace'
+import { sourcePreset, modelWorkspaceSchema, type ModelWorkspace, type WorkspaceConnection } from '../../../../shared/model-workspace'
 import { ALIYUN_ASR_MODELS, DEFAULT_SETTINGS, MINIMAX_RECOGNITION_MODELS, MIMO_TTS_BINDING, REALTIME_S2S_MODELS, SOURCE_LANGUAGE_OPTIONS, defaultRealtimeS2s, type AppSettings, type AppSettingsPatch, type CredentialProvider } from '../../../../shared/settings'
 import { newConnection, templates, type CloudModel, type Connection, type Service } from './cloud-preview-data'
 import { CHATGPT_PLAN_SERVICE } from '../../../../shared/chatgpt-plan'
@@ -31,7 +31,8 @@ export function createWorkspaceConnection(service: Service, capability: Connecti
 
 export function credentialSlot(connection: Connection): CredentialProvider | undefined {
   if (connection.service === CHATGPT_PLAN_SERVICE) return undefined
-  if (connection.capability === 'LLM') return customCredentialSlot(connection.id)
+  if (connection.capability === 'LLM' || sourcePreset(connection.service)) return customCredentialSlot(connection.id)
+  if (connection.service === 'deepseek') return connection.capability === 'ASR' ? 'deepseek-asr' : customCredentialSlot(connection.id)
   if (connection.capability === 'S2S' && connection.service !== 'aliyun') return directSpeechSlot(liveService(connection.service)?.model)
   if (connection.service === 'mimo') return 'mimo-tts'
   const speech = astrBotSpeechPreset(connection.service)
@@ -42,7 +43,7 @@ export function credentialSlot(connection: Connection): CredentialProvider | und
 }
 
 const fixedSources = [
-  ['aliyun', 'ASR'], ['minimax', 'ASR'], ['aliyun', 'S2S'], ['openai-realtime', 'S2S'], ['gemini-live', 'S2S'], ['mimo', 'TTS'],
+  ['aliyun', 'ASR'], ['minimax', 'ASR'], ['deepseek', 'ASR'], ['aliyun', 'S2S'], ['openai-realtime', 'S2S'], ['gemini-live', 'S2S'], ['mimo', 'TTS'],
   ['index', 'MT'], ['mymemory', 'MT'], ['microsoft', 'MT'], ['google', 'MT'],
 ] as const
 
@@ -54,6 +55,7 @@ function fixedBinding(connection: Connection) {
 function fixedModel(settings: AppSettings, connection: Connection, saved: WorkspaceConnection | undefined) {
   switch (connection.capability) {
     case 'ASR':
+      if (connection.service === 'deepseek') return templates.deepseek.models.ASR?.[0]
       return connection.service === 'aliyun' ? settings.recognition.aliyunModel ?? ALIYUN_ASR_MODELS[0]
         : settings.recognition.minimaxModel ?? MINIMAX_RECOGNITION_MODELS[0]
     case 'S2S': return liveService(connection.service)?.model ?? settings.realtime?.s2sModel
@@ -80,13 +82,16 @@ export function configuredConnections(settings: AppSettings, credentials: Readon
   const connections = new Map<string, Connection>()
   for (const entry of saved) {
     if (entry.capability === 'LLM') connections.set(entry.id, { ...entry, key: '', models: [] })
-    else if (astrBotSpeechPreset(entry.service)) connections.set(entry.id, { ...entry, key: '' })
+    else if (sourcePreset(entry.service) || astrBotSpeechPreset(entry.service) || (entry.capability === 'MT' && entry.service === 'deepseek')) {
+      connections.set(entry.id, { ...entry, key: '' })
+    }
   }
   const legacyNames: Partial<Record<Service, string>> = { openai: 'OpenAI', anthropic: 'Anthropic', gemini: 'Google Gemini' }
   for (const profile of profiles) {
     const group = saved.find(entry => entry.capability === 'LLM' && entry.models.some(model => model.profileId === profile.id))?.id
       ?? providerGroupOf(profile.id) ?? profile.id
     const metadata = saved.find(entry => entry.id === group)
+    if (metadata?.capability === 'MT') continue
     const oldModel = metadata?.models.find(model => model.profileId === profile.id)
     const known = TRANSLATION_PRESETS.find(preset => preset.id in legacyNames
       && [preset.name, legacyNames[preset.id as Service]].includes(profile.name)
@@ -153,7 +158,8 @@ function llmPatch(settings: AppSettings, connection: Connection, previous: Conne
       id: model.profileId, name: model.name.slice(0, 64), model: model.id,
       endpoint: existing && connection.endpoint === previous.endpoint ? existing.endpoint : connection.endpoint,
       apiFormat: existing && connection.protocol === previous.protocol ? existing.apiFormat : ['google-native', 'azure-openai'].includes(connection.protocol) ? 'chat-completions' : connection.protocol,
-      contextWindow: model.llm?.contextWindow, maxOutputTokens: model.llm?.maxOutputTokens, images: model.llm?.images,
+      contextWindow: model.llm?.contextWindow ?? DEFAULT_SETTINGS.translation.cloudContextWindow,
+      maxOutputTokens: model.llm?.maxOutputTokens ?? DEFAULT_SETTINGS.translation.cloudMaxOutputTokens, images: model.llm?.images,
       languages: [...LANGUAGE_CODES],
       sourceLanguages: [...SOURCE_LANGUAGE_OPTIONS],
     })
@@ -172,7 +178,10 @@ function llmPatch(settings: AppSettings, connection: Connection, previous: Conne
     enabled[modelPolicyKey('llm', `custom:${id}`)] = false
     enabled[modelPolicyKey('mt', `mt-custom:${id}`)] = false
   }
-  for (const model of models) enabled[modelPolicyKey('llm', `custom:${model.profileId}`)] = model.enabled
+  for (const model of models) {
+    enabled[modelPolicyKey('llm', `custom:${model.profileId}`)] = connection.capability === 'LLM' && model.enabled
+    if (connection.capability === 'MT') enabled[modelPolicyKey('mt', `mt-custom:${model.profileId}`)] = model.enabled
+  }
   return {
     translation: {
       customModels,
@@ -232,12 +241,19 @@ function fixedPatch(settings: AppSettings, connection: Connection, previous?: Co
 }
 
 export function workspaceConnectionPatch(settings: AppSettings, connection: Connection, previous?: Connection, removing = false) {
-  let models = connection.capability === 'LLM' ? connection.models.map(model => ({
-    ...model, profileId: model.profileId ?? (connection.id.startsWith('provider_') ? `${connection.id}_${randomId()}` : randomId()),
-  })) : astrBotSpeechPreset(connection.service)
-    ? connection.models.map((model, index) => index > 0 && !model.profileId ? { ...model, profileId: randomId() } : model)
-    : connection.models
+  const preset = sourcePreset(connection.service)
+  const translationProfile = connection.capability === 'MT' && connection.service === 'deepseek'
   const speech = astrBotSpeechPreset(connection.service)
+  let models = connection.models
+  if (translationProfile) {
+    models = models.map(model => ({ ...model, profileId: connection.id }))
+  } else if (connection.capability === 'LLM') {
+    models = models.map(model => ({
+      ...model, profileId: model.profileId ?? (connection.id.startsWith('provider_') ? `${connection.id}_${randomId()}` : randomId()),
+    }))
+  } else if (speech) {
+    models = models.map((model, index) => index > 0 && !model.profileId ? { ...model, profileId: randomId() } : model)
+  }
   if (connection.capability === 'TTS' && speech) models = models.map(model => {
     const binding = astrBotSpeechBinding(speech.id, model.profileId)
     const selected = model.tts?.defaultVoiceRef
@@ -246,17 +262,22 @@ export function workspaceConnectionPatch(settings: AppSettings, connection: Conn
   })
   const { key, ...saved } = { ...connection, models }
   const slot = credentialSlot(previous ?? connection)
-  const patch = connection.capability === 'LLM' ? llmPatch(settings, connection, previous ?? connection, models) : connection.service !== 'mimo' && astrBotSpeechPreset(connection.service) ? {} : fixedPatch(settings, { ...saved, key }, previous)
+  const patch = connection.capability === 'LLM' || translationProfile
+    ? llmPatch(settings, connection, previous ?? connection, models)
+    : preset || (connection.service !== 'mimo' && speech) ? {} : fixedPatch(settings, { ...saved, key }, previous)
   const workspace = settings.modelWorkspace ?? emptyWorkspace
   const existing = workspace.connections.some(entry => entry.id === saved.id)
   const connections = removing ? workspace.connections.filter(entry => entry.id !== saved.id)
     : existing ? workspace.connections.map(entry => entry.id === saved.id ? saved : entry)
       : [...workspace.connections, saved]
   const managedBindings = new Set(workspace.managedBindings)
-  if (connection.capability === 'LLM') {
+  if (translationProfile) {
+    managedBindings.add(modelPolicyKey('mt', `mt-custom:${connection.id}`))
+    managedBindings.add(modelPolicyKey('llm', `custom:${connection.id}`))
+  } else if (connection.capability === 'LLM') {
     for (const model of previous?.models ?? []) if (model.profileId) managedBindings.delete(modelPolicyKey('llm', `custom:${model.profileId}`))
     for (const model of models) if (model.profileId) managedBindings.add(modelPolicyKey('llm', `custom:${model.profileId}`))
-  } else if (connection.capability !== 'S2S' && (connection.service === 'mimo' || !astrBotSpeechPreset(connection.service))) {
+  } else if (!preset && connection.capability !== 'S2S' && (connection.service === 'mimo' || !astrBotSpeechPreset(connection.service))) {
     managedBindings.add(modelPolicyKey(fixedKind(connection), fixedBinding(connection)))
   }
   const modelWorkspace = modelWorkspaceSchema.parse({ ...workspace, connections, managedBindings: [...managedBindings] })

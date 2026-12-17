@@ -155,7 +155,7 @@ def _configure_realtime_provider(registry, session, headers):
         connection.setdefault("mt_options", cloud_mt_options(headers))
     if pipeline.fallback_translation_model in ("google", "microsoft", "mymemory", "index-translate", "custom-mt"):
         connection.setdefault("fallback_mt_options", cloud_mt_options(headers, "x-nola-fallback-"))
-    if pipeline.asr_model in ("aliyun", "minimax"):
+    if pipeline.asr_model in ("aliyun", "minimax", "deepseek"):
         connection.setdefault("asr_options", cloud_asr_options(headers))
     if pipeline.tts_model and pipeline.tts_model.startswith(MIMO_TTS_MODEL):
         tts_key = headers.get("x-nola-tts-key", "")
@@ -561,7 +561,7 @@ def build_router() -> APIRouter:
             tts_key = request.headers.get("x-nola-tts-key", "") if parsed.model in (
                 MIMO_TTS_MODEL, f"{MIMO_TTS_MODEL}-voicedesign", f"{MIMO_TTS_MODEL}-voiceclone") and parsed.kind in ("tts", "tts-voices") else ""
             options = {"api_key": tts_key} if 0 < len(tts_key) <= 4096 else {}
-            if parsed.kind == "asr" and parsed.model in ("aliyun", "minimax"):
+            if parsed.kind == "asr" and parsed.model in ("aliyun", "minimax", "deepseek"):
                 options = cloud_asr_options(request.headers)
             if parsed.kind == "mt" and parsed.model in ("google", "microsoft", "mymemory", "index-translate", "custom-mt"):
                 options = cloud_mt_options(request.headers)
@@ -1049,7 +1049,7 @@ async def gateway_asr_ws(ws: WebSocket, gateway, model: str) -> None:
                     raise ValueError("Invalid ASR session options")
                 match = MatchRequest(Operation.TRANSCRIBE, model_id=model, source_language=language)
                 gateway.match(match)
-                if model in ("aliyun", "minimax"):
+                if model in ("aliyun", "minimax", "deepseek"):
                     observations = []
                     worker.config = await lease.enter_async_context(gateway.cloud_asr_session(
                         match, cloud_asr_options(ws.headers), observe=observations.append))

@@ -36,6 +36,8 @@ function repositoryName(record: ResourceRecord): string {
 
 function modelDisplayName(record: ResourceRecord): string {
   if (visualSeriesOf(record)) return visualModelName(record)
+  if (record.resourceId.startsWith('whisper-') || record.resourceId.startsWith('translategemma-')
+    || record.resourceId.startsWith('tts-moss-tts-')) return record.name
   const files = modelImportEntry(record.resourceId)?.sources.huggingface?.files ?? []
   const gguf = files.find(file => file.path.toLowerCase().endsWith('.gguf') && !file.path.toLowerCase().includes('mmproj'))
   return gguf ? `${repositoryName(record)}/${gguf.path.split('/').at(-1)}` : repositoryName(record)

@@ -4,10 +4,11 @@ import { DEFAULT_SETTINGS } from './settings'
 import { supportsRecognitionNativeTranslation } from './cloud-config'
 import { customModelsOf, customModelSchema, customCredentialSlot } from './custom-models'
 
-export type CloudModelId = `custom:${string}` | 'cloud' | 'microsoft' | 'mymemory' | 'google' | 'index-translate' | 'aliyun' | 'minimax' | 'recognition'
+export type CloudModelId = `custom:${string}` | 'cloud' | 'microsoft' | 'mymemory' | 'google' | 'index-translate' | 'aliyun' | 'minimax' | 'deepseek' | 'recognition'
 export interface CloudModel {
   id: CloudModelId
   profile?: CustomTranslationModel
+  translationOnly?: boolean
   kind: 'recognitionModel' | 'translationModel'
   free: boolean
   ready: boolean
@@ -36,15 +37,19 @@ export function cloudModelsOf(settings: AppSettings | null, credentials: Readonl
   const nativeReady = aliyunReady && supportsRecognitionNativeTranslation({ ...DEFAULT_SETTINGS.recognition, ...recognition, provider: 'aliyun' })
   const models: CloudModel[] = [
     { id: 'aliyun', kind: 'recognitionModel', free: false, ready: aliyunReady },
+    { id: 'deepseek', kind: 'recognitionModel', free: false, ready: !!credentials['deepseek-asr'] },
     { id: 'minimax', kind: 'recognitionModel', free: false, ready: !!credentials['minimax-asr'] && validEndpoint(recognition?.minimaxEndpoint) },
     ...(['cloud', 'microsoft', 'mymemory', 'google', 'index-translate', 'recognition'] as const).map(id => ({
       id, kind: 'translationModel' as const, free: id === 'mymemory' || id === 'index-translate' || id === 'google' || id === 'microsoft',
       ready: id === 'cloud' ? false : id === 'recognition' ? nativeReady : id === 'mymemory' ? validEndpoint(translation?.mymemoryEndpoint ?? DEFAULT_SETTINGS.translation.mymemoryEndpoint) : true,
     })),
-    ...(translation ? customModelsOf(translation).map(profile => ({
-      id: `custom:${profile.id}` as const, profile, kind: 'translationModel' as const, free: false,
-      ready: customModelSchema.safeParse(profile).success && ((profile.apiFormat !== 'anthropic' && !isNativeChatProfile(settings?.modelWorkspace, profile.id)) || !!credentials[customCredentialSlot(profile.id, settings?.modelWorkspace)]),
-    })) : []),
+    ...(translation ? customModelsOf(translation).map(profile => {
+      const translationOnly = settings?.modelWorkspace?.connections.some(entry => entry.capability === 'MT' && entry.id === profile.id)
+      return {
+        id: `custom:${profile.id}` as const, profile, translationOnly, kind: 'translationModel' as const, free: false,
+        ready: customModelSchema.safeParse(profile).success && ((!translationOnly && profile.apiFormat !== 'anthropic' && !isNativeChatProfile(settings?.modelWorkspace, profile.id)) || !!credentials[customCredentialSlot(profile.id, settings?.modelWorkspace)]),
+      }
+    }) : []),
   ]
   return models
 }

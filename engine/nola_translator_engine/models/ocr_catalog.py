@@ -1,6 +1,7 @@
 """Pinned OCR and comic detector artifacts; each model's license is independent of Lumina MIT."""
 
 from .manager import FileEntry, ModelSpec
+from .workspace_catalog import HUNYUAN_OCR, HUNYUAN_OCR_PYTORCH, PRESET_NAMES
 
 
 HF_OCR_REPO = "pitapo/rapidocr"
@@ -411,7 +412,7 @@ OCR_VARIANTS = tuple(
     ) for group, (size, digest) in OCR_VARIANT_FILES.items()
 )
 OCR_SPECS = {spec.model_id: spec for spec in (
-    PP_OCRV5_MOBILE, *OCR_VARIANTS, MANGA_OCR, *BABERU_OCR_SPECS, *PPOCRV6_SPECS, PADDLEOCR_VL
+    PP_OCRV5_MOBILE, *OCR_VARIANTS, MANGA_OCR, *BABERU_OCR_SPECS, *PPOCRV6_SPECS, PADDLEOCR_VL, HUNYUAN_OCR, HUNYUAN_OCR_PYTORCH
 )}
 OCR_LANGUAGES = {OCR_RESOURCE_ID: ("zh", "zh-Hant", "en", "ja", "ko"), **{
     spec.model_id: OCR_GROUP_LANGUAGES[group] for spec, group in zip(OCR_VARIANTS, OCR_VARIANT_FILES)
@@ -420,6 +421,8 @@ OCR_LANGUAGES[MANGA_OCR_ID] = ("ja",)
 PPOCRV6_TINY_LANGUAGES = ("zh", "zh-Hant", "en", *OCR_GROUP_LANGUAGES["latin"])
 PPOCRV6_MULTILINGUAL_LANGUAGES = (*PPOCRV6_TINY_LANGUAGES, "ja")
 OCR_LANGUAGES.update({
+    HUNYUAN_OCR.model_id: ("zh", "en"),
+    HUNYUAN_OCR_PYTORCH.model_id: ("zh", "en"),
     **{model_id: ("ja", "zh", "zh-Hant", "ko", "en") for model_id in BABERU_OCR_IDS},
     **{spec.model_id: (PPOCRV6_TINY_LANGUAGES if "-tiny-" in spec.model_id else PPOCRV6_MULTILINGUAL_LANGUAGES)
        for spec in PPOCRV6_SPECS},
@@ -430,6 +433,8 @@ OCR_NAMES = {OCR_RESOURCE_ID: "PP-OCRv5 mobile (CJK)", **{
 }}
 OCR_NAMES[MANGA_OCR_ID] = "Manga OCR (Japanese)"
 OCR_NAMES.update({
+    HUNYUAN_OCR_PYTORCH.model_id: PRESET_NAMES[HUNYUAN_OCR_PYTORCH.model_id],
+    HUNYUAN_OCR.model_id: PRESET_NAMES[HUNYUAN_OCR.model_id],
     **BABERU_OCR_NAMES,
     **{spec.model_id: f"PP-OCRv6 {spec.model_id.split('-')[2].title()}" for spec in PPOCRV6_SPECS},
     PADDLEOCR_VL_ID: "PaddleOCR-VL 1.6",

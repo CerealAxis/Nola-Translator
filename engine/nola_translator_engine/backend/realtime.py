@@ -218,7 +218,7 @@ class RealtimePipelines:
                         }.get(session.owner),
                     )
                 stage = "asr"
-                if config.asr_model in ("aliyun", "minimax"):
+                if config.asr_model in ("aliyun", "minimax", "deepseek"):
                     request = MatchRequest(Operation.TRANSCRIBE, model_id=config.asr_model, source_language=session.config.source_language)
                     observations = []
                     context = self.gateway.cloud_asr_session(request, connection.get("asr_options", {}), observe=observations.append)

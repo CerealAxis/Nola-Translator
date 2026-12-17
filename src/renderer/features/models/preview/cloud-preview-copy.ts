@@ -10,9 +10,14 @@ export function useCloudPreviewCopy() {
   return (key: CloudPreviewKey) => t(`modelCloudPreview.${key}` as DesktopTranslationKey)
 }
 export function useCloudTemplateName() {
-  const { t } = useI18n()
+  const { t, language } = useI18n()
   const copy = useCloudPreviewCopy()
-  return (service: Service) => service === 'aliyun' ? t('settings.providerAliyun') : templates[service].name || copy('custom')
+  return (service: Service) => {
+    const name = service === 'aliyun' ? t('settings.providerAliyun')
+      : service.startsWith('doubao-') && !language.startsWith('zh') ? 'Doubao'
+      : templates[service].name || copy('custom')
+    return name.replace(/(?:\s*\(API\)|\s+API)$/i, '').replaceAll('_', ' ') + '(API)'
+  }
 }
 
 export function speechFieldLabel(language: UiLanguage, field: string) {

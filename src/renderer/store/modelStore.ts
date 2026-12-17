@@ -20,6 +20,7 @@ import type {
 } from '@/bridge'
 import { createStore, createWriteQueue } from './createStore'
 import { CREDENTIAL_PROVIDERS } from '../../shared/settings'
+import { sourcePreset } from '../../shared/model-workspace'
 import { customCredentialSlot, customModelsOf } from '../../shared/custom-models'
 
 export type HubKind = 'all' | 'asr' | 'mt' | 'quant'
@@ -70,7 +71,7 @@ const initialState: ModelsState = {
   error: null,
   busyIds: [],
   engineVersion: null,
-  credentials: { cloud: false, 'fallback-cloud': false, microsoft: false, google: false, 'fallback-google': false, 'aliyun-asr': false, 'minimax-asr': false, 'mimo-tts': false },
+  credentials: { cloud: false, 'fallback-cloud': false, microsoft: false, google: false, 'fallback-google': false, 'aliyun-asr': false, 'minimax-asr': false, 'deepseek-asr': false, 'mimo-tts': false },
   hub: { query: '', kind: 'asr', results: [], candidates: 0, rateLimited: false, loading: false, failed: false },
 }
 
@@ -198,7 +199,7 @@ export async function loadModels(options: { includeDevices?: boolean } = {}): Pr
 
 async function loadCredentials(target: NolaBridge): Promise<Record<CredentialProvider, boolean>> {
   const settings = await target.settings.get()
-  const workspaceSlots = settings.modelWorkspace?.connections.filter(connection => connection.capability === 'LLM' || astrBotSpeechPreset(connection.service))
+  const workspaceSlots = settings.modelWorkspace?.connections.filter(connection => connection.capability === 'LLM' || sourcePreset(connection.service) || astrBotSpeechPreset(connection.service))
     .map(connection => customCredentialSlot(connection.id)) ?? []
   const providers = [...new Set([...CREDENTIAL_PROVIDERS, ...workspaceSlots, ...customModelsOf(settings.translation).map(model => customCredentialSlot(model.id, settings.modelWorkspace))])]
   const entries = await Promise.all(
@@ -209,7 +210,7 @@ async function loadCredentials(target: NolaBridge): Promise<Record<CredentialPro
       flags[provider] = present
       return flags
     },
-    { cloud: false, 'fallback-cloud': false, microsoft: false, google: false, 'fallback-google': false, 'aliyun-asr': false, 'minimax-asr': false, 'mimo-tts': false },
+    { cloud: false, 'fallback-cloud': false, microsoft: false, google: false, 'fallback-google': false, 'aliyun-asr': false, 'minimax-asr': false, 'deepseek-asr': false, 'mimo-tts': false },
   )
 }
 

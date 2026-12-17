@@ -3,6 +3,7 @@ import type { ResourceRecord } from '../../../shared/contracts'
 import { desktopText } from '../../../shared/i18n/desktop'
 
 const series = {
+  'hunyuan-ocr-q8-0': 'HunyuanOCR',
   'pp-ocrv5': 'PP-OCR',
   'manga-ocr-onnx': 'Manga OCR',
   'baberu-ocr-onnx': 'Baberu OCR',
@@ -21,6 +22,7 @@ type Series = keyof typeof series
 export function visualSeriesOf(record: Pick<ResourceRecord, 'resourceId' | 'provider'>) {
   const id = record.resourceId
   const key = record.provider === 'pp-ocrv5' || id.startsWith('pp-ocrv6-') ? 'pp-ocrv5'
+    : id.startsWith('hunyuan-ocr-') ? 'hunyuan-ocr-q8-0'
     : id.startsWith('manga-ocr-') ? 'manga-ocr-onnx'
     : id.startsWith('baberu-ocr-') ? 'baberu-ocr-onnx'
     : id.startsWith('comic-rtdetr-') ? 'comic-rtdetr-onnx'
@@ -34,6 +36,8 @@ export function visualModelName(record: ResourceRecord): string {
   const family = visualSeriesOf(record)
   if (!family) return record.name
   switch (record.resourceId) {
+    case 'hunyuan-ocr-pytorch':
+    case 'hunyuan-ocr-q8-0': return record.name
     case 'pp-ocrv6-tiny-onnx':
     case 'pp-ocrv6-tiny-pytorch': return 'PP-OCRv6 Tiny'
     case 'pp-ocrv6-small-onnx':

@@ -165,6 +165,8 @@ class ModelSpec:
         self, entry: FileEntry, network: NetworkSettings | None = None,
         source: str | None = None,
     ) -> str:
+        if not self.repo and self.modelscope_repo:
+            source = "modelscope"
         if source == "modelscope":
             self.files_for(source)
             repo = entry.modelscope_repo or self.modelscope_repo

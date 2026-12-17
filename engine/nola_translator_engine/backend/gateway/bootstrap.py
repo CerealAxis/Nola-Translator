@@ -21,6 +21,7 @@ from ...compute import ComputeDevice, ComputeOptions, choose_devices, model_memo
 from ...resources import RESOURCE_BY_ID
 from ...recognition.aliyun import QWEN_REALTIME_LANGUAGES, STREAMING_ASR_LANGUAGES
 from ...recognition.crisp_asr import crisp_acceleration_library, cuda_device_count
+from ...recognition.deepseek import DEEPSEEK_LANGUAGES
 from ...recognition.minimax import MINIMAX_LANGUAGES
 from ...translation.google_translate import DEFAULT_GOOGLE_TRANSLATE_ENDPOINT
 from ...translation.index_translate import PUBLIC_ENDPOINT
@@ -89,7 +90,9 @@ def _local_placement(entry: RegistryEntry, devices: list[ComputeDevice], overrid
     estimate = entry.definition.estimated_memory_mb
     kind = configuration.kind
     device_field = "recognitionDevice" if kind in (ModelKind.ASR, ModelKind.TTS) else "translationDevice"
-    if adapter in ("kokoro-onnx", "piper-onnx"):
+    if adapter in ("whisper-onnx", "moss-tts-onnx"):
+        selected = "cpu"
+    elif adapter in ("kokoro-onnx", "piper-onnx"):
         # ONNX Runtime can expose accelerators independently of the PyTorch device probe.
         selected = "cpu" if options.recognitionDevice == "cpu" else "auto"
     elif adapter in ("onnx-causal", "onnx-seq2seq"):
@@ -218,6 +221,7 @@ def build_default_gateway(*, model_dir: Path | None = None, worker_factory: Call
     for provider, languages in (
         ("aliyun", QWEN_REALTIME_LANGUAGES | STREAMING_ASR_LANGUAGES),
         ("minimax", MINIMAX_LANGUAGES),
+        ("deepseek", DEEPSEEK_LANGUAGES),
     ):
         capabilities = ModelCapabilities(
             model_id=provider, adapter_id=provider, kinds=[ModelKind.ASR], operations=[Operation.TRANSCRIBE],
@@ -256,6 +260,7 @@ def register_local_asr(registry: ModelRegistry, root: Path | None = None) -> Non
     """Refresh installed built-in ASR entries without replacing unchanged registrations."""
     from ...models.catalog import QWEN3_ASR_0_6B_HF, QWEN3_ASR_1_7B_HF, SENSEVOICE_SMALL
     from ...models.asr_expansion_catalog import FUN_ASR_PYTORCH_SPECS
+    from ...models.workspace_catalog import WHISPER_SPECS, WHISPER_PYTORCH_SPECS, WHISPER_ONNX_SPECS
     from ...models.crisp_catalog import CRISP_ASR_SPECS
     from ...models.manager import ModelManager
     from ...models.qwen_gguf_catalog import QWEN3_ASR_GGUF_SPECS
@@ -268,8 +273,9 @@ def register_local_asr(registry: ModelRegistry, root: Path | None = None) -> Non
     root = root or _model_dir()
     manager = ModelManager(root) if root is not None else None
     for engine, specs in (
-        ("crisp", CRISP_ASR_SPECS),
-        ("pytorch", (QWEN3_ASR_0_6B_HF, QWEN3_ASR_1_7B_HF, SENSEVOICE_SMALL, *FUN_ASR_PYTORCH_SPECS, VIBEVOICE_ASR_PYTORCH)),
+        ("crisp", CRISP_ASR_SPECS + WHISPER_SPECS),
+        ("onnx", WHISPER_ONNX_SPECS),
+        ("pytorch", (*WHISPER_PYTORCH_SPECS, QWEN3_ASR_0_6B_HF, QWEN3_ASR_1_7B_HF, SENSEVOICE_SMALL, *FUN_ASR_PYTORCH_SPECS, VIBEVOICE_ASR_PYTORCH)),
         ("llama", (*QWEN3_ASR_GGUF_SPECS, *VIBEVOICE_ASR_GGUF_SPECS)),
     ):
         for spec in specs:
@@ -287,7 +293,7 @@ def register_local_asr(registry: ModelRegistry, root: Path | None = None) -> Non
 
             resource = RESOURCE_BY_ID[model_id]
             family = next(
-                name for name in ("sensevoice", "qwen3-asr", "fun-asr", "vibevoice", "mimo")
+                name for name in ("sensevoice", "qwen3-asr", "fun-asr", "vibevoice", "mimo", "whisper")
                 if model_id.startswith(name)
             )
             registry.register(
@@ -311,6 +317,7 @@ def register_local_asr(registry: ModelRegistry, root: Path | None = None) -> Non
 def register_local_mt(registry: ModelRegistry, root: Path) -> None:
     from ...models.manager import ModelManager
     from ...models.qwen35_catalog import QWEN35_SPECS
+    from ...models.workspace_catalog import TRANSLATEGEMMA_SPECS, TRANSLATEGEMMA_PYTORCH_SPECS, TRANSLATEGEMMA_ONNX_SPECS
     from ...models.hymt3_catalog import HYMT3_GGUF_SPECS, HYMT3_TRANSFORMERS_SPECS
     from ...models.hymt3_onnx_catalog import HYMT3_ONNX_SPECS
     from ...models.hymt2_official_catalog import HYMT2_ADDITIONAL_GGUF_SPECS, HYMT2_TRANSFORMERS_SPECS
@@ -339,15 +346,15 @@ def register_local_mt(registry: ModelRegistry, root: Path) -> None:
         ("llama", (
             HYMT2_1_8B_IQ2_M, HYMT2_1_8B_Q3_K_M, HYMT2_1_8B_Q4_K_M, HYMT2_7B_Q4_K_M,
             *HYMT2_ADDITIONAL_GGUF_SPECS, *HYMT2_COMMUNITY_GGUF_SPECS,
-            *HYMT3_GGUF_SPECS, *HYMT3_COMMUNITY_GGUF_SPECS,
+            *HYMT3_GGUF_SPECS, *HYMT3_COMMUNITY_GGUF_SPECS, *TRANSLATEGEMMA_SPECS,
             *INDEX_TRANSLATE_SPECS, *INDEX_TRANSLATE_ADDITIONAL_GGUF_SPECS,
             *INDEX_TRANSLATE_OMNI_GGUF_SPECS, *INDEX_NAILONG_GGUF_SPECS, *QWEN35_SPECS,
         )),
         ("pytorch", (
-            *HYMT2_TRANSFORMERS_SPECS, *HYMT3_TRANSFORMERS_SPECS,
+            *HYMT2_TRANSFORMERS_SPECS, *HYMT3_TRANSFORMERS_SPECS, *TRANSLATEGEMMA_PYTORCH_SPECS,
             *INDEX_TRANSLATE_TRANSFORMERS_SPECS, *INDEX_NAILONG_PYTORCH_SPECS,
         )),
-        ("onnx", HYMT3_ONNX_SPECS),
+        ("onnx", HYMT3_ONNX_SPECS + TRANSLATEGEMMA_ONNX_SPECS),
     ):
         for spec in specs:
             installed = manager.is_installed(spec)
@@ -386,10 +393,11 @@ def register_local_tts(registry: ModelRegistry, root: Path) -> None:
     from ...models.manager import ModelManager
     from ...models.speech_vision_expansion_catalog import PIPER_MULTILINGUAL_ONNX_SPECS
     from ...optional_components import component_ready, tts_components
+    from ...models.workspace_catalog import MOSS_TTS
     from ...resources import ADDITIONAL_TTS_SPECS, KOKORO_SPECS, PIPER_ONNX_SPECS, QWEN3_TTS_SPECS, RESOURCE_BY_ID
 
     manager = ModelManager(root)
-    for spec in (*QWEN3_TTS_SPECS, *ADDITIONAL_TTS_SPECS, *PIPER_ONNX_SPECS, *PIPER_MULTILINGUAL_ONNX_SPECS, *KOKORO_SPECS):
+    for spec in (*QWEN3_TTS_SPECS, *ADDITIONAL_TTS_SPECS, *PIPER_ONNX_SPECS, *PIPER_MULTILINGUAL_ONNX_SPECS, *KOKORO_SPECS, MOSS_TTS):
         resource = RESOURCE_BY_ID[spec.model_id]
         installed = manager.is_installed(spec) and all(
             component_ready(root, component) for component in tts_components(spec.model_id, resource.provider)

@@ -210,7 +210,8 @@ export function LocalDownloadDialog({ family, installed, onClose, onInstall, bus
             <p className="models-family-dialog__label type-body">{t('modelConfig.engine')}</p>
             <TabsRoot value={engine} onValueChange={value => {
               const forEngine = (option: ResourceRecord) => previewEngine(option) === value
-              const next = available.find(forEngine) ?? choices.find(forEngine)
+              const next = available.find(option => forEngine(option) && paramsOf(option) === scale)
+                ?? available.find(forEngine) ?? choices.find(forEngine)
               if (next) setResourceId(next.resourceId)
             }}>
               <TabsList className="models-family-dialog__choices" aria-label={t('modelConfig.engine')}>

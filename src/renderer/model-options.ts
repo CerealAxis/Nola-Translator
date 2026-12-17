@@ -95,7 +95,7 @@ export function useModelOptions(recognitionId?: string, translationId?: string, 
     : [...catalog.asr, ...clouds.asr].find(model => model.binding === asrBinding)
   const selectedMt = internalRealtime && bindingIsLocal(mtBinding) ? internalModel('mt', mtBinding)
     : [...catalog.mt, ...clouds.mt].find(model => model.binding === mtBinding)
-  const recognitionProvider = asrBinding.startsWith('cloud:') ? asrBinding.slice(6) as 'aliyun' | 'minimax' : 'local'
+  const recognitionProvider = asrBinding.startsWith('cloud:') ? asrBinding.slice(6) as 'aliyun' | 'minimax' | 'deepseek' : 'local'
   const remote = recognitionProvider !== 'local'
   const recognition = remote ? undefined : resources.find(model => `resource:${model.resourceId}` === asrBinding)
   const translation = resources.find(model => `resource:${model.resourceId}` === mtBinding)

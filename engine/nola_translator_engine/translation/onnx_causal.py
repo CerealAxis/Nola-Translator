@@ -145,7 +145,8 @@ class _Bundle:
     session: Any
     tokenizer: Any
     chat_template: str
-    eos_token_id: int
+    eos_token_ids: tuple[int, ...]
+    position_ids: bool
     layers: tuple[int, ...]
     kv_heads: int
     head_dim: int
@@ -166,6 +167,7 @@ class OnnxCausalTranslationRuntime:
         allow_cpu_fallback: bool = True,
     ) -> None:
         self.model_dir = Path(model_dir)
+        self.gemma = self.model_dir.name.startswith("translategemma-")
         self.device = device
         self.context_size = context_size
         self.max_new_tokens = max_new_tokens
@@ -204,10 +206,18 @@ class OnnxCausalTranslationRuntime:
         tokenizer_path = self.model_dir / "tokenizer.json"
         template_path = self.model_dir / "chat_template.jinja"
         generation_path = self.model_dir / "generation_config.json"
-        required = (model_path, model_path.with_name(model_path.name + "_data"), tokenizer_path, template_path, generation_path)
+        if self.gemma and (self.model_dir / "genai_config.json").is_file():
+            model_path = self.model_dir / "model.onnx"
+            generation_path = self.model_dir / "genai_config.json"
+            weights = (self.model_dir / "model.onnx.data",)
+        else:
+            weights = (model_path.with_name(model_path.name + "_data"),)
+            if self.gemma:
+                weights += (model_path.with_name(model_path.name + "_data_1"),)
+        required = (model_path, *weights, tokenizer_path, template_path, generation_path)
         missing = [path.relative_to(self.model_dir).as_posix() for path in required if not path.is_file()]
         if missing:
-            raise FileNotFoundError("Hy-MT3 ONNX files are missing: " + ", ".join(missing))
+            raise FileNotFoundError("ONNX files are missing: " + ", ".join(missing))
 
         session = self._session(model_path)
         inputs = {item.name: item for item in session.get_inputs()}
@@ -226,14 +236,16 @@ class OnnxCausalTranslationRuntime:
         if not required_outputs.issubset(output_names):
             raise ValueError("ONNX model has an incomplete KV-cache output set")
         generation = json.loads(generation_path.read_text(encoding="utf-8"))
-        eos = generation.get("eos_token_id")
-        if not isinstance(eos, int):
+        eos = generation.get("model", generation).get("eos_token_id")
+        eos = [eos] if isinstance(eos, int) else eos
+        if not isinstance(eos, list) or not eos or not all(isinstance(item, int) for item in eos):
             raise ValueError("ONNX generation config has no EOS token")
         return _Bundle(
             session=session,
             tokenizer=Tokenizer.from_file(str(tokenizer_path)),
             chat_template=template_path.read_text(encoding="utf-8"),
-            eos_token_id=eos,
+            eos_token_ids=tuple(eos),
+            position_ids="position_ids" in inputs,
             layers=layers,
             kv_heads=shape[1],
             head_dim=shape[3],
@@ -269,7 +281,8 @@ class OnnxCausalTranslationRuntime:
         self.load()
         bundle = self._bundle
         assert bundle is not None
-        encoded = bundle.tokenizer.encode(render_hymt3_chat(bundle.chat_template, prompt), add_special_tokens=False)
+        rendered = prompt if self.gemma else render_hymt3_chat(bundle.chat_template, prompt)
+        encoded = bundle.tokenizer.encode(rendered, add_special_tokens=False)
         prompt_ids = list(encoded.ids)
         budget = min(self.max_new_tokens, self.context_size - len(prompt_ids))
         if budget < 1:
@@ -295,10 +308,12 @@ class OnnxCausalTranslationRuntime:
                 ).reshape(1, sequence_length),
                 **past,
             }
+            if not bundle.position_ids:
+                feeds.pop("position_ids")
             values = bundle.session.run(list(bundle.output_names), feeds)
             outputs = dict(zip(bundle.output_names, values, strict=True))
             token = int(np.argmax(np.asarray(outputs["logits"])[0, -1].astype(np.float32)))
-            if token == bundle.eos_token_id:
+            if token in bundle.eos_token_ids:
                 break
             generated.append(token)
             input_ids = np.asarray([[token]], dtype=np.int64)
@@ -311,7 +326,10 @@ class OnnxCausalTranslationRuntime:
             raise ValueError("翻译达到输出上限，请缩短原文或增大上下文窗口。")
         return bundle.tokenizer.decode(generated, skip_special_tokens=True).strip()
 
-    def _prompt(self, text: str, target: str) -> str:
+    def _prompt(self, text: str, target: str, source: str = "auto") -> str:
+        if self.gemma:
+            from .translategemma import render
+            return render(text, source, target)
         from .hymt2 import translation_prompt
         from ..model_capabilities import normalize
         from ..models.hymt3_catalog import HYMT3_LANGUAGE_NAMES
@@ -322,14 +340,12 @@ class OnnxCausalTranslationRuntime:
         return translation_prompt(text, code, target_name)
 
     def translate_sync(self, text: str, source: str, target: str) -> str:
-        del source
         with self._inference_lock:
-            return self._generate(self._prompt(text, target))
+            return self._generate(self._prompt(text, target, source))
 
     def translate_batch_sync(self, texts: list[str], source: str, target: str) -> list[str]:
-        del source
         with self._inference_lock:
-            return [self._generate(self._prompt(text, target)) for text in texts]
+            return [self._generate(self._prompt(text, target, source)) for text in texts]
 
 
 class OnnxCausalTranslationProvider:

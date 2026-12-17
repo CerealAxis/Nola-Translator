@@ -6,8 +6,26 @@ import { CHATGPT_PLAN_ENDPOINT, CHATGPT_PLAN_SERVICE } from './chatgpt-plan'
 import { ttsVoiceRefSchema } from './tts/voice-ref'
 import { ttsModelCapabilitiesSchema } from './tts/capabilities'
 
-export const workspaceCapabilities = ['LLM', 'ASR', 'MT', 'TTS', 'S2S'] as const
+export const workspaceCapabilities = ['LLM', 'ASR', 'MT', 'TTS', 'S2S', 'OCR'] as const
+
+export const sourcePresets = {
+  'doubao-asr': { name: '豆包', icon: 'Doubao', capability: 'ASR', model: 'volc.bigasr.auc_turbo',
+    endpoint: 'https://openspeech.bytedance.com/api/v3/auc/bigmodel/recognize/flash' },
+  deepl: { name: 'DeepL', icon: 'DeepL', capability: 'MT', model: 'DeepL Translate',
+    endpoint: 'https://api.deepl.com/v2/translate' },
+  'doubao-s2s': { name: '豆包', icon: 'Doubao', capability: 'S2S', model: 'volc.service_type.10053',
+    endpoint: 'wss://openspeech.bytedance.com/api/v4/ast/v2/translate' },
+  'azure-s2s': { name: 'Azure', icon: 'Azure', capability: 'S2S', model: 'Live Interpreter', endpoint: '' },
+  'deepseek-ocr': { name: 'DeepSeek OCR', icon: 'DeepSeek', capability: 'OCR', model: 'deepseek-ocr',
+    endpoint: 'https://api.deepseek.com/v1/tools/ocr' },
+} as const
+
+export function sourcePreset(service: string) {
+  return Object.hasOwn(sourcePresets, service) ? sourcePresets[service as keyof typeof sourcePresets] : undefined
+}
+
 const workspaceServices = [
+  ...(Object.keys(sourcePresets) as (keyof typeof sourcePresets)[]),
   ...astrBotSpeechPresets.map(preset => preset.id),
   ...astrBotChatPresets.map(preset => preset.id), 'ollama',
   CHATGPT_PLAN_SERVICE, 'compatible', 'aliyun', 'openai-realtime', 'gemini-live', 'minimax', 'index', 'mymemory', 'microsoft', 'google',
@@ -54,6 +72,10 @@ const connection = z.object({
 
 export const modelWorkspaceSchema = z.object({
   connections: z.array(connection.refine(item => {
+    const preset = sourcePreset(item.service)
+    if (preset) return item.capability === preset.capability && item.models.length <= 1
+      && item.models.every(model => model.id === preset.model)
+    if (item.capability === 'OCR') return false
     if (item.service === 'openai-realtime' || item.service === 'gemini-live') {
       return item.capability === 'S2S' && item.models.length <= 1 && item.models.every(model =>
         model.id === (item.service === 'openai-realtime' ? 'gpt-realtime-translate' : 'gemini-4-live-translate'))

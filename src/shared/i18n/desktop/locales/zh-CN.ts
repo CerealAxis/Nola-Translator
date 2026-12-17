@@ -2796,6 +2796,9 @@ export const zhCN = {
       "unknown": "设备"
     },
     "familyDescriptions": {
+      "whisper": "OpenAI 的多语言语音识别模型，提供从 tiny 到 large-v3-turbo 的多种规格。",
+      "translategemma": "Google 的多语言翻译模型，可选 4B 和 12B 两种规格。",
+      "moss-tts": "OpenMOSS 的轻量语音合成模型，包含音频解码器。",
       "qwen": "阿里巴巴 Qwen 团队开发，支持中文、英语等 30 种语言及 22 种中文方言。",
       "sensevoice": "阿里巴巴 FunAudioLLM 团队开发，支持普通话、粤语等 5 种语言。",
       "funasr": "阿里巴巴 FunAudioLLM 团队开发，支持中文、英语和日语，并覆盖含粤语在内的中文方言。",
@@ -4265,6 +4268,7 @@ export const zhCN = {
       "noModels": "此账户暂无可用模型。"
     },
     "visualModelDescriptions": {
+      "hunyuan-ocr-q8-0": "腾讯混元的文字识别模型，包含视觉投影文件。",
       "pp-ocrv5": "PaddleOCR 的多语言文字识别系列，提供按语言选用的 v5 Mobile，以及 Tiny、Small、Medium 三种 v6 规模。",
       "manga-ocr-onnx": "识别日漫对白中的横排和竖排日文。",
       "baberu-ocr-onnx": "识别漫画对白中的日文、中文和英文。",

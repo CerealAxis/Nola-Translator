@@ -142,9 +142,9 @@ export function buildAvailableModels({ settings, resources, credentials, snapsho
   const cloudAsr = clouds.filter(model => model.kind === 'recognitionModel').map(model => {
     const binding = `cloud:${model.id}`
     return {
-      binding, name: displayName(binding, recognitionLabel({ ...DEFAULT_SETTINGS.recognition, ...settings.recognition, provider: model.id as 'aliyun' | 'minimax' })),
+      binding, name: displayName(binding, recognitionLabel({ ...DEFAULT_SETTINGS.recognition, ...settings.recognition, provider: model.id as 'aliyun' | 'minimax' | 'deepseek' })),
       kind: 'asr' as const, origin: 'cloud' as const, free: false,
-      sourceLanguages: remoteSourceLanguages({ ...DEFAULT_SETTINGS.recognition, ...settings.recognition, provider: model.id as 'aliyun' | 'minimax' }),
+      sourceLanguages: remoteSourceLanguages({ ...DEFAULT_SETTINGS.recognition, ...settings.recognition, provider: model.id as 'aliyun' | 'minimax' | 'deepseek' }),
     }
   })
   const available = (model: AvailableModel) => bindingIsLocal(model.binding) || !isCloudModelDisabled(settings, model.kind, model.binding)
@@ -164,7 +164,7 @@ export function buildAvailableModels({ settings, resources, credentials, snapsho
             : model.id === 'mymemory' ? LANGUAGE_CODES : ['auto', ...LANGUAGE_CODES],
       targetLanguages: languages as readonly string[] }
   })
-  const llmClouds = clouds.filter(model => model.profile).map(model => {
+  const llmClouds = clouds.filter(model => model.profile && !model.translationOnly).map(model => {
     const profile = model.profile!
     return { binding: `custom:${profile.id}`, name: displayName(`custom:${profile.id}`, profile.name), kind: 'llm' as const, origin: 'cloud' as const, free: false,
       images: profile.images === true,
@@ -196,6 +196,7 @@ export function useAvailableModels(): AvailableModels {
     const cloudNames: Array<readonly [string, string]> = []
     cloudModelsOf(settings, credentials).forEach(model => {
       const providerName = model.profile?.name ?? (model.id === 'aliyun' ? t('modelsSettingsUi.aliyunAsr')
+        : model.id === 'deepseek' ? 'DeepSeek ASR'
         : model.id === 'minimax' ? t('settings.providerMiniMax')
         : model.id === 'microsoft' ? t('settings.providerMicrosoft')
         : model.id === 'mymemory' ? t('settings.providerMyMemory')
@@ -281,7 +282,7 @@ function legacyModelBindingPatch(kind: GatewayCapability, binding: string, setti
   if (kind === 'asr') {
     return bindingIsLocal(normalized)
       ? { recognition: { provider: 'local', modelId: normalized.slice(9) as RecognitionModelId } }
-      : { recognition: { provider: normalized.slice(6) as 'aliyun' | 'minimax' } }
+      : { recognition: { provider: normalized.slice(6) as 'aliyun' | 'minimax' | 'deepseek' } }
   }
   if (bindingIsLocal(normalized)) {
     const model = normalized.slice(9)

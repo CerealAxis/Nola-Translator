@@ -1,6 +1,7 @@
 export const astrBotSpeechPresets = [
   { id: 'whisper-api', name: 'Whisper(API)', capability: 'ASR', endpoint: '', fallback: 'https://api.openai.com/v1', model: 'whisper-1', icon: 'OpenAI' },
   { id: 'mimo-stt-api', name: 'MiMo STT(API)', capability: 'ASR', endpoint: 'https://api.xiaomimimo.com/v1', model: 'mimo-v2.5-asr', icon: 'XiaomiMiMo' },
+  { id: 'deepseek-tts', name: 'DeepSeek TTS', capability: 'TTS', endpoint: 'https://api.deepseek.com/v1/tools/tts', model: 'deepseek-tts', voice: 'stella', icon: 'DeepSeek', voiceOnly: true },
   { id: 'openai-tts-api', name: 'OpenAI TTS(API)', capability: 'TTS', endpoint: '', fallback: 'https://api.openai.com/v1', model: 'tts-1', voice: 'alloy', icon: 'OpenAI' },
   { id: 'mimo', name: 'MiMo TTS(API)', capability: 'TTS', endpoint: 'https://api.xiaomimimo.com/v1', model: 'mimo-v2.5-tts', voice: 'mimo_default', icon: 'XiaomiMiMo',
     fields: { format: 'wav', style: '', dialect: '', seedText: '' } },

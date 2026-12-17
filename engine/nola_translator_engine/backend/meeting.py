@@ -637,6 +637,6 @@ def validate_route(config: MeetingRequest, gateway) -> None:
     if up and down and up.pipeline.kind == down.pipeline.kind == "cascade" and up.pipeline.asr_model == down.pipeline.asr_model:
         model = up.pipeline.asr_model
         registry = getattr(gateway, "registry", None)
-        entry = registry.get(model) if registry and model in ("aliyun", "minimax") else None
+        entry = registry.get(model) if registry and model in ("aliyun", "minimax", "deepseek") else None
         if entry and entry.definition.capabilities.concurrency.max_active_requests < 2:
             raise SessionError(_error("RESOURCE_BUSY", "asr", "asrConcurrencyUnavailable"))

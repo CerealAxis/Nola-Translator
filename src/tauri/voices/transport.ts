@@ -3,6 +3,7 @@ import { astrBotSpeechPreset } from '../../shared/astrbot-speech-presets'
 import type { WorkspaceConnection } from '../../shared/model-workspace'
 import type { DirectModelRequest } from '../../shared/agent-workspace'
 import { audio, byteBuffer, xml } from '../tts/adapters/sound'
+import { synthesize as deepseek } from '../tts/adapters/deepseek-tts-synthesis'
 import { synthesize as openai } from '../tts/adapters/openai-tts-api-synthesis'
 import { synthesize as mimo } from '../tts/adapters/mimo-synthesis'
 import { synthesize as fish } from '../tts/adapters/fishaudio-tts-synthesis'
@@ -15,7 +16,7 @@ import { synthesize as eleven } from '../tts/adapters/elevenlabs-tts-synthesis'
 import { TtsCapabilityRegistry } from '../tts/tts-capability-registry'
 
 export type Invoke = (channel: string, args: unknown[]) => Promise<unknown>
-const adapters = { 'openai-tts-api': openai, mimo, 'fishaudio-tts': fish, 'dashscope-tts': dashscope,
+const adapters = { 'deepseek-tts': deepseek, 'openai-tts-api': openai, mimo, 'fishaudio-tts': fish, 'dashscope-tts': dashscope,
   'azure-tts': azure, 'minimax-tts': minimax, 'volcengine-tts': volcengine, 'gemini-tts': gemini, 'elevenlabs-tts': eleven }
 
 async function payload(body: BodyInit | null | undefined) {

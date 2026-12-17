@@ -231,7 +231,7 @@ async function start(invoke: Invoke, config: BackendSessionConfig, isBrowser: bo
     open: url => new SessionSocket(invoke, lease, url) as unknown as WebSocket,
     async request(path, body) {
       const { status, data } = await invoke('realtime:http', [lease, path, body, path === '/sessions'
-        ? { sourceLanguage: config.sourceLanguage, targetLanguages: config.targetLanguages } : null]) as { status: number; data: unknown }
+        ? { sourceLanguage: config.sourceLanguage, targetLanguages: config.targetLanguages, translationBinding: config.translationBinding } : null]) as { status: number; data: unknown }
       return new Response(JSON.stringify(data), { status, headers: { 'content-type': 'application/json' } })
     },
   }

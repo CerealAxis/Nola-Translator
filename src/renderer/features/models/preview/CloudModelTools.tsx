@@ -130,6 +130,7 @@ export function CloudModelListDialog({ connection, models, creating, onAdd, onCl
 
 function probeBinding(connection: Connection, model: CloudModel) {
   if (connection.capability === 'LLM') return model.profileId ? `custom:${model.profileId}` : ''
+  if (connection.capability === 'MT' && model.profileId) return `mt-custom:${model.profileId}`
   if (connection.capability === 'S2S') return model.id
   const speech = astrBotSpeechPreset(connection.service)
   if (speech) return astrBotSpeechBinding(speech.id, model.profileId)
@@ -148,6 +149,7 @@ export function CloudModelTest({ connection, model, disabled }: { connection: Co
     return probe(request)
   }
   const test = async () => {
+    if (connection.capability === 'OCR') return
     setTesting(true)
     try {
       const audio = connection.capability === 'ASR' ? await pcmWavData(speechSample).catch(() => {

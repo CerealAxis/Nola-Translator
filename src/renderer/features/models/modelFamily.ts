@@ -1,8 +1,11 @@
 import type { ResourceRecord } from '@/bridge'
 
-export type RecommendedFamily = 'qwen' | 'sensevoice' | 'funasr' | 'vibevoice' | 'mimo' | 'qwen35' | 'tts' | 'kokoro' | 'piper' | 'cosyvoice3' | 'hymt2' | 'hymt3' | 'index' | 'other'
+export type RecommendedFamily = 'whisper' | 'translategemma' | 'moss-tts' | 'qwen' | 'sensevoice' | 'funasr' | 'vibevoice' | 'mimo' | 'qwen35' | 'tts' | 'kokoro' | 'piper' | 'cosyvoice3' | 'hymt2' | 'hymt3' | 'index' | 'other'
 
 export const FAMILY_NAMES: Record<RecommendedFamily, string> = {
+  whisper: 'Whisper',
+  translategemma: 'TranslateGemma',
+  'moss-tts': 'MOSS-TTS',
   qwen: 'Qwen3-ASR',
   qwen35: 'Qwen3.5',
   sensevoice: 'SenseVoiceSmall',
@@ -25,6 +28,9 @@ export function isQwen3TtsRecord(record: Pick<ResourceRecord, 'kind' | 'resource
 
 export function familyOf(record: ResourceRecord): RecommendedFamily {
   const id = record.resourceId
+  if (id.startsWith('whisper-')) return 'whisper'
+  if (id.startsWith('translategemma-')) return 'translategemma'
+  if (id.startsWith('tts-moss-tts-')) return 'moss-tts'
   if (id.startsWith('qwen3-asr-')) return 'qwen'
   if (id.startsWith('sensevoice-')) return 'sensevoice'
   if (id.startsWith('fun-asr-')) return 'funasr'

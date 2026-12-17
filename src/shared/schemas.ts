@@ -98,7 +98,7 @@ export const sessionConfigSchema = z
     audioSource: audioSourceSchema,
     compute: computeSettingsSchema.optional(),
     recognitionMode: z.enum(['realtime', 'accurate']),
-    recognitionProvider: z.enum(['local', 'aliyun', 'minimax']).optional(),
+    recognitionProvider: z.enum(['local', 'aliyun', 'minimax', 'deepseek']).optional(),
     recognitionOptions: recognitionOptionsSchema.optional(),
     max_segment_ms: z.number().int().min(3000).max(30000).optional(),
     silence_end_ms: z.number().int().min(300).max(2000).optional(),
@@ -125,7 +125,7 @@ export const sessionConfigSchema = z
  * defaulted copy is a different key from the one the session will ask for.
  */
 const prewarmConfigSchema = z.object({
-  recognitionProvider: z.enum(['local', 'aliyun', 'minimax']).optional(),
+  recognitionProvider: z.enum(['local', 'aliyun', 'minimax', 'deepseek']).optional(),
   recognitionOptions: recognitionOptionsSchema.optional(),
     max_segment_ms: z.number().int().min(3000).max(30000).optional(),
     silence_end_ms: z.number().int().min(300).max(2000).optional(),

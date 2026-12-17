@@ -788,6 +788,11 @@ class ScreenOcr:
                 from .comic_inpaint import ComicInpainter
                 self._variants[resource_id] = ComicInpainter(self.root)
             return self._variants[resource_id]
+        if resource_id.startswith('hunyuan-ocr-') and resource_id in OCR_SPECS:
+            if resource_id not in self._variants:
+                from .comic_ocr_providers import HunyuanOcr
+                self._variants[resource_id] = HunyuanOcr(self.root, spec=OCR_SPECS[resource_id])
+            return self._variants[resource_id]
         if resource_id == 'manga-ocr-onnx':
             if resource_id not in self._variants:
                 self._variants[resource_id] = MangaOcr(self.root, spec=OCR_SPECS[resource_id])

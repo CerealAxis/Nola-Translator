@@ -2798,6 +2798,9 @@ export const ko = {
       "unknown": "장치"
     },
     "familyDescriptions": {
+      "whisper": "tiny부터 large-v3-turbo까지 선택할 수 있는 OpenAI 다국어 음성 인식 모델입니다.",
+      "translategemma": "4B와 12B 중 선택할 수 있는 Google 다국어 번역 모델입니다.",
+      "moss-tts": "오디오 디코더를 포함한 OpenMOSS 경량 음성 합성 모델입니다.",
       "qwen": "Alibaba Qwen 개발 모델로, 30개 언어와 중국어 방언 22종을 지원합니다.",
       "sensevoice": "Alibaba FunAudioLLM 개발 모델로, 중국어, 광둥어, 영어, 일본어, 한국어를 지원합니다.",
       "funasr": "Alibaba FunAudioLLM 개발 모델로, 중국어, 영어, 일본어와 여러 중국어 방언을 지원합니다.",
@@ -4267,6 +4270,7 @@ export const ko = {
       "noModels": "이 계정에서 사용할 수 있는 모델이 없습니다."
     },
     "visualModelDescriptions": {
+      "hunyuan-ocr-q8-0": "비전 프로젝터를 포함한 Tencent Hunyuan 문자 인식 모델입니다.",
       "pp-ocrv5": "PaddleOCR의 다국어 문자 인식 시리즈로, 언어별 v5 Mobile과 v6 Tiny, Small, Medium 모델을 제공합니다.",
       "manga-ocr-onnx": "만화 대사의 가로쓰기와 세로쓰기 일본어를 인식합니다.",
       "baberu-ocr-onnx": "만화 대사의 일본어, 중국어, 영어를 인식합니다.",

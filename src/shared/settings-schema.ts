@@ -117,7 +117,7 @@ export const settingsPatchSchema = z.object({
   recognition: z.object({
     max_segment_ms: z.number().int().min(3000).max(30000).optional(),
     silence_end_ms: z.number().int().min(300).max(2000).optional(),
-    provider: z.enum(['local', 'aliyun', 'minimax']).optional(),
+    provider: z.enum(['local', 'aliyun', 'minimax', 'deepseek']).optional(),
     aliyunAsrEndpoint: z.string().max(2048).optional(), aliyunS2sEndpoint: z.string().max(2048).optional(),
     aliyunWorkspaceId: z.string().max(128).optional(),
     aliyunRegion: z.enum(['cn-beijing', 'ap-southeast-1']).optional(),

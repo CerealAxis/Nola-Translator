@@ -119,12 +119,15 @@ class PersistentSynthesizer:
             self.voices = self.runtime.voices()
             self.mode = 'piper'
             return
-        if adapter in ('kokoro-onnx', 'kokoro-pytorch'):
+        if adapter in ('kokoro-onnx', 'kokoro-pytorch', 'moss-tts-onnx'):
             from .compute import probe_devices
             from .local_call import torch_device_for_tts
             from .synthesis.kokoro import KokoroOnnxRuntime, KokoroPytorchRuntime
 
-            if adapter == 'kokoro-onnx':
+            if adapter == 'moss-tts-onnx':
+                from .synthesis.moss_nano import MossNanoRuntime
+                self.runtime = MossNanoRuntime(root)
+            elif adapter == 'kokoro-onnx':
                 self.runtime = KokoroOnnxRuntime(
                     root, use_acceleration=self.compute.recognitionDevice != 'cpu',
                     allow_cpu_fallback=self.compute.allowCpuFallback,
@@ -134,7 +137,7 @@ class PersistentSynthesizer:
                 self.runtime = KokoroPytorchRuntime(root, device=torch_device_for_tts(self.compute, devices))
             self.runtime.load()
             self.voices = self.runtime.voices()
-            self.mode = 'kokoro'
+            self.mode = 'moss' if adapter == 'moss-tts-onnx' else 'kokoro'
             return
         if adapter == 'crisp-tts' or '-crisp-' in self.model_id:
             from .recognition.crisp_asr import CrispAsrRuntime, crisp_synthesis_voices, prepare_crisp_synthesis
@@ -194,7 +197,7 @@ class PersistentSynthesizer:
                     text, voice=voice or None, speed=controls.get('speed'), volume=controls.get('volume'),
                 ),
             }
-        if self.mode == 'kokoro':
+        if self.mode in ('kokoro', 'moss'):
             controls = controls or {}
             return {
                 'text': text,

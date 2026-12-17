@@ -564,6 +564,8 @@ class OpenAICompatibleProvider(_BudgetedChatProvider):
             "temperature": 0,
             "max_tokens": self._output_token_limit(text, system),
         }
+        if self._uses_deepseek() and self.reasoning_effort in (None, "", "disabled", "none"):
+            payload["thinking"] = {"type": "disabled"}
         # MiniMax's documented reasoning_split changes output format, not reasoning latency.
         # https://platform.minimax.io/docs/api-reference/text-openai-api
         if urlsplit(self.endpoint).hostname in ('api.minimax.io', 'api.minimax.cn', 'api.minimax.chat'):

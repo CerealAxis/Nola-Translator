@@ -33,6 +33,7 @@ struct Session {
     browser: bool,
     meeting: Option<String>,
     pipeline: Value,
+    translation_binding: Option<String>,
     relay: Option<relay::Relay>,
     active: bool,
     sockets: HashMap<String, socket::Socket>,
@@ -261,6 +262,7 @@ async fn create(app: &AppHandle, lease: &str, mut body: Value, config: &Value) -
                 id: id.into(),
                 meeting,
                 pipeline,
+                translation_binding: config["translationBinding"].as_str().map(str::to_owned),
                 relay,
                 browser,
                 active: false,
@@ -285,7 +287,12 @@ fn headers(
     if let Some(slot) = slot {
         return Ok(request.header("x-nola-provider-key", auth::get(app, slot)?));
     }
-    let request = meeting::headers(app, request, &session.pipeline)?;
+    let request = meeting::headers(
+        app,
+        request,
+        &session.pipeline,
+        session.translation_binding.as_deref(),
+    )?;
     Ok(match &session.relay {
         Some(relay) => relay.attach(request),
         None => request,

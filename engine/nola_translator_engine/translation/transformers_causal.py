@@ -124,7 +124,11 @@ class CausalTranslationRuntime(TransformersTranslationRuntime):
         self.device = self.device or "cpu"
         torch.set_num_threads(cpu_threads(self.threads))
         tokenizer = AutoTokenizer.from_pretrained(str(self.model_dir), local_files_only=True, trust_remote_code=False)
-        model = load_verified_model(AutoModelForCausalLM, self.model_dir,
+        loader = AutoModelForCausalLM
+        if self.model_dir.name.startswith("translategemma-"):
+            from transformers import Gemma3ForConditionalGeneration
+            loader = Gemma3ForConditionalGeneration
+        model = load_verified_model(loader, self.model_dir,
             torch_dtype=resolve_dtype(self.device, self.precision)).to(self.device).eval()
         return _Bundle(model=model, tokenizer=tokenizer)
 
@@ -137,9 +141,13 @@ class CausalTranslationRuntime(TransformersTranslationRuntime):
         bundle = self._bundle
         target_name = HYMT3_LANGUAGE_NAMES.get(normalize(target)) or LANGUAGE_NAMES.get(normalize(target), target)
         from .hymt2 import translation_prompt
-        prompts = [translation_prompt(text, normalize(target), target_name) for text in texts]
-        rendered = [bundle.tokenizer.apply_chat_template([{"role": "user", "content": prompt}], tokenize=False,
-            add_generation_prompt=True, enable_thinking=False) if bundle.tokenizer.chat_template else prompt + '\n' for prompt in prompts]
+        if self.model_dir.name.startswith("translategemma-"):
+            from .translategemma import render
+            rendered = [render(text, source, target) for text in texts]
+        else:
+            prompts = [translation_prompt(text, normalize(target), target_name) for text in texts]
+            rendered = [bundle.tokenizer.apply_chat_template([{"role": "user", "content": prompt}], tokenize=False,
+                add_generation_prompt=True, enable_thinking=False) if bundle.tokenizer.chat_template else prompt + '\n' for prompt in prompts]
         previous_padding = bundle.tokenizer.padding_side
         previous_pad_token = bundle.tokenizer.pad_token
         try:
@@ -163,6 +171,8 @@ class CausalTranslationRuntime(TransformersTranslationRuntime):
             bundle.tokenizer.pad_token = previous_pad_token
 
     def _translate_locked(self, text, source, target):
+        if self.model_dir.name.startswith("translategemma-"):
+            return self._translate_batch_locked([text], source, target)[0]
         import torch
         from ..model_capabilities import normalize
         from ..models.hymt3_catalog import HYMT3_LANGUAGE_NAMES

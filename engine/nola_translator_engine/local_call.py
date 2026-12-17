@@ -264,13 +264,16 @@ def synthesize(resources, request, compute, llama_manager=None):
             _TTS_CACHE.pop(cache_key, None)
             runtime.unload()
             raise
-    if adapter in ('kokoro-onnx', 'kokoro-pytorch'):
+    if adapter in ('kokoro-onnx', 'kokoro-pytorch', 'moss-tts-onnx'):
         from .synthesis.kokoro import KokoroOnnxRuntime, KokoroPytorchRuntime
 
         cache_key = (*cache_key, compute.allowCpuFallback)
         runtime = _TTS_CACHE.get(cache_key)
         if runtime is None:
-            if adapter == 'kokoro-onnx':
+            if adapter == 'moss-tts-onnx':
+                from .synthesis.moss_nano import MossNanoRuntime
+                runtime = MossNanoRuntime(root)
+            elif adapter == 'kokoro-onnx':
                 runtime = KokoroOnnxRuntime(
                     root, use_acceleration=compute.recognitionDevice != 'cpu',
                     allow_cpu_fallback=compute.allowCpuFallback,
@@ -648,10 +651,10 @@ async def infer(request, runtime, *, prepare_only=False):
             return None
         text, language = await _run_asr(request, runtime._recognition_runtime().transcribe, samples, config.sourceLanguage)
         return {'text': text, 'language': language}
-    from .recognition.minimax import MiniMaxRecognizer
+    from .recognition.base import create_cloud_recognizer
     from .recognition.aliyun import AliyunRecognizer
     from .audio.resample import AudioFrame
-    recognizer = MiniMaxRecognizer(config) if config.recognitionProvider == 'minimax' else AliyunRecognizer(config)
+    recognizer = create_cloud_recognizer(config) if config.recognitionProvider in ('minimax', 'deepseek') else AliyunRecognizer(config)
     updates = {}
     async def collect(update):
         updates[update.segment_id] = update

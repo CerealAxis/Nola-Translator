@@ -71,6 +71,12 @@ export function formatBytes(bytes: number): string {
 }
 
 const PARAMETER_COUNTS = [
+  ['whisper-tiny', '39M'],
+  ['whisper-base', '74M'],
+  ['whisper-small', '244M'],
+  ['whisper-medium', '769M'],
+  ['whisper-large-v3-turbo', '809M'],
+  ['hunyuan-ocr-', '1B'],
   ['hy-mt3-30b-a3b-', '30B'],
   ['sensevoice-small', '234M'],
   ['fun-asr-nano-', '800M'],

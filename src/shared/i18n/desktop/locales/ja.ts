@@ -2798,6 +2798,9 @@ export const ja = {
       "unknown": "デバイス"
     },
     "familyDescriptions": {
+      "whisper": "OpenAI の多言語音声認識モデルです。tiny から large-v3-turbo まで選べます。",
+      "translategemma": "Google の多言語翻訳モデルです。4B と 12B から選べます。",
+      "moss-tts": "OpenMOSS の軽量音声合成モデルです。音声デコーダーを含みます。",
       "qwen": "Alibaba Qwen 開発。30言語と中国語の22方言に対応しています。",
       "sensevoice": "Alibaba FunAudioLLM 開発。普通話、広東語、英語、日本語、韓国語に対応しています。",
       "funasr": "Alibaba FunAudioLLM 開発。中国語、英語、日本語と複数の中国語方言に対応しています。",
@@ -4267,6 +4270,7 @@ export const ja = {
       "noModels": "このアカウントで利用可能なモデルがありません。"
     },
     "visualModelDescriptions": {
+      "hunyuan-ocr-q8-0": "Tencent Hunyuan の文字認識モデルです。視覚プロジェクターを含みます。",
       "pp-ocrv5": "PaddleOCR の多言語文字認識シリーズで、言語別の v5 Mobile と v6 Tiny、Small、Medium を備えます。",
       "manga-ocr-onnx": "漫画のセリフにある横書きと縦書きの日本語を認識します。",
       "baberu-ocr-onnx": "漫画のセリフにある日本語、中国語、英語を認識します。",
