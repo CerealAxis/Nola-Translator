@@ -520,21 +520,69 @@ async fn hardware() -> Value {
                 .filter_map(|v| v.parse::<u32>().ok())
                 .collect::<Vec<_>>()
         });
-    let available = cfg!(windows)
-        && lowest.is_some()
-        && [
-            "cudart64_12",
-            "cublas64_12",
-            "cublasLt64_12",
-            "cufft64_11",
-            "cudnn64_9",
+    // The driver reports the CUDA level it supports independently of any installed toolkit.
+    let cuda = if lowest.is_some() {
+        run(&mut command("nvidia-smi"), 5)
+            .await
+            .ok()
+            .and_then(|output| {
+                let (_, version) = output.split_once("CUDA Version:")?;
+                Some(version.split_whitespace().next()?.to_owned())
+            })
+    } else {
+        None
+    };
+    let (ort12, ort13) = if lowest.is_none() {
+        (false, false)
+    } else if cfg!(windows) {
+        let path = std::env::var_os("PATH").unwrap_or_default();
+        let has_dlls = |names: &[&str]| {
+            names.iter().all(|name| {
+                std::env::split_paths(&path)
+                    .any(|p| p.is_absolute() && p.join(format!("{name}.dll")).is_file())
+            })
+        };
+        (
+            has_dlls(&[
+                "cudart64_12",
+                "cublas64_12",
+                "cublasLt64_12",
+                "cufft64_11",
+                "cudnn64_9",
+            ]),
+            has_dlls(&[
+                "cudart64_13",
+                "cublas64_13",
+                "cublasLt64_13",
+                "cufft64_12",
+                "cudnn64_9",
+            ]),
+        )
+    } else if cfg!(target_os = "linux") {
+        // The Linux catalog only ships the CUDA 13 ONNX wheel.
+        let cache = run(command("ldconfig").arg("-p"), 3)
+            .await
+            .unwrap_or_default();
+        let path = std::env::var_os("LD_LIBRARY_PATH").unwrap_or_default();
+        let available = [
+            "libcudart.so.13",
+            "libcublas.so.13",
+            "libcublasLt.so.13",
+            "libcufft.so.12",
+            "libcudnn.so.9",
         ]
         .iter()
         .all(|name| {
-            std::env::split_paths(&std::env::var_os("PATH").unwrap_or_default())
-                .any(|p| p.is_absolute() && p.join(format!("{name}.dll")).is_file())
+            cache.lines().any(|line| {
+                line.split_whitespace().next() == Some(*name) && line.contains("x86-64")
+            }) || std::env::split_paths(&path).any(|p| p.is_absolute() && p.join(name).is_file())
         });
-    json!({"adapters":adapters,"nvidiaDriver":lowest,"onnxCuda12Available":available,"notes":[]})
+        (false, available)
+    } else {
+        (false, false)
+    };
+    json!({"adapters":adapters,"nvidiaDriver":lowest,"maxCudaVersion":cuda,
+        "onnxCuda12Available":ort12,"onnxCuda13Available":ort13,"notes":[]})
 }
 
 pub(super) async fn inspect(app: &AppHandle, dir: &Path, saved: &Value) -> Result {

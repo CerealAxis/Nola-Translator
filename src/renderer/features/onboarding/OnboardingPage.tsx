@@ -1,271 +1,317 @@
-import { useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { flushSync } from 'react-dom'
-import { notifyError } from '@/components/primitives/notify'
+import { dismissNotice, notifyError, notifyWarning } from '@/components/primitives/notify'
 import { TooltipProvider } from '@/components/ui/tooltip'
-import { Checkbox } from '@/components/ui/checkbox'
-import { Field, FieldLabel } from '@/components/ui/field'
-import { Switch, SwitchThumb } from '@/components/ui/switch'
+import { Skeleton } from '@/components/ui/skeleton'
 import { useI18n } from '@/i18n'
 import { pathOf, useRoute } from '@/routes'
 import { transitionPage } from '@/route-motion'
-import { actions, getBridge, settingsStore, stores, useStore } from '@/store'
-import { useVirtualCableInstaller } from '@/use-virtual-cable-installer'
-import { meetingCable } from '../../../shared/virtual-audio'
-import { EnvironmentInstallList, EnvironmentProgress, EnvironmentSetup } from './EnvironmentSetup'
-import { OnboardingLayout } from './OnboardingLayout'
-import { FeatureSelection, LanguageSelection } from './OnboardingSelections'
-import { WelcomePage } from './WelcomePage'
-import { setupPreferenceKey, type ModelSlot, type OnboardingPreferences, type OnboardingStep } from './onboarding.store'
-import { applySetupModels, createInstallPlan, installSetupModels, installSetupRuntimes, scanSetup, type SetupInstallPlan, type SetupInventory, type SetupProgress } from './setup-install'
-import { recommendSetup, resolveSetupConfiguration, SETUP_TASKS, type SetupConfiguration, type SetupPlan } from './setup-plan'
+import { actions, getBridge, stores, updateSettings, useStore } from '@/store'
 import { DEFAULT_COMPUTE_SETTINGS } from '../../../shared/compute'
+import { buildConfiguredCloudModels } from '../../../shared/model-availability'
+import { EnvironmentSetup, EnvironmentProgress } from './EnvironmentSetup'
+import { OnboardingLayout, STEPS } from './OnboardingLayout'
+import { FeatureSelection, LanguageSelection, ModeSelection } from './OnboardingSelections'
+import { WelcomePage } from './WelcomePage'
+import { MODES, type ModelSelections, type OnboardingPreferences, type OnboardingStep, type SetupMode, type Tier } from './onboarding.store'
+import { applySetupModels, downloadBytes, estimateSetup, installSetup, scanSetup, type SetupEstimate, type SetupInventory, type SetupProgress } from './setup-install'
+import { isOnline, localPlanDifferences, recommendSetup, resolveSetupConfiguration, setupProvider, type ServiceDrafts, type SetupConfiguration, type SetupPlan } from './setup-plan'
 import './onboarding.css'
 
-const STEPS: readonly OnboardingStep[] = ['welcome', 'features', 'languages', 'environment']
-
-function toggleSelection<T>(items: T[], item: T): T[] {
+function toggle<T>(items: T[], item: T): T[] {
   return items.includes(item) ? items.filter(value => value !== item) : [...items, item]
 }
 
 export default function OnboardingPage() {
   const { language, t } = useI18n()
   const { navigate } = useRoute()
+  const settings = useStore(stores.settings, state => state.settings)
+  const credentials = useStore(stores.models, state => state.credentials)
   const [step, setStep] = useState<OnboardingStep>('welcome')
-  const [preferences, setPreferences] = useState<OnboardingPreferences>(() => ({
-    selectedFeatures: [], selectedLanguages: [], models: {},
-  }))
-  const [modelPreferencesFor, setModelPreferencesFor] = useState(() => setupPreferenceKey(preferences))
-  const [query, setQuery] = useState('')
-  const [showAll, setShowAll] = useState(false)
-  const [done, setDone] = useState<number | null>(null)
-  const [plan, setPlan] = useState<SetupPlan>()
+  const [preferences, setPreferences] = useState<OnboardingPreferences>({ selectedFeatures: [], selectedLanguages: [], targetLanguages: [] })
+  const [manualTargets, setManualTargets] = useState(false)
+  const [chosenMode, setMode] = useState<SetupMode>()
+  const [tier, setTier] = useState<Tier>()
+  const [selections, setSelections] = useState<ModelSelections>({})
   const [inventory, setInventory] = useState<SetupInventory>()
-  const [confirmed, setConfirmed] = useState<{ configuration: SetupConfiguration; install: SetupInstallPlan; installCable: boolean }>()
-  const [installCable, setInstallCable] = useState(true)
-  const { installLabel, cableName, canInstall: canInstallCable, install: installVirtualCable } = useVirtualCableInstaller()
-  const needsCable = canInstallCable && preferences.selectedFeatures.includes('bidirectional')
-  const devices = useStore(stores.models, state => state.devices)
-  const cable = needsCable ? meetingCable(devices) : undefined
+  const [scanAttempt, setScanAttempt] = useState(0)
+  const [scanFailed, setScanFailed] = useState(false)
+  const [drafts, setDrafts] = useState<ServiceDrafts>({})
+  const [confirmed, setConfirmed] = useState<{ estimate: SetupEstimate; configuration: SetupConfiguration }>()
   const [progress, setProgress] = useState<SetupProgress>()
-  const [failed, setFailed] = useState(false)
+  const [phase, setPhase] = useState<'review' | 'running' | 'paused' | 'failed' | 'done'>('review')
   const operation = useRef<AbortController | null>(null)
   const finishing = useRef(false)
   const heading = useRef<HTMLHeadingElement>(null)
-  const isFeatures = step === 'features'
-  const isLanguages = step === 'languages'
-  const isEnvironment = step === 'environment'
-  const isDone = done === SETUP_TASKS.length
-  const reviewing = done === 1 && Boolean(plan) && !confirmed
-  const preferenceKey = setupPreferenceKey(preferences)
-  const modelSelections = modelPreferencesFor === preferenceKey ? preferences.models : {}
-  const settings = settingsStore.getState().settings
-  const interfaceLanguage = language === 'zh-CN' ? 'zh' : language === 'zh-TW' || language === 'zh-HK' ? 'zh-Hant' : language
-  const targetLanguage = preferences.targetLanguage ?? interfaceLanguage
-  const configuration = plan && resolveSetupConfiguration(plan, modelSelections)
-  const install = inventory && configuration && createInstallPlan(inventory, configuration, preferences.selectedFeatures)
+  const { selectedFeatures, selectedLanguages } = preferences
+  const uiTarget = language === 'zh-CN' ? 'zh' : language === 'zh-TW' || language === 'zh-HK' ? 'zh-Hant' : language
+  const targetLanguages = manualTargets ? preferences.targetLanguages : [uiTarget]
+  const sameLanguage = selectedLanguages.length === 1 && targetLanguages.length === 1 && selectedLanguages[0] === targetLanguages[0]
+  const languageNotice = useRef<string | undefined>(undefined)
 
-  useEffect(() => () => operation.current?.abort(), [])
-
-  useLayoutEffect(() => {
-    const current = heading.current
-    const scroller = current?.closest<HTMLElement>('.nola-onboarding__scroll')
-    if (scroller) scroller.scrollTop = 0
-    current?.focus({ preventScroll: true })
-  }, [step])
-
-  async function run(action: (bridge: NonNullable<ReturnType<typeof getBridge>>, signal: AbortSignal) => Promise<void>) {
-    if (operation.current) return
-    const controller = new AbortController()
-    operation.current = controller
-    setFailed(false)
-    try {
-      const bridge = getBridge()
-      if (!bridge) throw new Error('Desktop bridge unavailable')
-      await action(bridge, controller.signal)
-    } catch (error) {
-      if (controller.signal.aborted) return
-      setFailed(true)
-      notifyError(t('onboarding.setupFailed'), { cause: error })
-    } finally {
-      if (operation.current === controller) operation.current = null
-    }
-  }
-
-  function scan() {
-    setDone(0)
-    void run(async (bridge, signal) => {
-      const [scanned] = await Promise.all([
-        scanSetup(bridge),
-        needsCable ? actions.models.probeAudioDevices().catch(() => undefined) : undefined,
-      ])
-      signal.throwIfAborted()
-      setDone(1)
-      setInventory(scanned)
-      setPlan(recommendSetup(preferences, scanned.mainlandChina, scanned.resources, {
-        compute: settings?.compute ?? DEFAULT_COMPUTE_SETTINGS, snapshot: scanned.computeSnapshot, runtimes: scanned.runtimeSnapshot,
-      }, targetLanguage))
-    })
-  }
-
-  function selectModels(slot: ModelSlot, selection: string[]) {
-    setPreferences(current => ({
-      ...current,
-      models: { ...(setupPreferenceKey(current) === modelPreferencesFor ? current.models : {}), [slot]: selection },
-    }))
-    setModelPreferencesFor(preferenceKey)
-  }
-
-  function installConfirmed() {
-    if (!confirmed || !inventory) return
-    setProgress(undefined)
-    void run(async (bridge, signal) => {
-      if (done !== 3) {
-        setDone(2)
-        await installSetupRuntimes(bridge, confirmed.install, setProgress, signal)
-      }
-      signal.throwIfAborted()
-      setProgress(undefined)
-      setDone(3)
-      await installSetupModels(bridge, confirmed.install, inventory.mainlandChina, setProgress, signal)
-      signal.throwIfAborted()
-      await applySetupModels(bridge, confirmed.configuration, signal)
-      signal.throwIfAborted()
-      if (confirmed.installCable) {
-        setProgress({ name: installLabel })
-        await installVirtualCable(signal)
-        signal.throwIfAborted()
-      }
-      setProgress(undefined)
-      setDone(SETUP_TASKS.length)
-    })
-  }
-
-  const installWhenHidden = useEffectEvent(() => {
-    if (document.hidden && !failed) installConfirmed()
-  })
+  useEffect(() => () => {
+    operation.current?.abort()
+    operation.current = null
+  }, [])
 
   useEffect(() => {
-    if (!confirmed || done !== 1) return
-    // Electron can suspend animation frames while the window is hidden.
-    const resume = () => installWhenHidden()
-    resume()
-    document.addEventListener('visibilitychange', resume)
-    return () => document.removeEventListener('visibilitychange', resume)
-  }, [confirmed, done])
+    if (settings && settings.onboardingStatus === undefined) {
+      void updateSettings({ onboardingStatus: 'pending' }).catch(() => undefined)
+    }
+  }, [settings?.onboardingStatus, !!settings])
 
-  function moveTo(next: OnboardingStep, update?: () => void) {
-    const style = settingsStore.getState().settings?.appearance.pageTransition ?? 'fade'
-    transitionPage(style, STEPS.indexOf(next) < STEPS.indexOf(step), () => {
+  useEffect(() => {
+    if (step !== 'languages' || !sameLanguage) return
+    return () => {
+      if (languageNotice.current) dismissNotice(languageNotice.current)
+      languageNotice.current = undefined
+    }
+  }, [step, sameLanguage])
+
+  useEffect(() => {
+    const bridge = getBridge()
+    let active = true
+    if (!bridge) { setScanFailed(true); return }
+    void scanSetup(bridge).then(result => {
+      if (active) setInventory(result)
+    }, () => { if (active) setScanFailed(true) })
+    return () => { active = false }
+  }, [scanAttempt])
+
+  useLayoutEffect(() => {
+    const title = heading.current
+    const stage = title?.closest<HTMLElement>('.nola-onboarding__stage')
+    if (stage) stage.scrollTop = 0
+    title?.focus({ preventScroll: true })
+  }, [step, confirmed])
+
+  const plans = useMemo(() => {
+    if (!inventory || (step !== 'mode' && step !== 'environment')) return
+    const services = settings ? Object.values(buildConfiguredCloudModels(settings, credentials)).flat() : []
+    const device = { compute: settings?.compute ?? DEFAULT_COMPUTE_SETTINGS, snapshot: inventory.computeSnapshot,
+      runtimes: inventory.runtimeSnapshot, choices: inventory.choices }
+    const inputs = manualTargets ? preferences : { ...preferences, targetLanguages: [uiTarget] }
+    const recommend = (mode: SetupMode, size: Tier | 'balanced') =>
+      recommendSetup(inputs, inventory.mainlandChina, inventory.resources, device, mode, size, services)
+    const localPlan = (tier: Tier, plan: SetupPlan) => {
+      const install = estimateSetup(inventory, plan, inputs.selectedFeatures)
+      return { tier, plan, bytes: downloadBytes(install),
+        viable: !plan.unavailableSlots.length && !plan.unsupportedOcr.length && !install.unavailable.length }
+    }
+    const lite = localPlan('lite', recommend('local', 'lite'))
+    let full = localPlan('full', recommend('local', 'full'))
+    if (!full.viable) {
+      const fallback = localPlan('full', recommend('local', 'balanced'))
+      if (fallback.viable) full = fallback
+    }
+    if (!full.viable && lite.viable) full = { ...lite, tier: 'full' }
+    const differences = lite.viable && full.viable ? localPlanDifferences(lite.plan, full.plan) : []
+    lite.viable = differences.length > 0
+    const tiers = [lite, full]
+    const preferred = lite.viable ? lite : full
+    const local = tiers.find(item => item.tier === tier && item.viable) ?? preferred
+    const hybrid = recommend('hybrid', 'balanced')
+    const online = recommend('online', 'balanced')
+    // The mode sets initial choices. Each service can still switch to a compatible local model.
+    return { tiers, differences, preferred: preferred.tier, local: local.plan, selectedTier: local.tier,
+      online: { ...online, options: hybrid.options }, hybrid }
+  }, [inventory, step, settings, credentials, preferences, manualTargets, uiTarget, tier])
+
+  function reason(plan: SetupPlan, mode: SetupMode) {
+    const missing = [...plan.unavailableSlots]
+    if (mode === 'online' && missing.includes('ocr')) return t('onboarding.needsOcr')
+    if (plan.unsupportedOcr.length && !missing.includes('ocr')) missing.push('ocr')
+    if (missing.length) return t('onboarding.setupUnavailable', {
+      models: new Intl.ListFormat(language).format(missing.map(slot => t(`onboarding.modelSlot.${slot}`))),
+    })
+    if (mode === 'local' && !plans?.tiers.some(item => item.viable)) return t('onboarding.unsupportedOption')
+    if (mode === 'hybrid') {
+      const ids = Object.values(plan.models).flat()
+      if (!ids.some(isOnline) || ids.every(isOnline)) return t('onboarding.noCombination')
+    }
+  }
+  const reasons: Partial<Record<SetupMode, string>> = {}
+  if (plans) for (const mode of MODES) {
+    const message = reason(plans[mode], mode)
+    if (message) reasons[mode] = message
+  }
+  const recommended = plans && (!reasons.local ? 'local'
+    : !reasons.hybrid && Object.values(plans.hybrid.models).flat().some(id => !plans.hybrid.onlineNames[id]) ? 'hybrid'
+      : !reasons.online ? 'online' : !reasons.hybrid ? 'hybrid' : undefined)
+  const mode = chosenMode && !reasons[chosenMode] ? chosenMode : recommended
+  const plan = plans && mode && plans[mode]
+  const configuration = plan && resolveSetupConfiguration(plan, selections)
+  const estimate = inventory && configuration && estimateSetup(inventory, configuration, selectedFeatures)
+
+  function changePreferences(patch: Partial<OnboardingPreferences>) {
+    setPreferences(current => ({ ...current, ...patch }))
+    setSelections({})
+    setTier(undefined)
+  }
+
+  function changePage(next: OnboardingStep, backward: boolean) {
+    if (operation.current) return
+    transitionPage(settings?.appearance.pageTransition ?? 'fade', backward, () => {
       flushSync(() => {
-        update?.()
+        setConfirmed(undefined)
+        if (confirmed) setScanAttempt(attempt => attempt + 1)
+        setProgress(undefined)
+        setPhase('review')
         setStep(next)
       })
     })
   }
 
-  async function finish(status: 'completed' | 'dismissed') {
-    if (finishing.current) return
+  function move(next: OnboardingStep) {
+    changePage(next, STEPS.indexOf(next) < STEPS.indexOf(step))
+  }
+
+  async function finish() {
+    if (operation.current || finishing.current) return
     finishing.current = true
-    operation.current?.abort()
     try {
-      await getBridge()?.settings.update({ onboardingStatus: status })
-    } catch {
-      notifyError(t('onboarding.saveFailed'))
+      if (phase !== 'done' && settings?.onboardingStatus !== 'completed') {
+        await updateSettings({ onboardingStatus: 'dismissed' })
+      }
+      navigate(pathOf('home'))
+    } catch (cause) {
+      finishing.current = false
+      notifyError(t('notice.save'), { cause })
     }
-    navigate(pathOf('home'))
+  }
+
+  async function startSetup() {
+    if (operation.current || finishing.current || !estimate || !inventory || !configuration) return
+    const bridge = getBridge()
+    if (!bridge || estimate.unavailable.length) {
+      notifyError(t(bridge ? 'notice.model' : 'notice.load'), { description: estimate.unavailable.join(', ') })
+      return
+    }
+    for (const { id } of estimate.online) {
+      const preset = setupProvider(id)
+      if (!preset) continue
+      const draft = drafts[id]
+      const field = !draft?.key?.trim() ? id : preset.service === 'aliyun' && !draft.workspace?.trim() ? 'aliyun-workspace'
+        : !(draft.model ?? preset.model).trim() ? id + '-model' : undefined
+      if (field) {
+        document.getElementById(field)?.focus()
+        notifyWarning(field === id ? t('modelCloudPreview.keyRequired') : field === 'aliyun-workspace'
+          ? t('modelCloudPreview.workspaceRequired') : t('onboarding.modelIdRequired'))
+        return
+      }
+    }
+    const controller = new AbortController()
+    const { signal } = controller
+    operation.current = controller
+    const install = confirmed ?? { estimate, configuration }
+    let currentItem: string | undefined
+    let saving = false
+    try {
+      transitionPage(settings?.appearance.pageTransition ?? 'fade', false, () => {
+        flushSync(() => {
+          setConfirmed(install)
+          setPhase('running')
+          setProgress(undefined)
+        })
+      })
+      await installSetup(bridge, install.estimate, inventory.mainlandChina, progress => {
+        currentItem = progress.id
+        setProgress(progress)
+      }, signal)
+      signal.throwIfAborted()
+      saving = true
+      setProgress({ id: 'configure' })
+      await applySetupModels(bridge, install.configuration, preferences, drafts, signal)
+      signal.throwIfAborted()
+      setDrafts({})
+      setPhase('done')
+      void actions.models.loadModels().catch(() => undefined)
+      void actions.settings.loadRuntimeComponents().catch(() => undefined)
+      void actions.settings.refreshComputeDevices().catch(() => undefined)
+    } catch (cause) {
+      if (operation.current !== controller) return
+      setPhase(signal.aborted ? 'paused' : 'failed')
+      if (!signal.aborted) {
+        const { runtimes, models } = install.estimate
+        const description = [...runtimes, ...models].find(item => item.id === currentItem)?.name
+        notifyError(t(saving ? 'notice.save' : 'notice.install'), { cause, description: saving ? undefined : description })
+      }
+    } finally {
+      if (operation.current === controller) operation.current = null
+    }
   }
 
   function advance() {
-    if (finishing.current) return
-    if (isFeatures && preferences.selectedFeatures.length) moveTo('languages')
-    if (isLanguages && preferences.selectedLanguages.length) moveTo('environment')
-    if (!isEnvironment) return
-    if (failed && confirmed) installConfirmed()
-    else if (failed || done === null) scan()
-    else if (reviewing && configuration && install) {
-      if (install.unavailable.length) {
-        notifyError(t('notice.failed'), { description: [t('onboarding.setupFailed'), install.unavailable.join(', ')].join('\n') })
+    if (step === 'languages' && sameLanguage) {
+      if (languageNotice.current) dismissNotice(languageNotice.current)
+      languageNotice.current = notifyWarning(t('screen.errors.sameLanguage'))
+      return
+    }
+    if (step === 'environment') {
+      if (phase === 'done') return void finish()
+      if (phase === 'running') {
+        if (progress?.canPause) operation.current?.abort()
         return
       }
-      setConfirmed({ configuration, install, installCable: needsCable && !cable && installCable })
-      heading.current?.focus({ preventScroll: true })
-    } else if (isDone) void finish('completed')
-  }
-
-  function skip() {
-    if (finishing.current) return
-    if (isFeatures) {
-      moveTo('languages', () => setPreferences(current => ({ ...current, selectedFeatures: [] })))
-    } else if (isLanguages) {
-      moveTo('environment', () => setPreferences(current => ({ ...current, selectedLanguages: [] })))
-    } else {
-      void finish('completed')
+      void startSetup()
+      return
     }
+    if (step === 'mode' && scanFailed) {
+      setScanFailed(false)
+      setScanAttempt(attempt => attempt + 1)
+      return
+    }
+    if (step === 'mode' && plans && !mode) {
+      move('languages')
+      return
+    }
+    move(STEPS[STEPS.indexOf(step) + 1])
   }
 
-  function back() {
-    if (finishing.current) return
-    if (isLanguages) moveTo('features')
-    if (isEnvironment) moveTo('languages', () => {
-      setDone(null)
-      setPlan(undefined)
-      setInventory(undefined)
-      setConfirmed(undefined)
-      setFailed(false)
-    })
-  }
+  const title = step === 'features' ? 'featuresTitle' : step === 'languages' ? 'languagesTitle'
+    : step === 'mode' ? 'modeTitle' : phase === 'done' ? 'setupFinished' : phase === 'paused' ? 'pausedSetup' : phase === 'failed' ? 'setupFailed' : confirmed ? 'preparing'
+      : mode === 'local' ? 'localTitle' : 'hybridTitle'
+  const intro = step === 'features' ? 'featuresIntro' : step === 'languages' ? 'languagesIntro'
+    : step === 'mode' ? 'modeIntro' : undefined
+  const next = step === 'welcome' ? undefined : step === 'mode' && scanFailed || phase === 'failed' ? 'retry'
+    : step === 'mode' && plans && !mode ? 'changeLanguages'
+    : step !== 'environment' ? 'next' : phase === 'done' ? 'startUsing'
+      : phase === 'running' ? 'pauseSetup' : phase === 'paused' ? 'resumeSetup'
+        : estimate && !estimate.runtimes.length && !estimate.models.length ? 'saveSetup' : 'confirmPlan'
+  const disabled = step === 'features' ? !selectedFeatures.length : step === 'languages' ? !selectedLanguages.length || !targetLanguages.length
+    : step === 'mode' && !plans && !scanFailed || phase === 'running' && !progress?.canPause
 
-  const title = isFeatures ? 'featuresTitle' : isLanguages ? 'languagesTitle' : isDone ? 'setupFinished' : 'quickSetup'
-  const description = isFeatures ? 'featuresIntro' : isLanguages ? 'languagesIntro' : isDone ? undefined : 'environmentIntro'
-  const nextLabel = !isEnvironment ? 'next' : failed ? 'retry' : isDone ? 'startUsing' : reviewing ? 'confirmPlan' : done === null ? 'quickSetup' : undefined
-  const canSubmit = isFeatures ? preferences.selectedFeatures.length > 0 : isLanguages ? preferences.selectedLanguages.length > 0
-    : Boolean(nextLabel)
-  const canLeaveStep = !isEnvironment || done === null || reviewing || (failed && !confirmed)
-
-  return <div className="nola-onboarding" data-quick-setup={isEnvironment || undefined}>
-    {step === 'welcome' && <div className="nola-onboarding__drag nola-drag" aria-hidden="true" />}
-    <TooltipProvider delay={350}>
-      {step === 'welcome' ? <WelcomePage onContinue={() => moveTo('features')} /> : (
-        <OnboardingLayout stepIndex={isFeatures ? 0 : isLanguages ? 1 : 2}
-          submitLabel={nextLabel && t(`onboarding.${nextLabel}`)} submitDisabled={!canSubmit}
-          onSubmit={event => { event.preventDefault(); advance() }}
-          onSkip={canLeaveStep ? skip : undefined}
-          onBack={!isFeatures && canLeaveStep ? back : undefined}
-          onExit={() => void finish('dismissed')}>
-          <div className="nola-onboarding__heading">
-            <h1 id="nola-onboarding-heading" className="type-h3" ref={heading} tabIndex={-1}>{t(`onboarding.${title}`)}</h1>
-            {description && <p className="type-body text-muted-foreground">{t(`onboarding.${description}`)}</p>}
-          </div>
-          {isFeatures && <div className="nola-onboarding__stack">
-            <FeatureSelection selected={preferences.selectedFeatures}
-              toggle={feature => setPreferences(current => ({ ...current, selectedFeatures: toggleSelection(current.selectedFeatures, feature) }))} />
-            {window.nolaTranslator?.isWindows !== false && preferences.selectedFeatures.includes('game') && <Field className="flex-row items-center justify-between">
-              <FieldLabel htmlFor="onboarding-game-hook">{t('onboarding.gameHookOnly')}</FieldLabel>
-              <Switch id="onboarding-game-hook" checked={preferences.gameHookOnly ?? false}
-                onCheckedChange={gameHookOnly => setPreferences(current => ({ ...current, gameHookOnly }))}><SwitchThumb /></Switch>
-            </Field>}
-            {preferences.selectedFeatures.includes('manga') && <Field className="flex-row items-center justify-between">
-              <FieldLabel htmlFor="onboarding-comic-fonts">{t('onboarding.matchComicFonts')}</FieldLabel>
-              <Switch id="onboarding-comic-fonts" checked={preferences.matchComicFonts ?? false}
-                onCheckedChange={matchComicFonts => setPreferences(current => ({ ...current, matchComicFonts }))}><SwitchThumb /></Switch>
-            </Field>}
-          </div>}
-          {isLanguages && <LanguageSelection target={targetLanguage}
-            setTarget={targetLanguage => setPreferences(current => ({ ...current, targetLanguage }))} selected={preferences.selectedLanguages}
-            toggle={code => setPreferences(current => ({ ...current, selectedLanguages: toggleSelection(current.selectedLanguages, code) }))}
-            query={query} setQuery={setQuery} showAll={showAll} setShowAll={setShowAll} />}
-          {isEnvironment && done !== null && <EnvironmentProgress done={done} recommendationReady={done === 1 && Boolean(plan)}
-            failed={failed} progress={progress}
-            onRecommendationClosed={() => { if (confirmed && done === 1) installConfirmed() }}
-            recommendation={reviewing && plan && configuration && install ? <>
-              <EnvironmentSetup plan={plan} configuration={configuration} onModelsChange={selectModels} />
-              <EnvironmentInstallList plan={install} driver={needsCable && !cable ? <Field className="flex-row items-center">
-                <Checkbox id="onboarding-vb-cable" checked={installCable} onCheckedChange={setInstallCable} />
-                <FieldLabel htmlFor="onboarding-vb-cable">{cableName}</FieldLabel>
-              </Field> : undefined} />
-            </> : undefined} />}
-        </OnboardingLayout>
-      )}
-    </TooltipProvider>
-  </div>
+  return <TooltipProvider delay={350}>
+    <OnboardingLayout step={step} next={next && t(`onboarding.${next}`)} disabled={disabled}
+      advance={advance} running={phase === 'running'} locked={phase === 'running'} onBack={confirmed ? () => changePage(step, true) : undefined} move={move} exit={finish}>
+      {step === 'welcome' ? <WelcomePage onContinue={() => move('features')} /> : <>
+        <div className="nola-onboarding__heading">
+          <h1 id="nola-onboarding-heading" className="type-h3" ref={heading} tabIndex={-1}>{t(`onboarding.${title}`)}</h1>
+          {intro && <p className="type-muted">{t(`onboarding.${intro}`)}</p>}
+        </div>
+        {step === 'features' && <FeatureSelection selected={selectedFeatures}
+          toggle={value => changePreferences({ selectedFeatures: toggle(selectedFeatures, value) })} />}
+        {step === 'languages' && <>
+          <LanguageSelection selected={selectedLanguages} toggle={code => changePreferences({ selectedLanguages: toggle(selectedLanguages, code) })} />
+          <LanguageSelection target selected={targetLanguages} toggle={code => {
+            setManualTargets(true)
+            changePreferences({ targetLanguages: toggle(targetLanguages, code) })
+          }} />
+        </>}
+        {step === 'mode' && (plans ? <ModeSelection mode={mode} recommended={recommended} reasons={reasons} select={value => {
+          if (mode !== value) setSelections({})
+          setMode(value)
+        }} /> : <div className="grid justify-items-center gap-3" role="status">
+          {!scanFailed && <Skeleton className="h-2 w-48" />}{t(scanFailed ? 'onboarding.setupFailed' : 'onboarding.task.detectDevice')}
+        </div>)}
+        {confirmed && <EnvironmentProgress estimate={confirmed.estimate} progress={progress} phase={phase} />}
+        {step === 'environment' && !confirmed && plans && mode && plan && configuration && estimate && inventory &&
+          <EnvironmentSetup mode={mode} plan={plan} configuration={configuration} resources={inventory.resources}
+            estimate={estimate} tier={plans.selectedTier} tiers={plans.tiers} preferred={plans.preferred}
+            differences={plans.differences} selectTier={setTier}
+            drafts={drafts} changeDraft={(id, patch) => setDrafts(current => ({ ...current, [id]: { ...current[id], ...patch } }))}
+            change={(slot, value) => setSelections(current => ({ ...current, [slot]: value }))} />}
+      </>}
+    </OnboardingLayout>
+  </TooltipProvider>
 }

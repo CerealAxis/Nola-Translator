@@ -99,7 +99,9 @@ export type RuntimeRecipeState = RuntimeRecipe & { installed: boolean; available
 export type HardwareInventory = {
   adapters: { name: string; vendor: 'nvidia' | 'amd' | 'intel' | 'other'; driver: string; hardwareId: string }[]
   nvidiaDriver: string | null
+  maxCudaVersion?: string | null
   onnxCuda12Available?: boolean
+  onnxCuda13Available?: boolean
   notes: string[]
 }
 export type RuntimeRecommendation = { engineId: string | null; llamaId: string | null; reasons: string[] }

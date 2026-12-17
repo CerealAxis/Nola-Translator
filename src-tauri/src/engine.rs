@@ -431,11 +431,38 @@ pub async fn handle(app: &AppHandle, ch: &str, args: &[Value]) -> Reply {
         "engine:list-devices" => ("listDevices", json!({}), "devices"),
         "engine:list-compute-devices" => ("listComputeDevices", json!({}), "computeDevices"),
         "engine:list-resources" => ("listResources", json!({}), "resources"),
-        "engine:manage-resource" => (
-            "manageResource",
-            json!({"resourceId":a,"action":b,"downloadSource":c}),
-            "resourceActionResult",
-        ),
+        "engine:manage-resource" => {
+            let catalog = engine
+                .request("listResources", json!({}), "resources")
+                .await?;
+            let kind = catalog["resources"]
+                .as_array()
+                .and_then(|items| items.iter().find(|item| item["resourceId"] == *a))
+                .and_then(|item| item["kind"].as_str());
+            let network = &crate::settings(app)["network"];
+            // The vision backend owns these models and publishes their state to listResources.
+            if matches!(kind, Some("ocrModel" | "detectModel" | "inpaintModel")) {
+                let (method, route) = match b.and_then(Value::as_str) {
+                    Some("install") => (reqwest::Method::POST, "screen/ocr/install"),
+                    Some("cancel") => (reqwest::Method::DELETE, "screen/ocr/install"),
+                    Some("remove") => (reqwest::Method::DELETE, "screen/ocr"),
+                    _ => return Err("invalidMessage".into()),
+                };
+                let mut request = backend(app, method.clone(), route)
+                    .await?
+                    .query(&[("resource_id", a.as_str().ok_or("invalidMessage")?)]);
+                if method == reqwest::Method::POST {
+                    request = request.json(&json!({"source":c,"network":network}));
+                }
+                let mut result = response(request).await?;
+                return Ok(result["resource"].take());
+            }
+            (
+                "manageResource",
+                json!({"resourceId":a,"action":b,"downloadSource":c,"network":network}),
+                "resourceActionResult",
+            )
+        }
         "model:configure" => (
             "configureModel",
             json!({"resourceId":a,"configuration":b}),

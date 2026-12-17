@@ -39,6 +39,7 @@ export const DEFAULT_MEETING_MODE: MeetingModeSettings = {
 }
 
 export type MeetingSurface = 'meeting' | 'game'
+export const gameSettingsKey = 'nola:game-voice-settings:v1'
 
 export function meetingAudioIssue(mode: MeetingModeSettings, surface: MeetingSurface = 'meeting') {
   const speech = surface === 'game' || mode.speechEnabled !== false

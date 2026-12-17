@@ -1,154 +1,122 @@
-import { useState, type ReactNode } from 'react'
-import { Check, Circle, CircleAlert, LoaderCircle } from 'lucide-react'
-import { AnimatePresence, motion, useIsPresent } from 'motion/react'
-import { Card, CardContent } from '@/components/ui/card'
-import { Field } from '@/components/ui/field'
-import { Button } from '@/components/ui/button'
-import { Select, SelectContent, SelectFieldLabel, SelectGroup, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
+import { Check, CircleCheck } from 'lucide-react'
+import { Badge } from '@/components/ui/badge'
+import { Progress, ProgressLabel } from '@/components/ui/progress'
+import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
 import { useI18n } from '@/i18n'
-import { usePrefersReducedMotion } from '@/theme/motion-preferences'
-import { languageName } from '../../../shared/languages'
-import { MODEL_SLOTS, type ModelSlot } from './onboarding.store'
-import type { SetupInstallPlan, SetupProgress } from './setup-install'
-import { MODEL_OPTIONS, SETUP_TASKS, type SetupConfiguration, type SetupPlan } from './setup-plan'
+import { formatBytes } from '../models/ModelCard'
+import type { ModelSlot, SetupMode, Tier } from './onboarding.store'
+import { ServiceForm, type ServiceProps } from './ServiceForm'
+import { downloadBytes, type SetupEstimate, type SetupProgress } from './setup-install'
+import { localModelTitle, type SetupPlan } from './setup-plan'
 
-const NO_MODEL = 'none'
-
-interface EnvironmentSetupProps {
-  plan: SetupPlan
-  configuration: SetupConfiguration
-  onModelsChange: (slot: ModelSlot, selection: string[]) => void
+interface SetupProps extends ServiceProps {
+  mode: SetupMode
+  tier: Tier
+  preferred: Tier
+  tiers: { tier: Tier; viable: boolean; bytes: number; plan: SetupPlan }[]
+  differences: ModelSlot[]
+  selectTier: (tier: Tier) => void
+  estimate: SetupEstimate
 }
 
-export function EnvironmentSetup({ plan, configuration, onModelsChange }: EnvironmentSetupProps) {
-  const { language, t } = useI18n()
-  const [showAll, setShowAll] = useState(false)
-  const none = t('onboarding.noModel')
-  const list = new Intl.ListFormat(language)
-  const number = new Intl.NumberFormat(language)
-  const languageNames = (codes: string[]) => list.format(codes.map(code => languageName(code, language)))
-
-  return <Card size="sm" role="group" aria-labelledby="nola-onboarding-recommendation">
-      <CardContent className="nola-onboarding__stack">
-        <div className="nola-onboarding__model-grid">
-          {MODEL_SLOTS.filter(slot => slot !== 's2s' && (showAll || slot !== 'textDetection' && (
-            plan.models[slot].length || configuration.models[slot].length
-            || plan.unavailableSlots.includes(slot) || slot === 'asr' && plan.unsupportedAsr.length
-            || slot === 'ocr' && plan.unsupportedOcr.length
-          ))).map(slot => {
-            const items = MODEL_OPTIONS[slot]
-            const selected = configuration.models[slot]
-            const selectionLabel = selected.length > 1
-              ? t('onboarding.selectedModels', { count: number.format(selected.length) })
-              : items[selected[0]] ?? none
-            return <Field key={slot}>
-              <Select multiple value={selected} onValueChange={value => onModelsChange(slot, value.includes(NO_MODEL) ? [] : value)}>
-                <SelectFieldLabel>{t(`onboarding.modelSlot.${slot}`)}</SelectFieldLabel>
-                <SelectTrigger title={selectionLabel}>
-                  <SelectValue>{selectionLabel}</SelectValue>
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectGroup>
-                    <SelectItem value={NO_MODEL}>{none}</SelectItem>
-                    {Object.entries(items).filter(([id]) => plan.availableModels.has(id))
-                      .map(([id, name]) => <SelectItem key={id} value={id}>{name}</SelectItem>)}
-                  </SelectGroup>
-                </SelectContent>
-              </Select>
-            </Field>
-          })}
-        </div>
-        {!!plan.unsupportedAsr.length && <p className="type-muted text-muted-foreground">
-          {t('onboarding.asrCoverage', { languages: languageNames(plan.unsupportedAsr) })}
-        </p>}
-        {!!plan.unsupportedOcr.length && <p className="type-muted text-muted-foreground">
-          {t('onboarding.ocrCoverage', { languages: languageNames(plan.unsupportedOcr) })}
-        </p>}
-        {plan.unavailableSlots.some(slot => !configuration.models[slot].length) && <p className="type-muted text-muted-foreground">
-          {t('onboarding.setupUnavailable', { models: list.format(plan.unavailableSlots.filter(slot => !configuration.models[slot].length)
-            .map(slot => t(`onboarding.modelSlot.${slot}`))) })}
-        </p>}
-        <Button type="button" variant="link" className="self-start" aria-expanded={showAll} onClick={() => setShowAll(value => !value)}>
-          {t(showAll ? 'onboarding.hideModelOptions' : 'onboarding.moreModelOptions')}
-        </Button>
-      </CardContent>
-  </Card>
+function LocalPlans({ tiers, tier, preferred, differences, selectTier }: SetupProps) {
+  const { t } = useI18n()
+  return <ToggleGroup className="nola-setup__tiers" value={[tier]} aria-labelledby="nola-onboarding-heading"
+    onValueChange={values => { if (values[0]) selectTier(values[0]) }}>
+    {tiers.map(item => <ToggleGroupItem key={item.tier} value={item.tier} disabled={!item.viable}>
+      <span className="nola-choice__top">
+        <span className="type-body font-semibold">{t(`onboarding.${item.tier}Title`)}</span>
+        {!item.viable
+          ? <Badge variant="secondary">{t('onboarding.unsupportedOption')}</Badge>
+          : preferred === item.tier && <Badge variant="secondary">{t('onboarding.recommended')}</Badge>}
+        {item.viable && <span className="ml-auto type-muted font-mono text-muted-foreground">
+          {item.bytes ? formatBytes(item.bytes) : t('gateway.ready')}
+        </span>}
+      </span>
+      <span className="type-muted text-muted-foreground">
+        {item.tier === 'lite' ? t('onboarding.liteSummary')
+          : t(differences.length ? 'onboarding.fullSummary' : 'onboarding.singlePlanSummary')}
+      </span>
+      {differences.length > 0 && <span className="nola-choice__note grid gap-2 type-muted">
+        {differences.map(slot => {
+          const id = item.plan.defaults[slot]
+          return <span key={slot} className="flex flex-wrap items-center justify-between gap-1">
+            <span className="text-muted-foreground">{t(`onboarding.modelSlot.${slot}`)}</span>
+            <span>{id ? localModelTitle(item.plan.options[slot][id]) : t('onboarding.noModel')}</span>
+          </span>
+        })}
+      </span>}
+    </ToggleGroupItem>)}
+  </ToggleGroup>
 }
 
-export function EnvironmentInstallList({ plan, driver }: { plan: SetupInstallPlan; driver?: ReactNode }) {
-  const { language, t } = useI18n()
-  const size = new Intl.NumberFormat(language, { style: 'unit', unit: 'megabyte', maximumFractionDigits: 1 })
-  const groups = [
-    { key: 'setupModelFiles' as const, items: plan.models.filter(item => !item.id.startsWith('python-')) },
-    { key: 'setupOnline' as const, items: plan.online },
-  ].filter(group => group.items.length)
-  if (!groups.length && !driver) return null
-
-  return <section className="nola-onboarding__summary" aria-label={t('onboarding.installList')}>
-    {groups.map(group => <div key={group.key}>
-      <h2 className="type-small">{t(`onboarding.${group.key}`)}</h2>
-      <ul className="nola-onboarding__install-items type-body text-muted-foreground">
-        {group.items.map(item => <li key={item.id}>{item.name}{item.bytes ? ` · ${size.format(item.bytes / 1e6)}` : ''}</li>)}
+export function EnvironmentSetup(props: SetupProps) {
+  const { t } = useI18n()
+  const { mode, estimate } = props
+  const downloads = [...estimate.runtimes, ...estimate.models]
+  const total = downloadBytes(estimate)
+  return <div className="nola-setup" data-services={mode !== 'local' || undefined}>
+    {mode === 'local' ? <LocalPlans {...props} /> : <ServiceForm {...props} />}
+    {!!(downloads.length || estimate.ready.length) && <section className="nola-setup__resources">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h2 className="type-body font-semibold">{t('onboarding.setupModelFiles')}</h2>
+        {total > 0 && <span className="type-muted tabular-nums text-muted-foreground">
+          {t('onboarding.installList')} {formatBytes(total)}
+        </span>}
+        {!downloads.length &&
+          <span className="type-muted text-muted-foreground">{t('gateway.ready')}</span>}
+      </div>
+      <ul className="nola-setup__list type-muted">
+        {downloads.map(item => <li key={item.id}>
+          <span>{item.name}</span><span className="font-mono text-muted-foreground">{item.bytes !== undefined ? formatBytes(item.bytes) : t('onboarding.waitingItem')}</span>
+        </li>)}
+        {estimate.ready.map(item => <li key={item.id}>
+          <span>{item.name}</span><Check className="size-4 text-success" aria-label={t('onboarding.completeItem')} />
+        </li>)}
       </ul>
-    </div>)}
-    {driver && <div>
-      <h2 className="type-small">{t('onboarding.setupDrivers')}</h2>
-      {driver}
-    </div>}
-  </section>
+    </section>}
+  </div>
 }
 
-function RecommendationPanel({ children }: { children: ReactNode }) {
-  const present = useIsPresent()
-  const reducedMotion = usePrefersReducedMotion()
-  return <motion.div className="nola-onboarding__recommendation" inert={!present}
-    initial={{ height: 0, opacity: 0 }} animate={{ height: 'auto', opacity: 1 }} exit={{ height: 0, opacity: 0 }}
-    transition={{
-      height: { duration: reducedMotion ? 0 : 0.24, ease: [0.16, 1, 0.3, 1] },
-      opacity: { duration: reducedMotion ? 0 : 0.17, ease: [0.16, 1, 0.3, 1] },
-    }}>
-    <div className="nola-onboarding__recommendation-body nola-onboarding__stack">{children}</div>
-  </motion.div>
-}
-
-export function EnvironmentProgress({ done, recommendationReady, recommendation, onRecommendationClosed, failed, progress }: {
-  done: number
-  recommendationReady: boolean
-  recommendation?: ReactNode
-  onRecommendationClosed: () => void
-  failed: boolean
+export function EnvironmentProgress({ estimate, phase, progress }: {
+  estimate: SetupEstimate
+  phase: 'review' | 'running' | 'paused' | 'failed' | 'done'
   progress?: SetupProgress
 }) {
-  const { language, t } = useI18n()
-  const reducedMotion = usePrefersReducedMotion()
-  const percent = progress?.fraction === undefined ? '' : new Intl.NumberFormat(language, { style: 'percent' }).format(progress.fraction)
-  return <section className="nola-onboarding__stack" aria-label={t('onboarding.setupProgress')}>
-    <div className="nola-onboarding__progress-caption">
-      <span>{t('onboarding.setupProgress')}</span>
-      <span>{done} / {SETUP_TASKS.length}</span>
-    </div>
-    <progress className="nola-onboarding__progress" value={done} max={SETUP_TASKS.length} aria-label={t('onboarding.setupProgress')} />
-    <p role="status" className="sr-only">
-      {done === SETUP_TASKS.length ? t('onboarding.setupFinished') : t(failed ? 'onboarding.setupFailed'
-        : recommendationReady ? 'onboarding.confirmPlan' : `onboarding.task.${SETUP_TASKS[done]}`)}
-    </p>
-    <ol className="nola-onboarding__tasks">
-      {SETUP_TASKS.map((task, index) => {
-        const running = index === done && !recommendationReady && !failed
-        const Icon = index < done ? Check : running ? LoaderCircle : index === done && failed ? CircleAlert : Circle
-        return <li key={task} aria-current={index === done ? 'step' : undefined} data-done={index < done || undefined}>
-          <div className="nola-onboarding__task-row" id={index === 1 ? 'nola-onboarding-recommendation' : undefined}>
-            <Icon className={running && !reducedMotion ? 'nola-spinner' : undefined} aria-hidden="true" />
-            {t(`onboarding.task.${task}`)}
-          </div>
-          {index === done && progress && <p className="type-muted text-muted-foreground pl-6">
-            {progress.name}{percent ? ` · ${percent}` : ''}
-          </p>}
-          {index === 1 && <AnimatePresence onExitComplete={onRecommendationClosed}>
-            {recommendation && <RecommendationPanel key="recommendation">{recommendation}</RecommendationPanel>}
-          </AnimatePresence>}
+  const { t } = useI18n()
+  const downloads = [...estimate.runtimes, ...estimate.models]
+  const tasks = [...downloads, { id: 'configure', name: t('onboarding.checkSetup') }]
+  const items = [...estimate.ready, ...tasks]
+  const index = tasks.findIndex(item => item.id === progress?.id)
+  const current = phase === 'done' ? items.length : estimate.ready.length + Math.max(index, 0)
+  const fraction = progress?.fraction ?? 0
+  const total = downloadBytes(estimate)
+  const bytes = downloads.reduce((sum, item, index) => {
+    const position = estimate.ready.length + index
+    return sum + (item.bytes ?? 0) * (position < current ? 1 : position === current ? fraction : 0)
+  }, 0)
+  return <section className="nola-setup__progress">
+    {phase === 'done' ? <CircleCheck className="mx-auto size-12 text-primary" aria-hidden="true" /> : <Progress value={100 * (total ? bytes / total : (Math.max(0, index) + fraction) / tasks.length)} aria-label={t('onboarding.setupProgress')}>
+      <ProgressLabel className="w-full text-center tabular-nums">
+        {total ? `${formatBytes(bytes)} / ${formatBytes(total)}` : `${Math.round(100 * (Math.max(0, index) + fraction) / tasks.length)}%`}
+      </ProgressLabel>
+    </Progress>}
+    <ul className="nola-setup__list type-body">
+      {items.map(({ id, name }, index) => {
+        const active = index === current
+        const done = index < current
+        const percent = done ? 100 : active ? Math.round(fraction * 100) : 0
+        return <li key={id} aria-current={active ? 'step' : undefined} data-complete={done}>
+          <Progress value={percent} className="w-full gap-2">
+            <ProgressLabel className="flex w-full items-center justify-between gap-2 type-muted">
+              <span>{name}</span>
+              <span className="tabular-nums">{done ? t('onboarding.completeItem')
+                : !active ? t('onboarding.waitingItem') : phase === 'paused' ? t('onboarding.pausedSetup')
+                  : phase === 'failed' ? t('gateway.failed') : `${percent}%`}</span>
+            </ProgressLabel>
+          </Progress>
         </li>
       })}
-    </ol>
+    </ul>
   </section>
 }

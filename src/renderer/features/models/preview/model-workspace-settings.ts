@@ -231,9 +231,7 @@ function fixedPatch(settings: AppSettings, connection: Connection, previous?: Co
   return patch
 }
 
-export async function saveWorkspaceConnection(connection: Connection, previous?: Connection, removing = false, keepCredential = false): Promise<void> {
-  const settings = stores.settings.getState().settings
-  if (!settings) throw new Error('Model settings are unavailable')
+export function workspaceConnectionPatch(settings: AppSettings, connection: Connection, previous?: Connection, removing = false) {
   let models = connection.capability === 'LLM' ? connection.models.map(model => ({
     ...model, profileId: model.profileId ?? (connection.id.startsWith('provider_') ? `${connection.id}_${randomId()}` : randomId()),
   })) : astrBotSpeechPreset(connection.service)
@@ -262,7 +260,14 @@ export async function saveWorkspaceConnection(connection: Connection, previous?:
     managedBindings.add(modelPolicyKey(fixedKind(connection), fixedBinding(connection)))
   }
   const modelWorkspace = modelWorkspaceSchema.parse({ ...workspace, connections, managedBindings: [...managedBindings] })
+  return { patch: { ...patch, modelWorkspace }, slot, key, models }
+}
+
+export async function saveWorkspaceConnection(connection: Connection, previous?: Connection, removing = false, keepCredential = false): Promise<void> {
+  const settings = stores.settings.getState().settings
+  if (!settings) throw new Error('Model settings are unavailable')
+  const { patch, slot, key } = workspaceConnectionPatch(settings, connection, previous, removing)
   if (slot && key.trim()) await actions.models.setTranslationCredential(slot, key.trim())
-  await updateSettings({ ...patch, modelWorkspace })
+  await updateSettings(patch)
   if (removing && slot && !keepCredential) await actions.models.setTranslationCredential(slot, '')
 }

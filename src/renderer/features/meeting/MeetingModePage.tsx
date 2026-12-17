@@ -14,7 +14,7 @@ import { followGatewayBinding } from '../../../shared/model-policy'
 import { TtsVoiceSelector } from '@/components/tts/TtsVoiceSelector'
 import { canSpeak } from '@/components/tts/use-voice-compatibility'
 import { LanguageDirectionSelect } from '@/components/primitives/LanguageDirectionSelect'
-import { DEFAULT_MEETING_MODE, meetingAudioIssue, meetingModeSettingsSchema, type MeetingModeSettings, type MeetingModeSnapshot, type MeetingSurface } from '../../../shared/meeting-mode'
+import { DEFAULT_MEETING_MODE, gameSettingsKey, meetingAudioIssue, meetingModeSettingsSchema, type MeetingModeSettings, type MeetingModeSnapshot, type MeetingSurface } from '../../../shared/meeting-mode'
 import { isVbCableEndpoint, meetingCables } from '../../../shared/virtual-audio'
 import { DEFAULT_SETTINGS, defaultRealtimeS2s } from '../../../shared/settings'
 import { PageHeader } from '@/components/primitives'
@@ -49,7 +49,6 @@ const deviceLabels = {
   microphoneId: 'meeting.microphone', headphonesId: 'meeting.headphones',
 } as const
 
-const gameSettingsKey = 'nola:game-voice-settings:v1'
 
 export function useMeetingTranslation(surface: MeetingSurface = 'meeting', enabled = true) {
   const copy = useMeetingCopy()

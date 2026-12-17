@@ -1,15 +1,25 @@
-import { useMemo } from 'react'
-import { ArrowLeftRight, BookOpen, Check, Gamepad2, MessagesSquare, ScanText, Search, Video } from 'lucide-react'
+import { useMemo, useRef, useState } from 'react'
+import { AudioLines, BookOpen, Check, ChevronDown, ChevronUp, Gamepad2, Headphones, MessagesSquare, ScanText, Search } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { InputGroup, InputGroupAddon, InputGroupInput } from '@/components/ui/input-group'
 import { useI18n } from '@/i18n'
-import { LanguageSelect } from '@/components/primitives/LanguageDirectionSelect'
-import { Field, FieldLabel } from '@/components/ui/field'
+import { Card } from '@/components/ui/card'
+import { FieldLabel } from '@/components/ui/field'
+import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
+import { Checkbox } from '@/components/ui/checkbox'
+import { Badge } from '@/components/ui/badge'
 import { LANGUAGE_CODES, languageName } from '../../../shared/languages'
-import { ONBOARDING_FEATURES, type OnboardingFeature } from './onboarding.store'
+import { MODES, ONBOARDING_FEATURES, type OnboardingFeature, type SetupMode } from './onboarding.store'
 
-const featureIcons = { 'realtime-video': Video, bidirectional: ArrowLeftRight, game: Gamepad2, screen: ScanText, manga: BookOpen, assistant: MessagesSquare }
-const commonLanguages = ['zh', 'zh-Hant', 'en', 'ja', 'ko', 'fr', 'de', 'es', 'ru', 'pt', 'it', 'ar', 'hi', 'vi', 'th', 'id']
+const features = {
+  'realtime-video': { title: 'nav.workspace', Icon: AudioLines },
+  bidirectional: { title: 'meeting.title', Icon: Headphones },
+  game: { title: 'suite.gameTitle', Icon: Gamepad2 },
+  screen: { title: 'screen.title', Icon: ScanText },
+  manga: { title: 'suite.comicTitle', Icon: BookOpen },
+  assistant: { title: 'workbench.title', Icon: MessagesSquare },
+} as const
+const commonLanguages = ['zh', 'en', 'ja', 'ko', 'zh-Hant', 'fr', 'de', 'es', 'ru', 'pt']
 const orderedLanguages = [...new Set([...commonLanguages, ...LANGUAGE_CODES])]
 
 function languageEndonym(code: string): string {
@@ -30,63 +40,99 @@ export function FeatureSelection({ selected, toggle }: { selected: OnboardingFea
   const { t } = useI18n()
   return <div className="nola-onboarding__options" role="group" aria-labelledby="nola-onboarding-heading">
     {ONBOARDING_FEATURES.map(feature => {
-      const Icon = featureIcons[feature]
-      const checked = selected.includes(feature)
-      return <Button key={feature} type="button" variant="secondary" className="nola-onboarding__choice"
-        aria-pressed={checked} tooltip={t(`onboarding.featureHint.${feature}`)} onClick={() => toggle(feature)}>
-        <Icon data-icon="inline-start" aria-hidden="true" />
-        <span className="min-w-0 truncate">{t(`onboarding.feature.${feature}`)}</span>
-        <Check className="nola-onboarding__check" aria-hidden="true" />
-      </Button>
+      const { title, Icon } = features[feature]
+      return <Card key={feature} className="nola-choice">
+        <FieldLabel htmlFor={feature} className="nola-choice__label">
+          <span className="nola-choice__top">
+            <Icon aria-hidden="true" />
+            <Checkbox id={feature} checked={selected.includes(feature)} onCheckedChange={() => toggle(feature)} />
+          </span>
+          <span className="type-body font-semibold">{t(title)}</span>
+          <span className="type-muted font-normal">{t(`onboarding.featureHint.${feature}`)}</span>
+        </FieldLabel>
+      </Card>
     })}
   </div>
 }
 
-interface LanguageSelectionProps {
-  target: string
-  setTarget: (code: string) => void
-  selected: string[]
-  toggle: (code: string) => void
-  query: string
-  setQuery: (query: string) => void
-  showAll: boolean
-  setShowAll: (value: boolean) => void
+export function ModeSelection({ mode, recommended, reasons, select }: {
+  mode?: SetupMode
+  recommended?: SetupMode
+  reasons: Partial<Record<SetupMode, string>>
+  select: (mode: SetupMode) => void
+}) {
+  const { t } = useI18n()
+  return <ToggleGroup className="nola-onboarding__modes" aria-labelledby="nola-onboarding-heading"
+    value={mode ? [mode] : []} onValueChange={values => { if (values[0]) select(values[0]) }}>
+    {MODES.map(value => <ToggleGroupItem key={value} value={value} disabled={!!reasons[value]}>
+      <span className="nola-choice__top">
+        <span className="type-body font-semibold">{t(`onboarding.${value}`)}</span>
+        {recommended === value && <Badge variant="secondary">{t('onboarding.recommended')}</Badge>}
+        <span aria-hidden="true" className="nola-choice__indicator" />
+      </span>
+      <span className="type-muted text-muted-foreground">{t(`onboarding.${value}Info`)}</span>
+      <span className="nola-choice__benefits">
+        <span><Check aria-hidden="true" />{t(`onboarding.${value}Benefit`)}</span>
+        <span><Check aria-hidden="true" />{t(`onboarding.${value}Benefit2`)}</span>
+      </span>
+      <span className="nola-choice__note type-muted text-muted-foreground">{reasons[value] || t(`onboarding.${value}Note`)}</span>
+    </ToggleGroupItem>)}
+  </ToggleGroup>
 }
 
-export function LanguageSelection({ target, setTarget, selected, toggle, query, setQuery, showAll, setShowAll }: LanguageSelectionProps) {
+export function LanguageSelection({ target = false, selected, toggle }: {
+  target?: boolean
+  selected: string[]
+  toggle: (code: string) => void
+}) {
   const { language, t } = useI18n()
+  const list = useRef<HTMLDivElement>(null)
+  const [query, setQuery] = useState('')
+  const [showAll, setShowAll] = useState(false)
   const options = useMemo(() => orderedLanguages.map(code => {
     const name = languageEndonym(code)
     const localized = languageName(code, language)
     return { code, name, localized, search: searchText(`${code} ${name} ${localized} ${languageName(code, 'en')}`) }
   }), [language])
   const filter = searchText(query.trim())
-  const visible = options.filter(({ code, search }) => filter ? search.includes(filter)
-    : showAll || commonLanguages.includes(code) || selected.includes(code))
-
-  return <div className="nola-onboarding__stack">
-    <Field>
-      <FieldLabel>{t('suite.targetLanguage')}</FieldLabel>
-      <LanguageSelect label={t('suite.targetLanguage')} codes={orderedLanguages} value={target} onChange={setTarget} />
-    </Field>
-    <p className="type-body font-medium">{t('settings.sourceLanguage')}</p>
-    <InputGroup>
+  const matches = options.filter(({ code, search }) => filter ? search.includes(filter) : showAll || commonLanguages.includes(code))
+  const visible = filter || showAll ? matches : options.filter(({ code }) => selected.includes(code) || commonLanguages.includes(code))
+  const title = t(target ? 'suite.targetLanguage' : 'settings.sourceLanguage')
+  return <section className="nola-onboarding__languages" aria-label={title}>
+    <div className="flex items-center gap-2">
+      <h2 className="type-body font-semibold">{title}</h2>
+      <span className="type-muted text-muted-foreground tabular-nums">{selected.length}{target && ' / 3'}</span>
+      <Button className="ml-auto" variant="bare" size="sm" aria-expanded={showAll} onClick={() => {
+        setQuery('')
+        setShowAll(!showAll)
+        if (list.current) list.current.scrollTop = 0
+      }}>
+        {t(showAll ? 'onboarding.commonLanguages' : 'onboarding.allLanguages')}
+        {showAll ? <ChevronUp data-icon="inline-end" /> : <ChevronDown data-icon="inline-end" />}
+      </Button>
+    </div>
+    {showAll && <InputGroup>
       <InputGroupAddon aria-hidden="true"><Search /></InputGroupAddon>
-      <InputGroupInput type="search" aria-label={t('onboarding.searchLanguages')} placeholder={t('onboarding.searchLanguages')}
-        value={query} onChange={event => setQuery(event.target.value)} />
-    </InputGroup>
-    {visible.length ? <div className="nola-onboarding__options nola-onboarding__languages" role="group" aria-labelledby="nola-onboarding-heading">
+      <InputGroupInput autoFocus type="search" aria-label={`${title} · ${t('onboarding.searchLanguages')}`} placeholder={t('onboarding.searchLanguages')}
+        value={query} onChange={event => {
+          setQuery(event.target.value)
+          if (list.current) list.current.scrollTop = 0
+        }} />
+    </InputGroup>}
+    <ToggleGroup ref={list} multiple value={selected} className="nola-onboarding__chips nola-scrollbar" aria-label={title}
+      onValueChange={values => {
+        const changed = values.find(value => !selected.includes(value)) ?? selected.find(value => !values.includes(value))
+        if (changed) toggle(changed)
+      }}>
       {visible.map(({ code, name, localized }) => {
         const checked = selected.includes(code)
-        return <Button key={code} type="button" variant="secondary" className="nola-onboarding__choice"
-          aria-pressed={checked} tooltip={localized} onClick={() => toggle(code)}>
-          <span className="min-w-0 truncate">{name}</span>
-          <Check className="nola-onboarding__check" aria-hidden="true" />
-        </Button>
+        return <ToggleGroupItem key={code} value={code} disabled={!checked && target && selected.length >= 3}
+          title={name} aria-label={localized}>
+          <span className="min-w-0 truncate">{localized}</span>
+          {checked && <Check data-icon="inline-end" />}
+        </ToggleGroupItem>
       })}
-    </div> : <p className="text-muted-foreground" role="status">{t('onboarding.noLanguages')}</p>}
-    {!filter && <Button type="button" variant="link" className="self-start" onClick={() => setShowAll(!showAll)}>
-      {t(showAll ? 'onboarding.commonLanguages' : 'onboarding.allLanguages')}
-    </Button>}
-  </div>
+    </ToggleGroup>
+    {!matches.length && <p className="type-muted text-muted-foreground" role="status">{t('onboarding.noLanguages')}</p>}
+  </section>
 }
