@@ -6,6 +6,7 @@ import type { VideoCue, VideoRequest, VideoStage, VideoProgress } from '../share
 import type { DirectModelRequest } from '../shared/agent-workspace'
 
 type Invoke = (channel: string, args: unknown[]) => Promise<unknown>
+type MediaSource = string | { meetingId: string }
 interface MediaServices extends VideoServices {
   invoke: Invoke
   progress(event: VideoProgress): void
@@ -16,7 +17,7 @@ interface Analysis { levels: number[]; samples: number; log: string }
 interface Probe { width: number; log: string }
 interface Destination { folder?: string; name: string }
 
-async function withTask<T>(invoke: Invoke, hash: string, signal: AbortSignal, run: (call: <U>(channel: string, data?: unknown) => Promise<U>) => Promise<T>) {
+async function withTask<T>(invoke: Invoke, hash: MediaSource, signal: AbortSignal, run: (call: <U>(channel: string, data?: unknown) => Promise<U>) => Promise<T>) {
   signal.throwIfAborted()
   const token = await invoke('video:open-task', [hash])
   const close = () => invoke('video:close-task', [token])
@@ -47,8 +48,9 @@ export async function inspectVideo(invoke: Invoke, hash: string, request: VideoR
   })
 }
 
-export async function processVideo(request: VideoRequest, hash: string, destination: Destination | undefined, services: MediaServices, signal: AbortSignal) {
+export async function processVideo(request: VideoRequest, hash: MediaSource, destination: Destination | undefined, services: MediaServices, signal: AbortSignal) {
   const { options, source, target, id } = request
+  const scenario = typeof hash === 'string' ? 'video' : 'meeting'
   const report = (stage: VideoStage, done = 0, total = 0) => services.progress({ id, stage, done, total })
   const infer = (kind: 'mt' | 'asr' | 'tts', data: Partial<DirectModelRequest>) => {
     signal.throwIfAborted()
@@ -60,7 +62,7 @@ export async function processVideo(request: VideoRequest, hash: string, destinat
 
   async function translate(cues: VideoCue[]) {
     const translateText = async (text: string) => {
-      const result = await infer('mt', { scenario: 'video', text, glossary: options.glossary ? undefined : [], skipUnsupportedGlossary: true })
+      const result = await infer('mt', { scenario, text, glossary: options.glossary ? undefined : [], skipUnsupportedGlossary: true })
       if (!result.text.trim()) throw new Error('VIDEO_EMPTY_TRANSLATION')
       return result.text.trim()
     }
@@ -82,14 +84,15 @@ export async function processVideo(request: VideoRequest, hash: string, destinat
       const spans = options.punct === 'off' ? speechSpans(log, samples / 16000) : speechLevels(levels, samples, 16000)
       const cues = [...services.resume ?? []]
       let labels: Array<number | null> = []
-      if (options.speaker && spans.some(span => span.end - span.start >= 2)) {
+      const meeting = scenario === 'meeting'
+      if (options.speaker && spans.length) {
         report('speaker')
-        labels = await call('speaker', spans)
+        labels = await call('speaker', meeting ? { meeting: true, spans } : spans)
       }
       for (const [index, span] of spans.entries()) {
         if (index < cues.length) continue
         report('asr', index, spans.length)
-        const result = await infer('asr', { scenario: 'video', audio: await call<string>('clip', span) })
+        const result = await infer('asr', { scenario, audio: await call<string>('clip', span) })
         cues.push({ ...span, speaker: labels[index] ?? undefined, source: result.text.trim(), target: '' })
         await services.checkpoint?.(cues)
       }

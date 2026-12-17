@@ -2,7 +2,6 @@ pub(crate) mod relay;
 mod socket;
 
 use crate::{
-    auth,
     engine::{self, Workers},
     meeting, stores, Desktop, Reply,
 };
@@ -279,14 +278,6 @@ fn headers(
     session: &Session,
     request: reqwest::RequestBuilder,
 ) -> Result<reqwest::RequestBuilder, String> {
-    let slot = match session.pipeline["s2s_model"].as_str() {
-        Some("gpt-realtime-translate") => Some("live-s2s:openai"),
-        Some("gemini-4-live-translate") => Some("live-s2s:gemini"),
-        _ => None,
-    };
-    if let Some(slot) = slot {
-        return Ok(request.header("x-nola-provider-key", auth::get(app, slot)?));
-    }
     let request = meeting::headers(
         app,
         request,

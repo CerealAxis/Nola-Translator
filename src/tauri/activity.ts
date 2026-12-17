@@ -1,5 +1,6 @@
 import { listen } from '@tauri-apps/api/event'
 import { FeatureActivity, type FeatureLease } from './feature-activity'
+import type { ModelGatewaySnapshot } from '../shared/model-gateway'
 import type { ActiveFeature } from '../shared/feature-activity'
 import { resolveUiLanguage } from '../shared/languages'
 import { sharingLabels } from '../shared/sharing-labels'
@@ -95,8 +96,8 @@ export async function bootActivity(request: Request) {
       track('meeting', value.surface === 'game' ? 'game-translation' : 'meeting',
         value.state === 'running' ? () => request('meeting-mode:stop') : undefined)
     }),
-    listen<[{ state: string }]>('model-gateway:changed', ({ payload: [value] }) => {
-      track('gateway', 'model-gateway', ['starting', 'running', 'stopping'].includes(value.state)
+    listen<[ModelGatewaySnapshot]>('model-gateway:changed', ({ payload: [value] }) => {
+      track('gateway', 'model-gateway', value.loadMode === 'direct' && ['starting', 'running', 'stopping'].includes(value.state)
         ? () => request('model-gateway:stop') : undefined)
     }),
   ])

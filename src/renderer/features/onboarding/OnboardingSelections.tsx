@@ -1,5 +1,6 @@
+import { EmptyState } from '@/components/ui/empty'
 import { useMemo, useRef, useState } from 'react'
-import { AudioLines, BookOpen, Check, ChevronDown, ChevronUp, Gamepad2, Headphones, MessagesSquare, ScanText, Search } from 'lucide-react'
+import { SearchX, AudioLines, BookOpen, Check, ChevronDown, ChevronUp, Gamepad2, Headphones, MessagesSquare, ScanText, Search } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { InputGroup, InputGroupAddon, InputGroupInput } from '@/components/ui/input-group'
 import { useI18n } from '@/i18n'
@@ -133,6 +134,6 @@ export function LanguageSelection({ target = false, selected, toggle }: {
         </ToggleGroupItem>
       })}
     </ToggleGroup>
-    {!matches.length && <p className="type-muted text-muted-foreground" role="status">{t('onboarding.noLanguages')}</p>}
+    {!matches.length && <EmptyState icon={SearchX} label={t('onboarding.noLanguages')} />}
   </section>
 }

@@ -1,11 +1,11 @@
 import { useEffect, useRef, useState } from 'react'
-import { ArrowLeft, Check, ChevronRight, FolderPlus, Gamepad2, ListFilter, Monitor, MousePointer2, Play, Plus, RefreshCw, Trash2 } from 'lucide-react'
+import { Images, SearchX, ArrowLeft, Check, ChevronRight, FolderPlus, Gamepad2, ListFilter, Monitor, MousePointer2, Play, Plus, RefreshCw, Trash2 } from 'lucide-react'
 import { PageHeader } from '@/components/primitives'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Checkbox } from '@/components/ui/checkbox'
 import { Dialog, DialogCloseButton, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
-import { Empty, EmptyHeader, EmptyTitle } from '@/components/ui/empty'
+import { EmptyState } from '@/components/ui/empty'
 import { Input } from '@/components/ui/input'
 import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
@@ -107,7 +107,7 @@ function ProcessList({ onOpenChange, onPick }: Omit<PickerProps, 'open'>) {
           </span>
           {selected?.id === game.id && <Check />}
         </Button>)}
-        {!rows.length && <p role="status" className="type-muted text-muted">{label('noResults')}</p>}
+        {!rows.length && <EmptyState className="col-span-full" icon={SearchX} label={label('noResults')} />}
       </div>
       {loadingTitle && selected && <label className="grid gap-1"><span>{label('version')}</span>
         <Select value={version} onValueChange={value => { if (value) setVersion(value) }}>
@@ -278,9 +278,11 @@ export function ThreadPicker({ open, onOpenChange, threads, onChange, embedded, 
         </details>
       </div>)}
       <div className={groupClass} aria-live="polite">
-        <div><p className="type-small">{label('merged')}</p><p className="whitespace-pre-line type-body">
-          {threads.length ? Array.from(mergedText).length <= settings.outputSize ? mergedText : '' : label('emptyThreads')}
-        </p></div>
+        <div><p className="type-small">{label('merged')}</p>
+          {threads.length ? <p className="whitespace-pre-line type-body">
+            {Array.from(mergedText).length <= settings.outputSize ? mergedText : ''}
+          </p> : <EmptyState icon={ListFilter} label={label('emptyThreads')} />}
+        </div>
         {embedded && <div className={groupClass}>
           <label className="grid gap-1"><span className="type-small">{t('suite.embedStyle')}</span>
             <Select value={mode} onValueChange={value => { if (value) (onEmbedMode ?? setLocalEmbedMode)(value as EmbedMode) }}>
@@ -412,7 +414,7 @@ function Profile({ game, onPlay, onUpdate, onClose }: {
           </TabsContent>
           <TabsContent value="gallery">{(game.originalId ?? game.id) === 'lantern-letters'
             ? <img className="block w-full rounded-[var(--radius-lg)]" src={lanternLetters} alt={game.name} />
-            : <p className="type-muted text-muted">{label('noImages')}</p>}</TabsContent>
+            : <EmptyState className="col-span-full" icon={Images} label={label('noImages')} />}</TabsContent>
           <TabsContent value="data"><dl className={groupClass}>
             <div className={rowClass}><dt>{label('readerCount')}</dt><dd>{game.charactersRead ?? 0}</dd></div>
             <div className={rowClass}><dt>{label('playTime')}</dt><dd>{game.playSeconds ?? 0}</dd></div>
@@ -495,9 +497,7 @@ export function DemoLibrary({ games, recentIds = [], onAdd, onPlay, onBack, onRe
             onClick={() => setRemove(game)}><Trash2 /></Button>}
         </div>
       </CardContent>
-    </Card>)}</div> : <Empty><EmptyHeader><Gamepad2 aria-hidden="true" className="text-muted" />
-      <EmptyTitle>{label(needle || tag !== 'all' ? 'noResults' : list === 'recent' ? 'noRecent' : 'empty')}</EmptyTitle>
-    </EmptyHeader></Empty>}
+    </Card>)}</div> : <EmptyState icon={Gamepad2} label={label(needle || tag !== 'all' ? 'noResults' : list === 'recent' ? 'noRecent' : 'empty')} />}
     {adding && <AddGames games={profiles} onAdd={onAdd} onClose={() => setAdding(false)} />}
     {profile && <Profile game={profile} onPlay={onPlay} onUpdate={update} onClose={() => setProfileId(null)} />}
     {remove && <Dialog open onOpenChange={open => { if (!open) setRemove(undefined) }}>

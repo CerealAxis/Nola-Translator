@@ -1,5 +1,6 @@
+import { EmptyState } from '@/components/ui/empty'
 import { useEffect, useRef, useState } from 'react'
-import { Plus, Trash2 } from 'lucide-react'
+import { Box, Plus, Trash2 } from 'lucide-react'
 import { useI18n } from '@/i18n'
 import { Button } from '@/components/ui/button'
 import { Switch, SwitchThumb } from '@/components/ui/switch'
@@ -137,7 +138,7 @@ export function ChatGptPlanDetails({ connection, creating, saving, onSave, onCan
               }, 'models').catch(() => undefined)}><SwitchThumb /></Switch>
           </>}
         </div>
-      </li>)}</ul> : <p className="type-muted text-muted">{copy('noModels')}</p>}
+      </li>)}</ul> : <EmptyState icon={Box} label={copy('noModels')} />}
     </section>
     {models && <CloudModelListDialog connection={connection} models={models} creating={false} onClose={() => setModels(undefined)}
       onAdd={async added => {

@@ -1,0 +1,30 @@
+.record-people:empty {
+  display: none;
+}
+
+.record-toolbar .record-find {
+  flex: 0 1 15rem;
+  min-width: 10rem;
+}
+
+.nola-record-detail .record-panel:not([hidden], [data-hidden], [data-ending-style]) {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 0;
+}
+
+.record-wave {
+  gap: 0.3%;
+}
+
+.record-wave:has(:focus-visible) {
+  outline: 2px solid var(--ring);
+  outline-offset: var(--space-1);
+}
+
+.record-player .record-play {
+  width: var(--field-control-height);
+  padding: 0;
+  border-radius: 50%;
+}

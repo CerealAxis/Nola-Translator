@@ -108,12 +108,6 @@
   outline-offset: -2px;
 }
 
-.document-page .nola-settings-fields > [data-slot="field"] {
-  display: grid;
-  grid-template-columns: calc(var(--space-8) + var(--space-4)) minmax(0, 1fr);
-  align-items: center;
-}
-
 @container (max-width: 52rem) {
   .document-reader .comic-canvas__toolbar {
     grid-template-columns: 1fr auto;

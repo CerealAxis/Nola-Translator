@@ -119,7 +119,7 @@ function startConfigOf(settings: AppSettings, devices: readonly AudioDevice[], o
     ...(outputMode === 'speech' ? { speechTargetLanguage: speechLanguage, speechOutputDeviceId: settings.realtime?.speechOutputDeviceId } : {}),
     ...(outputMode === 'speech' && !s2sModel ? {
       speechModelId: speechModelId.startsWith('resource:') ? speechModelId.slice(9) : speechModelId,
-      speechVoiceRef: synthesisVoiceRef(settings),
+      speechVoiceRef: synthesisVoiceRef(settings, speechModelId),
     } : {}),
   }
 }

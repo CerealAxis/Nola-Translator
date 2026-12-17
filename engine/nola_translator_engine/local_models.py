@@ -43,7 +43,7 @@ def _json(path: Path) -> dict:
 def _declared_languages(configs: list[dict]) -> tuple[str, ...]:
     """Read explicit ISO/model language codes without guessing from prose or architecture."""
     fields = {
-        'language', 'languages', 'supported_languages', 'supportedlanguages',
+        'language', 'languages', 'parakeet.language', 'supported_languages', 'supportedlanguages',
         'language_codes', 'languagecodes', 'supported_language_codes',
         'source_languages', 'target_languages', 'language_to_id', 'lang_to_id',
         'id_to_language', 'id2lang', 'lang2id',
@@ -142,7 +142,7 @@ def _gguf(path: Path, *, tensor_names: set[str] | None = None) -> dict:
         for _ in range(count):
             key = string()
             item = value(number('I'))
-            if (key.startswith(('general.', 'clip.', 'split.', 'piper.')) or key == 'voice.names' or key.endswith('.embedding_length')) and isinstance(item, (str, int, list)):
+            if (key.startswith(('general.', 'clip.', 'split.', 'piper.')) or key in ('voice.names', 'parakeet.language') or key.endswith('.embedding_length')) and isinstance(item, (str, int, list)):
                 metadata[key] = item
         offsets = []
         for _ in range(tensors):
@@ -252,6 +252,8 @@ def _local_adapter(config: dict, metadata: dict, names: set[str]) -> tuple[str, 
     if any(name.lower().endswith('.gguf') for name in names):
         if any(Path(name).name.casefold().startswith('mmproj') for name in names):
             return 'llama-asr', 'recognition'
+        if metadata.get('general.architecture') == 'haas':
+            return 'crisp-auto', 'recognition'
         if metadata.get('general.architecture') in ('m2m100-wmt21', 'madlad'):
             return 'crisp-mt', 'translation'
         return 'gguf-auto', 'translation'
@@ -525,8 +527,8 @@ def probe_local(root: Path, entry: CustomModelEntry) -> CustomModelEntry:
     for variant in variants:
         has_projector = any(Path(item.path).name.lower().startswith('mmproj') for item in variant.files)
         candidates = (
-            ['crisp-mt']
-            if ggufs and entry.adapter_id == 'crisp-mt'
+            ['crisp-auto'] if entry.adapter_id in ('crisp-auto', 'crisp-asr')
+            else ['crisp-mt'] if ggufs and entry.adapter_id == 'crisp-mt'
             else ['llama-asr' if has_projector else 'llama.cpp', 'crisp-auto']
             if ggufs
             else [entry.adapter_id]
@@ -578,6 +580,16 @@ def _probe_runtime(root: Path, entry: CustomModelEntry, adapter: str) -> tuple[s
     import numpy as np
 
     samples = (np.sin(np.arange(16000, dtype=np.float32) * (440 * 2 * np.pi / 16000)) * 0.1).astype(np.float32)
+    if adapter in ('haas-onnx', 'haas-pytorch'):
+        from .recognition.haas import HaasRuntime
+
+        encoder = next((f.path for f in entry.files if f.path.endswith('/encoder.onnx')), None)
+        runtime = HaasRuntime(root, onnx=adapter == 'haas-onnx', encoder=encoder)
+        try:
+            runtime.transcribe(samples)
+        finally:
+            runtime.unload()
+        return adapter, 'recognition'
     if adapter == 'piper-onnx':
         from .synthesis.piper_onnx import PiperOnnxRuntime
 
@@ -697,6 +709,15 @@ def _probe_runtime(root: Path, entry: CustomModelEntry, adapter: str) -> tuple[s
             if rate <= 0 or not len(wavs) or not np.asarray(wavs[0]).size or not np.isfinite(wavs[0]).all():
                 raise ValueError('Qwen3-TTS returned no valid synthesized audio')
         return adapter, 'synthesis'
+    if adapter in ("moss-asr-pytorch", "moss-asr-onnx"):
+        from .recognition.moss_asr import MossAsrRuntime, MossOnnxRuntime
+
+        runtime = MossOnnxRuntime(root) if adapter == "moss-asr-onnx" else MossAsrRuntime(root, device=device)
+        try:
+            runtime.transcribe(samples)
+        finally:
+            runtime.unload()
+        return adapter, "recognition"
     if adapter not in ('qwen3-asr', 'sensevoice', 'funasr'):
         adapter = _transformers_adapter(root, adapter)
     if adapter == 'transformers-tts':

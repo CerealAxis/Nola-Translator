@@ -144,7 +144,6 @@ class StreamingRecognizer:
         bounds = self.segmenter.current_bounds()
         if bounds is None:
             if self._current is not None:
-                # the MIN_VOICED rule dropped this segment, so it produces no job at all
                 self._drop_current()
         else:
             state = (

@@ -39,6 +39,11 @@ export interface I18nContextValue {
   setLanguage: (language: UiLanguagePreference) => Promise<void>
 }
 
+export function selectionSummary(t: I18nContextValue['t'], labels: readonly string[], kind: 'languages' | 'items' = 'items') {
+  if (labels.length <= 1) return labels[0]
+  return t(kind === 'languages' ? 'modelConfig.selectedLanguageCount' : 'suite.textSelectedCount', { count: labels.length })
+}
+
 const I18nContext = createContext<I18nContextValue>({
   language: 'zh-CN',
   uiLanguage: 'auto',

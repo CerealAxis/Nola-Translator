@@ -47,13 +47,13 @@ export function TranslationCompatibilityDialog(props: TranslationCompatibilityDi
                 </SelectTrigger>
               </div>
               <SelectContent className="select__popover rounded-xl border border-border bg-overlay p-1 shadow-overlay" style={{ minWidth: 'var(--anchor-width)' }}><SelectGroup className="flex flex-col">
-                      {translationModels.map(model => (
-                        <SelectItem key={model.resourceId} value={model.resourceId} label={model.name} className={ITEM_CLASS}
-                          disabled={!isModelReady(model) || !supportsSelectedEngine(model, props.compute, model.resourceId) || !supportsTranslation(model, props.source, props.target)}>
-                          {model.name}
-
-                        </SelectItem>
-                      ))}
+                {translationModels.map(model => {
+                  const reason = !supportsSelectedEngine(model, props.compute, model.resourceId) ? t('modelConfig.unsupportedLoader')
+                    : !isModelReady(model) ? t('modelConfig.configureFirst')
+                      : !supportsTranslation(model, props.source, props.target) ? t('modelConfig.incompatibleTitle') : undefined
+                  return <SelectItem key={model.resourceId} value={model.resourceId} label={model.name} className={ITEM_CLASS}
+                    disabled={!!reason} detail={reason}>{model.name}</SelectItem>
+                })}
                     </SelectGroup></SelectContent>
             </Select>
           ) : null}

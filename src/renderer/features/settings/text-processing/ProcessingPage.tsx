@@ -12,7 +12,7 @@ import {
   BreadcrumbSeparator,
 } from '@/components/ui/breadcrumb'
 import { Button } from '@/components/ui/button'
-import { useI18n } from '@/i18n'
+import { selectionSummary, useI18n } from '@/i18n'
 
 export const textProcessingPath = '#/settings/text-processing'
 
@@ -61,8 +61,8 @@ export function ProcessingScopeSelect({ id, name, kind, scope, disabled, onChang
     <Select multiple value={selected} onValueChange={change} disabled={disabled}>
       <SelectPrimitive.Trigger id={id} type="button"
         aria-label={[t('suite.scope'), name, ...labels].join(' ')}
-        className="relative z-10 inline-flex w-fit max-w-full cursor-pointer flex-wrap items-center gap-1 rounded-xl border-0 bg-transparent p-0 text-start focus-visible:outline-2 focus-visible:outline-ring disabled:cursor-default">
-        {labels.map(label => <Badge key={label} variant="secondary">{label}</Badge>)}
+        className="relative z-10 inline-flex w-fit min-w-0 max-w-full cursor-pointer items-center gap-1 rounded-xl border-0 bg-transparent p-0 text-start focus-visible:outline-2 focus-visible:outline-ring disabled:cursor-default">
+        <Badge className="min-w-0 max-w-full" variant="secondary"><span className="truncate">{selectionSummary(t, labels)}</span></Badge>
       </SelectPrimitive.Trigger>
       <SelectContent className="w-max!">
         <SelectGroup>

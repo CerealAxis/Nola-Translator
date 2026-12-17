@@ -38,7 +38,7 @@ from urllib.request import OpenerDirector, Request
 from .models.manager import HF_ENDPOINT, hf_endpoint, http_opener
 from .protocol import NetworkSettings
 Slot = Literal["recognition", "translation"]
-Loader = Literal["llama.cpp", "transformers", "funasr"]
+Loader = Literal["llama.cpp", "transformers", "funasr", "crisp", "onnx", "pytorch"]
 
 USER_AGENT = "Nola Translator/0.1"
 #: The model card, the config and a sharded index are all small; a repo whose file list would
@@ -556,6 +556,15 @@ def _adapter_for(info: HubRepoInfo) -> tuple[RuntimeAdapter | None, str]:
     return None, "undetermined"
 
 
+def haas_preset(info: HubRepoInfo):
+    """Use a single pinned variant per Hub result. The family picker lists every precision."""
+    from .models.workspace_catalog import HAAS_SPECS
+
+    if info.is_private or info.is_gated:
+        return None
+    return next((spec for spec in HAAS_SPECS if info.repo.casefold() == spec.repo.casefold()), None)
+
+
 def detect_runtime(info: HubRepoInfo) -> RuntimeVerdict:
     """Decide whether a repo can be installed, and by which loader. Pure: no I/O, no globals.
 
@@ -564,6 +573,14 @@ def detect_runtime(info: HubRepoInfo) -> RuntimeVerdict:
     then the GGUF branch, then visibility, then the transformers config branch, then the layout
     fallback. Anything left over is an explicit refusal.
     """
+    preset = haas_preset(info)
+    if preset:
+        from .models.workspace_catalog import HAAS_CRISP, HAAS_ONNX, PRESET_NAMES
+
+        loader = "crisp" if preset in HAAS_CRISP else "onnx" if preset in HAAS_ONNX else "pytorch"
+        adapter = "crisp-asr" if loader == "crisp" else f"haas-{loader}"
+        return RuntimeVerdict(True, "haasJapaneseAsr", PRESET_NAMES[preset.model_id], slot="recognition",
+                              loader=loader, adapter_id=adapter, languages=("ja",), evidence=_evidence(info))
     if _library_names(info) & WHISPER_CPP_LIBRARIES:
         return _reject(
             "whisperCppFormat",
@@ -997,6 +1014,11 @@ def search_repos(
 
 def search_formats(info: HubRepoInfo) -> tuple[str, ...]:
     """Published PyTorch or llama.cpp weight formats, independent of app adapters."""
+    preset = haas_preset(info)
+    if preset:
+        from .models.workspace_catalog import HAAS_CRISP, HAAS_ONNX
+
+        return ("gguf" if preset in HAAS_CRISP else "onnx" if preset in HAAS_ONNX else "pytorch",)
     formats: list[str] = []
     names = _library_names(info)
     if names & WHISPER_CPP_LIBRARIES:

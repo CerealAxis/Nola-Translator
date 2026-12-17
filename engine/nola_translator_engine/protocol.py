@@ -514,7 +514,7 @@ class HubCompatibility(ProtocolModel):
     reasonCode: str = Field(min_length=1, max_length=64)
     reason: str = Field(min_length=1, max_length=1024)
     slot: Literal["recognition", "translation"] | None = None
-    loader: Literal["llama.cpp", "transformers", "funasr"] | None = None
+    loader: Literal["llama.cpp", "transformers", "funasr", "crisp", "onnx", "pytorch"] | None = None
     adapterId: str | None = Field(default=None, max_length=64)
     # Empty whenever no table was enumerated for this verdict - an adapter that declares none,
     # or a rejection - so it must never be read as "this model supports no languages".
@@ -530,7 +530,7 @@ class HubModelSummary(ProtocolModel):
     #: install action before the install has happened.
     resourceId: str = Field(min_length=1, max_length=256)
     revision: str | None = Field(default=None, max_length=64)
-    formats: list[Literal["pytorch", "gguf"]] = Field(default_factory=list, max_length=2)
+    formats: list[Literal["pytorch", "gguf", "onnx"]] = Field(default_factory=list, max_length=2)
     description: str | None = Field(default=None, max_length=600)
     author: str | None = Field(default=None, max_length=256)
     pipelineTag: str | None = Field(default=None, max_length=64)

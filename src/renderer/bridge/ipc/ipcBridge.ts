@@ -242,6 +242,7 @@ export function createIpcBridge(): NolaBridge {
     },
     meetings: {
       search: query => call('searchMeetings', api => api.searchMeetings!(query)),
+      setMinutes: (id, minutes, revision) => call('setMeetingMinutes', api => api.setMeetingMinutes!(id, minutes, revision)),
       draft: (binding, transcript) => call('draftMeeting', api => api.draftMeeting!(binding, transcript)),
       edit: (id, edit) => call('editMeeting', api => api.editMeeting!(id, edit)),
       saveConversation: input => call('saveConversation', api => api.saveConversation!(input)),
@@ -256,6 +257,8 @@ export function createIpcBridge(): NolaBridge {
        * from there.
        */
       export: (id, format, options) => call('exportMeeting', (injected) => injected.exportMeeting(id, format, options)),
+      recognizeRecording: (id, options) => call('recognizeMeeting', api => api.recognizeMeeting!(id, options)),
+      waveform: id => call('meetingWaveform', api => api.meetingWaveform!(id)),
       audioUrl: (id) => call('getMeetingAudioUrl', (injected) => injected.getMeetingAudioUrl(id)),
     },
     diagnostics: {

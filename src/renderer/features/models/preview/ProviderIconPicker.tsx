@@ -1,5 +1,6 @@
+import { EmptyState } from '@/components/ui/empty'
 import { lazy, Suspense, useEffect, useRef, useState } from 'react'
-import { Globe, Route } from 'lucide-react'
+import { SearchX, Globe, Route } from 'lucide-react'
 import type OpenAI from '@lobehub/icons/es/OpenAI/components/Mono'
 import { COLOR_PRIMARY as groqColor } from '@lobehub/icons/es/Groq/style'
 import myMemoryIcon from '@/assets/mymemory.svg'
@@ -114,7 +115,7 @@ export function ProviderIconPicker({ service, icon, disabled, onChange }: {
           <span>{entry.title}</span>
         </Button>)}
         {hasMore && <div ref={setPageEnd} className="provider-icon-picker__grid-end" aria-hidden="true" />}
-        {!entries.length && <p role="status" className="type-muted">{t('models.noResults')}</p>}
+        {!entries.length && <EmptyState className="col-span-full" icon={SearchX} label={t('models.noResults')} />}
       </div>
       <div className="provider-icon-picker__actions">
         {selected !== undefined && <Button variant="bare" type="button" onClick={() => setSelected(undefined)}>{copy('defaultIcon')}</Button>}

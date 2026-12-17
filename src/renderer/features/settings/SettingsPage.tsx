@@ -128,7 +128,7 @@ export function SettingGroup({ legend, legendHint, headingAction, actions, child
   )
 }
 
-export interface PickerOption { value: string; label: string; isDisabled?: boolean; group?: string; fontFamily?: string }
+export interface PickerOption { value: string; label: string; isDisabled?: boolean; detail?: string; group?: string; fontFamily?: string }
 export interface SettingSelectProps {
   value: string; options: readonly PickerOption[]; onChange: (value: string) => void; ariaLabel: string
   className?: string; isDisabled?: boolean; id?: string; triggerRef?: Ref<HTMLButtonElement>
@@ -160,7 +160,7 @@ export function SettingSelect({ value, options, onChange, ariaLabel, className, 
         <SelectContent className="settings-select-content" align="start" alignItemWithTrigger={false}>
           {[...groups].map(([group, items]) => <SelectGroup key={group ?? ''}>
             {group ? <SelectLabel>{group}</SelectLabel> : null}
-            {items.map(option => <SelectItem key={option.value} value={option.value} disabled={option.isDisabled} className="settings-select-item">{pickerLabel(option)}</SelectItem>)}
+            {items.map(option => <SelectItem key={option.value} value={option.value} disabled={option.isDisabled} detail={option.detail} className="settings-select-item">{pickerLabel(option)}</SelectItem>)}
           </SelectGroup>)}
         </SelectContent>
       </Select>

@@ -164,12 +164,13 @@ function hyPyTorchArchitecture(record: FitRecord, engine: ModelFitEngine): 'dens
   return id.includes('-30b-a3b-') ? 'v3' : 'dense'
 }
 
-function runtimeReady(record: FitRecord, engine: ModelFitEngine,
+export function runtimeReady(record: FitRecord, engine: ModelFitEngine,
   local: RuntimeSnapshot['local'] | null | undefined): boolean | null {
   if (!local || engine === 'opencv') return null
+  if (engine === 'crisp' && record.resourceId?.startsWith('haas-ja-') && /^0\.8\.([0-9]|[1-4][0-9])(?:$|[^0-9])/.test(local.crisp?.version ?? '')) return false
   if (engine === 'pytorch' && local.engine.managed
-    && (record.resourceId?.startsWith('translategemma-') || record.provider === 'hunyuan-ocr-pytorch')) {
-    // Managed PyTorch < 2.5 ships Transformers 4.46, before Gemma 3 and Hunyuan VL.
+    && (record.resourceId?.startsWith('translategemma-') || record.provider === 'hunyuan-ocr-pytorch' || record.provider === 'moss-asr-pytorch')) {
+    // Managed PyTorch < 2.5 ships Transformers 4.46, which lacks the Qwen3 and Gemma 3 backbones.
     return local.engine.status === 'ready' && !/^2\.[0-4]\./.test(local.engine.version)
   }
   if (isQwen3TtsPyTorch(record, engine)) {
@@ -246,7 +247,7 @@ function availableCapacity(record: FitRecord, snapshot: ComputeSnapshot, engine:
 function onnxModelFit(record: FitRecord, compute: ComputeSettings, snapshot: ComputeSnapshot | null | undefined,
   providers: readonly string[] | undefined): ModelFit {
   if (!providers) return 'tryable'
-  const cpuOnly = record.provider === 'whisper-onnx' || record.provider === 'moss-tts-onnx'
+  const cpuOnly = record.provider === 'haas-onnx' || record.provider === 'whisper-onnx' || record.provider === 'moss-asr-onnx' || record.provider === 'moss-tts-onnx'
     || (record.kind === 'translationModel' && compute.translationDevice === 'cpu')
     || (record.kind === 'ttsModel' && compute.recognitionDevice === 'cpu')
   // Match execution_provider_candidates in the engine. TensorRT and CUDA use the same memory.

@@ -21,7 +21,7 @@ human-readable part has been truncated to stay inside Windows path limits.
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from hashlib import sha1
 import json
 import os
@@ -30,8 +30,12 @@ import re
 from typing import Literal
 
 from .manager import FileEntry, ModelSpec
+from .workspace_catalog import HAAS_CRISP, MOSS_ASR_CRISP, MOSS_ASR_LANGUAGES
 from ..protocol import ModelConfiguration
-from ..model_capabilities import LANGUAGE_CODES, normalize, supports_translation
+from ..model_capabilities import (
+    LANGUAGE_CODES, configuration_engine, has_language_selection, normalize,
+    recognition_configuration, supports_translation,
+)
 
 
 CUSTOM_REGISTRY_FILENAME = ".custom-models.json"
@@ -189,10 +193,11 @@ class CustomModelEntry:
         if raw.get("configuration"):
             try:
                 candidate = ModelConfiguration.model_validate(raw["configuration"])
-                required = [candidate.languages] if slot == "recognition" else [candidate.sourceLanguages, candidate.targetLanguages]
                 codes = candidate.languages + [code for code in candidate.sourceLanguages if code != "auto"] + candidate.targetLanguages
                 valid_pairs = candidate.translationPairs is None or bool(candidate.translationPairs) and all(supports_translation(candidate, pair.source, pair.target) for pair in candidate.translationPairs)
-                if candidate.slot == slot and candidate.engine == ("llama" if adapter_id in ("llama.cpp", "llama-asr") else "crisp" if adapter_id.startswith('crisp-') else "pytorch") and all(required) and all(normalize(code) in LANGUAGE_CODES for code in codes) and valid_pairs:
+                if (candidate.slot == slot and candidate.engine == configuration_engine(adapter_id)
+                        and has_language_selection(candidate) and valid_pairs
+                        and all(normalize(code) in LANGUAGE_CODES for code in codes)):
                     configuration = candidate
             except ValueError:
                 pass
@@ -304,6 +309,16 @@ class CustomModelRegistry:
         entries: dict[str, CustomModelEntry] = {}
         for item in models:
             entry = CustomModelEntry.from_json(item)
+            # Recognize earlier single-file imports without changing their IDs or saved preferences.
+            if (entry.slot == "recognition" and entry.adapter_id == "crisp-asr"
+                    and entry.configuration is None and len(entry.files) == 1
+                    and entry.files[0].sha256 == MOSS_ASR_CRISP.files[0].sha256):
+                entry = replace(entry, configuration=recognition_configuration(list(MOSS_ASR_LANGUAGES), "crisp"))
+            if (entry.adapter_id == "crisp-asr" and entry.slot == "recognition"
+                    and entry.configuration is None and entry.files
+                    and any(entry.files[0].sha256 == spec.files[0].sha256 for spec in HAAS_CRISP)):
+                config = recognition_configuration(["ja"], "crisp").model_copy(update={"supportsAutoDetection": False})
+                entry = replace(entry, languages=("ja",), configuration=config)
             entries[entry.resource_id] = entry
         return entries
 

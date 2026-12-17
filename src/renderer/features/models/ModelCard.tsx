@@ -71,6 +71,7 @@ export function formatBytes(bytes: number): string {
 }
 
 const PARAMETER_COUNTS = [
+  ['haas-ja-', '600M'],
   ['whisper-tiny', '39M'],
   ['whisper-base', '74M'],
   ['whisper-small', '244M'],
@@ -99,6 +100,9 @@ export function paramsOf(record: ResourceRecord): string | null {
 /** Quantisation tier read from the trusted catalog identifier. */
 export function quantizationOf(record: ResourceRecord): string | null {
   const id = record.resourceId.toLowerCase()
+  if (id === 'haas-ja-v1.0-crisp-q3-mixed') return 'Q3_K / Q2_K'
+  if (id === 'haas-ja-v1.0-pytorch') return 'BF16'
+  if (id === 'haas-ja-v1.0-onnx-fp32') return 'FP32'
   if (id.includes('iq2-m')) return 'UD-IQ2_M'
   if (id.endsWith('-iq2')) return 'IQ2'
   const quantizations = [
@@ -112,6 +116,7 @@ export function quantizationOf(record: ResourceRecord): string | null {
   const quantization = quantizations.find(([token]) => id.includes(token))
   if (quantization) return quantization[1]
   if (id.includes('nf4')) return 'NF4'
+  if (id.includes('int4')) return 'INT4'
   if (id.includes('int8')) return 'INT8'
   if (id.includes('bf16')) return 'BF16'
   if (id.includes('f16')) return 'F16'

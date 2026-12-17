@@ -6,7 +6,7 @@ import { activity, bootActivity } from './activity'
 import { storeInvoke } from './stores/adapter'
 import { voiceInvoke } from './voices'
 import { screenInvoke } from './screen'
-import { videoInvoke } from './video'
+import { recognizeRecording, videoInvoke } from './video'
 import { bootCaptions, prepareCaptions, broadcastInvoke } from './broadcast'
 import { gameInvoke } from './game'
 import { bootBrowser, browserInvoke } from './browser'
@@ -125,6 +125,9 @@ async function request(channel: string, ...args: unknown[]) {
     'app:language-model:stream', 'app:language-model:cancel', 'app:language-model:audio-result'].includes(channel)) {
     return workbenchInvoke(channel, args, call)
   }
+  if (channel === 'meeting:recognize-recording') {
+    return recognizeRecording(call, args[0] as string, args[1] as import('../shared/contracts').MeetingRecognition)
+  }
   if (channel.startsWith('video:')) return videoInvoke(channel, args, call)
   if (channel.startsWith('comic:') && !channel.startsWith('comic:flush-')) return comicInvoke(channel, args, call)
   return storeInvoke(channel, args, call)
@@ -147,6 +150,7 @@ export interface DesktopIpc {
 
 if (getCurrentWindow().label === 'main') {
   void bootActivity(request).catch(console.error)
+  void request('model-gateway:sync').catch(console.error)
   void bootCaptions(call).catch(console.error)
   void bootBrowser(call).catch(console.error)
 }

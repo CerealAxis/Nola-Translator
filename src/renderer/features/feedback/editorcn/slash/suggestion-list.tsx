@@ -1,3 +1,4 @@
+import { NoMatches } from "@/components/ui/empty";
 import type {
   SuggestionKeyDownProps,
   SuggestionProps,
@@ -263,9 +264,7 @@ const SuggestionList = forwardRef<SuggestionListHandle, SuggestionListProps>(
               </div>
             ))
           ) : (
-            <div className="block-editor-slash-menu-empty px-2 py-6 text-center text-sm text-muted-foreground">
-              {t("feedback.editor.noResults", { query: searchQuery })}
-            </div>
+            <NoMatches />
           )}
         </SlashMenuList>
       </SlashMenu>

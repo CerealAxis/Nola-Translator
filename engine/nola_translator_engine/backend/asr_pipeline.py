@@ -164,7 +164,7 @@ class AsrPipeline:
         self.gate = segmenter or SileroVadSegmenter(
             silence_end_ms=min(session.config.silence_end_ms, 700) if game_voice else session.config.silence_end_ms,
             max_segment_ms=min(session.config.max_segment_ms, 7000) if game_voice else session.config.max_segment_ms,
-            min_voiced_ms=120, prefer_quiet_split=game_voice,
+            prefer_quiet_split=game_voice,
         )
         self.segment_index = 0
         self.next_sample = None
@@ -449,7 +449,7 @@ class AsrPipeline:
         span = self._span(job.segment)
         speaker_id = None
         if self.speakers and text.strip():
-            speaker_id = await self.speakers.identify(job.segment.samples, span, job.segment_id)
+            speaker_id = await self.speakers.identify_live(job.segment.samples, span, job.segment_id)
         self._publish(
             job.agreement.commit(text), span,
             reason=job.reason if text.strip() else "empty_suppressed",

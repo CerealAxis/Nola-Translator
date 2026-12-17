@@ -5,7 +5,8 @@ import { notifyError, notifySuccess } from '@/components/primitives/notify'
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from '@/components/ui/alert-dialog'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
-import { Empty, EmptyDescription, EmptyHeader, EmptyMedia } from '@/components/ui/empty'
+import { EmptyState } from '@/components/ui/empty'
+import { ResizableHandle, ResizablePanel, ResizablePanelGroup } from '@/components/ui/resizable'
 import { TabsContent, TabsList, TabsRoot, TabsTrigger } from '@/components/ui/tabs'
 import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { useI18n } from '@/i18n'
@@ -186,7 +187,7 @@ function ModelSources({ type, saving, setSaving }: { type: ModelType; saving: bo
     })
   }
   return (
-    <div key={type} className="model-workspace__panel">
+    <ResizablePanelGroup key={type} orientation="horizontal" className="model-workspace__panel">
       <CategoryWorkspace type={type} connections={connections} families={families} installed={installed}
         settingsReady={!!settings} saving={saving} credentials={credentials} busyIds={busyIds}
         localSources={preferences.localSources} onSave={saveConnection}
@@ -195,7 +196,7 @@ function ModelSources({ type, saving, setSaving }: { type: ModelType; saving: bo
           try { await actions.models.manageResource(id, 'remove') }
           catch (cause) { notifyError(t('modelsSettingsUi.removeFailed'), { cause }) }
         }} />
-    </div>
+    </ResizablePanelGroup>
   )
 }
 
@@ -217,12 +218,7 @@ interface CategoryProps {
 
 function SourceEmpty() {
   const { language } = useI18n()
-  return <Empty className="min-h-full p-0 text-muted-foreground">
-    <EmptyHeader>
-      <EmptyMedia variant="icon"><Box aria-hidden="true" className="size-8" /></EmptyMedia>
-      <EmptyDescription>{modelWorkspaceText(language, 'empty')}</EmptyDescription>
-    </EmptyHeader>
-  </Empty>
+  return <EmptyState className="min-h-full p-0" icon={Box} label={modelWorkspaceText(language, 'empty')} />
 }
 
 function CategoryWorkspace({ type, connections, families, installed, localSources, settingsReady, saving, credentials, busyIds, onSetLocalSource, onSave, onInstall, onRemoveModel }: CategoryProps) {
@@ -255,7 +251,7 @@ function CategoryWorkspace({ type, connections, families, installed, localSource
     setPicker(false)
   }
 
-  return <>
+  const rail = (
     <aside className="model-workspace__rail" data-slot="source-list" aria-label={modelWorkspaceText(language, 'sources')}>
       <div className="model-workspace__rail-heading">
         <p className="type-body font-semibold">{modelWorkspaceText(language, 'sources')}</p>
@@ -291,6 +287,8 @@ function CategoryWorkspace({ type, connections, families, installed, localSource
         })}
       </ul>}
     </aside>
+  )
+  const details = (
     <section id="model-source-details" data-slot="source-details" className="model-workspace__details" aria-label={current ? sourceName(current) : modelWorkspaceText(language, 'title')}>
       {current?.kind === 'cloud' && current.connection.service === CHATGPT_PLAN_SERVICE
         ? <ChatGptPlanDetails key={current.connection.id} connection={current.connection} creating={!!draft} saving={saving}
@@ -310,6 +308,14 @@ function CategoryWorkspace({ type, connections, families, installed, localSource
           onRemove={record => void onRemoveModel(record.resourceId)} />
         : <SourceEmpty />}
     </section>
+  )
+
+  return <>
+    <ResizablePanel defaultSize="23%" minSize="12rem" maxSize="48%">
+      {rail}
+    </ResizablePanel>
+    <ResizableHandle withHandle aria-label={modelWorkspaceText(language, 'sources')} />
+    <ResizablePanel minSize="24rem">{details}</ResizablePanel>
     {picker && <SourcePicker type={type} families={categoryFamilies} onClose={() => setPicker(false)}
       onCloud={(service, capability) => openSource({ kind: 'cloud', connection: createWorkspaceConnection(service, capability) })}
       onLocal={family => {

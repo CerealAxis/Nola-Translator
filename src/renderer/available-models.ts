@@ -4,17 +4,17 @@ import { createStore } from '@/store/createStore'
 import { useI18n } from '@/i18n'
 import { installedPlaygroundModels } from './features/workbench/installed-models'
 import { bindingIsLocal, needsPreloadedModel, normalizeModelBinding, type GatewayCapability, type ModelGatewaySnapshot } from '../shared/model-gateway'
-import { ALIYUN_LANGUAGES, recognitionLabel, remoteSourceLanguages, supportsRecognitionNativeTranslation } from '../shared/cloud-config'
+import { recognitionLabel, remoteSourceLanguages, supportsRecognitionNativeTranslation } from '../shared/cloud-config'
 import { customModelPatch, customModelsOf } from '../shared/custom-models'
 import { DEFAULT_SETTINGS, MIMO_TTS_BINDING, MIMO_TTS_LANGUAGES, MIMO_TTS_NAME, NO_TRANSLATION_LANGUAGE, type AppSettings, type AppSettingsPatch, type CredentialProvider, type RecognitionModelId, type TranslationProvider } from '../shared/settings'
 import type { ResourceRecord } from '../shared/contracts'
-import { configurationOf, recognitionLanguages } from '../shared/model-capabilities'
-import { INDEX_TRANSLATE_LANGUAGES, INDEX_TRANSLATE_MODEL_IDS, INDEX_TRANSLATE_TRANSFORMERS_MODEL_IDS } from '../shared/index-translate'
+import { configurationOf, needsModelConfiguration, recognitionLanguages } from '../shared/model-capabilities'
+import { INDEX_TRANSLATE_MODEL_IDS, INDEX_TRANSLATE_TRANSFORMERS_MODEL_IDS } from '../shared/index-translate'
 import { LANGUAGE_CODES } from '../shared/languages'
 import { defaultModelBinding, isCloudModelDisabled, isModelEnabled, modelEnablePatch, modelPolicyOf, quickGatewayBinding, sceneModelBinding, sceneModelPatch } from '../shared/model-policy'
 import { notifyError, notifyWarning } from '@/components/primitives/notify'
 import { cloudModelsOf } from '../shared/cloud-models'
-import { configuredBatchSpeechModels, onDemandLocalModels } from '../shared/model-availability'
+import { cloudTranslationLanguages, configuredBatchSpeechModels, onDemandLocalModels } from '../shared/model-availability'
 
 const imageTranslationIds = new Set<string>([...INDEX_TRANSLATE_MODEL_IDS, ...INDEX_TRANSLATE_TRANSFORMERS_MODEL_IDS])
 
@@ -51,6 +51,7 @@ export function modelAvailabilityLabel(kind: GatewayCapability, binding: string,
     : available ? 'gateway.cloudConfigured' as const : 'gateway.modelNotReady' as const
   const resource = resources.find(item => `resource:${item.resourceId}` === binding)
   if (resource && !resource.installed) return 'models.notInstalled' as const
+  if (resource && needsModelConfiguration(resource)) return 'modelConfig.pending' as const
   if (settings && !isModelEnabled(settings, kind, binding)) return 'gateway.modelDisabled' as const
   const service = snapshot?.services?.[kind]
   const state = service?.model === binding ? service.state : undefined
@@ -130,6 +131,7 @@ export function buildAvailableModels({ settings, resources, credentials, snapsho
     const record = bindingIsLocal(binding) ? resources.find(item => item.resourceId === binding.slice(9)) : undefined
     if (!record?.installed) return undefined
     const capability = configurationOf(record)
+    if (needsModelConfiguration(record)) return undefined
     return { binding, name: displayName(binding, service.name || record?.name || ''), kind, origin: 'gateway', free: true,
       ...(record ? { sourceLanguages: record.kind === 'ocrModel' ? ['auto', ...record.languages] : record.kind === 'recognitionModel' ? recognitionLanguages(record) : capability?.sourceLanguages } : {}),
       ...(record.kind === 'ttsModel' ? { targetLanguages: record.resourceId.includes('kokoro') ? ['en'] : record.languages } : capability ? { targetLanguages: capability.targetLanguages } : {}),
@@ -156,13 +158,9 @@ export function buildAvailableModels({ settings, resources, credentials, snapsho
   const cloudMt = clouds.filter(model => model.kind === 'translationModel' && (model.id !== 'recognition' || nativeTranslation)).map(model => {
     const profile = model.profile
     const binding = profile ? `mt-custom:${profile.id}` : `cloud:${model.id}`
-    const languages = model.id === 'recognition' ? ALIYUN_LANGUAGES : model.id === 'index-translate' ? INDEX_TRANSLATE_LANGUAGES : LANGUAGE_CODES
     return { binding, name: displayName(binding, profile?.name ?? ''),
       kind: 'mt' as const, origin: 'cloud' as const, free: model.free, images: model.id === 'index-translate',
-      sourceLanguages: model.id === 'recognition' ? ['auto', ...ALIYUN_LANGUAGES]
-          : model.id === 'index-translate' ? ['auto', ...INDEX_TRANSLATE_LANGUAGES]
-            : model.id === 'mymemory' ? LANGUAGE_CODES : ['auto', ...LANGUAGE_CODES],
-      targetLanguages: languages as readonly string[] }
+      ...cloudTranslationLanguages(binding) }
   })
   const llmClouds = clouds.filter(model => model.profile && !model.translationOnly).map(model => {
     const profile = model.profile!
@@ -183,6 +181,17 @@ export function buildAvailableModels({ settings, resources, credentials, snapsho
     llm: merge('llm', loaded('llm') ? [loaded('llm')!] : [], onDemand('llm'), llmClouds),
     ocr: merge('ocr', loaded('ocr') ? [loaded('ocr')!] : [], onDemand('ocr')),
   }
+}
+
+// Pending imports belong in pickers, never in the list used for automatic selection or inference.
+export function usePendingModelOptions() {
+  const { t } = useI18n()
+  const resources = useStore(stores.models, state => state.resources)
+  const pending = resources.filter(needsModelConfiguration)
+  const options = (kind: ResourceRecord['kind']) => pending.filter(record => record.kind === kind).map(record => ({
+    value: `resource:${record.resourceId}`, label: record.name, isDisabled: true, detail: t('modelConfig.configureFirst'),
+  }))
+  return { asr: options('recognitionModel'), mt: options('translationModel') }
 }
 
 export function useAvailableModels(): AvailableModels {
@@ -215,7 +224,7 @@ export function useAvailableModels(): AvailableModels {
     const forKind = (kind: GatewayCapability) => (catalog[kind] ?? [])
       .filter(model => bindingIsLocal(model.binding)
         && isModelEnabled(settings, kind, model.binding)
-        && resources.some(resource => resource.resourceId === model.binding.slice(9) && resource.installed)
+        && resources.some(resource => resource.resourceId === model.binding.slice(9) && resource.installed && !needsModelConfiguration(resource))
         && (settings.modelGateway.loadMode !== 'direct' || snapshot.services[kind]?.state === 'ready')
         && normalizeModelBinding(kind, readyService(snapshot, kind)?.model) === model.binding)
       .map(model => ({ ...model, name: names[model.binding] || model.name }))
@@ -240,7 +249,7 @@ export interface ModelResolution {
 
 /** Keep a valid explicit choice; otherwise only a loaded local model may replace it. */
 export function resolveModelBinding(kind: GatewayCapability, saved: string, options: readonly AvailableModel[], inherit?: string): ModelResolution {
-  if (inherit !== undefined) return { binding: inherit, replaced: null, unavailable: !options.some(model => model.kind === kind && model.binding === inherit) }
+  if (inherit !== undefined) return { binding: inherit, replaced: null, unavailable: !inherit }
   const wanted = normalizeModelBinding(kind, saved)
   const hit = options.find(model => model.kind === kind && model.binding === wanted)
   if (hit) return { binding: hit.binding, replaced: null, unavailable: false }

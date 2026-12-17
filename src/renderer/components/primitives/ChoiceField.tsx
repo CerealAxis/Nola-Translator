@@ -34,7 +34,7 @@ export function ChoiceField({
   label: string
   hint?: string
   value: string
-  items: { value: string; label: string }[]
+  items: { value: string; label: string; isDisabled?: boolean; detail?: string }[]
   onChange: (value: string) => void
 }) {
   return (
@@ -44,16 +44,16 @@ export function ChoiceField({
         items={items}
         value={value}
         onValueChange={(next) => {
-          if (next !== null) onChange(next)
+          if (next !== null && !items.find(item => item.value === next)?.isDisabled) onChange(next)
         }}
       >
         <SelectTrigger id={id}>
-          <SelectValue />
+          <SelectValue>{current => items.find(item => item.value === current)?.label}</SelectValue>
         </SelectTrigger>
         <SelectContent>
           <SelectGroup>
             {items.map((item) => (
-              <SelectItem key={item.value} value={item.value}>
+              <SelectItem key={item.value} value={item.value} disabled={item.isDisabled} detail={item.detail}>
                 {item.label}
               </SelectItem>
             ))}

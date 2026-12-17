@@ -57,13 +57,6 @@
   border-color: var(--primary);
 }
 
-.video-art {
-  width: min(36%, 12rem);
-  max-height: 38%;
-  margin-bottom: var(--label-gap);
-  color: var(--primary);
-}
-
 .video-canvas video {
   position: absolute;
   inset: 0;
@@ -171,16 +164,6 @@
 
 .video-settings [data-slot="field-group"] {
   padding-bottom: var(--panel-padding);
-}
-
-.video-empty {
-  display: flex;
-  height: 100%;
-  min-height: var(--field-control-height);
-  align-items: center;
-  justify-content: center;
-  gap: var(--space-1);
-  color: var(--muted-foreground);
 }
 
 .video-row {

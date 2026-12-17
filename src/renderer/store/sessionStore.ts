@@ -78,6 +78,10 @@ export interface SessionState {
   backlogMs?: number
   speechMuted?: boolean
   meeting?: MeetingModeSnapshot
+  speakerEdits?: {
+    sessionId: string
+    rows: Map<string, Pick<CaptionSegment, 'speakerId' | 'speakerName' | 'speakerNumber'>>
+  }
   status: SessionStatus
   pausePending: boolean
   playbackPhase?: 'waiting' | 'synthesizing' | 'playing' | 'idle' | 'failed'

@@ -18,7 +18,7 @@ export const modelConfigurationSchema = z.object({
   targetLanguages: languages,
   translationPairs: z.array(z.object({ source: language, target: language }).strict()).max(512).optional(),
 }).strict().superRefine((value, context) => {
-  const required = value.slot === 'recognition' ? [value.languages] : [value.sourceLanguages, value.targetLanguages]
+  const required = value.slot === 'recognition' ? (value.supportsAutoDetection ? [] : [value.languages]) : [value.sourceLanguages, value.targetLanguages]
   if (required.some(items => items.length === 0)) context.addIssue({ code: 'custom', message: 'missingLanguages' })
   if (value.translationPairs?.length === 0) context.addIssue({ code: 'custom', message: 'missingPairs' })
   if (value.translationPairs?.some(pair => !value.sourceLanguages.map(normalizeLanguage).includes(normalizeLanguage(pair.source)) || !value.targetLanguages.map(normalizeLanguage).includes(normalizeLanguage(pair.target)))) {
@@ -30,9 +30,10 @@ export const QWEN_LANGUAGES: readonly string[] = ["zh", "en", "yue", "ar", "de",
 export const FUN_ASR_NANO_LANGUAGES: readonly string[] = ['zh', 'en', 'ja', 'yue']
 export const FUN_ASR_MLT_NANO_LANGUAGES: readonly string[] = ['zh', 'en', 'yue', 'ja', 'ko', 'vi', 'id', 'th', 'ms', 'tl', 'ar', 'hi', 'bg', 'hr', 'cs', 'da', 'nl', 'et', 'fi', 'el', 'hu', 'ga', 'lv', 'lt', 'mt', 'pl', 'pt', 'ro', 'sk', 'sl', 'sv']
 export const VIBEVOICE_ASR_LANGUAGES: readonly string[] = ['en', 'zh', 'es', 'pt', 'de', 'ja', 'ko', 'fr', 'ru', 'id', 'sv', 'it', 'he', 'nl', 'pl', 'no', 'tr', 'th', 'ar', 'hu', 'ca', 'cs', 'da', 'fa', 'af', 'hi', 'fi', 'et', 'el', 'ro', 'vi', 'bg', 'is', 'sl', 'sk', 'lt', 'sw', 'uk', 'lv', 'hr', 'ne', 'sr', 'tl', 'ms', 'ur', 'mn', 'hy', 'jv']
+export const MOSS_ASR_LANGUAGES = 'zh en fr de it es ja ko ru th vi tl ur tr'.split(' ')
 export const MIMO_ASR_LANGUAGES: readonly string[] = ['zh', 'en', 'yue']
 export const HYMT2_LANGUAGES: readonly string[] = ["zh", "en", "fr", "pt", "es", "ja", "tr", "ru", "ar", "ko", "th", "it", "de", "vi", "ms", "id", "tl", "hi", "zh-Hant", "pl", "cs", "nl", "km", "my", "fa", "gu", "ur", "te", "mr", "he", "bn", "ta", "uk", "bo", "kk", "mn", "ug", "yue"]
-const recognition = (codes: readonly string[], engine: 'pytorch' | 'llama' | 'crisp' = 'pytorch'): ModelConfiguration => ({ slot: 'recognition', engine, languages: [...codes], supportsAutoDetection: true, sourceLanguages: [], targetLanguages: [] })
+const recognition = (codes: readonly string[], engine: 'pytorch' | 'llama' | 'crisp' | 'onnx' = 'pytorch'): ModelConfiguration => ({ slot: 'recognition', engine, languages: [...codes], supportsAutoDetection: true, sourceLanguages: [], targetLanguages: [] })
 const translation = (codes: readonly string[], engine: 'llama' | 'pytorch' | 'crisp' | 'onnx', targetCodes: readonly string[] = codes): ModelConfiguration => ({ slot: 'translation', engine, languages: [], supportsAutoDetection: engine !== 'crisp', sourceLanguages: [...(engine === 'crisp' ? [] : ['auto']), ...codes], targetLanguages: [...targetCodes] })
 export const RECOMMENDED_CONFIGURATIONS: Record<string, ModelConfiguration> = {
   'qwen3-asr-1.7b-hf': recognition(QWEN_LANGUAGES),
@@ -51,6 +52,12 @@ export const RECOMMENDED_CONFIGURATIONS: Record<string, ModelConfiguration> = {
     `vibevoice-asr-8b-llama-${variant}`,
     recognition(VIBEVOICE_ASR_LANGUAGES, 'llama'),
   ])),
+  'haas-ja-v1.0-pytorch': { ...recognition(['ja']), supportsAutoDetection: false },
+  ...Object.fromEntries(['int4', 'int8', 'fp32'].map(variant => [`haas-ja-v1.0-onnx-${variant}`, { ...recognition(['ja'], 'onnx'), supportsAutoDetection: false }])),
+  ...Object.fromEntries(['q3-mixed', 'q4-k', 'q8-0', 'f16'].map(variant => [`haas-ja-v1.0-crisp-${variant}`, { ...recognition(['ja'], 'crisp'), supportsAutoDetection: false }])),
+  'moss-transcribe-diarize-0.9b-crisp-q4-k': recognition(MOSS_ASR_LANGUAGES, 'crisp'),
+  'moss-transcribe-diarize-0.9b-pytorch-bf16': recognition(MOSS_ASR_LANGUAGES),
+  'moss-transcribe-diarize-0.9b-onnx-int4': recognition(MOSS_ASR_LANGUAGES, 'onnx'),
   'vibevoice-asr-8b-pytorch-bf16': recognition(VIBEVOICE_ASR_LANGUAGES),
   'hy-mt2-1.8b-q4-k-m': translation(HYMT2_LANGUAGES, 'llama'),
   'hy-mt2-1.8b-q3-k-m': translation(HYMT2_LANGUAGES, 'llama'),
@@ -71,6 +78,10 @@ export function configurationOf(model: Pick<ResourceRecord, 'resourceId' | 'conf
   return model?.configuration ?? (model ? RECOMMENDED_CONFIGURATIONS[model.resourceId] : undefined)
 }
 export function isModelReady(model: ResourceRecord): boolean { return model.installed && !!configurationOf(model) }
+export function needsModelConfiguration(record: ResourceRecord): boolean {
+  return record.installed && record.resourceId.startsWith('hub:')
+    && (record.kind === 'recognitionModel' || record.kind === 'translationModel') && !configurationOf(record)
+}
 export function recognitionLanguages(model: ResourceRecord | undefined): string[] {
   const config = configurationOf(model)
   if (config?.slot !== 'recognition') return []

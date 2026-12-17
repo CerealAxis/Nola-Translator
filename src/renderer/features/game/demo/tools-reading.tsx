@@ -1,5 +1,6 @@
+import { EmptyState } from '@/components/ui/empty'
 import { useContext, useEffect, useState } from 'react'
-import { BookOpen, Download, ImagePlus, Play, Plus, Square } from 'lucide-react'
+import { MessagesSquare, BookOpen, Download, ImagePlus, Play, Plus, Square } from 'lucide-react'
 import { Button, Input, showToast } from '@/components/ui'
 import { Textarea } from '@/components/ui/textarea'
 import { useI18n } from '@/i18n'
@@ -115,7 +116,7 @@ export function HistoryTools({
           )}
         </>
       ) : (
-        <p className="type-muted">{label('empty')}</p>
+        <EmptyState icon={MessagesSquare} label={label('empty')} />
       )}
     </div>
   )

@@ -1,12 +1,12 @@
 import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
-import { Keyboard, Pencil, RotateCcw, Search, Trash2 } from 'lucide-react'
+import { SearchX, Keyboard, Pencil, RotateCcw, Search, Trash2 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
 import { InputGroup, InputGroupAddon, InputGroupInput } from '@/components/ui/input-group'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
-import { Empty, EmptyHeader, EmptyTitle } from '@/components/ui/empty'
+import { EmptyState } from '@/components/ui/empty'
 import { Spinner } from '@/components/ui/spinner'
 import { ShortcutKeys, shortcutLabel } from '@/components/primitives/ShortcutKeys'
 import { notifyError } from '@/components/primitives/notify'
@@ -191,7 +191,7 @@ export function ShortcutsTab({ settings, headingActionTarget }: SettingsPanelPro
             {icon(t('shortcuts.deleteCommand', { command: row.label }), () => void save(row, ''), busy || !snapshot || !row.value, <Trash2 />)}
           </div></TableCell>
         </TableRow>)}
-        {!visible.length && <TableRow><TableCell colSpan={4}><Empty><EmptyHeader><EmptyTitle compact>{t('shortcuts.noResults')}</EmptyTitle></EmptyHeader></Empty></TableCell></TableRow>}
+        {!visible.length && <TableRow><TableCell colSpan={4}><EmptyState icon={SearchX} label={t('shortcuts.noResults')} /></TableCell></TableRow>}
         </TableBody>
       </Table>
     </div>

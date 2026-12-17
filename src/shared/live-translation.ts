@@ -30,6 +30,12 @@ export function defaultDesktopS2s(settings: AppSettings): DesktopS2sModel | null
   return desktop === undefined ? defaultRealtimeS2s(settings) : desktop
 }
 
+export function meetingS2sModel(settings: AppSettings, pipeline: 'auto' | 'cascade' | 's2s') {
+  if (pipeline === 'cascade') return undefined
+  const model = defaultDesktopS2s(settings)
+  return model ?? (pipeline === 's2s' ? settings.realtime?.s2sModel ?? REALTIME_S2S_MODELS[0] : undefined)
+}
+
 export function desktopS2sChoices(settings: AppSettings, credentials: Readonly<Record<CredentialProvider, boolean>>) {
   return [...REALTIME_S2S_MODELS, ...DIRECT_TRANSLATORS].filter(model => {
     const slot = directSpeechSlot(model)

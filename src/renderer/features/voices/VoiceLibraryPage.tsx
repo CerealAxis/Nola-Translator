@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { Play, Pencil, Trash2, Plus, Search, Ellipsis, RefreshCw, Upload } from 'lucide-react'
+import { AudioLines, Play, Pencil, Trash2, Plus, Search, Ellipsis, RefreshCw, Upload } from 'lucide-react'
 import { useI18n } from '@/i18n'
 import { getBridge, stores, useStore } from '@/store'
 import { useAvailableModels } from '@/available-models'
@@ -18,7 +18,7 @@ import { Input } from '@/components/ui/input'
 import { Textarea } from '@/components/ui/textarea'
 import { Field, FieldGroup, FieldLabel } from '@/components/ui/field'
 import { Popover, PopoverTrigger, PopoverContent } from '@/components/ui/popover'
-import { Empty, EmptyHeader, EmptyTitle } from '@/components/ui/empty'
+import { EmptyState } from '@/components/ui/empty'
 import { TooltipHint } from '@/components/ui/tooltip'
 import { useVoiceCompatibility } from '@/components/tts/use-voice-compatibility'
 import type { TtsVoiceBinding } from '../../../shared/tts/voice-binding'
@@ -183,7 +183,7 @@ export function VoiceLibraryPage() {
   const updateDesign = (patch: Partial<NonNullable<typeof design>>) => setDraft(current => current && ({ ...current,
     representations: current.representations.map(item => item.kind === 'design-recipe' ? { ...item, ...patch } : item) }))
   if (!initialReady && preparingInitialView) return <PageLoading />
-  return <section className="flex min-w-0 flex-col gap-[var(--panel-gap)]">
+  return <section className="flex min-w-0 flex-1 flex-col gap-[var(--panel-gap)]">
     <PageHeader title={text('title')} subtitle={t('tts.pageDescription')} actions={
       <>
         {capability?.voiceRegistration?.inspect && <Button ref={providerTrigger} variant="secondary" onClick={() => setProviderDialog(true)}>{text('providerVoices')}</Button>}
@@ -200,29 +200,27 @@ export function VoiceLibraryPage() {
         onChange={value => { setModel(value); if (panelOpen) close() }} />
 
     </div>
-    <div className="min-w-0">
-      <div className="min-w-0" aria-busy={compatibility.pending}>
-        {compatibility.pending ? <div className="flex items-center gap-[var(--label-gap)]" role="status" aria-label={text('loading')}>
-          <Skeleton className="size-[var(--field-control-height)] shrink-0 motion-reduce:animate-none" />
-          <Skeleton className="h-4 w-32 max-w-full motion-reduce:animate-none" />
-        </div>
-        : tiles.length ? <div className="grid gap-[var(--field-gap)] sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4">
-          {tiles.map(tile => <Card key={voiceRefKey(tile.ref)} data-testid="voice-tile" className="group flex min-w-0 flex-col gap-[var(--field-gap)] p-[var(--panel-padding)]">
-            <div className="flex min-w-0 items-center gap-[var(--field-gap)]">
-              <Avatar size="lg"><AvatarFallback>{Array.from(tile.name).slice(0, 2).join('')}</AvatarFallback></Avatar>
-              <div className="min-w-0 flex-1"><p className="truncate type-body font-medium">{tile.name}</p>
-                {tile.profile && <span className="type-muted">{new Date(tile.profile.createdAt).toLocaleDateString(language)}</span>}</div>
-            </div>
-            <div className="flex items-center justify-end gap-[var(--label-gap)] opacity-100 transition-opacity [@media(hover:hover)]:opacity-0 group-hover:opacity-100 group-focus-within:opacity-100">
-              <Button variant="secondary" size="icon-sm" tooltip={text('preview')} aria-label={`${text('preview')} ${tile.name}`} disabled={busy}
-                onClick={event => openTile(tile, false, event.currentTarget)}><Play aria-hidden="true" /></Button>
-              {tile.profile && <><Button variant="bare" size="icon-sm" tooltip={text('edit')} aria-label={`${text('edit')} ${tile.name}`} disabled={busy}
-                onClick={event => openTile(tile, true, event.currentTarget)}><Pencil aria-hidden="true" /></Button>
-              <Button variant="bare" size="icon-sm" tooltip={text('delete')} aria-label={`${text('delete')} ${tile.name}`} disabled={busy} onClick={() => setDeleting(tile.profile)}><Trash2 aria-hidden="true" /></Button></>}
-            </div>
-          </Card>)}
-        </div> : <Empty><EmptyHeader><EmptyTitle>{text(compatibility.failed ? 'compatibilityFailed' : binding ? 'noResults' : 'empty')}</EmptyTitle></EmptyHeader></Empty>}
+    <div className="flex min-w-0 flex-1 flex-col" aria-busy={compatibility.pending}>
+      {compatibility.pending ? <div className="flex items-center gap-[var(--label-gap)]" role="status" aria-label={text('loading')}>
+        <Skeleton className="size-[var(--field-control-height)] shrink-0 motion-reduce:animate-none" />
+        <Skeleton className="h-4 w-32 max-w-full motion-reduce:animate-none" />
       </div>
+      : tiles.length ? <div className="grid gap-[var(--field-gap)] sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4">
+        {tiles.map(tile => <Card key={voiceRefKey(tile.ref)} data-testid="voice-tile" className="group flex min-w-0 flex-col gap-[var(--field-gap)] p-[var(--panel-padding)]">
+          <div className="flex min-w-0 items-center gap-[var(--field-gap)]">
+            <Avatar size="lg"><AvatarFallback>{Array.from(tile.name).slice(0, 2).join('')}</AvatarFallback></Avatar>
+            <div className="min-w-0 flex-1"><p className="truncate type-body font-medium">{tile.name}</p>
+              {tile.profile && <span className="type-muted">{new Date(tile.profile.createdAt).toLocaleDateString(language)}</span>}</div>
+          </div>
+          <div className="flex items-center justify-end gap-[var(--label-gap)] opacity-100 transition-opacity [@media(hover:hover)]:opacity-0 group-hover:opacity-100 group-focus-within:opacity-100">
+            <Button variant="secondary" size="icon-sm" tooltip={text('preview')} aria-label={`${text('preview')} ${tile.name}`} disabled={busy}
+              onClick={event => openTile(tile, false, event.currentTarget)}><Play aria-hidden="true" /></Button>
+            {tile.profile && <><Button variant="bare" size="icon-sm" tooltip={text('edit')} aria-label={`${text('edit')} ${tile.name}`} disabled={busy}
+              onClick={event => openTile(tile, true, event.currentTarget)}><Pencil aria-hidden="true" /></Button>
+            <Button variant="bare" size="icon-sm" tooltip={text('delete')} aria-label={`${text('delete')} ${tile.name}`} disabled={busy} onClick={() => setDeleting(tile.profile)}><Trash2 aria-hidden="true" /></Button></>}
+          </div>
+        </Card>)}
+      </div> : <EmptyState icon={AudioLines} label={text(compatibility.failed ? 'compatibilityFailed' : binding ? 'noResults' : 'empty')} />}
     </div>
     <Dialog open={panelOpen} onOpenChange={open => { if (!open && !busy) close() }}>
       <DialogContent finalFocus={opener} className="overflow-hidden">

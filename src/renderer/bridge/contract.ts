@@ -147,6 +147,7 @@ export interface NolaBridge {
   storage: { get(): Promise<ModelStorageInfo>; choose(): Promise<ModelStorageInfo | null>; restartApp(): Promise<void> }
   meetings: {
     search?(query: string): Promise<import('../../shared/meeting-record').RecordHit[]>
+    setMinutes?(id: string, minutes: import('../../shared/meeting-record').MeetingMinutes, revision: number): Promise<MeetingMeta>
     draft?(binding: string, transcript: string): Promise<string>
     edit?(id: string, edit: import('../../shared/meeting-record').RecordEdit): Promise<MeetingMeta>
     saveConversation?(input: import('../../shared/meeting-record').RecordInput): Promise<MeetingMeta>
@@ -158,7 +159,9 @@ export interface NolaBridge {
     setNotes(id: string, notes: string): Promise<MeetingMeta>
     remove(id: string): Promise<boolean>
     /** The path of the file the main process wrote, not its text. */
-    export(id: string, format: ExportFormat, options?: import('../../shared/meeting-record').RecordExport): Promise<string | null>
+    export(id: string, format: ExportFormat, options?: import('../../shared/meeting-record').RecordExport | { document: 'minutes' | 'transcript'; content: string }): Promise<string | null>
+    recognizeRecording?(id: string, options: import('../../shared/contracts').MeetingRecognition): Promise<MeetingMeta>
+    waveform?(id: string): Promise<number[]>
     audioUrl(id: string): Promise<string | null>
   }
   diagnostics: { get(): Promise<Record<string, string | number>>; copy(context?: DiagnosticCopyContext): Promise<void>; openLogs?(): Promise<void> }
@@ -297,9 +300,12 @@ export const BRIDGE_TIERS: Record<string, 'ipc' | 'ipc-new'> = {
   'meetings.remove': 'ipc',
   'meetings.export': 'ipc',
   'meetings.search': 'ipc',
+  'meetings.setMinutes': 'ipc',
   'meetings.draft': 'ipc',
   'meetings.edit': 'ipc',
   'meetings.saveConversation': 'ipc',
+  'meetings.recognizeRecording': 'ipc',
+  'meetings.waveform': 'ipc',
   'meetings.audioUrl': 'ipc',
   'diagnostics.get': 'ipc',
   'diagnostics.copy': 'ipc',
@@ -372,6 +378,9 @@ export const BRIDGE_ADAPTER_NOTES: Record<string, string> = {
   'meetings.remove': 'preload: deleteMeeting(meetingId) · meeting:delete（bridge 上叫 remove：delete 是保留字）',
   'meetings.export': 'preload: exportMeeting(meetingId, format) · meeting:export（返回写好的文件路径，不是文本）',
   'meetings.search': 'preload: searchMeetings(query) · meeting:search',
+  'meetings.recognizeRecording': 'preload: recognizeMeeting(id, options) · meeting:recognize-recording',
+  'meetings.waveform': 'preload: meetingWaveform(id) · meeting:waveform',
+  'meetings.setMinutes': 'preload: setMeetingMinutes(id, minutes, revision) · meeting:set-minutes',
   'meetings.draft': 'preload: draftMeeting(binding, transcript) · meeting:draft',
   'meetings.edit': 'preload: editMeeting(id, edit) · meeting:edit',
   'meetings.saveConversation': 'preload: saveConversation(input) · meeting:conversation',

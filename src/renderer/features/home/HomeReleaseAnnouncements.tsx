@@ -1,5 +1,6 @@
+import { EmptyState } from '@/components/ui/empty'
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { ArrowRight, ChevronRight, Newspaper } from 'lucide-react'
+import { Megaphone, ArrowRight, ChevronRight, Newspaper } from 'lucide-react'
 
 import { Button } from '@/components/ui/button'
 import { Card, CardContent } from '@/components/ui/card'
@@ -144,7 +145,7 @@ export function HomeReleaseAnnouncements() {
             getKey={release => release.tag}
             renderItem={release => <HomeReleaseRow release={release} />}
           />
-          {feed.status === 'ready' && feed.releases.length === 0 && <p className="type-body">{empty}</p>}
+          {feed.status === 'ready' && feed.releases.length === 0 && <EmptyState icon={Megaphone} label={empty} />}
         </CardContent>
       </Card>
     </section>

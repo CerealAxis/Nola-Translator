@@ -47,7 +47,7 @@ async function catalog(invoke: Invoke) {
 }
 
 export async function gatewayInvoke(channel: string, args: unknown[], invoke: Invoke): Promise<unknown> {
-  if (channel === 'model-gateway:status' || channel === 'model-gateway:start') {
+  if (channel === 'model-gateway:status' || channel === 'model-gateway:start' || channel === 'model-gateway:sync') {
     await attachSpeech(invoke)
     args = [await catalog(invoke)]
   }

@@ -1,3 +1,4 @@
+import { EmptyState } from '@/components/ui/empty'
 import { getBridge } from '@/store'
 import { llmPreviewCopy } from './llm-preview-copy'
 import { ModelIdInput } from './ModelIdInput'
@@ -15,7 +16,7 @@ import { sourcePreset } from '../../../../shared/model-workspace'
 import { liveService } from '../../../../shared/live-translation'
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react'
 import { notifyError, notifyInfo, notifySuccess } from '@/components/primitives/notify'
-import { Download, Eye, EyeOff, Image, Pencil, Plus, Trash2 } from 'lucide-react'
+import { Box, Download, Eye, EyeOff, Image, Pencil, Plus, Trash2 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
 import { Field, FieldLabel } from '@/components/ui/field'
@@ -94,7 +95,7 @@ export function CloudSourceHeader({ connection, onIdentityChange, disabled, chil
   return <header className="model-settings__header">
     <div className="model-settings__identity">
       <ProviderIconPicker service={connection.service} icon={connection.icon} disabled={disabled} onChange={icon => onIdentityChange({ icon })} />
-      <h4 aria-label={renameInput !== null ? name : undefined}>
+      <h4 className="type-body font-semibold" aria-label={renameInput !== null ? name : undefined}>
         {renameInput === null ? name : <Input className="model-settings__rename"
           autoFocus aria-label={t('settings.apiName')} maxLength={64} value={renameInput} onValueChange={setRenameInput}
           onBlur={() => finishRename(true)} onKeyDown={event => {
@@ -146,7 +147,6 @@ export function CloudDetails({ connection, creating, onSave, onCancel, saving, s
   const listRequest = useRef<AbortController | null>(null)
   useEffect(() => () => listRequest.current?.abort(), [])
   const [removal, setRemoval] = useState('')
-  const [search, setSearch] = useState('')
   const llm = connection.capability === 'LLM'
   const speechAccount = connection.service === 'aliyun' && !llm
   const live = liveService(connection.service)
@@ -230,8 +230,6 @@ export function CloudDetails({ connection, creating, onSave, onCancel, saving, s
     ? draft.models.map(row => row.id === previous ? model : row)
     : [...draft.models, model])
   const canAddModel = llm || (speech && !speech.voiceOnly) || draft.models.length === 0
-  const query = search.trim().toLowerCase()
-  const visible = draft.models.filter(model => (model.name + ' ' + model.id).toLowerCase().includes(query))
   return <div className="model-settings">
     <CloudSourceHeader connection={draft} onIdentityChange={commit}>
       {creating && <>
@@ -284,9 +282,8 @@ export function CloudDetails({ connection, creating, onSave, onCancel, saving, s
       </>}
     </form>
     <section className="cpv-models">
-      <div className="model-settings__heading"><p className="type-body font-semibold">{copy('models')}</p>
-        {draft.models.length > 1 && <Input className="cpv-model-search" type="search"
-          aria-label={t('workbench.searchModels')} placeholder={t('workbench.searchModels')} value={search} onValueChange={setSearch} />}
+      <div className="model-settings__heading">
+        <p className="type-body font-semibold">{copy('models')}</p>
         <div className="cpv-actions">
           {llm && <Button variant="secondary" size="sm" disabled={saving || fetchingModels} aria-busy={fetchingModels}
             onClick={() => void fetchModels()}><Download data-icon="inline-start" />{fetchingModels ? copy('fetchingModels') : copy('fetchModels')}</Button>}
@@ -304,7 +301,7 @@ export function CloudDetails({ connection, creating, onSave, onCancel, saving, s
         onSave={model => void saveModel({ id: model.id, name: model.name, llm: model, profileId: activeModel?.profileId, enabled: activeModel?.enabled ?? true }, editor.modelId)} />}
       {editor && !llm && <PresetModelEditor key={editor.modelId ?? 'new'} connection={draft} model={activeModel}
         onSave={model => saveModel(model, editor.modelId)} onCancel={() => setEditor(null)} />}
-      {visible.length ? <ul>{visible.map(model => <li key={model.id}>
+      {draft.models.length ? <ul>{draft.models.map(model => <li key={model.id}>
         <div className="cpv-model-info">
           <Tooltip><TooltipTrigger render={<span className="type-body" />}>{model.name || model.id}</TooltipTrigger><TooltipContent>{model.id}</TooltipContent></Tooltip>
           {presetVoiceId(model.tts?.defaultVoiceRef) && <span className="cpv-model-tags"><TooltipHint content={t('workbench.voice')}><Badge variant="outline">{presetVoiceId(model.tts?.defaultVoiceRef)}</Badge></TooltipHint></span>}
@@ -323,7 +320,6 @@ export function CloudDetails({ connection, creating, onSave, onCancel, saving, s
               try {
                 if (!await updateModels(draft.models.filter(row => row.id !== model.id))) return
                 setRemoval('')
-                setSearch('')
               } catch { /* The parent displays the save error. */ }
             }}>{t('common.confirm')}</Button>
           </> : <>
@@ -334,7 +330,7 @@ export function CloudDetails({ connection, creating, onSave, onCancel, saving, s
             <Switch checked={model.enabled} disabled={saving} aria-label={t('workbench.enable') + ' ' + model.id} onCheckedChange={enabled => void saveModel({ ...model, enabled }, model.id)}><SwitchThumb /></Switch>
           </>}
         </div>
-      </li>)}</ul> : <p className="type-muted text-muted">{query ? t('models.noResults') : copy('noModels')}</p>}
+      </li>)}</ul> : <EmptyState icon={Box} label={copy('noModels')} />}
     </section>
   </div>
 }

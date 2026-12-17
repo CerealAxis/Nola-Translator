@@ -48,8 +48,8 @@ export function FeatureActivityNotice() {
         if (!stopping && snapshot.state === 'failed' && previous.state !== 'failed' && !Object.values(snapshot.services).some(service => service.state === 'failed')) {
           notifyError(t('gateway.startupFailed'), { description: t(gatewayStartupHint(snapshot.errorCode)) })
         }
-        if (snapshot.state === 'running' && previous.state !== 'running') notifySuccess(t('gateway.startedNotice'))
-        if (snapshot.state === 'stopped' && previous.state !== 'stopped') notifyInfo(t('gateway.stoppedNotice'))
+        if (snapshot.loadMode === 'direct' && snapshot.state === 'running' && previous.state !== 'running') notifySuccess(t('gateway.startedNotice'))
+        if (snapshot.loadMode === 'direct' && snapshot.state === 'stopped' && previous.state !== 'stopped') notifyInfo(t('gateway.stoppedNotice'))
       }
       previous = snapshot
     }

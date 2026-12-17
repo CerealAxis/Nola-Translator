@@ -2,15 +2,15 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardFooter } from '@/components/ui/card'
-import { Empty, EmptyHeader, EmptyTitle, EmptyDescription, EmptyContent } from '@/components/ui/empty'
+import { EmptyState } from '@/components/ui/empty'
 import { InputGroup, InputGroupAddon, InputGroupInput } from '@/components/ui/input-group'
 import { Select, SelectTrigger, SelectValue, SelectContent, SelectGroup, SelectItem } from '@/components/ui/select'
 import { Pagination, PaginationContent, PaginationItem, PaginationLink } from '@/components/ui/pagination'
 import { PageLoading } from '@/components/primitives/PageLoading'
 import type { RecordSelection } from './RecordsTable'
-import { Search } from 'lucide-react'
+import { History, SearchX, Search } from 'lucide-react'
 import { ErrorBoundary } from '@/components/primitives'
-import { notifyError, notifySuccess, notifyWarning } from '@/components/primitives/notify'
+import { dismissNotice, notifyError, notifySuccess, notifyWarning } from '@/components/primitives/notify'
 import { useI18n } from '@/i18n'
 import { pathOf, recordPath, useRoute } from '@/routes'
 import { actions, getBridge, isEngineConnected, stores, useStore } from '@/store'
@@ -21,15 +21,11 @@ import { LANGUAGE_LABELS, languageName } from '@/bridge'
 import type { MeetingMeta } from '@/bridge'
 import { RenameDialog } from './RenameDialog'
 import { ExportDialog } from './ExportDialog'
-import { RecordDeleteDialog } from './RecordDeleteDialog'
 import { RecordsTable } from './RecordsTable'
 import { clampPage, matches, pageNumbers, sortByEndTime } from './recordLogic'
 
 const PAGE_SIZES = [10, 20, 50, 100]
 const DEFAULT_PAGE_SIZE = 20
-
-/** Which confirmation dialog is open; both share one, because they share one consequence. */
-type PendingDelete = { kind: 'single'; meeting: MeetingMeta } | { kind: 'bulk' } | null
 
 export function RecordsPage(): ReactNode {
   const { t, language } = useI18n()
@@ -57,9 +53,7 @@ export function RecordsPage(): ReactNode {
   const [sortAscending, setSortAscending] = useState(false)
   const [selection, setSelection] = useState<RecordSelection>(new Set())
   const [renaming, setRenaming] = useState<MeetingMeta | null>(null)
-  const [pendingDelete, setPendingDelete] = useState<PendingDelete>(null)
   const [exporting, setExporting] = useState<MeetingMeta | null>(null)
-  const [deletePending, setDeletePending] = useState(false)
   const reportedLoadError = useRef<string | null>(null)
 
   useEffect(() => {
@@ -113,62 +107,53 @@ export function RecordsPage(): ReactNode {
   const selectedCount = selectedIds.length
 
   const startSession = () => navigate(pathOf('workspace'))
-  const bulk = pendingDelete?.kind === 'bulk'
-  const confirmDelete = useCallback(() => {
-    if (!pendingDelete) return
-    setDeletePending(true)
-    if (pendingDelete.kind === 'single') {
-      void actions.meetings.removeMeeting(pendingDelete.meeting.meetingId).then((removed) => {
-        if (!removed) notifyError(t('records.deleteFailed'))
-        else notifySuccess(t('records.deletedMany', { count: 1 }))
-      }).catch((cause: unknown) => {
-        notifyError(t('records.deleteFailed'), { cause })
-      }).finally(() => {
-        setDeletePending(false)
-        setPendingDelete(null)
+  const deleteRecords = (ids: string[]) => {
+    const available = new Set(stores.meetings.getState().meetings.map(row => row.meetingId))
+    const targets = ids.filter(id => available.has(id))
+    if (!targets.length) return
+    setSelection(current => {
+      const next = new Set(current === 'all' ? selectedIds : current)
+      for (const id of targets) next.delete(id)
+      return next
+    })
+    const waitForUndo = () => new Promise<boolean>(resolve => {
+      const message = targets.length === 1
+        ? t('records.deletedOne')
+        : t('records.deletedMany', { count: targets.length })
+      const notice = notifySuccess(message, {
+        duration: 10000,
+        action: {
+          label: t('records.undoDelete'),
+          onPress: () => {
+            resolve(false)
+            dismissNotice(notice)
+          },
+        },
+        onRemove: () => resolve(true),
       })
-      return
-    }
-    const targets = selectedIds
-    void actions.meetings.removeMeetings(targets).then((result) => {
-      // Whatever failed stays selected, so the retry is the same gesture the
-      // user already has half-made rather than a hunt for which rows survived.
-      const removed = new Set(result.removed)
-      setSelection(new Set(targets.filter((id) => !removed.has(id))))
-      if (result.failed.length === 0) notifySuccess(t('records.deletedMany', { count: result.removed.length }))
-      else if (result.removed.length === 0) notifyError(t('records.deleteFailed'))
-      else {
-        const reportPartial = (removedCount: number, failed: readonly { id: string; error: string }[]): void => {
-          setSelection(new Set(failed.map(({ id }) => id)))
-          if (failed.length === 0) {
-            notifySuccess(t('records.deletedMany', { count: removedCount }))
-            return
-          }
-          if (removedCount === 0) {
-            notifyError(t('records.deleteFailed'))
-            return
-          }
-          notifyWarning(t('records.deletePartialFailed'), {
-            description: t('records.deletePartialDescription', { removed: removedCount, failed: failed.length }),
-            action: {
-              label: t('common.retry'),
-              onPress: () => {
-                void actions.meetings.removeMeetings(failed.map(({ id }) => id)).then(next => reportPartial(next.removed.length, next.failed)).catch(() => {
-                  notifyError(t('records.deleteFailed'))
-                })
-              },
-            },
-          })
-        }
-        reportPartial(result.removed.length, result.failed)
+    })
+    void actions.meetings.removeMeetings(targets, waitForUndo).then(({ removed, failed }) => {
+      if (!failed.length) return
+      const failedIds = failed.map(({ id }) => id)
+      setSelection(current => current === 'all' ? current : new Set([...current, ...failedIds]))
+      if (!removed.length) {
+        notifyError(t('records.deleteFailed'))
+        return
       }
+      const notice = notifyWarning(t('records.deletePartialFailed'), {
+        description: t('records.deletePartialDescription', { removed: removed.length, failed: failed.length }),
+        action: {
+          label: t('common.retry'),
+          onPress: () => {
+            dismissNotice(notice)
+            deleteRecords(failedIds)
+          },
+        },
+      })
     }).catch((cause: unknown) => {
       notifyError(t('records.deleteFailed'), { cause })
-    }).finally(() => {
-      setDeletePending(false)
-      setPendingDelete(null)
     })
-  }, [pendingDelete, selectedIds, t])
+  }
   const isSearching = filterText.trim().length > 0
   if (!loaded && !loadFailed && isEngineConnected()) return <PageLoading />
 
@@ -181,21 +166,26 @@ export function RecordsPage(): ReactNode {
             <InputGroupInput type="search" value={filterText} onChange={(event) => { setFilterText(event.target.value); setPage(1); setSelection(new Set()) }} aria-label={t('records.search')} placeholder={copy('search')} />
             <InputGroupAddon><Search aria-hidden="true" /></InputGroupAddon>
           </InputGroup>
+          {!loadFailed && !filtered.length && <Button onClick={isSearching ? () => setFilterText('') : startSession}>
+            {isSearching ? t('records.clearSearch') : t('records.startFirst')}
+          </Button>}
           {selectedCount > 0 ? (
             <div className="nola-record-page__bulk">
               <Button variant="secondary" size="sm" onClick={() => setSelection(new Set())}>{t('records.clearSelection')}</Button>
-              <Button variant="danger" size="sm" onClick={() => setPendingDelete({ kind: 'bulk' })}>{t('records.deleteSelected', { count: selectedCount })}</Button>
+              <Button variant="danger" size="sm" onClick={() => deleteRecords(selectedIds)}>{t('records.deleteSelected', { count: selectedCount })}</Button>
             </div>
           ) : null}
         </header>
         <Card className="nola-record-card">
           <CardContent className="flex flex-1 flex-col">
-            {loadFailed ? null : filtered.length === 0 ? <Empty className="nola-record-empty"><EmptyHeader><EmptyTitle>{isSearching ? t('records.noResults') : t('records.noRecords')}</EmptyTitle><EmptyDescription>{isSearching ? t('records.noResultsHint') : t('records.noRecordsHint')}</EmptyDescription></EmptyHeader><EmptyContent><Button variant="default" onClick={isSearching ? () => setFilterText('') : startSession}>{isSearching ? t('records.clearSearch') : t('records.startFirst')}</Button></EmptyContent></Empty> : <>
+            {loadFailed ? null : filtered.length === 0 ? (
+              <EmptyState icon={isSearching ? SearchX : History} label={isSearching ? t('records.noResults') : t('records.noRecords')} />
+            ) : <>
               <RecordsTable meetings={visible} hits={hits} pendingIds={pendingIds} sortAscending={sortAscending} onSortChange={setSortAscending} selectedKeys={selection} onSelectionChange={setSelection} onOpen={(id) => {
                 const hit = hits.get(id)
                 if (hit) recordFocus.set(id, hit)
                 navigate(recordPath(id))
-              }} onRename={setRenaming} onExport={setExporting} onDelete={(meeting) => setPendingDelete({ kind: 'single', meeting })} />
+              }} onRename={setRenaming} onExport={setExporting} onDelete={meeting => deleteRecords([meeting.meetingId])} />
             </>}
           </CardContent>
           {filtered.length > 0 ? <CardFooter className="nola-record-page__footer">
@@ -222,14 +212,6 @@ export function RecordsPage(): ReactNode {
       </div>
       <RenameDialog meetingId={renaming?.meetingId ?? null} initialTitle={renaming?.title ?? ''} onClose={() => setRenaming(null)} />
       <ExportDialog meetingId={exporting?.meetingId ?? null} isOpen={exporting !== null} onOpenChange={(open) => { if (!open) setExporting(null) }} />
-      <RecordDeleteDialog
-        isOpen={pendingDelete !== null}
-        onOpenChange={(open) => { if (!open && !deletePending) setPendingDelete(null) }}
-        bulk={bulk}
-        selectedCount={selectedCount}
-        isPending={deletePending}
-        onConfirm={confirmDelete}
-      />
     </ErrorBoundary>
   )
 }

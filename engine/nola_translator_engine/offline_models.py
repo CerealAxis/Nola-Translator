@@ -10,7 +10,7 @@ from typing import Callable
 
 from .models import catalog
 from .models.asr_expansion_catalog import FUN_ASR_PYTORCH_SPECS
-from .models.workspace_catalog import MOSS_TTS, TRANSLATEGEMMA_ALL, WHISPER_ALL
+from .models.workspace_catalog import HAAS_SPECS, MOSS_ASR_SPECS, MOSS_TTS, TRANSLATEGEMMA_ALL, WHISPER_ALL
 from .models.crisp_catalog import ADDITIONAL_TTS_SPECS, CRISP_ASR_SPECS, QWEN3_TTS_SPECS
 from .models.manager import ModelIntegrityError, ModelManager, ModelSpec
 from .models.inpaint_catalog import LAMA_MANGA
@@ -70,7 +70,7 @@ def catalog_specs() -> dict[str, ModelSpec]:
         + INDEX_OMNI_NAILONG_SPECS
         + PIPER_ONNX_SPECS + KOKORO_SPECS
         + PIPER_MULTILINGUAL_ONNX_SPECS + VIBEVOICE_ASR_GGUF_SPECS
-        + WHISPER_ALL + TRANSLATEGEMMA_ALL + (VIBEVOICE_ASR_PYTORCH, MOSS_TTS)
+        + WHISPER_ALL + HAAS_SPECS + MOSS_ASR_SPECS + TRANSLATEGEMMA_ALL + (VIBEVOICE_ASR_PYTORCH, MOSS_TTS)
     ))
     return {**specs, **VISUAL_SPECS}
 
@@ -179,7 +179,7 @@ def _selections(source: Path) -> list[tuple[ModelSpec, str, Path]]:
             else:
                 matches = directory.name == spec.directory or any(
                     (directory / entry.path).exists() for entry in entries
-                    if entry.path.endswith((".gguf", ".safetensors", ".bin", ".pt", ".onnx", ".onnx.data", ".onnx_data")))
+                    if entry.path.endswith((".gguf", ".nemo", ".safetensors", ".bin", ".pt", ".onnx", ".onnx.data", ".onnx_data")))
             if matches:
                 candidates.append((spec, variant, directory))
     # Identical variants are common; retain one candidate per model, preferring a valid one.
@@ -407,8 +407,23 @@ def main() -> None:
                 except OfflineError:
                     known = []
                 local_source = known[0][2] if known else source
-                directory, entry = inspect_local(local_source,
-                    request.get("repo"), network, emit)
+                pinned_asr = bool(known) and all(item[0] in HAAS_SPECS + MOSS_ASR_SPECS for item in known)
+                if pinned_asr:
+                    # Use each verified manifest independently, including multi-precision folders.
+                    from .models.registry import CustomFile, CustomModelEntry
+                    from .resources import RESOURCE_BY_ID
+
+                    def recognition_entry(spec, variant):
+                        definition = RESOURCE_BY_ID[spec.model_id]
+                        return CustomModelEntry(
+                            spec.repo, spec.revision, definition.provider, "recognition", definition.name,
+                            tuple(CustomFile(f.path, f.size, f.sha256) for f in spec.files_for(variant)),
+                        )
+
+                    spec, variant, directory = known[0]
+                    entry = recognition_entry(spec, variant)
+                else:
+                    directory, entry = inspect_local(local_source, request.get("repo"), network, emit)
                 if operation == "install" and entry.slot == "synthesis":
                     phoneme_type = None
                     if entry.adapter_id == "piper-onnx":
@@ -417,13 +432,16 @@ def main() -> None:
                             phoneme_type = _json(directory / f"{voice}.json").get("phoneme_type")
                     install_dependencies(entry.resource_id, directory,
                                          tts_components(entry.resource_id, entry.adapter_id, phoneme_type))
-                if known and not entry.repo.startswith("local/"):
+                if known and not pinned_asr and not entry.repo.startswith("local/"):
                     known = [item for item in known if entry.repo in (item[0].repo, item[0].modelscope_repo)]
                 if known:
                     if operation == "install":
                         for spec, variant, known_directory in known:
-                            expected = {item.path for item in spec.files_for('modelscope' if variant == 'modelscope' else 'huggingface')}
-                            selected = replace(entry, files=tuple(item for item in entry.files if item.path in expected))
+                            if pinned_asr:
+                                selected = recognition_entry(spec, variant)
+                            else:
+                                expected = {item.path for item in spec.files_for('modelscope' if variant == 'modelscope' else 'huggingface')}
+                                selected = replace(entry, files=tuple(item for item in entry.files if item.path in expected))
                             probe_local(known_directory, selected)
                     result = (install(source, root, progress=emit, install_dependencies=install_dependencies)
                               if operation == "install" else inspect(source, root, emit))

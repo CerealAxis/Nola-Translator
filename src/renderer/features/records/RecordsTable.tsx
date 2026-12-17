@@ -31,13 +31,13 @@ interface RecordsTableProps {
    the table looks like the one it replaces. */
 const MENU_POPUP_CLASS = 'dropdown__popover p-1'
 const MENU_ITEM_CLASS = 'nola-menu-item flex cursor-pointer items-center gap-3 rounded-nola-ui-md px-3 py-2 type-body'
-const CHECKBOX_CLASS = 'flex size-4 shrink-0 cursor-pointer items-center justify-center rounded-nola-ui-md border border-nola-ui-input bg-nola-ui-secondary text-nola-ui-primary-foreground transition-colors data-[checked]:border-nola-ui-primary data-[checked]:bg-nola-ui-primary data-[indeterminate]:border-nola-ui-primary data-[indeterminate]:bg-nola-ui-primary data-[disabled]:cursor-not-allowed data-[disabled]:opacity-50'
-const CHECKBOX_INDICATOR_CLASS = 'flex size-3 items-center justify-center'
+const CHECKBOX_CLASS = 'flex size-4 shrink-0 cursor-pointer items-center justify-center rounded-nola-ui-md border border-nola-ui-input bg-nola-ui-secondary transition-colors data-[checked]:border-primary-action data-[checked]:bg-primary-action data-[indeterminate]:border-primary-action data-[indeterminate]:bg-primary-action data-[disabled]:cursor-not-allowed data-[disabled]:opacity-50'
+const CHECKBOX_INDICATOR_CLASS = 'flex size-3 items-center justify-center text-primary-action-foreground'
 
 export function RecordsTable({ meetings, hits, onOpen, onRename, onExport, onDelete, pendingIds = [], sortAscending = false, onSortChange, selectedKeys, onSelectionChange }: RecordsTableProps): ReactNode {
   const { t, language } = useI18n()
   const selectable = !!onSelectionChange
-  const rowIds = useMemo(() => meetings.filter(row => row.sourceKind !== 'conversation' || row.state !== 'running')
+  const rowIds = useMemo(() => meetings.filter(row => meetingState(row) !== 'running')
     .map(row => row.meetingId), [meetings])
   /*
    * 'all' means every row of this table, which is how the selection state it
@@ -116,7 +116,7 @@ export function RecordsTable({ meetings, hits, onOpen, onRename, onExport, onDel
               // A row already under a rename or a delete has an unconfirmed write
               // behind it; selecting it would queue a second one against the same id.
               const pending = pendingIds.includes(meeting.meetingId)
-              const locked = pending || live && meeting.sourceKind === 'conversation'
+              const locked = pending || live
               const selected = selectedIds.has(meeting.meetingId)
               return (
                 <tr key={meeting.meetingId} className="table__row" data-selected={selected ? 'true' : undefined} data-testid={'recent-' + meeting.meetingId}

@@ -1,7 +1,8 @@
 import { RunActionLabel } from '@/components/primitives/RunActionLabel'
+import { EmptyState } from '@/components/ui/empty'
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react'
-import { ArrowLeft, CircleHelp, Copy, Eye, EyeOff, RotateCcw, Settings2 } from 'lucide-react'
-import { useI18n } from '@/i18n'
+import { Activity, ArrowLeft, CircleHelp, Copy, Eye, EyeOff, RotateCcw, Settings2 } from 'lucide-react'
+import { useI18n, type TranslationKey } from '@/i18n'
 import { useRoute } from '@/routes'
 import { getBridge, stores, updateSettings, useStore } from '@/store'
 import { requestFeatureStart } from '@/components/primitives/FeatureActivityNotice'
@@ -39,14 +40,32 @@ import { cloudModelsOf } from '../../../shared/cloud-models'
 import { gatewayBindingPatch, modelAvailabilityLabel } from '@/available-models'
 import { installedPlaygroundModels } from '../workbench/installed-models'
 import { isModelReady } from '../../../shared/model-capabilities'
-import { supportsSelectedEngine, modelEngines } from '../../../shared/model-engines'
-import { isEngineAvailable } from '../models/engine-availability'
+import { modelEngines } from '../../../shared/model-engines'
+import { runtimeReady } from '../models/model-fit'
+import { engineNames } from '../models/preview/local-preview-catalog'
 
 const CAPABILITIES: GatewayCapability[] = ['asr', 'mt', 'tts', 'llm', 'ocr']
 const PUBLIC_CAPABILITIES = ['asr', 'mt', 'tts'] as const
 const CASCADE_MODELS = ['asr', 'mt', 'tts', 'fallback', 'llm', 'ocr'] as const
 const DIRECT_MODELS = ['s2s', 'llm', 'ocr'] as const
 const REQUESTS_PATH = '#/model-gateway/requests'
+
+function ModelStatusDot({ status, hint }: { status: TranslationKey; hint?: string }) {
+  const { t } = useI18n()
+  const label = t(status)
+  const color = status === 'gateway.ready' || status === 'gateway.cloudConfigured' ? 'bg-emerald-600 dark:bg-emerald-400'
+    : status === 'gateway.modelLoadFailed' || status === 'gateway.startupFailed' ? 'bg-danger'
+    : status === 'gateway.loading' || status === 'gateway.starting' || status === 'gateway.stopping' ? 'bg-blue-500'
+    : status === 'gateway.modelNotReady' || status === 'gateway.modelNotLoaded' || status === 'gateway.pending' || status === 'gateway.modelStopped' ? 'bg-amber-500'
+    : 'bg-muted-foreground/65'
+  return <Tooltip>
+    <TooltipTrigger render={<span role="img" tabIndex={0} aria-label={label}
+      className="inline-grid size-4 shrink-0 cursor-help place-items-center rounded-full focus-visible:outline-2 focus-visible:outline-ring" />}>
+      <span aria-hidden="true" className={`size-2 rounded-full ${color}`} />
+    </TooltipTrigger>
+    <TooltipContent>{label}{hint && <span>{hint}</span>}</TooltipContent>
+  </Tooltip>
+}
 
 async function createExampleHighlighter() {
   const [{ createHighlighterCore }, { createJavaScriptRegexEngine }] = await Promise.all([
@@ -221,7 +240,7 @@ export function ModelGatewayPage() {
           </div>
         </li>)}
       </ul>
-    ) : <p className="type-muted">{t('gateway.noRequests')}</p> : null}
+    ) : <EmptyState icon={Activity} label={t('gateway.noRequests')} /> : null}
   </div>
   if (!api || !settings || !snapshot) return <div ref={page} className="model-gateway-page">
     <PageHeader title={t('gateway.title')} actions={<>{requestsLink}{performanceMonitorButton}</>} />
@@ -230,23 +249,27 @@ export function ModelGatewayPage() {
   const configuredS2sModel = defaultDesktopS2s(settings)
   const translationMode = configuredS2sModel ? 's2s' : settings.realtime?.desktopS2sModel === null
     ? 'cascade' : settings.realtime?.defaultPipeline ?? 'cascade'
-  const direct = translationMode === 's2s'
+  const speechToSpeech = translationMode === 's2s'
   const s2sChoices = desktopS2sChoices(settings, credentials)
   const s2sReady = !!configuredS2sModel && s2sChoices.includes(configuredS2sModel)
   const selectS2s = (model?: DesktopS2sModel) => updateSettings({ realtime: isDirectTranslator(model)
     ? { desktopS2sModel: model }
     : { desktopS2sModel: undefined, defaultPipeline: 's2s', s2sModel: model ?? null } })
-  const rows = direct ? DIRECT_MODELS : CASCADE_MODELS
-  // Gateway candidates are ready local models and usable cloud connections; selection enables them.
-  const localChoices = installedPlaygroundModels(resources, settings, credentials, t).flatMap(model => {
-    if (!bindingIsLocal(model.id)) return []
-    const resource = resources.find(item => item.resourceId === model.id.slice(9))
-    if (!resource || !(resource.kind === 'ttsModel' ? resource.installed : isModelReady(resource))) return []
+  const rows = speechToSpeech ? DIRECT_MODELS : CASCADE_MODELS
+  // Keep installed models visible even when they cannot be selected yet.
+  const disabledReasons = new Map<string, string>()
+  for (const resource of resources) {
+    if (!resource.installed) continue
+    const id = `resource:${resource.resourceId}`
     const engine = modelEngines(resource)[0]
-    if (!supportsSelectedEngine(resource, settings.compute, resource.resourceId)
-      || engine && runtimes?.local && !isEngineAvailable(engine, runtimes.local)) return []
-    return [model]
-  })
+    if (!engine) disabledReasons.set(id, t('modelConfig.unsupportedLoader'))
+    else if ((resource.kind === 'recognitionModel' || resource.kind === 'translationModel') && !isModelReady(resource)) {
+      disabledReasons.set(id, t('modelConfig.configureFirst'))
+    } else if (runtimeReady(resource, engine, runtimes?.local) === false) {
+      disabledReasons.set(id, t('modelConfig.runtimeUnavailable', { engine: engineNames[engine] }))
+    }
+  }
+  const localChoices = installedPlaygroundModels(resources, settings, credentials, t).filter(model => bindingIsLocal(model.id))
   const cloudChoices: Array<{ id: string; name: string; kind: GatewayCapability }> = []
   if (credentials['mimo-tts']) cloudChoices.push({ id: MIMO_TTS_BINDING, name: MIMO_TTS_NAME, kind: 'tts' })
   for (const model of configuredBatchSpeechModels(settings, credentials)) {
@@ -287,7 +310,9 @@ export function ModelGatewayPage() {
   const concurrencyResource = (kind: GatewayCapability) => resources.find(item => `resource:${item.resourceId}` === gatewayBinding(kind))
   const concurrencyFor = (kind: GatewayCapability) => gatewayConcurrency(gatewayBinding(kind), config.concurrency?.[kind], concurrencyResource(kind))
   const targetLanguages = [...new Set(modelOptions.translationTargetLanguages)]
-  const running = snapshot.state === 'running' || snapshot.state === 'starting'
+  const directLoad = config.loadMode === 'direct'
+  const running = (!directLoad || snapshot.loadMode !== 'on-demand')
+    && (snapshot.state === 'running' || snapshot.state === 'starting')
   const changing = runtimeBusy || snapshot.state === 'starting' || snapshot.state === 'stopping'
   const perform = async (action: () => Promise<unknown>, operation: 'action' | 'runtime' | 'settings' | 'key' = 'action') => {
     if (operation === 'settings') setPendingSettings(count => count + 1)
@@ -403,15 +428,15 @@ export function ModelGatewayPage() {
     const emptyLabel = t(fallback ? 'gateway.fallbackNone' : 'gateway.proxyDisabled')
     return (
       <Select value={binding || empty} disabled={changing} onValueChange={value => {
-        if (value) void perform(() => fallback ? selectFallback(value) : selectModel(kind, value), 'settings')
+        if (value && !disabledReasons.has(value)) void perform(() => fallback ? selectFallback(value) : selectModel(kind, value), 'settings')
       }}>
         <SelectTrigger id={`gateway-model-${row}`} aria-label={t('gateway.selectModel', { name: modelLabel(row) })}>
-          <SelectValue>{binding ? options.find(choice => choice.id === binding)?.name ?? t('gateway.modelNoneShort') : emptyLabel}</SelectValue>
+          <SelectValue detail={disabledReasons.get(binding)}>{binding ? options.find(choice => choice.id === binding)?.name ?? t('gateway.modelNoneShort') : emptyLabel}</SelectValue>
         </SelectTrigger>
         <SelectContent>
           <SelectGroup>
             <SelectItem value={empty}>{emptyLabel}</SelectItem>
-            {options.map(choice => <SelectItem key={choice.id} value={choice.id}>{choice.name}</SelectItem>)}
+            {options.map(choice => <SelectItem key={choice.id} value={choice.id} disabled={disabledReasons.has(choice.id)} detail={disabledReasons.get(choice.id)}>{choice.name}</SelectItem>)}
           </SelectGroup>
         </SelectContent>
       </Select>
@@ -421,31 +446,25 @@ export function ModelGatewayPage() {
   const modelStatus = (row: (typeof rows)[number]) => {
     if (row === 'fallback') return null
     if (row === 's2s') {
-      if (!configuredS2sModel || !s2sReady) return <span className="type-muted">{t('suite.textNotConfigured')}</span>
-      return (
-        <Tooltip>
-          <TooltipTrigger render={<span tabIndex={0} />}>
-            <Badge variant="secondary">{t('gateway.cloudConfigured')}</Badge>
-          </TooltipTrigger>
-          <TooltipContent>{t('session.s2sSessionHint')}</TooltipContent>
-        </Tooltip>
-      )
+      return s2sReady
+        ? <ModelStatusDot status="gateway.cloudConfigured" hint={t('session.s2sSessionHint')} />
+        : <ModelStatusDot status="suite.textNotConfigured" />
     }
-    const binding = config[row] ? gatewayBinding(row) : ''
-    if (!binding) return null
+    if (!config[row]) return null
+    const binding = gatewayBinding(row)
+    if (!binding) return <ModelStatusDot status="suite.textNotConfigured" />
     const service = snapshot.services[row]
+    const state = running && service?.model === binding ? service.state : undefined
+    if (state === 'failed') return <ModelStatusDot status="gateway.modelLoadFailed" />
     if (!bindingIsLocal(binding)) {
-      const state = snapshot.state === 'running' && service?.model === binding ? service.state : undefined
       const configured = snapshot.availableModels?.[row]?.some(model => model.binding === binding)
-      return <Badge variant={state === 'failed' ? 'danger' : 'secondary'}>
-        {t(state === 'failed' ? 'gateway.modelLoadFailed' : configured ? 'gateway.cloudConfigured'
-          : snapshot.availableModels ? 'suite.textNotConfigured' : 'gateway.modelNotReady')}
-      </Badge>
+      return <ModelStatusDot status={configured ? 'gateway.cloudConfigured'
+        : snapshot.availableModels ? 'suite.textNotConfigured' : 'gateway.modelNotReady'} />
     }
-    const state = snapshot.state === 'running' && service?.model === binding ? service.state : undefined
     const label = state === 'ready' ? 'gateway.ready'
       : modelAvailabilityLabel(row, binding, settings, resources, snapshot, state === 'pending' || state === 'loading')
-    return <Badge variant={state === 'ready' ? 'success' : state === 'failed' ? 'danger' : 'secondary'}>{t(label)}</Badge>
+    const idle = label === 'gateway.modelNotReady' && !directLoad && concurrencyResource(row)?.installed
+    return <ModelStatusDot status={idle ? 'gateway.pending' : label} />
   }
 
   const address = running
@@ -485,15 +504,15 @@ socket.on('open', async () => {
       <PageHeader title={t('gateway.title')} actions={<>
         {requestsLink}
         {performanceMonitorButton}
-        <Button
+        {directLoad && <Button
           variant={running ? 'danger' : 'default'}
           disabled={pendingSettings > 0 || changing}
           onClick={() => void perform(async () => {
-            if (!running && direct && (!configuredS2sModel || !s2sReady)) {
+            if (!running && speechToSpeech && (!configuredS2sModel || !s2sReady)) {
               notifyWarning(t('session.s2sModelRequired'))
               return
             }
-            if (!running && config.externalEnabled === false && !direct && !CAPABILITIES.some(kind => config[kind])) {
+            if (!running && config.externalEnabled === false && !speechToSpeech && !CAPABILITIES.some(kind => config[kind])) {
               notifyWarning(t('gateway.noCapability'))
               return
             }
@@ -501,8 +520,8 @@ socket.on('open', async () => {
             if (result) setSnapshot(result)
           }, 'runtime')}
         >
-          <RunActionLabel active={running} />
-        </Button>
+          <RunActionLabel active={running} busy={changing} />
+        </Button>}
       </>} />
 
       <Card className="nola-section-card nola-settings-card" role="region" aria-labelledby="gateway-runtime-title">
@@ -575,7 +594,7 @@ socket.on('open', async () => {
               {rows.map(row => (
                 <Field key={row}>
                   <div className="model-gateway-model-heading">
-                    <FieldLabel htmlFor={`gateway-model-${row}`}>{modelLabel(row)}</FieldLabel>
+                    <FieldLabel htmlFor={`gateway-model-${row}`} title={modelLabel(row)}>{modelLabel(row)}</FieldLabel>
                     {modelStatus(row)}
                   </div>
                   {modelPicker(row)}
@@ -600,7 +619,7 @@ socket.on('open', async () => {
             </div>
           </DialogHeader>
           <FieldGroup className="model-gateway-concurrency-fields">
-            {(direct ? (['llm', 'ocr'] as const) : CAPABILITIES).map(concurrencyField)}
+            {(speechToSpeech ? (['llm', 'ocr'] as const) : CAPABILITIES).map(concurrencyField)}
           </FieldGroup>
         </DialogContent>
       </Dialog>

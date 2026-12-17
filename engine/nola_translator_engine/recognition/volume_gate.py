@@ -41,7 +41,6 @@ class SileroVadSegmenter:
     SILENCE_END_MS = 800
     # A caption latency budget, not a model limit: final-only translation must progress during uninterrupted speech.
     MAX_SEGMENT_MS = 10_000
-    MIN_VOICED_MS = 250
     FRAME_MS = 20
 
     DB_FLOOR = -120.0
@@ -52,7 +51,6 @@ class SileroVadSegmenter:
         pre_roll_ms: int = PRE_ROLL_MS,
         silence_end_ms: int = SILENCE_END_MS,
         max_segment_ms: int = MAX_SEGMENT_MS,
-        min_voiced_ms: int = MIN_VOICED_MS,
         frame_ms: int = FRAME_MS,
         prefer_quiet_split: bool = False,
     ) -> None:
@@ -61,13 +59,11 @@ class SileroVadSegmenter:
         self.pre_roll_ms = pre_roll_ms
         self.silence_end_ms = silence_end_ms
         self.max_segment_ms = max_segment_ms
-        self.min_voiced_ms = min_voiced_ms
         self.frame_ms = frame_ms
         self.prefer_quiet_split = prefer_quiet_split
         self.pre_roll_samples = TARGET_SAMPLE_RATE * pre_roll_ms // 1000
         self.silence_end_samples = TARGET_SAMPLE_RATE * silence_end_ms // 1000
         self.max_segment_samples = TARGET_SAMPLE_RATE * max_segment_ms // 1000
-        self.min_voiced_samples = TARGET_SAMPLE_RATE * min_voiced_ms // 1000
         self._vad_session = None
         self._vad_state = np.zeros((2, 1, 128), dtype=np.float32)
         self._vad_context = np.zeros((1, 64), dtype=np.float32)
@@ -88,7 +84,6 @@ class SileroVadSegmenter:
         self.frames_voiced = 0
         self.segments_started = 0
         self.segments_emitted = 0
-        self.segments_dropped_short = 0
         self.highest_frame_db = -120.0
 
     def stats(self) -> dict[str, float | int]:
@@ -97,7 +92,6 @@ class SileroVadSegmenter:
             "framesVoiced": self.frames_voiced,
             "segmentsStarted": self.segments_started,
             "segmentsEmitted": self.segments_emitted,
-            "segmentsDroppedShort": self.segments_dropped_short,
             "speechProbability": round(self._vad_probability, 4),
             "highestFrameDb": round(self.highest_frame_db, 2),
             "voicedMs": round(self._voiced_samples * 1000.0 / TARGET_SAMPLE_RATE, 1),
@@ -185,6 +179,13 @@ class SileroVadSegmenter:
         return completed
 
     def flush(self) -> list[VolumeGateSegment]:
+        # Classify the last partial Silero window without extending the audio timeline.
+        if not self._active and self._pre_roll and self._vad_pending.size:
+            if self._speech_probability(np.zeros(512 - self._vad_pending.size, dtype=np.float32)) >= 0.5:
+                tail = self._pre_roll.pop()
+                self._pre_roll_count -= tail.samples.size
+                self.frames_voiced += 1
+                self._start_segment(AudioFrame(tail.samples, tail.start_ms))
         self._vad_state.fill(0)
         self._vad_context.fill(0)
         self._vad_pending = np.empty(0, dtype=np.float32)
@@ -224,8 +225,8 @@ class SileroVadSegmenter:
         return None
 
     def speaker_boundary(self, after_ms: float) -> tuple[int, float, NDArray[np.float32], NDArray[np.float32]] | None:
-        """Find a short pause flanked by enough voiced PCM for CAM++."""
-        if self._active_samples < 2 * 24_000 + 2_880 or not self._gate_open:
+        """Compare speech on both sides of a pause, including brief replies."""
+        if not self._active:
             return None
         last = self._active[-1]
         end_ms = last.start_ms + last.samples.size / 16
@@ -241,16 +242,16 @@ class SileroVadSegmenter:
             before_end, silence_start = silence_start, None
             if frame.start_ms <= after_ms or frame.start_ms - gap_start < 180:
                 continue
-            if gap_start - self._active_start_ms < 1500 or end_ms - frame.start_ms < 1500:
+            # Let an ongoing reply fill the model window, or use it as soon as it ends.
+            if self._gate_open and end_ms - frame.start_ms < 1500:
                 continue
-            before = [item for item in self._active[:before_end] if item.start_ms >= gap_start - 1520]
-            after = [item for item in self._active[index:] if item.start_ms < frame.start_ms + 1500]
-            if min(sum(item.samples.size for item in side if item.voiced) for side in (before, after)) < 18_000:
+            before = [item.samples for item in self._active[:before_end]
+                      if item.voiced and item.start_ms >= gap_start - 1520]
+            if not before:
                 continue
-            previous = np.concatenate([item.samples for item in before])[-24_000:]
-            current = np.concatenate([item.samples for item in after])[:24_000]
-            if min(previous.size, current.size) >= 24_000:
-                return index, frame.start_ms, previous, current
+            after = [item.samples for item in self._active[index:]
+                     if item.voiced and item.start_ms < frame.start_ms + 1500]
+            return index, frame.start_ms, np.concatenate(before)[-24_000:], np.concatenate(after)[:24_000]
         return None
 
     def split_at_frame(self, index: int) -> VolumeGateSegment:
@@ -286,15 +287,13 @@ class SileroVadSegmenter:
             counted += self._active[trim_index].samples.size
         kept = self._active[:trim_index]
         segment: VolumeGateSegment | None = None
-        if kept and self._voiced_samples >= self.min_voiced_samples:
+        if kept and self._voiced_samples:
             segment = VolumeGateSegment(
                 self._active_start_ms,
                 self._active[trim_index].start_ms,
                 np.concatenate([f.samples for f in kept]),
             )
             self.segments_emitted += 1
-        elif kept:
-            self.segments_dropped_short += 1
         self._clear_active()
         return segment
 
@@ -313,7 +312,7 @@ class SileroVadSegmenter:
                 if np.any(voiced == 0):
                     energy[voiced > 0] = np.inf
                 index = start + int(np.argmin(energy)) + window // 2
-                if sum(f.samples.size for f in self._active[:index] if f.voiced) >= self.min_voiced_samples:
+                if any(f.voiced for f in self._active[:index]):
                     return self.split_at_frame(index)
         left: list[_Frame] = []
         right: list[_Frame] = []
@@ -336,8 +335,7 @@ class SileroVadSegmenter:
                 )
                 consumed = boundary
         segment: VolumeGateSegment | None = None
-        voiced_left = sum(f.samples.size for f in left if f.voiced)
-        if left and voiced_left >= self.min_voiced_samples:
+        if any(f.voiced for f in left):
             end_ms = (
                 right[0].start_ms
                 if right

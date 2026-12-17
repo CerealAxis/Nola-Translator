@@ -1,3 +1,4 @@
+import { TruncatedText } from '@/components/ui/tooltip'
 import { useEffect, useRef, useState } from 'react'
 import { LoaderCircle } from 'lucide-react'
 import { useI18n } from '@/i18n'
@@ -119,7 +120,7 @@ export function OfflineDialog({ scope }: OfflineDialogProps) {
         <SelectTrigger className="select__trigger w-full">
           <SelectValue className="select__value">{selected => {
             const item = options.find(option => option.resourceId === selected)
-            return item ? <span className="offline-model-option"><span>{item.name}</span><LoaderChip loaders={loaders(item)} className="ms-auto" /></span> : t('offline.none')
+            return item ? <span className="offline-model-option"><TruncatedText>{item.name}</TruncatedText><LoaderChip loaders={loaders(item)} className="ms-auto" /></span> : t('offline.none')
           }}</SelectValue>
         </SelectTrigger>
       </div>
@@ -127,7 +128,7 @@ export function OfflineDialog({ scope }: OfflineDialogProps) {
         <SelectGroup className="flex flex-col">
           <SelectItem value="none" className={itemClass}>{t('offline.none')}</SelectItem>
           {options.map(item => <SelectItem key={item.resourceId} value={item.resourceId} disabled={!supportsModel(item)} className={itemClass}>
-            <span className="offline-model-option"><Label className="type-body">{item.name}</Label><LoaderChip loaders={loaders(item)} className="ms-auto" /></span>
+            <span className="offline-model-option"><TruncatedText detail={!supportsModel(item) ? t('offline.loaderRequired') : undefined}>{item.name}</TruncatedText><LoaderChip loaders={loaders(item)} className="ms-auto" /></span>
           </SelectItem>)}
         </SelectGroup>
       </SelectContent>

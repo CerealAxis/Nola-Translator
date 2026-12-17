@@ -34,6 +34,14 @@ pub(crate) fn headers(
     pipeline: &Value,
     translation_binding: Option<&str>,
 ) -> Result<reqwest::RequestBuilder, String> {
+    let slot = match pipeline["s2s_model"].as_str() {
+        Some("gpt-realtime-translate") => Some("live-s2s:openai"),
+        Some("gemini-4-live-translate") => Some("live-s2s:gemini"),
+        _ => None,
+    };
+    if let Some(slot) = slot {
+        return Ok(req.header("x-nola-provider-key", auth::get(app, slot)?));
+    }
     let saved = settings(app);
     let rec = &saved["recognition"];
     if pipeline["kind"] == "s2s" {

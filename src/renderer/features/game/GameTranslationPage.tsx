@@ -1,6 +1,6 @@
 import { TextProcessingSceneField } from '../settings/text-processing/TextProcessingSceneField'
 import { useEffect, useRef, useState } from 'react'
-import { ArrowLeft, Gamepad2, Pause, Play, Plus, Save, Square, Trash2 } from 'lucide-react'
+import { Captions, ArrowLeft, Gamepad2, Pause, Play, Plus, Save, Square, Trash2 } from 'lucide-react'
 import { useI18n, type TranslationKey } from '@/i18n'
 import { getBridge } from '@/store'
 import { PageHeader } from '@/components/primitives'
@@ -12,7 +12,7 @@ import { pageNumbers } from '../records/recordLogic'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Dialog, DialogCloseButton, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog'
-import { Empty, EmptyHeader, EmptyTitle } from '@/components/ui/empty'
+import { EmptyState } from '@/components/ui/empty'
 import { Field, FieldGroup, FieldLabel } from '@/components/ui/field'
 import { Input } from '@/components/ui/input'
 import { UnitNumberInput } from '@/components/ui/input-group'
@@ -156,7 +156,7 @@ export function GameTranslationPage({ gameId }: { gameId?: string }) {
   </div>
   if (!snapshot) return failed ? <PageHeader title={t('suite.gameTitle')} subtitle={t('suite.gamePageDescription')} /> : <PageLoading />
   if (!gameId) return <div className="game-page"><PageHeader title={t('suite.gameTitle')} subtitle={t('suite.gamePageDescription')} actions={<Button disabled={busy || !api} onClick={() => void run({ action: 'add' })}><Plus data-icon="inline-start" />{t('suite.addGame')}</Button>} />
-    {!snapshot.profiles.length && <Empty><EmptyHeader><EmptyTitle>{t('suite.libraryEmpty')}</EmptyTitle></EmptyHeader><Button disabled={busy || !api} onClick={() => void run({ action: 'add' })}>{t('suite.addGame')}</Button></Empty>}
+    {!snapshot.profiles.length && <EmptyState icon={Gamepad2} label={t('suite.libraryEmpty')} />}
     <div className="game-library">{snapshot.profiles.map(item => <Card key={item.id}><CardHeader><CardTitle>{item.name}</CardTitle></CardHeader><CardContent className="flex flex-col items-start gap-3"><Gamepad2 aria-hidden="true" /><Button nativeButton={false} variant="secondary" render={<a href={`#/game-translation/${encodeURIComponent(item.id)}`} />}>{t('suite.connect')}</Button></CardContent></Card>)}</div>
   </div>
   if (!profile || !draft) return <Card><CardContent className="flex flex-col items-start gap-3"><p>{t('suite.notFound')}</p><Button nativeButton={false} variant="secondary" render={<a href="#/game-translation" />}>{t('suite.gameLibrary')}</Button></CardContent></Card>
@@ -203,7 +203,7 @@ export function GameTranslationPage({ gameId }: { gameId?: string }) {
       {snapshot.candidates && <section><p className="type-body font-semibold">{t('suite.searchResults')} ({snapshot.candidates.length})</p><div className="flex flex-wrap gap-2">{snapshot.candidates.map(code => <Button key={code} variant="secondary" onClick={() => setHookCode(code)}>{code}</Button>)}</div></section>}
       <Dialog open={!!embedId} onOpenChange={open => { if (!open) setEmbedId('') }}><DialogContent><DialogHeader><DialogTitle>{t('suite.embedText')}</DialogTitle><DialogDescription>{t('suite.embedRisk')}</DialogDescription><DialogCloseButton /></DialogHeader><Button onClick={() => { void run({ action: 'embedHook', sessionId: snapshot.sessionId!, id: embedId }); setEmbedId('') }}>{t('suite.embedText')}</Button></DialogContent></Dialog>
     </CardContent></Card>}
-    <Card><CardHeader><CardTitle>{t('suite.readingLog')}</CardTitle><span role="status">{active ? t(snapshot.status === 'paused' ? 'screen.states.paused' : 'screen.states.running') : t('suite.disconnected')}</span></CardHeader><CardContent>{records.slice((visibleRecordPage - 1) * 10, visibleRecordPage * 10).map(record => <Button key={record.meetingId} nativeButton={false} variant="secondary" render={<a href={recordPath(record.meetingId)} />}>{new Date(record.startedAtMs).toLocaleString()}</Button>)}<GamePages current={visibleRecordPage} total={recordPages} setPage={setRecordPage} label={t('suite.readingLog')} /><DualColumnView sourceLabel={t('suite.source')} targetLabel={t('suite.translation')} segments={snapshot.activeGameId === gameId ? snapshot.lines.map(line => ({ id: line.id, source: line.text, target: line.translation ?? '', interim: line.status !== 'ready' })) : []} empty={<Empty><EmptyHeader><EmptyTitle>{t('suite.resultEmpty')}</EmptyTitle></EmptyHeader></Empty>} /></CardContent></Card>
+    <Card><CardHeader><CardTitle>{t('suite.readingLog')}</CardTitle><span role="status">{active ? t(snapshot.status === 'paused' ? 'screen.states.paused' : 'screen.states.running') : t('suite.disconnected')}</span></CardHeader><CardContent>{records.slice((visibleRecordPage - 1) * 10, visibleRecordPage * 10).map(record => <Button key={record.meetingId} nativeButton={false} variant="secondary" render={<a href={recordPath(record.meetingId)} />}>{new Date(record.startedAtMs).toLocaleString()}</Button>)}<GamePages current={visibleRecordPage} total={recordPages} setPage={setRecordPage} label={t('suite.readingLog')} /><DualColumnView sourceLabel={t('suite.source')} targetLabel={t('suite.translation')} segments={snapshot.activeGameId === gameId ? snapshot.lines.map(line => ({ id: line.id, source: line.text, target: line.translation ?? '', interim: line.status !== 'ready' })) : []} empty={<EmptyState icon={Captions} label={t('suite.resultEmpty')} />} /></CardContent></Card>
     <Dialog open={deleting} onOpenChange={open => { if (!busy) setDeleting(open) }}><DialogContent><DialogHeader><DialogTitle>{t('suite.deleteConfirm', { name: profile.name })}</DialogTitle><DialogDescription>{t('suite.deleteHint')}</DialogDescription><DialogCloseButton disabled={busy} /></DialogHeader><CardContent><Button variant="danger" disabled={busy} onClick={() => void run({ action: 'deleteProfile', id: profile.id, expectedRevision: snapshot.revision }).then(ok => { if (ok) location.hash = '/game-translation' })}>{t('suite.delete')}</Button></CardContent></DialogContent></Dialog>
   </div>
 }

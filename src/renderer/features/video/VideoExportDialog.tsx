@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { ChevronDown, FolderOpen } from 'lucide-react'
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible'
-import { useI18n } from '@/i18n'
+import { selectionSummary, useI18n } from '@/i18n'
 import { Button } from '@/components/ui/button'
 import { CardContent } from '@/components/ui/card'
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter, DialogCloseButton } from '@/components/ui/dialog'
@@ -20,12 +20,13 @@ function OutputChoices<T extends string>({ id, label, options, value, onChange }
   id: string; label: string; options: { value: T; label: string }[]; value: T[]
   onChange: (next: T[]) => void
 }) {
+  const { t } = useI18n()
   const labels = options.filter(item => value.includes(item.value)).map(item => item.label)
   return <SettingsRow label={label}>
     <div className="select settings-control-field">
       <Select<T, true> multiple value={value} onValueChange={onChange}>
         <SelectTrigger id={id} className="settings-select-trigger" aria-label={label} title={labels.join(' · ')}>
-          <SelectValue>{labels.join(' · ') || '—'}</SelectValue>
+          <SelectValue>{selectionSummary(t, labels) ?? '—'}</SelectValue>
         </SelectTrigger>
         <SelectContent className="settings-select-content" align="start" alignItemWithTrigger={false}>
           <SelectGroup>

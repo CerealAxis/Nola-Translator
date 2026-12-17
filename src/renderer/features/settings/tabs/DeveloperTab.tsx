@@ -14,7 +14,7 @@ import { AlertDialogTitle } from '@/components/ui/alert-dialog'
 import { Progress } from '@base-ui/react/progress'
 
 import { TabsRoot, TabsList, TabsTrigger } from '@/components/ui'
-import { ArrowRight, Check, CircleAlert, CircleCheck, Info, LoaderCircle, Trash2, TriangleAlert } from 'lucide-react'
+import { History, ArrowRight, Check, CircleAlert, CircleCheck, Info, LoaderCircle, Trash2, TriangleAlert } from 'lucide-react'
 import type { LucideIcon } from 'lucide-react'
 
 import { StatusPill } from '@/components/primitives'
@@ -22,7 +22,7 @@ import type { StatusPillTone } from '@/components/primitives'
 import { Button } from '@/components/ui/button'
 import { Spinner } from '@/components/ui/spinner'
 import { Alert, AlertTitle, AlertDescription } from '@/components/ui/alert'
-import { Empty, EmptyHeader, EmptyTitle, EmptyDescription, EmptyContent } from '@/components/ui/empty'
+import { EmptyState } from '@/components/ui/empty'
 import { AlertDialogContent, Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { closeToast, showToast, updateToast } from '@/components/ui/toast'
 import type { ToastPayload, ToastType } from '@/components/ui/toast'
@@ -764,17 +764,7 @@ function StatusGroup() {
       </StatusRow>
 
       <StatusRow label={t('dev.statusEmpty')} desc={t('dev.statusEmptyDesc')}>
-        <Empty className="items-start p-0 py-2 text-left">
-          <EmptyHeader className="items-start">
-            <EmptyTitle compact>{t('dev.statusEmptyTitle')}</EmptyTitle>
-            <EmptyDescription>{t('dev.statusEmptyBody')}</EmptyDescription>
-          </EmptyHeader>
-          <EmptyContent className="items-start">
-            <Button variant="secondary" size="sm">
-              {t('dev.statusEmptyAction')}
-            </Button>
-          </EmptyContent>
-        </Empty>
+        <EmptyState icon={History} label={t('dev.statusEmptyTitle')} />
       </StatusRow>
 
       <StatusRow label={t('dev.statusSkeleton')} desc={t('dev.statusSkeletonDesc')}>

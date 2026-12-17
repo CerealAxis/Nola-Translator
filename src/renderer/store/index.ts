@@ -144,6 +144,7 @@ export {
   loadMeetingDetail,
   renameMeeting,
   setMeetingNotes,
+  saveMinutes,
   removeMeeting,
   removeMeetings,
   exportMeeting,

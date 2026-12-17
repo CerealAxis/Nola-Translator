@@ -1,5 +1,6 @@
 "use client";
 
+import { NoMatches } from "@/components/ui/empty";
 import { ReactRenderer } from "@tiptap/react";
 import type {
   SuggestionKeyDownProps,
@@ -143,9 +144,7 @@ const MentionList = forwardRef<MentionListHandle, MentionListProps>(
           </div>
         )}
         {items.length === 0 ? (
-          <div className="ext-mention-empty px-2 py-1.5 text-[0.8125rem] text-muted-foreground">
-            {loading ? "Searching…" : "No results"}
-          </div>
+          loading ? <div className="p-3 type-body">Searching…</div> : <NoMatches />
         ) : (
           items.map((item, index) => (
             <DropdownMenuItem

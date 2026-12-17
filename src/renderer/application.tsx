@@ -3,6 +3,7 @@ import { BrowserSubtitles } from './features/workspace/BrowserSubtitles'
 import { StopSharing } from './features/workspace/ShareCaptions'
 import { syncObs } from './features/workspace/ObsCaptions'
 import { notifyError } from './components/primitives/notify'
+import { Button } from './components/ui/button'
 import { AppShell } from './components/primitives/AppShell'
 import { ErrorBoundary } from './components/primitives/ErrorBoundary'
 import { PageLoading } from './components/primitives/PageLoading'
@@ -66,7 +67,10 @@ export function ApplicationShell({ children, pages = APPLICATION_PAGES }: { chil
   const title = route === 'settings' ? t(ROUTE_TITLES.settings) : navigation.find(item => item.active)?.label ?? t(ROUTE_TITLES[route])
   const shell = <AppShell navigation={navigation} title={title} className={onboarding ? 'hidden' : active ? 'nola-app-shell--workbench' : ''}
     sidebarContent={active ? <div ref={setSidebar} className="nola-workbench-sidebar-slot" /> : undefined}
-    heading={active ? <div ref={setHeading} /> : undefined}
+    heading={active ? <div ref={setHeading} /> : route === 'record' ?
+      <Button variant="bare" size="sm" className="nola-no-drag" onClick={() => currentRoute.navigate(pathOf('records'))}>
+        <ArrowLeft />{t('nav.records')}
+      </Button> : undefined}
     actions={<><StopSharing />{active && <div ref={setActions} className="nola-no-drag" />}</>}>
     <BrowserSubtitles />
     <ScreenTranslationNotice />

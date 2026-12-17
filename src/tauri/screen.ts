@@ -33,7 +33,7 @@ export async function translation(invoke: Invoke, config: ScreenConfig, gameId?:
     storeInvoke('text-processing:snapshot', [], invoke) as Promise<TextProcessingConfig>,
   ])
   const model = screenTranslationModel(config, settings)
-  const issue = translationEntryIssue(model, settings, gateway)
+  const issue = translationEntryIssue(config, settings, gateway)
   if (issue) throw new Error(issue)
   const ocr = followGatewayBinding(settings, 'ocr')
   const source = config.sourceLanguage, target = config.targetLanguage
@@ -203,7 +203,8 @@ class Controller {
     if (c.sourceLanguage === c.targetLanguage) throw new Error('sameLanguage')
     this.translator = await translation(this.invoke, c, state.gameId)
     const { ocr, gateway, direct } = this.translator
-    if (!ocr || !gateway.availableModels?.ocr?.some(m => m.binding === ocr)) throw new Error('ocrNotReady')
+    if (!ocr) throw new Error('ocrMissing')
+    if (direct && gateway.state !== 'running') throw new Error('gatewayNotReady')
     if (!direct) await desktop('screen:load', { model: ocr })
     const target = await this.locate()
     if (c.captureMode !== 'cursor' && (c.reviewRequired || (c.captureMode === 'regions' && !c.regions.length)

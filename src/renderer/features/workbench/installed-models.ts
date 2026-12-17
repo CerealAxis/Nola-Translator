@@ -68,6 +68,7 @@ export function installedPlaygroundModels(
   const models: PlaygroundModel[] = resources.filter(resource => resource.installed ||
     INDEX_TRANSLATE_MODEL_IDS.includes(resource.resourceId as typeof INDEX_TRANSLATE_MODEL_IDS[number]) &&
     resource.installedBytes >= (legacyIndexWeights[resource.resourceId] ?? Number.MAX_SAFE_INTEGER)).flatMap(resource => {
+    if (!['recognitionModel', 'translationModel', 'ttsModel'].includes(resource.kind)) return []
     const configuration = configurationOf(resource)
     const model: PlaygroundModel = {
       id: `resource:${resource.resourceId}`, name: resource.name,

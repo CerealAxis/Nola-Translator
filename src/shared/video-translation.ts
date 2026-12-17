@@ -41,6 +41,13 @@ export const videoRequestSchema = z.object({
 
 export type VideoRequest = z.infer<typeof videoRequestSchema>
 export type VideoOptions = VideoRequest['options']
+export const defaultVideoOptions: VideoOptions = {
+  asr: '', mt: '', tts: '', speaker: true, punct: 'rules', splitModel: '', glossary: true, context: true,
+  dub: false, rate: 1, speed: true, slow: false, noise: false, music: true, volume: 100,
+  font: 'Microsoft YaHei', foreground: '#FFFFFF', background: '#202020', opacity: 0,
+  display: 'both', position: 'bottom', align: 'center', x: 50, y: 80, size: 24, container: 'MP4', embed: 'hard',
+}
+
 export function captionPlacement(options: VideoOptions) {
   const custom = options.position === 'custom'
   return {

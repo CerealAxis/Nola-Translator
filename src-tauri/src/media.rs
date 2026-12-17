@@ -8,6 +8,27 @@ use tauri::{
     AppHandle, Manager,
 };
 
+pub fn ffmpeg(app: &AppHandle) -> Result<std::path::PathBuf, String> {
+    let name = if cfg!(windows) {
+        "ffmpeg.exe"
+    } else {
+        "ffmpeg"
+    };
+    Ok(if cfg!(debug_assertions) {
+        std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .parent()
+            .unwrap()
+            .join("node_modules/ffmpeg-static")
+            .join(name)
+    } else {
+        app.path()
+            .resource_dir()
+            .map_err(|error| error.to_string())?
+            .join("media")
+            .join(name)
+    })
+}
+
 pub fn serve(app: &AppHandle, req: Request<Vec<u8>>) -> Response<Vec<u8>> {
     match audio(app, &req) {
         Ok(response) => response,

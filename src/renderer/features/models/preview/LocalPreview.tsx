@@ -1,3 +1,4 @@
+import { EmptyState } from '@/components/ui/empty'
 import { Field, FieldLabel } from '@/components/ui/field'
 import { Input } from '@/components/ui/input'
 import { Switch, SwitchThumb } from '@/components/ui/switch'
@@ -8,7 +9,7 @@ import { TtsVoiceConfiguration, ttsVoiceDrafts, serializeTtsVoices } from './Tts
 import { TtsVoiceSelector } from '@/components/tts/TtsVoiceSelector'
 import { ttsText } from '@/i18n/tts-ui'
 import { llmPreviewCopy } from './llm-preview-copy'
-import { Download, Pencil, Plus, Trash2 } from 'lucide-react'
+import { Box, Download, Pencil, Plus, Trash2 } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import type { ModelDownloadSource, ResourceRecord } from '@/bridge'
 import { TabsRoot, TabsList, TabsTrigger } from '@/components/ui'
@@ -62,7 +63,7 @@ export function LocalDetails({ family, installed, onAdd, onRemove, busyIds = [] 
 
   return <div className="model-settings">
     <header className="model-settings__header">
-      <h4 className="model-settings__identity"><LocalMark family={family} />{localSeriesName(language, family.name)}</h4>
+      <h4 className="model-settings__identity type-body font-semibold"><LocalMark family={family} />{localSeriesName(language, family.name)}</h4>
     </header>
     <section className="cpv-models">
       <div className="model-settings__heading">
@@ -102,7 +103,7 @@ export function LocalDetails({ family, installed, onAdd, onRemove, busyIds = [] 
             </>}
           </div>}
         </li>
-      })}</ul> : <p className="type-muted">{modelWorkspaceText(language, 'noInstalledModels')}</p>}
+      })}</ul> : <EmptyState icon={Box} label={modelWorkspaceText(language, 'noInstalledModels')} />}
     </section>
     {editing && (family.category === 'LLM'
       ? <LocalChatEditor key={editing.resourceId} record={editing} onClose={() => setEditingId('')} />
@@ -139,7 +140,7 @@ function LocalModelEditor({ record, onClose }: { record: ResourceRecord; onClose
   const { t, language } = useI18n()
   if (record.kind === 'ttsModel') return <LocalTtsEditor record={record} onClose={onClose} />
   if (record.kind === 'recognitionModel' || record.kind === 'translationModel') {
-    return <ModelConfigurationDialog record={record} onClose={onClose} hideRemove className="model-editor" />
+    return <ModelConfigurationDialog record={record} onClose={onClose} readOnly={!record.resourceId.startsWith('hub:')} hideRemove className="model-editor" />
   }
   const label = modelWorkspaceText(language, 'supportedLanguages')
   return <ModelEditorDialog editing onCancel={onClose}>

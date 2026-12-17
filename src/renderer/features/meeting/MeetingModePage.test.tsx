@@ -90,11 +90,23 @@ const ready = async () => {
   expect(screen.queryByRole('link', { name: '快捷键设置' })).not.toBeInTheDocument()
 }
 
-it.each(['settings', 'reader'])('opens meeting captions from %s with the public gateway stopped', async page => {
+it('shows caption output switches in settings and moves the overlay action to the live footer', async () => {
   const show = vi.spyOn(store.actions.settings, 'showOverlay').mockResolvedValue(true)
-  if (page === 'settings') await ready()
-  else await act(async () => { render(<MeetingReader />) })
-  fireEvent.click(screen.getByRole('button', { name: '悬浮字幕' }))
+  await ready()
+  expect(screen.queryByRole('button', { name: '悬浮字幕' })).not.toBeInTheDocument()
+  const obs = screen.getByRole('region', { name: 'OBS 字幕流' })
+  const sharing = screen.getByRole('region', { name: '分享字幕' })
+  expect(obs.parentElement).toBe(sharing.parentElement)
+  expect(obs).toContainElement(screen.getByRole('switch', { name: 'OBS 字幕流' }))
+  expect(sharing).toContainElement(screen.getByRole('switch', { name: '分享字幕' }))
+  expect(screen.getByRole('switch', { name: '分享字幕' })).toHaveAttribute('aria-disabled', 'true')
+  cleanup()
+  store.stores.session.setState({ meeting: { state: 'running', meetingId: 'test-meeting', passthroughActive: false } })
+  await act(async () => { render(<MeetingReader />) })
+  const overlay = screen.getByRole('button', { name: '悬浮字幕' })
+  expect(overlay.closest('footer')).toBeTruthy()
+  expect(screen.getByRole('button', { name: '设置' }).closest('footer')).toBe(overlay.closest('footer'))
+  fireEvent.click(overlay)
   await waitFor(() => expect(show).toHaveBeenCalledWith('workspace'))
   expect(notifyError).not.toHaveBeenCalled()
 })

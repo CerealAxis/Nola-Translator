@@ -1,7 +1,7 @@
 import { ruleTableSchema } from '../../../../shared/text-processing'
 import { ExportTable, ImportTable, TableVersion } from './TableTransfer'
 import { lazy, Suspense, useId, useState } from 'react'
-import { CircleHelp, ClipboardPaste, Copy, Download, GripVertical, Pencil, Plus, Search, Trash2, Upload } from 'lucide-react'
+import { Table2, ListFilter, CircleHelp, ClipboardPaste, Copy, Download, GripVertical, Pencil, Plus, Search, Trash2, Upload } from 'lucide-react'
 import { notifyError } from '@/components/primitives/notify'
 import {
   AlertDialog,
@@ -23,7 +23,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog'
-import { Empty, EmptyHeader, EmptyTitle } from '@/components/ui/empty'
+import { EmptyState } from '@/components/ui/empty'
 import { Field, FieldLabel } from '@/components/ui/field'
 import { Input } from '@/components/ui/input'
 import { InputGroup, InputGroupAddon, InputGroupInput } from '@/components/ui/input-group'
@@ -225,11 +225,7 @@ function RuleTables({
               </TableBody>
             </Table>
           ) : (
-            <Empty>
-              <EmptyHeader>
-                <EmptyTitle>{t('suite.textNoTables')}</EmptyTitle>
-              </EmptyHeader>
-            </Empty>
+            <EmptyState icon={Table2} label={t('suite.textNoTables')} />
           )}
         </CardContent>
       </Card>
@@ -576,16 +572,13 @@ function RuleEntries({
               </TableBody>
             </Table>
           ) : (
-            <Empty>
-              <EmptyHeader>
-                <EmptyTitle>{t(rules.length ? 'suite.textNoMatches' : 'suite.textNoRules')}</EmptyTitle>
-              </EmptyHeader>
+            <EmptyState icon={ListFilter} label={t(rules.length ? 'suite.textNoMatches' : 'suite.textNoRules')}>
               {rules.length > 0 && (
                 <Button size="sm" variant="secondary" onClick={() => setQuery('')}>
                   {t('suite.textClearSearch')}
                 </Button>
               )}
-            </Empty>
+            </EmptyState>
           )}
         </CardContent>
       </Card>

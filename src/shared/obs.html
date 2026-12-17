@@ -3,40 +3,77 @@
 body{margin:0;background:transparent;overflow:hidden}
 main{position:absolute;inset:0}
 section{transition:opacity .2s}
+@keyframes reveal{from{opacity:0}to{opacity:1}}
+@media(prefers-reduced-motion:no-preference){
+  section span{animation:reveal .2s cubic-bezier(.32,.72,0,1) backwards}
+}
 @media(prefers-reduced-motion:reduce){section{transition:none}}
 </style>
 <main></main>
 <script>
 const box=document.querySelector('main')
 const stream=new EventSource(location.pathname+'/events')
+const segmenter=typeof Intl.Segmenter==='undefined'?null:new Intl.Segmenter()
+function updateText(part,text){
+  if(part.textContent===text) return
+  const chars=segmenter?Array.from(segmenter.segment(text),item=>item.segment):Array.from(text)
+  const old=Array.from(part.children)
+  let start=0,end=chars.length,oldEnd=old.length
+  while(start<end&&old[start]?.textContent===chars[start]) start++
+  while(end>start&&oldEnd>start&&old[oldEnd-1].textContent===chars[end-1]){
+    end--
+    oldEnd--
+  }
+  for(let i=start;i<oldEnd;i++) old[i].remove()
+  // Bound the stagger even when a complete translation arrives at once.
+  const step=Math.min(25,120/Math.max(1,end-start-1))
+  for(let i=start;i<end;i++){
+    const span=document.createElement('span')
+    span.textContent=chars[i]
+    span.style.animationDelay=(i-start)*step+'ms'
+    part.insertBefore(span,old[oldEnd]??null)
+  }
+}
 let timers=[]
-function clear(){
+function clearTimers(){
   timers.forEach(clearTimeout)
   timers=[]
+}
+stream.onerror=()=>{
+  clearTimers()
   box.replaceChildren()
 }
-stream.onerror=clear
 stream.onmessage=event=>{
-  clear()
+  clearTimers()
   const {style,layout,lines}=JSON.parse(event.data)
   Object.assign(box.style,layout.frame)
-  for(const line of lines) {
+  const previous=new Map(Array.from(box.children,row=>[row.dataset.id,row]))
+  for(const [index,line] of lines.entries()){
     if (style.display==='target'&&!line.target || style.display==='source'&&!line.source) continue
-    const row=document.createElement('section')
-    Object.assign(row.style,layout.row)
-    for(const field of ['source','target']){
-      const part=document.createElement('div')
-      part.dir='auto'
-      part.textContent=line[field]
-      Object.assign(part.style,layout[field])
-      row.append(part)
+    const remaining=line.at+style.duration*1000-Date.now()
+    if(style.duration&&remaining<=0) continue
+    let row=previous.get(line.id)
+    if(!row){
+      row=document.createElement('section')
+      row.dataset.id=line.id
+      row.append(document.createElement('div'),document.createElement('div'))
+      box.append(row)
     }
-    box.append(row)
+    previous.delete(line.id)
+    Object.assign(row.style,layout.row)
+    row.style.order=index
+    row.style.opacity=style.duration&&remaining<=200?0:1
+    for(const [i,field] of ['source','target'].entries()){
+      const part=row.children[i]
+      part.dir='auto'
+      updateText(part,line[field])
+      Object.assign(part.style,layout[field])
+    }
     if(style.duration){
-      const remaining=line.at+style.duration*1000-Date.now()
-      timers.push(setTimeout(()=>row.style.opacity=0,Math.max(0,remaining-200)))
-      timers.push(setTimeout(()=>row.remove(),Math.max(0,remaining)))
+      if(remaining>200) timers.push(setTimeout(()=>row.style.opacity=0,remaining-200))
+      timers.push(setTimeout(()=>row.remove(),remaining))
     }
   }
+  for(const row of previous.values()) row.remove()
 }
 </script>

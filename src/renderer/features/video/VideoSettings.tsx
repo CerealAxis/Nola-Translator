@@ -2,7 +2,7 @@ import { useEffect, useState, type ReactNode } from 'react'
 import { AudioLines, Captions, ChevronDown, CircleHelp, Clapperboard, Languages, Mic, PanelRightClose, RotateCcw, SlidersHorizontal, Timer } from 'lucide-react'
 import { useTextProcessingEnabled } from '../settings/text-processing/text-processing-preview'
 import { HotwordSceneField, TextProcessingSceneField } from '../settings/text-processing/TextProcessingSceneField'
-import { useAvailableModels } from '@/available-models'
+import { useAvailableModels, usePendingModelOptions } from '@/available-models'
 import { TtsVoiceSelector } from '@/components/tts/TtsVoiceSelector'
 import type { TtsVoiceRef } from '../../../shared/tts/voice-ref'
 import { getBridge } from '@/store'
@@ -11,7 +11,7 @@ import { ChoiceField, ChoiceLabel } from '@/components/primitives/ChoiceField'
 import { liveText } from '@/i18n/live-translation'
 import { ColorPicker } from '@/components/ui/color-picker'
 import { TooltipHint } from '@/components/ui/tooltip'
-import { captionPlacement, type VideoOptions as Options } from '../../../shared/video-translation'
+import { captionPlacement, defaultVideoOptions as defaults, type VideoOptions as Options } from '../../../shared/video-translation'
 import { useI18n } from '@/i18n'
 import { notifyError } from '@/components/primitives/notify'
 import { Button } from '@/components/ui/button'
@@ -22,12 +22,7 @@ import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectVa
 import { SliderControl, SliderIndicator, SliderRoot, SliderThumb, SliderTrack } from '@/components/ui/slider'
 import { Switch, SwitchThumb } from '@/components/ui/switch'
 
-export const defaults: Options = {
-  asr: '', mt: '', tts: '', speaker: true, punct: 'rules', splitModel: '', glossary: true, context: true,
-  dub: false, rate: 1, speed: true, slow: false, noise: false, music: true, volume: 100,
-  font: 'Microsoft YaHei', foreground: '#FFFFFF', background: '#202020', opacity: 0,
-  display: 'both', position: 'bottom', align: 'center', x: 50, y: 80, size: 24, container: 'MP4', embed: 'hard',
-}
+export { defaults }
 
 const sections = { asr: AudioLines, mt: Languages, tts: Mic, sync: Timer, audio: SlidersHorizontal, style: Captions, output: Clapperboard }
 
@@ -44,6 +39,7 @@ export function VideoSettings({ speakers, asrBinding, busy, mtBinding, value, on
   })
   const optimize = useTextProcessingEnabled('video', mtBinding)
   const models = useAvailableModels()
+  const pendingModels = usePendingModelOptions()
   const [open, setOpen] = useState<string>('asr')
 
   const [fonts, setFonts] = useState<string[]>([])
@@ -116,6 +112,8 @@ export function VideoSettings({ speakers, asrBinding, busy, mtBinding, value, on
         <SelectTrigger id={`video-${key}`}><SelectValue>{options[value[key]]}</SelectValue></SelectTrigger>
         <SelectContent><SelectGroup>
           {Object.entries(options).map(([id, name]) => <SelectItem key={id} value={id}>{name}</SelectItem>)}
+          {(key === 'asr' || key === 'mt') && pendingModels[key].map(item =>
+            <SelectItem key={item.value} value={item.value} disabled detail={item.detail}>{item.label}</SelectItem>)}
         </SelectGroup></SelectContent>
       </Select>
     </Field>

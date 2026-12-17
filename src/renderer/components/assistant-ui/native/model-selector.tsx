@@ -1,7 +1,9 @@
 "use client";
 
+import { TruncatedText } from "@/components/ui/tooltip";
 import { useMemo, type ComponentPropsWithoutRef, type ReactNode } from "react";
 import { cva, type VariantProps } from "class-variance-authority";
+import { NoMatches } from "@/components/ui/empty";
 import { CheckIcon, ChevronDownIcon } from "lucide-react";
 import { cn } from "@/lib/utils";
 import {
@@ -242,7 +244,7 @@ function ModelSelectorValue({
       className={cn("flex min-w-0 items-center gap-2", className)}
     >
       {selectedModel.icon && <ModelIcon>{selectedModel.icon}</ModelIcon>}
-      <span className="truncate font-medium">{selectedModel.name}</span>
+      <TruncatedText className="font-medium">{selectedModel.name}</TruncatedText>
       {effortName && (
         <span className="text-muted-foreground min-w-7.5 truncate text-center">
           {effortName}
@@ -382,7 +384,7 @@ export type ModelSelectorEmptyProps = ComponentPropsWithoutRef<
 function ModelSelectorEmpty({ children, ...props }: ModelSelectorEmptyProps) {
   return (
     <CommandEmpty data-slot="model-selector-empty" {...props}>
-      {children ?? "No models found."}
+      {children ?? <NoMatches />}
     </CommandEmpty>
   );
 }
@@ -442,14 +444,7 @@ function ModelSelectorItem({
           {model.icon && (
             <ModelIcon className="mt-[3px]">{model.icon}</ModelIcon>
           )}
-          <span className="flex min-w-0 flex-col">
-            <span className="truncate font-medium">{model.name}</span>
-            {model.description && (
-              <span className="text-muted-foreground truncate type-muted">
-                {model.description}
-              </span>
-            )}
-          </span>
+          <TruncatedText className="font-medium" detail={model.description}>{model.name}</TruncatedText>
         </>
       )}
       {isSelected && (

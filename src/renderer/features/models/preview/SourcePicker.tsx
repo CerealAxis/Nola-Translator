@@ -1,5 +1,6 @@
+import { EmptyState } from '@/components/ui/empty'
 import { useState } from 'react'
-import { Search } from 'lucide-react'
+import { SearchX, Search } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { CardContent } from '@/components/ui/card'
 import { Dialog, DialogCloseButton, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog'
@@ -70,7 +71,7 @@ export function SourcePicker({ type, families, onCloud, onLocal, onClose }: Sour
             })}
           </div>
         </section>}
-        {!local.length && !cloud.length && <p className="model-source-picker__empty type-muted" role="status">{t('models.noResults')}</p>}
+        {!local.length && !cloud.length && <EmptyState icon={SearchX} label={t('models.noResults')} />}
       </CardContent>
     </DialogContent>
   </Dialog>

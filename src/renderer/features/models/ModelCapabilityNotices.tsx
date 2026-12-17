@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { configurationOf } from '../../../shared/model-capabilities'
+import { needsModelConfiguration } from '../../../shared/model-capabilities'
 import { stores, useStore } from '@/store'
 import { useRoute } from '@/routes'
 import { offlineActions, offlineStore } from '@/store/offlineStore'
@@ -16,7 +16,7 @@ export function ModelCapabilityNotices() {
   useEffect(() => {
     if (resources.length === 0) return
     const installed = new Set(resources.filter(record => record.installed).map(record => record.resourceId))
-    const justInstalled = previous.current ? resources.filter(record => record.installed && record.resourceId.startsWith('hub:') && !configurationOf(record) && !previous.current?.has(record.resourceId)).map(record => record.resourceId) : []
+    const justInstalled = previous.current ? resources.filter(record => needsModelConfiguration(record) && !previous.current?.has(record.resourceId)).map(record => record.resourceId) : []
     previous.current = installed
     if (justInstalled.length > 0) {
       const offline = offlineStore.getState()

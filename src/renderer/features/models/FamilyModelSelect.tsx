@@ -1,3 +1,4 @@
+import { TruncatedText } from '@/components/ui/tooltip'
 import { Label } from '@/components/ui/label'
 import { Select, SelectTrigger, SelectValue, SelectContent, SelectGroup, SelectItem } from '@/components/ui/select'
 import { Badge } from '@/components/ui/badge'
@@ -36,8 +37,8 @@ function repositoryName(record: ResourceRecord): string {
 
 function modelDisplayName(record: ResourceRecord): string {
   if (visualSeriesOf(record)) return visualModelName(record)
-  if (record.resourceId.startsWith('whisper-') || record.resourceId.startsWith('translategemma-')
-    || record.resourceId.startsWith('tts-moss-tts-')) return record.name
+  if (record.resourceId.startsWith('haas-ja-') || record.resourceId.startsWith('whisper-') || record.resourceId.startsWith('translategemma-')
+    || record.resourceId.startsWith('moss-transcribe-diarize-') || record.resourceId.startsWith('tts-moss-tts-')) return record.name
   const files = modelImportEntry(record.resourceId)?.sources.huggingface?.files ?? []
   const gguf = files.find(file => file.path.toLowerCase().endsWith('.gguf') && !file.path.toLowerCase().includes('mmproj'))
   return gguf ? `${repositoryName(record)}/${gguf.path.split('/').at(-1)}` : repositoryName(record)
@@ -79,7 +80,7 @@ export function FamilyModelSelect({ selected, records, installedIds, engine, com
         <SelectValue>
           <span className="models-family-dialog__selected-model">
             <PublisherAvatar record={selected} />
-            <span>{modelDisplayName(selected)}</span>
+            <TruncatedText>{modelDisplayName(selected)}</TruncatedText>
             <small>{formatBytes(selected.downloadBytes ?? selected.installedBytes)}</small>
             <span className="models-family-dialog__selected-model-badges">{badges(selected)}</span>
           </span>
@@ -90,7 +91,7 @@ export function FamilyModelSelect({ selected, records, installedIds, engine, com
           {records.map(record => <SelectItem key={record.resourceId} value={record.resourceId} disabled={isInstalled(record)} label={modelDisplayName(record)}>
             <PublisherAvatar record={record} />
             <span className="models-family-dialog__model-text">
-              <span>{modelDisplayName(record)}</span>
+              <TruncatedText detail={isInstalled(record) ? t('models.installed') : undefined}>{modelDisplayName(record)}</TruncatedText>
               <small>{formatBytes(record.downloadBytes ?? record.installedBytes)}</small>
             </span>
             <span className="models-family-dialog__model-badges">{badges(record)}</span>

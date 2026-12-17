@@ -26,6 +26,7 @@ export interface NotifyAction { label: string; onPress: () => void; actionId?: M
 export type NotifyOptions = {
   cause?: unknown
   duration?: number
+  onRemove?: () => void
   supportCode?: string
 } & (
   | { description?: string; action?: never }
@@ -72,6 +73,7 @@ function payload(message: string, variant: NotifyVariant, options: NotifyOptions
     type: toastType(variant), duration: options.duration,
     ...(hasTitle ? { title: heading } : {}),
     description: appendSupportCode(body, options.supportCode),
+    ...(options.onRemove ? { onRemove: options.onRemove } : {}),
     ...(options.action ? { actionProps: { children: options.action.label, onClick: options.action.onPress } } : {}),
   }
 }

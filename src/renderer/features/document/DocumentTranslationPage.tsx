@@ -1,9 +1,9 @@
+import { ContentProgress, EmptyState } from '@/components/ui/empty'
 import { useEffect, useRef, useState } from 'react'
 import { CircleHelp, FileText, FileUp, Languages, Square, X } from 'lucide-react'
 import { useTextProcessingEnabled } from '../settings/text-processing/text-processing-preview'
 import { TextProcessingSceneField } from '../settings/text-processing/TextProcessingSceneField'
-import { formatBytes } from '../models/ModelCard'
-import { useAvailableModels } from '@/available-models'
+import { useAvailableModels, usePendingModelOptions } from '@/available-models'
 import { PageHeader } from '@/components/primitives'
 import { ChoiceField, ChoiceLabel } from '@/components/primitives/ChoiceField'
 import { LanguageDirectionSelect } from '@/components/primitives/LanguageDirectionSelect'
@@ -50,6 +50,7 @@ export default function DocumentTranslationPage() {
   const { t, language } = useI18n()
   const copy = editorLabels(language)
   const models = useAvailableModels()
+  const pendingModels = usePendingModelOptions()
   const settings = useStore(stores.settings, state => state.settings) ?? DEFAULT_SETTINGS
   const { state, busy, paused, job } = useDocumentSession(settings.translation.targetLanguage)
   const hint = videoText(language)
@@ -59,6 +60,7 @@ export default function DocumentTranslationPage() {
   const active = files[selected]
   const input = useRef<HTMLInputElement>(null)
   const [dragging, setDragging] = useState(false)
+  const [reading, setReading] = useState(false)
   const [loaded, setLoaded] = useState<ParsedDocument & { file: File; pdf?: PdfSource }>()
   const [exporting, setExporting] = useState(false)
   const [replace, setReplace] = useState(false)
@@ -79,6 +81,7 @@ export default function DocumentTranslationPage() {
     const controller = new AbortController()
     const { signal } = controller
     setLoaded(undefined)
+    setReading(!!file)
     if (file) {
       const content = readDocument(file, signal)
       void content.then(result => {
@@ -101,7 +104,7 @@ export default function DocumentTranslationPage() {
         const compound = cause instanceof Error && cause.message === 'OFFICE_COMPOUND_FILE'
         notifyWarning(compound ? t('documents.officeProtected', { format: format.toUpperCase() }) : t('documents.read'))
         if (!isSubtitleFile(format) && !hasDraft(active)) remove(selected)
-      })
+      }).finally(() => { if (!signal.aborted) setReading(false) })
     }
     return () => controller.abort()
   }, [file, format, t])
@@ -249,7 +252,10 @@ export default function DocumentTranslationPage() {
       event.target.value = ''
     }} />
     <div className="document-stage">
-      <PageHeader title={t('documents.title')} actions={file && <>
+      <PageHeader title={t('documents.title')} actions={!file ?
+        <Button tooltip={formats.join(' · ').toUpperCase()} onClick={() => input.current?.click()}>
+          <FileUp />{t('documents.import')}
+        </Button> : <>
         {files.length > 1 && <Select disabled={exporting} value={selected} onValueChange={index => {
           if (index !== null) patch({ selected: index })
         }}>
@@ -274,20 +280,7 @@ export default function DocumentTranslationPage() {
       {!file ? <Card className="document-import">
         <CardContent>
           <div className="video-canvas" data-dragging={dragging} data-loaded="false">
-            <svg className="video-art" viewBox="0 0 216 128" aria-hidden="true">
-              <g transform="rotate(-10 99 64)" fill="currentColor">
-                <rect x="29" y="14" width="146" height="92" rx="13" opacity=".16" />
-                <path d="M44 36h110M44 50h110M44 64h80" stroke="currentColor" opacity=".3" strokeWidth="5" strokeLinecap="round" />
-              </g>
-              <g transform="rotate(6 121 70)">
-                <rect x="48" y="22" width="148" height="94" rx="13" fill="var(--surface)" />
-                <rect x="49" y="23" width="146" height="92" rx="12" fill="currentColor" />
-                <path d="M72 46h48M72 65h99M72 79h99M72 93h66" stroke="var(--surface)" strokeWidth="5" strokeLinecap="round" />
-              </g>
-            </svg>
-            <Button onClick={() => input.current?.click()}><FileUp />{t('documents.import')}</Button>
-            <span className="type-body text-muted">{t('documents.drop')}</span>
-            <span className="type-muted max-w-xl text-balance text-center" aria-label={t('documents.formats')}>{formats.join(' · ').toUpperCase()}</span>
+            <EmptyState icon={FileText} label={t('documents.drop')} />
           </div>
         </CardContent>
       </Card> : <>
@@ -298,7 +291,7 @@ export default function DocumentTranslationPage() {
           onPageChange={page => update({ page })}
           onEdit={(index, value) => update({ translations: { ...active.translations, [index]: value } })} />
           : <Card className="flex-1"><CardContent className="flex items-center justify-center gap-2 text-muted">
-            <FileText />{format.toUpperCase()} · {formatBytes(file.size)}
+            {reading ? <ContentProgress label={t('common.loading')} /> : <EmptyState icon={FileText} label={t('documents.noText')} />}
           </CardContent></Card>}
       </>}
     </div>
@@ -327,10 +320,10 @@ export default function DocumentTranslationPage() {
                 onSwap={source === 'auto' ? undefined : () => patch({ source: target, target: source })} />
             </div>
             <ChoiceField id="document-model" label={t('videoTranslation.model')} hint={t('gateway.mtHint')} value={model} onChange={model => patch({ model })}
-              items={[{ value: '', label: t('session.followDefault') }, ...models.mt.map(item => ({ value: item.binding, label: item.name }))]} />
+              items={[{ value: '', label: t('session.followDefault') }, ...models.mt.map(item => ({ value: item.binding, label: item.name })), ...pendingModels.mt]} />
             <ChoiceField id="document-output" label={t('documents.output')} value={output} onChange={output => patch({ output })}
               items={[{ value: 'target', label: t('videoTranslation.target') }, { value: 'bilingual', label: t('documents.bilingual') }]} />
-            {(sheets || pages) && <Field>
+            {(sheets || pages) && <Field className="nola-settings-field">
               <FieldLabel htmlFor="document-range">{t(sheets ? 'documents.sheets' : 'documents.pages')}</FieldLabel>
               <Input id="document-range" value={active.range} onChange={event => update({ range: event.target.value, complete: false })} placeholder={t('documents.all')} />
             </Field>}

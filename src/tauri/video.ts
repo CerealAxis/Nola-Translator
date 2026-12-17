@@ -3,7 +3,8 @@ import { normalizeThrownError } from '../shared/ipc-error'
 import { inspectVideo, processVideo } from './video-media'
 import { styledCaptions } from '../shared/video-captions'
 import { videoDigest as digest, translateVideoProject, type VideoServices } from '../shared/video-review'
-import { videoRequestSchema } from '../shared/video-translation'
+import type { MeetingMeta, MeetingRecognition } from '../shared/contracts'
+import { cue, defaultVideoOptions, videoRequestSchema } from '../shared/video-translation'
 import type { DirectModelResult } from '../shared/agent-workspace'
 import type { AppSettings } from '../shared/settings'
 import type { GlossaryDocument } from '../shared/glossary'
@@ -46,7 +47,7 @@ function requestFor(p: VideoProject, services: VideoServices, action: VideoReque
   const options = { ...p.options }
   for (const kind of ['mt', 'asr', 'tts'] as const) options[kind] ||= followGatewayBinding(settings, kind)
   options.splitModel ||= followGatewayBinding(settings, 'llm')
-  options.voice ??= synthesisVoiceRef(settings)
+  options.voice ??= synthesisVoiceRef(settings, options.tts)
   return { action, id: crypto.randomUUID(), source: p.source, target: p.target, cues: p.cues, options }
 }
 
@@ -138,6 +139,34 @@ async function createServices(invoke: Invoke): Promise<VideoServices> {
       return result.choices[0].message.content
     },
   }
+}
+
+// 从录音重新分段，不使用原字幕、旧说话人或视频项目缓存。
+export async function recognizeRecording(invoke: Invoke, id: string, options: MeetingRecognition) {
+  const meta = await invoke('meeting:get', [id]) as MeetingMeta | null
+  if (!meta?.audioFile || meta.state === 'running') throw new Error('MEETING_AUDIO_UNAVAILABLE')
+  const services = await createServices(invoke)
+  if (await services.videoActivity?.()) throw new Error('FEATURE_CONFLICT:meeting')
+  const request = videoRequestSchema.parse({
+    id: crypto.randomUUID(), action: 'translate', cues: [],
+    source: meta.sourceLanguage || 'auto', target: options.target,
+    options: { ...defaultVideoOptions, speaker: true, asr: options.asr, mt: options.mt },
+  })
+  const { cues } = await processVideo(request, { meetingId: id }, undefined, {
+    ...services, invoke,
+    progress({ stage, done, total }) {
+      if (stage === 'speaker') options.onProgress?.({ stage: 'identifyingSpeakers' })
+      if (stage === 'asr' || stage === 'mt') {
+        // The media pipeline reports completed segments before starting the next one.
+        options.onProgress?.({ stage: stage === 'asr' ? 'transcribing' : 'translating', current: done + 1, total })
+      }
+    },
+  }, new AbortController().signal)
+  options.onProgress?.({ stage: 'savingTranscript' })
+  return invoke('meeting:replace-transcript', [id, {
+    revision: meta.transcriptRevision ?? 0, editVersion: meta.editVersion ?? 0,
+    target: request.target, cues: cue.array().min(1).max(100000).parse(cues),
+  }])
 }
 
 export async function videoInvoke(channel: string, args: unknown[], invoke: Invoke): Promise<VideoReply | import('../shared/video-translation').VideoResult> {

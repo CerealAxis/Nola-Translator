@@ -60,7 +60,7 @@ fn selected_path(app: &AppHandle, kind: &str, raw: Option<&Value>) -> Result<Opt
         let dialog = app.dialog().file();
         let selection = match kind {
             "directory" => dialog.blocking_pick_folder(),
-            "file" => dialog.add_filter("GGUF", &["gguf"]).blocking_pick_file(),
+            "file" => dialog.add_filter("GGUF / NeMo", &["gguf", "nemo"]).blocking_pick_file(),
             "bundle" => dialog.add_filter("Nola ZIP", &["zip"]).blocking_pick_file(),
             _ => return Err("invalidConfiguration".into()),
         };

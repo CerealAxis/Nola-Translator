@@ -59,7 +59,7 @@ def asr_definition(
                 source_transcript="required",
             )
         },
-        languages=LanguageCapabilities(input=list(languages), auto_detection=True),
+        languages=LanguageCapabilities(input=list(languages), auto_detection=family != "haas-ja"),
         evidence=[
             CapabilityEvidence(
                 claim="Built-in catalog lists the supported spoken input languages",

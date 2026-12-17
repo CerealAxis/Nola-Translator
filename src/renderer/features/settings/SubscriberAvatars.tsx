@@ -1,6 +1,7 @@
+import { EmptyState } from '@/components/ui/empty'
 import { useEffect, useEffectEvent, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
-import { UserRound } from 'lucide-react'
+import { Users, UserRound } from 'lucide-react'
 import { notifyError } from '@/components/primitives/notify'
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar'
 import { Button } from '@/components/ui/button'
@@ -69,7 +70,7 @@ export function SubscriberAvatars({ subscribeAction }: { subscribeAction: ReactN
 
   const status = failed
     ? t('more.subscriberAvatarsStatusFailed')
-    : !page ? t('common.loading') : finished && page.items.length === 0 ? t('more.noSubscribers') : null
+    : !page ? t('common.loading') : null
 
   return (
     <SettingGroup
@@ -89,6 +90,7 @@ export function SubscriberAvatars({ subscribeAction }: { subscribeAction: ReactN
           </Avatar>
         ))}
       </div>
+      {!status && finished && page?.items.length === 0 && <EmptyState icon={Users} label={t('more.noSubscribers')} />}
       {status && (
         <p role="status" className="grid min-h-[var(--field-control-height)] place-items-center text-center type-muted">
           {status}

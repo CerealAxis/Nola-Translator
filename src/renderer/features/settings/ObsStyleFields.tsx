@@ -1,4 +1,5 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useState, type ReactNode } from 'react'
+import { Field } from '@/components/ui/field'
 import { ColorPicker } from '@/components/ui/color-picker'
 import { useI18n } from '@/i18n'
 import { getBridge } from '@/store'
@@ -23,6 +24,10 @@ export function ColorControl({ label, value, onChange }: ColorControlProps) {
   return <div className="settings-color"><span>{label}</span><ColorPicker label={label} value={value} presets={PRESET_COLORS} onChange={onChange} /></div>
 }
 
+export function CaptionField({ label, children }: { label: string; children: ReactNode }) {
+  return <Field className="nola-settings-field"><span>{label}</span>{children}</Field>
+}
+
 export function ObsStyleFields({ style, write }: {
   style: ObsStyle
   write(change: Partial<ObsStyle>): void
@@ -31,51 +36,52 @@ export function ObsStyleFields({ style, write }: {
   const copy = sharingLabels(language)
   const [fonts, setFonts] = useState<string[]>(['Arial', 'Segoe UI'])
   useEffect(() => {
-    void getBridge()?.settings.listInstalledFonts?.().then(names => {
+    void getBridge()?.settings?.listInstalledFonts?.().then(names => {
       setFonts(names.filter(name => /^[\p{L}\p{M}\p{N} ._()-]{1,128}$/u.test(name)))
     }).catch(error => reportSettingsFailure(t('suite.actionFailed'), error))
   }, [])
 
   function slider(key: 'maxLines' | 'sourceSize' | 'targetSize' | 'weight' | 'lineHeight' | 'opacity' | 'duration' | 'delay',
     label: string, min: number, max: number, step: number, unit?: string) {
-    return <SliderRow label={label} min={min} max={max} step={step} unit={unit} value={style[key]} onChange={value => write({ [key]: value })} />
+    return <CaptionField label={label}><StyleSliderRow label={label} min={min} max={max} step={step} unit={unit} value={style[key]} onChange={value => write({ [key]: value })} /></CaptionField>
   }
 
   return <>
-    <SettingsRow label={t('videoTranslation.display')}>
+    <CaptionField label={t('videoTranslation.display')}>
       <SettingTabs label={t('videoTranslation.display')} value={style.display} onChange={display => write({ display: display as ObsStyle['display'] })}
         options={(['both', 'source', 'target'] as const).map(value => ({ value, label: t(`videoTranslation.${value}`) }))} />
-    </SettingsRow>
-    <SettingsRow label={t('videoTranslation.align')}>
+    </CaptionField>
+    <CaptionField label={t('videoTranslation.align')}>
       <SettingTabs label={t('videoTranslation.align')} value={style.align} onChange={align => write({ align: align as ObsStyle['align'] })}
         options={(['left', 'center', 'right'] as const).map(value => ({ value, label: t(`videoTranslation.${value}`) }))} />
-    </SettingsRow>
-    <SettingsRow label={copy.background}>
+    </CaptionField>
+    <CaptionField label={copy.background}>
       <SettingSelect ariaLabel={copy.background} value={style.backdrop} onChange={value => write({ backdrop: value as ObsStyle['backdrop'] })}
         options={(['bar', 'pill', 'transparent', 'chroma'] as const).map(value => ({ value, label: copy[value] }))} />
-    </SettingsRow>
-    <SettingsRow label={copy.placement}>
+    </CaptionField>
+    <CaptionField label={copy.placement}>
       <SettingTabs label={copy.placement} value={style.placement} onChange={value => write({ placement: value as ObsStyle['placement'] })}
         options={(['top', 'bottom'] as const).map(value => ({ value, label: copy[value] }))} />
-    </SettingsRow>
+    </CaptionField>
     {slider('maxLines', copy.limit, 1, 6, 1)}
-    <SettingsRow label={t('videoTranslation.font')}>
+    <CaptionField label={t('videoTranslation.font')}>
       <SettingSelect ariaLabel={t('videoTranslation.font')} value={style.font} onChange={font => write({ font })}
         options={Array.from(new Set([obsDefaults.font, ...fonts]), value => ({ value, label: value, fontFamily: value }))} />
-    </SettingsRow>
+    </CaptionField>
     {slider('sourceSize', t('settings.sourceFontSize'), 10, 64, 1, 'px')}
     {slider('targetSize', t('settings.translationFontSize'), 10, 96, 1, 'px')}
     {slider('weight', t('obs.weight'), 100, 900, 100)}
     {slider('lineHeight', t('settings.lineHeight'), 1, 2.5, 0.05)}
     {slider('opacity', t('settings.backgroundOpacity'), 0, 100, 1, '%')}
-    <div className="settings-colors">
-      <ColorControl label={t('settings.sourceColor')} value={style.sourceColor} onChange={sourceColor => write({ sourceColor })} />
-      <ColorControl label={t('settings.translationColor')} value={style.targetColor} onChange={targetColor => write({ targetColor })} />
-      <ColorControl label={t('settings.backgroundColor')} value={style.background} onChange={background => write({ background })} />
-    </div>
-    <SettingsRow label={copy.fade}>
+    {(['sourceColor', 'targetColor', 'background'] as const).map(key => {
+      const label = t(key === 'background' ? 'settings.backgroundColor' : key === 'targetColor' ? 'settings.translationColor' : 'settings.sourceColor')
+      return <CaptionField key={key} label={label}>
+        <ColorPicker label={label} value={style[key]} presets={PRESET_COLORS} onChange={value => write({ [key]: value })} />
+      </CaptionField>
+    })}
+    <CaptionField label={copy.fade}>
       <SettingSwitch ariaLabel={copy.fade} isSelected={style.duration > 0} onChange={on => write({ duration: on ? obsDefaults.duration : 0 })} />
-    </SettingsRow>
+    </CaptionField>
     {style.duration > 0 && slider('duration', t('obs.duration'), 1, 300, 1, 's')}
     {slider('delay', t('obs.delay'), 0, 5000, 100, 'ms')}
   </>

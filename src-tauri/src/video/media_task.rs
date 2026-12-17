@@ -6,7 +6,6 @@ use std::{
     sync::Arc,
     time::Duration,
 };
-use tauri::Manager;
 use tempfile::TempDir;
 use tokio::{process::Command, sync::watch};
 
@@ -19,26 +18,13 @@ struct Task {
 type Tasks = Mutex<HashMap<String, Arc<Task>>>;
 static TASKS: LazyLock<Tasks> = LazyLock::new(Default::default);
 
-fn open(app: &AppHandle, a: &Value) -> Reply {
-    let source = source(key(a)?)?.path;
-    let name = if cfg!(windows) {
-        "ffmpeg.exe"
+fn open(app: &AppHandle, root: &Path, a: &Value) -> Reply {
+    let source = if let Some(id) = a["meetingId"].as_str() {
+        crate::stores::recording_path(root, id)?
     } else {
-        "ffmpeg"
+        source(key(a)?)?.path
     };
-    let ffmpeg = if cfg!(debug_assertions) {
-        Path::new(env!("CARGO_MANIFEST_DIR"))
-            .parent()
-            .unwrap()
-            .join("node_modules/ffmpeg-static")
-            .join(name)
-    } else {
-        app.path()
-            .resource_dir()
-            .map_err(err)?
-            .join("media")
-            .join(name)
-    };
+    let ffmpeg = crate::media::ffmpeg(app)?;
     let work = tempfile::Builder::new()
         .prefix("nola-video-")
         .tempdir()
@@ -452,7 +438,7 @@ pub(super) async fn handle(
     b: &Value,
 ) -> Reply {
     if channel == "video:open-task" {
-        return open(app, a);
+        return open(app, root, a);
     }
     let id = a.as_str().ok_or("VIDEO_INPUT")?;
     if channel == "video:close-task" {

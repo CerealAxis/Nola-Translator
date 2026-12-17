@@ -30,7 +30,7 @@ export function TranslationTab({ settings }: SettingsPanelProps) {
             }}>
               <SliderControl><SliderTrack><SliderIndicator /><SliderThumb aria-label={t('settings.intermediateTranslationInterval')} /></SliderTrack></SliderControl>
             </SliderRoot>
-            <output className="col-span-2 type-muted tabular text-end">{(translation.intermediateTranslationIntervalMs / 1000).toFixed(1)}s</output>
+            <output className="type-muted tabular text-end">{(translation.intermediateTranslationIntervalMs / 1000).toFixed(1)}s</output>
           </div>
         </SettingsRow> : null}
       </SettingGroup>

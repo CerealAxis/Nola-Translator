@@ -90,7 +90,7 @@ def _local_placement(entry: RegistryEntry, devices: list[ComputeDevice], overrid
     estimate = entry.definition.estimated_memory_mb
     kind = configuration.kind
     device_field = "recognitionDevice" if kind in (ModelKind.ASR, ModelKind.TTS) else "translationDevice"
-    if adapter in ("whisper-onnx", "moss-tts-onnx"):
+    if adapter in ("whisper-onnx", "moss-asr-onnx", "haas-onnx", "moss-tts-onnx"):
         selected = "cpu"
     elif adapter in ("kokoro-onnx", "piper-onnx"):
         # ONNX Runtime can expose accelerators independently of the PyTorch device probe.
@@ -260,6 +260,7 @@ def register_local_asr(registry: ModelRegistry, root: Path | None = None) -> Non
     """Refresh installed built-in ASR entries without replacing unchanged registrations."""
     from ...models.catalog import QWEN3_ASR_0_6B_HF, QWEN3_ASR_1_7B_HF, SENSEVOICE_SMALL
     from ...models.asr_expansion_catalog import FUN_ASR_PYTORCH_SPECS
+    from ...models.workspace_catalog import HAAS_CRISP, HAAS_ONNX, HAAS_TORCH, MOSS_ASR_CRISP, MOSS_ASR_ONNX, MOSS_ASR_PYTORCH
     from ...models.workspace_catalog import WHISPER_SPECS, WHISPER_PYTORCH_SPECS, WHISPER_ONNX_SPECS
     from ...models.crisp_catalog import CRISP_ASR_SPECS
     from ...models.manager import ModelManager
@@ -273,9 +274,9 @@ def register_local_asr(registry: ModelRegistry, root: Path | None = None) -> Non
     root = root or _model_dir()
     manager = ModelManager(root) if root is not None else None
     for engine, specs in (
-        ("crisp", CRISP_ASR_SPECS + WHISPER_SPECS),
-        ("onnx", WHISPER_ONNX_SPECS),
-        ("pytorch", (*WHISPER_PYTORCH_SPECS, QWEN3_ASR_0_6B_HF, QWEN3_ASR_1_7B_HF, SENSEVOICE_SMALL, *FUN_ASR_PYTORCH_SPECS, VIBEVOICE_ASR_PYTORCH)),
+        ("crisp", CRISP_ASR_SPECS + WHISPER_SPECS + HAAS_CRISP + (MOSS_ASR_CRISP,)),
+        ("onnx", (*WHISPER_ONNX_SPECS, *HAAS_ONNX, MOSS_ASR_ONNX)),
+        ("pytorch", (*WHISPER_PYTORCH_SPECS, HAAS_TORCH, MOSS_ASR_PYTORCH, QWEN3_ASR_0_6B_HF, QWEN3_ASR_1_7B_HF, SENSEVOICE_SMALL, *FUN_ASR_PYTORCH_SPECS, VIBEVOICE_ASR_PYTORCH)),
         ("llama", (*QWEN3_ASR_GGUF_SPECS, *VIBEVOICE_ASR_GGUF_SPECS)),
     ):
         for spec in specs:
@@ -293,7 +294,7 @@ def register_local_asr(registry: ModelRegistry, root: Path | None = None) -> Non
 
             resource = RESOURCE_BY_ID[model_id]
             family = next(
-                name for name in ("sensevoice", "qwen3-asr", "fun-asr", "vibevoice", "mimo", "whisper")
+                name for name in ("sensevoice", "qwen3-asr", "fun-asr", "vibevoice", "mimo", "whisper", "haas-ja", "moss-transcribe-diarize")
                 if model_id.startswith(name)
             )
             registry.register(

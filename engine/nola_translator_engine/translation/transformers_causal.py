@@ -100,9 +100,9 @@ def tokenizer_language(tokenizer, code: str) -> str:
     return candidates[0] if candidates else code
 
 
-def load_verified_model(loader, directory, **options):
+def load_verified_model(loader, directory, *, trust_remote_code=False, **options):
     model, loading = loader.from_pretrained(str(directory), local_files_only=True,
-        trust_remote_code=False, output_loading_info=True, **options)
+        trust_remote_code=trust_remote_code, output_loading_info=True, **options)
     missing = loading.get('missing_keys', [])
     if missing:
         # A generated result from randomly initialized parameters does not validate a checkpoint.

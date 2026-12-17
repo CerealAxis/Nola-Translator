@@ -93,7 +93,7 @@
 .settings-row,
 :where(.nola-extension-settings-fields) > [data-slot="field"]:where(:not(.nola-field-stack)) {
   display: grid;
-  grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr);
+  grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
   align-items: center;
   gap: var(--field-gap);
   min-height: var(--space-6);
@@ -119,8 +119,30 @@
   justify-content: flex-end;
   align-items: center;
   flex-wrap: wrap;
-  gap: 8px;
+  gap: var(--label-gap);
   min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.settings-row__control > * {
+  min-width: 0;
+  max-width: 100%;
+}
+
+.settings-row__control > :is([data-slot="select-trigger"], [data-slot="input"], [data-slot="input-group"], .select) {
+  flex: 1 1 12em;
+  width: 100%;
+  max-width: var(--settings-control-max-width, 100%);
+}
+
+.settings-page .nola-settings-field > :is(.settings-control-field, [data-slot="tabs"], .settings-slider) {
+  justify-self: end;
+  width: 100%;
+  max-width: var(--settings-control-max-width);
+}
+
+.settings-row__label {
+  overflow-wrap: anywhere;
 }
 
 @container settings-group (max-width: 35rem) {

@@ -224,6 +224,7 @@ export type NolaTranslatorApi = {
   onSettingsChanged(listener: (settings: AppSettings) => void): () => void
   listMeetings(): Promise<MeetingMeta[]>
   searchMeetings?(query: string): Promise<import('./meeting-record').RecordHit[]>
+  setMeetingMinutes?(id: string, minutes: import('./meeting-record').MeetingMinutes, revision: number): Promise<MeetingMeta>
   draftMeeting?(binding: string, transcript: string): Promise<string>
   editMeeting?(meetingId: string, edit: import('./meeting-record').RecordEdit): Promise<MeetingMeta>
   saveConversation?(input: import('./meeting-record').RecordInput): Promise<MeetingMeta>
@@ -233,7 +234,9 @@ export type NolaTranslatorApi = {
   /** An empty string clears the note. */
   setMeetingNotes(meetingId: string, notes: string): Promise<MeetingMeta>
   deleteMeeting(meetingId: string): Promise<boolean>
-  exportMeeting(meetingId: string, format: 'txt' | 'srt' | 'vtt' | 'md', options?: import('./meeting-record').RecordExport): Promise<string | null>
+  exportMeeting(meetingId: string, format: 'txt' | 'srt' | 'vtt' | 'md', options?: import('./meeting-record').RecordExport | { document: 'minutes' | 'transcript'; content: string }): Promise<string | null>
+  recognizeMeeting?(id: string, options: import('./contracts').MeetingRecognition): Promise<MeetingMeta>
+  meetingWaveform?(id: string): Promise<number[]>
   getMeetingAudioUrl(meetingId: string): Promise<string | null>
   getDiagnostics(): Promise<Record<string, string | number>>
   copyDiagnostics(context?: DiagnosticCopyContext): Promise<void>

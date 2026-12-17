@@ -97,6 +97,52 @@ fn metadata(root: &Path, id: &str) -> Reply {
     Ok(meta)
 }
 
+pub fn recording_path(data: &Path, id: &str) -> Result<PathBuf, String> {
+    let root = data.join("meetings");
+    if !fs::symlink_metadata(&root).is_ok_and(|m| m.is_dir()) {
+        return Err(MISSING.into());
+    }
+    let meta = metadata(&root, id)?;
+    if meta["state"] == "running" {
+        return Err(INVALID.into());
+    }
+    let file = meta["audioFile"].as_str().ok_or(MISSING)?;
+    Ok(directory(&root, id)?.join(file))
+}
+
+// Decode the validated recording separately so opening a transcript never waits for FFmpeg.
+// Rectify before downsampling to keep speech amplitude instead of cancelling opposite phases.
+pub async fn waveform(app: &AppHandle, data: &Path, arg: &Value) -> Reply {
+    let id = string(arg)?;
+    let root = data.join("meetings");
+    let meta = metadata(&root, id)?;
+    let name = meta["audioFile"].as_str().ok_or(MISSING)?;
+    let file = regular(&directory(&root, id)?.join(name)).map_err(message)?;
+    let format = if name == "audio.mp3" { "mp3" } else { "wav" };
+    let mut cmd = tokio::process::Command::new(crate::media::ffmpeg(app)?);
+    #[cfg(windows)]
+    cmd.creation_flags(0x08000000);
+    cmd.kill_on_drop(true)
+        .stdin(file)
+        .args(["-v", "error", "-f", format, "-i", "pipe:0", "-vn", "-af"])
+        .arg("aformat=channel_layouts=mono,aeval=abs(val(0)),aresample=20")
+        .args(["-fs", "4194304", "-f", "s16le", "pipe:1"])
+        .stderr(std::process::Stdio::null());
+    let result = tokio::time::timeout(std::time::Duration::from_secs(60), cmd.output())
+        .await.map_err(message)?.map_err(message)?;
+    let samples = result.stdout.len() / 2;
+    if !result.status.success() || samples == 0 {
+        return Ok(json!([]));
+    }
+    let bins = samples.min(128);
+    let mut peaks = vec![0u16; bins];
+    for (index, pair) in result.stdout.chunks_exact(2).enumerate() {
+        let peak = &mut peaks[index * bins / samples];
+        *peak = (*peak).max(i16::from_le_bytes([pair[0], pair[1]]).unsigned_abs());
+    }
+    Ok(json!(peaks))
+}
+
 fn list(root: &Path) -> Result<Vec<Value>, String> {
     let mut rows = vec![];
     if !root.exists() {
@@ -112,6 +158,88 @@ fn list(root: &Path) -> Result<Vec<Value>, String> {
     }
     rows.sort_by_key(|row| std::cmp::Reverse(row["startedAtMs"].as_i64().unwrap_or_default()));
     Ok(rows)
+}
+
+// 切换 meeting.json 的版本号前，旧字幕和编辑记录始终可读。
+fn transcript_dir(dir: &Path, meta: &Value) -> Result<PathBuf, String> {
+    match meta["transcriptRevision"].as_u64() {
+        Some(n) if n > 0 => directory(dir, &format!("transcript-{}", n % 2)),
+        _ => Ok(dir.to_owned()),
+    }
+}
+
+#[derive(Deserialize)]
+struct RecordedCue {
+    start: f64,
+    end: f64,
+    source: String,
+    target: String,
+    speaker: Option<u32>,
+}
+
+fn replace_transcript(dir: &Path, meta: &mut Value, input: &Value) -> Result<(), String> {
+    let previous = meta["transcriptRevision"].as_u64().unwrap_or(0);
+    if meta["state"] == "running"
+        || !meta["audioFile"].is_string()
+        || input["revision"] != previous
+        || input["editVersion"] != meta["editVersion"].as_u64().unwrap_or(0)
+    {
+        return Err("MEETING_CHANGED".into());
+    }
+    let target = string(&input["target"])?;
+    let cues = input["cues"].as_array().ok_or(INVALID)?;
+    if target.is_empty() || target.len() > 32 || !(1..=100000).contains(&cues.len()) {
+        return Err(INVALID.into());
+    }
+    let revision = previous.checked_add(1).ok_or(INVALID)?;
+    let mut data = Vec::new();
+    let mut first = i64::MAX;
+    let mut last = 0;
+    for (index, item) in cues.iter().enumerate() {
+        let cue = RecordedCue::deserialize(item).map_err(message)?;
+        let start = (cue.start * 1000.).round() as i64;
+        let end = (cue.end * 1000.).round() as i64;
+        if start < 0 || end <= start || cue.source.trim().is_empty()
+            || cue.target.trim().is_empty() || cue.speaker == Some(0)
+            || cue.source.encode_utf16().count() > 64000
+            || cue.target.encode_utf16().count() > 64000
+        {
+            return Err(INVALID.into());
+        }
+        first = first.min(start);
+        last = last.max(end);
+        let mut row = json!({
+            "segmentId":format!("r{revision}-{index}"), "revision":1, "isFinal":true,
+            "captureTimed":true, "startedAtMs":start, "endedAtMs":end,
+            "sourceLanguage":meta["sourceLanguage"], "sourceText":cue.source,
+            "translations":[{"targetLanguage":target, "text":cue.target, "state":"complete", "provider":"caption"}]
+        });
+        if let Some(speaker) = cue.speaker {
+            row["speakerId"] = json!(format!("r{revision}-{speaker}"));
+            row["speakerNumber"] = json!(speaker);
+        }
+        serde_json::to_writer(&mut data, &row).map_err(message)?;
+        data.push(b'\n');
+    }
+    meta["transcriptRevision"] = revision.into();
+    let folder = dir.join(format!("transcript-{}", revision % 2));
+    if !folder.exists() {
+        fs::create_dir(&folder).map_err(message)?;
+    }
+    let folder = transcript_dir(dir, meta)?;
+    atomic_write(&folder.join("segments.jsonl"), &data)?;
+    write(&folder.join("edits.json"), &json!([]), LARGE)?;
+    meta["editVersion"] = 0.into();
+    meta["targetLanguage"] = target.into();
+    meta["audioClock"] = "capture".into();
+    meta["contentStartedAtMs"] = first.into();
+    meta["contentEndedAtMs"] = last.into();
+    meta["durationMs"] = (last - first).into();
+    meta["segmentCount"] = cues.len().into();
+    let obj = meta.as_object_mut().ok_or(INVALID)?;
+    obj.remove("untimed");
+    obj.remove("minutes");
+    Ok(())
 }
 
 fn history(dir: &Path) -> Result<Vec<Value>, String> {
@@ -148,6 +276,14 @@ fn validate_edit(edit: &Value) -> Result<(), String> {
     };
     let accepted = match string(&edit["kind"])? {
         "flag" => edit["value"].is_boolean(),
+        "assign" => {
+            ids.len() == 1
+                && bounded("speaker", 512)
+                && !string(&edit["speaker"])?.trim().is_empty()
+                && edit["number"].as_u64().is_some_and(|n| n > 0)
+                && (edit.get("name").is_none()
+                    || (bounded("name", 100) && !string(&edit["name"])?.trim().is_empty()))
+        }
         "speaker" => {
             bounded("name", 100)
                 && !string(&edit["name"])?.trim().is_empty()
@@ -172,8 +308,12 @@ fn validate_edit(edit: &Value) -> Result<(), String> {
 fn apply_edit(row: &mut Value, edit: &Value) -> Result<(), String> {
     match string(&edit["kind"])? {
         "flag" => row["review"] = edit["value"].clone(),
-        "speaker" => {
-            row["speakerName"] = edit["name"].clone();
+        "speaker" | "assign" => {
+            if let Some(name) = edit.get("name") {
+                row["speakerName"] = name.clone();
+            } else {
+                row.as_object_mut().ok_or(INVALID)?.remove("speakerName");
+            }
             if edit["speaker"].as_str().is_some_and(|s| !s.is_empty()) {
                 row["speakerId"] = edit["speaker"].clone();
                 if let Some(number) = edit.get("number") {
@@ -325,7 +465,7 @@ fn search(root: &Path, args: &[Value]) -> Reply {
             hits.push(entry);
             continue;
         }
-        for row in segments(&directory(root, id)?)? {
+        for row in segments(&transcript_dir(&directory(root, id)?, &meta)?)? {
             let label = match row["speakerName"].as_str().filter(|name| !name.is_empty()) {
                 Some(name) => name.to_string(),
                 None => row["speakerNumber"]
@@ -494,7 +634,10 @@ pub(super) fn handle(app: &AppHandle, data: &Path, channel: &str, args: &[Value]
     let dir = directory(&root, id)?;
     match channel {
         "meeting:get" => return Ok(meta),
-        "meeting:read" => return Ok(Value::Array(segments(&dir)?)),
+        "meeting:read" => return Ok(Value::Array(segments(&transcript_dir(&dir, &meta)?)?)),
+        "meeting:replace-transcript" => {
+            replace_transcript(&dir, &mut meta, arg(args, 1)?)?;
+        }
         "meeting:audio-url" => {
             return Ok(match meta["audioFile"].as_str() {
                 Some(name) => format!("nola-audio://local/{id}/{name}").into(),
@@ -509,6 +652,19 @@ pub(super) fn handle(app: &AppHandle, data: &Path, channel: &str, args: &[Value]
             meta["title"] = title.chars().take(120).collect::<String>().into();
             meta["titleIsCustom"] = true.into();
         }
+        "meeting:set-minutes" => {
+            if arg(args, 2)? != meta["transcriptRevision"].as_u64().unwrap_or(0) {
+                return Err("MEETING_CHANGED".into());
+            }
+            let points = arg(args, 1)?.as_array().ok_or(INVALID)?;
+            if points.is_empty() || points.len() > 2000 || points.iter().any(|point| {
+                !matches!(point["section"].as_str(), Some("overview" | "decisions" | "tasks" | "questions"))
+                    || !point["text"].as_str().is_some_and(|s| !s.trim().is_empty() && s.chars().count() <= 2000)
+            }) {
+                return Err(INVALID.into());
+            }
+            meta["minutes"] = Value::Array(points.clone());
+        }
         "meeting:set-notes" => {
             let notes = string(arg(args, 1)?)?;
             if notes.trim().is_empty() {
@@ -520,6 +676,7 @@ pub(super) fn handle(app: &AppHandle, data: &Path, channel: &str, args: &[Value]
         "meeting:edit" => {
             let edit = arg(args, 1)?;
             validate_edit(edit)?;
+            let dir = transcript_dir(&dir, &meta)?;
             let mut edits = history(&dir)?;
             if edit["kind"] == "undo" {
                 edits.pop();
@@ -554,10 +711,15 @@ pub(super) fn handle(app: &AppHandle, data: &Path, channel: &str, args: &[Value]
                 .chars()
                 .take(60)
                 .collect::<String>();
+            let suffix = if args.get(3).and_then(Value::as_str) == Some("minutes") {
+                "-minutes"
+            } else {
+                ""
+            };
             let dialog = app
                 .dialog()
                 .file()
-                .set_file_name(format!("{title}.{format}"))
+                .set_file_name(format!("{title}{suffix}.{format}"))
                 .add_filter(format.to_uppercase(), &[format]);
             let Some(path) = dialog.blocking_save_file() else {
                 return Ok(Value::Null);
@@ -680,7 +842,7 @@ pub fn finish(data: &Path, id: &str, interrupted: bool) -> Result<(), String> {
         return Ok(());
     }
     let dir = directory(&root, id)?;
-    let rows = segments(&dir)?;
+    let rows = segments(&transcript_dir(&dir, &meta)?)?;
     let mut duration = meta["audioDurationMs"].as_i64().unwrap_or_else(|| {
         Local::now()
             .timestamp_millis()

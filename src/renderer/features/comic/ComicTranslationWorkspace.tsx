@@ -1,3 +1,4 @@
+import { TruncatedText } from '@/components/ui/tooltip'
 import { RunActionLabel } from '@/components/primitives/RunActionLabel'
 import {
   useEffect,
@@ -9,6 +10,8 @@ import {
 import { Checkbox } from '@base-ui/react/checkbox'
 import { Progress } from '@base-ui/react/progress'
 import {
+  SearchX,
+  Library, ListTodo,
   Columns2,
   Rows2,
   PanelRight,
@@ -83,7 +86,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog'
-import { Empty, EmptyHeader, EmptyTitle } from '@/components/ui/empty'
+import { EmptyState } from '@/components/ui/empty'
 import { Field, FieldGroup, FieldLabel } from '@/components/ui/field'
 import { Input } from '@/components/ui/input'
 import {
@@ -713,10 +716,7 @@ export function ComicTranslationWorkspace({
             <strong>{p('preview')}</strong>
           </div>
         </header>
-        <Empty className="flex-1">
-          <EmptyHeader>
-            <EmptyTitle>{p('quickEmpty')}</EmptyTitle>
-          </EmptyHeader>
+        <EmptyState className="flex-1" icon={FolderInput} label={p('quickEmpty')}>
           <Button
             onClick={() => {
               void flushComicSaves(projectId)
@@ -730,16 +730,13 @@ export function ComicTranslationWorkspace({
             <FolderInput data-icon="inline-start" />
             {t('suite.importComic')}
           </Button>
-        </Empty>
+        </EmptyState>
       </div>
     )
   if (!book) return saveFailure ? null : <ComicProjectLoading comparison />
   if (!book || !page || !renderSettings)
     return (
-      <Empty>
-        <EmptyHeader>
-          <EmptyTitle>{t('suite.emptyBookshelf')}</EmptyTitle>
-        </EmptyHeader>
+      <EmptyState icon={Library} label={t('suite.emptyBookshelf')}>
         <Button
           onClick={() => {
             void flushComicSaves(projectId)
@@ -751,7 +748,7 @@ export function ComicTranslationWorkspace({
         >
           {t('suite.bookshelf')}
         </Button>
-      </Empty>
+      </EmptyState>
     )
   const activePage = page
   const processingPages = processingComicPages(projectId, jobs)
@@ -868,8 +865,8 @@ export function ComicTranslationWorkspace({
               aria-label={t('suite.search')}
               placeholder={t('suite.search')}
             />
-            <ComboboxEmpty className="nola-language-empty">
-              {t('suite.comicFontsEmpty')}
+            <ComboboxEmpty>
+              <EmptyState className="p-3" icon={SearchX} label={t('suite.comicFontsEmpty')} />
             </ComboboxEmpty>
             <ComboboxList className="nola-language-list">
               {(font: string) => (
@@ -1753,11 +1750,7 @@ export function ComicTranslationWorkspace({
         {editing ? (
           <aside className="comic-workflow__inspector">
             {!region ? (
-              <Empty>
-                <EmptyHeader>
-                  <EmptyTitle>{p('noSelection')}</EmptyTitle>
-                </EmptyHeader>
-              </Empty>
+              <EmptyState icon={MousePointer2} label={p('noSelection')} />
             ) : (
               <>
                 <div className="comic-workflow__inspector-heading">
@@ -2154,7 +2147,7 @@ export function ComicTranslationWorkspace({
                                 : ''
                             }
                             onValueChange={(model) => {
-                              if (model !== null)
+                              if (model !== null && (!model || callable.some(item => item.id === model && item.kind === modelKind)))
                                 saveComicBook({
                                   ...book,
                                   config: {
@@ -2165,7 +2158,7 @@ export function ComicTranslationWorkspace({
                             }}
                           >
                             <SelectTrigger id={`comic-model-${tab}`}>
-                              <SelectValue />
+                              <SelectValue>{value => options.find(model => model.id === value)?.name ?? p('noModel')}</SelectValue>
                             </SelectTrigger>
                             <SelectContent>
                               <SelectGroup>
@@ -2189,9 +2182,7 @@ export function ComicTranslationWorkspace({
                                       disabled={!isAvailable}
                                     >
                                       <span className="flex w-full items-center justify-between gap-3">
-                                        <span className="truncate">
-                                          {model.name}
-                                        </span>
+                                        <TruncatedText detail={!isAvailable ? t(label === 'modelConfig.pending' ? 'modelConfig.configureFirst' : label) : undefined}>{model.name}</TruncatedText>
                                         <Badge
                                           variant={
                                             label === 'workbench.modelAvailable' || label === 'gateway.cloudConfigured'
@@ -2309,11 +2300,7 @@ export function ComicTranslationWorkspace({
             )}
             {dialog === 'tasks' &&
               (queueJobs.length === 0 ? (
-                <Empty>
-                  <EmptyHeader>
-                    <EmptyTitle>{p('noTasks')}</EmptyTitle>
-                  </EmptyHeader>
-                </Empty>
+                <EmptyState icon={ListTodo} label={p('noTasks')} />
               ) : (
                 <ul className="comic-workflow__queue" aria-label={p('tasks')}>
                   {queueJobs.map((job) => (

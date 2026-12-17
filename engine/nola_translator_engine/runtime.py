@@ -25,6 +25,7 @@ from .hub import (
     RuntimeVerdict,
     classify_hub_error,
     detect_runtime,
+    haas_preset,
     inspect_repo,
     search_repos,
     search_formats,
@@ -95,6 +96,8 @@ from .recognition.minimax import MODELS as MINIMAX_RECOGNITION_MODELS, MiniMaxRe
 from .recognition.qwen_runtime import QwenRuntime, TransformersAsrRuntime, get_qwen_runtime
 from .recognition.qwen_streaming import create_qwen_recognizer
 from .recognition.sensevoice_runtime import SenseVoiceRuntime, FunAsrRuntime, get_sensevoice_runtime
+from .recognition.haas import HaasRuntime
+from .recognition.moss_asr import MossAsrRuntime, MossOnnxRuntime
 from .recognition.vibevoice import VibeVoiceLlamaRuntime, VibeVoiceRuntime
 from .recognition.sensevoice_streaming import create_sensevoice_recognizer
 from .resources import (
@@ -469,7 +472,7 @@ class EngineRuntime:
         started_at = monotonic()
         try:
             adapter = self.resources.adapter_for(model_id)
-            module = 'funasr' if adapter in ('sensevoice', 'funasr') else 'transformers' if adapter in ('qwen3-asr', 'transformers-asr') else None
+            module = 'funasr' if adapter in ('sensevoice', 'funasr') else 'transformers' if adapter in ('qwen3-asr', 'transformers-asr', 'moss-asr-pytorch') else None
             if module:
                 await asyncio.to_thread(importlib.import_module, module)
                 write_debug('engine', 'recognition.dependencies.timing', {'adapter': adapter, 'elapsedMs': round((monotonic() - started_at) * 1000)})
@@ -534,15 +537,16 @@ class EngineRuntime:
             return [self._resource_error(command.requestId, mapped.code, details)]
 
         verdict = detect_runtime(info)
+        preset = haas_preset(info)
         return [
             HubInspectEvent(
                 protocolVersion=1,
                 type="hubInspect",
                 requestId=command.requestId,
                 repo=info.repo,
-                revision=info.revision,
-                fileCount=len(info.files),
-                downloadBytes=info.total_bytes,
+                revision=preset.revision if preset else info.revision,
+                fileCount=len(preset.files if preset else info.files),
+                downloadBytes=preset.total_bytes if preset else info.total_bytes,
                 compatibility=_compatibility(verdict),
             )
         ]
@@ -585,11 +589,13 @@ class EngineRuntime:
 
     def _hub_summary(self, info: HubRepoInfo) -> HubModelSummary:
         """A metadata search row. Runtime compatibility is checked when installing."""
-        resource_id = f"hub:{info.repo}"
+        preset = haas_preset(info)
+        resource_id = preset.model_id if preset else f"hub:{info.repo}"
         return HubModelSummary(
+            compatibility=_compatibility(detect_runtime(info)) if preset else None,
             repo=info.repo,
             resourceId=resource_id,
-            revision=info.revision,
+            revision=preset.revision if preset else info.revision,
             formats=list(search_formats(info)),
             author=info.author,
             pipelineTag=info.pipeline_tag,
@@ -598,8 +604,8 @@ class EngineRuntime:
             lastModified=info.last_modified,
             hasGguf=bool(info.gguf_files),
             ggufArchitecture=info.gguf_architecture,
-            fileCount=len(info.files),
-            downloadBytes=info.total_bytes,
+            fileCount=len(preset.files if preset else info.files),
+            downloadBytes=preset.total_bytes if preset else info.total_bytes,
             installed=(
                 self.resources.is_installed(resource_id)
                 if self.resources.is_registered(resource_id)
@@ -657,6 +663,13 @@ class EngineRuntime:
                 )
             ]
 
+        preset = haas_preset(info)
+        if preset:
+            return await self.handle(ManageResourceCommand(
+                protocolVersion=1, type="manageResource", requestId=command.requestId,
+                resourceId=preset.model_id, action="install", downloadSource=command.downloadSource,
+                network=command.network,
+            ))
         resource_id = f"hub:{info.repo}"
         try:
             self.resources.register_hub_model(
@@ -1399,9 +1412,14 @@ class EngineRuntime:
         # whether the checkpoint layout actually fits.
         compute = command.config.compute
         adapter = self.resources.adapter_for(model_id)
-        if adapter == "whisper-onnx":
+        if adapter in ("whisper-onnx", "moss-asr-onnx", "haas-onnx"):
             from .recognition.whisper_onnx import WhisperOnnxRuntime
-            runtime = WhisperOnnxRuntime(model_path)
+            if adapter == "haas-onnx":
+                runtime = HaasRuntime(model_path, threads=self._torch_threads, onnx=True)
+            elif adapter == "moss-asr-onnx":
+                runtime = MossOnnxRuntime(model_path, threads=self._torch_threads)
+            else:
+                runtime = WhisperOnnxRuntime(model_path)
             await asyncio.to_thread(runtime.load)
             self._active_recognition_runtime = runtime
             return StreamingRecognizer(runtime, **vad_options, source_language=language, on_update=self._emit_update)
@@ -1436,9 +1454,11 @@ class EngineRuntime:
             compute = compute.model_copy(update={"precision": "auto", "quantization": "none"})
         for attempt in range(2):
             options = {"device": self._recognition_device.torchDevice, "threads": self._torch_threads}
-            if adapter in ('transformers-asr', 'funasr', 'vibevoice-transformers'):
+            if adapter in ('transformers-asr', 'funasr', 'vibevoice-transformers', 'moss-asr-pytorch', 'haas-pytorch'):
                 runtime_class = (
                     TransformersAsrRuntime if adapter == 'transformers-asr'
+                    else HaasRuntime if adapter == 'haas-pytorch'
+                    else MossAsrRuntime if adapter == 'moss-asr-pytorch'
                     else FunAsrRuntime if adapter == 'funasr'
                     else VibeVoiceRuntime
                 )
@@ -1468,11 +1488,18 @@ class EngineRuntime:
         recognizer.on_update = self._emit_update
         return recognizer
 
-    def _recognition_runtime(self) -> QwenRuntime | SenseVoiceRuntime | TransformersAsrRuntime | VibeVoiceRuntime | LlamaAsrRuntime | CrispAsrRuntime | RemoteRecognitionRuntime:
+    def _recognition_runtime(self) -> QwenRuntime | SenseVoiceRuntime | TransformersAsrRuntime | HaasRuntime | MossAsrRuntime | VibeVoiceRuntime | LlamaAsrRuntime | CrispAsrRuntime | RemoteRecognitionRuntime:
         """Runtime of the currently selected recognition model."""
         if self._active_recognition_runtime is not None:
             return self._active_recognition_runtime
         model_path = self.resources.model_path(self.active_model_id)
+        adapter = self.resources.adapter_for(self.active_model_id)
+        if adapter in ("haas-onnx", "haas-pytorch"):
+            return HaasRuntime(model_path, onnx=adapter == "haas-onnx")
+        if self.resources.adapter_for(self.active_model_id) == "moss-asr-onnx":
+            return MossOnnxRuntime(model_path)
+        if self.resources.adapter_for(self.active_model_id) == "moss-asr-pytorch":
+            return MossAsrRuntime(model_path)
         if self.resources.adapter_for(self.active_model_id) == "whisper-onnx":
             from .recognition.whisper_onnx import WhisperOnnxRuntime
             return WhisperOnnxRuntime(model_path)
@@ -1499,6 +1526,10 @@ class EngineRuntime:
             return "funasr"
         if model_id.startswith("vibevoice-"):
             return "vibevoice"
+        if model_id.startswith("haas-ja-"):
+            return "parakeet"
+        if model_id.startswith("moss-transcribe-diarize-"):
+            return "moss-diarize"
         if model_id.startswith("mimo-"):
             return "mimo-asr"
         if model_id.startswith("sensevoice-"):
@@ -2365,7 +2396,7 @@ class EngineRuntime:
             language = "fil"
         vad_options = {"max_segment_ms": config.max_segment_ms, "silence_end_ms": config.silence_end_ms}
         model_path = self.resources.model_path(self.active_model_id)
-        if self.resources.adapter_for(self.active_model_id) in ("crisp-asr", "whisper-onnx", "llama-asr", "transformers-asr", "funasr"):
+        if self.resources.adapter_for(self.active_model_id) in ("crisp-asr", "whisper-onnx", "moss-asr-onnx", "moss-asr-pytorch", "haas-onnx", "haas-pytorch", "llama-asr", "transformers-asr", "funasr"):
             return StreamingRecognizer(self._recognition_runtime(), **vad_options, source_language=language, on_update=self._emit_update)
         factory = (create_sensevoice_recognizer if self.resources.adapter_for(self.active_model_id) == "sensevoice"
                    else create_qwen_recognizer)

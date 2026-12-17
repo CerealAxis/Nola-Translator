@@ -153,12 +153,24 @@ export type Translation = {
   errorCode?: string
 }
 
+export type MeetingRecognitionProgress =
+  | { stage: 'readingRecording' | 'identifyingSpeakers' | 'savingTranscript' }
+  | { stage: 'transcribing' | 'translating'; current: number; total: number }
+
+export interface MeetingRecognition {
+  asr: string
+  mt: string
+  target: string
+  onProgress?: (progress: MeetingRecognitionProgress) => void
+}
+
 /**
  * One recorded meeting. Starting a caption session always opens one.
  * `title` stays empty until renamed, and the list renders a localized default from `startedAtMs`
  * and `daySequence`, so switching the UI language relabels every meeting without touching disk.
  */
 export type MeetingMeta = {
+  transcriptRevision?: number
   sourceKind?: 'meeting' | 'game' | 'browser' | 'conversation'
   audioClock?: 'capture'
   untimed?: boolean
@@ -168,6 +180,7 @@ export type MeetingMeta = {
   title: string
   titleIsCustom: boolean
   notes?: string
+  minutes?: import('./meeting-record').MeetingMinutes
   startedAtMs: number
   /**
    * Wall clock when the **content** ended, not when the user pressed stop — a meeting with no
@@ -300,7 +313,7 @@ export type HubCompatibility = {
   reasonCode: string
   reason: string
   slot?: 'recognition' | 'translation'
-  loader?: 'llama.cpp' | 'transformers' | 'funasr'
+  loader?: 'llama.cpp' | 'transformers' | 'funasr' | 'crisp' | 'onnx' | 'pytorch'
   adapterId?: string
   languages: string[]
   evidence: Record<string, string>
@@ -312,7 +325,7 @@ export type HubModelSummary = {
   /** `hub:<owner>/<name>` — the id this repo gets once installed, so the UI can name the action early. */
   resourceId: string
   revision?: string
-  formats?: ('pytorch' | 'gguf')[]
+  formats?: ('pytorch' | 'gguf' | 'onnx')[]
   description?: string
   author?: string
   pipelineTag?: string

@@ -4,7 +4,6 @@ import { RunActionLabel } from '@/components/primitives/RunActionLabel'
 import { ModelAvailabilityLabel } from '@/features/workspace/ModelAvailabilityLabel'
 import { useModelOptions } from '@/model-options'
 import { translationLanguages } from '../../../shared/model-capabilities'
-import { useEffect, useState } from 'react'
 import { Button } from '@/components/ui/button'
 import { FieldGroup } from '@/components/ui/field'
 import { TtsVoiceSelector } from '@/components/tts/TtsVoiceSelector'
@@ -19,12 +18,12 @@ import { ChoiceLabel } from '@/components/primitives/ChoiceField'
 import { useI18n } from '@/i18n'
 import { defaultDesktopS2s, desktopS2sChoices, quickTargets, isDirectTranslator, directTargets } from '../../../shared/live-translation'
 import { liveText } from '@/i18n/live-translation'
-import { pathOf, settingsPath, useRoute, WORKSPACE_START_PATH } from '@/routes'
-import { actions, getBridge, sessionStore, stores, updateSettings, useStore } from '@/store'
+import { pathOf, useRoute, WORKSPACE_START_PATH } from '@/routes'
+import { sessionStore, stores, updateSettings, useStore } from '@/store'
 import { swappedLanguagesOf, targetLanguagePatch, translationModelPatch } from '@/session-config'
 import { PageHeader } from '@/components/primitives'
 import { notifyOverlayError, notifyOverlayInfo } from '@/components/primitives/notify'
-import { modelBindingPatch, savedBindingOf, useAvailableModels, useModelSelection, type AvailableModel } from '@/available-models'
+import { modelBindingPatch, savedBindingOf, useAvailableModels, useModelSelection, usePendingModelOptions, type AvailableModel } from '@/available-models'
 import { SettingSelect, SettingSwitch } from '../settings/SettingsPage'
 import { TextProcessingSceneField } from '../settings/text-processing/TextProcessingSceneField'
 import { useSpeechOutputDevices } from '../workspace/SessionSetupDialog'
@@ -44,9 +43,8 @@ export function OverlayPage() {
   const modelOptions = useModelOptions(inheritedAsr, inheritedMt)
   const resources = useStore(stores.models, state => state.resources)
   const credentials = useStore(stores.models, state => state.credentials)
-  // The overlay follows what is callable now: the model the gateway loaded, plus configured cloud
-  // interfaces. A stale local selection moves on its own instead of failing when captions start.
   const catalog = useAvailableModels()
+  const pendingModels = usePendingModelOptions()
   const reportSwitch = (model: AvailableModel) => notifyOverlayInfo(t('gateway.modelSwitched', { name: model.name }))
   const translationDisabled = settings.translation.targetLanguage === NO_TRANSLATION_LANGUAGE
   const s2sModel = settings.realtime?.quickS2sModel === undefined
@@ -80,42 +78,9 @@ export function OverlayPage() {
   const session = useStore(sessionStore, state => state)
   const sessionActive = !['idle', 'error'].includes(session.status)
   const switching = session.status === 'starting' || session.status === 'stopping' || session.pausePending
-  const [opening, setOpening] = useState(false)
-  const [overlayVisible, setOverlayVisible] = useState(false)
   const config = settings.overlay
   const display = translationDisabled ? 'source' : config.showSource && config.showTranslation ? 'both' : config.showSource ? 'source' : 'translation'
   const patch = (value: AppSettingsPatch) => { void updateSettings(value).catch(cause => notifyOverlayError(t('errors.settingsSaveFailed'), { cause })) }
-  useEffect(() => {
-    const bridge = getBridge()
-    if (!bridge) return
-    let changed = false
-    const unsubscribe = bridge.events.onOverlayVisibilityChanged(visible => {
-      changed = true
-      setOverlayVisible(visible)
-    })
-    void bridge.overlay.getVisibility().then(visible => {
-      if (!changed) setOverlayVisible(visible)
-    }).catch(() => undefined)
-    return () => { changed = true; unsubscribe() }
-  }, [])
-  const open = async () => {
-    setOpening(true)
-    try {
-      const bridge = getBridge()
-      if (!bridge) throw new Error('Overlay bridge unavailable')
-      if (overlayVisible) {
-        await bridge.overlay.close()
-        setOverlayVisible(false)
-        return
-      }
-      const opened = await actions.settings.showOverlay()
-      if (opened === false) notifyOverlayError(t('workspaceUi.overlayFailed'))
-      else setOverlayVisible(true)
-    } catch (error) {
-      notifyOverlayError(t('workspaceUi.overlayFailed'), { cause: error })
-    }
-    finally { setOpening(false) }
-  }
   const sourceLanguages = isDirectTranslator(s2sModel) ? ['auto'] : s2sModel ? remoteSourceLanguages({ ...settings.recognition, provider: 'aliyun', aliyunModel: s2sModel }) : modelOptions.sourceLanguages
   const sourceLanguage = s2sModel && !sourceLanguages.includes(settings.recognition.sourceLanguage) ? 'auto' : settings.recognition.sourceLanguage
   const targetLanguage = settings.translation.targetLanguage
@@ -126,10 +91,6 @@ export function OverlayPage() {
     <div className="nola-overlay-page">
       <PageHeader title={t('home.quickStart')} subtitle={t('workspace.pageDescription')}
         actions={<>
-          <Button variant="secondary" onClick={() => navigate(settingsPath('appearance'))}>{t('shellUi.appearance')}</Button>
-          <Button variant="secondary" onClick={() => void open()} disabled={opening} aria-busy={opening}>{t(overlayVisible ? 'overlay.close' : 'workspaceUi.openCaptions')}</Button>
-          <ObsCaptions />
-          <ShareCaptions />
           {sessionActive && <Button variant="secondary" onClick={() => navigate(pathOf('workspace'))}>{liveText(language, 'back')}</Button>}
           <Button disabled={switching} tooltip={sessionActive ? liveText(language, 'restartHint') : undefined} onClick={() => navigate(WORKSPACE_START_PATH)}>
             {sessionActive ? liveText(language, 'apply') : <RunActionLabel />}
@@ -158,12 +119,12 @@ export function OverlayPage() {
             <div className="nola-settings-field">
               <span><ModelAvailabilityLabel label={t('session.recognitionModel')} hint={t('gateway.asrHint')} /></span>
               <SettingSelect value={asr.binding} ariaLabel={t('session.recognitionModel')} isDisabled={switching}
-                options={asrOptions} onChange={value => asr.select(value)} />
+                options={[...asrOptions, ...pendingModels.asr]} onChange={value => asr.select(value)} />
             </div>
             <div className="nola-settings-field">
               <span><ModelAvailabilityLabel label={t('session.translationModel')} hint={t('gateway.mtHint')} /></span>
               <SettingSelect value={translationValue} ariaLabel={t('session.translationModel')} isDisabled={switching}
-                options={translationChoices} onChange={value => {
+                options={[...translationChoices, ...pendingModels.mt]} onChange={value => {
                   if (value === NO_TRANSLATION_LANGUAGE) patch(targetLanguagePatch(value, targetLanguage))
                   else mt.select(value)
                 }} />
@@ -175,6 +136,10 @@ export function OverlayPage() {
             </div> : null}
             </> : null}
           </FieldGroup>
+        </CardContent>
+      </Card>
+      <Card className="nola-section-card nola-settings-card">
+        <CardContent className="nola-settings-content">
           <FieldGroup className="nola-settings-fields">
             <h4 className="nola-settings-heading">{t('session.audioCaptionGroup')}</h4>
             <div className="nola-settings-field">
@@ -216,7 +181,7 @@ export function OverlayPage() {
             {speechEnabled && !s2sModel ? <div className="nola-settings-field">
               <ChoiceLabel id="quick-voice" label={t('workbench.voice')} hint={liveText(language, 'voiceHint')} />
               <TtsVoiceSelector usage="realtime" id="quick-voice" modelBinding={tts.binding} targetLanguage={speechLanguage}
-                value={synthesisVoiceRef(settings)} disabled={switching}
+                value={synthesisVoiceRef(settings, tts.binding)} disabled={switching}
                 onChange={voiceRef => patch({ synthesis: { voiceRef } })} />
             </div> : null}
             {speechEnabled ? <div className="nola-settings-field">
@@ -227,6 +192,8 @@ export function OverlayPage() {
           </FieldGroup>
         </CardContent>
       </Card>
+      <ObsCaptions />
+      <ShareCaptions targets={translationDisabled ? [] : targets} />
     </div>
   )
 }

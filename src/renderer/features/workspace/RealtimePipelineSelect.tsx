@@ -54,14 +54,14 @@ export function RealtimePipelineFields({ model, gatewayModel, choices, onChange,
   const s2sReady = choices.length > 0
   return <>
     <RealtimeProcessingField className={className} disabled={disabled} value={model === undefined ? 'default' : model ? 's2s' : 'cascade'} onChange={value => {
-      if (!s2sReady && (value === 's2s' || value === 'default' && gatewayModel)) {
+      if (!s2sReady && value === 's2s') {
         notifyWarning(t('session.s2sModelRequired'))
         return
       }
       onChange(value === 'default' ? undefined : value === 's2s' ? effectiveModel && choices.includes(effectiveModel)
         ? effectiveModel : choices[0] : null)
     }} />
-    {s2sReady && effectiveModel && (!hideInheritedModel || model !== undefined) ? <div className={className}>
+    {effectiveModel && (model === undefined ? !hideInheritedModel : s2sReady) ? <div className={className}>
       <ModelAvailabilityLabel label={t('models.s2sModels')} hint={t('models.s2sModelsHint')} />
       {model === undefined ? <span>{realtimeS2sNames[effectiveModel]} · {t('session.followDefault')}</span>
         : <SettingSelect ariaLabel={t('models.s2sModels')} isDisabled={disabled} value={effectiveModel}

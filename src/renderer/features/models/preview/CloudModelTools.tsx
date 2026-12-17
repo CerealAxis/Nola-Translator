@@ -1,8 +1,9 @@
+import { EmptyState } from '@/components/ui/empty'
 import { languageName } from '../../../../shared/languages'
-import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
+import { TruncatedText } from '@/components/ui/tooltip'
 import { AudioPlayer } from '@/components/assistant-ui/native/media-player'
 import { useId, useState } from 'react'
-import { LoaderCircle, PlugZap } from 'lucide-react'
+import { SearchX, LoaderCircle, PlugZap } from 'lucide-react'
 import { notifyError, notifySuccess } from '@/components/primitives/notify'
 import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
@@ -112,7 +113,7 @@ export function CloudModelListDialog({ connection, models, creating, onAdd, onCl
     onCancel={() => { if (!adding) onClose() }} onSave={() => void add()}>
     <Input type="search" aria-label={t('workbench.searchModels')} placeholder={t('workbench.searchModels')} value={query} onValueChange={setQuery} />
     {remaining === 0 && <p role="status">{copy('modelLimit')}</p>}
-    {!visible.length ? <p className="type-muted">{t('models.noResults')}</p>
+    {!visible.length ? <EmptyState icon={SearchX} label={t('models.noResults')} />
       : <ul className="flex flex-col gap-[var(--label-gap)]">
         {visible.map(model => {
           const added = existing.has(model.id)
@@ -120,7 +121,7 @@ export function CloudModelListDialog({ connection, models, creating, onAdd, onCl
           return <li key={model.id}><label className="flex min-h-[var(--field-control-height)] items-center gap-[var(--label-gap)]">
             <Checkbox checked={added || checked} disabled={added || adding || (!checked && chosen.length >= remaining)}
               onCheckedChange={value => setSelected(ids => value ? [...ids, model.id] : ids.filter(id => id !== model.id))} />
-            <Tooltip><TooltipTrigger render={<span className="min-w-0 wrap-anywhere" />}>{model.name ?? model.id}</TooltipTrigger><TooltipContent>{model.id}</TooltipContent></Tooltip>
+            <TruncatedText detail={model.name && model.name !== model.id ? model.id : undefined}>{model.name ?? model.id}</TruncatedText>
             {added && <span className="type-muted ms-auto">{copy('alreadyAdded')}</span>}
           </label></li>
         })}

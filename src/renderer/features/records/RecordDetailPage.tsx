@@ -1,33 +1,44 @@
-import { AudioPlayer } from '@/components/assistant-ui/native/media-player'
+import { resolveModelBinding, useAvailableModels } from '@/available-models'
+import { sceneModelBinding } from '../../../shared/model-policy'
+import { DEFAULT_SETTINGS, NO_TRANSLATION_LANGUAGE } from '../../../shared/settings'
+import { RecordPlayer } from './RecordPlayer'
+import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
+import { Input } from '@/components/ui/input'
+import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
-import { Bookmark, ChevronLeft, ChevronRight, ChevronUp, ChevronDown, Clapperboard, Download, NotebookPen, Pencil, Undo2 } from 'lucide-react'
+import { Star, CircleHelp, RefreshCw, Copy, Search, SearchX, Captions, ChevronLeft, ChevronRight, Download } from 'lucide-react'
+import { speakerId, speakerKey, SpeakerTag, useSpeakerList } from '@/components/caption/CaptionTags'
 import { Checkbox } from '@/components/ui/checkbox'
-import { SettingSelect } from '../settings/SettingsPage'
 import { useMeetingCopy } from '../meeting/meeting-copy'
-import { RecordCorrection } from './RecordCorrection'
-import { RecordNotes } from './RecordNotes'
-import { cueEnd, type RecordEdit } from '../../../shared/meeting-record'
+import { cueEnd, speakerLabel, type RecordEdit } from '../../../shared/meeting-record'
 import { recordFocus } from '@/store/meetingStore'
-import { languageName, type CaptionSegment } from '@/bridge'
-import { openVideoDraft } from '../video/video-handoff'
+import type { CaptionSegment } from '@/bridge'
 
 import { CaptionStage } from '@/components/caption'
-import { ErrorBoundary, PageHeader } from '@/components/primitives'
-import { notifyError } from '@/components/primitives/notify'
-import { Input } from '@/components/ui/input'
+import { ErrorBoundary } from '@/components/primitives'
+import { dismissNotice, notifyError, notifyInfo, notifySuccess } from '@/components/primitives/notify'
+import { InputGroup, InputGroupAddon, InputGroupInput } from '@/components/ui/input-group'
+import { TabsRoot, TabsList, TabsTrigger, TabsContent } from '@/components/ui/tabs'
+import { ContentProgress, EmptyState } from '@/components/ui/empty'
+import { RecordMinutes, useMinutesGeneration } from './RecordMinutes'
+import './record-reader.css'
 import { Button } from '@/components/ui/button'
-import { Card, CardContent, CardFooter } from '@/components/ui/card'
 import { PageLoading } from '@/components/primitives/PageLoading'
 import { useI18n } from '@/i18n'
+import { prefersReducedMotion } from '@/theme/motion-preferences'
 import { formatChineseCaption } from '@/chinese-script'
 import { pathOf, useRoute } from '@/routes'
 import { actions, getBridge, stores, useStore } from '@/store'
-import { ExportDialog } from './ExportDialog'
-import { RenameDialog } from './RenameDialog'
-import { fallbackTitle, formatDateTime, formatClock } from './recordLogic'
+import { fallbackTitle, formatClock } from './recordLogic'
 
 const LINES_PER_PAGE = 100
+function RecognitionStatus() {
+  const copy = useMeetingCopy()
+  const progress = useStore(stores.meetings, state => state.recognitionProgress)
+  const count = progress && 'current' in progress ? ' ' + progress.current + ' / ' + progress.total : ''
+  return <ContentProgress label={copy(progress?.stage ?? 'readingRecording') + count} />
+}
 
 export function RecordDetailPage(): ReactNode {
   const { t, language } = useI18n()
@@ -35,10 +46,10 @@ export function RecordDetailPage(): ReactNode {
   const detail = useStore(stores.meetings, state => state.detail?.meta.meetingId === id ? state.detail : null)
   const detailLoading = useStore(stores.meetings, (state) => state.detailLoading)
 
+  const [minutes, setMinutes] = useState(false)
   const [query, setQuery] = useState('')
   const [activeSegmentId, setActiveSegmentId] = useState<string>()
   const [exportOpen, setExportOpen] = useState(false)
-  const [renameOpen, setRenameOpen] = useState(false)
   const [detailFailed, setDetailFailed] = useState(false)
   const [loadedId, setLoadedId] = useState<string>()
   const reportedFailure = useRef<string | null>(null)
@@ -65,40 +76,47 @@ export function RecordDetailPage(): ReactNode {
   }, [load])
 
   const copy = useMeetingCopy()
-  const [target, setTarget] = useState('')
   const [review, setReview] = useState(false)
-  const [selected, setSelected] = useState(new Set<string>())
-  const [editing, setEditing] = useState<{ row: CaptionSegment; speaker: boolean; term: string }>()
-  const [notesOpen, setNotesOpen] = useState(false)
-  const [draftNotes, setDraftNotes] = useState<string>()
-  const [position, setPosition] = useState(0)
+  const [editing, setEditing] = useState<CaptionSegment>()
+  const [name, setName] = useState('')
+  const [saving, setSaving] = useState(false)
+  const identifyingId = useStore(stores.meetings, state => state.recognizingId)
+  const identifying = !!id && identifyingId === id
+  const settings = useStore(stores.settings, state => state.settings) ?? DEFAULT_SETTINGS
+  const available = useAvailableModels()
+  const model = (kind: 'asr' | 'mt') => {
+    const options = available[kind].filter(item => item.binding !== 'cloud:recognition')
+    const { binding } = resolveModelBinding(kind, sceneModelBinding(settings, kind), options)
+    return options.find(item => item.binding === binding)
+  }
+  const asr = model('asr')
+  const mt = model('mt')
+  const target = [detail?.meta.targetLanguage, settings.translation.targetLanguage].find(
+    value => value && value !== NO_TRANSLATION_LANGUAGE,
+  ) || language.split('-')[0]
+  const [includeTime, setIncludeTime] = useState(true)
+  const [includeSpeaker, setIncludeSpeaker] = useState(true)
   const [page, setPage] = useState(0)
   const search = useRef<HTMLInputElement>(null)
   const container = useRef<HTMLDivElement>(null)
   const [focusId, setFocusId] = useState<string>()
   const [rows, setRows] = useState<CaptionSegment[]>()
-  const [edits, setEdits] = useState<number>()
   const hit = useMemo(() => id ? recordFocus.get(id) : undefined, [id])
   useEffect(() => {
     setQuery('')
     setPage(0)
-    setPosition(0)
     setActiveSegmentId(undefined)
-    setSelected(new Set())
     setReview(false)
     setRows(undefined)
-    setDraftNotes(undefined)
     setEditing(undefined)
-    setEdits(undefined)
+    setMinutes(false)
     if (id) recordFocus.delete(id)
     setFocusId(hit?.id)
-    setNotesOpen(!!hit && !hit.id)
-    setTarget(hit?.language ?? '')
     const find = (event: KeyboardEvent) => {
       if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'f' && !document.querySelector('[role="dialog"]')) {
         event.preventDefault()
-        search.current?.focus()
-        search.current?.select()
+        setMinutes(false)
+        requestAnimationFrame(() => { search.current?.focus(); search.current?.select() })
       }
     }
     window.addEventListener('keydown', find)
@@ -106,35 +124,35 @@ export function RecordDetailPage(): ReactNode {
   }, [id, hit])
   const all = rows ?? detail?.segments ?? []
   const languages = useMemo(() => [...new Set(all.flatMap(row => row.translations.map(item => item.targetLanguage)))], [all])
-  const gameRecord = detail?.meta.sourceKind === 'game'
+  const { speakers, labels, speakerOptions } = useSpeakerList(all, !!detail?.meta.transcriptRevision)
   const conversation = detail?.meta.sourceKind === 'conversation'
-  const chosen = target || (conversation ? '' : languages.includes(detail?.meta.targetLanguage ?? '') ? detail!.meta.targetLanguage : languages[0] ?? '')
+  const chosen = hit?.language && languages.includes(hit.language) ? hit.language : (conversation ? '' : languages.includes(detail?.meta.targetLanguage ?? '') ? detail!.meta.targetLanguage : languages[0] ?? '')
   const canSeek = !!detail?.audioUrl && detail.meta.audioClock === 'capture' && !detail.meta.untimed
   const segments = useMemo(() => all.map((segment, index) => ({
     ...segment,
+    speakerId: speakerId(segment),
+    speakerNumber: speakers.get(speakerKey(segment))?.number,
     endedAtMs: cueEnd(all, index),
     sourceText: formatChineseCaption(segment.sourceText, segment.sourceLanguage ?? detail?.meta.sourceLanguage ?? 'auto'),
     translations: chosen ? segment.translations.filter(item => item.targetLanguage === chosen) : segment.translations,
-  })), [all, chosen, detail])
+  })), [all, chosen, detail, speakers])
   const visibleSegments = useMemo(() => {
     const needle = query.trim().toLocaleLowerCase()
     return segments.filter(row => (!review || row.review) && (!needle ||
-      [row.sourceText, row.speakerName || (row.speakerNumber ? t('meeting.speaker', { number: row.speakerNumber }) : t('meeting.unknownSpeaker')),
+      [row.sourceText, speakerLabel(row, labels),
         ...row.translations.map(item => item.text)].some(text => text && String(text).toLocaleLowerCase().includes(needle))))
-  }, [review, query, segments, t])
-  const selectedRows = all.filter(row => selected.has(row.segmentId))
+  }, [review, query, segments, labels])
   const pages = Math.ceil(visibleSegments.length / LINES_PER_PAGE)
   const currentPage = Math.max(0, Math.min(page, pages - 1))
   const start = currentPage * LINES_PER_PAGE
   const pageFor = useMemo(() => new Map(visibleSegments.map((row, index) =>
     [row.segmentId, Math.floor(index / LINES_PER_PAGE)])), [visibleSegments])
-  const back = useCallback(() => navigate(pathOf('records')), [navigate])
   const title = detail ? detail.meta.title || fallbackTitle(detail.meta, t('records.titleFallback')) : t('records.title')
-  const go = useCallback((key: string) => {
+  const go = useCallback((key: string, followPlayback = false) => {
     setPage(pageFor.get(key) ?? 0)
     setActiveSegmentId(key)
     requestAnimationFrame(() => container.current?.querySelector('[data-segment-id="' + CSS.escape(key) + '"]')
-      ?.scrollIntoView({ block: 'center', behavior: 'instant' }))
+      ?.scrollIntoView({ block: 'nearest', behavior: followPlayback && !prefersReducedMotion() ? 'smooth' : 'instant' }))
   }, [pageFor])
   useEffect(() => {
     if (focusId && detail && all.length) {
@@ -142,13 +160,6 @@ export function RecordDetailPage(): ReactNode {
       setFocusId(undefined)
     }
   }, [focusId, detail, go, all])
-  useEffect(() => {
-    if (!query.trim() || !visibleSegments.length) return
-    go(visibleSegments[position % visibleSegments.length].segmentId)
-  }, [go, query, position, visibleSegments])
-  function jump(step: number) {
-    if (visibleSegments.length) setPosition(i => (i + step + visibleSegments.length) % visibleSegments.length)
-  }
   function seek(row: CaptionSegment) {
     go(row.segmentId)
     const audio = container.current?.querySelector('audio')
@@ -157,98 +168,155 @@ export function RecordDetailPage(): ReactNode {
       void audio.play().catch(cause => notifyError(t('records.audioUnavailable'), { cause }))
     }
   }
+  async function recognizeRecording() {
+    if (!id || !detail?.audioUrl || identifyingId) return
+    if (!asr || !mt) {
+      notifyError(copy('recognitionModels'), {
+        action: { label: t('nav.models'), onPress: () => navigate(pathOf('models')) },
+      })
+      return
+    }
+    const notice = notifyInfo(copy('recognitionStarted'))
+    try {
+      const refresh = await actions.meetings.recognizeRecording(id, { asr: asr.binding, mt: mt.binding, target })
+      if (refresh?.error) {
+        notifyError(t('errors.meetingsLoadFailed'), {
+          cause: refresh.error, action: { label: t('common.retry'), onPress: load },
+        })
+        return
+      }
+      notifySuccess(copy('recognized'))
+      if (stores.meetings.getState().detail?.meta.meetingId !== id) return
+      setRows(undefined)
+      setQuery('')
+      setReview(false)
+      setMinutes(false)
+      setActiveSegmentId(undefined)
+      setPage(0)
+    } catch (cause) {
+      notifyError(copy('identifyFailed'), { cause })
+    } finally {
+      dismissNotice(notice)
+    }
+  }
   async function modify(edit: RecordEdit) {
     const api = getBridge()?.meetings
     if (!api?.edit || !id) throw new Error('MEETING_UNAVAILABLE')
-    const meta = await api.edit(id, edit)
+    await api.edit(id, edit)
     const updated = await api.read(id)
     if (stores.meetings.getState().detail?.meta.meetingId !== id) return
     setRows(updated)
-    setEdits(meta.editVersion)
+    if (!updated.some(row => row.review)) setReview(false)
   }
   const apply = (edit: RecordEdit) => void modify(edit).catch(cause => notifyError(copy('reviewError'), { cause }))
-  const send = () => {
-    const picked = selected.size ? segments.filter(item => selected.has(item.segmentId)) : visibleSegments
-    if (!picked.length || !detail || detail.meta.untimed) return
-    openVideoDraft({ name: title, origin: 'record', source: conversation ? 'auto' : detail.meta.sourceLanguage,
-      target: chosen || detail.meta.targetLanguage, cues: picked.map(row => ({
-        start: row.startedAtMs / 1000,
-        end: row.endedAtMs / 1000,
-        source: row.sourceText, target: row.translations.find(item => item.state === 'complete')?.text ?? '',
-        speaker: row.speakerNumber,
-      })) })
+  const stars = all.filter(row => row.review)
+  function rename(row: CaptionSegment) {
+    setEditing(all.find(item => item.segmentId === row.segmentId) ?? row)
+    setName(row.speakerName ?? '')
+  }
+  async function saveSpeaker() {
+    if (!editing || !name.trim() || saving) return
+    const key = speakerKey(editing)
+    const ids = all.filter(item => speakerKey(item) === key).map(item => item.segmentId)
+    setSaving(true)
+    try {
+      await modify({ kind: 'speaker', ids, name: name.trim() })
+      setEditing(undefined)
+    } catch (cause) { notifyError(copy('reviewError'), { cause }) }
+    finally { setSaving(false) }
+  }
+  const points = detail?.meta.minutes ?? []
+  const generation = useMinutesGeneration(detail?.meta, segments, available.llm)
+  const disableOutput = identifying || !segments.length
+  const recognitionHint = [copy('reidentifyHint'), asr?.origin === 'cloud' && copy('cloudAudio'),
+    mt?.origin === 'cloud' && copy('cloudText')].filter(Boolean).join(' ')
+  function documentText(markdown = false) {
+    return segments.map(row => {
+      const info = [includeSpeaker && speakerLabel(row, labels),
+        !detail?.meta.untimed && includeTime && formatClock(row.startedAtMs)].filter(Boolean).join(' · ')
+      return [info && (markdown ? '**' + info + '**' : info), row.sourceText,
+        ...row.translations.map(item => item.text)].filter(Boolean).join(markdown ? '  \n' : '\n')
+    }).join('\n\n')
+  }
+  async function copyText() {
+    try {
+      await navigator.clipboard.writeText(documentText())
+      notifySuccess(t('common.copied'))
+    } catch (cause) { notifyError(t('suite.actionFailed'), { cause }) }
+  }
+  async function exportCurrent(format: 'txt' | 'md') {
+    if (!id) return
+    setExportOpen(false)
+    try {
+      const content = (format === 'md' ? '# ' : '') + title + '\n\n' + documentText(format === 'md')
+      await getBridge()?.meetings.export(id, format, { document: 'transcript', content })
+    } catch (cause) { notifyError(t('errors.exportFailed'), { cause }) }
   }
   if (id && !detail && !detailFailed && (detailLoading || loadedId !== id)) return <PageLoading />
 
   return (
     <ErrorBoundary resetKey={path}>
       <div className="nola-record-detail" ref={container}>
-        {/*
-         * A breadcrumb is a trail of places, not a row of links: the list says which
-         * page is current, so the trail is a nav wrapping an ordered list and the
-         * last entry carries the current marker.
-         */}
-        <nav aria-label={t('nav.records')} className="self-start max-w-full">
-          <ol className="flex items-center gap-1.5">
-            <li className="flex shrink-0 items-center gap-1">
-              <a
-                href={pathOf('records')}
-                className="type-body text-muted no-underline hover:underline"
-              >
-                {t('nav.records')}
-              </a>
-              <ChevronRight className="size-3 text-muted" aria-hidden="true" />
-            </li>
-            <li aria-current="page" className="flex min-w-0 items-center gap-1">
-              <span className="type-body text-muted truncate" title={title}>{title}</span>
-            </li>
-          </ol>
-        </nav>
-        <PageHeader
-          title={title}
-          subtitle={detail ? formatDateTime(detail.meta.startedAtMs) + (detail.meta.untimed ? '' : ' · ' + formatClock(detail.meta.durationMs)) : undefined}
-          actions={
-            <>
-              {!!(edits ?? detail?.meta.editVersion) && <Button variant="bare" size="icon" aria-label={copy('undo')}
-                tooltip={copy('undo')} onClick={() => apply({ kind: 'undo' })}><Undo2 /></Button>}
-              <Button variant="secondary" aria-expanded={notesOpen} disabled={!detail} onClick={() => setNotesOpen(true)}><NotebookPen />{copy('notes')}</Button>
-              {!detail?.meta.untimed && <Button variant="secondary" disabled={!segments.length} tooltip={copy('video')} aria-label={copy('video')}
-                onClick={send} size="icon"><Clapperboard /></Button>}
-              <Button
-                variant="secondary"
-                onClick={() => setRenameOpen(true)}
-              >
-                {t('records.rename')}
+          <TabsRoot value={minutes ? 'minutes' : 'dialogue'} className="flex min-h-0 flex-1 flex-col"
+            onValueChange={value => setMinutes(value === 'minutes')}>
+          <div className="record-toolbar nola-transcript-toolbar">
+            <TabsList className="nola-segmented" aria-label={t('records.title')}>
+              <TabsTrigger value="dialogue">{copy('original')}</TabsTrigger>
+              <TabsTrigger value="minutes">{copy('minutes')}</TabsTrigger>
+            </TabsList>
+            <div className="flex-1" />
+            {minutes ? (
+              <Button variant="secondary" disabled={identifying || !!generation.progress || !segments.length}
+                tooltip={generation.tooltip} onClick={() => void generation.generate()}>
+                <span aria-live="polite">{generation.progress || copy(points.length ? 'regenerate' : 'generate')}</span>
               </Button>
-              <Button
-                onClick={() => setExportOpen(true)}
-                disabled={!detail}
-              >
-                <Download data-icon="inline-start" aria-hidden="true" />
-                {t('records.export')}
-              </Button>
-            </>
-          }
-        />
-
-        <div className="flex flex-1 min-h-0 gap-[var(--panel-gap)]">
-        <Card className="nola-record-card nola-record-detail__reading min-w-0 [--caption-tools-width:calc(var(--space-8)*3)]"><CardContent className="card__content">
-          <div className="flex flex-wrap items-center gap-2 p-3">
-            <Input type="search" className="min-w-0 flex-1 basis-[calc(var(--space-8)*2)]" ref={search}
-              aria-label={t('suite.searchDialogueLog')} placeholder={t('suite.searchDialogueLog')} value={query}
-              onChange={event => { setQuery(event.target.value); setPosition(0); setPage(0) }}
-              onKeyDown={event => { if (event.key === 'Enter') jump(event.shiftKey ? -1 : 1) }} />
-            {query && <>
-              <span className="type-muted">{visibleSegments.length ? (position % visibleSegments.length) + 1 : 0}/{visibleSegments.length}</span>
-              <Button variant="bare" size="icon-sm" tooltip={copy('prev')} aria-label={copy('prev')} onClick={() => jump(-1)}><ChevronUp /></Button>
-              <Button variant="bare" size="icon-sm" tooltip={copy('next')} aria-label={copy('next')} onClick={() => jump(1)}><ChevronDown /></Button>
+            ) : <>
+              <InputGroup className="record-find">
+                <InputGroupInput type="search" disabled={identifying} ref={search} aria-label={copy('searchLine')} placeholder={copy('searchLine')} value={query}
+                  onChange={event => { setQuery(event.target.value); setPage(0) }} />
+                <InputGroupAddon><Search aria-hidden /></InputGroupAddon>
+              </InputGroup>
+              <Button variant="bare" size="icon-sm" tooltip={t('gateway.copy')} aria-label={t('gateway.copy')}
+                disabled={disableOutput} onClick={() => void copyText()}><Copy /></Button>
+              {detail?.audioUrl && <Button variant="secondary" tooltip={recognitionHint}
+                disabled={!!identifyingId || !!generation.progress || detail.meta.state === 'running'}
+                onClick={() => void recognizeRecording()}>
+                <RefreshCw data-icon="inline-start" />
+                {copy(identifying ? 'identifying' : 'reidentify')}
+              </Button>}
+              <Popover open={exportOpen} onOpenChange={setExportOpen}>
+                <PopoverTrigger render={<Button variant="secondary" disabled={disableOutput} />}>
+                  <Download data-icon="inline-start" />{t('records.export')}
+                </PopoverTrigger>
+                <PopoverContent align="end" className="w-56">
+                  <Button variant="bare" className="justify-between" onClick={() => void exportCurrent('md')}>Markdown <span className="type-muted">.md</span></Button>
+                  <Button variant="bare" className="justify-between" onClick={() => void exportCurrent('txt')}>{copy('plain')} <span className="type-muted">.txt</span></Button>
+                  <div className="flex flex-col gap-3 border-t p-2">
+                    {!detail?.meta.untimed && <label className="flex items-center gap-2">
+                      <Checkbox checked={includeTime} onCheckedChange={setIncludeTime} />{copy('timestamp')}
+                    </label>}
+                    <label className="flex items-center gap-2">
+                      <Checkbox checked={includeSpeaker} onCheckedChange={setIncludeSpeaker} />{copy('includeSpeaker')}
+                    </label>
+                  </div>
+                </PopoverContent>
+              </Popover>
             </>}
-            {languages.length > 1 && <SettingSelect id="record-language" className="max-w-full" ariaLabel={copy('language')} value={chosen || 'all'}
-              options={[...(conversation ? [{ value: 'all', label: copy('all') }] : []),
-                ...languages.map(value => ({ value, label: languageName(value, language) || value }))]}
-              onChange={value => setTarget(value === 'all' ? '' : value)} />}
-            <Button size="sm" variant={review ? 'default' : 'secondary'} aria-pressed={review}
-              onClick={() => { setReview(value => !value); setPage(0) }}><Bookmark />{copy('checking')} · {all.filter(row => row.review).length}</Button>
+          </div>
+          {identifying ? <RecognitionStatus /> : <>
+          <TabsContent value="dialogue" keepMounted className="record-panel">
+          <div className="record-people type-body flex min-w-0 flex-wrap items-center gap-2 px-(--nola-page-padding) pt-4 pb-1">
+            {!!speakers.size && <div className="nola-scrollbar flex min-w-0 flex-1 items-center gap-1 overflow-x-auto">
+              <span className="text-muted-foreground shrink-0">{copy('speakers')}</span>
+              <Button variant="bare" size="icon-xs" className="me-1" aria-label={copy('speakerRename')} tooltip={copy('speakerRename')}>
+                <CircleHelp className="size-3.5" aria-hidden />
+              </Button>
+              {speakerOptions.map(({ row, number, label }) => (
+                <SpeakerTag key={speakerKey(row)} number={number} name={label} render={<button type="button" onClick={() => rename(row)} />} />
+              ))}
+            </div>}
+            {!!stars.length && <Button size="xs" variant={review ? 'secondary' : 'bare'} className="ms-auto" aria-pressed={review}
+              onClick={() => { setReview(value => !value); setPage(0) }}><Star fill="currentColor" />{copy('starred')} ({stars.length})</Button>}
             {pages > 1 && <>
               <Button variant="bare" size="icon-sm" disabled={!currentPage}
                 tooltip={t('records.goToPage', { page: Math.max(1, currentPage) })} aria-label={t('records.goToPage', { page: Math.max(1, currentPage) })}
@@ -258,69 +326,39 @@ export function RecordDetailPage(): ReactNode {
                 tooltip={t('records.goToPage', { page: Math.min(currentPage + 2, pages) })} aria-label={t('records.goToPage', { page: Math.min(currentPage + 2, pages) })}
                 onClick={() => go(visibleSegments[start + LINES_PER_PAGE].segmentId)}><ChevronRight /></Button>
             </>}
-            {!!selected.size && <Button variant="bare" size="sm" onClick={() => setSelected(new Set())}>
-              {t('records.clearSelection')} · {selected.size}
-            </Button>}
-            {detail?.meta.state === 'interrupted' && <span className="type-muted">{copy('interrupted')}</span>}
           </div>
           {detailFailed ? null : segments.length === 0 ? (
-            <div className="flex flex-col items-start gap-4 p-6">
-              <h4 className="text-foreground">{t('workspace.nothingYet')}</h4>
-              <p className="type-muted text-muted">{t('workspace.nothingYetHint')}</p>
-              <Button size="sm" onClick={back}>
-                {t('nav.records')}
-              </Button>
-            </div>
-          ) : !visibleSegments.length ? <p role="status">{t('records.noResults')}</p> : (
+            <EmptyState icon={Captions} label={t('workspace.nothingYet')} />
+          ) : !visibleSegments.length ? <EmptyState icon={SearchX} label={t('records.noResults')} /> : (
             <CaptionStage
+              onSeek={canSeek ? seek : undefined}
               key={currentPage}
               segments={visibleSegments.slice(start, start + LINES_PER_PAGE)}
               activeSegmentId={activeSegmentId}
               live={false}
-              showSpeaker
-              sides={[copy('mine'), copy('other')]}
-              rowTools={(row, time, speaker) => {
-                const id = row.segmentId
-                const edit = (name: boolean) => {
-                  const original = all.find(item => item.segmentId === id)
-                  const selectedText = document.getSelection()
-                  const bubble = selectedText?.anchorNode?.parentElement?.closest('[data-segment-id]')
-                  const term = bubble?.getAttribute('data-segment-id') === id ? selectedText?.toString().trim() ?? '' : ''
-                  if (original) setEditing({ row: original, speaker: name, term })
-                }
-                return <>
-                  <Button variant="bare" size="sm" className="max-w-full min-w-0" tooltip={speaker} onClick={() => edit(true)}><span className="truncate">{speaker}</span></Button>
-                  {!detail?.meta.untimed && <Button variant="bare" size="sm" onClick={() => seek(row)}
-                    className="nola-caption-message-time">{time}</Button>}
-                  <div className="flex items-center gap-1">
-                    <Checkbox aria-label={copy('selected') + ' ' + time} checked={selected.has(id)} onCheckedChange={checked => {
-                      const next = new Set(selected)
-                      if (checked) next.add(id)
-                      else next.delete(id)
-                      setSelected(next)
-                    }} />
-                    <Button variant="bare" size="icon-xs" tooltip={copy('correct')} aria-label={copy('correct')} onMouseDown={event => event.preventDefault()}
-                      onClick={() => edit(false)}><Pencil /></Button>
-                    <Button variant="bare" size="icon-xs" tooltip={copy(row.review ? 'unflag' : 'flag')} aria-label={copy(row.review ? 'unflag' : 'flag')}
-                      aria-pressed={!!row.review} onClick={() => apply({ kind: 'flag', ids: [id], value: !row.review })}>
-                      <Bookmark fill={row.review ? 'currentColor' : 'none'} />
-                    </Button>
-                  </div>
-                </>
-              }}
+              untimed={detail?.meta.untimed}
+              speakers={speakers}
+              onAssign={apply}
+              rowTools={row => (
+                <Button variant="bare" size="icon-xs" className="record-flag ms-auto" tooltip={copy(row.review ? 'unstar' : 'star')} aria-label={copy(row.review ? 'unstar' : 'star')}
+                  aria-pressed={!!row.review} onClick={() => apply({ kind: 'flag', ids: [row.segmentId], value: !row.review })}>
+                  <Star className="size-3.5" fill={row.review ? 'currentColor' : 'none'} />
+                </Button>
+              )}
             />
           )}
 
-          </CardContent>
-          {(!gameRecord && !detail?.meta.untimed && !conversation || detail?.audioUrl) && <CardFooter className="p-0">
-            {detail?.audioUrl ? <AudioPlayer
-              src={detail.audioUrl}
-              title={detail.meta.title}
-              durationMs={detail.meta.audioDurationMs ?? undefined}
-              className="max-w-none"
+          </TabsContent>
+          <TabsContent value="minutes" keepMounted className="record-panel">
+            {generation.progress ? <ContentProgress label={generation.progress} /> : <RecordMinutes points={points} />}
+          </TabsContent>
+          </>}
+          </TabsRoot>
+          {detail?.audioUrl && (
+            <RecordPlayer key={detail.audioUrl} src={detail.audioUrl} meta={detail.meta} stars={canSeek && !identifying ? stars : []}
               onTimeChange={(ms) => {
-                if (!detail || !canSeek) return
-                // Which sentence the playhead is on: the last one starting at or before now.
+                if (!detail || !canSeek || identifying) return
+                // 只根据带录音时间的片段同步高亮。
                 let segmentId: string | undefined
                 for (const segment of detail.segments) {
                   if (!segment.captureTimed) continue
@@ -328,36 +366,33 @@ export function RecordDetailPage(): ReactNode {
                   else break
                 }
                 const nextPage = segmentId ? pageFor.get(segmentId) : undefined
-                if (segmentId !== activeSegmentId && nextPage !== undefined) setPage(nextPage)
-                setActiveSegmentId(segmentId)
+                if (segmentId !== activeSegmentId) {
+                  if (nextPage !== undefined && segmentId && !minutes) go(segmentId, true)
+                  else setActiveSegmentId(segmentId)
+                }
               }}
-            /> : <p className="p-[var(--panel-padding)] type-muted">{t('records.audioUnavailable')}</p>}
-          </CardFooter>}
-        </Card>
+            />
+          )}
 
-        {editing && <RecordCorrection {...editing} target={chosen || editing.row.translations[0]?.targetLanguage || ''}
-          rows={all} onSave={modify} close={() => setEditing(undefined)} />}
-        {notesOpen && detail && <RecordNotes meta={detail.meta} rows={all} selection={selectedRows}
-          initial={draftNotes ?? detail.meta.notes ?? ''}
-          go={key => { setReview(false); setQuery(''); setFocusId(key) }}
-          close={value => { setDraftNotes(value); setNotesOpen(false) }}
-          onSave={async value => { await actions.meetings.setMeetingNotes(detail.meta.meetingId, value) }} />}
-        </div>
+        {editing && <Dialog open onOpenChange={open => { if (!open && !saving) setEditing(undefined) }}>
+          <DialogContent className="max-w-sm">
+            <DialogHeader><DialogTitle>{copy('name')}</DialogTitle></DialogHeader>
+            {speakerKey(editing) && <p className="type-muted">{copy('speakerHintRename')}</p>}
+            <Input autoFocus aria-label={copy('name')} value={name} maxLength={100} disabled={saving}
+              onValueChange={setName} onKeyDown={event => {
+                if (event.key === 'Enter' && !event.nativeEvent.isComposing) {
+                  event.preventDefault()
+                  event.stopPropagation()
+                  void saveSpeaker()
+                }
+              }} />
+            <DialogFooter>
+              <Button variant="secondary" disabled={saving} onClick={() => setEditing(undefined)}>{t('common.cancel')}</Button>
+              <Button disabled={saving || !name.trim()} onClick={() => void saveSpeaker()}>{t('suite.save')}</Button>
+            </DialogFooter>
+          </DialogContent>
+        </Dialog>}
       </div>
-
-      <ExportDialog
-        meetingId={id ?? null}
-        selection={selected.size ? [...selected] : undefined}
-        target={chosen}
-        isOpen={exportOpen}
-        onOpenChange={setExportOpen}
-      />
-
-      <RenameDialog
-        meetingId={renameOpen ? (id ?? null) : null}
-        initialTitle={detail?.meta.title ?? ''}
-        onClose={() => setRenameOpen(false)}
-      />
     </ErrorBoundary>
   )
 }

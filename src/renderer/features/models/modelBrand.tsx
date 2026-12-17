@@ -26,6 +26,9 @@ import { AudioLines, Globe, ScanText } from 'lucide-react'
 import type { ComponentType, SVGProps } from 'react'
 import comicTranslate from '@/assets/models/comic-translate.ico?url'
 import koharu from '@/assets/models/koharu.png'
+// Publisher avatar from https://huggingface.co/third-intelligence
+import thirdIntelligence from '@/assets/models/third-intelligence.webp'
+import openmoss from '@/assets/models/openmoss.png'
 import kellenok from '@/assets/models/kellenok.webp'
 import storia from '@/assets/models/storia.webp'
 import mayocream from '@/assets/models/mayocream.webp'
@@ -130,6 +133,9 @@ const visualMarks: Readonly<Record<string, string>> = {
   // Project icon from koharu-rs/koharu, packages/docs/assets/koharu-icon.png.
   'comic-rfdetr-seg-onnx': koharu,
   // Avatars published by the respective providers on Hugging Face.
+  'moss-transcribe-diarize-0.9b-crisp-q4-k': openmoss,
+  'moss-transcribe-diarize-0.9b-pytorch-bf16': openmoss,
+  'moss-transcribe-diarize-0.9b-onnx-int4': openmoss,
   'comic-anglenet-onnx': kellenok,
   'comic-font-classifier-onnx': storia,
   'manga-ocr-onnx': mayocream,
@@ -155,7 +161,7 @@ export interface ModelMarkProps {
 }
 
 export function ModelMark({ record, kind, size = 30, brandColors = false }: ModelMarkProps) {
-  const logo = record && visualMarks[record.resourceId]
+  const logo = record?.resourceId.startsWith('haas-ja-') ? thirdIntelligence : record && visualMarks[record.resourceId]
   if (logo) return <img className="model-project-logo shrink-0 object-contain" src={logo} width={size} height={size} alt="" />
   if (record && !hasModelMark(record)) return null
   const brand = record ? brandOf(record) : 'unknown'

@@ -4,16 +4,13 @@ import { useEffect, useState } from 'react'
 import { LANGUAGE_CODES, languageName } from '../../../shared/languages'
 import { sharingLabels } from '../../../shared/sharing-labels'
 import { SharingChoice } from './ShareCaptions'
-import { Copy, Play, Radio, RotateCcw } from 'lucide-react'
-import { ObsStyleFields } from '../settings/ObsStyleFields'
+import { Copy, Play, RotateCcw } from 'lucide-react'
 import { notifyError, notifySuccess } from '@/components/primitives/notify'
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from '@/components/ui/alert-dialog'
 import { Button } from '@/components/ui/button'
-import { CardContent } from '@/components/ui/card'
-import { Dialog, DialogCloseButton, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from '@/components/ui/dialog'
-import { SettingsRow } from '../settings/SettingsRow'
+import { CaptionField, ObsStyleFields } from '../settings/ObsStyleFields'
+import { CaptionOutputCard } from './CaptionOutputCard'
 import { InputGroup, InputGroupAddon, InputGroupInput } from '@/components/ui/input-group'
-import { Switch, SwitchThumb } from '@/components/ui/switch'
 import { useI18n } from '@/i18n'
 
 export { obsDefaults }
@@ -44,6 +41,17 @@ export async function syncObs(change: Partial<Record<'meeting' | 'workspace', bo
   return configure(options)
 }
 
+const previewSegmenter = typeof Intl.Segmenter === 'undefined' ? null : new Intl.Segmenter()
+
+function previewText(text: string, playing: boolean) {
+  if (!playing) return text
+  const chars = previewSegmenter ? Array.from(previewSegmenter.segment(text), item => item.segment) : Array.from(text)
+  return chars.map((char, i) => (
+    <span key={i} className="nola-caption-change" data-entering="true"
+      style={{ animationDelay: `calc(var(--dur-enter) * ${i / 8})` }}>{char}</span>
+  ))
+}
+
 export function ObsPreview({ style, frame = -1 }: { style: ObsStyle; frame?: number }) {
   const { language, t } = useI18n()
   const labels = sharingLabels(language)
@@ -55,10 +63,10 @@ export function ObsPreview({ style, frame = -1 }: { style: ObsStyle; frame?: num
     target: labels.example,
   })
   return <div role="region" aria-label={t('shellUi.captionPreview')} className="rounded-lg bg-muted" style={container}>
-    {lines.slice(-style.maxLines).map((line, i) => <div key={i} className="transition-opacity motion-reduce:transition-none"
+    {lines.slice(-style.maxLines).map(line => <div key={line.source} className="transition-opacity motion-reduce:transition-none"
       style={{ ...row, opacity: frame === 2 && style.duration ? 0 : 1 }}>
-      <div dir="auto" style={source}>{line.source}</div>
-      <div dir="auto" style={target}>{line.target}</div>
+      <div dir="auto" style={source}>{previewText(line.source, frame >= 0)}</div>
+      <div dir="auto" style={target}>{previewText(line.target, frame >= 0)}</div>
     </div>)}
   </div>
 }
@@ -66,47 +74,59 @@ export function ObsPreview({ style, frame = -1 }: { style: ObsStyle; frame?: num
 type Scene = 'workspace' | 'meeting'
 
 export function ObsCaptions({ meeting = false }: { meeting?: boolean }) {
+  const [scene, setScene] = useState<Scene>(meeting ? 'meeting' : 'workspace')
+  return <ObsSource key={scene} scene={scene} setScene={setScene} />
+}
+
+function ObsSource({ scene, setScene }: { scene: Scene; setScene: (scene: Scene) => void }) {
   const { t, language } = useI18n()
   const labels = sharingLabels(language)
-  const [scene, setScene] = useState<Scene>(meeting ? 'meeting' : 'workspace')
-  const [filter, setFilter] = useState('all')
+  const [style, setStyle] = useState(readObsStyle)
+  const [saved] = useState(() => readOptions('obs.' + scene))
+  const [initialFilter] = useState(() => {
+    const last = saved.filter ?? 'all'
+    const valid = scene === 'meeting' ? ['uplink', 'downlink'].includes(last) : LANGUAGE_CODES.some(code => code === last)
+    return valid ? last : 'all'
+  })
+  const [filter, setFilter] = useState(initialFilter)
   const [confirm, setConfirm] = useState(false)
   const [frame, setFrame] = useState(-1)
-  const [open, setOpen] = useState(false)
-  const [enabled, setEnabled] = useState(false)
-  const [style, setStyle] = useState(readObsStyle)
+  const [enabled, setEnabled] = useState(saved.enabled === true)
   const [url, setUrl] = useState('')
   const [pending, setPending] = useState(false)
   useEffect(() => {
-    if (frame < 0 || !open) return
+    if (frame < 0 || !enabled) return
     const timer = setTimeout(() => setFrame(frame < 2 ? frame + 1 : -1), frame === 1 ? 2400 : 1100)
     return () => clearTimeout(timer)
-  }, [frame, open])
+  }, [frame, enabled])
 
-  async function select(next: Scene, value: string, output?: boolean, reset = false) {
-    const key = 'obs.' + next
-    const previous = readOptions(key)
-    const active = output ?? previous.enabled === true
+  useEffect(() => {
+    if (!saved.enabled) return
+    let current = true
+    setPending(true)
+    void syncObs({}, { scene, filter: initialFilter === 'all' ? '' : initialFilter }).then(addresses => { if (current) setUrl(addresses[scene]) })
+      .catch(cause => { if (current) notifyError(t('suite.actionFailed'), { cause }) })
+      .finally(() => { if (current) setPending(false) })
+    return () => { current = false }
+  }, [saved.enabled, scene, initialFilter, t])
+
+  async function select(value: string, active = enabled, reset = false) {
+    const key = 'obs.' + scene
     setPending(true)
     setConfirm(false)
     try {
-      const addresses = await syncObs({ [next]: active }, { scene: next, filter: value === 'all' ? '' : value, reset })
+      const addresses = active || enabled
+        ? await syncObs({ [scene]: active }, { scene, filter: value === 'all' ? '' : value, reset })
+        : undefined
       localStorage.setItem(key, JSON.stringify({ enabled: active, filter: value }))
-      setScene(next)
+      setFrame(-1)
       setFilter(value)
       setEnabled(active)
-      setUrl(addresses[next])
+      setUrl(addresses?.[scene] ?? '')
       if (reset) notifySuccess(t('common.saved'))
     } catch (cause) {
       notifyError(t('suite.actionFailed'), { cause })
     } finally { setPending(false) }
-  }
-
-  function showScene(next: Scene) {
-    const saved = readOptions('obs.' + next)
-    const last = saved.filter ?? 'all'
-    const valid = next === 'meeting' ? ['uplink', 'downlink'].includes(last) : LANGUAGE_CODES.some(code => code === last)
-    void select(next, valid ? last : 'all')
   }
 
   async function copy() {
@@ -125,68 +145,48 @@ export function ObsCaptions({ meeting = false }: { meeting?: boolean }) {
     } catch (cause) { notifyError(t('suite.actionFailed'), { cause }) }
   }
 
-  return <Dialog open={open} onOpenChange={next => {
-    if (next) {
-      setFrame(-1)
-      setUrl('')
-      setStyle(readObsStyle())
-      showScene(meeting ? 'meeting' : 'workspace')
-    }
-    setOpen(next)
-  }}>
-    <DialogTrigger render={<Button variant="secondary" />}><Radio data-icon="inline-start" />{t('obs.title')}</DialogTrigger>
-    <DialogContent className="obs-dialog">
-      <DialogHeader><DialogTitle>{t('obs.title')}</DialogTitle><DialogCloseButton /></DialogHeader>
-      <CardContent className="flex min-h-0 min-w-0 flex-col gap-(--panel-gap) overflow-x-hidden overflow-y-auto">
-        <div inert={pending}>
-          <SettingsRow label={t('obs.enable')}>
-            <Switch aria-label={t('obs.enable')} checked={enabled} onCheckedChange={on => void select(scene, filter, on)}><SwitchThumb /></Switch>
-          </SettingsRow>
-          <SharingChoice label={labels.scene} value={scene} choices={{ workspace: labels.live, meeting: labels.meeting }}
-            change={next => showScene(next === 'meeting' ? 'meeting' : 'workspace')} />
-          <SharingChoice label={scene === 'meeting' ? labels.lane : labels.language} value={filter}
-            choices={scene === 'meeting' ? { all: labels.all, uplink: labels.outgoing, downlink: labels.incoming }
-              : { all: labels.all, ...Object.fromEntries(LANGUAGE_CODES.map(code => [code, languageName(code, language)])) }}
-            change={value => void select(scene, value)} />
-          <SettingsRow label={t('obs.url')}>
-            <InputGroup>
-              <InputGroupInput aria-label={t('obs.url')} readOnly value={url} placeholder={pending ? labels.loading : labels.again}
-                onFocus={event => event.target.select()} />
-              <InputGroupAddon align="inline-end" className="gap-0 has-[>button]:mr-0">
-                <Button variant="bare" size="icon-sm" disabled={!url || pending} onClick={() => void copy()}
-                  aria-label={t('obs.copy')} tooltip={t('obs.copy')}><Copy /></Button>
-                <Button variant="bare" size="icon-sm" disabled={pending} onClick={() => url ? setConfirm(true) : showScene(scene)}
-                  aria-label={url ? labels.reset : labels.again} tooltip={url ? labels.reset : labels.again}><RotateCcw /></Button>
-              </InputGroupAddon>
-            </InputGroup>
-          </SettingsRow>
-        </div>
-        <div>
-          <div className="flex items-center justify-between gap-2 pb-(--label-gap)">
-            <span>{t('shellUi.captionPreview')}</span>
-            <Button variant="secondary" size="sm" disabled={frame >= 0} onClick={() => setFrame(0)}>
-              <Play data-icon="inline-start" />{labels.sample}
-            </Button>
-          </div>
-          <ObsPreview style={style} frame={frame} />
-        </div>
-        <div>
-          <ObsStyleFields style={style} write={write} />
-          <Button variant="secondary" size="sm" onClick={() => write(obsDefaults)}>{t('modelsSettingsUi.resetAppearance')}</Button>
-        </div>
-      </CardContent>
-      <AlertDialog open={confirm} onOpenChange={setConfirm}>
-        <AlertDialogContent>
-          <AlertDialogHeader>
-            <AlertDialogTitle>{labels.reset}</AlertDialogTitle>
-            <AlertDialogDescription>{labels.confirm}</AlertDialogDescription>
-          </AlertDialogHeader>
-          <AlertDialogFooter>
-            <AlertDialogCancel>{t('common.cancel')}</AlertDialogCancel>
-            <AlertDialogAction variant="danger" onClick={() => void select(scene, filter, enabled, true)}>{labels.reset}</AlertDialogAction>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
-    </DialogContent>
-  </Dialog>
+  return <CaptionOutputCard title={t('obs.title')} enabled={enabled} disabled={pending}
+    onChange={on => void select(filter, on)}>
+    <SharingChoice label={labels.scene} value={scene} disabled={pending} choices={{ workspace: labels.live, meeting: labels.meeting }}
+      change={next => setScene(next === 'meeting' ? 'meeting' : 'workspace')} />
+    <SharingChoice disabled={pending} label={scene === 'meeting' ? labels.lane : labels.language} value={filter}
+      choices={scene === 'meeting' ? { all: labels.all, uplink: labels.outgoing, downlink: labels.incoming }
+        : { all: labels.all, ...Object.fromEntries(LANGUAGE_CODES.map(code => [code, languageName(code, language)])) }}
+      change={value => void select(value)} />
+    {enabled && <>
+      <CaptionField label={t('obs.url')}>
+        <InputGroup>
+          <InputGroupInput aria-label={t('obs.url')} readOnly value={url} placeholder={pending ? labels.loading : labels.again}
+            onFocus={event => event.target.select()} />
+          <InputGroupAddon align="inline-end" className="gap-0 has-[>button]:mr-0">
+            <Button variant="bare" size="icon-sm" disabled={!url || pending} onClick={() => void copy()}
+              aria-label={t('obs.copy')} tooltip={t('obs.copy')}><Copy /></Button>
+            <Button variant="bare" size="icon-sm" disabled={pending} onClick={() => url ? setConfirm(true) : void select(filter)}
+              aria-label={url ? labels.reset : labels.again} tooltip={url ? labels.reset : labels.again}><RotateCcw /></Button>
+          </InputGroupAddon>
+        </InputGroup>
+      </CaptionField>
+      <ObsStyleFields style={style} write={write} />
+      <div className="col-span-full flex flex-wrap items-center gap-(--label-gap)">
+        <span>{t('shellUi.captionPreview')}</span>
+        <Button variant="secondary" className="ms-auto" size="sm" onClick={() => write(obsDefaults)}>{t('modelsSettingsUi.resetAppearance')}</Button>
+        <Button variant="secondary" size="sm" disabled={frame >= 0} onClick={() => setFrame(0)}>
+          <Play data-icon="inline-start" />{labels.sample}
+        </Button>
+      </div>
+      <div className="col-span-full"><ObsPreview style={style} frame={frame} /></div>
+    </>}
+    <AlertDialog open={confirm} onOpenChange={setConfirm}>
+      <AlertDialogContent>
+        <AlertDialogHeader>
+          <AlertDialogTitle>{labels.reset}</AlertDialogTitle>
+          <AlertDialogDescription>{labels.confirm}</AlertDialogDescription>
+        </AlertDialogHeader>
+        <AlertDialogFooter>
+          <AlertDialogCancel>{t('common.cancel')}</AlertDialogCancel>
+          <AlertDialogAction variant="danger" onClick={() => void select(filter, enabled, true)}>{labels.reset}</AlertDialogAction>
+        </AlertDialogFooter>
+      </AlertDialogContent>
+    </AlertDialog>
+  </CaptionOutputCard>
 }

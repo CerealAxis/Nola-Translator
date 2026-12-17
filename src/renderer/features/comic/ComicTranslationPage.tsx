@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { Checkbox } from '@base-ui/react/checkbox'
 import {
+  SearchX, Library,
   ArrowLeft,
   BookOpen,
   Check,
@@ -21,7 +22,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog'
-import { Empty, EmptyHeader, EmptyTitle } from '@/components/ui/empty'
+import { EmptyState } from '@/components/ui/empty'
 import { Field, FieldGroup, FieldLabel } from '@/components/ui/field'
 import { Input } from '@/components/ui/input'
 import { UnitNumberInput } from '@/components/ui/input-group'
@@ -460,6 +461,7 @@ export function ComicTranslationPage({
   const [failed, setFailed] = useState(false)
   const [selected, setSelected] = useState<string[]>([])
   const [search, setSearch] = useState('')
+  const matches = books?.filter(book => book.title.toLocaleLowerCase().includes(search.toLocaleLowerCase()))
   const [importing, setImporting] = useState(false),
     [busy, setBusy] = useState(false)
   const [title, setTitle] = useState(''),
@@ -507,7 +509,7 @@ export function ComicTranslationPage({
     return <ComicReader key={projectId} projectId={projectId} pageId={pageId} api={api} />
   if (!books && !failed) return <ComicBooksLoading />
   return (
-    <div className="comic-page">
+    <div className="comic-page flex-1">
       <PageHeader
         title={t('suite.comicTitle')}
         subtitle={t('suite.comicPageDescription')}
@@ -574,38 +576,26 @@ export function ComicTranslationPage({
             </InputGroup>
           )}
           {!books.length && (
-            <Empty>
-              <EmptyHeader>
-                <EmptyTitle>{t('suite.emptyBookshelf')}</EmptyTitle>
-              </EmptyHeader>
-              <Button onClick={() => setImporting(true)}>
-                {t('suite.importComic')}
-              </Button>
-            </Empty>
+            <EmptyState icon={Library} label={t('suite.emptyBookshelf')} />
           )}
-          <div className="comic-bookshelf">
-            {books
-              .filter((book) =>
-                book.title
-                  .toLocaleLowerCase()
-                  .includes(search.toLocaleLowerCase()),
-              )
-              .map((book) => (
-                <BookCover
-                  key={book.id}
-                  book={book}
-                  api={api}
-                  selected={selected.includes(book.id)}
-                  selecting={!!selected.length}
-                  onSelect={(checked) =>
-                    setSelected((previous) =>
-                      checked
-                        ? [...previous, book.id]
-                        : previous.filter((id) => id !== book.id),
-                    )
-                  }
-                />
-              ))}
+          {!!books.length && !matches?.length && <EmptyState icon={SearchX} label={t('suite.noMatchingComics')} />}
+          <div className="comic-bookshelf empty:hidden">
+            {matches?.map((book) => (
+              <BookCover
+                key={book.id}
+                book={book}
+                api={api}
+                selected={selected.includes(book.id)}
+                selecting={!!selected.length}
+                onSelect={(checked) =>
+                  setSelected((previous) =>
+                    checked
+                      ? [...previous, book.id]
+                      : previous.filter((id) => id !== book.id),
+                  )
+                }
+              />
+            ))}
           </div>
         </>
       )}

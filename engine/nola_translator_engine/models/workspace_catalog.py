@@ -12,8 +12,8 @@ TRANSLATEGEMMA_LANGUAGES = tuple((
     "es no fa pl pa ro ru sr sk sl sw sv ta te th tr uk ur vi zu en"
 ).split())
 
-def _shared_snapshot(model_id, repo, revision, mirror, mirror_revision, files):
-    return ModelSpec(model_id, model_id, repo, revision, files,
+def _shared_snapshot(model_id, repo, revision, mirror, mirror_revision, files, *, directory=None):
+    return ModelSpec(model_id, directory or model_id, repo, revision, files,
                      modelscope_repo=mirror, modelscope_revision=mirror_revision, modelscope_files=files)
 
 
@@ -378,7 +378,129 @@ TRANSLATEGEMMA_ONNX_SPECS = (
 WHISPER_ALL = WHISPER_SPECS + WHISPER_PYTORCH_SPECS + WHISPER_ONNX_SPECS
 TRANSLATEGEMMA_ALL = TRANSLATEGEMMA_SPECS + TRANSLATEGEMMA_PYTORCH_SPECS + TRANSLATEGEMMA_ONNX_SPECS
 
+# Languages named in the model card and the MLC-SLM evaluation.
+MOSS_ASR_LANGUAGES = tuple("zh en fr de it es ja ko ru th vi tl ur tr".split())
+MOSS_ASR_PYTORCH = _shared_snapshot(
+    "moss-transcribe-diarize-0.9b-pytorch-bf16",
+    "OpenMOSS-Team/MOSS-Transcribe-Diarize", "10304d926740cf5a5cee05a268086e3265197910",
+    "OpenMOSS/MOSS-Transcribe-Diarize", "128f95f4ac16b0c4a1968888fc7770c4d12d62fb",
+    (
+        FileEntry("added_tokens.json", 707, sha256="c0284b582e14987fbd3d5a2cb2bd139084371ed9acbae488829a1c900833c680"),
+        FileEntry("chat_template.jinja", 4_762, sha256="8641466a16b184ebaf7c4903391e607cfd532ab937e81a64120628ab79d827f4"),
+        FileEntry("config.json", 2_335, sha256="2b2b7a6e61334152bdd7ecf8a4da3073b4940a097e193d1d2b22093e77535234"),
+        FileEntry("configuration_moss_transcribe_diarize.py", 2_663, sha256="b4d12b0f4609af69b61c2fe3aa5fbaf476af22278369e4540745bc47d1d37892"),
+        FileEntry("generation_config.json", 107, sha256="e53a4b3ce4f944230cf1ca8fed0c42f4ff0d8c1443eaf98b5315d987334dd9e4"),
+        FileEntry("merges.txt", 1_671_853, sha256="8831e4f1a044471340f7c0a83d7bd71306a5b867e95fd870f74d0c5308a904d5"),
+        FileEntry("model-00000-of-00001.safetensors", 1_817_113_576, sha256="9a0ceb4ab7330357db3ff583dba8d83625d5b733b00e1d55d6970e11b07026c4"),
+        FileEntry("model.safetensors.index.json", 65_401, sha256="0345ac5d8f360abe4e9adadb5fecd38e7730052b75f64bb58182818b1544cc36"),
+        FileEntry("modeling_moss_transcribe_diarize.py", 15_101, sha256="a01da90fe1f7cb88942b8c56f443e7b4ecd307ed4b4c356ac08d7503dd7422c1"),
+        FileEntry("preprocessor_config.json", 315, sha256="ba2e601484abc80f4cded977f9a4fd4a53175b7d35c2f2511f0cfc3a32ad2499"),
+        FileEntry("processing_moss_transcribe_diarize.py", 10_975, sha256="6f228d22d9379e2f6a6830b18ce7336b22da8267547e96e65545d871d7f48766"),
+        FileEntry("processor_config.json", 292, sha256="a978c2dd54a65b576c3dae4b654fe9bcbac1184c6db2df0afb2c90fcdc872ae7"),
+        FileEntry("special_tokens_map.json", 613, sha256="76862e765266b85aa9459767e33cbaf13970f327a0e88d1c65846c2ddd3a1ecd"),
+        FileEntry("tokenizer.json", 11_423_222, sha256="bcf03774334462d6e34b5005cb11120a62275f146ee2953e68731ecdbce84fbb"),
+        FileEntry("tokenizer_config.json", 503, sha256="61d04c96104177240688396655ae3f7cf38ce2ea036db867a1d2b6883e27c3d5"),
+        FileEntry("vocab.json", 2_776_833, sha256="ca10d7e9fb3ed18575dd1e277a2579c16d108e32f27439684afa0e10b1440910"),
+    ),
+    directory="moss-td-pt",  # Transformers expands punctuation in its Windows module cache paths.
+)
+MOSS_ASR_CRISP = ModelSpec(
+    "moss-transcribe-diarize-0.9b-crisp-q4-k", "moss-transcribe-diarize-0.9b-crisp-q4-k",
+    "cstr/MOSS-Transcribe-Diarize-GGUF", "17b039a39e4cfd4e5f24c26c2a53c4e7ac28f651",
+    (FileEntry("moss-transcribe-diarize-0.9b-q4_k.gguf", 1_190_110_816,
+               sha256="1801a463daffd3c4f40d7178c75425fc75260362b6f2653815f0a16a508c932e"),),
+)
+MOSS_ASR_ONNX = ModelSpec(
+    "moss-transcribe-diarize-0.9b-onnx-int4", "moss-transcribe-diarize-0.9b-onnx-int4",
+    "moonbox-dev/MOSS-Transcribe-Diarize-ONNX", "31cef6bda556ba4b7af6bdec36e04d97dd790211",
+    (
+        FileEntry("int4/audio_encoder.onnx", 207_950_949, sha256="5c36628ab816a4f6f1120e554fcae37088952a32bd5dad36b9400ebb0e38e04d"),
+        FileEntry("int4/config.json", 513, sha256="ff871a0acfb3ea4b8e2c50be0612c24a0f742cc20fe5a873e8925e56c1278f89"),
+        FileEntry("int4/decoder.onnx", 326_171, sha256="a32e48e28d56bb04f2d03b82eb6ff6673f3938d9fb6ec31b002af60e2808cd15"),
+        FileEntry("int4/decoder.onnx.data", 368_926_720, sha256="9d181399f6d6b4dbb8f83e796f6db326892709bf2f9dc0ab6d2808cce4cdde3a"),
+        FileEntry("int4/embed.onnx", 155_886_643, sha256="3d1def98d7abd218ac8fa7a0b2d8bc11d942e30d8484673c6bee9d8fc97b2f84"),
+        FileEntry("int4/tokenizer.json", 11_423_222, sha256="bcf03774334462d6e34b5005cb11120a62275f146ee2953e68731ecdbce84fbb"),
+    ),
+)
+MOSS_ASR_SPECS = (MOSS_ASR_CRISP, MOSS_ASR_PYTORCH, MOSS_ASR_ONNX)
+
+
+HAAS_TORCH = ModelSpec(
+    "haas-ja-v1.0-pytorch", "haas-ja-v1.0-pytorch",
+    "third-intelligence/Haas-ja-v1.0", "660728d39019e5e065046154beca44ac9a66a540",
+    (
+        FileEntry("Haas-ja-v1.0.nemo", 1_232_384_000, sha256="c6ed38698300a371a86eadab4b56d5458f47623f7fc4a5f1e938b5adbe8458aa"),
+    ),
+)
+HAAS_INT4 = ModelSpec(
+    "haas-ja-v1.0-onnx-int4", "haas-ja-v1.0-onnx-int4",
+    "kizuna-intelligence/Haas-ja-v1.0-OneCompression-ONNX", "e46a4b107ffba60336eb3de9745da6f628cfae35",
+    (
+        FileEntry("common/frontend.json", 377_057, sha256="0e5a2769db71a146f3d12229c1b6cf3399718b0f71bf43221807de05dd2def8c"),
+        FileEntry("common/joint.onnx", 7_892_424, sha256="e54701abe6809dbddf243212b9f4640c4dc1db6d7adc8f6644a55f4e3651fd93"),
+        FileEntry("common/prediction.onnx", 17_155_566, sha256="db831ff923cb96d4e9fc856fd989fa7ae6714c0541c16a76f25257f25f9a1520"),
+        FileEntry("common/tokens.json", 36_037, sha256="3f8f996ce5cfeca0f6091395d3b030d9e7e8f49f0f775a05673e58185ba1a286"),
+        FileEntry("int4-onecomp/encoder.onnx", 1_114_166, sha256="0b817b90f6187bacc5d0a09c3760b4ded4bb450d10b03837c70ded6863b6cc12"),
+        FileEntry("int4-onecomp/encoder.onnx.data", 353_733_120, sha256="f153731fe6054e5d7d851ac3e8317cd1dbecb9f1a60ebc97d121bc9b35b3dc21"),
+    ),
+)
+HAAS_INT8 = ModelSpec(
+    "haas-ja-v1.0-onnx-int8", "haas-ja-v1.0-onnx-int8", HAAS_INT4.repo, HAAS_INT4.revision,
+    (*HAAS_INT4.files[:-2],
+        FileEntry("int8/encoder.onnx", 3_917_201, sha256="8a98a19cb6b8e9a35ff317ab577a0d04522ced1ffb37aa7b20055f0cae0495a5"),
+        FileEntry("int8/encoder.onnx.data", 634_489_344, sha256="b46ed1174207b22c45cb03cd43aa365492750b0b52b615386b93a3b648eccc97"),
+    ),
+)
+HAAS_FP32 = ModelSpec(
+    "haas-ja-v1.0-onnx-fp32", "haas-ja-v1.0-onnx-fp32", HAAS_INT4.repo, HAAS_INT4.revision,
+    (*HAAS_INT4.files[:-2],
+        FileEntry("fp32/encoder.onnx", 1_017_168, sha256="321690626318f3fb6b663a47cc4a32b6ba8494c4d427ea8c2385c6dabfaaf0bf"),
+        FileEntry("fp32/encoder.onnx.data", 2_446_428_672, sha256="c910cb3cd141d52d377f06c7148a41b5836b488bb8f033251e78e4352a3c0519"),
+    ),
+)
+HAAS_Q3 = ModelSpec(
+    "haas-ja-v1.0-crisp-q3-mixed", "haas-ja-v1.0-crisp-q3-mixed",
+    "strangelab/Haas-ja-v1.0-CrispASR-GGUF-Q3-mixed", "8d3b7ab9dd31624b72dd52fe63453ef668d0e66c",
+    (FileEntry("haas-ja-v1.0-q3_k-midff-q2_k.gguf", 295_117_888,
+               sha256="f498cf80e0a7dc1efc1457daeb859a6495ec19c956f85093150a60107ca78732"),),
+)
+HAAS_Q8 = ModelSpec(
+    "haas-ja-v1.0-crisp-q8-0", "haas-ja-v1.0-crisp-q8-0",
+    "cstr/Haas-ja-v1.0-GGUF", "607fa1450398d589643fbb0e8bb1d0424af68d11",
+    (
+        FileEntry("haas-ja-v1.0-q8_0.gguf", 656_182_656, sha256="630fb47ac99d5111b0f99a7488857405611f05d7acae0fb2ceba4847ae1f9a2c"),
+    ),
+)
+HAAS_Q4 = ModelSpec(
+    "haas-ja-v1.0-crisp-q4-k", "haas-ja-v1.0-crisp-q4-k",
+    "cstr/Haas-ja-v1.0-GGUF", "607fa1450398d589643fbb0e8bb1d0424af68d11",
+    (
+        FileEntry("haas-ja-v1.0-q4_k.gguf", 386_398_272, sha256="873bff08c312edcfc5651709d4a52ca8526cc7abedcf162b7f3f27f245db85fe"),
+    ),
+)
+HAAS_F16 = ModelSpec(
+    "haas-ja-v1.0-crisp-f16", "haas-ja-v1.0-crisp-f16",
+    "cstr/Haas-ja-v1.0-GGUF", "607fa1450398d589643fbb0e8bb1d0424af68d11",
+    (
+        FileEntry("haas-ja-v1.0-f16.gguf", 1_232_807_488, sha256="69dce16668e9bfeaa611562443e52a3bf7000590c6d5870363ac16afedf92923"),
+    ),
+)
+HAAS_CRISP = (HAAS_Q8, HAAS_Q4, HAAS_Q3, HAAS_F16)
+HAAS_ONNX = (HAAS_INT4, HAAS_INT8, HAAS_FP32)
+HAAS_SPECS = (HAAS_TORCH, *HAAS_ONNX, *HAAS_CRISP)
+
 PRESET_NAMES = {
+    HAAS_TORCH.model_id: "Haas-ja-v1.0 BF16 · PyTorch",
+    HAAS_INT4.model_id: "Haas-ja-v1.0 INT4 · ONNX",
+    HAAS_INT8.model_id: "Haas-ja-v1.0 INT8 · ONNX",
+    HAAS_FP32.model_id: "Haas-ja-v1.0 FP32 · ONNX",
+    HAAS_Q3.model_id: "Haas-ja-v1.0 Q3_K / Q2_K",
+    HAAS_Q8.model_id: "Haas-ja-v1.0 Q8_0",
+    HAAS_Q4.model_id: "Haas-ja-v1.0 Q4_K",
+    HAAS_F16.model_id: "Haas-ja-v1.0 F16",
+    MOSS_ASR_CRISP.model_id: "MOSS-Transcribe-Diarize 0.9B Q4_K",
+    MOSS_ASR_PYTORCH.model_id: "MOSS-Transcribe-Diarize 0.9B BF16 · PyTorch",
+    MOSS_ASR_ONNX.model_id: "MOSS-Transcribe-Diarize 0.9B INT4 · ONNX",
     "translategemma-4b-onnx-q4f16": "TranslateGemma 4B Q4F16",
     "translategemma-12b-onnx-int4": "TranslateGemma 12B INT4",
     "whisper-tiny-pytorch": "Whisper tiny · PyTorch",

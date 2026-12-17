@@ -3420,6 +3420,761 @@
     }
   },
   {
+    "id": "haas-ja-v1.0-pytorch",
+    "name": "Haas-ja-v1.0 BF16 · PyTorch",
+    "family": "recognition",
+    "sources": {
+      "huggingface": {
+        "revision": "660728d39019e5e065046154beca44ac9a66a540",
+        "repositoryUrl": "https://huggingface.co/third-intelligence/Haas-ja-v1.0/tree/660728d39019e5e065046154beca44ac9a66a540",
+        "files": [
+          {
+            "path": "Haas-ja-v1.0.nemo",
+            "size": 1232384000,
+            "url": "https://huggingface.co/third-intelligence/Haas-ja-v1.0/resolve/660728d39019e5e065046154beca44ac9a66a540/Haas-ja-v1.0.nemo"
+          }
+        ]
+      },
+      "hf-mirror": {
+        "revision": "660728d39019e5e065046154beca44ac9a66a540",
+        "repositoryUrl": "https://hf-mirror.com/third-intelligence/Haas-ja-v1.0/tree/660728d39019e5e065046154beca44ac9a66a540",
+        "files": [
+          {
+            "path": "Haas-ja-v1.0.nemo",
+            "size": 1232384000,
+            "url": "https://hf-mirror.com/third-intelligence/Haas-ja-v1.0/resolve/660728d39019e5e065046154beca44ac9a66a540/Haas-ja-v1.0.nemo"
+          }
+        ]
+      }
+    }
+  },
+  {
+    "id": "haas-ja-v1.0-onnx-int4",
+    "name": "Haas-ja-v1.0 INT4 · ONNX",
+    "family": "recognition",
+    "sources": {
+      "huggingface": {
+        "revision": "e46a4b107ffba60336eb3de9745da6f628cfae35",
+        "repositoryUrl": "https://huggingface.co/kizuna-intelligence/Haas-ja-v1.0-OneCompression-ONNX/tree/e46a4b107ffba60336eb3de9745da6f628cfae35",
+        "files": [
+          {
+            "path": "common/frontend.json",
+            "size": 377057,
+            "url": "https://huggingface.co/kizuna-intelligence/Haas-ja-v1.0-OneCompression-ONNX/resolve/e46a4b107ffba60336eb3de9745da6f628cfae35/common/frontend.json"
+          },
+          {
+            "path": "common/joint.onnx",
+            "size": 7892424,
+            "url": "https://huggingface.co/kizuna-intelligence/Haas-ja-v1.0-OneCompression-ONNX/resolve/e46a4b107ffba60336eb3de9745da6f628cfae35/common/joint.onnx"
+          },
+          {
+            "path": "common/prediction.onnx",
+            "size": 17155566,
+            "url": "https://huggingface.co/kizuna-intelligence/Haas-ja-v1.0-OneCompression-ONNX/resolve/e46a4b107ffba60336eb3de9745da6f628cfae35/common/prediction.onnx"
+          },
+          {
+            "path": "common/tokens.json",
+            "size": 36037,
+            "url": "https://huggingface.co/kizuna-intelligence/Haas-ja-v1.0-OneCompression-ONNX/resolve/e46a4b107ffba60336eb3de9745da6f628cfae35/common/tokens.json"
+          },
+          {
+            "path": "int4-onecomp/encoder.onnx",
+            "size": 1114166,
+            "url": "https://huggingface.co/kizuna-intelligence/Haas-ja-v1.0-OneCompression-ONNX/resolve/e46a4b107ffba60336eb3de9745da6f628cfae35/int4-onecomp/encoder.onnx"
+          },
+          {
+            "path": "int4-onecomp/encoder.onnx.data",
+            "size": 353733120,
+            "url": "https://huggingface.co/kizuna-intelligence/Haas-ja-v1.0-OneCompression-ONNX/resolve/e46a4b107ffba60336eb3de9745da6f628cfae35/int4-onecomp/encoder.onnx.data"
+          }
+        ]
+      },
+      "hf-mirror": {
+        "revision": "e46a4b107ffba60336eb3de9745da6f628cfae35",
+        "repositoryUrl": "https://hf-mirror.com/kizuna-intelligence/Haas-ja-v1.0-OneCompression-ONNX/tree/e46a4b107ffba60336eb3de9745da6f628cfae35",
+        "files": [
+          {
+            "path": "common/frontend.json",
+            "size": 377057,
+            "url": "https://hf-mirror.com/kizuna-intelligence/Haas-ja-v1.0-OneCompression-ONNX/resolve/e46a4b107ffba60336eb3de9745da6f628cfae35/common/frontend.json"
+          },
+          {
+            "path": "common/joint.onnx",
+            "size": 7892424,
+            "url": "https://hf-mirror.com/kizuna-intelligence/Haas-ja-v1.0-OneCompression-ONNX/resolve/e46a4b107ffba60336eb3de9745da6f628cfae35/common/joint.onnx"
+          },
+          {
+            "path": "common/prediction.onnx",
+            "size": 17155566,
+            "url": "https://hf-mirror.com/kizuna-intelligence/Haas-ja-v1.0-OneCompression-ONNX/resolve/e46a4b107ffba60336eb3de9745da6f628cfae35/common/prediction.onnx"
+          },
+          {
+            "path": "common/tokens.json",
+            "size": 36037,
+            "url": "https://hf-mirror.com/kizuna-intelligence/Haas-ja-v1.0-OneCompression-ONNX/resolve/e46a4b107ffba60336eb3de9745da6f628cfae35/common/tokens.json"
+          },
+          {
+            "path": "int4-onecomp/encoder.onnx",
+            "size": 1114166,
+            "url": "https://hf-mirror.com/kizuna-intelligence/Haas-ja-v1.0-OneCompression-ONNX/resolve/e46a4b107ffba60336eb3de9745da6f628cfae35/int4-onecomp/encoder.onnx"
+          },
+          {
+            "path": "int4-onecomp/encoder.onnx.data",
+            "size": 353733120,
+            "url": "https://hf-mirror.com/kizuna-intelligence/Haas-ja-v1.0-OneCompression-ONNX/resolve/e46a4b107ffba60336eb3de9745da6f628cfae35/int4-onecomp/encoder.onnx.data"
+          }
+        ]
+      }
+    }
+  },
+  {
+    "id": "haas-ja-v1.0-onnx-int8",
+    "name": "Haas-ja-v1.0 INT8 · ONNX",
+    "family": "recognition",
+    "sources": {
+      "huggingface": {
+        "revision": "e46a4b107ffba60336eb3de9745da6f628cfae35",
+        "repositoryUrl": "https://huggingface.co/kizuna-intelligence/Haas-ja-v1.0-OneCompression-ONNX/tree/e46a4b107ffba60336eb3de9745da6f628cfae35",
+        "files": [
+          {
+            "path": "common/frontend.json",
+            "size": 377057,
+            "url": "https://huggingface.co/kizuna-intelligence/Haas-ja-v1.0-OneCompression-ONNX/resolve/e46a4b107ffba60336eb3de9745da6f628cfae35/common/frontend.json"
+          },
+          {
+            "path": "common/joint.onnx",
+            "size": 7892424,
+            "url": "https://huggingface.co/kizuna-intelligence/Haas-ja-v1.0-OneCompression-ONNX/resolve/e46a4b107ffba60336eb3de9745da6f628cfae35/common/joint.onnx"
+          },
+          {
+            "path": "common/prediction.onnx",
+            "size": 17155566,
+            "url": "https://huggingface.co/kizuna-intelligence/Haas-ja-v1.0-OneCompression-ONNX/resolve/e46a4b107ffba60336eb3de9745da6f628cfae35/common/prediction.onnx"
+          },
+          {
+            "path": "common/tokens.json",
+            "size": 36037,
+            "url": "https://huggingface.co/kizuna-intelligence/Haas-ja-v1.0-OneCompression-ONNX/resolve/e46a4b107ffba60336eb3de9745da6f628cfae35/common/tokens.json"
+          },
+          {
+            "path": "int8/encoder.onnx",
+            "size": 3917201,
+            "url": "https://huggingface.co/kizuna-intelligence/Haas-ja-v1.0-OneCompression-ONNX/resolve/e46a4b107ffba60336eb3de9745da6f628cfae35/int8/encoder.onnx"
+          },
+          {
+            "path": "int8/encoder.onnx.data",
+            "size": 634489344,
+            "url": "https://huggingface.co/kizuna-intelligence/Haas-ja-v1.0-OneCompression-ONNX/resolve/e46a4b107ffba60336eb3de9745da6f628cfae35/int8/encoder.onnx.data"
+          }
+        ]
+      },
+      "hf-mirror": {
+        "revision": "e46a4b107ffba60336eb3de9745da6f628cfae35",
+        "repositoryUrl": "https://hf-mirror.com/kizuna-intelligence/Haas-ja-v1.0-OneCompression-ONNX/tree/e46a4b107ffba60336eb3de9745da6f628cfae35",
+        "files": [
+          {
+            "path": "common/frontend.json",
+            "size": 377057,
+            "url": "https://hf-mirror.com/kizuna-intelligence/Haas-ja-v1.0-OneCompression-ONNX/resolve/e46a4b107ffba60336eb3de9745da6f628cfae35/common/frontend.json"
+          },
+          {
+            "path": "common/joint.onnx",
+            "size": 7892424,
+            "url": "https://hf-mirror.com/kizuna-intelligence/Haas-ja-v1.0-OneCompression-ONNX/resolve/e46a4b107ffba60336eb3de9745da6f628cfae35/common/joint.onnx"
+          },
+          {
+            "path": "common/prediction.onnx",
+            "size": 17155566,
+            "url": "https://hf-mirror.com/kizuna-intelligence/Haas-ja-v1.0-OneCompression-ONNX/resolve/e46a4b107ffba60336eb3de9745da6f628cfae35/common/prediction.onnx"
+          },
+          {
+            "path": "common/tokens.json",
+            "size": 36037,
+            "url": "https://hf-mirror.com/kizuna-intelligence/Haas-ja-v1.0-OneCompression-ONNX/resolve/e46a4b107ffba60336eb3de9745da6f628cfae35/common/tokens.json"
+          },
+          {
+            "path": "int8/encoder.onnx",
+            "size": 3917201,
+            "url": "https://hf-mirror.com/kizuna-intelligence/Haas-ja-v1.0-OneCompression-ONNX/resolve/e46a4b107ffba60336eb3de9745da6f628cfae35/int8/encoder.onnx"
+          },
+          {
+            "path": "int8/encoder.onnx.data",
+            "size": 634489344,
+            "url": "https://hf-mirror.com/kizuna-intelligence/Haas-ja-v1.0-OneCompression-ONNX/resolve/e46a4b107ffba60336eb3de9745da6f628cfae35/int8/encoder.onnx.data"
+          }
+        ]
+      }
+    }
+  },
+  {
+    "id": "haas-ja-v1.0-onnx-fp32",
+    "name": "Haas-ja-v1.0 FP32 · ONNX",
+    "family": "recognition",
+    "sources": {
+      "huggingface": {
+        "revision": "e46a4b107ffba60336eb3de9745da6f628cfae35",
+        "repositoryUrl": "https://huggingface.co/kizuna-intelligence/Haas-ja-v1.0-OneCompression-ONNX/tree/e46a4b107ffba60336eb3de9745da6f628cfae35",
+        "files": [
+          {
+            "path": "common/frontend.json",
+            "size": 377057,
+            "url": "https://huggingface.co/kizuna-intelligence/Haas-ja-v1.0-OneCompression-ONNX/resolve/e46a4b107ffba60336eb3de9745da6f628cfae35/common/frontend.json"
+          },
+          {
+            "path": "common/joint.onnx",
+            "size": 7892424,
+            "url": "https://huggingface.co/kizuna-intelligence/Haas-ja-v1.0-OneCompression-ONNX/resolve/e46a4b107ffba60336eb3de9745da6f628cfae35/common/joint.onnx"
+          },
+          {
+            "path": "common/prediction.onnx",
+            "size": 17155566,
+            "url": "https://huggingface.co/kizuna-intelligence/Haas-ja-v1.0-OneCompression-ONNX/resolve/e46a4b107ffba60336eb3de9745da6f628cfae35/common/prediction.onnx"
+          },
+          {
+            "path": "common/tokens.json",
+            "size": 36037,
+            "url": "https://huggingface.co/kizuna-intelligence/Haas-ja-v1.0-OneCompression-ONNX/resolve/e46a4b107ffba60336eb3de9745da6f628cfae35/common/tokens.json"
+          },
+          {
+            "path": "fp32/encoder.onnx",
+            "size": 1017168,
+            "url": "https://huggingface.co/kizuna-intelligence/Haas-ja-v1.0-OneCompression-ONNX/resolve/e46a4b107ffba60336eb3de9745da6f628cfae35/fp32/encoder.onnx"
+          },
+          {
+            "path": "fp32/encoder.onnx.data",
+            "size": 2446428672,
+            "url": "https://huggingface.co/kizuna-intelligence/Haas-ja-v1.0-OneCompression-ONNX/resolve/e46a4b107ffba60336eb3de9745da6f628cfae35/fp32/encoder.onnx.data"
+          }
+        ]
+      },
+      "hf-mirror": {
+        "revision": "e46a4b107ffba60336eb3de9745da6f628cfae35",
+        "repositoryUrl": "https://hf-mirror.com/kizuna-intelligence/Haas-ja-v1.0-OneCompression-ONNX/tree/e46a4b107ffba60336eb3de9745da6f628cfae35",
+        "files": [
+          {
+            "path": "common/frontend.json",
+            "size": 377057,
+            "url": "https://hf-mirror.com/kizuna-intelligence/Haas-ja-v1.0-OneCompression-ONNX/resolve/e46a4b107ffba60336eb3de9745da6f628cfae35/common/frontend.json"
+          },
+          {
+            "path": "common/joint.onnx",
+            "size": 7892424,
+            "url": "https://hf-mirror.com/kizuna-intelligence/Haas-ja-v1.0-OneCompression-ONNX/resolve/e46a4b107ffba60336eb3de9745da6f628cfae35/common/joint.onnx"
+          },
+          {
+            "path": "common/prediction.onnx",
+            "size": 17155566,
+            "url": "https://hf-mirror.com/kizuna-intelligence/Haas-ja-v1.0-OneCompression-ONNX/resolve/e46a4b107ffba60336eb3de9745da6f628cfae35/common/prediction.onnx"
+          },
+          {
+            "path": "common/tokens.json",
+            "size": 36037,
+            "url": "https://hf-mirror.com/kizuna-intelligence/Haas-ja-v1.0-OneCompression-ONNX/resolve/e46a4b107ffba60336eb3de9745da6f628cfae35/common/tokens.json"
+          },
+          {
+            "path": "fp32/encoder.onnx",
+            "size": 1017168,
+            "url": "https://hf-mirror.com/kizuna-intelligence/Haas-ja-v1.0-OneCompression-ONNX/resolve/e46a4b107ffba60336eb3de9745da6f628cfae35/fp32/encoder.onnx"
+          },
+          {
+            "path": "fp32/encoder.onnx.data",
+            "size": 2446428672,
+            "url": "https://hf-mirror.com/kizuna-intelligence/Haas-ja-v1.0-OneCompression-ONNX/resolve/e46a4b107ffba60336eb3de9745da6f628cfae35/fp32/encoder.onnx.data"
+          }
+        ]
+      }
+    }
+  },
+  {
+    "id": "haas-ja-v1.0-crisp-q3-mixed",
+    "name": "Haas-ja-v1.0 Q3_K / Q2_K",
+    "family": "recognition",
+    "sources": {
+      "huggingface": {
+        "revision": "8d3b7ab9dd31624b72dd52fe63453ef668d0e66c",
+        "repositoryUrl": "https://huggingface.co/strangelab/Haas-ja-v1.0-CrispASR-GGUF-Q3-mixed/tree/8d3b7ab9dd31624b72dd52fe63453ef668d0e66c",
+        "files": [
+          {
+            "path": "haas-ja-v1.0-q3_k-midff-q2_k.gguf",
+            "size": 295117888,
+            "url": "https://huggingface.co/strangelab/Haas-ja-v1.0-CrispASR-GGUF-Q3-mixed/resolve/8d3b7ab9dd31624b72dd52fe63453ef668d0e66c/haas-ja-v1.0-q3_k-midff-q2_k.gguf"
+          }
+        ]
+      },
+      "hf-mirror": {
+        "revision": "8d3b7ab9dd31624b72dd52fe63453ef668d0e66c",
+        "repositoryUrl": "https://hf-mirror.com/strangelab/Haas-ja-v1.0-CrispASR-GGUF-Q3-mixed/tree/8d3b7ab9dd31624b72dd52fe63453ef668d0e66c",
+        "files": [
+          {
+            "path": "haas-ja-v1.0-q3_k-midff-q2_k.gguf",
+            "size": 295117888,
+            "url": "https://hf-mirror.com/strangelab/Haas-ja-v1.0-CrispASR-GGUF-Q3-mixed/resolve/8d3b7ab9dd31624b72dd52fe63453ef668d0e66c/haas-ja-v1.0-q3_k-midff-q2_k.gguf"
+          }
+        ]
+      }
+    }
+  },
+  {
+    "id": "haas-ja-v1.0-crisp-q8-0",
+    "name": "Haas-ja-v1.0 Q8_0",
+    "family": "recognition",
+    "sources": {
+      "huggingface": {
+        "revision": "607fa1450398d589643fbb0e8bb1d0424af68d11",
+        "repositoryUrl": "https://huggingface.co/cstr/Haas-ja-v1.0-GGUF/tree/607fa1450398d589643fbb0e8bb1d0424af68d11",
+        "files": [
+          {
+            "path": "haas-ja-v1.0-q8_0.gguf",
+            "size": 656182656,
+            "url": "https://huggingface.co/cstr/Haas-ja-v1.0-GGUF/resolve/607fa1450398d589643fbb0e8bb1d0424af68d11/haas-ja-v1.0-q8_0.gguf"
+          }
+        ]
+      },
+      "hf-mirror": {
+        "revision": "607fa1450398d589643fbb0e8bb1d0424af68d11",
+        "repositoryUrl": "https://hf-mirror.com/cstr/Haas-ja-v1.0-GGUF/tree/607fa1450398d589643fbb0e8bb1d0424af68d11",
+        "files": [
+          {
+            "path": "haas-ja-v1.0-q8_0.gguf",
+            "size": 656182656,
+            "url": "https://hf-mirror.com/cstr/Haas-ja-v1.0-GGUF/resolve/607fa1450398d589643fbb0e8bb1d0424af68d11/haas-ja-v1.0-q8_0.gguf"
+          }
+        ]
+      }
+    }
+  },
+  {
+    "id": "haas-ja-v1.0-crisp-q4-k",
+    "name": "Haas-ja-v1.0 Q4_K",
+    "family": "recognition",
+    "sources": {
+      "huggingface": {
+        "revision": "607fa1450398d589643fbb0e8bb1d0424af68d11",
+        "repositoryUrl": "https://huggingface.co/cstr/Haas-ja-v1.0-GGUF/tree/607fa1450398d589643fbb0e8bb1d0424af68d11",
+        "files": [
+          {
+            "path": "haas-ja-v1.0-q4_k.gguf",
+            "size": 386398272,
+            "url": "https://huggingface.co/cstr/Haas-ja-v1.0-GGUF/resolve/607fa1450398d589643fbb0e8bb1d0424af68d11/haas-ja-v1.0-q4_k.gguf"
+          }
+        ]
+      },
+      "hf-mirror": {
+        "revision": "607fa1450398d589643fbb0e8bb1d0424af68d11",
+        "repositoryUrl": "https://hf-mirror.com/cstr/Haas-ja-v1.0-GGUF/tree/607fa1450398d589643fbb0e8bb1d0424af68d11",
+        "files": [
+          {
+            "path": "haas-ja-v1.0-q4_k.gguf",
+            "size": 386398272,
+            "url": "https://hf-mirror.com/cstr/Haas-ja-v1.0-GGUF/resolve/607fa1450398d589643fbb0e8bb1d0424af68d11/haas-ja-v1.0-q4_k.gguf"
+          }
+        ]
+      }
+    }
+  },
+  {
+    "id": "haas-ja-v1.0-crisp-f16",
+    "name": "Haas-ja-v1.0 F16",
+    "family": "recognition",
+    "sources": {
+      "huggingface": {
+        "revision": "607fa1450398d589643fbb0e8bb1d0424af68d11",
+        "repositoryUrl": "https://huggingface.co/cstr/Haas-ja-v1.0-GGUF/tree/607fa1450398d589643fbb0e8bb1d0424af68d11",
+        "files": [
+          {
+            "path": "haas-ja-v1.0-f16.gguf",
+            "size": 1232807488,
+            "url": "https://huggingface.co/cstr/Haas-ja-v1.0-GGUF/resolve/607fa1450398d589643fbb0e8bb1d0424af68d11/haas-ja-v1.0-f16.gguf"
+          }
+        ]
+      },
+      "hf-mirror": {
+        "revision": "607fa1450398d589643fbb0e8bb1d0424af68d11",
+        "repositoryUrl": "https://hf-mirror.com/cstr/Haas-ja-v1.0-GGUF/tree/607fa1450398d589643fbb0e8bb1d0424af68d11",
+        "files": [
+          {
+            "path": "haas-ja-v1.0-f16.gguf",
+            "size": 1232807488,
+            "url": "https://hf-mirror.com/cstr/Haas-ja-v1.0-GGUF/resolve/607fa1450398d589643fbb0e8bb1d0424af68d11/haas-ja-v1.0-f16.gguf"
+          }
+        ]
+      }
+    }
+  },
+  {
+    "id": "moss-transcribe-diarize-0.9b-crisp-q4-k",
+    "name": "MOSS-Transcribe-Diarize 0.9B Q4_K",
+    "family": "recognition",
+    "sources": {
+      "huggingface": {
+        "revision": "17b039a39e4cfd4e5f24c26c2a53c4e7ac28f651",
+        "repositoryUrl": "https://huggingface.co/cstr/MOSS-Transcribe-Diarize-GGUF/tree/17b039a39e4cfd4e5f24c26c2a53c4e7ac28f651",
+        "files": [
+          {
+            "path": "moss-transcribe-diarize-0.9b-q4_k.gguf",
+            "size": 1190110816,
+            "url": "https://huggingface.co/cstr/MOSS-Transcribe-Diarize-GGUF/resolve/17b039a39e4cfd4e5f24c26c2a53c4e7ac28f651/moss-transcribe-diarize-0.9b-q4_k.gguf"
+          }
+        ]
+      },
+      "hf-mirror": {
+        "revision": "17b039a39e4cfd4e5f24c26c2a53c4e7ac28f651",
+        "repositoryUrl": "https://hf-mirror.com/cstr/MOSS-Transcribe-Diarize-GGUF/tree/17b039a39e4cfd4e5f24c26c2a53c4e7ac28f651",
+        "files": [
+          {
+            "path": "moss-transcribe-diarize-0.9b-q4_k.gguf",
+            "size": 1190110816,
+            "url": "https://hf-mirror.com/cstr/MOSS-Transcribe-Diarize-GGUF/resolve/17b039a39e4cfd4e5f24c26c2a53c4e7ac28f651/moss-transcribe-diarize-0.9b-q4_k.gguf"
+          }
+        ]
+      }
+    }
+  },
+  {
+    "id": "moss-transcribe-diarize-0.9b-pytorch-bf16",
+    "name": "MOSS-Transcribe-Diarize 0.9B BF16 · PyTorch",
+    "family": "recognition",
+    "sources": {
+      "huggingface": {
+        "revision": "10304d926740cf5a5cee05a268086e3265197910",
+        "repositoryUrl": "https://huggingface.co/OpenMOSS-Team/MOSS-Transcribe-Diarize/tree/10304d926740cf5a5cee05a268086e3265197910",
+        "files": [
+          {
+            "path": "added_tokens.json",
+            "size": 707,
+            "url": "https://huggingface.co/OpenMOSS-Team/MOSS-Transcribe-Diarize/resolve/10304d926740cf5a5cee05a268086e3265197910/added_tokens.json"
+          },
+          {
+            "path": "chat_template.jinja",
+            "size": 4762,
+            "url": "https://huggingface.co/OpenMOSS-Team/MOSS-Transcribe-Diarize/resolve/10304d926740cf5a5cee05a268086e3265197910/chat_template.jinja"
+          },
+          {
+            "path": "config.json",
+            "size": 2335,
+            "url": "https://huggingface.co/OpenMOSS-Team/MOSS-Transcribe-Diarize/resolve/10304d926740cf5a5cee05a268086e3265197910/config.json"
+          },
+          {
+            "path": "configuration_moss_transcribe_diarize.py",
+            "size": 2663,
+            "url": "https://huggingface.co/OpenMOSS-Team/MOSS-Transcribe-Diarize/resolve/10304d926740cf5a5cee05a268086e3265197910/configuration_moss_transcribe_diarize.py"
+          },
+          {
+            "path": "generation_config.json",
+            "size": 107,
+            "url": "https://huggingface.co/OpenMOSS-Team/MOSS-Transcribe-Diarize/resolve/10304d926740cf5a5cee05a268086e3265197910/generation_config.json"
+          },
+          {
+            "path": "merges.txt",
+            "size": 1671853,
+            "url": "https://huggingface.co/OpenMOSS-Team/MOSS-Transcribe-Diarize/resolve/10304d926740cf5a5cee05a268086e3265197910/merges.txt"
+          },
+          {
+            "path": "model-00000-of-00001.safetensors",
+            "size": 1817113576,
+            "url": "https://huggingface.co/OpenMOSS-Team/MOSS-Transcribe-Diarize/resolve/10304d926740cf5a5cee05a268086e3265197910/model-00000-of-00001.safetensors"
+          },
+          {
+            "path": "model.safetensors.index.json",
+            "size": 65401,
+            "url": "https://huggingface.co/OpenMOSS-Team/MOSS-Transcribe-Diarize/resolve/10304d926740cf5a5cee05a268086e3265197910/model.safetensors.index.json"
+          },
+          {
+            "path": "modeling_moss_transcribe_diarize.py",
+            "size": 15101,
+            "url": "https://huggingface.co/OpenMOSS-Team/MOSS-Transcribe-Diarize/resolve/10304d926740cf5a5cee05a268086e3265197910/modeling_moss_transcribe_diarize.py"
+          },
+          {
+            "path": "preprocessor_config.json",
+            "size": 315,
+            "url": "https://huggingface.co/OpenMOSS-Team/MOSS-Transcribe-Diarize/resolve/10304d926740cf5a5cee05a268086e3265197910/preprocessor_config.json"
+          },
+          {
+            "path": "processing_moss_transcribe_diarize.py",
+            "size": 10975,
+            "url": "https://huggingface.co/OpenMOSS-Team/MOSS-Transcribe-Diarize/resolve/10304d926740cf5a5cee05a268086e3265197910/processing_moss_transcribe_diarize.py"
+          },
+          {
+            "path": "processor_config.json",
+            "size": 292,
+            "url": "https://huggingface.co/OpenMOSS-Team/MOSS-Transcribe-Diarize/resolve/10304d926740cf5a5cee05a268086e3265197910/processor_config.json"
+          },
+          {
+            "path": "special_tokens_map.json",
+            "size": 613,
+            "url": "https://huggingface.co/OpenMOSS-Team/MOSS-Transcribe-Diarize/resolve/10304d926740cf5a5cee05a268086e3265197910/special_tokens_map.json"
+          },
+          {
+            "path": "tokenizer.json",
+            "size": 11423222,
+            "url": "https://huggingface.co/OpenMOSS-Team/MOSS-Transcribe-Diarize/resolve/10304d926740cf5a5cee05a268086e3265197910/tokenizer.json"
+          },
+          {
+            "path": "tokenizer_config.json",
+            "size": 503,
+            "url": "https://huggingface.co/OpenMOSS-Team/MOSS-Transcribe-Diarize/resolve/10304d926740cf5a5cee05a268086e3265197910/tokenizer_config.json"
+          },
+          {
+            "path": "vocab.json",
+            "size": 2776833,
+            "url": "https://huggingface.co/OpenMOSS-Team/MOSS-Transcribe-Diarize/resolve/10304d926740cf5a5cee05a268086e3265197910/vocab.json"
+          }
+        ]
+      },
+      "hf-mirror": {
+        "revision": "10304d926740cf5a5cee05a268086e3265197910",
+        "repositoryUrl": "https://hf-mirror.com/OpenMOSS-Team/MOSS-Transcribe-Diarize/tree/10304d926740cf5a5cee05a268086e3265197910",
+        "files": [
+          {
+            "path": "added_tokens.json",
+            "size": 707,
+            "url": "https://hf-mirror.com/OpenMOSS-Team/MOSS-Transcribe-Diarize/resolve/10304d926740cf5a5cee05a268086e3265197910/added_tokens.json"
+          },
+          {
+            "path": "chat_template.jinja",
+            "size": 4762,
+            "url": "https://hf-mirror.com/OpenMOSS-Team/MOSS-Transcribe-Diarize/resolve/10304d926740cf5a5cee05a268086e3265197910/chat_template.jinja"
+          },
+          {
+            "path": "config.json",
+            "size": 2335,
+            "url": "https://hf-mirror.com/OpenMOSS-Team/MOSS-Transcribe-Diarize/resolve/10304d926740cf5a5cee05a268086e3265197910/config.json"
+          },
+          {
+            "path": "configuration_moss_transcribe_diarize.py",
+            "size": 2663,
+            "url": "https://hf-mirror.com/OpenMOSS-Team/MOSS-Transcribe-Diarize/resolve/10304d926740cf5a5cee05a268086e3265197910/configuration_moss_transcribe_diarize.py"
+          },
+          {
+            "path": "generation_config.json",
+            "size": 107,
+            "url": "https://hf-mirror.com/OpenMOSS-Team/MOSS-Transcribe-Diarize/resolve/10304d926740cf5a5cee05a268086e3265197910/generation_config.json"
+          },
+          {
+            "path": "merges.txt",
+            "size": 1671853,
+            "url": "https://hf-mirror.com/OpenMOSS-Team/MOSS-Transcribe-Diarize/resolve/10304d926740cf5a5cee05a268086e3265197910/merges.txt"
+          },
+          {
+            "path": "model-00000-of-00001.safetensors",
+            "size": 1817113576,
+            "url": "https://hf-mirror.com/OpenMOSS-Team/MOSS-Transcribe-Diarize/resolve/10304d926740cf5a5cee05a268086e3265197910/model-00000-of-00001.safetensors"
+          },
+          {
+            "path": "model.safetensors.index.json",
+            "size": 65401,
+            "url": "https://hf-mirror.com/OpenMOSS-Team/MOSS-Transcribe-Diarize/resolve/10304d926740cf5a5cee05a268086e3265197910/model.safetensors.index.json"
+          },
+          {
+            "path": "modeling_moss_transcribe_diarize.py",
+            "size": 15101,
+            "url": "https://hf-mirror.com/OpenMOSS-Team/MOSS-Transcribe-Diarize/resolve/10304d926740cf5a5cee05a268086e3265197910/modeling_moss_transcribe_diarize.py"
+          },
+          {
+            "path": "preprocessor_config.json",
+            "size": 315,
+            "url": "https://hf-mirror.com/OpenMOSS-Team/MOSS-Transcribe-Diarize/resolve/10304d926740cf5a5cee05a268086e3265197910/preprocessor_config.json"
+          },
+          {
+            "path": "processing_moss_transcribe_diarize.py",
+            "size": 10975,
+            "url": "https://hf-mirror.com/OpenMOSS-Team/MOSS-Transcribe-Diarize/resolve/10304d926740cf5a5cee05a268086e3265197910/processing_moss_transcribe_diarize.py"
+          },
+          {
+            "path": "processor_config.json",
+            "size": 292,
+            "url": "https://hf-mirror.com/OpenMOSS-Team/MOSS-Transcribe-Diarize/resolve/10304d926740cf5a5cee05a268086e3265197910/processor_config.json"
+          },
+          {
+            "path": "special_tokens_map.json",
+            "size": 613,
+            "url": "https://hf-mirror.com/OpenMOSS-Team/MOSS-Transcribe-Diarize/resolve/10304d926740cf5a5cee05a268086e3265197910/special_tokens_map.json"
+          },
+          {
+            "path": "tokenizer.json",
+            "size": 11423222,
+            "url": "https://hf-mirror.com/OpenMOSS-Team/MOSS-Transcribe-Diarize/resolve/10304d926740cf5a5cee05a268086e3265197910/tokenizer.json"
+          },
+          {
+            "path": "tokenizer_config.json",
+            "size": 503,
+            "url": "https://hf-mirror.com/OpenMOSS-Team/MOSS-Transcribe-Diarize/resolve/10304d926740cf5a5cee05a268086e3265197910/tokenizer_config.json"
+          },
+          {
+            "path": "vocab.json",
+            "size": 2776833,
+            "url": "https://hf-mirror.com/OpenMOSS-Team/MOSS-Transcribe-Diarize/resolve/10304d926740cf5a5cee05a268086e3265197910/vocab.json"
+          }
+        ]
+      },
+      "modelscope": {
+        "revision": "128f95f4ac16b0c4a1968888fc7770c4d12d62fb",
+        "repositoryUrl": "https://modelscope.cn/models/OpenMOSS/MOSS-Transcribe-Diarize/files?Revision=128f95f4ac16b0c4a1968888fc7770c4d12d62fb",
+        "files": [
+          {
+            "path": "added_tokens.json",
+            "size": 707,
+            "url": "https://www.modelscope.cn/models/OpenMOSS/MOSS-Transcribe-Diarize/resolve/128f95f4ac16b0c4a1968888fc7770c4d12d62fb/added_tokens.json"
+          },
+          {
+            "path": "chat_template.jinja",
+            "size": 4762,
+            "url": "https://www.modelscope.cn/models/OpenMOSS/MOSS-Transcribe-Diarize/resolve/128f95f4ac16b0c4a1968888fc7770c4d12d62fb/chat_template.jinja"
+          },
+          {
+            "path": "config.json",
+            "size": 2335,
+            "url": "https://www.modelscope.cn/models/OpenMOSS/MOSS-Transcribe-Diarize/resolve/128f95f4ac16b0c4a1968888fc7770c4d12d62fb/config.json"
+          },
+          {
+            "path": "configuration_moss_transcribe_diarize.py",
+            "size": 2663,
+            "url": "https://www.modelscope.cn/models/OpenMOSS/MOSS-Transcribe-Diarize/resolve/128f95f4ac16b0c4a1968888fc7770c4d12d62fb/configuration_moss_transcribe_diarize.py"
+          },
+          {
+            "path": "generation_config.json",
+            "size": 107,
+            "url": "https://www.modelscope.cn/models/OpenMOSS/MOSS-Transcribe-Diarize/resolve/128f95f4ac16b0c4a1968888fc7770c4d12d62fb/generation_config.json"
+          },
+          {
+            "path": "merges.txt",
+            "size": 1671853,
+            "url": "https://www.modelscope.cn/models/OpenMOSS/MOSS-Transcribe-Diarize/resolve/128f95f4ac16b0c4a1968888fc7770c4d12d62fb/merges.txt"
+          },
+          {
+            "path": "model-00000-of-00001.safetensors",
+            "size": 1817113576,
+            "url": "https://www.modelscope.cn/models/OpenMOSS/MOSS-Transcribe-Diarize/resolve/128f95f4ac16b0c4a1968888fc7770c4d12d62fb/model-00000-of-00001.safetensors"
+          },
+          {
+            "path": "model.safetensors.index.json",
+            "size": 65401,
+            "url": "https://www.modelscope.cn/models/OpenMOSS/MOSS-Transcribe-Diarize/resolve/128f95f4ac16b0c4a1968888fc7770c4d12d62fb/model.safetensors.index.json"
+          },
+          {
+            "path": "modeling_moss_transcribe_diarize.py",
+            "size": 15101,
+            "url": "https://www.modelscope.cn/models/OpenMOSS/MOSS-Transcribe-Diarize/resolve/128f95f4ac16b0c4a1968888fc7770c4d12d62fb/modeling_moss_transcribe_diarize.py"
+          },
+          {
+            "path": "preprocessor_config.json",
+            "size": 315,
+            "url": "https://www.modelscope.cn/models/OpenMOSS/MOSS-Transcribe-Diarize/resolve/128f95f4ac16b0c4a1968888fc7770c4d12d62fb/preprocessor_config.json"
+          },
+          {
+            "path": "processing_moss_transcribe_diarize.py",
+            "size": 10975,
+            "url": "https://www.modelscope.cn/models/OpenMOSS/MOSS-Transcribe-Diarize/resolve/128f95f4ac16b0c4a1968888fc7770c4d12d62fb/processing_moss_transcribe_diarize.py"
+          },
+          {
+            "path": "processor_config.json",
+            "size": 292,
+            "url": "https://www.modelscope.cn/models/OpenMOSS/MOSS-Transcribe-Diarize/resolve/128f95f4ac16b0c4a1968888fc7770c4d12d62fb/processor_config.json"
+          },
+          {
+            "path": "special_tokens_map.json",
+            "size": 613,
+            "url": "https://www.modelscope.cn/models/OpenMOSS/MOSS-Transcribe-Diarize/resolve/128f95f4ac16b0c4a1968888fc7770c4d12d62fb/special_tokens_map.json"
+          },
+          {
+            "path": "tokenizer.json",
+            "size": 11423222,
+            "url": "https://www.modelscope.cn/models/OpenMOSS/MOSS-Transcribe-Diarize/resolve/128f95f4ac16b0c4a1968888fc7770c4d12d62fb/tokenizer.json"
+          },
+          {
+            "path": "tokenizer_config.json",
+            "size": 503,
+            "url": "https://www.modelscope.cn/models/OpenMOSS/MOSS-Transcribe-Diarize/resolve/128f95f4ac16b0c4a1968888fc7770c4d12d62fb/tokenizer_config.json"
+          },
+          {
+            "path": "vocab.json",
+            "size": 2776833,
+            "url": "https://www.modelscope.cn/models/OpenMOSS/MOSS-Transcribe-Diarize/resolve/128f95f4ac16b0c4a1968888fc7770c4d12d62fb/vocab.json"
+          }
+        ]
+      }
+    }
+  },
+  {
+    "id": "moss-transcribe-diarize-0.9b-onnx-int4",
+    "name": "MOSS-Transcribe-Diarize 0.9B INT4 · ONNX",
+    "family": "recognition",
+    "sources": {
+      "huggingface": {
+        "revision": "31cef6bda556ba4b7af6bdec36e04d97dd790211",
+        "repositoryUrl": "https://huggingface.co/moonbox-dev/MOSS-Transcribe-Diarize-ONNX/tree/31cef6bda556ba4b7af6bdec36e04d97dd790211",
+        "files": [
+          {
+            "path": "int4/audio_encoder.onnx",
+            "size": 207950949,
+            "url": "https://huggingface.co/moonbox-dev/MOSS-Transcribe-Diarize-ONNX/resolve/31cef6bda556ba4b7af6bdec36e04d97dd790211/int4/audio_encoder.onnx"
+          },
+          {
+            "path": "int4/config.json",
+            "size": 513,
+            "url": "https://huggingface.co/moonbox-dev/MOSS-Transcribe-Diarize-ONNX/resolve/31cef6bda556ba4b7af6bdec36e04d97dd790211/int4/config.json"
+          },
+          {
+            "path": "int4/decoder.onnx",
+            "size": 326171,
+            "url": "https://huggingface.co/moonbox-dev/MOSS-Transcribe-Diarize-ONNX/resolve/31cef6bda556ba4b7af6bdec36e04d97dd790211/int4/decoder.onnx"
+          },
+          {
+            "path": "int4/decoder.onnx.data",
+            "size": 368926720,
+            "url": "https://huggingface.co/moonbox-dev/MOSS-Transcribe-Diarize-ONNX/resolve/31cef6bda556ba4b7af6bdec36e04d97dd790211/int4/decoder.onnx.data"
+          },
+          {
+            "path": "int4/embed.onnx",
+            "size": 155886643,
+            "url": "https://huggingface.co/moonbox-dev/MOSS-Transcribe-Diarize-ONNX/resolve/31cef6bda556ba4b7af6bdec36e04d97dd790211/int4/embed.onnx"
+          },
+          {
+            "path": "int4/tokenizer.json",
+            "size": 11423222,
+            "url": "https://huggingface.co/moonbox-dev/MOSS-Transcribe-Diarize-ONNX/resolve/31cef6bda556ba4b7af6bdec36e04d97dd790211/int4/tokenizer.json"
+          }
+        ]
+      },
+      "hf-mirror": {
+        "revision": "31cef6bda556ba4b7af6bdec36e04d97dd790211",
+        "repositoryUrl": "https://hf-mirror.com/moonbox-dev/MOSS-Transcribe-Diarize-ONNX/tree/31cef6bda556ba4b7af6bdec36e04d97dd790211",
+        "files": [
+          {
+            "path": "int4/audio_encoder.onnx",
+            "size": 207950949,
+            "url": "https://hf-mirror.com/moonbox-dev/MOSS-Transcribe-Diarize-ONNX/resolve/31cef6bda556ba4b7af6bdec36e04d97dd790211/int4/audio_encoder.onnx"
+          },
+          {
+            "path": "int4/config.json",
+            "size": 513,
+            "url": "https://hf-mirror.com/moonbox-dev/MOSS-Transcribe-Diarize-ONNX/resolve/31cef6bda556ba4b7af6bdec36e04d97dd790211/int4/config.json"
+          },
+          {
+            "path": "int4/decoder.onnx",
+            "size": 326171,
+            "url": "https://hf-mirror.com/moonbox-dev/MOSS-Transcribe-Diarize-ONNX/resolve/31cef6bda556ba4b7af6bdec36e04d97dd790211/int4/decoder.onnx"
+          },
+          {
+            "path": "int4/decoder.onnx.data",
+            "size": 368926720,
+            "url": "https://hf-mirror.com/moonbox-dev/MOSS-Transcribe-Diarize-ONNX/resolve/31cef6bda556ba4b7af6bdec36e04d97dd790211/int4/decoder.onnx.data"
+          },
+          {
+            "path": "int4/embed.onnx",
+            "size": 155886643,
+            "url": "https://hf-mirror.com/moonbox-dev/MOSS-Transcribe-Diarize-ONNX/resolve/31cef6bda556ba4b7af6bdec36e04d97dd790211/int4/embed.onnx"
+          },
+          {
+            "path": "int4/tokenizer.json",
+            "size": 11423222,
+            "url": "https://hf-mirror.com/moonbox-dev/MOSS-Transcribe-Diarize-ONNX/resolve/31cef6bda556ba4b7af6bdec36e04d97dd790211/int4/tokenizer.json"
+          }
+        ]
+      }
+    }
+  },
+  {
     "id": "translategemma-4b-onnx-q4f16",
     "name": "TranslateGemma 4B Q4F16",
     "family": "translation",

@@ -12,7 +12,7 @@ import { Card, CardAction, CardContent, CardDescription, CardHeader, CardTitle }
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible'
 import { Spinner } from '@/components/ui/spinner'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
-import { Empty } from '@/components/ui/empty'
+import { EmptyState } from '@/components/ui/empty'
 import { actions, isEngineConnected, stores, useStore } from '@/store'
 import { useI18n } from '@/i18n'
 import { offlineActions, offlineStore } from '@/store/offlineStore'
@@ -127,10 +127,7 @@ export default function DownloadsPage() {
           </CardHeader>
         </Card>)}
       </div> : (
-        <Empty className="gap-[var(--label-gap)] text-muted-foreground">
-          <Download className="size-[var(--space-4)]" aria-hidden="true" />
-          <p className="type-body">{t('models.downloadsEmpty')}</p>
-        </Empty>
+        <EmptyState icon={Download} label={t('models.downloadsEmpty')} />
       )}
     </div>
   )

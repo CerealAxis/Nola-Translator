@@ -1,8 +1,10 @@
 import type { ResourceRecord } from '@/bridge'
 
-export type RecommendedFamily = 'whisper' | 'translategemma' | 'moss-tts' | 'qwen' | 'sensevoice' | 'funasr' | 'vibevoice' | 'mimo' | 'qwen35' | 'tts' | 'kokoro' | 'piper' | 'cosyvoice3' | 'hymt2' | 'hymt3' | 'index' | 'other'
+export type RecommendedFamily = 'haas' | 'moss-asr' | 'whisper' | 'translategemma' | 'moss-tts' | 'qwen' | 'sensevoice' | 'funasr' | 'vibevoice' | 'mimo' | 'qwen35' | 'tts' | 'kokoro' | 'piper' | 'cosyvoice3' | 'hymt2' | 'hymt3' | 'index' | 'other'
 
 export const FAMILY_NAMES: Record<RecommendedFamily, string> = {
+  haas: 'Haas-ja-v1.0',
+  'moss-asr': 'MOSS-Transcribe-Diarize',
   whisper: 'Whisper',
   translategemma: 'TranslateGemma',
   'moss-tts': 'MOSS-TTS',
@@ -28,6 +30,8 @@ export function isQwen3TtsRecord(record: Pick<ResourceRecord, 'kind' | 'resource
 
 export function familyOf(record: ResourceRecord): RecommendedFamily {
   const id = record.resourceId
+  if (id.startsWith('haas-ja-')) return 'haas'
+  if (id.startsWith('moss-transcribe-diarize-')) return 'moss-asr'
   if (id.startsWith('whisper-')) return 'whisper'
   if (id.startsWith('translategemma-')) return 'translategemma'
   if (id.startsWith('tts-moss-tts-')) return 'moss-tts'

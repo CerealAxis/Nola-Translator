@@ -120,7 +120,8 @@ export function speechSpans(log: string, duration: number) {
       spans.push({ start, end: start + 20 })
       start += 20
     }
-    if (end - start >= 0.15) spans.push({ start, end })
+    // Match the 16 kHz PCM offsets used by the clip reader.
+    if (Math.round(end * 16000) > Math.round(start * 16000)) spans.push({ start, end })
   }
   for (const match of log.matchAll(/silence_(start|end): ([-\d.]+)/g)) {
     const boundary = Math.max(0, Math.min(duration, Number(match[2])))
@@ -143,7 +144,7 @@ export function speechLevels(levels: number[], samples: number, rate: number) {
   let last = -1
   let threshold = -50
   function finish() {
-    if (start >= 0 && last - start >= 3) {
+    if (start >= 0 && start * 0.04 < samples / rate) {
       spans.push({ start: Math.max(0, start * 0.04 - 0.1), end: Math.min(samples / rate, last * 0.04 + 0.14) })
     }
     start = -1

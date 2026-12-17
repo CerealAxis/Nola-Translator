@@ -1,12 +1,9 @@
 import { useEffect, useState } from 'react'
-import { PageHeader } from '@/components/primitives/PageHeader'
 import { notifyError } from '@/components/primitives/notify'
 import { Button } from '@/components/ui/button'
 import { useI18n } from '@/i18n'
 import { useRoute } from '@/routes'
 import { actions, getBridge } from '@/store'
-import { ObsCaptions } from './ObsCaptions'
-import { ShareCaptions } from './ShareCaptions'
 
 export function useWorkspaceOverlay() {
   const { t } = useI18n()
@@ -50,24 +47,17 @@ export function useWorkspaceOverlay() {
   return { visible, busy, toggle }
 }
 
-interface WorkspaceToolbarProps {
-  title: string
+export function WorkspaceToolbar({ settingsPath, overlay }: {
   settingsPath: string
-  meeting?: boolean
-  overlay: ReturnType<typeof useWorkspaceOverlay>
-}
-
-export function WorkspaceToolbar({ title, settingsPath, overlay, meeting }: WorkspaceToolbarProps) {
+  overlay?: ReturnType<typeof useWorkspaceOverlay>
+}) {
   const { t } = useI18n()
   const { navigate } = useRoute()
-  return (
-    <PageHeader title={title} actions={<>
-        <Button variant="secondary" onClick={() => navigate(settingsPath)}>{t('nav.settings')}</Button>
-        <Button variant="secondary" aria-pressed={overlay.visible} aria-busy={overlay.busy} disabled={overlay.busy} onClick={() => void overlay.toggle()}>
-          {t('workspaceUi.openOverlay')}
-        </Button>
-        <ObsCaptions meeting={meeting} />
-        <ShareCaptions meeting={meeting} />
-    </>} />
-  )
+  return <>
+    <Button variant="secondary" onClick={() => navigate(settingsPath)}>{t('nav.settings')}</Button>
+    {overlay && <Button variant="secondary" aria-pressed={overlay.visible} aria-busy={overlay.busy}
+      disabled={overlay.busy} onClick={() => void overlay.toggle()}>
+      {t('workspaceUi.openOverlay')}
+    </Button>}
+  </>
 }

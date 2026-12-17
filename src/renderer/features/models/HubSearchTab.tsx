@@ -6,11 +6,11 @@ import { Card } from '@/components/ui/card'
 import { DialogHeader, DialogFooter } from '@/components/ui/dialog'
 import { TabsRoot, TabsList, TabsTrigger } from '@/components/ui'
 
-import { AlertTriangle, GripHorizontal, Search, X } from 'lucide-react'
+import { SearchX, AlertTriangle, GripHorizontal, Search, X } from 'lucide-react'
 import { AnimatePresence, motion, useIsPresent } from 'motion/react'
 import { usePrefersReducedMotion } from '@/theme/motion-preferences'
 import { Button } from '@/components/ui/button'
-import { Empty, EmptyTitle } from '@/components/ui/empty'
+import { EmptyState } from '@/components/ui/empty'
 
 import { configurationOf } from '../../../shared/model-capabilities'
 import { ModelConfigurationDialog } from './ModelConfigurationDialog'
@@ -319,9 +319,9 @@ export function HubSearchTab({ onGoSources }: HubSearchTabProps) {
   const descriptionOf = (summary: HubModelSummary) => summary.description
     ?? descriptions[summary.repo] ?? ''
 
-  return <div className="flex flex-col gap-4">
+  return <div className="models-search flex flex-col gap-4">
     <DownloadSourceDialog record={downloadTarget ? {
-      resourceId: `hub:${downloadTarget.summary.repo}`,
+      resourceId: downloadTarget.summary.resourceId,
       name: downloadTarget.summary.repo,
     } : null} onClose={() => setDownloadTarget(null)} onSelect={source => {
       const target = downloadTarget
@@ -347,9 +347,7 @@ export function HubSearchTab({ onGoSources }: HubSearchTabProps) {
       </TabsList>
     </TabsRoot>
     {awaiting ? <SearchSkeletons /> : null}
-    {!awaiting && !failed && !nextCursor && visible.length === 0 ? <Empty>
-      <EmptyTitle>{t('models.noResults')}</EmptyTitle>
-    </Empty> : null}
+    {!awaiting && !failed && !nextCursor && visible.length === 0 ? <EmptyState icon={SearchX} label={t('models.noResults')} /> : null}
     {!awaiting && !failed && visible.length > 0 ? <div className="models-grid relative">
       <AnimatePresence initial={false} mode="popLayout">
       {visible.map((hit) => {
@@ -360,16 +358,18 @@ export function HubSearchTab({ onGoSources }: HubSearchTabProps) {
         const liveId = live?.resourceId ?? summary.resourceId
         return <HubResultMotion key={summary.repo}><ModelCard record={record} className="models-card--hub"
           supportedEngines={summary.compatibility?.compatible
-            ? [summary.compatibility.loader === 'llama.cpp' ? 'llama' : 'pytorch'] : undefined}
+            ? [summary.compatibility.loader === 'llama.cpp' ? 'llama'
+              : summary.compatibility.loader === 'crisp' || summary.compatibility.loader === 'onnx'
+                ? summary.compatibility.loader : 'pytorch'] : undefined}
           descriptionLoading={loadingDescription}
           descriptionFallback={t('models.noDescription')}
-          metadata={`${summary.author ?? summary.repo.split('/')[0]} · ${summary.formats?.includes('gguf') || summary.hasGguf ? 'GGUF' : 'PyTorch'}`}
+          metadata={`${summary.author ?? summary.repo.split('/')[0]} · ${summary.formats?.includes('gguf') || summary.hasGguf ? 'GGUF' : summary.formats?.includes('onnx') ? 'ONNX' : 'PyTorch'}`}
           busy={busyIds.includes(liveId) || busyIds.includes(summary.repo)}
           onInstall={() => install(hit)}
           onCancel={() => { void actions.models.manageResource(liveId, 'cancel').catch((cause: unknown) => {
             notifyError(t('modelsSettingsUi.cancelDownloadFailed'), { cause })
           }) }}
-          footer={<div className="flex flex-wrap gap-[var(--space-1)]">{live?.installed ? <Button variant="secondary" onClick={() => setConfiguring(live)}>{t(configurationOf(live) ? 'modelConfig.edit' : 'modelConfig.configure')}</Button> : null}<Button variant="secondary" size="sm" onClick={() => setDetail(hit)}>
+          footer={<div className="flex flex-wrap gap-[var(--space-1)]">{live?.installed && live.resourceId.startsWith('hub:') ? <Button variant="secondary" onClick={() => setConfiguring(live)}>{t(configurationOf(live) ? 'modelConfig.edit' : 'modelConfig.configure')}</Button> : null}<Button variant="secondary" size="sm" onClick={() => setDetail(hit)}>
             {t('models.openDetails')}
           </Button></div>} /></HubResultMotion>
       })}

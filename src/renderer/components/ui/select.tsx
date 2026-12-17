@@ -2,6 +2,13 @@ import * as React from "react"
 import { Select as SelectPrimitive } from "@base-ui/react/select"
 import { cn } from "@/lib/utils"
 import { ChevronDownIcon, CheckIcon } from "lucide-react"
+import { TruncatedText } from "./tooltip"
+
+function selectText(content: React.ReactNode, detail?: string) {
+  return typeof content === "string" && content
+    ? <TruncatedText detail={detail} overflowOnly>{content}</TruncatedText>
+    : content
+}
 
 const Select = SelectPrimitive.Root
 
@@ -15,13 +22,15 @@ function SelectGroup({ className, ...props }: SelectPrimitive.Group.Props) {
   )
 }
 
-function SelectValue({ className, ...props }: SelectPrimitive.Value.Props) {
+function SelectValue({ className, children, detail, ...props }: SelectPrimitive.Value.Props & { detail?: string }) {
   return (
     <SelectPrimitive.Value
       data-slot="select-value"
       className={cn("select__value", className)}
       {...props}
-    />
+    >
+      {typeof children === "function" ? value => selectText(children(value), detail) : selectText(children, detail)}
+    </SelectPrimitive.Value>
   )
 }
 
@@ -120,8 +129,9 @@ function SelectFieldLabel({ className, ...props }: SelectFieldLabelProps) {
 function SelectItem({
   className,
   children,
+  detail,
   ...props
-}: SelectPrimitive.Item.Props) {
+}: SelectPrimitive.Item.Props & { detail?: string }) {
   return (
     <SelectPrimitive.Item
       data-slot="select-item"
@@ -132,7 +142,7 @@ function SelectItem({
       {...props}
     >
       <SelectPrimitive.ItemText className="select__item-text">
-        {children}
+        {selectText(children, detail)}
       </SelectPrimitive.ItemText>
       <SelectPrimitive.ItemIndicator
         render={

@@ -1,7 +1,8 @@
 "use client";
 
+import { EmptyState } from '@/components/ui/empty'
 import { useId, type ComponentProps } from "react";
-import { BookmarkIcon } from "lucide-react";
+import { SearchX, BookmarkIcon } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { field, mono, paper } from "./surfaces";
 
@@ -175,9 +176,7 @@ export function PromptLibrary({
         })}
       </div>
       {matches.length === 0 && (
-        <span className="text-muted-foreground block px-2 py-3 text-center type-muted break-words">
-          {(labels?.noMatches ?? ((q) => `Nothing matches “${q}”`))(query)}
-        </span>
+        <EmptyState icon={SearchX} className="break-words" label={labels?.noMatches?.(query) ?? "No matches"} />
       )}
 
       {selected && (

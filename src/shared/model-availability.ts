@@ -1,7 +1,7 @@
 import { astrBotSpeechBinding, astrBotSpeechPreset } from './astrbot-speech-presets'
 import { customCredentialSlot } from './custom-models'
 import { cloudModelsOf } from './cloud-models'
-import { recognitionLabel, remoteSourceLanguages } from './cloud-config'
+import { ALIYUN_LANGUAGES, recognitionLabel, remoteSourceLanguages } from './cloud-config'
 import { INDEX_TRANSLATE_LANGUAGES, INDEX_TRANSLATE_MODEL_IDS, INDEX_TRANSLATE_TRANSFORMERS_MODEL_IDS } from './index-translate'
 import { LANGUAGE_CODES } from './languages'
 import type { AvailableGatewayModel, GatewayCapability } from './model-gateway'
@@ -11,7 +11,7 @@ import { ttsCatalogCapabilities } from './tts/catalog'
 import { ttsLanguageCompatibility } from './tts/compatibility'
 import { mergeTtsCapabilities } from './tts/capability-overrides'
 import type { ResourceRecord } from './contracts'
-import { configurationOf, recognitionLanguages } from './model-capabilities'
+import { configurationOf, needsModelConfiguration, recognitionLanguages } from './model-capabilities'
 import { QWEN35_MODEL_IDS } from './qwen35'
 
 export function onDemandLocalModels(settings: AppSettings, resources: readonly ResourceRecord[], kind: GatewayCapability): AvailableGatewayModel[] {
@@ -22,11 +22,18 @@ export function onDemandLocalModels(settings: AppSettings, resources: readonly R
     if (!record.installed || record.kind !== resourceKind || !isModelEnabled(settings, kind, binding)) return []
     if (kind === 'llm' && !QWEN35_MODEL_IDS.some(id => id === record.resourceId)) return []
     const capability = configurationOf(record)
+    if (needsModelConfiguration(record)) return []
     return [{ binding, name: record.name, kind, origin: 'gateway', free: true,
       sourceLanguages: kind === 'asr' ? recognitionLanguages(record) : kind === 'ocr' ? ['auto', ...record.languages] : capability?.sourceLanguages,
       targetLanguages: kind === 'tts' ? record.resourceId.includes('kokoro') ? ['en'] : record.languages : capability?.targetLanguages,
       images: [...INDEX_TRANSLATE_MODEL_IDS, ...INDEX_TRANSLATE_TRANSFORMERS_MODEL_IDS].some(id => id === record.resourceId) }]
   })
+}
+
+export function cloudTranslationLanguages(binding: string) {
+  const targetLanguages = binding === 'cloud:recognition' ? ALIYUN_LANGUAGES
+    : binding === 'cloud:index-translate' ? INDEX_TRANSLATE_LANGUAGES : LANGUAGE_CODES
+  return { sourceLanguages: binding === 'cloud:mymemory' ? LANGUAGE_CODES : ['auto', ...targetLanguages], targetLanguages }
 }
 
 /** The main process supplies credential presence; this catalog never reads or returns secrets. */
@@ -58,8 +65,7 @@ export function buildConfiguredCloudModels(settings: AppSettings, credentials: R
     }
     if (model.id === 'cloud' || model.id === 'recognition') continue
     add({ binding: `cloud:${model.id}`, name: providers[model.id] ?? model.id, kind: 'mt', origin: 'cloud', free: model.free,
-      sourceLanguages: model.id === 'index-translate' ? ['auto', ...INDEX_TRANSLATE_LANGUAGES] : model.id === 'mymemory' ? LANGUAGE_CODES : ['auto', ...LANGUAGE_CODES],
-      targetLanguages: model.id === 'index-translate' ? INDEX_TRANSLATE_LANGUAGES : LANGUAGE_CODES,
+      ...cloudTranslationLanguages(`cloud:${model.id}`),
       images: model.id === 'index-translate' })
   }
   return result

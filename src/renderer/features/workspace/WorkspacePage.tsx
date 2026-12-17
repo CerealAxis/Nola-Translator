@@ -6,14 +6,12 @@ import { useSubtitleSegments } from '../settings/word-rules/useSubtitleSegments'
 import { useCallback, useEffect, useRef, useState } from 'react'
 
 import { Button } from '@/components/ui/button'
-import { Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from '@/components/ui/empty'
-import { Card } from '@/components/ui/card'
-import { Captions } from 'lucide-react'
+import { ContentProgress, EmptyState } from '@/components/ui/empty'
+import { Unplug } from 'lucide-react'
 
-import type { SessionState } from '@/store'
 import { actions, getBridge, sessionStore, stores, useStore } from '@/store'
 import { findMissingResource, unsupportedRecognitionLanguageOf } from '@/store/sessionStore'
-import { LiveTranscript, PlaybackTools, useInputStatus } from './LiveControls'
+import { CaptionStatus, LiveTranscript, PlaybackTools, useInputStatus } from './LiveControls'
 import { liveText } from '@/i18n/live-translation'
 import { probeAudioDevices } from '@/store/modelStore'
 import { notifyError, notifyGatewayStartIssue, notifySuccess, notifyWarning, sessionConflictMessage } from '@/components/primitives/notify'
@@ -78,15 +76,6 @@ export function WorkspacePage() {
       notifyWarning(t(errorCopyOf(errorCode, 'stop').message), { supportCode: supportErrorCodeForCause(errorCode) })
     }
   }, [errorCode, errorRequestId, floating.visible, status, t])
-  /**
-   * `starting` is not active: the engine is still handshaking, so the guide
-   * block stays and its CTA becomes pending. Switching to the transcript here
-   * would make the button vanish on press, leaving an empty stage where "no
-   * reaction" and "connecting" look identical.
-   *
-   * `stopping` is active: the transcript holds the last view, and stopping is
-   * not interruptible.
-   */
   const active = status === 'running' || status === 'paused' || status === 'stopping'
 
   // -- Open the session details dialog ------------------------------------
@@ -96,6 +85,17 @@ export function WorkspacePage() {
     setDraft({ title: '', keepAudio: settings?.recording.keepAudio ?? true, replaceId })
     setSetupOpen(true)
   }, [settings])
+
+  const recovering = session.engineStatus === 'recovering'
+  const interrupted = session.interrupted && session.liveConfig && status !== 'starting'
+  const starting = status === 'starting'
+  const engineFailed = session.engineStatus === 'failed'
+  useEffect(() => {
+    if (engineFailed && !active) notifyError(t('errors.engineNotReady'), {
+      supportCode: 'ENG-001',
+      action: { label: t('errors.engineNotReadyAction'), onPress: openSetup },
+    })
+  }, [active, engineFailed, openSetup, t])
 
   const handledStart = useRef(false)
   useEffect(() => {
@@ -248,7 +248,10 @@ export function WorkspacePage() {
   const audioLabel = audioSource === 'defaultOutput' ? t('workspaceUi.systemAudio')
     : devices.find(device => device.deviceId === audioSource)?.name ?? (audioSource.startsWith('process:') ? t('session.applicationAudioUnavailable') : audioSource)
   const timer = <SessionBar
-    tools={<PlaybackTools key={session.sessionId} session={session} />}
+    tools={<>
+      <PlaybackTools key={session.sessionId} session={session} />
+      <WorkspaceToolbar settingsPath={pathOf('overlay')} overlay={floating} />
+    </>}
     backlogMs={session.backlogMs} status={status} pausePending={session.pausePending} elapsedMs={session.elapsedMs}
     audioLabel={inputStatus ? audioLabel + ' · ' + inputStatus : audioLabel}
     playbackPhase={session.playbackPhase} waitingSpeechCount={session.waitingSpeechCount} playbackJob={session.playbackJob}
@@ -265,30 +268,23 @@ export function WorkspacePage() {
       className="nola-workspace"
     >
       <FeatureActivityNotice />
-      <WorkspaceToolbar
-        title={t('home.quickStart')}
-        overlay={floating}
-        settingsPath={pathOf('overlay')}
-      />
-
-      <Card className="nola-workspace-transcript">
+      <div className="nola-workspace-transcript">
         {active ? (
           <LiveTranscript key={session.sessionId} subtitle={subtitle} session={session} sourceOnly={targetLanguage === NO_TRANSLATION_LANGUAGE} />
-        ) : session.interrupted && session.liveConfig && status !== 'starting' ? (
-          <Empty className="nola-workspace-empty">
-            <EmptyHeader>
-              <EmptyTitle>{liveText(language, 'interrupted')}</EmptyTitle>
-              <EmptyDescription>{audioDeviceNameOf(session.liveConfig.audioSource, devices, t('overlay.selectedAudioDevice'))}</EmptyDescription>
-            </EmptyHeader>
-            <EmptyContent className="flex-row justify-center">
-              <Button variant="secondary" onClick={openSetup}>{t('nav.settings')}</Button>
-              <Button disabled={status !== 'idle' || session.engineStatus === 'recovering'} onClick={() => void recover()}>{t('workspace.resume')}</Button>
-            </EmptyContent>
-          </Empty>
-        ) : <IdleGuide starting={status === 'starting'} engineStatus={session.engineStatus} onStart={openSetup} />}
-      </Card>
+        ) : recovering ? (
+          <ContentProgress label={t('workspaceUi.engineRecovering')} />
+        ) : interrupted ? (
+          <EmptyState icon={Unplug} label={liveText(language, 'interrupted')} />
+        ) : <CaptionStatus status={status} />}
+      </div>
 
-      {active ? timer : null}
+      {active ? timer : !starting && !recovering && (
+        <footer className="nola-workspace-session-bar justify-end">
+          <WorkspaceToolbar settingsPath={pathOf('overlay')} />
+          {interrupted ? <Button disabled={status !== 'idle'} onClick={() => void recover()}>{t('workspace.resume')}</Button>
+            : <Button onClick={openSetup}><RunActionLabel /></Button>}
+        </footer>
+      )}
 
       <SessionSetupDialog
         isOpen={setupOpen && draft !== null && (!draft.replaceId || draft.replaceId === session.sessionId)}
@@ -308,56 +304,3 @@ export function WorkspacePage() {
 }
 
 const EMPTY_DRAFT: SetupDraft = { title: '', keepAudio: true }
-
-function IdleGuide({
-  starting,
-  engineStatus,
-  onStart,
-}: {
-  starting: boolean
-  engineStatus: SessionState['engineStatus']
-  onStart: () => void
-}) {
-  const { t } = useI18n()
-  const failureToastShown = useRef(false)
-  useEffect(() => {
-    if (engineStatus !== 'failed') {
-      failureToastShown.current = false
-      return
-    }
-    if (failureToastShown.current) return
-    failureToastShown.current = true
-    notifyError(t('errors.engineNotReady'), {
-      supportCode: 'ENG-001',
-      action: { label: t('errors.engineNotReadyAction'), onPress: onStart },
-    })
-  }, [engineStatus, onStart, t])
-  return (
-    <Empty className="nola-workspace-empty">
-      <EmptyHeader>
-        <EmptyMedia variant="icon"><Captions aria-hidden="true" /></EmptyMedia>
-        <EmptyTitle>{t('workspaceUi.idleTitle')}</EmptyTitle>
-        <EmptyDescription>{t('workspace.nothingYetHint')}</EmptyDescription>
-      </EmptyHeader>
-      <EmptyContent>
-        {engineStatus === 'recovering' ? (
-          <p className="type-muted flex items-center gap-2 text-muted">
-            <span className="size-1.5 shrink-0 rounded-full bg-warning" aria-hidden="true" />
-            {t('workspaceUi.engineRecovering')}
-          </p>
-        ) : null}
-        <Button
-          variant="default"
-          size="default"
-          onClick={onStart}
-          aria-busy={starting}
-          disabled={starting}
-        >
-          <RunActionLabel busy={starting} />
-        </Button>
-      </EmptyContent>
-    </Empty>
-  )
-}
-
-/** A ready-made line for a toast, from the same table. */

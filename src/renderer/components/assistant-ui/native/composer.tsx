@@ -25,6 +25,7 @@ import {
   XIcon,
   type LucideIcon,
 } from "lucide-react";
+import { TruncatedText } from "@/components/ui/tooltip";
 import { cn } from "@/lib/utils";
 import {
   field,
@@ -538,14 +539,13 @@ export function ComposerModelTrigger({
       type="button"
       aria-expanded={open}
       data-slot="composer-model-trigger"
-      title={model}
       className={cn(
         "text-muted-foreground hover:bg-nola-ui-muted hover:text-foreground aria-expanded:bg-transparent aria-expanded:text-foreground aria-expanded:hover:bg-transparent flex min-h-[var(--field-control-height)] min-w-0 max-w-[min(100%,12rem)] items-center gap-2 whitespace-nowrap rounded-[var(--radius-xl)] px-3 type-body outline-none transition-colors focus-visible:outline-2 focus-visible:outline-ring disabled:pointer-events-none disabled:opacity-50",
         className,
       )}
       {...props}
     >
-      <span className="min-w-0 truncate">{model}</span>
+      <TruncatedText>{model}</TruncatedText>
       <ChevronDownIcon className="size-3 shrink-0 opacity-60" />
     </button>
   );
@@ -561,7 +561,7 @@ export function ComposerModelItem({
 }) {
   return (
     <ComposerMenuItem active={selected} {...props}>
-      <span className="flex-1 text-start">{entry.name}</span>
+      <TruncatedText>{entry.name}</TruncatedText>
       <span className={cn(mono, "text-muted-foreground tabular-nums")}>
         {entry.meta}
       </span>

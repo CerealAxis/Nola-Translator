@@ -14,6 +14,7 @@ export interface ToastPayload {
   description: string
   title?: string
   actionProps?: ToastAction
+  onRemove?: () => void
   duration?: number
 }
 

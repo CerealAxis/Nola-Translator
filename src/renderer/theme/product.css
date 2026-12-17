@@ -3096,6 +3096,11 @@ svg[class~="text-danger-soft-foreground"],
   width: 100%;
 }
 
+.nola-language-direction .nola-language-trigger {
+  padding-inline: min(var(--space-2), 7%);
+  gap: calc(var(--space-1) / 2);
+}
+
 .nola-language-trigger[aria-expanded="true"] > svg {
   transform: rotate(180deg);
 }
@@ -3119,15 +3124,6 @@ svg[class~="text-danger-soft-foreground"],
   min-height: 0;
   overflow-y: auto;
   overscroll-behavior: contain;
-}
-
-.nola-language-empty {
-  color: var(--nola-ui-muted-foreground);
-  @apply type-muted;
-}
-
-.nola-language-empty:not(:empty) {
-  padding: var(--space-2);
 }
 
 /* ===== Agent 生成式组件 ===== */

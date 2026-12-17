@@ -1,6 +1,7 @@
+import { EmptyState } from '@/components/ui/empty'
 import { Combobox } from '@base-ui/react/combobox'
-import { ArrowRightLeft, Check, ChevronDown } from 'lucide-react'
-import { useI18n } from '@/i18n'
+import { SearchX, ArrowRightLeft, Check, ChevronDown } from 'lucide-react'
+import { selectionSummary, useI18n } from '@/i18n'
 import { desktopText } from '../../../shared/i18n/desktop'
 import { languageName, normalizeLanguage, type UiLanguage } from '../../../shared/languages'
 import { Button } from '@/components/ui/button'
@@ -28,20 +29,20 @@ export function LanguageSelect({ value, codes, label, onChange, disabled, multip
   const { t, language } = useI18n()
   const name = (code: string) => languageOptionLabel(code, language)
   const values = multiple?.values ?? [value]
-  const text = values.map(code => languageOptionLabel(code, language, false)).join(' · ')
+  const labels = values.map(code => languageOptionLabel(code, language, false))
   return <Combobox.Root<string, boolean> multiple={!!multiple} items={codes} itemToStringLabel={name} value={multiple ? values : value} disabled={disabled || !codes.length} modal={false}
     onValueChange={next => {
       if (!Array.isArray(next)) { if (next) onChange(next); return }
       if (next.at(-1) === 'none') multiple?.change(['none'])
       else if (next.length) multiple?.change(next.filter(code => code !== 'none'))
     }}>
-    <TooltipHint content={multiple ? text : name(value)}><Combobox.Trigger className="select__trigger nola-language-trigger" aria-label={label}>
-      <span className="select__value">{text}</span><ChevronDown aria-hidden="true" />
+    <TooltipHint content={multiple ? labels.join(' · ') : name(value)}><Combobox.Trigger className="select__trigger nola-language-trigger" aria-label={label}>
+      <span className="select__value">{selectionSummary(t, labels, 'languages') ?? t('modelConfig.selectLanguages')}</span><ChevronDown aria-hidden="true" />
     </Combobox.Trigger></TooltipHint>
     <Combobox.Portal><Combobox.Positioner className="z-popup" sideOffset={4}>
       <Combobox.Popup data-slot="combobox-content" className="select__popover nola-language-popup" initialFocus={false}>
         <Combobox.Input render={<Input />} placeholder={t('modelConfig.searchLanguages')} aria-label={t('modelConfig.searchLanguages')} />
-        <Combobox.Empty className="nola-language-empty">{t('modelConfig.noLanguages')}</Combobox.Empty>
+        <Combobox.Empty><EmptyState className="p-3" icon={SearchX} label={t('modelConfig.noLanguages')} /></Combobox.Empty>
         <Combobox.List className="nola-language-list">{(code: string) => <Combobox.Item key={code} value={code}
           disabled={!!multiple && !values.includes(code) && code !== 'none' && values.length >= 3} className="select__item">
           <span className="select__item-text">{name(code)}</span><Combobox.ItemIndicator className="select__item-indicator"><Check aria-hidden="true" /></Combobox.ItemIndicator>

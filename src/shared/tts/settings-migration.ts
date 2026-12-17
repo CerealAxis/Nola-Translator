@@ -9,10 +9,11 @@ export function presetVoiceId(ref: TtsVoiceRef | undefined): string {
   return ref?.kind === 'preset' ? ref.voiceId : ''
 }
 
-export function synthesisVoiceRef(settings: Pick<AppSettings, 'synthesis'>): TtsVoiceRef {
+export function synthesisVoiceRef(settings: Pick<AppSettings, 'synthesis'>, binding?: string): TtsVoiceRef {
   const value = settings.synthesis
-  return value.voiceRef ?? migrateLegacyVoice(value.voice, value.modelId.startsWith('cloud:') || value.modelId.startsWith('resource:')
+  const ref = value.voiceRef ?? migrateLegacyVoice(value.voice, value.modelId.startsWith('cloud:') || value.modelId.startsWith('resource:')
     ? value.modelId : `resource:${value.modelId}`).voiceRef
+  return binding && ref.kind === 'preset' && ref.modelBinding !== binding ? { kind: 'engine-default' } : ref
 }
 
 export function migrateTtsSettings(settings: AppSettings): void {

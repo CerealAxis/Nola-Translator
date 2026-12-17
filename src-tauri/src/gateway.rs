@@ -71,6 +71,7 @@ fn secret() -> String {
 #[derive(Default)]
 struct Gateway {
     snapshot: Value,
+    initialized: bool,
     config: Value,
     catalog: Value,
     key: String,
@@ -256,10 +257,12 @@ async fn snapshot(app: &AppHandle) -> Reply {
                                 .into_iter()
                                 .flatten()
                                 .find(|v| v["model_id"] == id);
-                            service["state"] = json!(found
-                                .and_then(|v| v["state"].as_str())
-                                .filter(|s| matches!(*s, "ready" | "loading"))
-                                .unwrap_or("pending"));
+                            service["state"] =
+                                json!(match found.and_then(|v| v["state"].as_str()) {
+                                    Some("ready" | "busy") => "ready",
+                                    Some("loading") => "loading",
+                                    _ => "pending",
+                                });
                         }
                     }
                 }
@@ -310,6 +313,7 @@ async fn load(app: &AppHandle, kind: &str, model: &str) -> Reply {
 
 async fn launch(app: &AppHandle, saved: &Value) -> Result<(), String> {
     let cfg = &saved["modelGateway"];
+    let mode = cfg["loadMode"].as_str().unwrap_or("on-demand");
     let host = if cfg["host"] == "0.0.0.0" {
         "0.0.0.0"
     } else {
@@ -326,9 +330,12 @@ async fn launch(app: &AppHandle, saved: &Value) -> Result<(), String> {
         g.snapshot["address"] = json!(format!("http://{host}:{port}/v2"));
         g.snapshot["port"] = json!(port);
         g.snapshot["state"] = json!("starting");
+        g.snapshot["loadMode"] = json!(mode);
         g.refresh();
         g.emit(app);
-        g.key(app, false)?;
+        if cfg["externalEnabled"] != false {
+            g.key(app, false)?;
+        }
         g.shutdown = Some(watch::channel(()).0);
         g.catalog.clone()
     };
@@ -349,7 +356,6 @@ async fn launch(app: &AppHandle, saved: &Value) -> Result<(), String> {
             }
         }));
     }
-    let mode = cfg["loadMode"].as_str().unwrap_or("on-demand");
     let mut selected = Vec::new();
     for kind in KINDS {
         if cfg[kind] != true {
@@ -365,6 +371,9 @@ async fn launch(app: &AppHandle, saved: &Value) -> Result<(), String> {
         .filter_map(Value::as_str)
         .find(|s| !s.is_empty())
         .unwrap_or_default();
+        if mode != "direct" && model.is_empty() {
+            continue;
+        }
         let model = if model.is_empty() || model.contains(':') {
             model.to_owned()
         } else {
@@ -385,13 +394,15 @@ async fn launch(app: &AppHandle, saved: &Value) -> Result<(), String> {
             } else {
                 "pending"
             });
-            selected.push((kind, id.to_string(), false));
+            if mode == "direct" {
+                selected.push((kind, id.to_string(), false));
+            }
         } else if model == "cloud:aliyun" && kind == "asr" {
             service["nativeTranslation"] = json!(true);
         }
         current().snapshot["services"][kind] = service;
     }
-    if cfg["mt"] == true {
+    if mode == "direct" && cfg["mt"] == true {
         if let Some(backup) = cfg["mtFallbackModel"]
             .as_str()
             .and_then(|b| b.strip_prefix("resource:"))
@@ -399,15 +410,14 @@ async fn launch(app: &AppHandle, saved: &Value) -> Result<(), String> {
             selected.push(("mt", backup.to_owned(), true));
         }
     }
-    if !selected.is_empty() {
+    // On-demand instances keep the engine's own idle timer, independent of the API listener.
+    if mode == "direct" && !selected.is_empty() {
         let models: Vec<_> = selected
             .iter()
             .filter(|(kind, _, _)| matches!(*kind, "mt" | "tts" | "asr"))
             .map(|(_, id, _)| id.clone())
             .collect();
         policy(app, mode, &models).await?;
-    }
-    if mode == "direct" {
         for (kind, id, backup) in selected {
             current().emit(app);
             let result = load(app, kind, &id).await;
@@ -440,11 +450,12 @@ async fn shutdown(app: &AppHandle, error: Option<String>) {
         g.cancel();
         g.shutdown = None;
         g.emit(app);
-        let configured = KINDS.iter().any(|&k| {
-            g.snapshot["services"][k]["model"]
-                .as_str()
-                .is_some_and(|s| s.starts_with("resource:"))
-        });
+        let configured = g.config["loadMode"] == "direct"
+            && KINDS.iter().any(|&k| {
+                g.snapshot["services"][k]["model"]
+                    .as_str()
+                    .is_some_and(|s| s.starts_with("resource:"))
+            });
         let ocr = &g.snapshot["services"]["ocr"];
         let id = ocr["model"]
             .as_str()
@@ -495,21 +506,46 @@ async fn start(app: &AppHandle, saved: &Value) {
     }
 }
 
+// A running API listener is not permission to preload when switching to direct mode.
+fn should_run(saved: &Value, running_direct: bool) -> bool {
+    let cfg = &saved["modelGateway"];
+    if cfg["loadMode"] == "direct" {
+        return running_direct;
+    }
+    saved["onboardingStatus"] != "pending" && cfg["externalEnabled"] == true
+}
+
 pub async fn configure(app: &AppHandle) {
     let _guard = LIFECYCLE.lock().await;
     let saved = settings(app);
-    let changed = {
+    let (running, needed) = {
         let g = current();
-        g.snapshot["state"] == "running" && g.config != saved["modelGateway"]
+        if !g.initialized {
+            return;
+        }
+        let running = g.snapshot["state"] == "running";
+        let needed = should_run(&saved, running && g.snapshot["loadMode"] == "direct");
+        if needed
+            && g.config == saved["modelGateway"]
+            && (running || g.snapshot["state"] == "failed")
+        {
+            return;
+        }
+        (running, needed)
     };
-    if changed {
+    if running {
         shutdown(app, None).await;
+    }
+    if needed {
         start(app, &saved).await;
     }
 }
 
 pub async fn handle(app: &AppHandle, ch: &str, args: &[Value]) -> Reply {
-    if matches!(ch, "model-gateway:status" | "model-gateway:start") {
+    if matches!(
+        ch,
+        "model-gateway:status" | "model-gateway:start" | "model-gateway:sync"
+    ) {
         if let Some(catalog) = args.first().filter(|v| v.is_object()) {
             let mut g = current();
             g.catalog = catalog.clone();
@@ -530,6 +566,11 @@ pub async fn handle(app: &AppHandle, ch: &str, args: &[Value]) -> Reply {
             }
             Ok(Value::Null)
         }
+        "model-gateway:sync" => {
+            current().initialized = true;
+            configure(app).await;
+            Ok(Value::Null)
+        }
         "model-gateway:status" => snapshot(app).await,
         "model-gateway:performance-snapshot" => read(app, "gateway/performance").await,
         "model-gateway:reveal-key" | "model-gateway:rotate-key" => current()
@@ -538,8 +579,11 @@ pub async fn handle(app: &AppHandle, ch: &str, args: &[Value]) -> Reply {
         "model-gateway:start" | "model-gateway:stop" => {
             let _guard = LIFECYCLE.lock().await;
             if ch == "model-gateway:start" {
-                if current().snapshot["state"] != "running" {
-                    start(app, &settings(app)).await;
+                let saved = settings(app);
+                if saved["modelGateway"]["loadMode"] == "direct"
+                    && current().snapshot["state"] != "running"
+                {
+                    start(app, &saved).await;
                 }
             } else {
                 shutdown(app, None).await;

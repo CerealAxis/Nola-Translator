@@ -1,13 +1,13 @@
+import { ContentProgress, EmptyState } from '@/components/ui/empty'
+import { CaptionStatus } from '../workspace/LiveControls'
 import { useEffect, useRef, useState } from 'react'
 import { Mic } from 'lucide-react'
 import { useI18n } from '@/i18n'
 import { MEETING_READER_PATH, pathOf, useRoute } from '@/routes'
 import { actions, getBridge, stores, useStore } from '@/store'
 import { Button } from '@/components/ui/button'
-import { Card, CardContent } from '@/components/ui/card'
 import { Separator } from '@/components/ui/separator'
-import { PageHeader } from '@/components/primitives/PageHeader'
-import { ShareCaptions } from '../workspace/ShareCaptions'
+import { WorkspaceToolbar } from '../workspace/WorkspaceToolbar'
 import type { ShareAction } from '../../../shared/caption-sharing'
 import { SessionBar } from '../workspace/SessionBar'
 import { languageName } from '../../../shared/languages'
@@ -97,7 +97,7 @@ export function useFaceConversation(initial: MeetingModeSettings, enabled: boole
     const voice = mode[side === 'uplink' ? 'uplinkVoiceRef' : 'downlinkVoiceRef'] ?? mode.voiceRef
     return !voice || voice.kind === 'preset' && voice.modelBinding !== tts ? { kind: 'engine-default' as const } : voice
   }
-  const models = useModelOptions(asr, mt, mode.localLanguage, mode.remoteLanguage, true)
+  const models = useModelOptions(asr, mt, mode.localLanguage, mode.remoteLanguage)
   const speech = mode.speechEnabled !== false
   const codes = models.translationTargetLanguages.filter(code => code !== 'none' && code !== 'auto'
     && (models.recognitionSourceLanguages.includes(code) || models.recognitionSourceLanguages.includes('auto')))
@@ -324,6 +324,9 @@ export function useFaceConversation(initial: MeetingModeSettings, enabled: boole
         <span className="type-muted">{languageName(code, language)}</span>
       </header>
       <div className="flex min-h-0 flex-1 flex-col-reverse overflow-y-auto">
+        {!rows.length && (saving || busy ? <ContentProgress label={saving ? t('workspace.stopping') : copy('busy')} />
+          : active ? <EmptyState icon={Mic} label={copy('listen')} />
+          : <CaptionStatus status={paused ? 'paused' : 'running'} />)}
         <div role="log" aria-label={label} className="flex flex-col gap-(--panel-gap)">
           {rows.map((row, index) => <p key={index} dir="auto"
             className={row.direction === side ? 'type-body wrap-anywhere' : 'type-h4 wrap-anywhere'}>
@@ -354,18 +357,12 @@ export function useFaceConversation(initial: MeetingModeSettings, enabled: boole
     </section>
   }
   const stage = running && <section className="nola-workspace" aria-label={copy('face')}>
-    <PageHeader title={copy('face')} actions={<>
-      <ShareCaptions face />
-      <Button variant="secondary" onClick={() => navigate(pathOf('meeting'))}>{t('nav.settings')}</Button>
-    </>} />
-    <Card className="nola-workspace-transcript">
-      <CardContent className="flex min-h-0 flex-1 px-0">
-        {panel('uplink')}
-        <Separator orientation="vertical" />
-        {panel('downlink')}
-      </CardContent>
-    </Card>
-    <SessionBar status={saving ? 'stopping' : paused ? 'paused' : 'running'}
+    <div className="flex min-h-0 flex-1">
+      {panel('uplink')}
+      <Separator orientation="vertical" />
+      {panel('downlink')}
+    </div>
+    <SessionBar tools={<WorkspaceToolbar settingsPath={pathOf('meeting')} />} status={saving ? 'stopping' : paused ? 'paused' : 'running'}
       onPause={() => { interrupt(); setActive(undefined); setBusy(false); setPaused(true) }}
       onResume={() => setPaused(false)} onStop={() => void toggle()} />
   </section>

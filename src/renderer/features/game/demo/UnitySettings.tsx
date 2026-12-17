@@ -9,7 +9,7 @@ import { InputGroup, InputGroupAddon, InputGroupInput } from '@/components/ui/in
 import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Switch, SwitchThumb } from '@/components/ui/switch'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
-import { useI18n } from '@/i18n'
+import { selectionSummary, useI18n } from '@/i18n'
 import { getBridge } from '@/store'
 import { pathForSelectedDirectory } from '@/bridge/ipc/ipcBridge'
 import type { UnityDirectoryInspection } from '../../../../shared/game-translation'
@@ -361,6 +361,7 @@ export function UnitySettings({ unity, running, lockHint, resumeHint, original, 
   const confirmCancel = useRef<HTMLButtonElement>(null)
   const chooseRequest = useRef(0)
   const { setup, busy, select, clearDirectory, changeStage, confirm, connect, snapshot, desktop, translationOptions, setTranslationOptions, setDirectoryEditing } = unity
+  const frameworks = textFrameworks.filter(item => translationOptions[item.value])
   const stage = setup?.stage
   const directory = setup?.directory
   const inspection = setup?.inspection
@@ -493,12 +494,14 @@ export function UnitySettings({ unity, running, lockHint, resumeHint, original, 
     <Field className="nola-settings-field" data-tooltip-text={lockHint}>
       <FieldLabel htmlFor="game-unity-frameworks">{label('textFrameworks')}</FieldLabel>
       <Select multiple disabled={disabled} items={textFrameworks}
-        value={textFrameworks.filter(item => translationOptions[item.value]).map(item => item.value)}
+        value={frameworks.map(item => item.value)}
         onValueChange={values => {
           if (!values.length) { notifyError(label('frameworkRequired'), { supportCode: 'ARG-001' }); return }
           setTranslationOptions({ ugui: values.includes('ugui'), textMeshPro: values.includes('textMeshPro') })
         }}>
-        <SelectTrigger id="game-unity-frameworks"><SelectValue placeholder={t('screen.select')} /></SelectTrigger>
+        <SelectTrigger id="game-unity-frameworks" title={frameworks.map(item => item.label).join(' · ')}>
+          <SelectValue placeholder={t('screen.select')}>{selectionSummary(t, frameworks.map(item => item.label))}</SelectValue>
+        </SelectTrigger>
         <SelectContent><SelectGroup>{textFrameworks.map(item =>
           <SelectItem key={item.value} value={item.value}>{item.label}</SelectItem>)}</SelectGroup></SelectContent>
       </Select>

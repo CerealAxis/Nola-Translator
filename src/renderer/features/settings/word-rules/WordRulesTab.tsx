@@ -1,6 +1,6 @@
 import { ExportTable, ImportTable, TableVersion } from '../text-processing/TableTransfer'
 import { useEffect, useMemo, useState } from 'react'
-import { Braces, Check, Download, FlaskConical, Pencil, Plus, Search, Trash2, Upload, X } from 'lucide-react'
+import { BookOpen, SearchX, Braces, Check, Download, FlaskConical, Pencil, Plus, Search, Trash2, Upload, X } from 'lucide-react'
 import { useI18n } from '@/i18n'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import {
@@ -22,7 +22,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog'
-import { Empty, EmptyHeader, EmptyTitle } from '@/components/ui/empty'
+import { EmptyState } from '@/components/ui/empty'
 import { Field, FieldGroup, FieldLabel } from '@/components/ui/field'
 import { Input } from '@/components/ui/input'
 import { InputGroup, InputGroupAddon, InputGroupInput } from '@/components/ui/input-group'
@@ -293,11 +293,7 @@ export function WordRulesTab({ kind, libraryId }: { kind: WordRuleKind; libraryI
                   </TableBody>
                 </Table>
               ) : (
-                <Empty>
-                  <EmptyHeader>
-                    <EmptyTitle compact>{p('empty')}</EmptyTitle>
-                  </EmptyHeader>
-                </Empty>
+                <EmptyState icon={BookOpen} label={p('empty')} />
               )}
             </CardContent>
           </Card>
@@ -598,14 +594,11 @@ export function WordRulesTab({ kind, libraryId }: { kind: WordRuleKind; libraryI
                   </TableBody>
                 </Table>
               ) : (
-                <Empty>
-                  <EmptyHeader>
-                    <EmptyTitle compact>{t('suite.noMatches')}</EmptyTitle>
-                  </EmptyHeader>
+                <EmptyState icon={SearchX} label={t('suite.textNoMatches')}>
                   {query && (
                     <Button size="sm" variant="secondary" onClick={() => setQuery('')}>{t('suite.textClearSearch')}</Button>
                   )}
-                </Empty>
+                </EmptyState>
               )}
               {shownEntries.length > 50 && (
                 <div className="flex items-center justify-end gap-2">

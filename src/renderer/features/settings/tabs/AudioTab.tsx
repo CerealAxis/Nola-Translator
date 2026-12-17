@@ -71,7 +71,7 @@ export function AudioTab({ settings }: SettingsPanelProps) {
     <div className="settings-panel">
       <SettingGroup legend={t('settings.audioDevicesGroup')}>
         <SettingsRow label={t('session.speechOutputDevice')} desc={liveText(language, 'outputHint')} descriptionTooltip>
-          <div className="flex w-full min-w-0 flex-wrap items-center gap-[var(--label-gap)]">
+          <div className="settings-control-field flex flex-wrap items-center gap-[var(--label-gap)]">
             <SettingSelect className="max-w-full grow basis-48" value={selectedOutput} ariaLabel={t('session.speechOutputDevice')}
               options={speechOutputOptions(speechOutputs, selectedOutput, t)}
               onChange={value => { preview.cancel(); void updateSettings({ realtime: { speechOutputDeviceId: value === 'default' ? '' : value } }).catch(() => undefined) }} />
@@ -85,7 +85,7 @@ export function AudioTab({ settings }: SettingsPanelProps) {
         <AudioLevelRow label={t('settings.outputLevel')} level={preview.outputLevel} />
         <SettingsRow label={t('settings.inputDevice')}
           desc={source.kind === 'processAudio' ? t('session.applicationAudioHint') : liveText(language, 'inputHint')} descriptionTooltip>
-          <div className="flex w-full min-w-0 flex-wrap items-center gap-[var(--label-gap)]">
+          <div className="settings-control-field flex flex-wrap items-center gap-[var(--label-gap)]">
             <SettingSelect className="max-w-full grow basis-48" value={selectedSource} options={deviceOptions}
               ariaLabel={t('settings.inputDevice')}
               onChange={value => { preview.cancel(); void updateSettings({ recognition: { audioSource: value }, realtime: { virtualInputDeviceId: '' } }).catch(() => undefined) }} />
@@ -151,7 +151,7 @@ export function AudioTab({ settings }: SettingsPanelProps) {
             }
           }
           return <SettingsRow key={field} label={t(label)} desc={t(hint)} descriptionTooltip>
-            <div className="settings-slider" data-readout>
+            <div className="settings-slider">
               <SliderRoot className="slider" min={min} max={max} step={step} value={value}
                 onValueChange={next => updateDuration(typeof next === 'number' ? next : (next[0] ?? fallback))}>
                 <SliderControl>
@@ -229,7 +229,7 @@ export function MiniMaxConnection({ recognition, stored, onUpdate = updateSettin
 function AudioLevelRow({ label, level }: { label: string; level: number }) {
   return <SettingsRow label={label}>
     <div role="meter" aria-label={label} aria-valuemin={0} aria-valuemax={100} aria-valuenow={level}
-      className="grid w-full min-w-0 grid-cols-10 gap-1">
+      className="settings-control-field grid grid-cols-10 gap-1">
       {Array.from({ length: 10 }, (_, index) => (
         <span key={index} className={`h-2 rounded-xs ${index * 10 < level ? 'bg-primary' : 'bg-surface-tertiary'}`} />
       ))}

@@ -3,7 +3,7 @@ import { modelBindingPatch, resolveModelBinding, savedBindingOf, useAvailableMod
 import { canSpeak } from '@/components/tts/use-voice-compatibility'
 import { quickGatewayBinding } from '../../../shared/model-policy'
 import { synthesisVoiceRef } from '../../../shared/tts/settings-migration'
-import { modelSupportsTranslation, useModelOptions } from '@/model-options'
+import { useModelOptions } from '@/model-options'
 import { useEffect, useMemo, useState } from 'react'
 
 import { Button } from '@/components/ui/button'
@@ -73,14 +73,12 @@ export function SessionSetupDialog({
   const { t } = useI18n()
   const settings = useStore(stores.settings, state => state.settings) ?? DEFAULT_SETTINGS
   const credentials = useStore(stores.models, state => state.credentials)
-  const resources = useStore(stores.models, state => state.resources)
   const meetings = useStore(stores.meetings, state => state.meetings)
   const inheritedAsr = quickGatewayBinding(settings, 'asr')
   const inheritedMt = quickGatewayBinding(settings, 'mt')
   const modelOptions = useModelOptions(inheritedAsr, inheritedMt)
   const catalog = useAvailableModels()
-  const { realtime, recognition, translation, synthesis } = settings
-  const voiceRef = synthesisVoiceRef(settings)
+  const { realtime, recognition, translation } = settings
   const targetLanguage = translation.targetLanguage
   const translationEnabled = targetLanguage !== NO_TRANSLATION_LANGUAGE
   const outputMode = !translationEnabled ? 'source' : realtime?.outputMode === 'speech' ? 'speech' : 'translation'
@@ -91,19 +89,19 @@ export function SessionSetupDialog({
   const asr = resolveModelBinding('asr', savedBindingOf('asr', settings), catalog.asr, inheritedAsr)
   const mt = resolveModelBinding('mt', savedBindingOf('mt', settings), catalog.mt, inheritedMt)
   const tts = resolveModelBinding('tts', savedBindingOf('tts', settings), catalog.tts, quickGatewayBinding(settings, 'tts'))
+  const voiceRef = synthesisVoiceRef(settings, tts.binding)
   const effectiveRecognition = s2sModel && !isDirectTranslator(s2sModel)
     ? { ...recognition, provider: 'aliyun' as const, aliyunModel: s2sModel }
     : { ...recognition, ...modelBindingPatch('asr', asr.binding, settings).recognition }
   const sourceLanguages = isDirectTranslator(s2sModel) ? ['auto'] : s2sModel ? remoteSourceLanguages(effectiveRecognition) : modelOptions.sourceLanguages
   const sourceLanguage = s2sModel && !sourceLanguages.includes(recognition.sourceLanguage) ? 'auto' : recognition.sourceLanguage
   const unsupportedSource = (!!s2sModel || !asr.unavailable) && !sourceLanguages.includes(sourceLanguage)
-  const s2sReady = !s2sModel || desktopS2sChoices(settings, credentials).includes(s2sModel)
+  const s2sReady = !s2sModel || realtime?.quickS2sModel === undefined || desktopS2sChoices(settings, credentials).includes(s2sModel)
   const { targets, speechLanguage } = quickTargets(settings, targetLanguage, !!s2sModel, modelOptions.targetLanguages)
   const s2sTargets: readonly string[] = isDirectTranslator(s2sModel) ? directTargets(s2sModel) : outputMode === 'speech' ? ALIYUN_S2S_SPEECH_LANGUAGES : ALIYUN_LANGUAGES
   const s2sTargetValid = !s2sModel || s2sTargets.includes(targetLanguage)
-  const selectedTranslation = mt.binding.startsWith('resource:') ? resources.find(model => model.resourceId === mt.binding.slice(9)) : undefined
   const incompatible = needsMt && !mt.unavailable
-    && targets.some(code => !modelSupportsTranslation(catalog.mt.find(model => model.binding === mt.binding), selectedTranslation, sourceLanguage, code))
+    && targets.some(code => !modelOptions.supportsTranslation(sourceLanguage, code))
   const audioSource = realtime?.virtualInputDeviceId
     ? { kind: 'virtualInput' as const, deviceId: realtime.virtualInputDeviceId }
     : audioSourceFrom(devices.find(device => device.deviceId === recognition.audioSource), recognition.audioSource)

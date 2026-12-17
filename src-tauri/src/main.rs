@@ -167,6 +167,9 @@ async fn desktop(window: WebviewWindow, channel: String, args: Vec<Value>) -> Re
     if name.starts_with("diagnostics:") || name.contains("virtual-cable") {
         return system::handle(app, name, &args).await;
     }
+    if name == "meeting:waveform" {
+        return stores::waveform(app, &ctx.root, a).await;
+    }
     if name.starts_with("meeting-mode:") {
         return meeting::handle(app, name, &args).await;
     }

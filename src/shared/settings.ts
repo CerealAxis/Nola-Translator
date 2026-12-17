@@ -478,6 +478,9 @@ export const RECOGNITION_MODEL_IDS = [
   'whisper-tiny-pytorch', 'whisper-base-pytorch', 'whisper-small-pytorch', 'whisper-medium-pytorch', 'whisper-large-v3-turbo-pytorch',
   'whisper-tiny-onnx-int8', 'whisper-base-onnx-int8', 'whisper-small-onnx-int8', 'whisper-medium-onnx-int8', 'whisper-large-v3-turbo-onnx-int8',
   'whisper-tiny', 'whisper-base', 'whisper-small', 'whisper-medium', 'whisper-large-v3-turbo-q5-0',
+  'haas-ja-v1.0-pytorch', 'haas-ja-v1.0-onnx-int4', 'haas-ja-v1.0-onnx-int8', 'haas-ja-v1.0-onnx-fp32',
+  'haas-ja-v1.0-crisp-q8-0', 'haas-ja-v1.0-crisp-q4-k', 'haas-ja-v1.0-crisp-q3-mixed', 'haas-ja-v1.0-crisp-f16',
+  'moss-transcribe-diarize-0.9b-crisp-q4-k', 'moss-transcribe-diarize-0.9b-pytorch-bf16', 'moss-transcribe-diarize-0.9b-onnx-int4',
   'mimo-v2.5-asr-q4-k', 'mimo-v2.5-asr-f16',
 ] as const satisfies readonly RecognitionModelId[]
 

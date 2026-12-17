@@ -74,8 +74,8 @@ export function WordRuleSelectionField({
         </Select>
         {value.mode === 'selected' && (
           <Popover>
-            <PopoverTrigger render={<Button variant="secondary" size={compact ? 'icon-sm' : 'sm'} disabled={disabled} aria-label={compact ? t('suite.selectedLibraries', { count: value.libraryIds.length }) : undefined} />}>
-              {value.libraryIds.length}
+            <PopoverTrigger render={<Button variant="secondary" size="sm" className="min-w-0 max-w-full" disabled={disabled} aria-label={t('suite.selectedLibraries', { count: value.libraryIds.length })} />}>
+              <span className="truncate">{t('suite.selectedLibraries', { count: value.libraryIds.length })}</span>
             </PopoverTrigger>
             <PopoverContent>
               {libraries.map((library) => (

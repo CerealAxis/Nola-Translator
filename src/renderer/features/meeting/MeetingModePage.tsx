@@ -4,19 +4,18 @@ import { RunActionLabel } from '@/components/primitives/RunActionLabel'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Select as SelectPrimitive } from '@base-ui/react/select'
 import { Select, SelectContent, SelectItem } from '@/components/ui/select'
-import { Captions, ChevronDown, Copy, MessagesSquare } from 'lucide-react'
+import { ChevronDown, Copy, MessagesSquare } from 'lucide-react'
 import { ALIYUN_LANGUAGES, ALIYUN_S2S_SPEECH_LANGUAGES } from '../../../shared/cloud-config'
 import { normalizeLanguage } from '../../../shared/languages'
-import { internalRealtimeResource, intersectLanguages, useModelOptions } from '@/model-options'
-import { useAvailableModels, useGatewaySnapshot } from '@/available-models'
-import { bindingIsLocal } from '../../../shared/model-gateway'
+import { intersectLanguages, useModelOptions } from '@/model-options'
 import { followGatewayBinding } from '../../../shared/model-policy'
 import { TtsVoiceSelector } from '@/components/tts/TtsVoiceSelector'
 import { canSpeak } from '@/components/tts/use-voice-compatibility'
 import { LanguageDirectionSelect } from '@/components/primitives/LanguageDirectionSelect'
 import { DEFAULT_MEETING_MODE, gameSettingsKey, meetingAudioIssue, meetingModeSettingsSchema, type MeetingModeSettings, type MeetingModeSnapshot, type MeetingSurface } from '../../../shared/meeting-mode'
 import { isVbCableEndpoint, meetingCables } from '../../../shared/virtual-audio'
-import { DEFAULT_SETTINGS, defaultRealtimeS2s } from '../../../shared/settings'
+import { DEFAULT_SETTINGS } from '../../../shared/settings'
+import { directTargets, isDirectTranslator, meetingS2sModel } from '../../../shared/live-translation'
 import { PageHeader } from '@/components/primitives'
 import { PageLoading } from '@/components/primitives/PageLoading'
 import { notifyError, notifySuccess } from '@/components/primitives/notify'
@@ -57,9 +56,6 @@ export function useMeetingTranslation(surface: MeetingSurface = 'meeting', enabl
   const api = getBridge()?.meetingMode
   const settings = useStore(stores.settings, state => state.settings) ?? DEFAULT_SETTINGS
   const devices = useStore(stores.models, state => state.devices)
-  const resources = useStore(stores.models, state => state.resources)
-  const catalog = useAvailableModels()
-  const gateway = useGatewaySnapshot()
   const ttsBinding = followGatewayBinding(settings, 'tts')
   const [gameSaved, setGameSaved] = useState<MeetingModeSettings | undefined>(() => {
     if (!game) return undefined
@@ -91,7 +87,7 @@ export function useMeetingTranslation(surface: MeetingSurface = 'meeting', enabl
   }
   const recognitionModel = followGatewayBinding(settings, 'asr')
   const translationModel = followGatewayBinding(settings, 'mt')
-  const modelOptions = useModelOptions(recognitionModel, translationModel, mode.localLanguage, mode.remoteLanguage, true)
+  const modelOptions = useModelOptions(recognitionModel, translationModel, mode.localLanguage, mode.remoteLanguage)
   const pending = applying || statusLoading || snapshot.state === 'starting' || snapshot.state === 'stopping'
   const ownsSession = (snapshot.surface ?? 'meeting') === surface
   const running = ownsSession && snapshot.state === 'running'
@@ -138,15 +134,14 @@ export function useMeetingTranslation(surface: MeetingSurface = 'meeting', enabl
   }
   const applications = devices.filter(device => device.kind === 'processAudio')
   const hasDevice = (field: DeviceField) => routes[field].some(device => device.deviceId === mode[field])
-  const directSpeech = mode.pipeline === 's2s' || mode.pipeline === 'auto' && !!defaultRealtimeS2s(settings)
-  const speechModel = catalog.tts.find(model => model.binding === ttsBinding)
-  const speechResource = internalRealtimeResource('tts', ttsBinding, settings, resources, gateway)
-  const speechConfigured = bindingIsLocal(ttsBinding) ? !!speechResource : !!speechModel
+  const s2sModel = meetingS2sModel(settings, mode.pipeline)
+  const directSpeech = !!s2sModel
+  const directLanguages = isDirectTranslator(s2sModel) ? directTargets(s2sModel) : undefined
   const recognitionSources = modelOptions.recognitionSourceLanguages.length === 1 && modelOptions.recognitionSourceLanguages[0] === 'auto' && modelOptions.recognitionProvider === 'aliyun'
     ? (game ? ['auto', ...ALIYUN_LANGUAGES] : ALIYUN_LANGUAGES) : modelOptions.recognitionSourceLanguages
   const sources = intersectLanguages(recognitionSources, modelOptions.translationSourceLanguages.length ? modelOptions.translationSourceLanguages : undefined)
   const targets = modelOptions.translationTargetLanguages
-  const codes: readonly string[] = directSpeech ? ALIYUN_LANGUAGES : [...new Set([...sources, ...targets].map(normalizeLanguage))].filter(code => code !== 'auto' && code !== 'none')
+  const codes: readonly string[] = directSpeech ? directLanguages ?? ALIYUN_LANGUAGES : [...new Set([...sources, ...targets].map(normalizeLanguage))].filter(code => code !== 'auto' && code !== 'none')
   const canTranslate = (from: string, to: string) => sources.includes(from) && targets.includes(to) && modelOptions.supportsTranslation(from, to)
   const pairSupported = (local: string, remote: string) => local !== remote && (directSpeech
     ? codes.includes(local) && codes.includes(remote)
@@ -172,9 +167,9 @@ export function useMeetingTranslation(surface: MeetingSurface = 'meeting', enabl
     { from: 'uplinkSourceLanguage', to: 'remoteLanguage', label: t('suite.gameVoiceSend') },
     { from: 'downlinkSourceLanguage', to: 'localLanguage', label: t('suite.gameVoiceReceive') },
   ] as const).map(({ from, to, label }) => {
-    const source = mode[from] ?? 'auto'
+    const source = directLanguages ? 'auto' : mode[from] ?? 'auto'
     const target = mode[to]
-    const sourceCodes = directSpeech ? ['auto', ...codes] : sources
+    const sourceCodes = directLanguages ? ['auto'] : directSpeech ? ['auto', ...codes] : sources
     const available = directSpeech ? codes : targets.filter(code => code !== 'none' && code !== 'auto')
     const supports = (a: string, b: string) => a !== b && (directSpeech || modelOptions.supportsTranslation(a, b))
     const targetCodes = available.filter(code => supports(source, code))
@@ -265,12 +260,12 @@ export function useMeetingTranslation(surface: MeetingSurface = 'meeting', enabl
         ...(mode.uplinkEnabled ? [{ target: mode.remoteLanguage, voice: voiceFor('uplinkVoiceRef') }] : []),
         ...(!game && mode.downlinkEnabled ? [{ target: mode.localLanguage, voice: voiceFor('downlinkVoiceRef') }] : []),
       ]
-      if (speech && directSpeech && spoken.some(({ target }) => !ALIYUN_S2S_SPEECH_LANGUAGES.includes(target))) {
+      if (speech && directSpeech && spoken.some(({ target }) => !(directLanguages ?? ALIYUN_S2S_SPEECH_LANGUAGES).includes(target))) {
         notifyError(t('session.speechLanguageUnavailable'))
         return
       }
       if (speech && !directSpeech && spoken.length) {
-        if (!speechConfigured) { notifyError(t('meeting.modelConfiguration')); return }
+        if (!ttsBinding) { notifyError(t('meeting.modelConfiguration')); return }
         for (const { target, voice } of spoken) {
           if (!await canSpeak(language, ttsBinding, target, voice)) return
         }
@@ -370,7 +365,7 @@ export function useMeetingTranslation(surface: MeetingSurface = 'meeting', enabl
       { enabled: mode.downlinkEnabled, key: 'downlinkVoiceRef', target: mode.localLanguage, label: 'meeting.downlinkVoice' },
     ] as const).filter(item => !game || item.key === 'uplinkVoiceRef').map(({ enabled, key, target, label }) => <Field key={key} className="nola-settings-field">
       <MeetingLabel id={key} label={t(label)} hint={liveText(language, 'voiceHint')} />
-      <TtsVoiceSelector usage="realtime" id={key} label={t(label)} modelBinding={speechConfigured ? ttsBinding : ''} targetLanguage={target}
+      <TtsVoiceSelector usage="realtime" id={key} label={t(label)} modelBinding={ttsBinding} targetLanguage={target}
         value={voiceFor(key)} onChange={value => change(key, value)} disabled={locked || !enabled} />
     </Field>)}
   </>
@@ -453,18 +448,14 @@ export function MeetingModePage() {
     if (changes && !(await run(true))) return
     if (window.location.hash === pathOf('meeting')) navigate(MEETING_READER_PATH)
   }
+  if (!reader && !face && !occupied && snapshot.state === 'starting') return <MeetingReader starting />
   if (reader) return face && conversation.running ? conversation.stage : <MeetingReader />
   if (loading && !face) return <PageLoading />
   return <section data-slot="meeting-page" className="flex min-w-0 flex-col gap-6">
     <PageHeader title={t('meeting.title')} subtitle={t('meeting.pageDescription')} actions={<>
-      {(!face || active) && <Button variant={changes ? 'default' : 'secondary'} disabled={pending} onClick={() => void openReader()}>
+      {active && <Button variant={changes ? 'default' : 'secondary'} disabled={pending} onClick={() => void openReader()}>
         <MessagesSquare data-icon="inline-start" />{changes ? copy('apply') : t('meeting.conversation')}
       </Button>}
-      {!face && <>
-        <Button variant="secondary" onClick={() => void actions.settings.showOverlay('workspace').then(opened => { if (opened === false) notifyError(t('workspaceUi.overlayFailed')) }).catch(error => notifyError(t('workspaceUi.overlayFailed'), { cause: error }))}><Captions data-icon="inline-start" />{t('workspaceUi.openOverlay')}</Button>
-        <ObsCaptions meeting />
-      </>}
-      <ShareCaptions meeting={!face} face={face} />
       <Button variant={active ? 'danger' : 'default'} disabled={disabled} onClick={() => void toggle()}>
         <RunActionLabel active={active || !face && snapshot.state === 'stopping'} busy={!face && pending} />
       </Button>
@@ -486,11 +477,19 @@ export function MeetingModePage() {
           </Field>
           {selected.processingFields}
         </FieldGroup>
+      </CardContent>
+    </Card>
+    <Card data-slot="meeting-settings" className="nola-section-card nola-settings-card">
+      <CardContent className="nola-settings-content">
         <FieldGroup className="nola-settings-fields">
           <h4 className="nola-settings-heading">{t('session.audioCaptionGroup')}</h4>
           {selected.audioFields}
         </FieldGroup>
       </CardContent>
     </Card>
+    {!face && <ObsCaptions meeting />}
+    <ShareCaptions key={face ? 'face' : 'meeting'} meeting={!face} face={face}
+      targets={[...(face || selected.mode.downlinkEnabled ? [selected.mode.localLanguage] : []),
+        ...(face || selected.mode.uplinkEnabled ? [selected.mode.remoteLanguage] : []), ...selected.mode.extraTargets ?? []]} />
   </section>
 }

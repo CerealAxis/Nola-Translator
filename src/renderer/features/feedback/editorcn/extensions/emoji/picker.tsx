@@ -1,5 +1,6 @@
 "use client";
 
+import { NoMatches } from "@/components/ui/empty";
 import {
   Apple,
   Clock,
@@ -264,7 +265,7 @@ export const EmojiPicker = ({ className, onSelect }: EmojiPickerProps) => {
         onScroll={onScroll}
       >
         {empty ? (
-          <p className="py-12 text-center text-[0.8125rem] text-muted-foreground">No emoji found</p>
+          <NoMatches />
         ) : (
           sections.map(
             (section, sectionIndex) =>

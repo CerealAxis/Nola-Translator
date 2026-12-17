@@ -1,13 +1,14 @@
 import { useEffect, useRef, useState } from 'react'
-import { Columns2, Volume2 } from 'lucide-react'
+import { Captions, Columns2, Mic, Pause, Volume2 } from 'lucide-react'
 import type { CaptionSegment } from '@/bridge'
 import { CaptionStage } from '@/components/caption'
+import { useLiveSpeakers } from '@/components/caption/useLiveSpeakers'
 import { LiveLineBreaks } from '@/components/caption/CaptionLine'
 import { canSpeak } from '@/components/tts/use-voice-compatibility'
 import { LanguageSelect } from '@/components/primitives/LanguageDirectionSelect'
 import { notifyError, notifyWarning } from '@/components/primitives/notify'
 import { Button } from '@/components/ui/button'
-import { Empty, EmptyHeader, EmptyTitle } from '@/components/ui/empty'
+import { ContentProgress, EmptyState } from '@/components/ui/empty'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { useI18n } from '@/i18n'
 import { liveText } from '@/i18n/live-translation'
@@ -100,12 +101,22 @@ export function PlaybackTools({ session }: { session: SessionState }) {
   </>
 }
 
+export function CaptionStatus({ status }: { status: SessionState['status'] }) {
+  const { t } = useI18n()
+  if (status === 'starting') return <ContentProgress label={t('gateway.starting')} />
+  if (status === 'stopping') return <ContentProgress label={t('workspace.stopping')} />
+  if (status === 'paused') return <EmptyState icon={Pause} label={t('workspace.paused')} />
+  if (status === 'running') return <EmptyState icon={Mic} label={t('meeting.waitingSpeech')} />
+  return <EmptyState icon={Captions} label={t('workspace.nothingYet')} />
+}
+
 export function LiveTranscript({ session, subtitle, sourceOnly }: {
   session: SessionState
   subtitle: { segments: CaptionSegment[]; interim: CaptionSegment | null }
   sourceOnly: boolean
 }) {
   const { language, t } = useI18n()
+  const { segments, interim, speakers, onAssign } = useLiveSpeakers(session.sessionId, session.meetingId, subtitle.segments, subtitle.interim)
   const targets = session.liveConfig?.targetLanguages ?? []
   const [selected, select] = useDisplayLanguage(session.sessionId)
   const [other, setOther] = useState('')
@@ -136,11 +147,12 @@ export function LiveTranscript({ session, subtitle, sourceOnly }: {
         return <section key={code ?? index} className="flex min-w-0 flex-1 flex-col">
           {columns.length > 1 && <span className="type-muted text-center">{languageName(code, language)}</span>}
           <CaptionStage recordId={session.meetingId ?? undefined} targetLanguage={code}
-            segments={multiple ? subtitle.segments.map(project) : subtitle.segments}
-            interim={subtitle.interim && project(subtitle.interim)} sourceOnly={sourceOnly}
+            speakers={speakers} onAssign={onAssign}
+            segments={multiple ? segments.map(project) : segments}
+            interim={interim && project(interim)} sourceOnly={sourceOnly}
             activeSegmentId={session.status === 'running' ? session.playingSegment : undefined}
             paused={session.status === 'paused'} showSpeaker
-            emptyState={<Empty className="nola-workspace-empty"><EmptyHeader><EmptyTitle>{t('workspace.nothingYet')}</EmptyTitle></EmptyHeader></Empty>} />
+            emptyState={<CaptionStatus status={session.status} />} />
         </section>
       })}
     </div>

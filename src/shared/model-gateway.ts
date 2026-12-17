@@ -160,6 +160,7 @@ export interface AvailableGatewayModel {
 }
 
 export interface ModelGatewaySnapshot {
+  loadMode?: ModelGatewaySettings['loadMode']
   state: 'stopped' | 'starting' | 'running' | 'stopping' | 'failed'
   address: string
   port: number

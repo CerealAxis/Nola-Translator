@@ -4,6 +4,7 @@
  * main process fills in endedAtMs / durationMs. Rename and delete are optimistic.
  */
 
+import type { MeetingRecognition, MeetingRecognitionProgress } from '../../shared/contracts'
 import type { NolaBridge } from '@/bridge'
 import type { CaptionSegment, ExportFormat, MeetingMeta } from '@/bridge'
 import { createStore, createWriteQueue } from './createStore'
@@ -22,6 +23,8 @@ export interface MeetingsState {
   /** Records under an optimistic rewrite; the row's spinner reads it. */
   pendingIds: readonly string[]
   detail: MeetingDetail | null
+  recognizingId: string | null
+  recognitionProgress: MeetingRecognitionProgress | null
   detailLoading: boolean
   exporting: boolean
   /** Path written by the last export; null means the save dialog was cancelled. */
@@ -35,6 +38,8 @@ const initialState: MeetingsState = {
   error: null,
   pendingIds: [],
   detail: null,
+  recognizingId: null,
+  recognitionProgress: null,
   detailLoading: false,
   exporting: false,
   exportedPath: null,
@@ -100,7 +105,9 @@ export async function loadMeetings(): Promise<void> {
 export async function loadMeetingDetail(id: string): Promise<MeetingDetail | null> {
   if (!bridge) throw new Error('initStores 还没注入 bridge')
   const requestId = ++meetingDetailRequestId
-  meetingsStore.setState({ detailLoading: true, detail: null, error: null })
+  const { detail, recognizingId } = meetingsStore.getState()
+  const keepPlayer = recognizingId === id && detail?.meta.meetingId === id
+  meetingsStore.setState({ detailLoading: true, detail: keepPlayer ? detail : null, error: null })
   try {
     const [meta, segments, audioUrl] = await Promise.all([
       bridge.meetings.get(id),
@@ -109,7 +116,7 @@ export async function loadMeetingDetail(id: string): Promise<MeetingDetail | nul
     ])
     if (requestId !== meetingDetailRequestId) return null
     if (!meta) {
-      meetingsStore.setState({ detailLoading: false })
+      meetingsStore.setState({ detailLoading: false, detail: null })
       return null
     }
     const detail: MeetingDetail = { meta, segments, audioUrl }
@@ -118,7 +125,7 @@ export async function loadMeetingDetail(id: string): Promise<MeetingDetail | nul
     return detail
   } catch (error) {
     if (requestId !== meetingDetailRequestId) return null
-    meetingsStore.setState({ detailLoading: false, error: errorMessage(error) })
+    meetingsStore.setState({ detailLoading: false, detail: null, error: errorMessage(error) })
     throw error
   }
 }
@@ -175,6 +182,39 @@ export async function setMeetingNotes(id: string, notes: string): Promise<Meetin
   })
 }
 
+export async function recognizeRecording(id: string, options: Omit<MeetingRecognition, 'onProgress'>) {
+  if (!bridge?.meetings.recognizeRecording || meetingsStore.getState().recognizingId) throw new Error('MEETING_UNAVAILABLE')
+  meetingsStore.setState({ recognizingId: id, recognitionProgress: { stage: 'readingRecording' } })
+  try {
+    const saved = await bridge.meetings.recognizeRecording(id, {
+      ...options,
+      onProgress: recognitionProgress => meetingsStore.setState({ recognitionProgress }),
+    })
+    confirmed = confirmed.map(meeting => meeting.meetingId === id ? saved : meeting)
+    publish()
+    if (meetingsStore.getState().detail?.meta.meetingId === id) {
+      try {
+        await loadMeetingDetail(id)
+      } catch (error) {
+        return { error }
+      }
+    }
+  } finally {
+    meetingsStore.setState({ recognizingId: null, recognitionProgress: null })
+  }
+}
+
+export async function saveMinutes(id: string, minutes: import('../../shared/meeting-record').MeetingMinutes, revision: number) {
+  return enqueue(async () => {
+    if (!bridge?.meetings.setMinutes) throw new Error('MEETING_UNAVAILABLE')
+    const saved = await bridge.meetings.setMinutes(id, minutes, revision)
+    confirmed = confirmed.map(meeting => meeting.meetingId === id ? saved : meeting)
+    const { detail } = meetingsStore.getState()
+    if (detail?.meta.meetingId === id) meetingsStore.setState({ detail: { ...detail, meta: saved } })
+    publish()
+  })
+}
+
 /** Optimistic delete. The row goes first and comes back if the write fails. */
 export async function removeMeeting(id: string): Promise<boolean> {
   if (!bridge) throw new Error('initStores 还没注入 bridge')
@@ -225,7 +265,10 @@ export interface BatchRemoveResult {
  * snapshot that both the optimistic hide and the rollback read, so overlapping
  * deletes would let one rollback undo another's result.
  */
-export async function removeMeetings(ids: readonly string[]): Promise<BatchRemoveResult> {
+export async function removeMeetings(
+  ids: readonly string[],
+  shouldCommit?: () => Promise<boolean>,
+): Promise<BatchRemoveResult> {
   if (!bridge) throw new Error('initStores 还没注入 bridge')
   if (ids.length === 0) return { removed: [], failed: [] }
 
@@ -235,10 +278,12 @@ export async function removeMeetings(ids: readonly string[]): Promise<BatchRemov
   publish()
   meetingsStore.setState({ error: null })
 
-  return enqueue(async () => {
-    const removed: string[] = []
-    const failed: Array<{ id: string; error: string }> = []
-    try {
+  try {
+    // Keep the files intact during undo without blocking unrelated writes.
+    if (shouldCommit && !(await shouldCommit())) return { removed: [], failed: [] }
+    return await enqueue(async () => {
+      const removed: string[] = []
+      const failed: Array<{ id: string; error: string }> = []
       for (const record of records) {
         try {
           const deleted = await bridge!.meetings.remove(record.id)
@@ -263,11 +308,11 @@ export async function removeMeetings(ids: readonly string[]): Promise<BatchRemov
         meetingsStore.setState({ error: failed[0].error })
       }
       return { removed, failed }
-    } finally {
-      inFlight = inFlight.filter((item) => !batch.has(item))
-      publish()
-    }
-  })
+    })
+  } finally {
+    inFlight = inFlight.filter((item) => !batch.has(item))
+    publish()
+  }
 }
 
 /** Export. Returns the written path; null means the user cancelled the save dialog. */

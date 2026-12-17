@@ -1,5 +1,6 @@
+import { ContentProgress, EmptyState } from '@/components/ui/empty'
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
-import { ArrowRight, Captions, CircleHelp, Download, Ellipsis, FileUp, Languages, LockKeyhole, PanelBottomClose, PanelBottomOpen, PanelRightOpen, Play, Plus, Search, Square, Trash2, Volume2, X } from 'lucide-react'
+import { SearchX, ArrowRight, Captions, CircleHelp, Download, Ellipsis, FileUp, Languages, LockKeyhole, PanelBottomClose, PanelBottomOpen, PanelRightOpen, Play, Plus, Search, Square, Trash2, Volume2, X } from 'lucide-react'
 import { getBridge, stores, useStore } from '@/store'
 import { useI18n } from '@/i18n'
 import { PageHeader } from '@/components/primitives'
@@ -89,8 +90,8 @@ export default function VideoTranslationPage() {
   const speech = useRef<HTMLAudioElement | null>(null)
   const lastMerge = useRef<{ cue: VideoCue; time: number } | null>(null)
   const shortcuts = settings.videoShortcuts ?? DEFAULT_SETTINGS.videoShortcuts
-  const voice = options.voice ?? synthesisVoiceRef(settings)
   const binding = (kind: 'asr' | 'mt' | 'tts') => options[kind] || followGatewayBinding(settings, kind)
+  const voice = options.voice ?? synthesisVoiceRef(settings, binding('tts'))
   const { document: words } = useWordRules()
   const optimize = useTextProcessingEnabled('video', binding('mt'))
   const [mask] = usePreviewSetting('scene:video', true)
@@ -356,12 +357,15 @@ export default function VideoTranslationPage() {
     </>
   }), [visible, project, issues, c.url, c.summary, selected, settings, language, mask, words])
 
-  const tools: ReviewTool[] = ['paste']
+  const tools: ReviewTool[] = []
   if (cues.length) tools.push('pair', 'extract', 'terms', 'memory')
   if (project.previous[target]?.length) tools.push('revision')
   if (c.url && options.embed === 'hard' && cues.length) tools.push('preview')
   const missingCount = gaps.length
   function chooseTarget(code: string) { patch(switchTrack(project, code)) }
+  const progress = c.summary?.progress
+  const stage = !progress ? t('gateway.starting') : progress.stage === 'punct' ? t('common.loading')
+    : t(`videoTranslation.${progress.stage === 'speaker' ? 'speakerStage' : progress.stage}`)
   const disabled = !!running && !cues.length
   function importFile(files: FileList | null) {
     if (!files?.length) return
@@ -376,10 +380,7 @@ export default function VideoTranslationPage() {
       if (event.clipboardData.files.length) {
         event.preventDefault()
         importFile(event.clipboardData.files)
-        return
       }
-      const text = event.clipboardData.getData('text/plain')
-      if (text) { event.preventDefault(); void c.load(new File([text], 'subtitle.' + parseSubtitles(text).format)).catch(report) }
     }}>
     <PageHeader title={t('suite.videoTitle')} actions={<>
       {subsCollapsed && <Button variant="secondary" onClick={() => setSubsCollapsed(false)}><PanelBottomOpen />{t('videoTranslation.subs')}</Button>}
@@ -393,6 +394,8 @@ export default function VideoTranslationPage() {
           void c.cancel().catch(report)
         }}>{running ? <Square /> : <X />}{t('common.cancel')}</Button>}
       {!running && !c.cancelling && <>
+        {!c.url && !cues.length && <Button tooltip="MP4 · MKV · MOV · WebM · SRT · VTT · ASS · SSA · SBV · LRC"
+          onClick={() => (media ? attach : files).current?.click()}><FileUp />{media ? l('attach') : l('load')}</Button>}
         {c.url && (cues.length > 0 || options.embed === 'none' && !options.dub) && <Button variant="secondary" onClick={() => setOutput('render')}><Download />{l('video')}</Button>}
         {cues.length && !missingCount ? <Button onClick={() => setOutput('export')}><Download />{t('videoTranslation.save')}</Button>
           : (c.url || cues.length > 0) && <Button onClick={() => void translate().catch(report)}><Play />
@@ -450,12 +453,7 @@ export default function VideoTranslationPage() {
                       }}>{masked(current)[key]}</span></div>)}
                   </div>
                 </div>}
-              </> : <>
-                <Captions className="video-art" aria-hidden />
-                <Button onClick={() => (media ? attach : files).current?.click()}><FileUp />{media ? l('attach') : l('load')}</Button>
-                <Button variant="bare" onClick={() => openTool('paste')}>{l('drop')}</Button>
-                <span className="type-muted text-muted">MP4 · MKV · MOV · WebM · SRT · VTT · ASS · SSA · SBV · LRC</span>
-              </>}
+              </> : <EmptyState icon={Captions} label={l('drop')} />}
             </div>
             {levels && row && !row.protected && <VideoWaveform key={row.id} levels={levels} row={row} seek={seek} commit={change => replace(cues.map(item =>
               item.id === row.id ? { ...item, ...change, revision: (item.revision ?? 0) + 2 } : item))} />}
@@ -484,7 +482,7 @@ export default function VideoTranslationPage() {
               <Button size="icon-sm" variant="bare" disabled={disabled} tooltip={disabled ? l('wait') : t('videoTranslation.new')} aria-label={t('videoTranslation.new')} onClick={add}><Plus /></Button>
               {missingCount > 0 && <Button size="icon-sm" variant="bare" tooltip={running ? l('wait') : t('videoTranslation.save')} aria-label={t('videoTranslation.save')}
                 disabled={running} onClick={() => setOutput('export')}><Download /></Button>}
-              <VideoMenu label={l('tools')}>
+              {tools.length > 0 && <VideoMenu label={l('tools')}>
                   {selection && cues.some(cue => cue.id === selection.id && cue[selection.field].includes(selection.term)) &&
                     <Menu.Item className="nola-menu-item" onClick={() => { setSelected([selection.id]); openTool('lookup') }}>{l('lookup')}</Menu.Item>}
                   {!!cues.length && <>
@@ -504,7 +502,7 @@ export default function VideoTranslationPage() {
                     <Menu.Item className="nola-menu-item" disabled={running} onClick={() => void translate(true).catch(report)}>{l('retranslate')}</Menu.Item>
                     <Menu.Item className="nola-menu-item" disabled={running} onClick={() => void command({ action: 'copy' }).catch(report)}>{l('duplicateDraft')}</Menu.Item>
                   </>}
-                </VideoMenu>
+                </VideoMenu>}
               {!subtitleOnly && <Button size="icon-sm" variant="bare" tooltip={t('videoTranslation.collapseSubs')}
                 aria-label={t('videoTranslation.collapseSubs')} onClick={() => setSubsCollapsed(true)}><PanelBottomClose /></Button>}
             </CardAction>
@@ -537,8 +535,10 @@ export default function VideoTranslationPage() {
             onWheel={event => { if (running && !playing && event.deltaY < 0) setFollow(false) }}
             onFocus={event => setEditing(event.target.matches('input, textarea'))}
             onBlur={() => setEditing(false)}>
-            {!cues.length && <div className="video-empty"><Captions />{c.summary?.progress ? c.summary.progress.done + ' / ' + c.summary.progress.total : l('drop')}</div>}
-            {!!cues.length && !visible.length && <div className="video-empty type-muted">{l('noResults')}</div>}
+            {!cues.length && (running
+              ? <ContentProgress className="h-full" label={progress && progress.total > 0 ? stage + ' ' + progress.done + ' / ' + progress.total : stage} />
+              : <EmptyState className="h-full" icon={Captions} label={t('workspace.nothingYet')} />)}
+            {!!cues.length && !visible.length && <EmptyState className="h-full" icon={SearchX} label={l('noResults')} />}
             {visible.map((index, i) => {
               const id = cues[index].id!
               const highlighted = id === current?.id

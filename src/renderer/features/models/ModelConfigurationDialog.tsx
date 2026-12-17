@@ -1,19 +1,19 @@
 import { Spinner } from '@/components/ui/spinner'
 import { Combobox } from '@base-ui/react/combobox'
 import { SettingSwitch } from '../settings/SettingsPage'
-import { ChevronDown, Check, Trash2, X } from 'lucide-react'
+import { ChevronDown, Check, Trash2 } from 'lucide-react'
 import { Dialog, DialogCloseButton, DialogContent, DialogHeader, DialogTitle, DialogFooter } from '@/components/ui/dialog'
 
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { Button } from '@/components/ui/button'
-import { useRef, useState } from 'react'
+import { useState } from 'react'
 import type { ReactNode } from 'react'
 import type { ResourceRecord } from '@/bridge'
 import { actions } from '@/store'
 import { notifyError, notifySuccess } from '@/components/primitives/notify'
 import { SettingsRow } from '../settings/SettingsRow'
 import { CircleHelp } from 'lucide-react'
-import { useI18n } from '@/i18n'
+import { selectionSummary, useI18n } from '@/i18n'
 import { modelLanguageName, normalizeLanguage } from '../../../shared/languages'
 import { SOURCE_LANGUAGE_OPTIONS } from '../../../shared/settings'
 import { INDEX_TRANSLATE_LANGUAGES } from '../../../shared/index-translate'
@@ -39,40 +39,32 @@ export interface ModelLanguageSelectProps {
   compact?: boolean
   hideArrow?: boolean
   genericChinese?: boolean
-  /** Read-only mode disables the picker and omits tag removal. */
+  /** Allow browsing supported languages without changing them. */
   readOnly?: boolean
 }
 
 export function ModelLanguageSelect({ label, value, codes, onChange, multiple = true, readOnly = false, genericChinese = false, compact = false, hideArrow = false }: ModelLanguageSelectProps) {
-  const fieldRef = useRef<HTMLDivElement>(null)
   const { language, t } = useI18n()
   const name = (code: string) => modelLanguageName(code, language, genericChinese)
   const ariaLabel = typeof label === 'string' ? label : undefined
+  const labels = value.map(name)
   const options = <>
-    <div ref={fieldRef} className={`model-language-field${compact ? ' model-language-field--compact' : ''}${hideArrow ? ' model-language-field--no-arrow' : ''}`}>
-      {multiple ? <Combobox.Chips className="model-language-chips">
-        {value.map(code => <Combobox.Chip key={code} className="model-language-chip">
-          <span>{name(code)}</span>
-          {readOnly ? null : <Combobox.ChipRemove className="model-language-chip-remove" aria-label={`${t('modelConfig.removeLanguage')} ${name(code)}`}><X aria-hidden="true" /></Combobox.ChipRemove>}
-        </Combobox.Chip>)}
-        {!value.length ? <span className="text-muted">{t('modelConfig.selectLanguages')}</span> : null}
-      </Combobox.Chips> : <span>{value.length ? name(value[0]) : t('modelConfig.selectLanguages')}</span>}
-      <Combobox.Trigger className="model-language-toggle" aria-label={ariaLabel}>
-        {!hideArrow && <ChevronDown aria-hidden="true" className="size-4" />}
-      </Combobox.Trigger>
-    </div>
-    <Combobox.Portal><Combobox.Positioner anchor={fieldRef} className="z-popup" sideOffset={4}>
+    <Combobox.Trigger className="select__trigger" data-size={compact ? 'sm' : 'default'} aria-label={ariaLabel}>
+      <span className="select__value">{selectionSummary(t, labels, 'languages') ?? t('modelConfig.selectLanguages')}</span>
+      {!hideArrow && <ChevronDown aria-hidden="true" />}
+    </Combobox.Trigger>
+    <Combobox.Portal><Combobox.Positioner className="z-popup" sideOffset={4}>
       <Combobox.Popup data-slot="combobox-content" className="model-language-popup select__popover settings-select-content">
         <Combobox.Input className="input w-full" aria-label={ariaLabel} placeholder={t('modelConfig.selectLanguages')} />
         <Combobox.List className="nola-language-options">
-          {(code: string) => <Combobox.Item key={code} value={code} className="model-language-option">{name(code)}<Combobox.ItemIndicator><Check aria-hidden="true" className="size-4" /></Combobox.ItemIndicator></Combobox.Item>}
+          {(code: string) => <Combobox.Item key={code} value={code} disabled={readOnly} className="model-language-option">{name(code)}<Combobox.ItemIndicator><Check aria-hidden="true" className="size-4" /></Combobox.ItemIndicator></Combobox.Item>}
         </Combobox.List>
       </Combobox.Popup>
     </Combobox.Positioner></Combobox.Portal>
   </>
   return <SettingsRow className="model-configuration-dialog__language" label={label}>
     {multiple
-      ? <Combobox.Root<string, true> items={codes} itemToStringLabel={name} multiple disabled={readOnly} value={value} onValueChange={keys => { if (!readOnly) onChange(keys) }}>{options}</Combobox.Root>
+      ? <Combobox.Root<string, true> items={readOnly ? value : codes} itemToStringLabel={name} multiple value={value} onValueChange={keys => { if (!readOnly) onChange(keys) }}>{options}</Combobox.Root>
       : <Combobox.Root<string> items={codes} itemToStringLabel={name} disabled={readOnly} value={value[0] ?? null} onValueChange={key => { if (!readOnly) onChange(key === null ? [] : [key]) }}>{options}</Combobox.Root>}
   </SettingsRow>
 }
@@ -84,7 +76,7 @@ export function ModelConfigurationDialog({ record, onClose, readOnly = false, hi
   const slot = record.kind === 'recognitionModel' ? 'recognition' : 'translation'
   const [draft, setDraft] = useState<ModelConfiguration>(() => {
     const configured = configurationOf(record)
-    if (configured) return { ...configured, slot, engine: configurableEngine ?? configured.engine }
+    if (configured) return { ...configured, slot, engine: configurableEngine ?? configured.engine, translationPairs: configured.translationPairs ?? undefined }
     return {
       slot,
       engine: configurableEngine ?? 'pytorch',
@@ -100,16 +92,23 @@ export function ModelConfigurationDialog({ record, onClose, readOnly = false, hi
   const [pairTarget, setPairTarget] = useState('')
   const patch = (value: Partial<ModelConfiguration>) => { setDraft(previous => ({ ...previous, ...value })) }
   // A saved subset must not shrink the vocabulary available when editing the model again.
-  const codes = [...new Set([...SOURCE_LANGUAGE_OPTIONS, ...INDEX_TRANSLATE_LANGUAGES].map(normalizeLanguage))]
+  const codes = [...new Set([...SOURCE_LANGUAGE_OPTIONS, ...INDEX_TRANSLATE_LANGUAGES].map(normalizeLanguage).filter(code => code !== 'auto'))]
   const loaderCodes = record.provider === 'qwen3-asr' ? QWEN_LANGUAGES
     : record.provider === 'sensevoice' ? ['zh', 'en', 'yue', 'ja', 'ko'] : codes
   const selectedCodes = draft.slot === 'recognition' ? draft.languages : [...draft.sourceLanguages, ...draft.targetLanguages]
-  const recognitionCodes = [...new Set(['auto', ...codes])]
+  const recognitionCodes = ['auto', ...loaderCodes]
   const valid = modelConfigurationSchema.safeParse(draft).success && configurableEngine === draft.engine
     && draft.slot === slot && selectedCodes.every(code => (draft.slot === 'translation' && code === 'auto') || loaderCodes.includes(normalizeLanguage(code)))
   const name = (code: string) => modelLanguageName(code, language)
   const save = async () => {
-    if (!valid || saving) return
+    if (saving || removing || readOnly) return
+    if (!valid) {
+      const reason = !configurableEngine ? 'modelConfig.unsupportedLoader'
+        : slot === 'recognition' && !draft.languages.length && !draft.supportsAutoDetection
+          ? 'modelConfig.recognitionRequired' : 'modelConfig.invalid'
+      notifyError(t(reason))
+      return
+    }
     setSaving(true)
     try {
       await actions.models.configureModel(record.resourceId, draft)
@@ -144,7 +143,7 @@ export function ModelConfigurationDialog({ record, onClose, readOnly = false, hi
           onChange={languages => patch({ languages: languages.filter(code => code !== 'auto'), supportsAutoDetection: languages.includes('auto') })}
           readOnly={readOnly}
         /> : <>
-          <ModelLanguageSelect label={t('modelConfig.sourceLanguages')} value={draft.sourceLanguages} codes={codes} onChange={sourceLanguages => patch({ sourceLanguages, translationPairs: draft.translationPairs?.filter(pair => sourceLanguages.includes(pair.source)) })} readOnly={readOnly} />
+          <ModelLanguageSelect label={t('modelConfig.sourceLanguages')} value={draft.sourceLanguages} codes={['auto', ...codes]} onChange={sourceLanguages => patch({ sourceLanguages, supportsAutoDetection: sourceLanguages.includes('auto'), translationPairs: draft.translationPairs?.filter(pair => sourceLanguages.includes(pair.source)) })} readOnly={readOnly} />
           <ModelLanguageSelect label={t('modelConfig.targetLanguages')} value={draft.targetLanguages} codes={codes} onChange={targetLanguages => patch({ targetLanguages, translationPairs: draft.translationPairs?.filter(pair => targetLanguages.includes(pair.target)) })} readOnly={readOnly} />
         </>}
         {draft.slot !== 'recognition' ? <>
@@ -168,7 +167,7 @@ export function ModelConfigurationDialog({ record, onClose, readOnly = false, hi
       <DialogFooter>
         {record.installed && !hideRemove ? <Button variant="danger" disabled={saving || removing} aria-busy={removing} onClick={() => void remove()}>{removing ? <Spinner /> : <Trash2 aria-hidden="true" />}{t('modelsSettingsUi.deleteModel')}</Button> : null}
         <Button variant="secondary" disabled={saving || removing} onClick={onClose}>{t('session.cancel')}</Button>
-        {readOnly ? null : <Button disabled={!valid || saving || removing} aria-busy={saving} onClick={() => void save()}>{saving ? <Spinner /> : null}{t('modelConfig.save')}</Button>}
+        {readOnly ? null : <Button disabled={saving || removing} aria-busy={saving} onClick={() => void save()}>{saving ? <Spinner /> : null}{t('modelConfig.save')}</Button>}
       </DialogFooter>
     </DialogContent>
   </Dialog>

@@ -1,7 +1,7 @@
-import { useEffect, useState, type CSSProperties } from 'react'
+import type { CSSProperties } from 'react'
 
 import { Button } from '@/components/ui/button'
-import { SliderRow, ColorControl, ObsStyleFields } from '../ObsStyleFields'
+import { SliderRow, ColorControl } from '../ObsStyleFields'
 import { ChevronDown, Lock, Mic, Minus, Monitor, MoreHorizontal, Pin, Square, X } from 'lucide-react'
 
 import { useModelOptions } from '@/model-options'
@@ -10,7 +10,6 @@ import { CAPTION_SCHEMES } from '@/features/overlay'
 import { captionScrimColor } from '@/features/overlay/scrimColor'
 import { liveText } from '@/i18n/live-translation'
 import { useI18n } from '@/i18n'
-import { ObsPreview, obsDefaults, readObsStyle, syncObs } from '../../workspace/ObsCaptions'
 import { sessionStore, stores, updateSettings, useStore } from '@/store'
 import { reportSettingsFailure } from '../settingsErrorChannel'
 import { SettingsRow } from '../SettingsRow'
@@ -125,30 +124,6 @@ export function AppearanceTab({ settings }: SettingsPanelProps) {
           <ColorControl label={t('settings.backgroundColor')} value={overlay.backgroundColor} onChange={(backgroundColor) => write({ backgroundColor })} />
         </div>
       </SettingGroup>
-      <ObsStyleSettings />
     </div>
   )
-}
-
-function ObsStyleSettings() {
-  const { t } = useI18n()
-  const [style, setStyle] = useState(readObsStyle)
-  useEffect(() => {
-    void syncObs().catch(error => reportSettingsFailure(t('modelsSettingsUi.saveError'), error))
-  }, [style, t])
-  function write(change: Partial<typeof obsDefaults>) {
-    const next = { ...style, ...change }
-    try {
-      localStorage.setItem('obs.style', JSON.stringify(next))
-      setStyle(next)
-    } catch (error) {
-      reportSettingsFailure(t('modelsSettingsUi.saveError'), error)
-    }
-  }
-  return <SettingGroup legend={t('obs.title')} headingAction={
-    <Button variant="secondary" size="sm" onClick={() => write(obsDefaults)}>{t('modelsSettingsUi.resetAppearance')}</Button>
-  }>
-    <ObsPreview style={style} />
-    <ObsStyleFields style={style} write={write} />
-  </SettingGroup>
 }

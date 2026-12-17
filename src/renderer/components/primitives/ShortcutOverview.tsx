@@ -1,5 +1,6 @@
+import { EmptyState } from '@/components/ui/empty'
 import { useEffect, useRef, useState } from 'react'
-import { Search } from 'lucide-react'
+import { SearchX, Search } from 'lucide-react'
 import { Dialog, DialogCloseButton, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { InputGroup, InputGroupAddon, InputGroupInput } from '@/components/ui/input-group'
 import { ShortcutKeys } from '@/components/primitives/ShortcutKeys'
@@ -55,7 +56,7 @@ export function ShortcutOverview({ open, onOpenChange }: { open: boolean; onOpen
       <DialogHeader><DialogTitle>{p('shortcuts')}</DialogTitle><DialogCloseButton /></DialogHeader>
       <InputGroup><InputGroupInput type="search" aria-label={t('shortcuts.search')} placeholder={t('shortcuts.search')} value={query} onChange={event => setQuery(event.target.value)} /><InputGroupAddon><Search /></InputGroupAddon></InputGroup>
       <div ref={listRef} className="shortcut-overview__list">
-        {!visible.length && <p>{t('shortcuts.noResults')}</p>}
+        {!visible.length && <EmptyState icon={SearchX} label={t('shortcuts.noResults')} />}
         {visible.map(section => <section key={section.title} className="shortcut-overview__section">
           <p>{section.title}</p>
           {section.rows.map(row => <div className="shortcut-overview__row" key={`${row.label}-${row.key}`}><span>{row.label}</span>{row.key ? <ShortcutKeys value={row.key} /> : <span>{t('shortcuts.unassigned')}</span>}</div>)}

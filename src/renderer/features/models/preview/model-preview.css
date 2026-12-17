@@ -2,6 +2,18 @@
   height: 100%;
 }
 
+.nola-route-content:has(> .model-workspace[data-view="search"]) {
+  min-height: 100%;
+}
+
+.model-workspace[data-view="search"] > .tabs__panel:not([hidden]):has(> .models-search > [data-slot="empty"]) {
+  display: grid;
+}
+
+.models-search__pagination:empty {
+  display: none;
+}
+
 .model-workspace {
   display: flex;
   flex: 1;
@@ -52,9 +64,7 @@
 }
 
 .model-workspace .model-workspace__panel {
-  display: grid;
   flex: 1;
-  grid-template-columns: clamp(12rem, 23%, 17rem) minmax(0, 1fr);
   gap: 0;
   min-height: 0;
   margin: 0;
@@ -66,15 +76,16 @@
 }
 
 .model-workspace__rail, .model-workspace__details {
+  height: 100%;
   min-height: 0;
   min-width: 0;
+  padding: var(--panel-padding);
   overflow: auto;
   scrollbar-width: thin;
 }
 
-.model-workspace__rail {
-  padding: var(--panel-padding);
-  border-inline-end: 1px solid var(--border);
+.model-workspace__panel > [data-slot="resizable-handle"]:is(:hover, :focus-visible, :active) {
+  background: var(--ring);
 }
 
 .model-workspace__rail-heading {
@@ -160,15 +171,23 @@
   opacity: 1;
 }
 
-.model-workspace__details {
-  padding: var(--panel-padding);
-}
-
 .model-settings {
   display: grid;
   gap: var(--panel-gap);
   min-width: 0;
-  --settings-control-max-width: 20rem;
+  --settings-control-max-width: 100%;
+}
+
+.model-settings:has(> .cpv-models > [data-slot="empty"]) {
+  display: flex;
+  flex-direction: column;
+  min-height: 100%;
+}
+
+.cpv-models:has(> [data-slot="empty"]) {
+  display: flex;
+  flex-direction: column;
+  flex: 1 0 auto;
 }
 
 .model-settings__header {
@@ -274,7 +293,6 @@
   text-overflow: ellipsis;
 }
 
-.model-source-picker__empty { text-align: center; }
 
 .local-model-download .models-family-dialog__body {
   gap: var(--field-gap);
@@ -296,12 +314,16 @@
 }
 
 @container (max-width: 40rem) {
-  .model-workspace .model-workspace__panel { display: flex; flex-direction: column; }
-  .model-workspace__rail { flex: none; border-inline-end: 0; border-bottom: 1px solid var(--border); padding: var(--panel-padding); }
+  .model-workspace .model-workspace__panel {
+    display: grid !important;
+    grid-template-rows: auto minmax(0, 1fr);
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .model-workspace__panel > [data-slot="resizable-handle"] { display: none; }
+  .model-workspace__rail { height: auto; border-bottom: 1px solid var(--border); }
   .model-workspace__rail-heading { margin-block-end: var(--label-gap); }
   .model-workspace__sources { display: flex; overflow-x: auto; scrollbar-width: thin; }
   .model-workspace__source { flex: none; max-width: min(75%, 15rem); }
-  .model-workspace__details { flex: 1; }
 }
 
 @media (hover: none) {

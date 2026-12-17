@@ -316,12 +316,13 @@ html[data-overlay-toast="true"] #splash {
   .nola-main::-webkit-scrollbar {
     display: none;
   }
-  .nola-route-content:is([data-page="downloads"], :has(> [data-page-loading], > [data-page-crash])) {
+  .nola-route-content:is([data-page="downloads"], [data-page="voices"], :has(> .comic-page:not(.comic-page--workspace), > [data-page-loading], > [data-page-crash])) {
     min-height: 100%;
   }
   .nola-route-content:has(> .nola-workspace),
   .nola-route-content[data-page="record"] {
     height: 100%;
+    padding: 0;
   }
   /*
    * The records page pins its table card to the bottom of the content area so
@@ -337,14 +338,20 @@ html[data-overlay-toast="true"] #splash {
     min-width: 0;
   }
   .nola-setting-row {
-    display: grid;
-    grid-template-columns: minmax(120px, 0.85fr) minmax(0, 1fr);
+    display: flex;
+    flex-wrap: wrap;
     align-items: center;
     min-height: 48px;
-    gap: 20px;
-    padding: 9px 16px;
+    gap: var(--field-gap);
+    padding: var(--space-1) var(--space-2);
+  }
+  .nola-setting-row > :first-child {
+    flex: 1 1 12em;
+    overflow-wrap: anywhere;
   }
   .nola-setting-control {
+    flex: 2 1 16em;
+    flex-wrap: wrap;
     display: flex;
     justify-content: flex-end;
     align-items: center;
@@ -357,7 +364,6 @@ html[data-overlay-toast="true"] #splash {
   .nola-setting-control .select {
     width: 100%;
     min-width: 0;
-    max-width: 280px;
   }
   .nola-setting-control .select__trigger {
     width: 100%;
@@ -390,44 +396,34 @@ html[data-overlay-toast="true"] #splash {
   @apply type-body;
 }
 
-.nola-settings-content > [data-slot="field-group"] + [data-slot="field-group"],
-.nola-settings-section + .nola-settings-section {
-  border-top: 1px solid var(--separator);
-  padding-top: var(--space-3);
-}
-
 .nola-settings-fields {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: var(--space-2) var(--space-3);
+  gap: var(--field-gap) var(--space-3);
+  min-width: 0;
 }
 
-@container settings (max-width: 58rem) {
-  .nola-overlay-page .nola-settings-fields,
-  [data-slot="meeting-settings"] .nola-settings-fields {
-    grid-template-columns: minmax(0, 1fr);
-  }
-}
-
-@container settings (max-width: 40rem) {
+@container (width < 50em) {
   .nola-settings-fields {
     grid-template-columns: minmax(0, 1fr);
   }
+}
+
+.nola-settings-fields > * {
+  min-width: 0;
+  max-width: 100%;
 }
 
 .nola-settings-heading {
   grid-column: 1 / -1;
   margin: 0;
   color: var(--foreground);
+  flex-wrap: wrap;
 }
 
-.nola-settings-section > .nola-settings-heading {
-  margin-bottom: var(--space-2);
-}
-
-.nola-settings-field {
+:is(.nola-settings-field, .nola-settings-fields > [data-slot="field"]) {
   display: grid;
-  grid-template-columns: calc(var(--space-8) + var(--space-4)) minmax(0, 1fr);
+  grid-template-columns: min(28%, 9em) minmax(0, 1fr);
   align-items: center;
   gap: calc(var(--space-3) / 2);
   min-height: var(--field-control-height);
@@ -435,17 +431,36 @@ html[data-overlay-toast="true"] #splash {
   @apply type-body;
 }
 
-.nola-settings-field:has(> [data-slot="switch"]) {
+:is(.nola-settings-field, .nola-settings-fields > [data-slot="field"]):has(> [data-slot="switch"]) {
   grid-template-columns: minmax(0, 1fr) auto;
   align-content: center;
 }
 
-.nola-settings-field > [data-slot="switch"] {
+:is(.nola-settings-field, .nola-settings-fields > [data-slot="field"]) > [data-slot="switch"] {
   justify-self: end;
 }
 
-.nola-settings-field > * {
+:is(.nola-settings-field, .nola-settings-fields > [data-slot="field"]) > * {
   min-width: 0;
+  max-width: 100%;
+}
+
+:is(.nola-settings-field, .nola-settings-fields > [data-slot="field"]) > :first-child,
+:is(.nola-settings-field, .nola-settings-fields > [data-slot="field"]) [data-slot="field-label"],
+.settings-row__title > label {
+  min-width: 0;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+:is(.nola-settings-field, .nola-settings-fields > [data-slot="field"]) > [data-slot="button"]:not([data-size^="icon"]),
+.nola-inline-field-controls > [data-slot="button"]:not([data-size^="icon"]),
+.settings-row__control > [data-slot="button"]:not([data-size^="icon"]) {
+  max-width: 100%;
+  height: auto;
+  min-height: var(--field-control-height);
+  white-space: normal;
+  overflow-wrap: anywhere;
 }
 
 .nola-settings-card [data-slot="field-label"] {
@@ -453,7 +468,7 @@ html[data-overlay-toast="true"] #splash {
   font-weight: var(--font-weight-regular);
 }
 
-.nola-settings-field :is(.select, .select__trigger) {
+:is(.nola-settings-field, .nola-settings-fields > [data-slot="field"]) :is(.select, .select__trigger) {
   width: 100%;
   min-width: 0;
 }
@@ -466,8 +481,8 @@ html[data-overlay-toast="true"] #splash {
   min-width: 0;
 }
 
-.nola-inline-field-controls > [data-slot="select-trigger"] {
-  flex: 1 1 0;
+.nola-inline-field-controls > :is([data-slot="select-trigger"], .select) {
+  flex: 1 1 9em;
   width: auto;
   min-width: 0;
 }
@@ -476,12 +491,15 @@ html[data-overlay-toast="true"] #splash {
   flex-basis: 100%;
 }
 
-.nola-settings-field .nola-segmented {
+:is(.nola-settings-field, .settings-row__control, .nola-setting-control, .video-settings) .nola-segmented {
   width: 100%;
+  height: auto;
+  flex-wrap: wrap;
 }
 
-.nola-settings-field .nola-segmented .toggle-button {
-  flex: 1;
+:is(.nola-settings-field, .settings-row__control, .nola-setting-control, .video-settings) .nola-segmented .toggle-button {
+  flex: 1 1 auto;
+  overflow-wrap: anywhere;
   min-width: 0;
   min-height: var(--space-4);
   height: auto;
@@ -490,18 +508,22 @@ html[data-overlay-toast="true"] #splash {
   white-space: normal;
 }
 
-.nola-settings-field > .type-muted {
+:is(.nola-settings-field, .nola-settings-fields > [data-slot="field"]) > .type-muted {
   grid-column: 2;
 }
 
-@container settings (max-width: 30rem) {
-  .nola-settings-field:not(:has(> [data-slot="switch"])) {
+@container (max-width: 24em) {
+  :is(.nola-settings-field, .nola-settings-fields > [data-slot="field"]):not(:has(> [data-slot="switch"])) {
     grid-template-columns: minmax(0, 1fr);
   }
 
-  .nola-settings-field > .type-muted {
+  :is(.nola-settings-field, .nola-settings-fields > [data-slot="field"]) > .type-muted {
     grid-column: 1 / -1;
   }
+}
+
+:is(.nola-settings-card, .settings-row__control, .nola-setting-control, .video-settings) .switch::after {
+  inset-inline-end: 0;
 }
 
 .nola-settings-card [data-slot="input"] {
@@ -593,10 +615,6 @@ html[data-overlay-toast="true"] #splash {
   /* Keeps the 48px glyph pitch; only the bar's own gap narrowed. */
   .nola-titlebar-tools--windows {
     gap: 12px;
-  }
-  .nola-setting-row {
-    gap: 12px;
-    grid-template-columns: minmax(110px, 0.65fr) minmax(0, 1fr);
   }
 }
 
@@ -1024,7 +1042,6 @@ html[data-reduce-motion=true] .nola-meeting-wire__pulse {
   border: 1px solid var(--nola-ui-border);
   border-radius: var(--radius-sm);
   background: var(--card);
-  color: var(--primary-foreground);
   opacity: 0;
   cursor: pointer;
 }
@@ -1033,9 +1050,11 @@ html[data-reduce-motion=true] .nola-meeting-wire__pulse {
   opacity: 1;
 }
 
-.comic-book-select[data-checked] {
-  background: var(--primary);
-  border-color: var(--primary);
+.comic-book-select[data-checked],
+.comic-workflow__checkbox[data-checked] {
+  background: var(--primary-action);
+  border-color: var(--primary-action);
+  color: var(--primary-action-foreground);
 }
 
 .comic-book-select svg {
@@ -1938,7 +1957,7 @@ html[data-reduce-motion="true"] .image-generation__grid::after { animation: none
   align-items: center;
 }
 
-.nola-home__recent :is(.nola-records-table td, .nola-record-empty, .nola-record-status--interrupted) {
+.nola-home__recent :is(.nola-records-table td, .nola-record-status--interrupted) {
   color: var(--muted-foreground);
 }
 
@@ -2138,30 +2157,6 @@ html[data-reduce-motion="true"] .image-generation__grid::after { animation: none
   background: var(--warning);
 }
 
-/* Once the card is stretched, the empty state stretches with it and
-   `justify-content: center` genuinely centres; otherwise "no records" hangs at
-   the top of a tall card. */
-
-.nola-record-empty {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 16px;
-  min-height: 200px;
-  padding: 24px;
-  color: var(--nola-ui-muted-foreground);
-  text-align: center;
-}
-
-.nola-record-page .nola-record-empty {
-  flex: 1;
-}
-
-.nola-record-empty [data-slot="empty-title"] {
-  color: var(--foreground);
-}
-
 .nola-record-page__header {
   display: flex;
   flex-wrap: wrap;
@@ -2214,22 +2209,7 @@ html[data-reduce-motion="true"] .image-generation__grid::after { animation: none
 .nola-record-detail {
   flex: 1;
   min-height: 0;
-}
-
-.nola-record-detail__reading {
-  flex: 1;
-  min-height: 340px;
   gap: 0;
-  padding: 0;
-  overflow: hidden;
-}
-
-.nola-record-detail__reading > .card__content {
-  display: flex;
-  flex-direction: column;
-  flex: 1;
-  min-height: 0;
-  padding: 0;
 }
 
 .nola-dual {
@@ -2373,8 +2353,22 @@ html[data-reduce-motion="true"] .image-generation__grid::after { animation: none
   height: 12px;
 }
 
-.nola-record-detail__reading .border-t {
-  flex-shrink: 0;
+:is(.nola-record-detail, .nola-workspace) :is(.record-chip, .record-time) {
+  @apply type-muted;
+  min-height: var(--space-3);
+  padding-inline: var(--space-1);
+  gap: var(--description-gap);
+  font-weight: var(--font-weight-regular);
+}
+
+.nola-caption-stage .nola-caption-message-line[data-kind="source"] {
+  @apply type-body;
+  color: var(--foreground);
+}
+
+.nola-caption-stage .nola-caption-message-line[data-kind="translation"] {
+  @apply type-muted;
+  font-weight: var(--font-weight-regular);
 }
 
 @container (max-width: 680px) {
@@ -3345,9 +3339,14 @@ html[data-reduce-motion="true"] .image-generation__grid::after { animation: none
 
 .model-gateway-model-heading {
   display: flex;
-  flex-wrap: wrap;
   align-items: center;
-  gap: var(--description-gap) var(--label-gap);
+  gap: var(--description-gap);
+}
+
+.model-gateway-fields .model-gateway-model-heading > [data-slot="field-label"] {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .model-gateway-fields :is(.select, .select__trigger) {
@@ -3477,12 +3476,12 @@ html[data-reduce-motion="true"] .image-generation__grid::after { animation: none
   padding-inline-end: var(--space-6);
 }
 
-.model-configuration-dialog, .model-configuration-dialog__body, .model-language-chips, .model-language-popup .nola-language-options {
+.model-configuration-dialog, .model-configuration-dialog__body, .model-language-popup .nola-language-options {
   scrollbar-width: none;
   -ms-overflow-style: none;
 }
 
-.model-configuration-dialog::-webkit-scrollbar, .model-configuration-dialog__body::-webkit-scrollbar, .model-language-chips::-webkit-scrollbar, .model-language-popup .nola-language-options::-webkit-scrollbar {
+.model-configuration-dialog::-webkit-scrollbar, .model-configuration-dialog__body::-webkit-scrollbar, .model-language-popup .nola-language-options::-webkit-scrollbar {
   display: none;
   width: 0;
   height: 0;
@@ -3490,12 +3489,6 @@ html[data-reduce-motion="true"] .image-generation__grid::after { animation: none
 
 .model-configuration-dialog .settings-row__control > .select {
   width: 100%;
-}
-
-.model-language-chips {
-  max-height: calc(var(--space-7) * 2);
-  overflow-y: auto;
-  overscroll-behavior: contain;
 }
 
 .model-provider-dialog .settings-row__control {
@@ -3919,74 +3912,6 @@ html[data-reduce-motion="true"] .image-generation__grid::after { animation: none
 .model-language-popup {
   width: var(--anchor-width);
   max-width: calc(100vw - var(--space-4));
-}
-
-.model-language-field {
-  display: flex;
-  align-items: center;
-  gap: var(--space-1);
-  min-height: var(--field-control-height);
-  padding: var(--space-1) var(--space-2);
-  border: 1px solid var(--field-border);
-  border-radius: var(--radius-lg);
-  background: var(--field-background);
-}
-
-.model-language-field:has(.model-language-toggle[aria-expanded="true"]) {
-  border-color: var(--field-border-focus);
-  box-shadow: none;
-  outline: none;
-}
-
-.model-language-chips {
-  display: flex;
-  flex: 1;
-  min-width: 0;
-  flex-wrap: wrap;
-  gap: var(--space-1);
-}
-
-.model-language-chip {
-  display: inline-flex;
-  min-height: var(--space-3);
-  align-items: center;
-  gap: var(--space-1);
-  padding-inline: var(--space-1);
-  border-radius: var(--radius-md);
-  background: var(--surface-tertiary);
-  color: var(--foreground);
-  @apply type-small;
-}
-
-.model-language-chip-remove {
-  display: grid;
-  place-items: center;
-  width: var(--space-2);
-  min-width: var(--space-2);
-  height: var(--space-2);
-  min-height: var(--space-2);
-  padding: 0;
-  border: 0;
-  background: transparent;
-  color: inherit;
-  cursor: pointer;
-}
-
-.model-language-chip-remove svg {
-  width: var(--space-2);
-  height: var(--space-2);
-}
-
-.model-language-toggle {
-  display: grid;
-  place-items: center;
-  flex: none;
-  margin-inline-start: auto;
-  padding: var(--space-1);
-  border: 0;
-  border-radius: var(--radius-xl);
-  background: transparent;
-  color: var(--nola-ui-muted-foreground);
 }
 
 .model-language-popup.settings-select-content {
@@ -5352,7 +5277,7 @@ td .text-processing-actions {
   width: 100%;
   min-width: 0;
   max-width: var(--settings-control-max-width, 100%);
-  flex: 0 1 var(--settings-control-max-width, 100%);
+  flex: 1 1 12em;
 }
 
 .settings-row__control > .meter {
@@ -5366,14 +5291,13 @@ td .text-processing-actions {
   width: 100%;
   min-width: 0;
   max-width: var(--settings-control-max-width, 100%);
-  flex: 0 1 var(--settings-control-max-width, 100%);
+  flex: 1 1 12em;
 }
 
 .settings-row__control .settings-control-field[data-slot="input"],
 .settings-row__control .settings-select-trigger {
   width: 100%;
   min-width: 0;
-  height: var(--field-control-height);
   min-height: var(--field-control-height);
   border-radius: var(--settings-control-radius, var(--field-radius));
 }
@@ -5399,7 +5323,7 @@ td .text-processing-actions {
   max-width: var(--settings-control-max-width, 100%);
 }
 
-.settings-row__control .nola-segmented .tabs__tab {
+:is(.settings-row__control, .nola-settings-field) .nola-segmented .tabs__tab {
   flex: 1;
   height: auto;
   min-width: 0;
@@ -5407,31 +5331,20 @@ td .text-processing-actions {
   white-space: normal;
 }
 
-/* Three fixed columns so every track is the same length: the optional unit ("px" is wider than
-   "%", and line height carries none) otherwise leaves each row a different amount of slack, which
-   the `flex:1` slider absorbs. */
-
 .settings-slider {
   display: grid;
-  grid-template-columns: minmax(0,1fr) 72px 2ch;
+  grid-template-columns: minmax(0, 1fr) min(40%, 5.25em);
   align-items: center;
-  gap: 12px;
+  gap: var(--space-1);
   width: 100%;
   min-width: 0;
-}
-
-.settings-slider .slider {
-  min-width: 0;
-}
-
-.settings-row__control > .settings-slider[data-readout] {
-  grid-template-columns: minmax(0, 1fr) auto;
-  gap: var(--space-1);
   max-width: var(--settings-control-max-width, 100%);
 }
 
-.settings-slider .number-field {
-  width: 72px;
+.settings-slider > .slider,
+.settings-slider > .number-field {
+  min-width: 0;
+  width: 100%;
 }
 
 .settings-slider .number-field__group {
@@ -5441,8 +5354,9 @@ td .text-processing-actions {
 }
 
 .settings-slider .number-field__input {
-  text-align: right;
-  padding: 4px;
+  text-align: end;
+  padding-block: 4px;
+  padding-inline: 0;
   @apply type-body;
 }
 
@@ -5455,8 +5369,20 @@ td .text-processing-actions {
   padding-inline: var(--space-1);
 }
 
+.settings-slider .number-field__input:focus {
+  padding-inline: var(--space-1);
+}
+
+.settings-slider .number-field__group[data-unit-in-field] .number-field__input:not(:focus) {
+  padding-inline-start: 0;
+}
+
 .number-field__group[data-unit-in-field] .number-field__input:not(:focus) {
   padding-inline-end: .25em;
+}
+
+.settings-slider .settings-number-unit {
+  padding-inline-end: 0;
 }
 
 .settings-number-unit {
@@ -5489,6 +5415,10 @@ td .text-processing-actions {
 .settings-color > span {
   color: var(--nola-ui-muted-foreground);
   @apply type-muted;
+}
+
+.nola-settings-field > .color-picker__trigger {
+  justify-self: end;
 }
 
 .settings-color .color-picker__trigger {
@@ -6124,81 +6054,22 @@ html[data-reduce-motion="true"] .dev-motion-dot[data-running="true"] {
 }
 
 @layer components {
-  .nola-workspace {
+  .nola-workspace,
+  .nola-workspace-transcript {
+    display: flex;
     flex: 1;
-    display: flex;
-    flex-direction: column;
-    gap: var(--panel-gap);
-    width: 100%;
-    min-width: 0;
-    min-height: 0;
-  }
-
-  .nola-workspace-transcript.card {
-    flex: 1 1 0;
-    gap: 0;
-    min-width: 0;
-    min-height: 12rem;
-    padding: 0;
-  }
-
-  .nola-workspace-empty {
-    height: 100%;
-    min-height: 0;
-  }
-
-  .nola-caption-stage {
-    --caption-metadata-width: calc(var(--space-6) * 2.25);
-    container: caption-stage / inline-size;
-    position: relative;
-    display: flex;
-    flex: 1 1 auto;
     flex-direction: column;
     min-width: 0;
     min-height: 0;
   }
 
-  .nola-caption-scroll,
-  .nola-caption-headings {
-    scrollbar-gutter: stable both-edges;
+  .nola-transcript-toolbar {
+    @apply flex shrink-0 flex-wrap items-center gap-3 border-b border-border px-(--nola-page-padding) py-4;
   }
 
   .nola-caption-scroll:focus-visible {
     outline: 2px solid var(--ring);
     outline-offset: -2px;
-  }
-
-  .nola-caption-messages {
-    display: flex;
-    flex-direction: column;
-    gap: var(--label-gap);
-    width: 100%;
-    margin-inline: auto;
-    padding-block: var(--label-gap);
-    padding-inline: var(--panel-padding);
-    list-style: none;
-  }
-
-  .nola-caption-headings {
-    display: none;
-    flex: none;
-    overflow: auto;
-    color: var(--muted-foreground);
-    padding-block-start: var(--panel-gap);
-    padding-inline: calc(var(--panel-padding) + var(--field-gap) + 1px);
-  }
-
-  .nola-caption-headings > div {
-    display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: var(--field-gap);
-    margin-inline-start: calc(var(--caption-metadata-width) + var(--field-gap));
-  }
-
-  .nola-caption-message-time {
-    color: var(--muted-foreground);
-    font-variant-numeric: tabular-nums;
-    @apply type-muted;
   }
 
   .nola-caption-message-avatar {
@@ -6223,15 +6094,6 @@ html[data-reduce-motion="true"] .dev-motion-dot[data-running="true"] {
     white-space: pre-wrap;
     overflow-wrap: anywhere;
     @apply type-body;
-  }
-
-  .nola-caption-message-line[data-kind="translation"] {
-    font-weight: var(--font-weight-medium);
-  }
-
-  [data-slot="message-content"][data-bilingual="true"] [data-kind="source"],
-  .nola-caption-message-line[data-interim="true"] {
-    color: var(--muted-foreground);
   }
 
   .nola-workspace-paused {
@@ -6408,6 +6270,7 @@ html[data-reduce-motion="true"] .dev-motion-dot[data-running="true"] {
     color: var(--primary);
   }
   .nola-workspace-session-bar {
+    @apply border-t border-border px-(--nola-page-padding) py-3;
     display: flex;
     flex: none;
     flex-wrap: wrap;
@@ -6447,49 +6310,55 @@ html[data-reduce-motion="true"] .dev-motion-dot[data-running="true"] {
     flex: 1;
   }
 
-  @media (max-width: 760px) {
-    .nola-caption-messages {
-      padding-inline: var(--field-gap);
-    }
-  }
+}
+
+:is(.nola-workspace, .nola-record-detail) .nola-caption-stage {
+  padding: 0;
+}
+
+.nola-caption-stage .nola-caption-scroll {
+  --transcript-gap: calc(2 * var(--label-gap));
+  scrollbar-gutter: auto;
+  scroll-padding-block: var(--label-gap) var(--transcript-gap);
+}
+
+.nola-caption-stage .nola-caption-messages {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  padding-block-start: var(--label-gap);
+  gap: var(--label-gap);
+  padding-inline: var(--label-gap);
+  padding-block-end: var(--transcript-gap);
+}
+
+.nola-caption-stage [data-slot="bubble-content"] {
+  border-color: transparent;
+  transition: background-color var(--dur-enter) var(--ease-nola), border-color var(--dur-enter) var(--ease-nola);
+  box-shadow: none;
+  background: transparent;
+  padding: var(--label-gap) calc(var(--nola-page-padding) - var(--label-gap) - 1px);
+  border-radius: var(--radius-lg);
+  gap: var(--label-gap);
+}
+
+.nola-caption-stage [data-slot="bubble-content"]:is(:hover, :focus-within) {
+  background: var(--accent);
 }
 
 .nola-caption-stage [data-slot="bubble-content"][data-current="true"] {
-  border-color: var(--primary);
+  background: color-mix(in oklab, var(--primary) 8%, transparent);
+  border-color: color-mix(in oklab, var(--primary) 24%, transparent);
 }
 
-@container caption-stage (min-width: 54rem) {
-  .nola-caption-headings { display: block; }
+.nola-caption-stage .record-flag[aria-pressed="true"] {
+  color: var(--primary);
+}
 
-  .nola-caption-stage [data-slot="bubble-content"] {
-    display: grid;
-    grid-template-columns: var(--caption-metadata-width) minmax(0, 1fr);
-    align-items: start;
-    gap: var(--field-gap);
+@media (hover: hover) {
+  .nola-caption-stage [data-slot="bubble-content"]:not(:hover, :focus-within) .record-flag[aria-pressed="false"] {
+    opacity: 0;
   }
-
-  .nola-caption-stage [data-slot="message-content"] {
-    display: grid;
-    min-height: var(--space-4);
-    align-content: center;
-  }
-
-  .nola-caption-stage [data-bilingual="true"] {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    align-content: stretch;
-    gap: var(--field-gap);
-  }
-
-  .nola-caption-headings span:last-child,
-  .nola-caption-stage [data-bilingual="true"] [data-kind="translation"] {
-    border-inline-start: 1px solid var(--separator);
-    padding-inline-start: var(--field-gap);
-  }
-
-  .nola-caption-headings span:last-child { border-inline-start-color: transparent; }
-  .nola-caption-stage [data-bilingual="true"] [data-kind] { grid-row: 1; align-content: center; }
-  .nola-caption-stage [data-bilingual="true"] [data-kind="source"] { grid-column: 1; }
-  .nola-caption-stage [data-bilingual="true"] [data-kind="translation"] { grid-column: 2; }
 }
 
 /* 工作台窗口 */
@@ -6894,7 +6763,7 @@ html[data-reduce-motion="true"] .dev-motion-dot[data-running="true"] {
 .nola-game-modes > [data-slot="tabs-list"] {
   display: grid;
   width: 100%;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 6em), 1fr));
 }
 .nola-game-modes .tabs__tab {
   align-self: stretch;
@@ -6908,15 +6777,7 @@ html[data-reduce-motion="true"] .dev-motion-dot[data-running="true"] {
   justify-content: space-between;
   width: 100%;
 }
-[data-slot="game-settings"] :is(.screen-region-controls, .game-hook-process) { flex-wrap: nowrap; }
+[data-slot="game-settings"] :is(.screen-region-controls, .game-hook-process) { flex-wrap: wrap; }
 [data-slot="game-settings"] .nola-inline-field-controls > span { overflow-wrap: anywhere; }
 .game-text-picker > :is([data-slot="dialog-header"], [data-slot="dialog-footer"]) { flex-shrink: 0; }
 .game-text-picker > [data-slot="card-content"] { min-block-size: 0; overflow-y: auto; }
-
-.obs-dialog.nola-dialog-content {
-  width: min(var(--container-2xl), calc(100vw - var(--space-4)));
-}
-
-.obs-dialog .switch::after {
-  inset-inline-end: 0;
-}

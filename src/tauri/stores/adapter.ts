@@ -3,7 +3,7 @@ import { applySettingsPatch, normalizeSettings } from '../../shared/settings-nor
 import { settingsPatchSchema } from '../../shared/settings-schema'
 import type { AppSettingsPatch } from '../../shared/settings'
 import { parseValues, configSchema, updateTextSettings } from '../../shared/text-settings'
-import { recordEdit, recordInput, exportOptions, projectExport } from '../../shared/meeting-record'
+import { meetingMinutes, recordEdit, recordInput, exportOptions, projectExport } from '../../shared/meeting-record'
 import { exportMarkdown, exportSrt, exportText, exportWebVtt } from '../../shared/meeting-export'
 import type { CaptionSegment, MeetingMeta } from '../../shared/contracts'
 import { resolveUiLanguage } from '../../shared/languages'
@@ -93,6 +93,12 @@ async function textConfig(invoke: Invoke) {
 async function exportMeeting(invoke: Invoke, [id, format, options]: unknown[]) {
   const meta = await invoke('meeting:get', [id]) as MeetingMeta | null
   if (!meta) throw new Error('MEETING_NOT_FOUND')
+  if (options && typeof options === 'object' && 'document' in options) {
+    const { document, content } = z.object({
+      document: z.enum(['minutes', 'transcript']), content: z.string().min(1).max(16000000),
+    }).parse(options)
+    return invoke('meeting:export', [id, z.enum(['md', 'txt']).parse(format), content, document])
+  }
   if (meta.untimed && (format === 'srt' || format === 'vtt')) throw new Error('MEETING_NO_TIMING')
   const rows = await invoke('meeting:read', [id]) as CaptionSegment[]
   const selected = options ? projectExport(rows, exportOptions.parse(options)) : rows
@@ -187,6 +193,8 @@ export async function storeInvoke(channel: string, args: unknown[], invoke: Invo
     }
     case 'meeting:conversation':
       return invoke(channel, [recordInput.parse(args[0])])
+    case 'meeting:set-minutes':
+      return invoke(channel, [args[0], meetingMinutes.parse(args[1]), args[2]])
     case 'meeting:edit':
       return invoke(channel, [args[0], recordEdit.parse(args[1])])
     case 'meeting:search': {

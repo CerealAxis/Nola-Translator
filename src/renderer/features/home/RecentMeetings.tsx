@@ -1,3 +1,4 @@
+import { EmptyState } from '@/components/ui/empty'
 import { useCallback, useEffect, useMemo, useRef, type ReactNode } from 'react'
 import { AudioLines, BookOpen, ChevronRight, Gamepad2, Headphones, ScanText, type LucideIcon } from 'lucide-react'
 import { languageName, type MeetingMeta } from '@/bridge'
@@ -140,12 +141,9 @@ export function RecentMeetings(): ReactNode {
                       ))}
                     </div>
                   ) : (
-                    <HomeListRow
-                      icon={features[emptyFeature].icon}
-                      title={t(features[emptyFeature].name)}
-                      detail={t('homeRecent.empty')}
-                      action={action(emptyFeature)}
-                    />
+                    <EmptyState icon={features[emptyFeature].icon} label={t('homeRecent.empty')}>
+                      {action(emptyFeature)}
+                    </EmptyState>
                   ))}
                 </TabsContent>
               )

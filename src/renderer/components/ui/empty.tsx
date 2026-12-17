@@ -1,4 +1,7 @@
 import type { ComponentProps } from "react"
+import { SearchX, type LucideIcon } from "lucide-react"
+import { useI18n } from "@/i18n"
+import { Spinner } from "./spinner"
 import { cn } from "@/lib/utils"
 
 function Empty({ className, ...props }: ComponentProps<"div">) {
@@ -76,7 +79,43 @@ function EmptyContent({ className, ...props }: ComponentProps<"div">) {
   )
 }
 
+function EmptyState({ icon: Icon, label, className, children }: {
+  icon: LucideIcon
+  label: string
+  className?: string
+  children?: ComponentProps<"div">["children"]
+}) {
+  return (
+    <Empty className={className}>
+      <EmptyHeader role="status" className="text-muted-foreground">
+        <EmptyMedia variant="icon" aria-hidden="true"><Icon className="size-8" /></EmptyMedia>
+        <p data-slot="empty-title" className="type-body">{label}</p>
+      </EmptyHeader>
+      {children}
+    </Empty>
+  )
+}
+
+function ContentProgress({ label, className }: { label: string; className?: string }) {
+  return (
+    <Empty className={className}>
+      <EmptyHeader role="status" aria-atomic="true" className="text-muted-foreground">
+        <Spinner size="md" />
+        <p className="type-body tabular-nums">{label}</p>
+      </EmptyHeader>
+    </Empty>
+  )
+}
+
+function NoMatches() {
+  const { t } = useI18n()
+  return <EmptyState className="p-3" icon={SearchX} label={t("common.noMatches")} />
+}
+
 export {
+  NoMatches,
+  ContentProgress,
+  EmptyState,
   Empty,
   EmptyHeader,
   EmptyTitle,

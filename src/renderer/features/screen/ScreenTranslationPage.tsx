@@ -7,12 +7,12 @@ import { liveText } from '@/i18n/live-translation'
 import { ChoiceLabel } from '@/components/primitives/ChoiceField'
 import { useI18n } from '@/i18n'
 import { getBridge, stores, updateSettings, useStore } from '@/store'
-import { useAvailableModels } from '@/available-models'
+import { useAvailableModels, usePendingModelOptions } from '@/available-models'
 import { PageHeader } from '@/components/primitives'
 import { PageLoading } from '@/components/primitives/PageLoading'
 import { notifyError } from '@/components/primitives/notify'
 import { LanguageDirectionSelect } from '@/components/primitives/LanguageDirectionSelect'
-import { modelSupportsTranslation, useScreenLanguageModels } from '@/model-options'
+import { gatewayTranslationLanguages, modelSupportsTranslation, useScreenLanguageModels } from '@/model-options'
 import { Button } from '@/components/ui/button'
 import { Tooltip, TooltipContent, TooltipHint, TooltipTrigger } from '@/components/ui/tooltip'
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogCloseButton } from '@/components/ui/dialog'
@@ -40,6 +40,7 @@ export function ScreenTranslationPage() {
   const { t, language } = useI18n()
   const api = getBridge()?.screenTranslation
   const available = useAvailableModels()
+  const pendingModels = usePendingModelOptions()
   const models = available.mt.filter(model => model.binding !== 'cloud:recognition')
   const settings = useStore(stores.settings, state => state.settings) ?? DEFAULT_SETTINGS
   const resources = useStore(stores.models, state => state.resources)
@@ -49,8 +50,7 @@ export function ScreenTranslationPage() {
   for (const model of available.ocr) {
     if (!ocrModels.some(option => option.value === model.binding)) ocrModels.push({ value: model.binding, label: model.name })
   }
-  const configuredOcr = followGatewayBinding(settings, 'ocr')
-  const ocrBinding = ocrModels.some(option => option.value === configuredOcr) ? configuredOcr : ''
+  const ocrBinding = followGatewayBinding(settings, 'ocr')
   const [snapshot, setSnapshot] = useState<ScreenSnapshot>()
   const [snapshotFailed, setSnapshotFailed] = useState(false)
   const requiresPortal = window.nolaTranslator?.requiresPortal
@@ -60,7 +60,7 @@ export function ScreenTranslationPage() {
   const processingMode = screenProcessingMode(config)
   const modelBinding = screenTranslationModel(config, settings) || (processingMode === 'cascade' ? models[0]?.binding : undefined)
   const { sourceLanguages, targetLanguages, targetsFor, unavailable, requiredModels } = useScreenLanguageModels({
-    source: config.sourceLanguage, binding: modelBinding,
+    source: config.sourceLanguage, binding: processingMode === 'cascade' ? modelBinding ?? '' : undefined,
   })
   const incompatible = unavailable === 'pair' || !unavailable && (!sourceLanguages.includes(normalizeLanguage(config.sourceLanguage))
     || !targetLanguages.includes(normalizeLanguage(config.targetLanguage)))
@@ -149,8 +149,9 @@ export function ScreenTranslationPage() {
     const next = updatedConfig({ ...previous, ...changes })
     if (canStop && (next.model !== previous.model || next.processingMode !== previous.processingMode)) {
       const binding = screenTranslationModel(next, settings)
-      const model = models.find(item => item.binding === binding)
-      const resource = model?.origin === 'gateway' ? resources.find(item => `resource:${item.resourceId}` === binding) : undefined
+      const resource = resources.find(item => `resource:${item.resourceId}` === binding)
+      const model = screenProcessingMode(next) === 'default'
+        ? gatewayTranslationLanguages(binding, resource) : models.find(item => item.binding === binding)
       if (!model || !modelSupportsTranslation(model, resource, next.sourceLanguage, next.targetLanguage)) {
         notifyError(t(model ? 'gateway.languagePairHint' : 'gateway.languageModelsHint'))
         return
@@ -233,7 +234,7 @@ export function ScreenTranslationPage() {
     setTextOverflow(!!size && !!snapshot && measureScreenOverlay(snapshot.blocks, size, config.fontFamily,
       config.targetLanguage, snapshot.captureRegions ?? config.regions).some(block => block.overflow))
   }, [snapshot, config.fontFamily, config.targetLanguage, config.regions])
-  const select = (id: string, label: string, value: string, options: Array<{ value: string; label: string; isDisabled?: boolean }>, onChange: (value: string) => void, action?: ReactNode) => {
+  const select = (id: string, label: string, value: string, options: Array<{ value: string; label: string; isDisabled?: boolean; detail?: string }>, onChange: (value: string) => void, action?: ReactNode) => {
     const hint = id === 'screen-ocr-model' && canStop ? t('modelsPolicy.busy')
       : snapshot?.gameId && (id === 'screen-capture-mode' || id === 'screen-target-window') ? gameTargetHint(language)
       : id === 'screen-target-window' && !options.length ? t('suite.noWindows')
@@ -242,7 +243,7 @@ export function ScreenTranslationPage() {
       <Select value={value || null} onValueChange={value => { if (value) onChange(value) }}
         disabled={settingsDisabled || id === 'screen-ocr-model' && ocrSaving || !!hint}>
         <SelectTrigger id={id}><SelectValue placeholder={t('screen.select')}>{options.find(option => option.value === value)?.label}</SelectValue></SelectTrigger>
-        <SelectContent><SelectGroup>{options.map(option => <SelectItem key={option.value} value={option.value} disabled={option.isDisabled}>{option.label}</SelectItem>)}</SelectGroup></SelectContent>
+        <SelectContent><SelectGroup>{options.map(option => <SelectItem key={option.value} value={option.value} disabled={option.isDisabled} detail={option.detail}>{option.label}</SelectItem>)}</SelectGroup></SelectContent>
       </Select>
       {action}
     </div>
@@ -305,8 +306,12 @@ export function ScreenTranslationPage() {
             ...fonts.map(value => ({ value, label: value })),
           ], value => patch('fontFamily', value))}
           {processingMode === 'cascade' && select('screen-ocr-model', t('screen.ocrTitle'), ocrBinding, ocrModels, value => void selectOcr(value))}
-          {processingMode === 'cascade' && select('screen-model', t('screen.model'), config.model || models[0]?.binding || '', models.map(model => ({ value: model.binding, label: model.name })), value => patch('model', value))}
+          {processingMode === 'cascade' && select('screen-model', t('screen.model'), config.model || models[0]?.binding || '', [...models.map(model => ({ value: model.binding, label: model.name })), ...pendingModels.mt], value => patch('model', value))}
         </FieldGroup>
+      </CardContent>
+    </Card>
+    <Card data-slot="screen-settings" className="nola-section-card nola-settings-card">
+      <CardContent className="nola-settings-content">
         <FieldGroup className="nola-settings-fields" role="region" aria-labelledby="screen-ocr-heading">
           <h4 id="screen-ocr-heading" className="nola-settings-heading">{t('screen.ocrSettings')}</h4>
           {select('screen-capture-mode', t('suite.captureMode'), captureMode, ['cursor', 'regions', 'window'].map(value => ({ value, label: t(`suite.${value as 'cursor' | 'regions' | 'window'}`) })), value => void changeTarget(value as ScreenConfig['captureMode']))}

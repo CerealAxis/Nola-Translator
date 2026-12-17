@@ -1,5 +1,6 @@
 "use client";
 
+import { NoMatches } from "@/components/ui/empty";
 import type { ReactNodeViewProps } from "@tiptap/react";
 import { NodeViewContent, NodeViewWrapper } from "@tiptap/react";
 import {
@@ -196,7 +197,7 @@ const LanguageMenu = ({
         activeItem={activeItem}
       >
         {items.length === 0 && (
-          <div className={MENU_LABEL_CLASS}>{labels.noResults}</div>
+          <NoMatches />
         )}
         {items.map((lang, index) => (
           <DropdownMenuItem
@@ -285,7 +286,7 @@ const ActionsMenu = ({
       />
       <div className={MENU_LABEL_CLASS}>{labels.code}</div>
       {items.length === 0 && (
-        <div className={MENU_LABEL_CLASS}>{labels.noResults}</div>
+        <NoMatches />
       )}
       {items.map((action, index) => (
         <DropdownMenuItem

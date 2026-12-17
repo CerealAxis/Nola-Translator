@@ -91,6 +91,8 @@ from .models.qwen_gguf_catalog import QWEN3_ASR_GGUF_NAMES, QWEN3_ASR_GGUF_SPECS
 from .models.workspace_catalog import (
     HUNYUAN_OCR, HUNYUAN_OCR_PYTORCH, MOSS_TTS, PRESET_NAMES,
     TRANSLATEGEMMA_LANGUAGES, TRANSLATEGEMMA_ALL, TRANSLATEGEMMA_PYTORCH_SPECS, TRANSLATEGEMMA_ONNX_SPECS,
+    HAAS_SPECS, HAAS_TORCH, HAAS_ONNX,
+    MOSS_ASR_SPECS, MOSS_ASR_PYTORCH, MOSS_ASR_ONNX, MOSS_ASR_LANGUAGES,
     WHISPER_LANGUAGES, WHISPER_ALL, WHISPER_PYTORCH_SPECS, WHISPER_ONNX_SPECS,
 )
 from .models.kokoro_catalog import KOKORO_LANGUAGES, KOKORO_NAMES, KOKORO_PYTORCH_SPEC, KOKORO_SPECS
@@ -121,6 +123,8 @@ from .model_capabilities import (
     QWEN_LANGUAGES,
     VIBEVOICE_ASR_LANGUAGES,
     normalize,
+    configuration_engine,
+    has_language_selection,
     recognition_configuration,
     translation_configuration,
     supports_translation,
@@ -552,6 +556,20 @@ RESOURCE_DEFINITIONS = _definitions() + tuple(
                        PRESET_NAMES[spec.model_id],
                        "OpenAI Whisper multilingual speech recognition.", WHISPER_LANGUAGES, spec.total_bytes)
     for spec in WHISPER_ALL
+) + tuple(
+    ResourceDefinition(spec.model_id, "recognitionModel",
+                       "moss-asr-pytorch" if spec == MOSS_ASR_PYTORCH else
+                       "moss-asr-onnx" if spec == MOSS_ASR_ONNX else "crisp-asr",
+                       PRESET_NAMES[spec.model_id], "OpenMOSS multilingual speech transcription.",
+                       MOSS_ASR_LANGUAGES, spec.total_bytes)
+    for spec in MOSS_ASR_SPECS
+) + tuple(
+    ResourceDefinition(spec.model_id, "recognitionModel",
+                       "haas-pytorch" if spec == HAAS_TORCH else
+                       "haas-onnx" if spec in HAAS_ONNX else "crisp-asr",
+                       PRESET_NAMES[spec.model_id], "Haas-ja-v1.0 Japanese speech recognition.",
+                       ("ja",), spec.total_bytes)
+    for spec in HAAS_SPECS
 ) + tuple(
     ResourceDefinition(spec.model_id, "translationModel",
                        "onnx-causal" if spec in TRANSLATEGEMMA_ONNX_SPECS else
@@ -1117,13 +1135,16 @@ class ResourceManager:
             return entry.configuration if entry else None
         languages = list(definition.languages)
         if definition.kind == "recognitionModel":
-            return recognition_configuration(
+            configuration = recognition_configuration(
                 languages,
-                "onnx" if definition.provider == "whisper-onnx"
+                "onnx" if definition.provider in ("whisper-onnx", "moss-asr-onnx", "haas-onnx")
                 else "crisp" if definition.provider == "crisp-asr"
                 else "llama" if definition.provider == "llama-asr"
                 else "pytorch",
             )
+            if resource_id.startswith("haas-ja-"):
+                configuration = configuration.model_copy(update={"supportsAutoDetection": False})
+            return configuration
         if definition.kind in ("ttsModel", "ocrModel", "detectModel", "inpaintModel"):
             return None
         if definition.provider == "onnx-causal":
@@ -1142,20 +1163,12 @@ class ResourceManager:
         entry = self.registry.get(resource_id)
         if entry is None:
             raise ResourceActionError("invalidConfiguration", {"reason": "recommendedConfigurationIsFixed"})
-        expected_engine = (
-            "llama" if entry.adapter_id in ("llama.cpp", "llama-asr")
-            else "crisp" if entry.adapter_id.startswith("crisp-")
-            else "onnx" if entry.adapter_id.startswith("onnx-")
-            else "pytorch"
-        )
-        if configuration.slot != entry.slot or configuration.engine != expected_engine:
+        if configuration.slot != entry.slot or configuration.engine != configuration_engine(entry.adapter_id):
             raise ResourceActionError("invalidConfiguration", {"reason": "modelLoaderMismatch"})
-        required = [configuration.languages] if entry.slot == "recognition" else [configuration.sourceLanguages, configuration.targetLanguages]
-        from .model_capabilities import LANGUAGE_CODES
         declared_codes = configuration.languages + [code for code in configuration.sourceLanguages if code != "auto"] + configuration.targetLanguages
         if any(normalize(code) not in LANGUAGE_CODES for code in declared_codes):
             raise ResourceActionError("invalidConfiguration", {"reason": "unknownLanguage"})
-        if any(not codes for codes in required):
+        if not has_language_selection(configuration):
             raise ResourceActionError("invalidConfiguration", {"reason": "missingLanguages"})
         # Specialized tokenizers cannot accept language codes outside their vocabularies.
         canonical = {normalize(code) for code in (QWEN_LANGUAGES if entry.adapter_id == "qwen3-asr" else ["zh", "en", "yue", "ja", "ko"])}
@@ -1206,7 +1219,7 @@ class ResourceManager:
         # read from the module-level constants at call time so tests can swap the catalog spec.
         builtin = {
             **OCR_SPECS,
-            **{spec.model_id: spec for spec in (*WHISPER_ALL, *TRANSLATEGEMMA_ALL, MOSS_TTS)},
+            **{spec.model_id: spec for spec in (*WHISPER_ALL, *MOSS_ASR_SPECS, *HAAS_SPECS, *TRANSLATEGEMMA_ALL, MOSS_TTS)},
             INPAINT_RESOURCE_ID: LAMA_MANGA,
             **{spec.model_id: spec for spec in COMIC_DETECTOR_SPECS},
             **{spec.model_id: spec for spec in RFDETR_SEG_SPECS},

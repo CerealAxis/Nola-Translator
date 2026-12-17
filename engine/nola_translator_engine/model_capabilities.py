@@ -30,6 +30,22 @@ def supports_translation(configuration: ModelConfiguration | None, source: str, 
     pairs = configuration.translationPairs
     return pairs is None or any(normalize(pair.target) == target and (source == "auto" or normalize(pair.source) == source) for pair in pairs)
 
+def configuration_engine(adapter_id: str) -> str:
+    if adapter_id in ("llama.cpp", "llama-asr"):
+        return "llama"
+    if adapter_id.startswith("crisp-"):
+        return "crisp"
+    if adapter_id.startswith("onnx-") or adapter_id.endswith("-onnx"):
+        return "onnx"
+    return "pytorch"
+
+
+def has_language_selection(configuration: ModelConfiguration) -> bool:
+    if configuration.slot == "recognition":
+        return configuration.supportsAutoDetection or bool(configuration.languages)
+    return bool(configuration.sourceLanguages and configuration.targetLanguages)
+
+
 def recognition_configuration(languages: list[str], engine: str = "pytorch") -> ModelConfiguration:
     return ModelConfiguration(slot="recognition", engine=engine, languages=[normalize(code) for code in languages], supportsAutoDetection=True, sourceLanguages=[], targetLanguages=[])
 

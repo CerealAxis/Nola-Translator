@@ -1,12 +1,13 @@
+import { EmptyState } from '@/components/ui/empty'
 import { useMemo, useRef, useState } from 'react'
 import { useI18n } from '@/i18n'
-import { useAvailableModels } from '@/available-models'
+import { useAvailableModels, usePendingModelOptions } from '@/available-models'
 import { getBridge } from '@/store'
 import { ChoiceField } from '@/components/primitives/ChoiceField'
 import { notifyError, notifySuccess } from '@/components/primitives/notify'
 import { Button } from '@/components/ui/button'
 import { CardContent } from '@/components/ui/card'
-import { FileUp, Trash2 } from 'lucide-react'
+import { BookOpen, SearchX, FileUp, Trash2 } from 'lucide-react'
 import { Field, FieldLabel } from '@/components/ui/field'
 import { Input } from '@/components/ui/input'
 import { Textarea } from '@/components/ui/textarea'
@@ -21,7 +22,7 @@ import type { VideoReply } from '../../../shared/video-jobs'
 import type { ProjectControls } from './useVideoProject'
 import { videoText } from './video-text'
 
-export type ReviewTool = 'lookup' | 'revision' | 'trial' | 'pair' | 'paste' | 'terms' | 'replace' | 'clean' | 'extract' | 'memory' | 'preview' | 'shift'
+export type ReviewTool = 'lookup' | 'revision' | 'trial' | 'pair' | 'terms' | 'replace' | 'clean' | 'extract' | 'memory' | 'preview' | 'shift'
 
 export function VideoReview({ controls, tool, selected, close, time, masked, selection, check }: {
   selection?: { id: string; term: string; field: 'source' | 'target' }
@@ -30,11 +31,12 @@ export function VideoReview({ controls, tool, selected, close, time, masked, sel
 }) {
   const { language, t } = useI18n()
   const l = videoText(language)
-  const { project, command, replace, memory, load, report } = controls
+  const { project, command, replace, memory, report } = controls
   const { cues, target, source, previous, options } = project
   const settings = useStore(stores.settings, state => state.settings) ?? DEFAULT_SETTINGS
   const models = useAvailableModels()
-  const [model, setModel] = useState(options.mt || followGatewayBinding(settings, 'mt'))
+  const pendingModels = usePendingModelOptions()
+  const [model, setModel] = useState(options.mt)
   const [result, setResult] = useState<VideoReply>()
   const [scope, setScope] = useState<'manual' | 'similar' | 'newLibrary'>('manual')
   const [term, setTerm] = useState(selection?.field === 'source' ? selection.term : '')
@@ -56,13 +58,10 @@ export function VideoReview({ controls, tool, selected, close, time, masked, sel
   const preview = async () => {
     setBusy(true)
     try {
-      if (tool === 'paste') {
-        const doc = parseSubtitles(text)
-        if (!doc.cues.length) return notifyError(l('empty'))
-        await load(new File([text], 'subtitle.' + doc.format))
-        close()
-      } else if (tool === 'trial') {
-        setResult(await command({ action: 'compare', model, selected }))
+      if (tool === 'trial') {
+        const binding = model || followGatewayBinding(settings, 'mt')
+        if (!binding) return notifyError(t('gateway.modelNoneHint'))
+        setResult(await command({ action: 'compare', model: binding, selected }))
       } else if (tool === 'preview') {
         setResult(await command({ action: 'preview', at: time }))
       } else if (tool === 'terms' || tool === 'lookup' && scope === 'newLibrary') {
@@ -167,13 +166,10 @@ export function VideoReview({ controls, tool, selected, close, time, masked, sel
       <DialogHeader><DialogTitle>{l(tool)}</DialogTitle><DialogCloseButton /></DialogHeader>
       <CardContent className="flex min-h-0 flex-col gap-3 overflow-auto">
         {tool === 'trial' && <ChoiceField id="video-compare" value={model} label={t('videoTranslation.model')} hint={t('gateway.mtHint')}
-          items={[...models.mt.filter(item => item.binding !== 'cloud:recognition').map(item => ({ value: item.binding, label: item.name })),
-            ...models.llm.map(item => ({ value: 'structured:' + item.binding, label: l('structured') + ' · ' + item.name }))]}
+          items={[{ value: '', label: t('session.followDefault') },
+            ...models.mt.filter(item => item.binding !== 'cloud:recognition').map(item => ({ value: item.binding, label: item.name })),
+            ...models.llm.map(item => ({ value: 'structured:' + item.binding, label: l('structured') + ' · ' + item.name })), ...pendingModels.mt]}
           onChange={next => { setModel(next); reset() }} />}
-        {tool === 'paste' && <Field>
-          <FieldLabel htmlFor="video-paste">SRT · VTT · ASS · SSA · SBV · LRC</FieldLabel>
-          <Textarea id="video-paste" autoFocus value={text} rows={9} onChange={event => setText(event.target.value)} />
-        </Field>}
         {tool === 'shift' && <Field>
           <FieldLabel htmlFor="video-shift">{l('shift')}</FieldLabel>
           <Input id="video-shift" type="number" autoFocus value={text} onChange={event => setText(event.target.value)} />
@@ -217,7 +213,7 @@ export function VideoReview({ controls, tool, selected, close, time, masked, sel
             <Input id="video-replace-with" value={replacement} onChange={event => { setReplacement(event.target.value); reset() }} />
           </Field>
         </>}
-        {tool === 'terms' && result?.candidates?.length === 0 && <p className="type-muted">{l('noResults')}</p>}
+        {tool === 'terms' && result?.candidates?.length === 0 && <EmptyState icon={SearchX} label={l('noResults')} />}
         {tool === 'terms' && result?.candidates?.map((item, index) => <div className="video-job-row" key={item.word}>
           <label className="flex items-center gap-2">
             <Checkbox checked={Object.hasOwn(terms, item.word)} onCheckedChange={checked => {
@@ -233,7 +229,7 @@ export function VideoReview({ controls, tool, selected, close, time, masked, sel
             <Input id={'video-term-' + index} value={terms[item.word]} onChange={event => setTerms({ ...terms, [item.word]: event.target.value })} />
           </Field>}
         </div>)}
-        {tool === 'memory' && !saved.length && <p className="type-muted">{l('noMemory')}</p>}
+        {tool === 'memory' && !saved.length && <EmptyState icon={BookOpen} label={l('noMemory')} />}
         {tool === 'memory' && saved.map(row =>
           <div key={row.project + row.original} className="flex min-w-0 items-center gap-2">
             <span className="min-w-0 flex-1 whitespace-pre-wrap">{row.original} → {row.translation}</span>
@@ -266,11 +262,11 @@ export function VideoReview({ controls, tool, selected, close, time, masked, sel
         {tool === 'extract' && <Button variant="secondary" onClick={() => void command({ action: 'folder' }).then(({ path }) =>
           path ? command({ action: 'export', modes: [out], format: 'txt', folder: path }).then(close) : undefined).catch(report)}>{l('save')} TXT</Button>}
         {!['memory', 'pair', 'revision'].includes(tool) && <Button variant={result?.suggestions ? 'secondary' : 'default'}
-          disabled={busy || (tool === 'paste' || tool === 'shift') && !text.trim() || tool === 'terms' && !!result && !Object.values(terms).some(value => value.trim()) ||
+          disabled={busy || tool === 'shift' && !text.trim() || tool === 'terms' && !!result && !Object.values(terms).some(value => value.trim()) ||
             (tool === 'replace' || tool === 'lookup') &&
           (scope === 'newLibrary' ? !term.trim() || !replacement.trim() : !text)} onClick={() => void preview()}>
           {tool === 'extract' ? l('copy') : scope === 'newLibrary' || tool === 'terms' && result ? l('newLibrary')
-            : ['replace', 'lookup', 'clean'].includes(tool) ? l('changes') : tool === 'shift' ? l('apply') : tool === 'paste' ? l('pasted') : l('start')}
+            : ['replace', 'lookup', 'clean'].includes(tool) ? l('changes') : tool === 'shift' ? l('apply') : l('start')}
         </Button>}
         {(result?.suggestions || tool === 'revision') && <Button disabled={tool !== 'revision' && !active.length} onClick={apply}>{l('adopt')}</Button>}
       </DialogFooter>

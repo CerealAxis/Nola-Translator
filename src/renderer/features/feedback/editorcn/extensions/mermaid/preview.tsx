@@ -1,5 +1,7 @@
 "use client";
 
+import { EmptyState } from "@/components/ui/empty";
+import { Workflow } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 
 import { useToolbar } from "../core/context";
@@ -67,14 +69,7 @@ export const MermaidPreview = ({ className, value }: MermaidPreviewProps) => {
 
   if (!source) {
     return (
-      <div
-        className={cn(
-          "ext-mermaid-empty flex min-h-32 p-6 text-center text-xs text-muted-foreground items-center justify-center",
-          className
-        )}
-      >
-        {labels.emptyDiagram}
-      </div>
+      <EmptyState className={cn("ext-mermaid-empty min-h-32", className)} icon={Workflow} label={labels.emptyDiagram} />
     );
   }
 

@@ -62,7 +62,7 @@ export async function voiceRuntime(invoke: Invoke) {
       const savedModel = workspaceSpeechModel(connection, binding)
       const model = modelId ? { ...savedModel, id: modelId } : savedModel
       if (!model) throw new Error('voiceModelMissing')
-      const value = await registry.capabilities(connection, model.id, binding, await scopeFor(connection),
+      const value = await registry.capabilities(connection, model.id, binding, () => scopeFor(connection),
         AbortSignal.timeout(15_000), refresh, cachedOnly)
       return catalog ? value : mergeTtsCapabilities(value, savedModel?.id === model.id ? savedModel.tts?.capabilityOverride : undefined, savedModel?.id === model.id ? savedModel.tts?.presetVoiceIds : undefined)
     }
@@ -96,11 +96,12 @@ export async function voiceRuntime(invoke: Invoke) {
   const orchestrator = new TtsResolution(async binding => {
     const workspace = settings.modelWorkspace
     const connection = workspaceSpeechConnection(workspace, 'tts', binding)
+    let scope: Promise<string> | undefined
     return {
       defaultVoiceRef: connection ? workspaceSpeechModel(connection, binding)?.tts?.defaultVoiceRef : workspace?.localTts?.[binding.slice('resource:'.length)]?.defaultVoiceRef,
       capabilities: value => capabilities(value, false, undefined, true),
       profile: library.profile, asset: library.asset, bindings: library.bindings,
-      scopeId: connection ? await scopeFor(connection) : 'local',
+      scopeId: connection ? () => scope ??= scopeFor(connection) : 'local',
     }
   })
 

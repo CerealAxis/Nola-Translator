@@ -1,6 +1,12 @@
 import { z } from 'zod'
 import type { CaptionSegment } from './contracts'
 
+export const minuteSections = ['overview', 'decisions', 'tasks', 'questions'] as const
+export const meetingMinutes = z.array(z.object({
+  section: z.enum(minuteSections), text: z.string().trim().min(1).max(2000),
+})).min(1).max(2000)
+export type MeetingMinutes = z.infer<typeof meetingMinutes>
+
 const text = z.string().max(64000)
 const ids = z.array(z.string().min(1).max(512)).min(1).max(100000)
 const direction = z.enum(['uplink', 'downlink'])
@@ -17,6 +23,8 @@ export type RecordInput = z.infer<typeof recordInput>
 
 export const recordEdit = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('flag'), ids, value: z.boolean() }),
+  z.object({ kind: z.literal('assign'), ids: ids.length(1), speaker: z.string().min(1).max(512),
+    number: z.number().int().positive(), name: z.string().trim().min(1).max(100).optional() }),
   z.object({ kind: z.literal('speaker'), ids, name: z.string().trim().min(1).max(100),
     speaker: z.string().max(512).optional(), number: z.number().int().positive().optional() }),
   z.object({ kind: z.literal('correct'), ids, language: z.string().max(32), source: text.optional(),

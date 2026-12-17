@@ -219,7 +219,7 @@ export function StyleSliderRow({ label, value, min, max, step, unit, onChange, r
   const formattedValue = unit === '%' ? (value / 100).toLocaleString(language, { style: 'percent' })
     : [value.toLocaleString(language), unit].filter(Boolean).join(' ')
 
-  return <div className="settings-slider" data-readout>
+  return <div className="settings-slider">
     <SliderRoot className="slider" min={min} max={max} step={step} value={value} onValueChange={scalar}>
       <SliderControl className="flex w-full touch-none items-center py-2 select-none">
         <SliderTrack className="slider__track relative h-1 w-full rounded-full bg-surface-tertiary">

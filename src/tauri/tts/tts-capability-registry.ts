@@ -13,9 +13,13 @@ export class TtsCapabilityRegistry {
   private readonly pending = new Map<string, Promise<TtsModelCapabilities>>()
 
   async capabilities(connection: WorkspaceConnection, modelId: string, binding: string,
-    credentialRevision: string, signal: AbortSignal, refresh = false, cachedOnly = false): Promise<TtsModelCapabilities> {
+    credentialRevision: string | (() => Promise<string>), signal: AbortSignal, refresh = false, cachedOnly = false): Promise<TtsModelCapabilities> {
+    // Static catalogs (including MiMo) have no account-specific inventory.
+    if (!['azure-tts', 'edge-tts', 'elevenlabs-tts', 'minimax-tts'].includes(connection.service))
+      return ttsCatalogCapabilities(connection.service, modelId, binding)
+    const revision = typeof credentialRevision === 'function' ? await credentialRevision() : credentialRevision
     const scope = JSON.stringify([connection.id, connection.endpoint, connection.options?.region ?? connection.region,
-      connection.options?.groupId, connection.workspace, modelId, binding, credentialRevision])
+      connection.options?.groupId, connection.workspace, modelId, binding, revision])
     const cached = this.cache.get(scope)
     if (!refresh && cached && cached.expires > Date.now()) return structuredClone(cached.value)
     if (cachedOnly) return ttsCatalogCapabilities(connection.service, modelId, binding)

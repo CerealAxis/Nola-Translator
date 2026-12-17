@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Pencil, Plus, Trash2 } from 'lucide-react'
+import { BookOpen, Pencil, Plus, Trash2 } from 'lucide-react'
 import { notifyError } from '@/components/primitives/notify'
 import {
   AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent,
@@ -10,7 +10,7 @@ import { Card, CardContent } from '@/components/ui/card'
 import {
   Dialog, DialogCloseButton, DialogContent, DialogDescription, DialogHeader, DialogTitle,
 } from '@/components/ui/dialog'
-import { Empty, EmptyHeader, EmptyTitle } from '@/components/ui/empty'
+import { EmptyState } from '@/components/ui/empty'
 import { Field, FieldGroup, FieldLabel } from '@/components/ui/field'
 import { Input } from '@/components/ui/input'
 import { Switch, SwitchThumb } from '@/components/ui/switch'
@@ -93,7 +93,7 @@ export function HotwordLibraries() {
                 onClick={() => setDeleting(item)}><Trash2 /></ProcessingIconButton>
             </div></TableCell>
           </TableRow>)}</TableBody>
-        </Table> : <Empty><EmptyHeader><EmptyTitle compact>{p('empty')}</EmptyTitle></EmptyHeader></Empty>}
+        </Table> : <EmptyState icon={BookOpen} label={p('empty')} />}
       </CardContent>
     </Card>
     <Dialog open={!!draft} onOpenChange={open => { if (!open && !busy) setDraft(undefined) }}>

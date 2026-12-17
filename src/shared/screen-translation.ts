@@ -56,11 +56,12 @@ export function screenTranslationModel(config: ScreenConfig, settings: AppSettin
     : config.model
 }
 
-export function translationEntryIssue(model: string, settings: AppSettings, gateway: Pick<ModelGatewaySnapshot, 'state' | 'availableModels'>) {
+export function translationEntryIssue(config: ScreenConfig, settings: AppSettings, gateway: Pick<ModelGatewaySnapshot, 'state' | 'availableModels'>) {
+  const model = screenTranslationModel(config, settings)
   if (!model) return 'translationModelMissing' as const
   const preloaded = needsPreloadedModel(settings.modelGateway, model)
   if (preloaded && gateway.state !== 'running') return 'gatewayNotReady' as const
-  if (model === 'cloud:recognition' || !gateway.availableModels?.mt?.some(item => item.binding === model)) {
+  if (model === 'cloud:recognition' || screenProcessingMode(config) === 'cascade' && !gateway.availableModels?.mt?.some(item => item.binding === model)) {
     return 'translationModelNotReady' as const
   }
 }

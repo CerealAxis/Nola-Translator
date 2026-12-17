@@ -13,7 +13,7 @@ export interface TtsResolutionContext {
   profile: (id: string, revision?: number) => Promise<TtsVoiceProfile | undefined>;
   asset: (id: string) => Promise<{ sha256: string; mime: string; bytes: number; durationMs?: number }>;
   bindings: (profileId: string, revision: number) => Promise<TtsVoiceBinding[]>;
-  scopeId: string;
+  scopeId: string | (() => Promise<string>);
   defaultVoiceRef?: TtsVoiceRef;
   sessionSpeaker?: (sessionId: string, speakerId: string) => Promise<ResolvedVoiceConditioning>;
   allowUnverifiedLanguage?: boolean;
@@ -97,10 +97,15 @@ async function resolve(request: TtsSynthesisRequest, context: TtsResolutionConte
     if (profile.deletedAt) throw new TtsCompatibilityError('VOICE_DELETED')
     if (profile.kind === 'clone' && capabilities.supports.cloning !== true) throw new TtsCompatibilityError('VOICE_CONDITIONING_UNSUPPORTED')
     const bindings = await context.bindings(profile.id, profile.revision)
-    const binding = bindings.find(item => item.status === 'ready' && item.accountScope === context.scopeId
+    const candidates = bindings.filter(item => item.status === 'ready'
       && item.providerId === capabilities.providerId && item.modelIds.includes(capabilities.modelId)
       && (!item.expiresAt || Date.parse(item.expiresAt) > Date.now())
       && (!item.activationDeadline || item.activatedAt || Date.parse(item.activationDeadline) > Date.now()))
+    let binding: TtsVoiceBinding | undefined
+    if (candidates.length) {
+      const scope = typeof context.scopeId === 'function' ? await context.scopeId() : context.scopeId
+      binding = candidates.find(item => item.accountScope === scope)
+    }
     if (binding?.voiceId) {
       if (binding.languages) checkLanguage(ttsLanguageCompatibility({ ...capabilities, languages: { mode: 'finite', values: binding.languages } }, targetLanguage), true)
       conditioning = { kind: 'provider-voice', bindingId: binding.id, bindingRevision: binding.revision, voiceId: binding.voiceId, scopeId: binding.accountScope }

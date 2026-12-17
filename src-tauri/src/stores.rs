@@ -1,5 +1,5 @@
 mod meetings;
-pub use meetings::{abandon, begin_session, finish, record};
+pub use meetings::{abandon, begin_session, finish, record, recording_path, waveform};
 
 use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
@@ -331,6 +331,8 @@ pub fn handle(app: &AppHandle, root: &Path, channel: &str, args: &[Value]) -> Op
         | "meeting:conversation"
         | "meeting:edit"
         | "meeting:rename"
+        | "meeting:replace-transcript"
+        | "meeting:set-minutes"
         | "meeting:set-notes"
         | "meeting:delete"
         | "meeting:audio-url"

@@ -2,7 +2,7 @@ import { ExportTable, ImportTable, TableVersion } from '../text-processing/Table
 import { useEffect, useMemo, useRef, useState, type PointerEvent } from 'react'
 import { createPortal } from 'react-dom'
 import { motion, useMotionValue, useReducedMotion } from 'motion/react'
-import { Braces, Download, FlaskConical, GripVertical, Pencil, Plus, Search, Trash2, Upload, X } from 'lucide-react'
+import { BookOpen, SearchX, Braces, Download, FlaskConical, GripVertical, Pencil, Plus, Search, Trash2, Upload, X } from 'lucide-react'
 import { useI18n } from '@/i18n'
 import { getBridge } from '@/store'
 import { dismissNotice, notifyError, notifySuccess } from '@/components/primitives/notify'
@@ -27,7 +27,7 @@ import {
   DialogFooter,
   DialogTitle,
 } from '@/components/ui/dialog'
-import { Empty, EmptyHeader, EmptyTitle } from '@/components/ui/empty'
+import { EmptyState } from '@/components/ui/empty'
 import { Field, FieldGroup, FieldLabel } from '@/components/ui/field'
 import { Input } from '@/components/ui/input'
 import { InputGroup, InputGroupAddon, InputGroupInput } from '@/components/ui/input-group'
@@ -501,11 +501,7 @@ export function GlossaryTab({ libraryId }: { libraryId?: string }) {
                   </TableBody>
                 </Table>
               ) : (
-                <Empty>
-                  <EmptyHeader>
-                    <EmptyTitle compact>{t('suite.emptyGlossary')}</EmptyTitle>
-                  </EmptyHeader>
-                </Empty>
+                <EmptyState icon={BookOpen} label={t('suite.emptyGlossary')} />
               )}
             </CardContent>
           </Card>
@@ -630,14 +626,11 @@ export function GlossaryTab({ libraryId }: { libraryId?: string }) {
                   </TableBody>
                 </Table>
               ) : (
-                <Empty>
-                  <EmptyHeader>
-                    <EmptyTitle compact>{t('suite.noMatches')}</EmptyTitle>
-                  </EmptyHeader>
+                <EmptyState icon={SearchX} label={t('suite.noMatches')}>
                   {query && (
                     <Button size="sm" variant="secondary" onClick={() => setQuery('')}>{t('suite.textClearSearch')}</Button>
                   )}
-                </Empty>
+                </EmptyState>
               )}
               {entries.length > 50 && (
                 <div className="flex items-center justify-end gap-2">

@@ -6,10 +6,10 @@ export type TranslationRuntimeKind = 'torch' | 'llama' | 'crisp' | 'onnx'
 /** Compatibility follows the installed format and implemented loader, not the family name. */
 export function modelEngines(model: Pick<ResourceRecord, 'provider'>): InferenceEngine[] {
   if (['crisp-asr', 'crisp-tts', 'crisp-mt'].includes(model.provider)) return ['crisp']
-  if (['whisper-onnx', 'moss-tts-onnx', 'piper-onnx', 'kokoro-onnx', 'onnx-causal', 'onnx-seq2seq',
+  if (['haas-onnx', 'whisper-onnx', 'moss-asr-onnx', 'moss-tts-onnx', 'piper-onnx', 'kokoro-onnx', 'onnx-causal', 'onnx-seq2seq',
     'anglenet', 'font-classifier', 'rfdetr-seg', 'rtdetr', 'lama-manga-onnx',
     'lama-onnx', 'baberu', 'manga-ocr', 'paddleocr-vl', 'pp-ocrv5', 'pp-ocrv6'].includes(model.provider)) return ['onnx']
-  if (['lama', 'qwen3-asr', 'sensevoice', 'transformers-asr', 'vibevoice-transformers',
+  if (['lama', 'qwen3-asr', 'sensevoice', 'transformers-asr', 'haas-pytorch', 'moss-asr-pytorch', 'vibevoice-transformers',
     'transformers-causal', 'transformers-seq2seq', 'madlad-transformers', 'transformers-tts',
     'index-translate-transformers', 'transformers', 'funasr', 'pp-ocrv6-pytorch',
     'hunyuan-ocr-pytorch', 'manga-ocr-pytorch', 'kokoro-pytorch'].includes(model.provider)) return ['pytorch']
