@@ -27,7 +27,7 @@
     "check:notices": "node scripts/gen-third-party-notices.mjs --check",
     "test:watch": "vitest",
     "test:coverage": "vitest run --coverage",
-    "typecheck": "tsc --noEmit",
+    "typecheck": "tsrs --noEmit",
     "build:browser-host": "node scripts/build-browser-host.mjs",
     "build:game-hook": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/build-game-hook.ps1",
     "build:game-unity": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/build-game-unity.ps1",
@@ -146,7 +146,7 @@
     "ffmpeg-static": "5.3.0",
     "jsdom": "29.1.1",
     "tailwindcss": "^4.1.11",
-    "typescript": "7.0.2",
+    "tsrs": "7.1.0-rc.5",
     "vite": "7.3.6",
     "vitest": "^4.1.11"
   },
