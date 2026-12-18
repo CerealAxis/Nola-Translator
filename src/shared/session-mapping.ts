@@ -1,50 +1,18 @@
 import { directSpeechSlot } from './live-translation'
 import { MIMO_TTS_BINDING, MIMO_TTS_MODEL, type AppSettings } from './settings'
-import { translationOptionsFor } from './cloud-config'
-import { workspaceSpeechConnection } from './model-workspace'
 import type { SessionConfig } from './contracts'
 
 export const TTS_PROVIDER_RELAY_MODEL = 'nola-provider-tts'
-
-export function backendAsrHeaders(options: SessionConfig['recognitionOptions']): Record<string, string> {
-  if (!options?.apiKey) return {}
-  return {
-    'x-nola-asr-key': options.apiKey,
-    ...(options?.model ? { 'x-nola-asr-model': options.model } : {}),
-    ...(options?.region ? { 'x-nola-asr-region': options.region } : {}),
-    ...(options?.workspaceId ? { 'x-nola-asr-workspace': options.workspaceId } : {}),
-    ...(options?.endpoint ? { 'x-nola-asr-endpoint': options.endpoint } : {}),
-  }
-}
-
-export function backendMtHeaders(translation: SessionConfig['translationOptions'], prefix = 'x-nola-provider-'): Record<string, string> {
-  if (!translation) return {}
-  const { apiKey, endpoint, region, email, model, apiFormat, apiVersion, apiService, reasoningEffort, contextWindow, maxOutputTokens } = translation
-  return {
-    ...(apiKey ? { [prefix + 'key']: apiKey } : {}),
-    ...(endpoint ? { [prefix + 'endpoint']: endpoint } : {}),
-    ...(region ? { [prefix + 'region']: region } : {}),
-    ...(email ? { [prefix + 'email']: email } : {}),
-    ...(model ? { [prefix + 'model']: model } : {}),
-    ...(apiFormat ? { [prefix + 'api-format']: apiFormat } : {}),
-    ...(apiVersion ? { [prefix + 'api-version']: apiVersion } : {}),
-    ...(apiService ? { [prefix + 'api-service']: apiService } : {}),
-    ...(reasoningEffort ? { [prefix + 'reasoning-effort']: reasoningEffort } : {}),
-    ...(contextWindow ? { [prefix + 'context-window']: String(contextWindow) } : {}),
-    ...(maxOutputTokens ? { [prefix + 'max-output-tokens']: String(maxOutputTokens) } : {}),
-  }
-}
 
 export interface BackendSessionOptions {
   output?: 'source' | 'translation' | 'speech'
   speechLanguage?: string
   outputDeviceId?: string
   s2sModel?: string
-  ttsApiKey?: string
 }
 
 export type BackendSessionConfig = SessionConfig & { fallbackTranslationModelId?: string;
-  speechRelay?: { url: string; token: string };
+  speechRelay?: boolean;
   speechSnapshot?: import('../shared/tts/synthesis').ResolvedTtsRequest }
 
 export interface MappedBackendSession {
@@ -68,7 +36,6 @@ export interface MappedBackendSession {
     translation_preview?: boolean
     translation_preview_interval_ms?: number
   }
-  headers: Record<string, string>
   outputDeviceId?: string
   browserTimeline?: NonNullable<SessionConfig['browserTimeline']>
 }
@@ -104,27 +71,15 @@ export function mapSessionConfig(
   if ((speech || options.output === 'translation') && targets.length === 0) return
   const speechLanguage = options.speechLanguage || config.speechTargetLanguage || targets[0]
   if (speech && !targets.includes(speechLanguage)) return
-  const headers: Record<string, string> = {}
   let pipeline: MappedBackendSession['config']['pipeline']
   if (options.s2sModel) {
-    const credentials = config.recognitionOptions
-    if (!enabledModelIds.has(options.s2sModel) || targets.length !== 1 || !credentials?.apiKey) return
-    headers['x-nola-provider-key'] = credentials.apiKey
-    if (!directSpeechSlot(options.s2sModel)) {
-      if (!credentials.workspaceId) return
-      headers['x-nola-provider-workspace'] = credentials.workspaceId
-      if (credentials.region) headers['x-nola-provider-region'] = credentials.region
-      if (settings.recognition.aliyunS2sEndpoint) headers['x-nola-provider-endpoint'] = settings.recognition.aliyunS2sEndpoint
-    }
+    if (!enabledModelIds.has(options.s2sModel) || targets.length !== 1) return
+    if (!directSpeechSlot(options.s2sModel) && !settings.recognition.aliyunWorkspaceId) return
     pipeline = { kind: 's2s', s2s_model: options.s2sModel }
   } else {
     const recognition = config.recognitionProvider ?? 'local'
     const asr = recognition === 'local' ? config.recognitionModelId : recognition
     if (!asr || !enabledModelIds.has(asr)) return
-    if (recognition !== 'local') {
-      if (!config.recognitionOptions?.apiKey) return
-      Object.assign(headers, backendAsrHeaders(config.recognitionOptions))
-    }
     pipeline = { kind: 'cascade', asr_model: asr }
     if (targets.length) {
       const provider = config.translationProvider ?? 'local'
@@ -133,10 +88,6 @@ export function mapSessionConfig(
       if (!mt || !enabledModelIds.has(mt)) return
       const credentials = config.translationOptions
       if (provider === 'cloud' && (!credentials?.endpoint || !credentials.model)) return
-      if (provider === 'cloud' || provider === 'mymemory') Object.assign(headers, backendMtHeaders(credentials))
-      if ((provider === 'google' || provider === 'microsoft' || provider === 'index-translate') && settings.translation.providerOverrides?.[provider]) {
-        Object.assign(headers, backendMtHeaders(translationOptionsFor(settings.translation, provider)))
-      }
       pipeline.translation_model = mt
       const fallback = config.fallbackTranslationProvider
       if (fallback) {
@@ -144,7 +95,6 @@ export function mapSessionConfig(
         const backup = config.fallbackTranslationOptions
         if (fallbackModel && enabledModelIds.has(fallbackModel) && (fallback !== 'cloud' || backup?.endpoint && backup.model)) {
           pipeline.fallback_translation_model = fallbackModel
-          if (fallback === 'cloud' || fallback === 'mymemory') Object.assign(headers, backendMtHeaders(backup, 'x-nola-fallback-'))
         }
       }
     }
@@ -152,17 +102,6 @@ export function mapSessionConfig(
       const { modelId: binding, voice } = settings.synthesis
       const modelId = config.speechRelay ? TTS_PROVIDER_RELAY_MODEL : config.speechSnapshot?.modelId ?? (binding.startsWith(MIMO_TTS_BINDING) ? MIMO_TTS_MODEL : binding)
       if (!modelId || !enabledModelIds.has(modelId)) return
-      if (config.speechRelay) {
-        headers['x-nola-tts-relay-url'] = config.speechRelay.url
-        headers['x-nola-tts-relay-token'] = config.speechRelay.token
-      }
-      if (modelId.startsWith(MIMO_TTS_MODEL)) {
-        if (!options.ttsApiKey) return
-        headers['x-nola-tts-key'] = options.ttsApiKey
-        const source = workspaceSpeechConnection(settings.modelWorkspace, 'tts', config.speechSnapshot?.modelBinding ?? binding)
-        if (source?.endpoint) headers['x-nola-tts-endpoint'] = source.endpoint
-        headers['x-nola-tts-model'] = modelId
-      }
       pipeline.tts_model = modelId
       if (config.speechSnapshot) {
         const snapshot = config.speechSnapshot
@@ -199,7 +138,6 @@ export function mapSessionConfig(
       translation_preview: config.allowIntermediateTranslation,
       translation_preview_interval_ms: config.intermediateTranslationIntervalMs,
     },
-    headers,
     outputDeviceId: options.outputDeviceId,
   }
 }

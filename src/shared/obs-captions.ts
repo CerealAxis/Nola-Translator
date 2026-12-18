@@ -8,6 +8,7 @@ export const obsOptions = z.object({
     reset: z.boolean().optional(),
   }).optional(),
   workspace: z.boolean(),
+  workspaceLanguages: z.array(z.string().min(1).max(32)).min(1).max(4).optional(),
   meeting: z.boolean(),
   style: z.object({
     display: z.enum(['source', 'target', 'both']),

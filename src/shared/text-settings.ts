@@ -9,7 +9,11 @@ export const configSchema = z.object({
   values: z.record(z.string(), z.unknown()),
 })
 export function parseValues(values: Record<string, unknown>): Record<string, unknown> {
-  return Object.fromEntries(Object.entries(values).map(([key, value]) => [key, parseTextSetting(key, value)]))
+  // Ignore retired preprocessing entries when loading an existing settings document.
+  return Object.fromEntries(Object.entries(values)
+    .filter(([key]) => !['rank', 'tables:replace'].includes(key)
+      && (!key.startsWith('options:') || key === 'options:vndb'))
+    .map(([key, value]) => [key, parseTextSetting(key, value)]))
 }
 
 export async function fetchVndbNames(id: string) {

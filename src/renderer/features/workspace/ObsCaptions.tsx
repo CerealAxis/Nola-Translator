@@ -1,9 +1,13 @@
-import { obsDefaults, obsLayout, obsOptions, type ObsStyle } from '../../../shared/obs-captions'
-import { getBridge } from '@/store'
+import { obsDefaults, obsLayout, obsOptions, type ObsOptions, type ObsStyle } from '../../../shared/obs-captions'
+import { getBridge, stores, useStore } from '@/store'
+import { DEFAULT_SETTINGS } from '@/bridge'
+import { useModelOptions } from '@/model-options'
+import { quickGatewayBinding } from '../../../shared/model-policy'
+import { defaultDesktopS2s, quickTargets } from '../../../shared/live-translation'
+import { captionLanguages, selectedCaptions } from '../../../shared/caption-sharing'
 import { useEffect, useState } from 'react'
-import { LANGUAGE_CODES, languageName } from '../../../shared/languages'
 import { sharingLabels } from '../../../shared/sharing-labels'
-import { SharingChoice } from './ShareCaptions'
+import { CaptionLanguages, SharingChoice } from './ShareCaptions'
 import { Copy, Play, RotateCcw } from 'lucide-react'
 import { notifyError, notifySuccess } from '@/components/primitives/notify'
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from '@/components/ui/alert-dialog'
@@ -19,7 +23,7 @@ export function readObsStyle() {
   return obsOptions.shape.style.parse({ ...obsDefaults, ...readOptions('obs.style') })
 }
 
-function readOptions(key: string): Partial<typeof obsDefaults> & { enabled?: boolean; filter?: string } {
+function readOptions(key: string): Partial<typeof obsDefaults> & { enabled?: boolean; filter?: string; languages?: string[] } {
   try {
     return JSON.parse(localStorage.getItem(key) ?? '{}') ?? {}
   } catch {
@@ -27,10 +31,16 @@ function readOptions(key: string): Partial<typeof obsDefaults> & { enabled?: boo
   }
 }
 
-export async function syncObs(change: Partial<Record<'meeting' | 'workspace', boolean>> = {}, source?: { scene: 'workspace' | 'meeting'; filter: string; reset?: boolean }) {
+function readWorkspaceLanguages() {
+  const result = obsOptions.shape.workspaceLanguages.safeParse(readOptions('obs.workspace').languages)
+  return result.success ? result.data : undefined
+}
+
+export async function syncObs(change: Partial<Pick<ObsOptions, 'meeting' | 'workspace' | 'workspaceLanguages'>> = {},
+  source?: { scene: 'workspace' | 'meeting'; filter: string; reset?: boolean }) {
   const options = obsOptions.parse({
     style: readObsStyle(), ...(source && { source }), meeting: readOptions('obs.meeting').enabled === true,
-    workspace: readOptions('obs.workspace').enabled === true, ...change,
+    workspace: readOptions('obs.workspace').enabled === true, workspaceLanguages: readWorkspaceLanguages(), ...change,
   })
   if (!source && !options.meeting && !options.workspace && !Object.keys(change).length && !localStorage.getItem('obs.meeting') && !localStorage.getItem('obs.workspace')) return { workspace: '', meeting: '' }
   const configure = getBridge()?.app.configureObs
@@ -73,19 +83,48 @@ export function ObsPreview({ style, frame = -1 }: { style: ObsStyle; frame?: num
 
 type Scene = 'workspace' | 'meeting'
 
-export function ObsCaptions({ meeting = false }: { meeting?: boolean }) {
-  const [scene, setScene] = useState<Scene>(meeting ? 'meeting' : 'workspace')
-  return <ObsSource key={scene} scene={scene} setScene={setScene} />
+function WorkspaceSource({ setScene }: { setScene: (scene: Scene) => void }) {
+  const settings = useStore(stores.settings, state => state.settings) ?? DEFAULT_SETTINGS
+  const options = useModelOptions(quickGatewayBinding(settings, 'asr'), quickGatewayBinding(settings, 'mt'))
+  const s2s = settings.realtime?.quickS2sModel === undefined ? defaultDesktopS2s(settings) : settings.realtime.quickS2sModel
+  const { targets } = quickTargets(settings, settings.translation.targetLanguage, !!s2s, options.targetLanguages)
+  return <ObsSource scene="workspace" setScene={setScene} targets={targets} />
 }
 
-function ObsSource({ scene, setScene }: { scene: Scene; setScene: (scene: Scene) => void }) {
+export function ObsCaptions({ meeting = false, targets, meetingHasTranslations }: {
+  meeting?: boolean; targets?: readonly string[]; meetingHasTranslations?: boolean
+}) {
+  const [scene, setScene] = useState<Scene>(meeting ? 'meeting' : 'workspace')
+  if (scene === 'workspace' && !targets) return <WorkspaceSource setScene={setScene} />
+  return <ObsSource key={scene} scene={scene} setScene={setScene} targets={targets}
+    meetingHasTranslations={meetingHasTranslations} />
+}
+
+function ObsSource({ scene, setScene, targets, meetingHasTranslations }: {
+  scene: Scene; setScene: (scene: Scene) => void; targets?: readonly string[]; meetingHasTranslations?: boolean
+}) {
   const { t, language } = useI18n()
   const labels = sharingLabels(language)
-  const [style, setStyle] = useState(readObsStyle)
+  const [baseStyle, setStyle] = useState(readObsStyle)
+  const [languages, setLanguages] = useState(readWorkspaceLanguages)
+  const live = useStore(stores.session, state => state.sessionId ? state.liveConfig : undefined)
+  const savedMeetingHasTranslations = useStore(stores.settings, state => {
+    const mode = state.settings?.meetingMode
+    return !mode || mode.uplinkEnabled || mode.downlinkEnabled
+  })
+  const available = captionLanguages(live ? live.outputMode === 'source' ? [] : live.targetLanguages : targets ?? [])
+  const selected = selectedCaptions(available, languages)
+  const hasTranslations = scene === 'meeting'
+    ? meetingHasTranslations ?? savedMeetingHasTranslations
+    : available.length > 1
+  const workspaceDisplay = !selected.includes('source') ? 'target' : selected.length === 1 ? 'source' : 'both'
+  const style: ObsStyle = { ...baseStyle,
+    display: scene === 'workspace' ? workspaceDisplay : hasTranslations ? baseStyle.display : 'source',
+  }
   const [saved] = useState(() => readOptions('obs.' + scene))
   const [initialFilter] = useState(() => {
     const last = saved.filter ?? 'all'
-    const valid = scene === 'meeting' ? ['uplink', 'downlink'].includes(last) : LANGUAGE_CODES.some(code => code === last)
+    const valid = scene === 'meeting' && ['uplink', 'downlink'].includes(last)
     return valid ? last : 'all'
   })
   const [filter, setFilter] = useState(initialFilter)
@@ -110,15 +149,17 @@ function ObsSource({ scene, setScene }: { scene: Scene; setScene: (scene: Scene)
     return () => { current = false }
   }, [saved.enabled, scene, initialFilter, t])
 
-  async function select(value: string, active = enabled, reset = false) {
+  async function select(value: string, active = enabled, reset = false, selection: { languages?: string[] } = { languages }) {
     const key = 'obs.' + scene
     setPending(true)
     setConfirm(false)
     try {
+      const change = scene === 'workspace' ? { workspace: active, workspaceLanguages: selection.languages } : { meeting: active }
       const addresses = active || enabled
-        ? await syncObs({ [scene]: active }, { scene, filter: value === 'all' ? '' : value, reset })
+        ? await syncObs(change, { scene, filter: value === 'all' ? '' : value, reset })
         : undefined
-      localStorage.setItem(key, JSON.stringify({ enabled: active, filter: value }))
+      localStorage.setItem(key, JSON.stringify({ enabled: active, filter: value, languages: change.workspaceLanguages }))
+      setLanguages(change.workspaceLanguages)
       setFrame(-1)
       setFilter(value)
       setEnabled(active)
@@ -136,8 +177,19 @@ function ObsSource({ scene, setScene }: { scene: Scene; setScene: (scene: Scene)
     } catch (cause) { notifyError(t('suite.actionFailed'), { cause }) }
   }
 
+  function chooseLanguages(codes?: string[]) {
+    void select('all', enabled, false, { languages: codes })
+  }
+
   function write(change: Partial<ObsStyle>) {
-    const next = { ...style, ...change }
+    if (scene === 'workspace' && change.display && Object.keys(change).length === 1) {
+      const translations = selected.filter(code => code !== 'source')
+      const chosen = translations.length ? translations : available.slice(1)
+      const next = change.display === 'source' ? ['source'] : change.display === 'target' ? chosen : ['source', ...chosen]
+      if (next.length) chooseLanguages(next.length === available.length ? undefined : next)
+      return
+    }
+    const next = { ...baseStyle, ...change }
     try {
       localStorage.setItem('obs.style', JSON.stringify(next))
       setStyle(next)
@@ -149,10 +201,11 @@ function ObsSource({ scene, setScene }: { scene: Scene; setScene: (scene: Scene)
     onChange={on => void select(filter, on)}>
     <SharingChoice label={labels.scene} value={scene} disabled={pending} choices={{ workspace: labels.live, meeting: labels.meeting }}
       change={next => setScene(next === 'meeting' ? 'meeting' : 'workspace')} />
-    <SharingChoice disabled={pending} label={scene === 'meeting' ? labels.lane : labels.language} value={filter}
-      choices={scene === 'meeting' ? { all: labels.all, uplink: labels.outgoing, downlink: labels.incoming }
-        : { all: labels.all, ...Object.fromEntries(LANGUAGE_CODES.map(code => [code, languageName(code, language)])) }}
-      change={value => void select(value)} />
+    {scene === 'workspace' && <CaptionLanguages available={available} selected={selected} disabled={pending}
+      change={chooseLanguages} />}
+    {scene === 'meeting' && hasTranslations && <SharingChoice disabled={pending} label={labels.lane} value={filter}
+      choices={{ all: labels.all, uplink: labels.outgoing, downlink: labels.incoming }}
+      change={value => void select(value)} />}
     {enabled && <>
       <CaptionField label={t('obs.url')}>
         <InputGroup>
@@ -166,7 +219,7 @@ function ObsSource({ scene, setScene }: { scene: Scene; setScene: (scene: Scene)
           </InputGroupAddon>
         </InputGroup>
       </CaptionField>
-      <ObsStyleFields style={style} write={write} />
+      <ObsStyleFields style={style} hasTranslations={hasTranslations} write={write} />
       <div className="col-span-full flex flex-wrap items-center gap-(--label-gap)">
         <span>{t('shellUi.captionPreview')}</span>
         <Button variant="secondary" className="ms-auto" size="sm" onClick={() => write(obsDefaults)}>{t('modelsSettingsUi.resetAppearance')}</Button>

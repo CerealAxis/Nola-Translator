@@ -26,6 +26,7 @@ import { PerformanceTab } from './tabs/PerformanceTab'
 import { BrowserTab } from './tabs/BrowserTab'
 import { DeveloperTab } from './tabs/DeveloperTab'
 import { ShortcutsTab } from './tabs/ShortcutsTab'
+import { PromptEditor } from './text-processing/PromptEditor'
 import { TextProcessingTab } from './text-processing/TextProcessingTab'
 import { SETTINGS_NAVIGATION } from './settingsNavigation'
 
@@ -44,10 +45,10 @@ export function SettingsPage() {
   const processingSubpage = settings && (route.textProcessingFeature || route.textProcessingLibrary || route.textProcessingSection === 'hotwords')
   const showSkeleton = !settings && !loadError && isEngineConnected()
   const page = useRef<HTMLElement>(null)
-  const [shortcutHeadingAction, setShortcutHeadingAction] = useState<HTMLDivElement | null>(null)
+  const [headingActionTarget, setHeadingActionTarget] = useState<HTMLDivElement | null>(null)
   let headingAction: ReactNode
   if (settings && active === 'appearance') headingAction = <ResetCaptionAppearanceButton />
-  if (settings && active === 'shortcuts') headingAction = <div ref={setShortcutHeadingAction} />
+  if (settings && (active === 'shortcuts' || active === 'prompts')) headingAction = <div ref={setHeadingActionTarget} />
 
   useLayoutEffect(() => {
     const scroller = page.current?.closest('.nola-main')
@@ -66,7 +67,7 @@ export function SettingsPage() {
     general: <GeneralTab settings={settings} />,
     interface: <InterfaceTab settings={settings} />,
     translation: <TranslationTab settings={settings} />,
-    shortcuts: <ShortcutsTab settings={settings} headingActionTarget={shortcutHeadingAction} />,
+    shortcuts: <ShortcutsTab settings={settings} headingActionTarget={headingActionTarget} />,
     audio: <AudioTab settings={settings} />,
     engine: <div className="settings-panel">
       <ComputeTab settings={settings} />
@@ -76,6 +77,7 @@ export function SettingsPage() {
     appearance: <AppearanceTab settings={settings} />,
     storage: <StorageTab settings={settings} />,
     'text-processing': <TextProcessingTab route={route} />,
+    prompts: <PromptEditor headingActionTarget={headingActionTarget} />,
     help: <MoreTab />,
     browser: <BrowserTab />,
     developer: import.meta.env.DEV ? <DeveloperTab /> : null,

@@ -9,9 +9,11 @@ import { ScreenTranslationPage } from './ScreenTranslationPage'
 import userEvent from '@testing-library/user-event'
 
 const fixture = vi.hoisted(() => ({ ocr: [] as AvailableModel[], mt: [] as AvailableModel[], gateway: 'running' }))
-vi.mock('@/available-models', () => ({ useGatewaySnapshot: () => ({ state: fixture.gateway }), useAvailableModels: () => ({
-  mt: fixture.mt, ocr: fixture.ocr,
-}) }))
+vi.mock('@/available-models', async original => ({
+  ...await original<typeof import('@/available-models')>(),
+  useGatewaySnapshot: () => ({ state: fixture.gateway }),
+  useAvailableModels: () => ({ mt: fixture.mt, ocr: fixture.ocr }),
+}))
 const initial = store.stores.settings.getState()
 const initialModels = store.stores.models.getState()
 const snapshot: ScreenSnapshot = { status: 'ready', config: screenConfigSchema.parse({ fontSize: 18, showSource: true, opacity: 0.92, sourceId: 'screen:1:0', sourceName: 'Display', model: 'cloud:mymemory', processingMode: 'cascade', captureMode: 'regions',
@@ -35,7 +37,7 @@ beforeEach(() => {
   store.stores.models.setState({ resources: [] })
   store.stores.settings.setState({ settings: { ...DEFAULT_SETTINGS, uiLanguage: 'zh-CN' } })
   let current = structuredClone(snapshot)
-  // A running Electron main process can still send the previous config after a renderer reload.
+  // The running desktop host can still send the previous config after a renderer reload.
   Reflect.deleteProperty(current.config, 'fontFamily')
   command = vi.fn(async value => {
     if (value.action === 'configure') current = { ...current, config: value.config }

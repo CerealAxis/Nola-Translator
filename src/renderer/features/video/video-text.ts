@@ -3,11 +3,9 @@ import type { UiLanguage } from '@/i18n'
 const labels = {
   fileDirection: ["左侧选择原文语言，右侧选择目标语言。", "左側選擇原文語言，右側選擇目標語言。", "左側選擇原文語言，右側選擇目標語言。", "左で原文の言語、右で翻訳先の言語を選びます。", "왼쪽에서 원문 언어를, 오른쪽에서 번역할 언어를 선택하세요.", "Choose the source language on the left and the target language on the right."],
   speakerHint: ["识别并标注不同说话人，可分别设置配音音色。", "辨識並標註不同說話者，可分別設定配音音色。", "識別並標註不同說話者，可分別設定配音音色。", "話者を識別し、話者ごとに吹き替えの声を設定できます。", "화자를 구분해 표시하고 화자별로 더빙 음성을 설정할 수 있습니다.", "Identify speakers so you can assign each one a dubbing voice."],
-  glossaryHint: ["翻译时参考已启用的术语库，统一专有名词的译法。", "翻譯時參考已啟用的術語庫，統一專有名詞的譯法。", "翻譯時參考已啟用的術語庫，統一專有名詞的譯法。", "有効な用語集を使い、固有名詞の訳を統一します。", "활성화된 용어집을 사용해 고유 명사를 일관되게 번역합니다.", "Use enabled glossaries to translate names and terms consistently."],
   contextHint: ["翻译时参考相邻内容，帮助判断句意和指代。", "翻譯時參考相鄰內容，協助判斷句意與指代。", "翻譯時參考相鄰內容，協助判斷句意與指代。", "前後の文脈を参考に、文の意味や指示語の対象を判断します。", "주변 문맥을 참고해 문장의 의미와 지시 대상을 파악합니다.", "Use nearby text to clarify meaning and references."],
   nextJob: ["当前任务沿用启动时的设置，修改在下次启动时生效。", "目前工作沿用啟動時的設定，變更於下次啟動時生效。", "目前工作沿用啟動時的設定，變更於下次啟動時生效。", "実行中の処理は開始時の設定を使います。変更は次回から適用されます。", "현재 작업은 시작할 때의 설정을 사용합니다. 변경 사항은 다음 작업에 적용됩니다.", "The current job keeps its original settings. Changes apply to the next job."],
   wait: ["请等待当前任务结束。", "請等候目前工作結束。", "請等候目前工作結束。", "現在の処理が完了するまでお待ちください。", "현재 작업이 완료될 때까지 기다려 주세요.", "Wait for the current job to finish."],
-  needsOptimization: ["开启翻译优化后可使用术语库。", "開啟翻譯最佳化後可使用術語庫。", "開啟翻譯優化後可使用術語庫。", "翻訳の最適化を有効にすると用語集を使えます。", "번역 최적화를 켜면 용어집을 사용할 수 있습니다.", "Enable translation optimization to use the glossary."],
   noTarget: ["暂无译文", "尚無譯文", "暫無譯文", "訳文がありません", "번역문이 없습니다", "No translation yet"],
   playCue: ["从此句播放", "從此句播放", "從此句播放", "この行から再生", "이 줄부터 재생", "Play from this line"],
   load: ["导入", "匯入", "匯入", "読み込む", "가져오기", "Import"],

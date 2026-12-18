@@ -1,7 +1,6 @@
 import { ContentProgress, EmptyState } from '@/components/ui/empty'
 import { useEffect, useRef, useState } from 'react'
 import { CircleHelp, FileText, FileUp, Languages, Square, X } from 'lucide-react'
-import { useTextProcessingEnabled } from '../settings/text-processing/text-processing-preview'
 import { TextProcessingSceneField } from '../settings/text-processing/TextProcessingSceneField'
 import { useAvailableModels, usePendingModelOptions } from '@/available-models'
 import { PageHeader } from '@/components/primitives'
@@ -56,7 +55,6 @@ export default function DocumentTranslationPage() {
   const hint = videoText(language)
   const { files, selected, source, target, model, output } = state
   const mtBinding = model || followGatewayBinding(settings, 'mt')
-  const optimize = useTextProcessingEnabled('document', mtBinding)
   const active = files[selected]
   const input = useRef<HTMLInputElement>(null)
   const [dragging, setDragging] = useState(false)
@@ -158,8 +156,7 @@ export default function DocumentTranslationPage() {
               id = crypto.randomUUID()
               const result = await api.directModel!({
                 id, kind: 'mt', scenario: 'document', documentContext: state.context, taskMode: 'offline',
-                model: mtBinding, source, target, text: part,
-                glossary: state.glossary && optimize ? undefined : [], skipUnsupportedGlossary: true,
+                model: mtBinding, source, target, text: part, skipUnsupportedGlossary: true,
               })
               signal.throwIfAborted()
               if (!result.text.trim()) throw new Error('DOCUMENT_EMPTY_RESULT')
@@ -227,14 +224,12 @@ export default function DocumentTranslationPage() {
       notifyError(t(cause instanceof Error && cause.message === 'DOCUMENT_LINE_COUNT' ? 'documents.lineCount' : 'suite.actionFailed'), { cause })
     } finally { setExporting(false) }
   }
-  function toggle(key: 'context' | 'glossary' | 'original') {
-    const disabled = key === 'glossary' && !optimize
+  function toggle(key: 'context' | 'original') {
     const id = `document-${key}`
-    const control = <Switch id={id} disabled={disabled} checked={!disabled && state[key]} onCheckedChange={checked => patch({ [key]: checked })}><SwitchThumb /></Switch>
     return <div className="flex items-center justify-between gap-2">
-      <ChoiceLabel id={id} label={t(key === 'original' ? 'documents.original' : `videoTranslation.${key}`)}
-        hint={disabled ? hint('needsOptimization') : key === 'original' ? undefined : hint(`${key}Hint`)} />
-      {disabled ? <TooltipHint content={hint('needsOptimization')}><span tabIndex={0} className="inline-flex">{control}</span></TooltipHint> : control}
+      <ChoiceLabel id={id} label={t(key === 'original' ? 'documents.original' : 'videoTranslation.context')}
+        hint={key === 'context' ? hint('contextHint') : undefined} />
+      <Switch id={id} checked={state[key]} onCheckedChange={checked => patch({ [key]: checked })}><SwitchThumb /></Switch>
     </div>
   }
 
@@ -328,7 +323,6 @@ export default function DocumentTranslationPage() {
               <Input id="document-range" value={active.range} onChange={event => update({ range: event.target.value, complete: false })} placeholder={t('documents.all')} />
             </Field>}
             <TextProcessingSceneField scene="document" model={mtBinding} disabled={busy} disabledReason={busy ? hint('wait') : undefined} />
-            {toggle('glossary')}
             {toggle('context')}
             {toggle('original')}
           </FieldGroup>

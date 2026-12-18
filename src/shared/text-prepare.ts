@@ -1,5 +1,5 @@
 import {
-  preprocessingIds, supportsTranslationOptimization, type TextProcessingConfig,
+  localRulesEnabled, supportsTranslationOptimization, type TextProcessingConfig,
   type TextProcessingRequest, type TextProcessingResult,
 } from './text-processing'
 
@@ -14,11 +14,13 @@ export async function prepareText(
   apply: Apply, report: (issue: TextProcessingResult['issues'][number]) => void,
 ) {
   const { values } = original
-  const choice = values['scene:' + scene]
+  const rules = localRulesEnabled(values, scene)
+  const choice = rules && values['scene:' + scene]
   const active = choice !== false && supportsTranslationOptimization(model)
-  const preprocess = values['preprocess:' + scene] === true
+  const preprocess = rules && values['preprocess:' + scene] === true
   const enabled = Object.fromEntries(Object.entries(values.enabled ?? {}).filter(([id, on]) =>
-    on && (preprocessingIds.some(name => name === id) ? preprocess : active)))
+    on && (id === 'python-pre' ? preprocess : active)))
+  enabled['local-rules'] = preprocess
   const config = { ...original, values: { ...values, enabled } }
   const run = async (phase: 'input' | 'output', data: TextProcessingRequest, context?: unknown) => {
     try {
@@ -29,7 +31,7 @@ export async function prepareText(
       return { text: data.text, skip: false, context: undefined, issues: [] }
     }
   }
-  const processInput = preprocessingIds.some(id => enabled[id]) ||
+  const processInput = preprocess ||
     ['replace-before', 'skip-punctuation', 'python-optimize'].some(id => enabled[id])
   const processed = processInput ? await run('input', input) : { text: input.text, skip: false, context: undefined }
   return {

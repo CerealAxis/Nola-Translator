@@ -1,4 +1,4 @@
-import '../preload/index'
+import '../bridge/index'
 import { ModelCapabilityNotices } from './features/models/ModelCapabilityNotices'
 import { ModelDownloadNotice } from './features/models/ModelDownloadNotice'
 import { OfflineFailureNotice } from './features/offline/OfflineFailureNotice'
@@ -106,7 +106,7 @@ function useOverlayNavigation(): void {
   }, [navigate])
 }
 
-/** Reports a missing preload once without duplicating the failure inside the page layout. */
+/** Reports a missing desktop bridge once without duplicating the failure inside the page layout. */
 function EngineDisconnectedNotice() {
   const { t } = useI18n()
   useEffect(() => {

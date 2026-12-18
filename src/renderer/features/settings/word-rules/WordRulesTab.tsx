@@ -46,7 +46,7 @@ import {
 import { Textarea } from '@/components/ui/textarea'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { notifyError } from '@/components/primitives/notify'
-import { ProcessingBackButton, ProcessingIconButton, ProcessingPageHeading, ProcessingRowLink, ProcessingScopeSelect, textProcessingPath, type BreadcrumbEntry } from '../text-processing/ProcessingPage'
+import { ProcessingBackButton, ProcessingIconButton, ProcessingPageHeading, ProcessingRowLink, ProcessingScopeSelect, textProcessingPath, useProcessingNavigate, type BreadcrumbEntry } from '../text-processing/ProcessingPage'
 import { LANGUAGE_CODES, LANGUAGE_LABELS } from '../../../../shared/languages'
 import {
   exportWordRulesCsv,
@@ -63,6 +63,7 @@ import { useWordRules } from './useWordRules'
 import { useWordRuleText } from './word-rules-copy'
 
 export function WordRulesTab({ kind, libraryId }: { kind: WordRuleKind; libraryId?: string }) {
+  const navigate = useProcessingNavigate()
   const { t, language } = useI18n(),
     p = useWordRuleText(),
     { document, api, refresh } = useWordRules()
@@ -682,7 +683,7 @@ export function WordRulesTab({ kind, libraryId }: { kind: WordRuleKind; libraryI
                 if (deleting)
                   void mutate(deleting.command).then((ok) => {
                     if (ok) {
-                      if (deleting.command.action === 'deleteLibrary') location.hash = base
+                      if (deleting.command.action === 'deleteLibrary') navigate(base)
                       setDeleting(undefined)
                       setSelected([])
                     }

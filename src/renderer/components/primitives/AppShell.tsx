@@ -39,7 +39,7 @@ export interface AppShellProps {
 }
 
 const pinnedFeaturesKey = 'nola.sidebar.pinned-features'
-const pinnableFeatures = new Set(['records', 'browser', 'workbench'])
+const pinnableFeatures = new Set(['screen-translation', 'records', 'browser'])
 
 function readPinnedFeatures(): string[] | null {
   try {

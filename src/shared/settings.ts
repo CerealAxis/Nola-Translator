@@ -130,6 +130,7 @@ export type AppSettings = {
   synthesis: { modelId: string; voice: string; voiceRef?: import('./tts/voice-ref').TtsVoiceRef;
     legacyVoice?: import('./tts/migration').LegacyVoiceOrigin }
   realtime?: RealtimeSettings
+  voiceAssistant?: import('./voice-assistant').AssistantSettings
   meetingMode?: import('./meeting-mode').MeetingModeSettings
   modelGateway: ModelGatewaySettings
   modelPolicy?: ModelPolicy

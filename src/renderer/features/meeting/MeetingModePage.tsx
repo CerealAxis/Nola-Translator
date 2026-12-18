@@ -125,6 +125,7 @@ export function useMeetingTranslation(surface: MeetingSurface = 'meeting', enabl
   const cables = meetingCables(devices)
   const selectedCable = cables.find(pair => pair.playback.deviceId === mode.uplinkOutputId)
   const cable = selectedCable ?? cables.at(0)
+  const hasDirections = mode.uplinkEnabled || mode.downlinkEnabled
   const speech = game || mode.speechEnabled !== false
   const needsCable = !mode.offline && speech && mode.uplinkEnabled
   const cableRequired = needsCable && !cable
@@ -409,18 +410,20 @@ export function useMeetingTranslation(surface: MeetingSurface = 'meeting', enabl
   const audioFields = <>
     <Field className="nola-settings-field"><MeetingLabel id="meeting-send" label={t('meeting.sendDirection')} hint={t('meeting.outgoingHint')} /><Switch id="meeting-send" checked={mode.uplinkEnabled} onCheckedChange={value => change('uplinkEnabled', value)} disabled={locked}><SwitchThumb /></Switch></Field>
     <Field className="nola-settings-field"><MeetingLabel id="meeting-receive" label={t('meeting.receiveDirection')} hint={t('meeting.incomingHint')} /><Switch id="meeting-receive" checked={mode.downlinkEnabled} onCheckedChange={value => change('downlinkEnabled', value)} disabled={locked}><SwitchThumb /></Switch></Field>
-    <Field className="nola-settings-field">
-      <MeetingLabel id="meeting-speech" label={t('session.speakTranslation')} hint={liveText(language, 'speakHint')} />
-      <Switch id="meeting-speech" checked={speech} disabled={locked} onCheckedChange={value => change('speechEnabled', value)}><SwitchThumb /></Switch>
-    </Field>
-    {deviceFields}
-    {speech && deviceSelect('headphonesId', !mode.downlinkEnabled && !mode.offline)}
-    {voiceFields}
-    {captionField}
-    <Field className="nola-settings-field"><MeetingLabel id="meeting-speakers" label={t('meeting.showSpeaker')} hint={copy('speakerHint')} /><Switch id="meeting-speakers" disabled={locked} checked={mode.showSpeaker} onCheckedChange={value => change('showSpeaker', value)}><SwitchThumb /></Switch></Field>
+    {hasDirections && <>
+      <Field className="nola-settings-field">
+        <MeetingLabel id="meeting-speech" label={t('session.speakTranslation')} hint={liveText(language, 'speakHint')} />
+        <Switch id="meeting-speech" checked={speech} disabled={locked} onCheckedChange={value => change('speechEnabled', value)}><SwitchThumb /></Switch>
+      </Field>
+      {deviceFields}
+      {speech && deviceSelect('headphonesId', !mode.downlinkEnabled && !mode.offline)}
+      {voiceFields}
+      {captionField}
+      <Field className="nola-settings-field"><MeetingLabel id="meeting-speakers" label={t('meeting.showSpeaker')} hint={copy('speakerHint')} /><Switch id="meeting-speakers" disabled={locked} checked={mode.showSpeaker} onCheckedChange={value => change('showSpeaker', value)}><SwitchThumb /></Switch></Field>
+    </>}
     <Field className="nola-settings-field"><MeetingLabel id="meeting-save" label={copy('save')} hint={copy('saveHint')} /><Switch id="meeting-save" disabled={locked} checked={!!mode.saveTranscript} onCheckedChange={value => change('saveTranscript', value)}><SwitchThumb /></Switch></Field>
   </>
-  return { fields, processingFields: <>{processingFields}{rules}</>, audioFields, translationModel, directSpeech, run, switchMode, edited, mode, snapshot, running, canStop, pending, occupied, installing, cableRequired, loading: !!api && (statusLoading || !initialDevicesReady), available: !!api }
+  return { fields, processingFields: <>{processingFields}{rules}</>, audioFields, translationModel, directSpeech, run, switchMode, edited, mode, hasDirections, snapshot, running, canStop, pending, occupied, installing, cableRequired, loading: !!api && (statusLoading || !initialDevicesReady), available: !!api }
 }
 
 export function MeetingModePage() {
@@ -432,6 +435,10 @@ export function MeetingModePage() {
   const { run, mode, snapshot, canStop, pending, occupied, installing, cableRequired, loading, available } = online
   const conversation = useFaceConversation(mode, face)
   const selected = face ? conversation : online
+  const meetingTargets = online.hasDirections ? [
+    ...(mode.downlinkEnabled ? [mode.localLanguage] : []),
+    ...(mode.uplinkEnabled ? [mode.remoteLanguage] : []), ...mode.extraTargets ?? [],
+  ] : []
   const active = face ? conversation.running : canStop
   const disabled = face ? conversation.pending || !active && (occupied || pending || canStop)
     : !available || pending || occupied || installing || !canStop && cableRequired
@@ -487,9 +494,8 @@ export function MeetingModePage() {
         </FieldGroup>
       </CardContent>
     </Card>
-    {!face && <ObsCaptions meeting />}
+    {!face && <ObsCaptions meeting meetingHasTranslations={online.running || online.hasDirections} />}
     <ShareCaptions key={face ? 'face' : 'meeting'} meeting={!face} face={face}
-      targets={[...(face || selected.mode.downlinkEnabled ? [selected.mode.localLanguage] : []),
-        ...(face || selected.mode.uplinkEnabled ? [selected.mode.remoteLanguage] : []), ...selected.mode.extraTargets ?? []]} />
+      targets={face ? [selected.mode.localLanguage, selected.mode.remoteLanguage] : meetingTargets} />
   </section>
 }

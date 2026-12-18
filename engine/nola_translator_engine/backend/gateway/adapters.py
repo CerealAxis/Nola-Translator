@@ -330,17 +330,16 @@ class LocalWorkerAdapter(Adapter):
         fixed_terms = [term for term in ctx.translation_context.get("glossary") or [] if term.mode != "keep"]
         if fixed_terms:
             payload["glossary"] = [term.model_dump() for term in fixed_terms]
-        # Preserve native local terminology and batching when no extra instructions are needed.
+        config = instance.configuration.compute_options.get("prewarm") or _prewarm(instance, source=source, target=target)
         if not warmup:
-            from ..text_processing import current_document
-            if (ctx.translation_context.get("scene") == "game:voice" or any(term.note for term in fixed_terms)
-                    or current_document().get("values", {}).get("prompt:general")):
-                payload["featurePrompt"] = feature_prompt(ctx.translation_context, source, target, fixed_terms)
+            window = (config.get("compute") or {}).get("contextSize") or 2048
+            payload["featurePrompt"] = feature_prompt(ctx.translation_context, source, target, fixed_terms, budget=window // 5)
         if instance.definition.capabilities.context.mode == "request_context":
-            payload["history"] = bounded_translation_history(ctx.translation_context.get("history"))
+            # Qwen uses this key to select its contextual worker. The template already carries the history.
+            payload["history"] = [] if payload.get("featurePrompt") else bounded_translation_history(ctx.translation_context.get("history"))
         request = WorkerRequest(
             kind="mt",
-            config=instance.configuration.compute_options.get("prewarm") or _prewarm(instance, source=source, target=target),
+            config=config,
             resource_id=instance.configuration.resource_id,
             payload=payload,
         )
@@ -460,7 +459,9 @@ class _NetworkMtAdapter(Adapter):
                 from ...translation.network import _BudgetedChatProvider
 
                 if isinstance(provider, _BudgetedChatProvider):
-                    provider.glossary_instructions = feature_prompt(ctx.translation_context, source, target, terms)
+                    provider.glossary_instructions = feature_prompt(
+                        ctx.translation_context, source, target, terms, budget=provider.context_window // 5,
+                    )
                 elif terms:
                     raise GatewayError(GatewayErrorCode.CAPABILITY_MISMATCH, stage="mt", message="glossaryUnsupported")
                 result = await provider.translate(protected, source, target)

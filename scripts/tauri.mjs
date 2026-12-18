@@ -45,24 +45,24 @@ if (args[0] === 'build') {
     run(process.execPath, [tauri, 'icon', 'assets/brand/nola-logo.svg', '--output', 'artifacts/tauri-base/icons'])
   }
   const resources = {
-    '../artifacts/tauri-base/engine/dist/NolaPythonEngine/': 'engine/',
-    '../build/tray.png': 'tray.png',
+    './artifacts/tauri-base/engine/dist/NolaPythonEngine/': 'engine/',
+    './build/tray.png': 'tray.png',
     ...(win ? {
-      '../artifacts/browser-host/NolaBrowserHost.exe': 'browser/NolaBrowserHost.exe',
-      '../build/game-unity/': 'game-unity/',
-      '../build/game-hook/': 'game-hook/',
-      '../build/icon.ico': 'icon.ico',
+      './artifacts/browser-host/NolaBrowserHost.exe': 'browser/NolaBrowserHost.exe',
+      './build/game-unity/': 'game-unity/',
+      './build/game-hook/': 'game-hook/',
+      './build/icon.ico': 'icon.ico',
     } : {
-      '../artifacts/browser-host/NolaBrowserHost': 'browser/NolaBrowserHost',
-      '../artifacts/browser-host/host.py': 'browser/host.py',
-      '../build/game-unity/mono-x64/': 'game-unity/mono-x64/',
-      '../build/screen-target/nola-screen-target': 'screen-target/nola-screen-target',
+      './artifacts/browser-host/NolaBrowserHost': 'browser/NolaBrowserHost',
+      './artifacts/browser-host/host.py': 'browser/host.py',
+      './build/game-unity/mono-x64/': 'game-unity/mono-x64/',
+      './build/screen-target/nola-screen-target': 'screen-target/nola-screen-target',
     }),
   }
   const ffmpeg = win ? 'ffmpeg.exe' : 'ffmpeg'
   for (const suffix of ['', '.LICENSE', '.README']) {
     if (suffix && !existsSync(resolve(cwd, 'node_modules/ffmpeg-static', ffmpeg + suffix))) continue
-    resources['../node_modules/ffmpeg-static/' + ffmpeg + suffix] = 'media/' + ffmpeg + suffix
+    resources['./node_modules/ffmpeg-static/' + ffmpeg + suffix] = 'media/' + ffmpeg + suffix
   }
   const { author, description, license } = require('../package.json')
   const bundle = {
@@ -73,7 +73,7 @@ if (args[0] === 'build') {
   if (!win) {
     const icons = ['32x32.png', '64x64.png', '128x128.png', '128x128@2x.png']
     if (mac) icons.push('icon.icns')
-    bundle.icon = icons.map(icon => '../artifacts/tauri-base/icons/' + icon)
+    bundle.icon = icons.map(icon => './artifacts/tauri-base/icons/' + icon)
   }
   if (mac) {
     writeFileSync(resolve(cwd, 'artifacts/tauri-base/Info.plist'), [
@@ -88,7 +88,7 @@ if (args[0] === 'build') {
       '</dict></plist>',
     ].join('\n'))
     bundle.macOS = {
-      infoPlist: '../artifacts/tauri-base/Info.plist', minimumSystemVersion: '13.0',
+      infoPlist: './artifacts/tauri-base/Info.plist', minimumSystemVersion: '13.0',
       signingIdentity: '-', hardenedRuntime: false,
     }
   } else if (!win) {

@@ -21,7 +21,6 @@ import type { BrowserConnectionAction, BrowserConnectionStatus, BrowserKind } fr
 import type { AppUpdateCheckResult, RecentReleaseFeed } from './app-updates'
 import type { SupportErrorCode } from './error-catalog'
 
-export const DESKTOP_APPEARANCE_BOOT = 'app:appearance-boot'
 export const SYSTEM_TEXT_SCALE_CHANGED = 'app:system-text-scale-changed'
 
 export type DiagnosticCopyContext = {
@@ -93,7 +92,6 @@ export type NolaTranslatorApi = {
   comic?: import('./comic').ComicBridge
   gameTranslation?: import('./game-translation').GameTranslationBridge
   video?: import('./video-translation').VideoBridge
-  getPathForSelectedDirectory?(file: File, relativePath: string): string
   listComics?(): Promise<import('./comic').ComicProjectSummary[]>
   gateway?: import('./model-gateway').ModelGatewayApi
   activity?: import('./feature-activity').FeatureActivityApi
@@ -236,6 +234,7 @@ export type NolaTranslatorApi = {
   deleteMeeting(meetingId: string): Promise<boolean>
   exportMeeting(meetingId: string, format: 'txt' | 'srt' | 'vtt' | 'md', options?: import('./meeting-record').RecordExport | { document: 'minutes' | 'transcript'; content: string }): Promise<string | null>
   recognizeMeeting?(id: string, options: import('./contracts').MeetingRecognition): Promise<MeetingMeta>
+  importRecording?(file: File, options: import('./contracts').RecordingImport): Promise<MeetingMeta>
   meetingWaveform?(id: string): Promise<number[]>
   getMeetingAudioUrl(meetingId: string): Promise<string | null>
   getDiagnostics(): Promise<Record<string, string | number>>

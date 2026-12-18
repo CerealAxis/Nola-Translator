@@ -24,7 +24,6 @@ import type { ScreenSource } from '../../../shared/screen-translation'
 import type { GameCommand, GameProfile, GameSnapshot } from '../../../shared/game-translation'
 import type { MeetingMeta } from '../../../shared/contracts'
 import { recordPath } from '@/routes'
-import { stripIpcErrorMessage } from '../../../shared/ipc-error'
 
 const gameIssueKeys = {
   recordWriteFailed: 'suite.gameRecordError', gameExists: 'suite.gameAlreadyExists', gameNotFound: 'suite.notFound', invalidExecutable: 'suite.invalidExecutable',
@@ -37,7 +36,7 @@ const gameIssueKeys = {
 } satisfies Record<string, TranslationKey>
 
 export function gameIssueKey(error: unknown): TranslationKey {
-  const message = stripIpcErrorMessage(error instanceof Error ? error.message : String(error ?? ''))
+  const message = error instanceof Error ? error.message : String(error ?? '')
   return Object.entries(gameIssueKeys).find(([code]) => code === message)?.[1] ?? 'suite.actionFailed'
 }
 

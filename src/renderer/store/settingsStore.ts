@@ -283,6 +283,7 @@ interface PendingWrite {
 export function mergeSettings(base: AppSettings, patch: AppSettingsPatch): AppSettings {
   return {
     ...base,
+    ...(patch.voiceAssistant ? { voiceAssistant: patch.voiceAssistant } : {}),
     ...(patch.theme !== undefined ? { theme: patch.theme } : {}),
     ...(patch.uiLanguage !== undefined ? { uiLanguage: patch.uiLanguage } : {}),
     ...(patch.closeBehavior !== undefined ? { closeBehavior: patch.closeBehavior } : {}),

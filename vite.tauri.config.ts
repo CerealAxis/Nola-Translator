@@ -13,7 +13,7 @@ export default defineConfig({
   build: {
     target: 'es2022',
     outDir: resolve('out/tauri'), emptyOutDir: true,
-    rollupOptions: { input: ['index.html', 'screen.html', 'performance-monitor.html'].map(file => resolve(renderer, file)) },
+    rollupOptions: { input: ['index.html', 'screen.html', 'assistant.html', 'performance-monitor.html'].map(file => resolve(renderer, file)) },
   },
   plugins: [{ ...captionViewer(), apply: 'build' }, react(), tailwindcss()],
 })

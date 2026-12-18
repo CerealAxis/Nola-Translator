@@ -164,6 +164,13 @@ export interface MeetingRecognition {
   onProgress?: (progress: MeetingRecognitionProgress) => void
 }
 
+export interface RecordingImport {
+  source: string
+  target: string
+  speaker: boolean
+  onProgress?: MeetingRecognition['onProgress']
+}
+
 /**
  * One recorded meeting. Starting a caption session always opens one.
  * `title` stays empty until renamed, and the list renders a localized default from `startedAtMs`
@@ -171,7 +178,8 @@ export interface MeetingRecognition {
  */
 export type MeetingMeta = {
   transcriptRevision?: number
-  sourceKind?: 'meeting' | 'game' | 'browser' | 'conversation'
+  sourceKind?: 'meeting' | 'game' | 'browser' | 'conversation' | 'recording'
+  speakerIdentification?: boolean
   audioClock?: 'capture'
   untimed?: boolean
   editVersion?: number

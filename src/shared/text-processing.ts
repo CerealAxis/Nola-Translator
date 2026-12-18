@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import presets from '../../engine/nola_translator_engine/backend/local-rules.json'
 import prompts from '../../engine/nola_translator_engine/backend/translation-prompts.json'
 
 export const translationPrompts = prompts
@@ -18,21 +19,49 @@ export function validPrompt(name: PromptName, template: string) {
     && template.split('{{glossary}}').length === 2 && template.includes('{{target}}')
 }
 
+export function promptQuote(text: string) {
+  return JSON.stringify(text.normalize('NFC').replace(/\s+/gu, ' ').trim()).replaceAll('<', '\\u003c').replaceAll('>', '\\u003e')
+}
+
+export function promptContext(rows: { label: string; text: string; before?: boolean }[]) {
+  let block = ''
+  for (const { label, text, before } of rows) {
+    const chars = Array.from(text.normalize('NFC').replace(/\s+/gu, ' ').trim())
+    if (!chars.length) continue
+    const excerpt = chars.length <= 256 ? text : before ? '…' + chars.slice(-255).join('') : chars.slice(0, 255).join('') + '…'
+    const line = (block ? '\n' : '【上下文】\n') + label + ' ' + promptQuote(excerpt)
+    if (Array.from(block + line).length <= 768) block += line
+  }
+  return block
+}
+
 export function renderPrompt(name: PromptName, values: Record<string, unknown> | undefined, data: Partial<Record<PromptVariable, string>>) {
   const custom = values?.['prompt:' + name]
   const template = typeof custom === 'string' && validPrompt(name, custom) ? custom : prompts[name]
-  return template.replace(placeholder, (_, key: PromptVariable) => data[key] ?? '')
+  return template.replace(/^{{(context|glossary)}}\r?\n/gm, (line, key: PromptVariable) => data[key] ? line : '')
+    .replace(placeholder, (_, key: PromptVariable) => data[key] ?? '')
 }
 
-export const preprocessingIds = [
-  'normalize', 'controls', 'breaks', 'lines', 'tags', 'braces', 'quotes', 'shift-jis',
-  'ascii-punctuation', 'digits', 'letters', 'replace', 'repeat-chars', 'repeat-block',
-  'repeat-segments', 'repeat-suffix', 'repeat-prefix', 'python-pre',
-] as const
+const phrases = z.array(z.string().min(1).max(1024)).max(128)
+const localRuleSchema = z.object({
+  id: z.string().min(1).max(128),
+  mode: z.enum(['find', 'regex']),
+  name: z.string().max(256),
+  enabled: z.boolean(),
+  pattern: z.string().min(1).max(4096),
+  flags: z.string().regex(/^(?!.*(.).*\1)[gims]*$/),
+  replacement: z.string().max(8192),
+  aliases: phrases,
+  blacklist: phrases,
+})
+export type LocalRule = z.infer<typeof localRuleSchema>
+export const localRulesSchema = z.array(localRuleSchema).max(1000)
+  .refine(items => new Set(items.map(item => item.id)).size === items.length)
+export const defaultLocalRules = localRulesSchema.parse(presets)
 
-const featureId = z.enum([...preprocessingIds, 'replace-before', 'skip-punctuation', 'replace-after',
+const featureId = z.enum(['local-rules', 'python-pre', 'replace-before', 'skip-punctuation', 'replace-after',
   'python-optimize', 'arabic', 'vndb', 'glossary', 'protect', 'mask'])
-const replacementId = '(?:replace|replace-before|replace-after)'
+const replacementId = '(?:replace-before|replace-after)'
 const rule = z.object({
   id: z.string().max(128), pattern: z.string().max(8192), replacement: z.string().max(8192),
   regex: z.boolean().default(false), escape: z.boolean().default(false),
@@ -40,15 +69,15 @@ const rule = z.object({
 })
 export const ruleTableSchema = z.object({ version: z.string().max(40).optional(), id: z.string().max(128), name: z.string().max(256), rules: z.array(rule).max(10000) })
 const options = z.object({
-  form: z.enum(['NFC', 'NFD', 'NFKC', 'NFKD']).optional(),
-  count: z.string().regex(/^\d{1,8}$/).optional(),
-  keepEnd: z.boolean().optional(),
-  keepSingle: z.boolean().optional(),
   vndbId: z.string().trim().regex(/^(?:v?\d{1,10})?$/i).optional(),
   vndbTargets: z.object({ replace: z.boolean(), glossary: z.boolean() }).optional(),
 })
 const script = z.string().max(262144).nullable()
-export const textScene = /^(?:quick-interpret|meeting|video|document|screen|tool|game:[\w-]{1,128}|comic:[\w-]{1,128})$/
+export const textScene = /^(?:voice-input|voice-translate|quick-interpret|meeting|video|document|screen|tool|game:[\w-]{1,128}|comic:[\w-]{1,128})$/
+
+export function localRulesEnabled(values: Record<string, unknown>, scene: string) {
+  return values['localRulesEnabled:' + scene] !== false
+}
 
 export function supportsTranslationOptimization(model = '') {
   return !/^(?:cloud:|resource:)?(?:google|microsoft|mymemory|recognition|nllb|opus|m2m100|marian|madlad|wmt21|crisp)(?:[-_]|$)/i.test(model)
@@ -73,15 +102,17 @@ export function parseTextSetting(key: string, value: unknown): unknown {
   }
   if (key === 'hotwordLibraries') return hotwordLibrariesSchema.parse(value)
   if (key === 'hotwordsEnabled') return z.boolean().parse(value)
-  if (['hotwords:quick-interpret', 'hotwords:meeting', 'hotwords:game:voice', 'hotwords:video', 'hotwords:tool'].includes(key)) return z.boolean().parse(value)
-  if (key === 'enabled') return z.partialRecord(featureId, z.boolean()).parse(value)
-  if (key === 'rank') return z.array(z.enum(preprocessingIds)).max(preprocessingIds.length).parse(value)
-  if (key.startsWith('preprocess:') && textScene.test(key.slice(11))) return z.boolean().parse(value)
-  if (key.startsWith('scene:') && textScene.test(key.slice(6))) return z.boolean().parse(value)
-  if (key.startsWith('options:')) {
-    featureId.parse(key.slice(8))
-    return options.parse(value)
+  if (['hotwords:quick-interpret', 'hotwords:meeting', 'hotwords:game:voice', 'hotwords:video', 'hotwords:tool',
+    'hotwords:voice-input', 'hotwords:voice-translate'].includes(key)) return z.boolean().parse(value)
+  if (key === 'localRules') return localRulesSchema.parse(value)
+  if (key === 'enabled') {
+    const entries = z.record(z.string(), z.boolean()).parse(value)
+    return Object.fromEntries(Object.entries(entries).filter(([id]) => featureId.safeParse(id).success))
   }
+  if (/^(?:localRulesEnabled|preprocess|scene):/.test(key) && textScene.test(key.slice(key.indexOf(':') + 1))) {
+    return z.boolean().parse(value)
+  }
+  if (key === 'options:vndb') return options.parse(value)
   if (new RegExp('^tables:' + replacementId + '$').test(key)) return z.array(ruleTableSchema).max(200).parse(value)
   if (key === 'script:python-pre' || key === 'script:python-optimize') return script.parse(value)
   throw new Error('invalidTextProcessingSetting')

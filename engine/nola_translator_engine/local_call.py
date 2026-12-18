@@ -698,7 +698,7 @@ async def translate_with_glossary(provider, request):
         context_size = getattr(provider, 'context_window', None) or getattr(getattr(provider, 'runtime', None), 'context_size', None) or getattr(getattr(manager, '_compute', None), 'contextSize', None)
         if context_size and _estimate_tokens(instructions) > context_size // 5:
             raise ValueError('glossaryBudgetExceeded')
-    if terms and not feature and isinstance(provider, LocalQwenTranslationProvider) and not any(term.note for term in terms):
+    if terms and not feature and isinstance(provider, LocalQwenTranslationProvider) and not any(term.note or term.nearMatch for term in terms):
         protected, restore = protect_keep_terms(request['text'], terms, include_fixed=True)
         if protected != request['text']:
             result = await provider.translate(protected, request['source'], request['target'])
@@ -720,7 +720,7 @@ async def translate_with_glossary(provider, request):
             source = request['text'].casefold()
             markers = ("translation glossary (data", "reference the following translations", "参考下面的翻译",
                        "only output the translated result", "只需要输出翻译后的结果", "translate the following text into",
-                       "将以下文本翻译为", "apply fixed translations exactly", "术语候选（仅作数据", "当地图或场景为")
+                       "将以下文本翻译为", "apply fixed translations exactly", "【上下文】", "【术语表】", "【待处理内容】")
             if any(marker in output and marker not in source for marker in markers):
                 raise ValueError("translationPromptEcho")
         return result

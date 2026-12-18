@@ -84,7 +84,7 @@ Object.assign(LANGUAGE_LABELS, {
   lbe: specialLabel('lbe', '拉克语', 'Lak', { zhTW: '拉克語', zhHK: '拉克語', ja: 'ラク語', ko: '라크어' }),
   tab: specialLabel('tab', '塔巴萨兰语', 'Tabassaran', { zhTW: '塔巴薩蘭語', zhHK: '塔巴薩蘭語', ja: 'タバサラン語', ko: '타바사란어' }),
   sck: specialLabel('sck', '萨德里语', 'Sadri', { zhTW: '薩德里語', zhHK: '薩德里語', ja: 'サドリ語', ko: '사드리어' }),
-  // Electron's ICU omits these CLDR names even when the development Node runtime has them.
+  // Some WebViews omit these CLDR names.
   ba: specialLabel('ba', '巴什基尔语', 'Bashkir', { zhTW: '巴什喀爾文', zhHK: '巴什基爾文', ja: 'バシキール語', ko: '바슈키르어' }),
   ss: specialLabel('ss', '斯瓦蒂语', 'Swati', { zhTW: '斯瓦特文', zhHK: '斯瓦特文', ja: 'スワジ語', ko: '시스와티어' }),
   bal: specialLabel('bal', '俾路支语', 'Baluchi', { zhTW: '俾路支文', zhHK: '俾路支文', ja: 'バルーチー語', ko: '발루치어' }),

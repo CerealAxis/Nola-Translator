@@ -32,7 +32,7 @@ export function PythonCodeEditor({ initialCode, id, wrap, onChange }: {
         python(), syntaxHighlighting(highlighting), lineNumbers(), history(), bracketMatching(), indentOnInput(),
         keymap.of([...defaultKeymap, ...historyKeymap]), wrapping.of([]),
         EditorView.contentAttributes.of({
-          'data-slot': 'code-block-editor', 'aria-labelledby': id + '-name', 'aria-describedby': id + '-help ' + id + '-error',
+          'data-slot': 'code-block-editor', 'aria-labelledby': id + '-name', 'aria-describedby': id + '-help',
           spellcheck: 'false', autocorrect: 'off', autocapitalize: 'off',
         }),
         EditorView.updateListener.of(update => {

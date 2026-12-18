@@ -1,4 +1,4 @@
-import { AudioLines, Captions, CircleHelp, Cpu, FlaskConical, FolderOpen, Keyboard, Languages, ListFilter, Palette, PanelsTopLeft, SlidersHorizontal } from 'lucide-react'
+import { AudioLines, Captions, CircleHelp, Cpu, FilePenLine, FlaskConical, FolderOpen, Keyboard, Languages, ListFilter, Palette, PanelsTopLeft, SlidersHorizontal } from 'lucide-react'
 import type { SettingsTab } from '@/routes'
 
 export const SETTINGS_NAVIGATION = {
@@ -6,6 +6,7 @@ export const SETTINGS_NAVIGATION = {
   interface: { label: 'modelsSettingsUi.interface', icon: Palette },
   translation: { label: 'modelsSettingsUi.translation', icon: Languages },
   'text-processing': { label: 'modelsSettingsUi.textRules', icon: ListFilter },
+  prompts: { label: 'suite.promptSettings', icon: FilePenLine },
   audio: { label: 'modelsSettingsUi.audio', icon: AudioLines },
   appearance: { label: 'modelsSettingsUi.appearance', icon: Captions },
   browser: { label: 'browser.title', icon: PanelsTopLeft },

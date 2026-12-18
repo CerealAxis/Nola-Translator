@@ -3,9 +3,15 @@ import { stopThemeTransition } from '@/theme/theme-transition'
 import { prefersReducedMotion } from '@/theme/motion-preferences'
 import type { AppearancePrefs } from '../shared/settings'
 import type { Route } from './routes'
+import { voicePages } from './features/voice-assistant/pages'
 import './route-motion.css'
 
-const navigationOrder = ['home', 'models', 'model-gateway', 'voices', 'workspace', 'meeting', 'screen-translation', 'game-translation', 'video-translation', 'document-translation', 'comic-translation', 'records', 'workbench', 'settings', 'downloads']
+const navigationOrder = [
+  'home', 'models', 'model-gateway', 'voices',
+  ...voicePages['voice-input'], ...voicePages['voice-assistant'], 'workbench',
+  'workspace', 'meeting', 'game-translation', 'video-translation', 'recording-translation', 'document-translation', 'comic-translation',
+  'screen-translation', 'records', 'settings', 'downloads',
+]
 const scrollPositions = new Map<string, { main: number; table: number }>()
 let activeTransition: Animation | undefined
 const origins = new Map<string, string>()
@@ -123,6 +129,7 @@ export function observeRouteSurface(route: Route, navigate: (path: string) => vo
 }
 
 function section(route: Route) {
+  if (route.voicePage) return route.voicePage
   if (route.route === 'record') return 'records'
   if (route.route === 'overlay') return 'workspace'
   if (route.route === 'game-translation-demo') return 'game-translation'

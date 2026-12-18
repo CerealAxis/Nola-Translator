@@ -27,7 +27,7 @@ import { ModelAvailabilityLabel } from '../workspace/ModelAvailabilityLabel'
 import { normalizeLanguage } from '../../../shared/languages'
 import { DEFAULT_SETTINGS } from '../../../shared/settings'
 import { followGatewayBinding, isModelEnabled } from '../../../shared/model-policy'
-import { normalizeThrownError, restoreIpcError } from '../../../shared/ipc-error'
+import { normalizeThrownError } from '../../../shared/ipc-error'
 import { screenConfigSchema, screenProcessingMode, screenTranslationModel, type ScreenCommand, type ScreenConfig, type ScreenSource, type ScreenSnapshot } from '../../../shared/screen-translation'
 import { measureScreenOverlay, screenFontFamily } from './overlay-layout'
 import { HarborScene } from './HarborScene'
@@ -134,7 +134,7 @@ export function ScreenTranslationPage() {
     }
   }, [sourceLanguages.join('|'), targetLanguages.join('|'), config.sourceLanguage, config.targetLanguage, snapshot?.status, unavailable])
   const reportCommandError = (error: unknown, action: ScreenCommand['action']) => {
-    const failure = normalizeThrownError(restoreIpcError(error))
+    const failure = normalizeThrownError(error)
     const title = action.includes('Preset') ? 'notice.preset' : action === 'configure' ? 'notice.save'
       : action === 'start' ? 'notice.start' : action === 'stop' ? 'notice.stop' : 'notice.failed'
     notifyError(t(title), { cause: error,

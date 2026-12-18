@@ -11,7 +11,6 @@ import { Switch, SwitchThumb } from '@/components/ui/switch'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { selectionSummary, useI18n } from '@/i18n'
 import { getBridge } from '@/store'
-import { pathForSelectedDirectory } from '@/bridge/ipc/ipcBridge'
 import type { UnityDirectoryInspection } from '../../../../shared/game-translation'
 import type { GameUnitySnapshot, UnityControl } from '../../../../shared/game-unity'
 import { notifyUnityFailure, notifyUnitySnapshotFailure } from '../GameUnityNotice'
@@ -77,19 +76,17 @@ function loadProgress(): { selected?: Sample['id']; selectedPath?: string; prepa
 function readDirectory(files: FileList | null): Directory | undefined {
   if (!files?.length) return
   const name = files[0].webkitRelativePath.split('/')[0]
-  const selectedPath = pathForSelectedDirectory(files[0])
-  const path = selectedPath && normalizePath(selectedPath)
   const paths = Array.from(files, file => file.webkitRelativePath.slice(name.length + 1).toLowerCase())
   const rootFiles = new Set(paths.filter(path => !path.includes('/')))
   const gameData = paths.some(path => {
     const match = /^([^/]+)_data\//.exec(path)
     return match && rootFiles.has(match[1] + '.exe')
   })
-  if (!rootFiles.has('unityplayer.dll') || !gameData) return { name: path ?? name, path, origin: 'picker' }
+  if (!rootFiles.has('unityplayer.dll') || !gameData) return { name, origin: 'picker' }
   const runtime = rootFiles.has('gameassembly.dll') ? 'IL2CPP'
     : paths.some(path => path.startsWith('monobleedingedge/') || /^[^/]+_data\/mono\//.test(path)) ? 'Mono'
       : 'Unity'
-  return { name: path ?? name, path, runtime, origin: 'picker' }
+  return { name, runtime, origin: 'picker' }
 }
 
 function metadata(directory: Directory) {

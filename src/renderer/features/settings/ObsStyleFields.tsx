@@ -28,8 +28,9 @@ export function CaptionField({ label, children }: { label: string; children: Rea
   return <Field className="nola-settings-field"><span>{label}</span>{children}</Field>
 }
 
-export function ObsStyleFields({ style, write }: {
+export function ObsStyleFields({ style, hasTranslations, write }: {
   style: ObsStyle
+  hasTranslations: boolean
   write(change: Partial<ObsStyle>): void
 }) {
   const { t, language } = useI18n()
@@ -47,10 +48,10 @@ export function ObsStyleFields({ style, write }: {
   }
 
   return <>
-    <CaptionField label={t('videoTranslation.display')}>
+    {hasTranslations && <CaptionField label={t('videoTranslation.display')}>
       <SettingTabs label={t('videoTranslation.display')} value={style.display} onChange={display => write({ display: display as ObsStyle['display'] })}
         options={(['both', 'source', 'target'] as const).map(value => ({ value, label: t(`videoTranslation.${value}`) }))} />
-    </CaptionField>
+    </CaptionField>}
     <CaptionField label={t('videoTranslation.align')}>
       <SettingTabs label={t('videoTranslation.align')} value={style.align} onChange={align => write({ align: align as ObsStyle['align'] })}
         options={(['left', 'center', 'right'] as const).map(value => ({ value, label: t(`videoTranslation.${value}`) }))} />
@@ -69,11 +70,12 @@ export function ObsStyleFields({ style, write }: {
         options={Array.from(new Set([obsDefaults.font, ...fonts]), value => ({ value, label: value, fontFamily: value }))} />
     </CaptionField>
     {slider('sourceSize', t('settings.sourceFontSize'), 10, 64, 1, 'px')}
-    {slider('targetSize', t('settings.translationFontSize'), 10, 96, 1, 'px')}
+    {hasTranslations && slider('targetSize', t('settings.translationFontSize'), 10, 96, 1, 'px')}
     {slider('weight', t('obs.weight'), 100, 900, 100)}
     {slider('lineHeight', t('settings.lineHeight'), 1, 2.5, 0.05)}
     {slider('opacity', t('settings.backgroundOpacity'), 0, 100, 1, '%')}
     {(['sourceColor', 'targetColor', 'background'] as const).map(key => {
+      if (key === 'targetColor' && !hasTranslations) return null
       const label = t(key === 'background' ? 'settings.backgroundColor' : key === 'targetColor' ? 'settings.translationColor' : 'settings.sourceColor')
       return <CaptionField key={key} label={label}>
         <ColorPicker label={label} value={style[key]} presets={PRESET_COLORS} onChange={value => write({ [key]: value })} />

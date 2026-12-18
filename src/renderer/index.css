@@ -4929,6 +4929,54 @@ html[data-screen-window="true"]:has([data-slot="screen-region-editor"]) .nola-to
   border-block-start: 1px solid var(--separator);
 }
 
+.local-rules-field {
+  display: flex;
+  align-items: center;
+  gap: var(--label-gap);
+  min-height: var(--field-control-height);
+  min-width: 0;
+}
+
+.local-rules-trigger.button {
+  flex: 1;
+  border-inline: 0;
+  justify-content: flex-start;
+  min-width: 0;
+  padding-inline: 0;
+  gap: var(--label-gap);
+  white-space: normal;
+  text-align: start;
+  @apply type-body;
+}
+
+.local-rules-dialog.nola-dialog-content {
+  width: min(calc(var(--space-8) * 10), calc(100vw - var(--space-4)));
+  height: 82dvh;
+  overflow: hidden;
+}
+
+.local-rules-dialog > :is(.nola-dialog-header, .nola-dialog-footer) {
+  flex-shrink: 0;
+}
+
+.local-rules-body {
+  flex: 1;
+  min-height: 0;
+  min-width: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+  margin-inline: calc(-1 * var(--panel-padding));
+  padding-inline: var(--panel-padding);
+}
+
+.local-rules-body .processing-script-page {
+  min-height: 100%;
+}
+
+.local-rules-body .tabs__panel {
+  margin-block-start: var(--panel-gap);
+}
+
 .text-processing-panel {
   margin-block-start: var(--panel-gap);
 }
@@ -5138,10 +5186,36 @@ td .text-processing-actions {
   padding-inline: 0;
 }
 
-.text-processing-columns {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: var(--field-gap);
+.prompt-template-editor {
+  height: calc(9lh + 2 * var(--space-2) + 2px);
+  min-height: calc(3lh + 2 * var(--space-2));
+  resize: vertical;
+  overflow: hidden;
+  border: 1px solid var(--field-border);
+  border-radius: var(--field-radius);
+  @apply bg-nola-ui-field-background dark:bg-nola-ui-input/30;
+}
+
+.prompt-template-editor:focus-within {
+  border-color: var(--field-border-focus);
+}
+
+.prompt-template-editor .cm-editor {
+  height: 100%;
+  outline: none;
+}
+
+.prompt-template-editor .cm-scroller {
+  font: inherit;
+}
+
+.prompt-template-editor .cm-editor .cm-content {
+  padding: var(--space-2) calc(var(--spacing) * 2.5);
+  caret-color: currentColor;
+}
+
+.prompt-template-editor .cm-line {
+  padding-inline: 0;
 }
 
 .processing-flag {
@@ -5149,13 +5223,6 @@ td .text-processing-actions {
   flex: 0 1 auto;
   flex-direction: row;
   align-items: center;
-}
-
-@container settings-page (max-width: 36rem) {
-  .text-processing-columns {
-    grid-template-columns: minmax(0, 1fr);
-  }
-
 }
 
 .shortcuts-page__header-actions {

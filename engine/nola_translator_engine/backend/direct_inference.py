@@ -17,6 +17,7 @@ from .gateway.capabilities import CallContext, GatewayError, GatewayErrorCode, O
 from .gateway.gateway import MatchRequest, ModelGateway
 from .gateway.operations import SynthesisResult
 from .glossary import GlossaryTerm, glossary_prompt, resolve_conflicts
+from .text_processing import scene_hotwords_enabled
 from .tts_contracts import SynthesisRequest, ResolvedVoiceConditioning, TtsControls, TtsOutput
 
 Language = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=32)]
@@ -40,7 +41,7 @@ class DirectAsrRequest(_DirectRequest):
     audio: str = Field(max_length=32 * 1024 * 1024 + 64, repr=False)
     source: Language = "auto"
     batch: bool = False
-    scene: Literal["video", "tool"] | None = None
+    scene: Literal["video", "tool", "voice-input", "voice-translate", "none"] | None = None
 
 
 class DirectMtRequest(_DirectRequest):
@@ -181,9 +182,7 @@ async def run_direct_inference(
     try:
         async with asyncio.timeout(deadline - time.monotonic()):
             if isinstance(request, DirectAsrRequest):
-                if request.scene:
-                    from .text_processing import current_document
-                    ctx.hotwords_enabled = current_document().get("values", {}).get("hotwords:" + request.scene, True)
+                ctx.hotwords_enabled = scene_hotwords_enabled(request.scene)
                 match.source_language = request.source
                 segments = await asyncio.to_thread(
                     _batch_asr_pcm, request.audio, split=request.model not in ("aliyun", "minimax", "deepseek"),

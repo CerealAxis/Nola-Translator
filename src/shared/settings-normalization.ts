@@ -9,6 +9,7 @@ import { desktopAppearanceSchema, settingsPatchSchema } from './settings-schema'
 import { customModelSchema, synchronizeCustomModel } from './custom-models'
 import { LANGUAGE_CODES } from './languages'
 import { mergeModelPolicy, modelPolicyOf, modelPolicySchema } from './model-policy'
+import { assistantSchema } from './voice-assistant'
 import { meetingModeSettingsSchema } from './meeting-mode'
 import { migrateTtsSettings } from './tts/settings-migration'
 import { storagePolicyShape } from './desktop-data'
@@ -249,6 +250,7 @@ export function normalizeSettings(input: unknown, isAbsolute: (path: string) => 
     version: 3,
     onboardingStatus: settingsPatchSchema.shape.onboardingStatus.safeParse(raw.onboardingStatus).data,
     realtime,
+    voiceAssistant: assistantSchema.safeParse(raw.voiceAssistant).data,
     meetingMode: meetingModeSettingsSchema.safeParse(raw.meetingMode).data,
     modelPolicy: raw.modelPolicy === undefined ? undefined : (modelPolicySchema.safeParse(raw.modelPolicy).data ?? { enabled: {}, defaults: {}, selections: {} }),
     modelWorkspace: settingsPatchSchema.safeParse({ modelWorkspace: raw.modelWorkspace }).data?.modelWorkspace,

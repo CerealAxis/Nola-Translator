@@ -60,7 +60,7 @@ export function DesktopDataGroup({ settings, location, migrationPending }: Setti
   const [keys, setKeys] = useState(false)
   const [password, setPassword] = useState('')
   const errorText = (cause: unknown) => {
-    const normalized = normalizeThrownError(cause instanceof Error ? { message: cause.message.replace(/^Error invoking remote method '[^']+': (?:Error: )?/, '') } : cause)
+    const normalized = normalizeThrownError(cause)
     return normalized.supportCode && normalized.supportCode !== 'ERR-999' ? t(SUPPORT_ERROR_CATALOG[normalized.supportCode as keyof typeof SUPPORT_ERROR_CATALOG].messageKey) : t('desktopData.failed')
   }
   useEffect(() => {

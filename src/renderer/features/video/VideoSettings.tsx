@@ -1,7 +1,6 @@
 import { useEffect, useState, type ReactNode } from 'react'
 import { AudioLines, Captions, ChevronDown, CircleHelp, Clapperboard, Languages, Mic, PanelRightClose, RotateCcw, SlidersHorizontal, Timer } from 'lucide-react'
-import { useTextProcessingEnabled } from '../settings/text-processing/text-processing-preview'
-import { HotwordSceneField, TextProcessingSceneField } from '../settings/text-processing/TextProcessingSceneField'
+import { TextProcessingSceneField } from '../settings/text-processing/TextProcessingSceneField'
 import { useAvailableModels, usePendingModelOptions } from '@/available-models'
 import { TtsVoiceSelector } from '@/components/tts/TtsVoiceSelector'
 import type { TtsVoiceRef } from '../../../shared/tts/voice-ref'
@@ -37,7 +36,6 @@ export function VideoSettings({ speakers, asrBinding, busy, mtBinding, value, on
   const [custom] = useState<Partial<Options>>(() => {
     try { return JSON.parse(localStorage.getItem('video-style') ?? '{}') } catch { return {} }
   })
-  const optimize = useTextProcessingEnabled('video', mtBinding)
   const models = useAvailableModels()
   const pendingModels = usePendingModelOptions()
   const [open, setOpen] = useState<string>('asr')
@@ -74,10 +72,9 @@ export function VideoSettings({ speakers, asrBinding, busy, mtBinding, value, on
     </div>
   }
 
-  function toggle(key: 'speaker' | 'glossary' | 'context' | 'dub' | 'speed' | 'slow' | 'noise' | 'music') {
-    const reason = key === 'context' && !context ? t('videoTranslation.contextHint')
-      : key === 'glossary' && !optimize ? label('needsOptimization') : undefined
-    const hint = key === 'context' || key === 'glossary' || key === 'speaker' ? label(`${key}Hint`) : undefined
+  function toggle(key: 'speaker' | 'context' | 'dub' | 'speed' | 'slow' | 'noise' | 'music') {
+    const reason = key === 'context' && !context ? t('videoTranslation.contextHint') : undefined
+    const hint = key === 'context' || key === 'speaker' ? label(`${key}Hint`) : undefined
     const id = `video-${key}`
     const control = <Switch id={id} disabled={!!reason} checked={!reason && value[key]} onCheckedChange={checked => onChange({ ...value, [key]: checked })}><SwitchThumb /></Switch>
     return <div className="flex items-center justify-between gap-2">
@@ -127,11 +124,10 @@ export function VideoSettings({ speakers, asrBinding, busy, mtBinding, value, on
 
   const controls: Record<keyof typeof sections, ReactNode> = {
     asr: <>{model('asr')}
-      <HotwordSceneField scene="video" model={asrBinding} disabled={busy} disabledReason={busy ? label('wait') : undefined} />
       {choice('punct', { off: t('videoTranslation.off'), rules: t('videoTranslation.rules'), llm: t('videoTranslation.llm') })}
       {value.punct === 'llm' && choice('splitModel', { '': t('session.followDefault'), ...splitModels })}
       {toggle('speaker')}</>,
-    mt: <>{model('mt')}<TextProcessingSceneField scene="video" model={mtBinding} disabled={busy} disabledReason={busy ? label('wait') : undefined} />{toggle('context')}{toggle('glossary')}</>,
+    mt: <>{model('mt')}{toggle('context')}</>,
     tts: <>{toggle('dub')}{model('tts')}
       <Field>
         <ChoiceLabel id="video-voice" label={t('tts.voice')} hint={liveText(language, 'voiceHint')} />
@@ -203,7 +199,10 @@ export function VideoSettings({ speakers, asrBinding, busy, mtBinding, value, on
     <CardContent><Field>
       <ChoiceLabel label={t('shellUi.languageDirection')} hint={label('fileDirection')} />
       {children}
-    </Field></CardContent>
+    </Field>
+      <TextProcessingSceneField scene="video" model={mtBinding} asrModel={asrBinding}
+        disabled={busy} disabledReason={busy ? label('wait') : undefined} />
+    </CardContent>
     <CardContent>
       {(Object.keys(sections) as Array<keyof typeof sections>).map(key => {
         const Icon = sections[key]

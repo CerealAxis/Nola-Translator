@@ -6,15 +6,9 @@ import { VoiceLibraryPage } from '../../src/renderer/features/voices/VoiceLibrar
 import { I18nProvider } from '../../src/renderer/i18n'
 import { ttsCatalogCapabilities } from '../../src/shared/tts/catalog'
 import { ttsLanguageCompatibility } from '../../src/shared/tts/compatibility'
-import { TtsResolution } from '../../src/tauri/tts/tts-resolution'
+import { TtsResolution } from '../../src/bridge/tts/tts-resolution'
 import { notifyError, notifySuccess } from '../../src/renderer/components/primitives/notify'
 import { TtsVoiceSelector } from '../../src/renderer/components/tts/TtsVoiceSelector'
-vi.hoisted(() => {
-  window.matchMedia ??= query => ({
-    media: query, matches: false, onchange: null, addListener() {}, removeListener() {},
-    addEventListener() {}, removeEventListener() {}, dispatchEvent: () => false,
-  })
-})
 const { api, models } = vi.hoisted(() => ({ api: { list: vi.fn(), capabilities: vi.fn(), compatibility: vi.fn(), save: vi.fn(), preview: vi.fn(), prepare: vi.fn(), audio: vi.fn(), addProviderVoice: vi.fn(), bindings: vi.fn() }, models: { tts: [{ binding: 'cloud:preset', name: 'MiMo' }] } }))
 vi.mock('@/store', async original => ({ ...await original<typeof import('../../src/renderer/store')>(), getBridge: () => ({ voices: api }) }))
 vi.mock('@/available-models', () => ({ useAvailableModels: () => models }))

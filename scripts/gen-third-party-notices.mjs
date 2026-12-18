@@ -1075,7 +1075,7 @@ function collectCargoPackages() {
   }
   const targets = ['x86_64-pc-windows-msvc', 'x86_64-unknown-linux-gnu', 'x86_64-apple-darwin', 'aarch64-apple-darwin']
   const metadata = JSON.parse(execFileSync(exists(cargo) ? cargo : 'cargo', [
-    'metadata', '--locked', '--format-version', '1', '--manifest-path', 'src-tauri/Cargo.toml',
+    'metadata', '--locked', '--format-version', '1', '--manifest-path', 'Cargo.toml',
     '--features', 'custom-protocol', ...targets.flatMap(target => ['--filter-platform', target]),
   ], { env, cwd: ROOT, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 }))
   const packages = new Map(metadata.packages.map(pkg => [pkg.id, pkg]))

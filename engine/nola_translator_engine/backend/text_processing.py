@@ -3,23 +3,16 @@
 import asyncio
 import itertools
 import json
-import math
 import os
 import re
-import string
 import subprocess
 import sys
 import unicodedata
 from functools import cache, lru_cache
 from pathlib import Path
 
-PREPROCESSING = (
-    "normalize", "controls", "breaks", "lines", "tags", "braces", "quotes", "shift-jis",
-    "ascii-punctuation", "digits", "letters", "replace", "repeat-chars", "repeat-block",
-    "repeat-segments", "repeat-suffix", "repeat-prefix", "python-pre",
-)
-HOOK_ONLY = frozenset(name for name in PREPROCESSING if name.startswith("repeat-"))
-EMBEDDED_PREPROCESSING = frozenset(("normalize", "breaks", "tags", "braces", "replace", "python-pre"))
+LOCAL_RULES = "local-rules"
+INPUT_STAGES = ("replace-before", "python-optimize", "skip-punctuation")
 OUTPUT_STAGES = ("replace-after", "python-optimize", "arabic")
 MAX_TEXT = 64_000
 MAX_CONFIG = 8 * 1024 * 1024
@@ -80,6 +73,7 @@ def render_prompt(name: str, **data: str) -> str:
     else:
         template = default
     # Protocols with a separate user message append the source after the system prompt.
+    template = re.sub(r"^{{(context|glossary)}}\r?\n", lambda m: m[0] if data.get(m[1]) else "", template, flags=re.M)
     return _PLACEHOLDER.sub(lambda match: data.get(match[1], ""), template)
 
 
@@ -87,20 +81,35 @@ def supports_optimization(model):
     return not re.match(r"^(?:cloud:|resource:)?(?:google|microsoft|mymemory|recognition|nllb|opus|m2m100|marian|madlad|wmt21|crisp)(?:[-_]|$)", model, re.I)
 
 
+def _local_rules_enabled(values, scene):
+    return values.get(f"localRulesEnabled:{scene}") is not False
+
+
+def scene_hotwords_enabled(scene):
+    if not scene:
+        return True
+    if scene == "none":
+        return False
+    values = current_document().get("values", {})
+    return _local_rules_enabled(values, scene) and values.get(f"hotwords:{scene}", True)
+
+
 def scene_document(scene, model):
     if not scene:
         return {}
     document = current_document()
     values = document.get("values", {})
-    preprocess = values.get(f"preprocess:{scene}", False)
     optimize = scene_enabled(document, scene) and supports_optimization(model)
+    preprocess = _local_rules_enabled(values, scene) and values.get(f"preprocess:{scene}") is True
     enabled = {key: True for key, on in values.get("enabled", {}).items()
-               if on and (preprocess if key in PREPROCESSING else optimize)}
+               if on and (preprocess if key == "python-pre" else optimize)}
+    enabled[LOCAL_RULES] = preprocess
     return {**document, "values": {**values, "enabled": enabled, f"scene:{scene}": optimize}}
 
 
 def scene_enabled(document, scene):
-    return document.get("values", {}).get(f"scene:{scene}", True)
+    values = document.get("values", {})
+    return _local_rules_enabled(values, scene) and values.get(f"scene:{scene}", True)
 
 
 def has_input_filters(document, source, target):
@@ -111,7 +120,7 @@ def _unescape(text):
     return re.sub(r"\\([nrt\\])", lambda m: {"n": "\n", "r": "\r", "t": "\t", "\\": "\\"}[m[1]], text)
 
 
-def _expand(match, template):
+def _expand(match, template, *, local=False):
     def replace(token):
         key = token["dollar"]
         if key is None:
@@ -133,11 +142,19 @@ def _expand(match, template):
             if len(key) == 2 and key.isdigit() and 0 < int(key[0]) <= match.re.groups:
                 return (match[int(key[0])] or "") + key[1]
             return token[0]
-    return re.sub(
-        r"\$(?P<dollar>[$&'\x60]|[1-9][0-9]?|<\w+>)|\\(?:g<(?P<name>\w+)>|(?P<python>[1-9][0-9]?|\\))",
-        replace,
-        template,
-    )
+    tokens = r"\$(?P<dollar>[$&'\x60]|[1-9][0-9]?|<\w+>)"
+    if not local:
+        tokens += r"|\\(?:g<(?P<name>\w+)>|(?P<python>[1-9][0-9]?|\\))"
+    # A single replacement can reference the whole input many times.
+    parts, end, length = [], 0, 0
+    for token in re.finditer(tokens, template):
+        value = replace(token)
+        length += token.start() - end + len(value)
+        if length > MAX_TEXT:
+            raise RuntimeError("text too long")
+        parts.extend((template[end:token.start()], value))
+        end = token.end()
+    return "".join(parts) + template[end:]
 
 
 def _replace(text, rule):
@@ -157,101 +174,111 @@ def _replace(text, rule):
         pattern = rf"\b(?:{pattern})\b"
     if len(set(flags)) != len(flags) or "v" in flags:
         raise ValueError("regex flags")
+    return _substitute(text, pattern, replacement, flags, regex=regex)
+
+
+def _substitute(text, pattern, replacement, flags, *, regex=True, local=False, merge=False):
     pattern = re.sub(r"\(\?<([a-zA-Z_]\w*)>", r"(?P<\1>", pattern)
     pattern = re.sub(r"\\k<([a-zA-Z_]\w*)>", r"(?P=\1)", pattern)
-    expression = re.compile(pattern, (re.I if "i" in flags else 0) |
-                            (re.M if "m" in flags else 0) | (re.S if "s" in flags else 0))
+    expression = re.compile(pattern, (re.I if "i" in flags else 0) | (re.M if "m" in flags else 0)
+                            | (re.S if "s" in flags else 0) | (re.ASCII if local else 0))
+    expand = regex and ("$" in replacement or (not local and "\\" in replacement))
     parts, end, output_length = [], 0, 0
     for match in expression.finditer(text):
         if "y" in flags and match.start() != end:
             break
         gap = text[end:match.start()]
         try:
-            value = _expand(match, replacement) if regex else replacement
+            if merge:
+                value = _punctuation(match[0])
+            else:
+                value = _expand(match, replacement, local=local) if expand else replacement
         except IndexError as error:
             raise ValueError("missing regex group") from error
         output_length += len(gap) + len(value)
         if output_length > MAX_TEXT:
-            raise ValueError("text too long")
+            raise RuntimeError("text too long")
         parts.extend((gap, value))
         end = match.end()
+        if local and "g" not in flags:
+            break
     return "".join(parts) + text[end:]
 
 
-def _repeat_chars(text, count, keep):
-    parts = []
-    for char, group in itertools.groupby(text):
-        length = sum(1 for _ in group)
-        if count < 2:
-            if keep or length > 1:
-                parts.append(char)
+@cache
+def _presets():
+    path = Path(__file__).with_name("local-rules.json")
+    return {rule["id"]: rule for rule in json.loads(path.read_bytes())}
+
+
+def _active_rules(values):
+    rules = values.get("localRules")
+    if rules is None:
+        rules = _presets().values()
+    return (rule for rule in rules
+            if isinstance(rule, dict) and rule.get("mode") == "regex" and rule.get("enabled") is True)
+
+
+def _unchanged_preset(rule):
+    preset = _presets().get(rule.get("id"))
+    return preset is not None and all(rule.get(key) == preset[key] for key in ("mode", "pattern", "flags", "replacement"))
+
+
+def _punctuation(cluster):
+    # Preserve ellipses and the first of each expressive mark in speaking order.
+    marks, seen = [], set()
+    winner, rank = "", 0
+    for token in re.findall(r"\.{3}|…{1,2}|[^ \t]", cluster):
+        if token in ("...", "…", "……"):
+            marks.append(token)
+        elif token in "?!？！":
+            kind = token in "?？"
+            if kind not in seen:
+                seen.add(kind)
+                marks.append(token)
         else:
-            groups, remainder = divmod(length, count)
-            parts.append(char * (groups + (remainder if keep else 0)))
-    return "".join(parts)
+            priority = 3 if token in ".．。" else 2 if token in ":：;；" else 1
+            if priority >= rank:
+                winner, rank = token, priority
+    return "".join(marks) or winner
 
 
-def _repeat_block(text, count):
-    if count >= 2:
-        if len(text) % count or count > len(text):
-            return text
-        unit = text[:len(text) // count]
-        return unit if unit * count == text else text
-    position = (text + text).find(text, 1)
-    return text[:position]
+def _word(char):
+    return char.isascii() and (char.isalnum() or char == "_")
 
 
-def _repeat_segments(text):
-    parts = []
-    start = 0
-    while start < len(text):
-        limit = (start + len(text)) // 2
-        end = text.find(text[start], start + 2, limit + 1)
-        while end >= 0:
-            part = text[start:end]
-            if text.startswith(part, end):
-                while text.startswith(part, end):
-                    end += len(part)
-                parts.append(part)
-                start = end
-                break
-            end = text.find(text[start], end + 1, limit + 1)
-        else:
-            parts.append(text[start])
-            start += 1
-    return "".join(parts)
+def _blocked(text, rule):
+    for raw in rule.get("blacklist", ()):
+        term = raw.strip()
+        if not term:
+            continue
+        left = r"(?<![A-Za-z0-9_])" if _word(term[0]) else ""
+        right = r"(?![A-Za-z0-9_])" if _word(term[-1]) else ""
+        if re.search(left + re.escape(term) + right, text, re.I):
+            return True
+    return False
 
 
-def _growing_prefix(text):
-    if not re.search(r"(.)\1", text, re.S):
+def _local_rules(text, values, issues):
+    active = list(_active_rules(values))
+    if not active:
         return text
-    parts, end = [], len(text)
-    run_start = end
-    while end:
-        if end <= run_start:
-            run_start = end - 1
-            while run_start and text[run_start - 1] == text[end - 1]:
-                run_start -= 1
-        # Two steps alone are indistinguishable from an ordinary doubled letter.
-        minimum = max(2, end - run_start)
-        for width in range((math.isqrt(8 * end + 1) - 1) // 2, minimum, -1):
-            start = end - width
-            if text[start] != text[start - width + 1]:
-                continue
-            prefix = text[start:end]
-            cursor = start
-            for size in range(width - 1, 0, -1):
-                if not text.startswith(prefix[:size], cursor - size):
-                    break
-                cursor -= size
-            else:
-                parts.append(prefix)
-                end = cursor
-                break
-        else:
-            parts.append(text[end - 1])
-            end -= 1
-    return "".join(reversed(parts))
+    for rule in active:
+        if not rule.get("pattern") or _blocked(text, rule):
+            continue
+        flags = rule["flags"]
+        try:
+            if len(set(flags)) != len(flags) or set(flags) - set("gims"):
+                raise ValueError("regex flags")
+            merge = rule.get("id") == "dedupe-punct" and _unchanged_preset(rule)
+            text = _substitute(text, rule["pattern"], rule["replacement"], flags, local=True, merge=merge)
+        except (re.error, ValueError, OverflowError, RecursionError):
+            issue = {"feature": LOCAL_RULES, "reason": "regex"}
+            if issue not in issues:
+                issues.append(issue)
+        if len(text) > MAX_TEXT:
+            raise ValueError("text too long")
+    return text.strip()
 
 
 @cache
@@ -279,43 +306,6 @@ def _arabic(text):
     return "".join(result)
 
 
-def _preprocess(feature, text, options, source):
-    if feature == "normalize":
-        return unicodedata.normalize(options.get("form", "NFKC"), text)
-    if feature == "controls":
-        return re.sub(r"[\x00-\x09\x0b-\x0c\x0e-\x1f\x7f-\x9f]", "", text)
-    if feature == "breaks":
-        return ("" if (source or "").split("-")[0] in {"zh", "ja", "th"} else " ").join(filter(None, text.splitlines()))
-    if feature == "lines":
-        lines = text.splitlines()
-        count = max(1, int(options.get("count", "1")))
-        return "\n".join(lines[-count:] if options.get("keepEnd", True) else lines[:count]) if len(lines) > count else text
-    if feature == "tags":
-        return re.sub(r"<.*?>", "", text)
-    if feature == "braces":
-        text = re.sub(r"\{(\w+).*?\}(.*?)\{/\1\}", r"\2", text)
-        text = re.sub(r"\{([^}]*?)[:/].*?\}", r"\1", text)
-        return re.sub(r"\{.*?\}", "", text)
-    if feature == "quotes":
-        return "".join(re.findall("「[^」]*」", text)) or text
-    if feature == "shift-jis":
-        return "".join(char for char in text if char.encode("shift_jis", "ignore"))
-    if feature in ("ascii-punctuation", "digits", "letters"):
-        unwanted = {"ascii-punctuation": string.punctuation, "digits": string.digits, "letters": string.ascii_letters}
-        return text.translate(str.maketrans("", "", unwanted[feature]))
-    if feature == "repeat-chars":
-        return _repeat_chars(text, int(options.get("count", "1")), options.get("keepSingle", True))
-    if feature == "repeat-block":
-        return _repeat_block(text, int(options.get("count", "1")))
-    if feature == "repeat-segments":
-        return _repeat_segments(text)
-    if feature == "repeat-prefix":
-        return _growing_prefix(text)
-    if feature == "repeat-suffix":
-        return _growing_prefix(text[::-1])[::-1]
-    return text
-
-
 def _script(code, feature, phase, text, context):
     from contextlib import redirect_stdout
 
@@ -338,18 +328,21 @@ def _script(code, feature, phase, text, context):
 def _features(document, phase, kind, source, target):
     values = document.get("values", {})
     enabled = values.get("enabled", {})
-    rank = [name for name in values.get("rank", []) if name in PREPROCESSING]
-    preprocessing = tuple(dict.fromkeys([*rank, *PREPROCESSING]))
-    stages = preprocessing if phase == "preview" else (
-        (*preprocessing, "replace-before", "python-optimize", "skip-punctuation")
-        if phase == "input" else OUTPUT_STAGES
-    )
-    if kind == "embedded" and phase == "input":
-        stages = tuple(name for name in stages if name in EMBEDDED_PREPROCESSING or name == "skip-punctuation")
-    return [name for name in stages if enabled.get(name) and (
-        name not in HOOK_ONLY or kind in {"hook", "embedded", "preview"}
-    ) and (name != "arabic" or (target or "").split("-")[0] == "ar")
-      and (not name.startswith("python-") or values.get(f"script:{name}"))]
+    local = []
+    if phase in {"preview", "input"}:
+        if enabled.get(LOCAL_RULES, phase == "preview"):
+            local.append(LOCAL_RULES)
+        if enabled.get("python-pre") and values.get("script:python-pre"):
+            local.append("python-pre")
+    if phase == "preview":
+        return local
+    if phase == "input":
+        stages = ("skip-punctuation",) if kind == "embedded" else INPUT_STAGES
+    else:
+        stages = OUTPUT_STAGES
+    return local + [name for name in stages if enabled.get(name)
+                    and (name != "arabic" or (target or "").split("-")[0] == "ar")
+                    and (name != "python-optimize" or values.get("script:python-optimize"))]
 
 
 def _rules(values, feature):
@@ -364,10 +357,11 @@ def _apply(document, phase, text, source=None, target=None, kind="text", context
     for feature in _features(document, phase, kind, source, target):
         if not text:
             break
-        options = values.get(f"options:{feature}", {})
         before, prior_context = text, context
         try:
-            if feature in {"replace", "replace-before", "replace-after"}:
+            if feature == LOCAL_RULES:
+                text = _local_rules(text, values, issues)
+            elif feature in {"replace-before", "replace-after"}:
                 for rule in _rules(values, feature):
                     try:
                         text = _replace(text, rule)
@@ -380,7 +374,7 @@ def _apply(document, phase, text, source=None, target=None, kind="text", context
             elif feature in {"python-pre", "python-optimize"}:
                 code = values.get(f"script:{feature}")
                 if code and isolate:
-                    text, context = _script(code, feature, "input" if phase == "preview" else phase, text, context)
+                    text, context = _script(code, feature, phase, text, context)
                     # shortcut: Hooks exchange JSON state, use a per-request worker if scripts need live Python objects.
                     if len(json.dumps(context)) > MAX_TEXT:
                         raise ValueError("context too long")
@@ -390,8 +384,6 @@ def _apply(document, phase, text, source=None, target=None, kind="text", context
                     break
             elif feature == "arabic":
                 text = _arabic(text)
-            else:
-                text = _preprocess(feature, text, options, source)
             if not isinstance(text, str) or len(text) > MAX_TEXT:
                 raise ValueError("invalid result")
         except (Exception, SystemExit):
@@ -407,7 +399,9 @@ async def apply(document, phase, text, source=None, target=None, kind="text", co
     args = (document, phase, text, source, target, kind, context)
     features = _features(document, phase, kind, source, target)
     values = document.get("values", {})
-    isolated = [name for name in features if name.startswith("python-") or name in {"repeat-segments", "repeat-suffix", "repeat-prefix"}
+    isolated = [name for name in features if name in {"python-pre", "python-optimize"}
+                or (name == LOCAL_RULES and any(rule.get("pattern") and not _unchanged_preset(rule)
+                                                for rule in _active_rules(values)))
                 or (name.startswith("replace") and any(rule["pattern"] for rule in _rules(values, name)))]
     if not isolated:
         return _apply(*args)

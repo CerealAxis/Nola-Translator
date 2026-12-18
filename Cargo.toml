@@ -1,0 +1,73 @@
+[package]
+name = "nola-translator"
+version = "1.3.1"
+authors = ["CerealAxis"]
+description = "Real-time Captions and Translation"
+license = "GPL-3.0-only"
+edition = "2021"
+publish = false
+
+[[bin]]
+name = "nola-translator"
+path = "src/host/main.rs"
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[features]
+custom-protocol = ["tauri/custom-protocol"]
+
+[dependencies]
+tauri = { version = "2", features = ["tray-icon", "image-png", "macos-private-api"] }
+tauri-plugin-dialog = "2"
+tauri-plugin-global-shortcut = "2"
+tauri-plugin-single-instance = "2"
+tauri-plugin-opener = "2"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+chrono = "0.4"
+uuid = { version = "1", features = ["v4"] }
+sha2 = "0.10"
+ring = "0.17"
+scrypt = { version = "0.11", default-features = false }
+hex = "0.4"
+fs2 = "0.4"
+network-interface = "2"
+base64 = "0.22"
+reqwest = { version = "0.12", features = ["json", "stream", "rustls-tls", "multipart"], default-features = false }
+tokio = { version = "1", features = ["net", "process", "io-util", "time", "sync", "fs", "macros"] }
+tempfile = "3"
+url = "2"
+futures-util = "0.3"
+axum = { version = "0.8", features = ["ws", "multipart"] }
+tokio-tungstenite = { version = "0.29", features = ["rustls-tls-webpki-roots"] }
+xcap = "0.10.1"
+arboard = { version = "3", default-features = false }
+encoding_rs = "0.8"
+regex = "1"
+semver = "1"
+fontdb = { version = "0.23", default-features = false, features = ["fs", "fontconfig"] }
+rusqlite = { version = "0.37", features = ["bundled", "backup"] }
+
+[target.'cfg(target_os = "linux")'.dependencies]
+dbus = "0.9"
+x11rb = "0.13"
+
+[target.'cfg(target_os = "macos")'.dependencies]
+core-foundation = "0.10"
+
+[target.'cfg(windows)'.dependencies]
+windows = { version = "0.62.2", features = ["Win32_Graphics_Gdi", "Win32_Foundation", "Win32_System_Com", "Win32_System_Variant", "Win32_System_Ole", "Win32_System_DataExchange", "Win32_System_Memory", "Win32_System_Threading", "Win32_UI_Accessibility", "Win32_UI_Input_KeyboardAndMouse", "Win32_UI_WindowsAndMessaging"] }
+windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_Storage_FileSystem", "Win32_System_Threading", "Win32_System_Diagnostics_ToolHelp", "Win32_Security_Cryptography", "Win32_System_Memory", "Win32_System_DataExchange", "Win32_UI_WindowsAndMessaging", "Win32_Graphics_Gdi"] }
+
+[target.'cfg(not(windows))'.dependencies]
+keyring = { version = "3", features = ["apple-native", "sync-secret-service"] }
+leveldb-core = "0.1.2"
+snap = "1"
+
+[profile.dev]
+debug = 0
+
+[profile.release]
+strip = true
+opt-level = "s"

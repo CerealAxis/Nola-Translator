@@ -14,9 +14,9 @@ vi.mock('@tauri-apps/api/window', () => ({ getCurrentWindow: () => ({ label: 'ma
 vi.mock('@tauri-apps/api/event', () => ({
   listen: async (channel: string, cb: Callback) => handlers.set(channel, cb),
 }))
-vi.mock('../../../src/tauri/stores/adapter', () => ({ storeInvoke: store }))
-vi.mock('../../../src/tauri/text-prepare', () => ({ textProcessing: () => ({ prepare }) }))
-vi.mock('../../../src/tauri/voices', () => ({ voiceInvoke: vi.fn() }))
+vi.mock('../../../src/bridge/stores/adapter', () => ({ storeInvoke: store }))
+vi.mock('../../../src/bridge/text-prepare', () => ({ textProcessing: () => ({ prepare }) }))
+vi.mock('../../../src/bridge/voices', () => ({ voiceInvoke: vi.fn() }))
 
 const profile = gameProfileSchema.parse({ id: 'e6150071-1c14-4920-9419-79aff63a6472', name: 'Game', executable: 'C:/Games/game.exe', source: 'clipboard' })
 const local = 'resource:hy-mt2-1.8b-q4-k-m'
@@ -31,7 +31,7 @@ beforeEach(() => {
 afterEach(() => { vi.useRealTimers(); vi.clearAllMocks() })
 
 async function create(loadMode: 'on-demand' | 'direct' = 'on-demand', source: 'clipboard' | 'hook' = 'clipboard') {
-  const { gameInvoke } = await import('../../../src/tauri/game')
+  const { gameInvoke } = await import('../../../src/bridge/game')
   const settings = { ...DEFAULT_SETTINGS, modelGateway: { ...DEFAULT_SETTINGS.modelGateway, mtModel: local, ocr: true, ocrModel: ocr, loadMode } }
   const model = screenTranslationModel(screenConfigSchema.parse({}), settings)
   const infer = vi.fn(async (_request: unknown) => ({ text: '译文' }))
@@ -90,7 +90,7 @@ it.each(['on-demand', 'direct'] as const)('validates clipboard translation at th
 
 it('retains on-demand OCR during public gateway shutdown', async () => {
   const { command, calls, invoke } = await create()
-  const { gatewayInvoke } = await import('../../../src/tauri/gateway')
+  const { gatewayInvoke } = await import('../../../src/bridge/gateway')
   await command({ action: 'startOcr', config: { intervalMs: 100 } })
   await vi.advanceTimersByTimeAsync(50)
   await gatewayInvoke('model-gateway:stop', [], invoke)

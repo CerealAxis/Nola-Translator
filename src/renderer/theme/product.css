@@ -2354,7 +2354,7 @@ html[data-reduce-motion="true"] .nola-caption-track-sentence .nola-caption-entry
     --z-toast: 80;
     /* Toast */
     --z-titlebar-drag: 100;
-    /* Electron titlebar drag region */
+    /* Titlebar drag region */
   }
   @layer utilities {
     .z-base {
@@ -2484,7 +2484,7 @@ html[data-reduce-motion="true"] .nola-caption-track-sentence .nola-caption-entry
     border-top: 1px solid var(--separator);
   }
   /* Fallback for Tailwind's scrollbar-thin: the standard scrollbar-color plus the
-     WebKit pseudo-elements, so Electron honours both paths. */
+     WebKit pseudo-elements. */
   .nola-scrollbar {
     scrollbar-width: thin;
     scrollbar-color: color-mix(in oklch, var(--foreground) 22%, transparent) transparent;

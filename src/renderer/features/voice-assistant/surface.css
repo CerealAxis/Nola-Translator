@@ -1,0 +1,184 @@
+html[data-voice-window], html[data-voice-window] body, html[data-voice-window] #root {
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  background: transparent !important;
+}
+
+/* WebView2 can paint the dark system canvas beneath an otherwise transparent document. */
+html[data-voice-window] {
+  color-scheme: only light;
+}
+
+html[data-voice-window].dark #root {
+  color-scheme: dark;
+}
+
+:is(.voice-surface, .assistant-preview) svg {
+  background: transparent;
+  box-shadow: none;
+}
+
+.voice-surface {
+  position: fixed;
+  inset: var(--space-1);
+  user-select: none;
+  color: var(--foreground);
+}
+
+.voice-orb.button, .voice-pill, .voice-panel {
+  display: flex;
+  width: 100%;
+  height: 100%;
+  align-items: center;
+  justify-content: center;
+  background: var(--card);
+  color: var(--card-foreground);
+  border: 1px solid var(--border);
+  box-shadow: none;
+  border-radius: var(--radius-2xl);
+}
+
+.voice-orb.button, .voice-pill {
+  border-radius: 100vw;
+  cursor: grab;
+}
+
+.voice-orb.button {
+  padding: 0;
+  border-radius: 50% !important;
+  color: var(--primary);
+  background: var(--card) !important;
+  cursor: pointer;
+}
+
+.voice-orb.button:hover {
+  color: var(--primary);
+  border-color: color-mix(in oklab, var(--primary) 25%, var(--border));
+  background: color-mix(in srgb, var(--primary) 10%, var(--card)) !important;
+}
+
+.voice-surface button.voice-active[data-slot="button"][data-variant="default"]:not(:disabled, [aria-disabled="true"]) {
+  background: var(--primary-action) !important;
+  color: var(--primary-action-foreground) !important;
+}
+
+.voice-pill, .voice-status, .voice-wave {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  gap: var(--space-1);
+}
+
+.voice-pill {
+  padding-inline: var(--space-1);
+}
+
+.voice-status {
+  justify-content: center;
+  flex: 1;
+}
+
+.voice-wave {
+  height: var(--space-3);
+  gap: calc(var(--space-1) / 4);
+  margin-inline: var(--space-1);
+}
+
+.voice-wave i {
+  display: block;
+  width: calc(var(--space-1) * 0.375);
+  background: var(--primary);
+  border-radius: var(--radius-sm);
+}
+
+.voice-panel {
+  flex-direction: column;
+  align-items: stretch;
+  overflow: hidden;
+}
+
+.voice-panel > header, .voice-panel > footer {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: calc(var(--space-1) / 2);
+  padding: var(--space-1) var(--space-2);
+}
+
+.voice-panel > header {
+  cursor: grab;
+  border-bottom: 1px solid var(--border);
+}
+
+.voice-panel > header > svg {
+  width: var(--space-2);
+  color: var(--primary);
+  margin-inline-end: calc(var(--space-1) / 2);
+}
+
+.voice-panel > footer {
+  padding-block: var(--space-2);
+  gap: var(--space-1);
+}
+
+.voice-panel nav, .voice-content {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+  padding: var(--space-2);
+}
+
+.voice-panel nav {
+  display: flex;
+  flex-direction: column;
+  padding: var(--space-1);
+}
+
+.voice-panel nav button {
+  justify-content: flex-start;
+  color: var(--foreground);
+  gap: var(--space-1);
+}
+
+.voice-panel nav button:hover, .voice-panel nav button:focus-visible {
+  background: var(--muted);
+}
+
+.voice-panel hr {
+  margin: calc(var(--space-1) / 2) var(--space-1);
+  border-color: var(--border);
+}
+
+.voice-content {
+  user-select: text;
+  overflow-wrap: anywhere;
+  line-height: var(--leading-relaxed);
+}
+
+.voice-question {
+  width: fit-content;
+  max-width: 90%;
+  margin: var(--space-1) 0 var(--space-2) auto;
+  border-radius: var(--radius-xl);
+  padding: var(--space-1) var(--space-2);
+  background: var(--muted);
+  white-space: pre-wrap;
+}
+
+.voice-prose :is(p, ul, ol, pre, blockquote, h1, h2, h3) { margin-block: var(--space-1); }
+.voice-prose :is(h1, h2, h3) { font-weight: var(--font-weight-semibold); }
+.voice-prose :is(ul, ol) { padding-inline-start: var(--space-3); list-style: revert; }
+.voice-prose :is(code, pre) { background: var(--muted); border-radius: var(--radius-sm); }
+.voice-prose pre { padding: var(--space-1); overflow: auto; }
+.voice-prose blockquote { padding-inline-start: var(--space-1); border-inline-start: solid var(--border); }
+
+@media (prefers-reduced-motion: no-preference) {
+  .voice-wave i { transition: height 80ms linear; }
+  .voice-panel, .voice-pill { animation: voice-enter var(--duration-fast, 120ms) ease-out; }
+}
+
+@keyframes voice-enter {
+  from { opacity: 0; transform: scale(.97); }
+}

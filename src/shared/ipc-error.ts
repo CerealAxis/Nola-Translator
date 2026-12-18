@@ -64,7 +64,6 @@ const TIMEOUT_PATTERN = /(TIMEOUT|TIMED_OUT)/i
 const PROTOCOL_PATTERN = /(PROTOCOL|INVALID.*(DATA|RESPONSE))/i
 const ENGINE_UNAVAILABLE_PATTERN = /(ENGINE|PYTHON).*(NOT_AVAILABLE|NOT AVAILABLE|NOT RUNNING|NOTREADY|UNAVAILABLE|UNREACHABLE|EXITED|STOPPED|LOST|EXIT|尚未|不可用|退出|停止|终止)|引擎.*(尚未|不可用|退出|停止|终止)/i
 
-/** Recognises a session-mutex refusal before or after Electron normalises its IPC error. */
 export function isSessionAlreadyRunningError(error: unknown): boolean {
   if (featureConflictOwner(error)) return true
   const source = error && typeof error === 'object' ? error as ErrorLike : undefined
@@ -96,7 +95,7 @@ export function normalizeThrownError(
   const engineCode = typeof source?.engineCode === 'string' ? source.engineCode : undefined
   const transportCode = typeof source?.code === 'string' ? source.code : undefined
   const errno = typeof source?.errno === 'string' ? source.errno : undefined
-  const message = stripIpcErrorMessage(typeof source?.message === 'string' ? source.message : typeof error === 'string' ? error : '')
+  const message = typeof source?.message === 'string' ? source.message : typeof error === 'string' ? error : ''
   const normalizedMessage = message.toUpperCase().replace(/[^A-Z0-9]+/g, '_')
   const runtime = RUNTIME_PREFIX_PATTERN.exec(message)
   const identifier = IDENTIFIER_PATTERN.exec(message)?.[1]
@@ -136,43 +135,4 @@ export function normalizeThrownError(
 
 function isSupportCode(value: string): value is keyof typeof SUPPORT_ERROR_CATALOG {
   return Object.hasOwn(SUPPORT_ERROR_CATALOG, value)
-}
-
-const IPC_ERROR_MARKER = '\nNOLA_IPC_ERROR '
-
-// Electron carries the message across IPC and contextBridge. Keep the public fields in that message
-// until the renderer can reconstruct the error.
-export function encodeIpcError(message: string, failure: AppErrorShape): string {
-  return message + IPC_ERROR_MARKER + JSON.stringify(failure)
-}
-
-export function restoreIpcError(error: unknown): unknown {
-  if (!(error instanceof Error)) return error
-  const message = stripIpcErrorMessage(error.message)
-  const index = message.lastIndexOf(IPC_ERROR_MARKER)
-  if (index < 0) return error
-  try {
-    const failure = JSON.parse(message.slice(index + IPC_ERROR_MARKER.length))
-    if (!failure || typeof failure.code !== 'string' || typeof failure.supportCode !== 'string'
-      || !isSupportCode(failure.supportCode) || typeof failure.retryable !== 'boolean'
-      || typeof failure.correlationId !== 'string') return error
-    return Object.assign(new Error(message.slice(0, index)), {
-      code: failure.code, supportCode: failure.supportCode,
-      retryable: failure.retryable, correlationId: failure.correlationId,
-    })
-  } catch {
-    return error
-  }
-}
-
-/**
- * Electron frames anything an IPC handler throws as
- * `Error invoking remote method '<channel>': [ClassName: ]<message>`; that framing is a transport
- * detail and must not reach user-facing notices.
- */
-export function stripIpcErrorMessage(message: string): string {
-  return message.replace(
-    /^Error invoking remote method '[^']+': (?:[A-Za-z]*Error: )?/,
-    ''
-  )
 }

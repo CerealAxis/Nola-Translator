@@ -7,9 +7,11 @@ import { Button } from './components/ui/button'
 import { AppShell } from './components/primitives/AppShell'
 import { ErrorBoundary } from './components/primitives/ErrorBoundary'
 import { PageLoading } from './components/primitives/PageLoading'
-import { ArrowLeft, AudioLines, Download, LayoutDashboard, Settings, MessagesSquare, Network, Headphones, ScanText, Clapperboard, FileText, BookOpen, Gamepad2, History } from 'lucide-react'
+import { ArrowLeft, AudioLines, Mic, Languages, TextCursorInput, MessageCircleQuestion, Mic2, SlidersHorizontal, MousePointer2, Sparkles, Download, LayoutDashboard, Settings, MessagesSquare, Network, Headphones, ScanText, Clapperboard, FileAudio, Files, FileText, BookOpen, Gamepad2, History } from 'lucide-react'
 import { useI18n } from './i18n'
 import { DEFAULT_SETTINGS_TAB, MEETING_READER_PATH, SETTINGS_TABS, ROUTE_TITLES, Routes, pathOf, settingsPath, useRoute } from './routes'
+import { assistantLabels } from './features/voice-assistant/SettingsCopy'
+import { voicePages, voicePath } from './features/voice-assistant/pages'
 import { observeRouteSurface } from './route-motion'
 import { HomePage } from './features/home'
 import { ComicBooksLoading, ComicProjectLoading } from './features/comic/ComicLoading'
@@ -27,9 +29,11 @@ const WorkbenchPage = lazy(() => import('./features/workbench/WorkbenchPage').th
 const ModelGatewayPage = lazy(() => import('./features/model-gateway/ModelGatewayPage').then(module => ({ default: module.ModelGatewayPage })))
 const OverlayPage = lazy(() => import('./features/overlay/OverlayPage').then(module => ({ default: module.OverlayPage })))
 const WorkspacePage = lazy(() => import('./features/workspace/WorkspacePage').then(module => ({ default: module.WorkspacePage })))
+const VoiceAssistantPage = lazy(() => import('./features/voice-assistant/SettingsPage'))
 const MeetingModePage = lazy(() => import('./features/meeting/MeetingModePage').then(module => ({ default: module.MeetingModePage })))
 const DocumentTranslationPage = lazy(() => import('./features/document/DocumentTranslationPage'))
 const VideoTranslationPage = lazy(() => import('./features/video/VideoTranslationPage'))
+const RecordingTranslationPage = lazy(() => import('./features/records/RecordingTranslationPage'))
 const ScreenTranslationPage = lazy(() => import('./features/screen/ScreenTranslationPage').then(module => ({ default: module.ScreenTranslationPage })))
 const ComicTranslationPage = lazy(() => import('./features/comic/ComicFrontendPage').then(module => ({ default: module.ComicFrontendPage })))
 const GameTranslationPage = lazy(() => import('./features/game/GameTranslationPage').then(module => ({ default: module.GameTranslationPage })))
@@ -99,9 +103,12 @@ export const APPLICATION_PAGES = {
   home: () => <HomePage />,
   workspace: () => <WorkspacePage />,
   overlay: () => <OverlayPage />,
+  'voice-input': () => <VoiceAssistantPage />,
+  'voice-assistant': () => <VoiceAssistantPage />,
   meeting: () => <MeetingModePage />,
   'document-translation': () => <DocumentTranslationPage />,
   'video-translation': () => <VideoTranslationPage />,
+  'recording-translation': () => <RecordingTranslationPage />,
   'screen-translation': () => <ScreenTranslationPage />,
   'comic-translation': () => <ComicRoutePage />,
   'game-translation': () => <GameRoutePage />,
@@ -130,7 +137,7 @@ function GameRoutePage() {
 }
 
 export function useApplicationNavigation(): AppShellNavigationItem[] {
-  const { t } = useI18n()
+  const { t, language } = useI18n()
   const { route, path, tab, navigate } = useRoute()
   const meetingOpen = useStore(stores.session, ({ meeting }) => !!meeting && ['starting', 'running', 'stopping', 'unknown'].includes(meeting.state))
   const returnPath = useRef('#/')
@@ -161,29 +168,47 @@ export function useApplicationNavigation(): AppShellNavigationItem[] {
       }),
     ]
   }
+  const labels = assistantLabels(language)
+  const icons = { input: SlidersHorizontal, orb: Mic2, gestures: MousePointer2, polish: Sparkles,
+    translate: Languages, edit: TextCursorInput, ask: MessageCircleQuestion }
+  const voiceMenu = (group: keyof typeof voicePages) => voicePages[group]
+    .filter(page => page !== 'gestures' || window.nolaHost?.XDG_SESSION_TYPE !== 'wayland' && !window.nolaHost?.WAYLAND_DISPLAY)
+    .map(page => ({
+      id: page, label: page === 'input' ? labels.basic : labels[page], icon: icons[page],
+      active: path === voicePath(group, page), onPress: () => navigate(voicePath(group, page)),
+    }))
+  const assistantMenu: AppShellNavigationItem['submenu'] = [
+    ...voiceMenu('voice-assistant'),
+    { id: 'workbench', label: t('workbench.title'), icon: MessagesSquare, onPress: () => navigate(pathOf('workbench')) },
+  ]
+  const fileMenu = ([
+    ['video-translation', Clapperboard],
+    ['recording-translation', FileAudio],
+    ['document-translation', FileText],
+    ['comic-translation', BookOpen],
+  ] as const).map(([id, icon]) => ({
+    id, icon, label: t(ROUTE_TITLES[id]), active: route === id, onPress: () => navigate(pathOf(id)),
+  }))
   const entries = [
     ['overview', 'home', t('nav.home'), LayoutDashboard, '#/'],
     ['overview', 'models', t('nav.models'), Settings, pathOf('models')],
     ['overview', 'model-gateway', t('nav.modelGateway'), Network, '#/model-gateway'],
     ['overview', 'voices', t('tts.title'), AudioLines, '#/voices'],
+    ['features', 'voice-input', t('workbench.voiceInput'), Mic, pathOf('voice-input'), voiceMenu('voice-input')],
+    ['features', 'voice-assistant', t('nav.assistant'), Sparkles, pathOf('voice-assistant'), assistantMenu],
     ['features', 'workspace', t('nav.workspace'), AudioLines, pathOf('overlay')],
     ['features', 'meeting', t('meeting.navTitle'), Headphones, meetingOpen ? MEETING_READER_PATH : pathOf('meeting')],
-    ['features', 'records', t('nav.records'), History, '#/records'],
     ['features', 'game-translation', t('suite.gameTitle'), Gamepad2, '#/game-translation'],
-    ['features', 'video-translation', t('suite.videoTitle'), Clapperboard, '#/video-translation'],
-    ['features', 'document-translation', t('documents.title'), FileText, '#/document-translation'],
-    ['features', 'comic-translation', t('suite.comicTitle'), BookOpen, '#/comic-translation'],
+    ['features', 'file-translation', t('nav.fileTranslation'), Files, pathOf('video-translation'), fileMenu],
     ['features', 'screen-translation', t('screen.navTitle'), ScanText, '#/screen-translation'],
+    ['features', 'records', t('nav.records'), History, '#/records'],
   ] as const
   return [
-    ...entries.map(([section, id, label, icon, path]) => ({
-      section, id, label, icon, path,
-      active: route === id || id === 'workspace' && route === 'overlay' || id === 'records' && route === 'record' || id === 'game-translation' && route === 'game-translation-demo',
+    ...entries.map(([section, id, label, icon, path, submenu]) => ({
+      section, id, label, icon, path, submenu,
+      active: route === id || submenu?.some(item => item.active) || id === 'workspace' && route === 'overlay' || id === 'records' && route === 'record' || id === 'game-translation' && route === 'game-translation-demo',
       onPress: () => navigate(path),
     })),
-    { section: 'features', id: 'workbench', label: t('workbench.title'), icon: MessagesSquare, path: '#/workbench',
-      onPress: () => navigate('#/workbench'),
-    },
     { section: 'features', id: 'browser', label: t(SETTINGS_NAVIGATION.browser.label), icon: SETTINGS_NAVIGATION.browser.icon, path: settingsPath('browser'),
       onPress: () => navigate(settingsPath('browser')) },
     { section: 'settings', id: 'settings', label: t('nav.settings'), icon: Settings, path: settingsPath(DEFAULT_SETTINGS_TAB),

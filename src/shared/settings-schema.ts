@@ -11,6 +11,7 @@ import { HYMT2_ADDITIONAL_MODEL_IDS } from './hymt2'
 import { QWEN35_MODEL_IDS } from './qwen35'
 import { computeSettingsPatchSchema } from './compute'
 import { DESKTOP_PRESET_IDS, DESKTOP_THEME_IDS, REALTIME_S2S_MODELS, RECOGNITION_MODEL_IDS } from './settings'
+import { assistantSchema } from './voice-assistant'
 import { meetingModeSettingsSchema } from './meeting-mode'
 import { ttsVoiceRefSchema } from './tts/voice-ref'
 import { storagePolicySchema } from './desktop-data'
@@ -73,6 +74,7 @@ const localModelIdSchema = z.union([
 ])
 
 export const settingsPatchSchema = z.object({
+  voiceAssistant: assistantSchema.optional(),
   meetingMode: meetingModeSettingsSchema.optional(),
   closeBehavior: z.enum(['tray', 'quit']).optional(),
   synthesis: z.object({ modelId: z.string().max(512), voice: z.string().max(256), voiceRef: ttsVoiceRefSchema,

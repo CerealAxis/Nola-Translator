@@ -6,7 +6,7 @@ import { Button } from '@/components/ui/button'
 import { Switch, SwitchThumb } from '@/components/ui/switch'
 import { getBridge } from '@/store'
 import { checkCredential } from '@/store/modelStore'
-import { normalizeThrownError, restoreIpcError } from '../../../../shared/ipc-error'
+import { normalizeThrownError } from '../../../../shared/ipc-error'
 import type { ChatGptPlanRequest, ChatGptPlanResult } from '../../../../shared/chatgpt-plan'
 import { customCredentialSlot } from '../../../../shared/custom-models'
 import { SettingsRow } from '../../settings/SettingsRow'
@@ -74,7 +74,7 @@ export function ChatGptPlanDetails({ connection, creating, saving, onSave, onCan
       } else if (result.models?.length) setModels(result.models)
       else setNotice(noModels)
     } catch (error) {
-      const { code } = normalizeThrownError(restoreIpcError(error))
+      const { code } = normalizeThrownError(error)
       if (code === 'CHATGPT_SIGN_IN_REQUIRED') setNeedsSignIn(true)
       if (code !== 'CHATGPT_SIGN_IN_CANCELLED') setNotice(code === 'CHATGPT_SIGN_IN_DENIED' ? declined : failed)
     } finally { setBusy(undefined) }

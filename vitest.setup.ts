@@ -2,6 +2,11 @@ import '@testing-library/jest-dom/vitest'
 
 import { DEFAULT_SETTINGS, type AppSettings, type AppSettingsPatch } from './src/shared/settings'
 
+window.matchMedia ??= query => ({
+  media: query, matches: false, onchange: null, addListener() {}, removeListener() {},
+  addEventListener() {}, removeEventListener() {}, dispatchEvent: () => false,
+})
+
 /**
  * The bridge mock derives from DEFAULT_SETTINGS on purpose: a hand-written literal here silently
  * drifted from the real defaults in nine overlay fields, which made every renderer test assert

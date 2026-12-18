@@ -19,13 +19,18 @@ import { EDITOR_SHORTCUT_DEFAULTS, normalizeShortcut, shortcutFromEvent, type Ed
 import { VIDEO_SHORTCUT_COMMANDS, COMIC_SHORTCUT_COMMANDS, DEFAULT_SETTINGS, type ComicShortcutCommand } from '../../../../shared/settings'
 import { screenConfigSchema, type ScreenShortcuts, type ScreenSnapshot } from '../../../../shared/screen-translation'
 import type { SettingsPanelProps } from '../SettingsPage'
+import { actions as assistantActions, DEFAULT_ASSISTANT, type Action } from '../../../../shared/voice-assistant'
+import { assistantLabels } from '../../voice-assistant/SettingsCopy'
+import { saveBinding, suspendShortcuts } from '../../voice-assistant/SettingsBinding'
 
 type Row = { id: string; label: string; scope: 'global' | 'meeting' | 'editor' | 'comic' | 'video'; value: string; defaultValue: string }
 const DEFAULTS = screenConfigSchema.parse({})
 const mac = typeof navigator !== 'undefined' && /Mac/i.test(navigator.platform)
 
 export function ShortcutsTab({ settings, headingActionTarget }: SettingsPanelProps & { headingActionTarget?: HTMLElement | null }) {
-  const { t } = useI18n()
+  const { t, language } = useI18n()
+  const assistant = settings.voiceAssistant ?? DEFAULT_ASSISTANT
+  const labels = assistantLabels(language)
   const p = useComicPrototypeText()
   const api = getBridge()?.screenTranslation
   const [snapshot, setSnapshot] = useState<ScreenSnapshot>()
@@ -50,14 +55,21 @@ export function ShortcutsTab({ settings, headingActionTarget }: SettingsPanelPro
         action: { label: t('suite.retry'), onPress: () => setLoadAttempt(value => value + 1) },
       })
     })
-    const blur = () => { if (!saving.current) { setEditing(undefined); void api.command({ action: 'shortcutRecording', active: false }).catch(() => {}) } }
+    const blur = () => {
+      generation.current++
+      if (saving.current) return
+      setEditing(undefined)
+      void suspendShortcuts(false).catch(cause => reportSettingsFailure(t('shortcuts.saveFailed'), cause))
+    }
     window.addEventListener('blur', blur)
-    return () => { generation.current++; alive = false; off(); window.removeEventListener('blur', blur); void api.command({ action: 'shortcutRecording', active: false }).catch(() => {}) }
+    return () => { generation.current++; alive = false; off(); window.removeEventListener('blur', blur); void suspendShortcuts(false).catch(() => {}) }
   }, [api, loadAttempt, t])
   useEffect(() => { if (editing && !busy) recorder.current?.focus() }, [editing, busy])
 
   const config = snapshot?.config ?? DEFAULTS
   const rows: Row[] = [
+    ...assistantActions.map(action => ({ id: `assistant:${action}`, label: labels[action], scope: 'global' as const,
+      value: assistant.bindings[action].key, defaultValue: DEFAULT_ASSISTANT.bindings[action].key })),
     ...(['toggleShortcut', 'editShortcut', 'stopShortcut', 'showRegionsShortcut'] as const).map(id => ({ id, label: t(`screen.${id}`), scope: 'global' as const, value: config[id], defaultValue: DEFAULTS[id] })),
     ...(window.nolaTranslator?.isWindows === false ? [] : [{ id: 'meeting', label: t('meeting.passthroughKey'), scope: 'meeting' as const, value: settings.meetingMode?.passthroughKey ?? DEFAULT_MEETING_MODE.passthroughKey, defaultValue: DEFAULT_MEETING_MODE.passthroughKey }]),
     ...Object.entries(EDITOR_SHORTCUT_DEFAULTS).map(([id, defaultValue]) => ({ id: `editor:${id}`, label: id === 'cancel' ? t('screen.cancel') : id === 'remove' ? t('screen.remove') : t(`shortcuts.actions.${id as Exclude<EditorShortcut, 'cancel' | 'remove'>}`),
@@ -70,7 +82,7 @@ export function ShortcutsTab({ settings, headingActionTarget }: SettingsPanelPro
   const scopeName = (scope: Row['scope']) => t(scope === 'global' ? 'shortcuts.global' : scope === 'meeting' ? 'meeting.title' : scope === 'video' ? 'suite.videoTitle' : scope === 'comic' ? 'suite.comicTitle' : 'shortcuts.editor')
   const equal = (left: string, right: string) => normalizeShortcut(left, mac) === normalizeShortcut(right, mac)
   const visible = rows.filter(row => query.trim().toLowerCase().split(/[\s+]+/).every(term => `${row.label} ${scopeName(row.scope)} ${row.value} ${shortcutLabel(row.value)} ${normalizeShortcut(row.value, mac)}`.toLowerCase().includes(term)))
-  const stopRecording = async () => { captured.current = null; if (api) await api.command({ action: 'shortcutRecording', active: false }) }
+  const stopRecording = async () => { captured.current = null; if (api) await suspendShortcuts(false) }
   const cancel = () => { setEditing(undefined); setDraft(''); void stopRecording().catch(reportFailure) }
   const meetingIdle = async () => {
     const state = await getBridge()?.meetingMode?.snapshot()
@@ -89,7 +101,7 @@ export function ShortcutsTab({ settings, headingActionTarget }: SettingsPanelPro
     try {
       await meetingIdle()
       if (version !== generation.current) return
-      await api.command({ action: 'shortcutRecording', active: true })
+      await suspendShortcuts(true)
       if (version !== generation.current) { await stopRecording(); return }
       setEditing(row.id)
     }
@@ -98,6 +110,7 @@ export function ShortcutsTab({ settings, headingActionTarget }: SettingsPanelPro
   }
   const save = async (row: Row, value: string) => {
     if (!api || !current.current || saving.current) return
+    const version = generation.current
     const conflict = value && rows.find(other => other.id !== row.id && other.value && equal(other.value, value)
       && (other.scope === row.scope || other.scope === 'global' || row.scope === 'global'))
     if (conflict) {
@@ -108,7 +121,10 @@ export function ShortcutsTab({ settings, headingActionTarget }: SettingsPanelPro
     saving.current = true; setBusy(true)
     try {
       await stopRecording()
-      if (row.scope === 'video') {
+      if (row.id.startsWith('assistant:')) {
+        const action = row.id.slice(10) as Action
+        await saveBinding(action, { ...assistant.bindings[action], key: value })
+      } else if (row.scope === 'video') {
         await actions.settings.updateSettings({ videoShortcuts: { [row.id.slice(6)]: value } })
       } else if (row.id.startsWith('comic:')) {
         const key = row.id.slice(6) as ComicShortcutCommand
@@ -128,7 +144,10 @@ export function ShortcutsTab({ settings, headingActionTarget }: SettingsPanelPro
       setEditing(undefined); setDraft('')
     } catch (cause) {
       reportFailure(cause)
-      if (editing && !(cause instanceof Error && cause.message === 'meetingRunning')) await api.command({ action: 'shortcutRecording', active: true }).catch(() => {})
+      if (editing && version === generation.current && !(cause instanceof Error && cause.message === 'meetingRunning')) {
+        await suspendShortcuts(true).catch(() => setEditing(undefined))
+        if (version !== generation.current) await stopRecording().catch(reportFailure)
+      }
       else setEditing(undefined)
     } finally { saving.current = false; setBusy(false) }
   }
@@ -138,9 +157,15 @@ export function ShortcutsTab({ settings, headingActionTarget }: SettingsPanelPro
     const { toggleShortcut, editShortcut, stopShortcut, showRegionsShortcut, editorShortcuts } = current.current.config
     const previous: ScreenShortcuts = { toggleShortcut, editShortcut, stopShortcut, showRegionsShortcut, editorShortcuts }
     let applied = false
+    let cleared = false
     try {
       await stopRecording()
       await meetingIdle()
+      if (assistantActions.some(action => assistant.bindings[action].key || assistant.bindings[action].mode !== 'toggle')) {
+        const { saveAssistant } = await import('../../../../bridge/voice-assistant')
+        await saveAssistant({ ...assistant, bindings: DEFAULT_ASSISTANT.bindings })
+        cleared = true
+      }
       const result = await api.command({ action: 'shortcuts', shortcuts: { toggleShortcut: DEFAULTS.toggleShortcut, editShortcut: DEFAULTS.editShortcut, stopShortcut: DEFAULTS.stopShortcut, showRegionsShortcut: DEFAULTS.showRegionsShortcut, editorShortcuts: { ...EDITOR_SHORTCUT_DEFAULTS } } })
       accept(result)
       if (result.shortcutError) throw new Error('shortcutConflict')
@@ -148,6 +173,10 @@ export function ShortcutsTab({ settings, headingActionTarget }: SettingsPanelPro
       await actions.settings.updateSettings({ meetingMode: { ...(stores.settings.getState().settings?.meetingMode ?? DEFAULT_MEETING_MODE), passthroughKey: DEFAULT_MEETING_MODE.passthroughKey }, videoShortcuts: DEFAULT_SETTINGS.videoShortcuts, comicShortcuts: DEFAULT_SETTINGS.comicShortcuts })
     } catch (cause) {
       if (applied) { try { accept(await api.command({ action: 'shortcuts', shortcuts: previous })) } catch {} }
+      if (cleared) {
+        const { saveAssistant } = await import('../../../../bridge/voice-assistant')
+        await saveAssistant(assistant).catch(reportFailure)
+      }
       reportFailure(cause)
     } finally { saving.current = false; setBusy(false) }
   }

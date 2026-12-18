@@ -1,16 +1,15 @@
-import { useCallback, useId, useState } from 'react'
+import { useId, useState } from 'react'
 import { CircleHelp, Copy, Download, FileCode, RotateCcw, Upload, WrapText } from 'lucide-react'
 import { notifyError, notifySuccess } from '@/components/primitives/notify'
-import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { CodeBlock, CodeBlockActions, CodeBlockHeader, CodeBlockTitle } from '@/components/ui/code-block'
 import { Input } from '@/components/ui/input'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { useI18n } from '@/i18n'
-import { ProcessingIconButton, ProcessingPageHeading, textProcessingPath } from './ProcessingPage'
+import { ProcessingIconButton, ProcessingPageHeading, textProcessingPath, useProcessingNavigate } from './ProcessingPage'
 import { PythonCodeEditor } from './PythonCodeEditor'
-import { validatePythonScript, type PythonScriptError } from './python-script-validation'
+import { validatePythonScript } from './python-script-validation'
 import type { ProcessingFeature } from './text-processing-features'
 import { usePreviewSetting } from './text-processing-preview'
 
@@ -34,6 +33,7 @@ export default function PythonScriptForm({
   sectionLabel: string
 }) {
   const { t } = useI18n()
+  const navigate = useProcessingNavigate()
   const id = useId()
   const fileId = useId()
   const preprocessing = feature.id === 'python-pre'
@@ -42,21 +42,15 @@ export default function PythonScriptForm({
   const [editorSeed, setEditorSeed] = useState(0)
   const [initialCode, setInitialCode] = useState(() => saved?.trim() ? saved : template)
   const [draft, setDraft] = useState(initialCode)
-  const [error, setError] = useState<PythonScriptError>()
   const [wrap, setWrap] = useState(false)
   const filename = preprocessing ? 'preprocess.py' : 'translation.py'
   const dirty = draft !== (saved?.trim() ? saved : template) && draft !== saved
   const signature = preprocessing ? 'POSTSOLVE(text) -> str' : 'class Process'
   const helpText = t(preprocessing ? 'suite.textPythonPreHelp' : 'suite.textPythonOptimizeHelp')
-  const change = useCallback((code: string) => {
-    setDraft(code)
-    setError(undefined)
-  }, [])
 
   function loadCode(code: string) {
     setInitialCode(code)
     setDraft(code)
-    setError(undefined)
     setEditorSeed(value => value + 1)
   }
 
@@ -99,12 +93,11 @@ export default function PythonScriptForm({
         event.preventDefault()
         const issue = validatePythonScript(draft, preprocessing)
         if (issue) {
-          setError(issue)
           notifyError(issue.kind === 'syntax' ? t('suite.textPythonSyntaxError', { line: issue.line })
             : t('suite.textPythonEntryError', { signature: issue.signature }))
           return
         }
-        void save(draft).then(saved => { if (saved) location.hash = back })
+        void save(draft).then(saved => { if (saved) navigate(back) })
       }}>
         <CodeBlock className="processing-script-code has-[.cm-content:focus-visible]:border-ring has-[.cm-content:focus-visible]:ring-3 has-[.cm-content:focus-visible]:ring-ring/50">
           <CodeBlockHeader>
@@ -152,17 +145,9 @@ export default function PythonScriptForm({
           <span id={id + '-name'} className="sr-only">{t('suite.textScript')}</span>
           <span id={id + '-help'} className="sr-only">{helpText}</span>
           <div className="processing-python-stage processing-python-stage--fill">
-            <PythonCodeEditor key={editorSeed} id={id} initialCode={initialCode} onChange={change} wrap={wrap} />
+            <PythonCodeEditor key={editorSeed} id={id} initialCode={initialCode} onChange={setDraft} wrap={wrap} />
           </div>
         </CodeBlock>
-        {error && (
-          <Alert id={id + '-error'} variant="danger">
-            <AlertDescription>
-              {error.kind === 'syntax' ? t('suite.textPythonSyntaxError', { line: error.line })
-                : t('suite.textPythonEntryError', { signature: error.signature })}
-            </AlertDescription>
-          </Alert>
-        )}
         <div className="flex justify-end gap-2">
           <Button variant="secondary" nativeButton={false} render={<a href={back} />}>{t('common.cancel')}</Button>
           <Button type="submit" disabled={draft === saved}>{t('suite.save')}</Button>

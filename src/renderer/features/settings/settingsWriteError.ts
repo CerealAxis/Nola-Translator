@@ -6,12 +6,6 @@ import type { TranslationKey } from '@/i18n'
  */
 export type SettingsWriteFailure = 'writeDenied' | 'fileLocked' | 'diskFull' | 'unknown'
 
-/**
- * Node puts the errno at the head of an fs error message (`ENOSPC: no space left on device,
- * write …`) and the preload has already removed Electron's channel framing, so the errno is what
- * survives into the renderer. Windows reports "another program holds this file open" as EPERM
- * about as often as EBUSY, so both land on the same notice.
- */
 const ERRNO_FAILURES = new Map<string, SettingsWriteFailure>([
   ['EACCES', 'writeDenied'],
   ['EROFS', 'writeDenied'],

@@ -3,7 +3,7 @@ import { Badge } from '@/components/ui/badge'
 import { Select, SelectContent, SelectGroup, SelectItem } from '@/components/ui/select'
 import type { GlossaryScope } from '../../../../shared/glossary'
 import { ArrowLeft } from 'lucide-react'
-import { Fragment, useEffect, useRef, type ComponentProps, type ReactNode } from 'react'
+import { createContext, Fragment, useContext, useEffect, useRef, type ComponentProps, type ReactNode } from 'react'
 import {
   Breadcrumb,
   BreadcrumbItem,
@@ -15,6 +15,9 @@ import { Button } from '@/components/ui/button'
 import { selectionSummary, useI18n } from '@/i18n'
 
 export const textProcessingPath = '#/settings/text-processing'
+
+export const ProcessingNavigation = createContext((path: string) => { location.hash = path })
+export const useProcessingNavigate = () => useContext(ProcessingNavigation)
 
 export interface BreadcrumbEntry {
   label: string

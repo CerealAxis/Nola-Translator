@@ -16,7 +16,7 @@ from .gateway.capabilities import CallContext, GatewayError, GatewayErrorCode, O
 from .gateway.gateway import MatchRequest
 from .gateway.operations import AsrObservation
 from .latency import unix_ms
-from .text_processing import current_document
+from .text_processing import scene_hotwords_enabled
 from .source_agreement import SourceAgreement
 
 
@@ -423,7 +423,7 @@ class AsrPipeline:
         scene = self.scene
         ctx = CallContext(
             Operation.TRANSCRIBE, str(uuid4()), session_id=session.session_id,
-            hotwords_enabled=not scene or current_document().get("values", {}).get(f"hotwords:{scene}", True),
+            hotwords_enabled=scene_hotwords_enabled(scene),
             pipeline_id=str(session.pipeline_id), epoch=session.epoch if epoch is None else epoch,
             deadline=monotonic() + timeout,
         )

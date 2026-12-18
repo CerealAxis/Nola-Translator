@@ -91,7 +91,8 @@ export function RecordDetailPage(): ReactNode {
   }
   const asr = model('asr')
   const mt = model('mt')
-  const target = [detail?.meta.targetLanguage, settings.translation.targetLanguage].find(
+  const transcriptOnly = detail?.meta.sourceKind === 'recording' && detail.meta.targetLanguage === NO_TRANSLATION_LANGUAGE
+  const target = transcriptOnly ? NO_TRANSLATION_LANGUAGE : [detail?.meta.targetLanguage, settings.translation.targetLanguage].find(
     value => value && value !== NO_TRANSLATION_LANGUAGE,
   ) || language.split('-')[0]
   const [includeTime, setIncludeTime] = useState(true)
@@ -124,7 +125,8 @@ export function RecordDetailPage(): ReactNode {
   }, [id, hit])
   const all = rows ?? detail?.segments ?? []
   const languages = useMemo(() => [...new Set(all.flatMap(row => row.translations.map(item => item.targetLanguage)))], [all])
-  const { speakers, labels, speakerOptions } = useSpeakerList(all, !!detail?.meta.transcriptRevision)
+  const identified = detail?.meta.speakerIdentification ?? !!detail?.meta.transcriptRevision
+  const { speakers, labels, speakerOptions } = useSpeakerList(all, identified)
   const conversation = detail?.meta.sourceKind === 'conversation'
   const chosen = hit?.language && languages.includes(hit.language) ? hit.language : (conversation ? '' : languages.includes(detail?.meta.targetLanguage ?? '') ? detail!.meta.targetLanguage : languages[0] ?? '')
   const canSeek = !!detail?.audioUrl && detail.meta.audioClock === 'capture' && !detail.meta.untimed
@@ -170,22 +172,22 @@ export function RecordDetailPage(): ReactNode {
   }
   async function recognizeRecording() {
     if (!id || !detail?.audioUrl || identifyingId) return
-    if (!asr || !mt) {
-      notifyError(copy('recognitionModels'), {
+    if (!asr || !transcriptOnly && !mt) {
+      notifyError(transcriptOnly ? t('gateway.selectedModelUnavailable', { name: t('gateway.asr') }) : copy('recognitionModels'), {
         action: { label: t('nav.models'), onPress: () => navigate(pathOf('models')) },
       })
       return
     }
     const notice = notifyInfo(copy('recognitionStarted'))
     try {
-      const refresh = await actions.meetings.recognizeRecording(id, { asr: asr.binding, mt: mt.binding, target })
+      const refresh = await actions.meetings.recognizeRecording(id, { asr: asr.binding, mt: transcriptOnly ? '' : mt?.binding ?? '', target })
       if (refresh?.error) {
         notifyError(t('errors.meetingsLoadFailed'), {
           cause: refresh.error, action: { label: t('common.retry'), onPress: load },
         })
         return
       }
-      notifySuccess(copy('recognized'))
+      notifySuccess(transcriptOnly ? t('recording.retranscribed') : copy('recognized'))
       if (stores.meetings.getState().detail?.meta.meetingId !== id) return
       setRows(undefined)
       setQuery('')
@@ -228,8 +230,8 @@ export function RecordDetailPage(): ReactNode {
   const points = detail?.meta.minutes ?? []
   const generation = useMinutesGeneration(detail?.meta, segments, available.llm)
   const disableOutput = identifying || !segments.length
-  const recognitionHint = [copy('reidentifyHint'), asr?.origin === 'cloud' && copy('cloudAudio'),
-    mt?.origin === 'cloud' && copy('cloudText')].filter(Boolean).join(' ')
+  const recognitionHint = [transcriptOnly ? t('recording.retranscribeHint') : copy('reidentifyHint'),
+    asr?.origin === 'cloud' && copy('cloudAudio'), !transcriptOnly && mt?.origin === 'cloud' && copy('cloudText')].filter(Boolean).join(' ')
   function documentText(markdown = false) {
     return segments.map(row => {
       const info = [includeSpeaker && speakerLabel(row, labels),

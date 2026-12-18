@@ -2,8 +2,8 @@ import { useEffect, useState, useSyncExternalStore } from 'react'
 import { notifyError } from '@/components/primitives/notify'
 import { resolveUiLanguage, translate } from '@/i18n'
 import { getBridge } from '@/store'
-import { supportsTranslationOptimization, textProcessingErrorKey, type TextProcessingConfig, type TextProcessingResult } from '../../../../shared/text-processing'
-import { optimization, preprocessing } from './text-processing-features'
+import { defaultLocalRules, type LocalRule, supportsTranslationOptimization, textProcessingErrorKey, type TextProcessingConfig, type TextProcessingResult } from '../../../../shared/text-processing'
+import { optimization, pythonPre } from './text-processing-features'
 
 export interface Rule {
   id: string
@@ -20,15 +20,6 @@ export interface RuleTable {
   id: string
   name: string
   rules: Rule[]
-}
-
-export interface FeatureOptions {
-  form?: string
-  count?: string
-  keepEnd?: boolean
-  keepSingle?: boolean
-  vndbId?: string
-  vndbTargets?: { replace: boolean; glossary: boolean }
 }
 
 const PREFIX = 'nola:text-processing-preview:'
@@ -52,7 +43,8 @@ function subscribe(listener: () => void) {
 
 function toast(issue: TextProcessingResult['issues'][number]) {
   const language = resolveUiLanguage('auto', document.documentElement.lang || navigator.language)
-  const label = [...preprocessing, ...optimization].find(feature => feature.id === issue.feature)?.label
+  const label = issue.feature === 'local-rules' ? 'suite.textPreprocess'
+    : [pythonPre, ...optimization].find(feature => feature.id === issue.feature)?.label
   const reason = `suite.${textProcessingErrorKey(issue.reason)}` as const
   if (issue.reason === 'save') return notifyError(translate('errors.settingsSaveFailed', language))
   const detail = issue.feature === 'glossary' ? 'suite.syncGlossaryFailed' : reason
@@ -110,6 +102,29 @@ export async function writePreviewSetting(name: string, value: unknown): Promise
     update()
     return true
   }
+  if (name === 'localRules') {
+    const previous = new Map(readPreviewSetting(name, defaultLocalRules).map(rule => [rule.id, rule]))
+    const changed = (value as LocalRule[]).filter(rule => {
+      const old = previous.get(rule.id)
+      return rule.mode === 'regex' && (old?.mode !== rule.mode || old.pattern !== rule.pattern || old.flags !== rule.flags)
+    })
+    if (changed.length) {
+      try {
+        // Compile with the same isolated engine as dictation, without chaining user replacements.
+        const localRules = changed.map(rule => ({ ...rule, enabled: true, replacement: '', blacklist: [] }))
+        const result = await api.preview(' ', { localRules, enabled: { 'local-rules': true } })
+        if (result.issues.length) {
+          if (result.issues[0].reason === 'regex') {
+            notifyError(translate('suite.textInvalidRegex', resolveUiLanguage('auto', document.documentElement.lang || navigator.language)))
+          } else toast(result.issues[0])
+          return false
+        }
+      } catch {
+        toast({ feature: 'local-rules', reason: 'backend' })
+        return false
+      }
+    }
+  }
   pending.set(name, operation)
   update()
   try {
@@ -117,7 +132,7 @@ export async function writePreviewSetting(name: string, value: unknown): Promise
     update(await api.save(name, value))
     return true
   } catch {
-    toast({ feature: 'settings', reason: name === 'options:vndb' ? 'vndb' : 'save' })
+    toast({ feature: 'settings', reason: 'save' })
     return false
   } finally {
     if (pending.get(name) === operation) pending.delete(name)
@@ -133,10 +148,11 @@ export function usePreviewSetting<T>(name: string, fallback: T) {
 
 export function useTextProcessingEnabled(scene: string | undefined, model?: string) {
   const [active] = usePreviewSetting('scene:' + scene, true)
-  return active && supportsTranslationOptimization(model)
+  const [enabled] = usePreviewSetting('localRulesEnabled:' + scene, true)
+  return enabled && active && supportsTranslationOptimization(model)
 }
 
-export function useProcessingPreview(input: string, fallback: () => string, feature?: string, options?: FeatureOptions) {
+export function useProcessingPreview(input: string) {
   const revision = useSyncExternalStore(subscribe, () => version)
   const [output, setOutput] = useState('')
   const api = connection?.api
@@ -144,9 +160,10 @@ export function useProcessingPreview(input: string, fallback: () => string, feat
     if (!api || !input) return
     let cancelled = false
     const timer = window.setTimeout(() => {
-      const overrides = feature ? { enabled: { [feature]: true }, ['options:' + feature]: options } : undefined
-      void api.preview(input, overrides).then(result => {
-        if (!cancelled) setOutput(result.text)
+      void api.preview(input).then(result => {
+        if (cancelled) return
+        setOutput(result.text)
+        if (result.issues.length) toast(result.issues[0])
       }).catch(() => {
         if (!cancelled) {
           setOutput('')
@@ -155,6 +172,6 @@ export function useProcessingPreview(input: string, fallback: () => string, feat
       })
     }, 180)
     return () => { cancelled = true; window.clearTimeout(timer) }
-  }, [api, input, feature, options, revision])
-  return !api ? fallback() : input ? output : ''
+  }, [api, input, revision])
+  return !api ? undefined : input ? output : ''
 }

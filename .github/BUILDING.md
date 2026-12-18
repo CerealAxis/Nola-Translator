@@ -13,7 +13,7 @@ Install inference runtimes and models from Settings after launch.
 
 Windows needs the Visual Studio C++ build tools, CMake and x64 CPython 3.12.
 Create `.venv` and install the PyInstaller version from `engine/pyproject.toml` there for the browser host.
-The Tauri CLI writes installers to `src-tauri/target/release/bundle`.
+The Tauri CLI writes installers to `target/release/bundle`.
 
 The private runtime flattens nested dependency license files inside each `.dist-info/licenses` directory to avoid installer path limits. All notice contents are preserved, `original-paths.json` maps filenames to original paths, and package `RECORD` entries are updated. Installed dependency environments are not modified.
 

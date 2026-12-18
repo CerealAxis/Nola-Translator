@@ -1,6 +1,8 @@
 import type { UiLanguage } from './languages'
 
 const labels = {
+  missingTags: ["缺少必填标签「{tags}」","缺少必填標籤「{tags}」","Add the required tags ({tags})","必須タグがありません（{tags}）","필수 태그가 없습니다({tags})"],
+  draftKept: ["已保留草稿，翻译仍使用上次有效的模板。","已保留草稿，翻譯仍使用上次有效的範本。","Draft kept. Translation still uses the last valid template.","下書きを保持しました。翻訳には前回の有効なテンプレートを使用します。","초안을 보관했습니다. 번역에는 마지막으로 유효했던 템플릿이 계속 사용됩니다."],
   prompt: ["字幕台词","字幕台詞","Subtitle dialogue","字幕の台詞","자막 대사"],
   hint: ["用于字幕结构化翻译。行号和回填格式由程序处理。","用於字幕結構化翻譯。行號及回填格式由程式處理。","Structured subtitles. Line IDs and formatting are handled automatically.","字幕用。行番号と出力形式は自動処理されます。","자막 전용입니다. 줄 번호와 출력 형식은 자동으로 처리합니다."],
   all: ["翻译全部缺项","翻譯全部缺項","Translate all missing","未翻訳をすべて翻訳","미번역 모두 번역"],

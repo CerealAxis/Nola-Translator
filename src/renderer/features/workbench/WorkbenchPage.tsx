@@ -20,6 +20,7 @@ import { getBridge } from '@/store'
 import { settingsPath, pathOf } from '@/routes'
 import type { AgentWorkspaceSnapshot, WorkspaceAction } from '../../../shared/agent-workspace'
 import { NativeAgentSurface, type WorkbenchPageProps } from './NativeAgentSurface'
+import { bindVoiceThreads } from './voice-handoff'
 import { createGenerativePresentationTools, nativePresentationTools } from './native-agent-tools'
 import { synthesisVoiceRef } from '../../../shared/tts/settings-migration'
 import type { TtsVoiceRef } from '../../../shared/tts/voice-ref'
@@ -287,6 +288,10 @@ function WorkbenchChat({ snapshot, onAction, busy, ...page }: WorkbenchChatProps
     }),
   })
   runtimeRef.current = runtime
+  useEffect(() => {
+    if (!page.active) return
+    return bindVoiceThreads(runtime, threadAdapter, cause => notifyError(t('workbench.actionFailed'), { cause }))
+  }, [page.active, runtime, threadAdapter, t])
   const agentConfig = useMemo(() => AuiConfig({ tools: Tools({ toolkit: config.kind === 'llm' ? agentTools : defineToolkit({}) }) }), [config.kind])
   const draft = nextConfig ?? config
   const placeholder = t(draft.kind === 'asr' ? 'workbench.asrPrompt' : draft.kind === 'tts' ? 'workbench.ttsPrompt'

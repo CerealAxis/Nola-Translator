@@ -41,7 +41,7 @@ export function TitleBar({ variant = 'brand', brand = true, sessionTitle, status
   const { t, uiLanguage, setLanguage } = useI18n()
   const { navigate } = useRoute()
   const { resolved, setTheme } = useNolaTheme()
-  const native = isElectronShell()
+  const native = typeof window !== 'undefined' && Boolean(window.nolaTranslator)
   const windowsShell = native && window.nolaTranslator?.isWindows === true
   const [maximized, setMaximized] = useState(false)
   const [shortcutsOpen, setShortcutsOpen] = useState(false)
@@ -154,15 +154,6 @@ export interface NolaThemeController {
   theme: NolaThemePreference
   resolved: string | undefined
   setTheme: (next: NolaThemePreference) => void
-}
-
-/**
- * True inside the Electron shell, where the window is frameless and the OS
- * controls own the reserved strip on the right. `nolaTranslator` is the only
- * global the preload injects, so its presence is the test.
- */
-function isElectronShell(): boolean {
-  return typeof window !== 'undefined' && Boolean(window.nolaTranslator)
 }
 
 /**

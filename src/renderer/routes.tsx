@@ -17,6 +17,7 @@
 
 import { Suspense, useCallback, useLayoutEffect, useMemo, useRef, useSyncExternalStore } from 'react'
 import type { ReactNode } from 'react'
+import { voicePages, voicePath, type VoicePage } from './features/voice-assistant/pages'
 import { changeRoute } from './route-motion'
 import { settingsStore } from './store/settingsStore'
 import { ErrorBoundary } from '@/components/primitives/ErrorBoundary'
@@ -24,13 +25,13 @@ import { PageLoading } from '@/components/primitives/PageLoading'
 import { ModelWorkspaceSkeleton } from './features/models/preview/ModelWorkspaceSkeleton'
 import type { RouteId } from '@/bridge'
 
-export type SettingsTab = 'general' | 'interface' | 'translation' | 'text-processing' | 'audio' | 'appearance' | 'browser' | 'shortcuts' | 'engine' | 'storage' | 'help' | 'developer'
+export type SettingsTab = 'general' | 'interface' | 'translation' | 'text-processing' | 'prompts' | 'audio' | 'appearance' | 'browser' | 'shortcuts' | 'engine' | 'storage' | 'help' | 'developer'
 
 export type TextProcessingLibrary = 'glossary' | 'preserve-words' | 'subtitle-words'
 export type ModelManagementView = 'sources' | 'search'
 
 const ALL_SETTINGS_TABS: readonly SettingsTab[] = [
-  'general', 'interface', 'translation', 'text-processing', 'audio', 'appearance', 'browser', 'shortcuts', 'engine', 'storage', 'help', 'developer',
+  'general', 'interface', 'translation', 'text-processing', 'prompts', 'audio', 'appearance', 'browser', 'shortcuts', 'engine', 'storage', 'help', 'developer',
 ]
 
 /**
@@ -53,6 +54,7 @@ export interface Route {
   /** Only `models` has this optional view. */
   modelManagementView?: ModelManagementView
   gatewayRequests?: true
+  voicePage?: VoicePage
   /** 仅 `record` 有，是 meetingId。 */
   id?: string
   projectId?: string
@@ -62,7 +64,7 @@ export interface Route {
   reader?: boolean
   glossaryLibraryId?: string
   textProcessingLibrary?: TextProcessingLibrary
-  textProcessingSection?: 'optimization' | 'recognition' | 'hotwords' | 'prompts'
+  textProcessingSection?: 'optimization' | 'recognition' | 'hotwords'
   textProcessingFeature?: string
   textProcessingTableId?: string
   /** 规范化后的 hash，例如 `#/settings/audio`。用作过渡动画的 key。 */
@@ -99,10 +101,15 @@ export function pathOf(route: RouteId, options?: { tab?: SettingsTab | TextProce
       return '#/workbench'
     case 'overlay':
       return '#/overlay'
+    case 'voice-input':
+    case 'voice-assistant':
+      return voicePath(route, voicePages[route][0])
     case 'meeting':
       return '#/meeting'
     case 'video-translation':
       return '#/video-translation'
+    case 'recording-translation':
+      return '#/recording-translation'
     case 'document-translation':
       return '#/document-translation'
     case 'screen-translation':
@@ -148,8 +155,11 @@ const PARENT_ROUTES: Record<RouteId, RouteId | null> = {
   workspace: 'home',
   workbench: 'home',
   overlay: 'home',
+  'voice-input': 'home',
+  'voice-assistant': 'home',
   meeting: 'home',
   'video-translation': 'home',
+  'recording-translation': 'home',
   'document-translation': 'home',
   'screen-translation': 'home',
   'game-translation': 'home',
@@ -192,10 +202,19 @@ export function parseRoute(hash: string): Route {
       return { route: 'overlay', path: '#/overlay' }
     case 'video-captions':
       return { route: 'settings', tab: 'browser', path: settingsPath('browser') }
+    case 'voice-input':
+    case 'voice-assistant': {
+      const route = segments[0]
+      const pages = voicePages[route]
+      const voicePage = pages.find(page => page === segments[1]) ?? pages[0]
+      return { route, voicePage, path: voicePath(route, voicePage) }
+    }
     case 'meeting':
       return segments[1] === 'live' ? { route: 'meeting', reader: true, path: MEETING_READER_PATH } : { route: 'meeting', path: '#/meeting' }
     case 'video-translation':
       return { route: 'video-translation', path: '#/video-translation' }
+    case 'recording-translation':
+      return { route: 'recording-translation', path: pathOf('recording-translation') }
     case 'document-translation':
       return { route: 'document-translation', path: '#/document-translation' }
     case 'screen-translation':
@@ -249,6 +268,9 @@ export function parseRoute(hash: string): Route {
         }
       }
       const tab = normalizeTab(segments[1])
+      if (tab === 'text-processing' && section === 'prompts') {
+        return { route: 'settings', tab: 'prompts', path: settingsPath('prompts') }
+      }
       if (tab === 'text-processing' && section === 'config' && segments[3]) {
         const textProcessingFeature = safeDecode(segments[3])
         const textProcessingTableId = segments[4] ? safeDecode(segments[4]) : undefined
@@ -258,7 +280,7 @@ export function parseRoute(hash: string): Route {
             .map(segment => encodeURIComponent(safeDecode(segment))).join('/'),
         }
       }
-      if (tab === 'text-processing' && (section === 'optimization' || section === 'prompts' || section === 'recognition' || section === 'hotwords')) {
+      if (tab === 'text-processing' && (section === 'optimization' || section === 'recognition' || section === 'hotwords')) {
         return { route: 'settings', tab, textProcessingSection: section, path: '#/settings/text-processing/' + section }
       }
       return { route: 'settings', tab, path: `#/settings/${tab}` }
@@ -360,8 +382,11 @@ export const ROUTE_TITLES = {
   workspace: 'nav.workspace',
   workbench: 'workbench.title',
   overlay: 'nav.workspace',
+  'voice-input': 'workbench.voiceInput',
+  'voice-assistant': 'nav.assistant',
   meeting: 'meeting.title',
   'video-translation': 'suite.videoTitle',
+  'recording-translation': 'recording.title',
   'document-translation': 'documents.title',
   'screen-translation': 'screen.title',
   'game-translation': 'suite.gameTitle',

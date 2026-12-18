@@ -31,11 +31,10 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@
 import { Textarea } from '@/components/ui/textarea'
 import { TooltipHint, Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { useI18n } from '@/i18n'
-import { FeatureOptionCard } from './FeatureOptionDialog'
-import { ProcessingBackButton, ProcessingIconButton, ProcessingNotFound, ProcessingPageHeading, ProcessingRowLink, textProcessingPath, type BreadcrumbEntry } from './ProcessingPage'
+import { ProcessingBackButton, ProcessingIconButton, ProcessingNotFound, ProcessingPageHeading, ProcessingRowLink, textProcessingPath, useProcessingNavigate, type BreadcrumbEntry } from './ProcessingPage'
 import { parseInlineRegex } from './text-processing-engine'
 import type { ProcessingFeature } from './text-processing-features'
-import { usePreviewSetting, type FeatureOptions, type Rule, type RuleTable } from './text-processing-preview'
+import { usePreviewSetting, type Rule, type RuleTable } from './text-processing-preview'
 
 function blankRule(): Rule {
   return {
@@ -119,6 +118,7 @@ function RuleTables({
   tableId?: string
 }) {
   const { t } = useI18n()
+  const navigate = useProcessingNavigate()
   const base = textProcessingPath + '/config/' + feature.id
   const [tables, save] = usePreviewSetting<RuleTable[]>('tables:' + feature.id, [])
   const [nameDraft, setNameDraft] = useState<{ id?: string; name: string; version?: string; rules?: Rule[] }>()
@@ -155,7 +155,7 @@ function RuleTables({
     const id = crypto.randomUUID()
     if (!await save([...tables, { id, name, version, rules: nameDraft.rules ?? [] }])) return
     setNameDraft(undefined)
-    location.hash = base + '/' + id
+    navigate(base + '/' + id)
   }
 
   return (
@@ -606,45 +606,6 @@ function RuleEntries({
 
 const PythonScriptForm = lazy(() => import('./PythonScriptForm'))
 
-function FeatureForm({
-  feature,
-  back,
-  sectionLabel,
-}: {
-  feature: ProcessingFeature
-  back: string
-  sectionLabel: string
-}) {
-  const { t } = useI18n()
-  const [saved, save] = usePreviewSetting<FeatureOptions>('options:' + feature.id, {
-    form: 'NFKC', count: '1', keepEnd: true, keepSingle: true, vndbId: '',
-    vndbTargets: { replace: true, glossary: true },
-  })
-  const [draft, setDraft] = useState(saved)
-
-  return (
-    <div className="settings-panel">
-      <ProcessingPageHeading
-        title={t(feature.label)}
-        breadcrumbs={[
-          { label: t('modelsSettingsUi.textRules'), href: textProcessingPath },
-          { label: sectionLabel, href: back },
-          { label: t(feature.label) },
-        ]}
-      />
-      <FeatureOptionCard
-        feature={feature}
-        draft={draft}
-        setDraft={setDraft}
-        back={back}
-        onSave={() => {
-          void save(draft).then(saved => { if (saved) location.hash = back })
-        }}
-      />
-    </div>
-  )
-}
-
 export function TextProcessingEditor({
   feature,
   back,
@@ -661,7 +622,5 @@ export function TextProcessingEditor({
       <PythonScriptForm key={feature.id} feature={feature} back={back} sectionLabel={sectionLabel} />
     </Suspense>
   )
-  return feature.editor === 'replace'
-    ? <RuleTables key={feature.id} feature={feature} back={back} sectionLabel={sectionLabel} tableId={tableId} />
-    : <FeatureForm key={feature.id} feature={feature} back={back} sectionLabel={sectionLabel} />
+  return <RuleTables key={feature.id} feature={feature} back={back} sectionLabel={sectionLabel} tableId={tableId} />
 }

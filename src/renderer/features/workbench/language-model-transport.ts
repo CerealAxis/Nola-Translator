@@ -19,7 +19,7 @@ function fallbackErrorKey(config: PlaygroundConfig): TranslationKey {
   return 'workbench.networkError'
 }
 
-/** Custom fetch keeps provider credentials in Electron while preserving the native AI SDK wire format. */
+/** Custom fetch keeps provider credentials in the Rust host while preserving the native AI SDK wire format. */
 export function createPlaygroundFetch(getConfig: () => PlaygroundConfig, t: (key: TranslationKey) => string,
   getMemories: () => readonly string[], getModels?: () => readonly PlaygroundModel[]): typeof fetch {
   return async (_input, init) => {

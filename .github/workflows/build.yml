@@ -85,7 +85,7 @@ jobs:
           rustup default stable
           npm run typecheck
           cargo check --locked --manifest-path native/audio-resample/Cargo.toml
-          cargo check --locked --manifest-path src-tauri/Cargo.toml
+          cargo check --locked
       - name: Build desktop and native installers
         run: npm run dist:tauri
       - name: Verify installer contents and run bundled audio
@@ -93,7 +93,7 @@ jobs:
         run: |
           set -eu
           work=$(mktemp -d)
-          bundle="$PWD/src-tauri/target/release/bundle"
+          bundle="$PWD/target/release/bundle"
           verify_resources() {
             local root="$1" python=bin/python3 ffmpeg=ffmpeg host=NolaBrowserHost
             if [[ "$RUNNER_OS" = Windows ]]; then
@@ -152,7 +152,7 @@ jobs:
           PREFIX: ${{ steps.version.outputs.prefix }}
         run: |
           mkdir -p release
-          bundle=src-tauri/target/release/bundle
+          bundle=target/release/bundle
           case "$RUNNER_OS" in
             Windows)
               cp "$bundle"/nsis/*.exe "$PREFIX-Windows-x64-Setup.exe"

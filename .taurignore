@@ -1,0 +1,22 @@
+# Vite watches the WebView. Restart the desktop host only for native build inputs.
+/*
+!/Cargo.toml
+!/Cargo.lock
+!/build.rs
+!/tauri.conf.json
+!/src/
+/src/*
+!/src/host/
+!/src/shared/
+/src/shared/*
+!/src/shared/obs.html
+!/src/shared/*-wheels.json
+!/src/shared/runtime-platforms.json
+!/build/
+/build/*
+!/build/runtime-*.json
+!/build/tray.png
+!/build/icon.ico
+!/scripts/
+/scripts/*
+!/scripts/virtual-cable-*.ps1

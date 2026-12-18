@@ -1,13 +1,12 @@
 /**
  * The real `NolaBridge`, a thin adapter over `window.nolaTranslator` as injected
- * by `src/preload/index.ts`. Which preload method backs each one is in
+ * by `src/bridge/index.ts`. Which desktop API method backs each one is in
  * `BRIDGE_TIERS` / `BRIDGE_ADAPTER_NOTES`; a method with no channel rejects
  * rather than no-ops, since a search that returned `[]` reads as working.
  */
 
 import type { NolaBridge, RouteId } from '../contract'
 import type { NolaTranslatorApi } from '../../../shared/bridge'
-import { restoreIpcError } from '../../../shared/ipc-error'
 import type {
   AppSettings,
   AppSettingsPatch,
@@ -41,7 +40,7 @@ const OVERLAY_PAGE_TO_ROUTE: Record<OverlayTargetPage, { route: RouteId; path: s
 
 class MissingIpcApiError extends Error {
   constructor(method: string) {
-    super(`window.nolaTranslator is not available — ${method} 需要 Electron preload 注入的 IPC 桥接`)
+    super(`window.nolaTranslator is not available — ${method} 需要 Tauri 桌面桥接`)
     this.name = 'MissingIpcApiError'
   }
 }
@@ -50,10 +49,6 @@ class MissingIpcApiError extends Error {
 function injectedApi(): NolaTranslatorApi | undefined {
   if (typeof window === 'undefined') return undefined
   return window.nolaTranslator ?? undefined
-}
-
-export function pathForSelectedDirectory(file: File): string | undefined {
-  return injectedApi()?.getPathForSelectedDirectory?.(file, file.webkitRelativePath) || undefined
 }
 
 export function relayOverlayToast(notification: MainErrorNotification): void {
@@ -82,27 +77,10 @@ function reportMissingIpcApi(method: string): void {
   console.error('[nola] IPC 桥接缺失', new MissingIpcApiError(method))
 }
 
-/**
- * Reads the API at call time rather than module load, so a late preload
- * injection is not a hard failure. With no bridge, reject with the method name:
- * a bare "engine unavailable" says nothing when a dozen calls can fail.
- */
 async function call<T>(method: keyof NolaTranslatorApi, run: (injected: NolaTranslatorApi) => Promise<T>): Promise<T> {
   const injected = injectedApi()
   if (!injected) throw new MissingIpcApiError(String(method))
-  try { return await run(injected) }
-  catch (error) { throw restoreIpcError(error) }
-}
-
-function adaptFeature<T extends object>(feature: T | undefined): T | undefined {
-  if (!feature) return undefined
-  return Object.fromEntries(Object.entries(feature).map(([key, method]) => [
-    key,
-    typeof method === 'function' ? (...args: unknown[]) => {
-      const result = Reflect.apply(method, feature, args)
-      return result instanceof Promise ? result.catch(error => { throw restoreIpcError(error) }) : result
-    } : method,
-  ])) as T
+  return run(injected)
 }
 
 /**
@@ -120,16 +98,16 @@ function subscribe<T>(method: keyof NolaTranslatorApi, run: (injected: NolaTrans
 
 export function createIpcBridge(): NolaBridge {
   return {
-    screenTranslation: adaptFeature(injectedApi()?.screenTranslation),
-    voices: adaptFeature(injectedApi()?.voices),
-    desktopData: adaptFeature(injectedApi()?.desktopData),
-    nolaAccount: adaptFeature(injectedApi()?.nolaAccount),
-    glossary: adaptFeature(injectedApi()?.glossary),
-    comic: adaptFeature(injectedApi()?.comic),
-    wordRules: adaptFeature(injectedApi()?.wordRules),
-    textProcessing: adaptFeature(injectedApi()?.textProcessing),
-    gameTranslation: adaptFeature(injectedApi()?.gameTranslation),
-    video: adaptFeature(injectedApi()?.video),
+    screenTranslation: injectedApi()?.screenTranslation,
+    voices: injectedApi()?.voices,
+    desktopData: injectedApi()?.desktopData,
+    nolaAccount: injectedApi()?.nolaAccount,
+    glossary: injectedApi()?.glossary,
+    comic: injectedApi()?.comic,
+    wordRules: injectedApi()?.wordRules,
+    textProcessing: injectedApi()?.textProcessing,
+    gameTranslation: injectedApi()?.gameTranslation,
+    video: injectedApi()?.video,
     requestQuit: () => call('requestQuit', api => api.requestQuit?.() ?? Promise.reject(new MissingIpcApiError('requestQuit'))),
     confirmQuit: () => call('confirmQuit', api => api.confirmQuit?.() ?? Promise.reject(new MissingIpcApiError('confirmQuit'))),
     onQuitRequested: cb => injectedApi()?.onQuitRequested?.(cb) ?? (() => undefined),
@@ -258,6 +236,7 @@ export function createIpcBridge(): NolaBridge {
        */
       export: (id, format, options) => call('exportMeeting', (injected) => injected.exportMeeting(id, format, options)),
       recognizeRecording: (id, options) => call('recognizeMeeting', api => api.recognizeMeeting!(id, options)),
+      importRecording: (file, options) => call('importRecording', api => api.importRecording!(file, options)),
       waveform: id => call('meetingWaveform', api => api.meetingWaveform!(id)),
       audioUrl: (id) => call('getMeetingAudioUrl', (injected) => injected.getMeetingAudioUrl(id)),
     },
@@ -364,7 +343,7 @@ export function createIpcBridge(): NolaBridge {
     models: {
       configureModel: (resourceId, configuration) => call('configureModel', injected => injected.configureModel(resourceId, configuration)),
       /*
-       * All three Hub methods call preload for real. The engine decides
+       * All three Hub methods use the desktop API. The engine decides
        * `compatibility` once and the adapter forwards it untouched.
        */
       searchHuggingFace: (query, kind, cursor) =>

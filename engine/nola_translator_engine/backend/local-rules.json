@@ -1,0 +1,134 @@
+[
+  {
+    "id": "fillers-core",
+    "mode": "regex",
+    "enabled": true,
+    "name": "删除嗯、呃等语气词",
+    "pattern": "(?:嗯哼?|[呃呣唔])+",
+    "flags": "g",
+    "replacement": "",
+    "aliases": [],
+    "blacklist": []
+  },
+  {
+    "id": "fillers-bound",
+    "mode": "regex",
+    "enabled": true,
+    "name": "删除独立的啊、哦等语气词",
+    "pattern": "(?<![^\\s，。！？、；：])[额啊哦哎唉噢喔咦]+(?=[\\s，。！？、；：]+[^\\s，。！？、；：])",
+    "flags": "g",
+    "replacement": "",
+    "aliases": [],
+    "blacklist": []
+  },
+  {
+    "id": "fillers-en",
+    "mode": "regex",
+    "enabled": true,
+    "name": "删除英文语气词",
+    "pattern": "\\b(?:um+|uh+|er+|hm{2,})\\b",
+    "flags": "gi",
+    "replacement": "",
+    "aliases": [],
+    "blacklist": []
+  },
+  {
+    "id": "dedupe-stutter",
+    "mode": "regex",
+    "enabled": true,
+    "name": "合并重复的代词和常用词",
+    "pattern": "([我你他她它这那])\\1+(?=[\\u4e00-\\u9fa5])|(这个|那个|就是|然后|我们|现在|还是|比如说|比如|因为|所以|但是|如果|其实|可能|应该)\\2+",
+    "flags": "g",
+    "replacement": "$1$2",
+    "aliases": [],
+    "blacklist": []
+  },
+  {
+    "id": "fillers-soft",
+    "mode": "regex",
+    "enabled": true,
+    "name": "删除句首口头禅",
+    "pattern": "(?<![^。！？\\n])[ \\t，、]*(?:然后(?!呢?(?:[？?。]|$))(?:呢|的话|啊)?|就是说|[那这]个(?=[，、]))",
+    "flags": "g",
+    "replacement": "",
+    "aliases": [],
+    "blacklist": []
+  },
+  {
+    "id": "start-strip-punct",
+    "mode": "regex",
+    "enabled": true,
+    "name": "删除句首标点",
+    "pattern": "^[ \\t]*[，。！？、；：．,.!?;:…]+[ \\t]*",
+    "flags": "g",
+    "replacement": "",
+    "aliases": [],
+    "blacklist": []
+  },
+  {
+    "id": "dedupe-punct",
+    "mode": "regex",
+    "enabled": true,
+    "name": "合并连续标点",
+    "pattern": "([，。！？、；：．,.!?;:…])(?:[ \\t]*[，。！？、；：．,.!?;:…])+",
+    "flags": "g",
+    "replacement": "$1",
+    "aliases": [],
+    "blacklist": []
+  },
+  {
+    "id": "punct-space",
+    "mode": "regex",
+    "enabled": true,
+    "name": "清除中文标点两侧的空格",
+    "pattern": "(?<![ \\t])[ \\t]*([，。！？、；：])[ \\t]*",
+    "flags": "g",
+    "replacement": "$1",
+    "aliases": [],
+    "blacklist": []
+  },
+  {
+    "id": "trim-spaces",
+    "mode": "regex",
+    "enabled": true,
+    "name": "合并连续空格",
+    "pattern": " {2,}",
+    "flags": "g",
+    "replacement": " ",
+    "aliases": [],
+    "blacklist": []
+  },
+  {
+    "id": "collapse-repeat",
+    "mode": "regex",
+    "enabled": false,
+    "name": "合并连续三次以上的叠字",
+    "pattern": "([\\u4e00-\\u9fa5])\\1{2,}",
+    "flags": "g",
+    "replacement": "$1",
+    "aliases": [],
+    "blacklist": []
+  },
+  {
+    "id": "cjk-latin-space",
+    "mode": "regex",
+    "enabled": true,
+    "name": "在汉字与英文、数字之间加空格",
+    "pattern": "(?<=[\\u4e00-\\u9fa5])(?=[a-zA-Z0-9])|(?<=[a-zA-Z0-9])(?=[\\u4e00-\\u9fa5])",
+    "flags": "g",
+    "replacement": " ",
+    "aliases": [],
+    "blacklist": []
+  },
+  {
+    "id": "end-strip-punct",
+    "mode": "regex",
+    "enabled": true,
+    "name": "去除句末标点，保留问号、叹号和省略号",
+    "pattern": "(?<![。．.、，,；;：:])(?!\\.{3})[。．.、，,；;：:]+\\s*$",
+    "flags": "g",
+    "replacement": "",
+    "aliases": [],
+    "blacklist": []
+  }
+]

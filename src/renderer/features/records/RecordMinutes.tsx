@@ -38,39 +38,49 @@ function batches(rows: CaptionSegment[]) {
   return chunks
 }
 
+export function useMinutesModel(models: AvailableModel[]) {
+  const binding = useStore(stores.settings, state => state.settings && sceneModelBinding(state.settings, 'llm'))
+  return models.find(item => item.binding === binding) ?? models[0]
+}
+
+export async function generateRecordMinutes(meta: MeetingMeta, rows: CaptionSegment[], model: string, onProgress: (current: number, total: number) => void) {
+  const draft = getBridge()?.meetings.draft
+  if (!draft) throw new Error('MEETING_UNAVAILABLE')
+  const chunks = batches(rows)
+  const result: MeetingMinutes = []
+  for (const [index, chunk] of chunks.entries()) {
+    onProgress(index + 1, chunks.length)
+    const raw = await draft(model, chunk)
+    const json = raw.replace(/^[\s\S]*?<\/think>/i, '').trim().replace(/^```(?:json)?\s*|\s*```$/gi, '')
+    const parsed = response.parse(JSON.parse(json))
+    for (const section of minuteSections) {
+      const values = section === 'overview' ? [parsed.overview] : parsed[section]
+      for (const value of values) {
+        const text = value.trim().replace(/^\d+[.、]\s*/, '')
+        if (text && !result.some(item => item.section === section && item.text === text)) result.push({ section, text })
+      }
+    }
+  }
+  await actions.meetings.saveMinutes(meta.meetingId, meetingMinutes.parse(result), meta.transcriptRevision ?? 0)
+}
+
 export function useMinutesGeneration(meta: MeetingMeta | undefined, rows: CaptionSegment[], models: AvailableModel[]) {
   const copy = useMeetingCopy()
   const { t } = useI18n()
   const { navigate } = useRoute()
-  const binding = useStore(stores.settings, state => state.settings && sceneModelBinding(state.settings, 'llm'))
-  const model = models.find(item => item.binding === binding) ?? models[0]
+  const model = useMinutesModel(models)
   const [progress, setProgress] = useState('')
 
   async function generate() {
-    const draft = getBridge()?.meetings.draft
     if (!meta || !rows.length || progress) return
     if (!model) {
       notifyError(copy('noChat'), { action: { label: t('nav.models'), onPress: () => navigate(pathOf('models')) } })
       return
     }
-    const result: MeetingMinutes = []
     try {
-      if (!draft) throw new Error('MEETING_UNAVAILABLE')
-      const chunks = batches(rows)
-      for (const [index, chunk] of chunks.entries()) {
-        setProgress(copy('working') + (chunks.length > 1 ? ' ' + (index + 1) + '/' + chunks.length : ''))
-        const raw = await draft(model.binding, chunk)
-        const json = raw.replace(/^[\s\S]*?<\/think>/i, '').trim().replace(/^```(?:json)?\s*|\s*```$/gi, '')
-        const parsed = response.parse(JSON.parse(json))
-        for (const section of minuteSections) {
-          const values = section === 'overview' ? [parsed.overview] : parsed[section]
-          for (const value of values) {
-            const text = value.trim().replace(/^\d+[.、]\s*/, '')
-            if (text && !result.some(item => item.section === section && item.text === text)) result.push({ section, text })
-          }
-        }
-      }
-      await actions.meetings.saveMinutes(meta.meetingId, meetingMinutes.parse(result), meta.transcriptRevision ?? 0)
+      await generateRecordMinutes(meta, rows, model.binding, (current, total) => {
+        setProgress(copy('working') + (total > 1 ? ` ${current}/${total}` : ''))
+      })
     } catch (cause) {
       notifyError(t('workbench.taskFailed'), { cause })
     } finally {

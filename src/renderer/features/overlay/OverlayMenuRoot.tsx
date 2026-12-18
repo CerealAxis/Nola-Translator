@@ -36,7 +36,7 @@ export function OverlayMenuRoot() {
   useEffect(() => {
     if (!menu) return
     const id = menu.id
-    // A preloaded, hidden Electron window may not receive animation frames.
+    // A hidden WebView may not receive animation frames.
     const timer = window.setInterval(() => {
       const content = document.querySelector(menu.kind === 'confirm' ? '.nola-confirm-dialog' : '.nola-caption-menu')
       if (!content || content.getBoundingClientRect().height <= 0) return

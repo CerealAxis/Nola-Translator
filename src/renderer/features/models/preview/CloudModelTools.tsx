@@ -19,7 +19,7 @@ import { astrBotSpeechBinding, astrBotSpeechPreset } from '../../../../shared/as
 import { customModelsOf } from '../../../../shared/custom-models'
 import type { CloudModelListRequest, CloudModelProbeRequest, RemoteChatModel } from '../../../../shared/cloud-model-tools'
 import { CHATGPT_PLAN_SERVICE } from '../../../../shared/chatgpt-plan'
-import { normalizeThrownError, restoreIpcError } from '../../../../shared/ipc-error'
+import { normalizeThrownError } from '../../../../shared/ipc-error'
 import { TtsVoiceSelector } from '@/components/tts/TtsVoiceSelector'
 import { useTtsCapabilities } from '@/components/tts/use-tts-capabilities'
 import type { TtsVoiceRef } from '../../../../shared/tts/voice-ref'
@@ -55,8 +55,7 @@ const failureCopy = {
 export function useCloudModelFailure() {
   const copy = useCloudPreviewCopy()
   const { language } = useI18n()
-  return (operation: 'fetchModelsFailed' | 'connectionFailed' | 'previewFailed', error: unknown, targetLanguage?: string) => {
-    const cause = restoreIpcError(error)
+  return (operation: 'fetchModelsFailed' | 'connectionFailed' | 'previewFailed', cause: unknown, targetLanguage?: string) => {
     const { code } = normalizeThrownError(cause)
     if (Object.hasOwn(failureCopy, code)) {
       notifyError(copy(operation), { description: copy(failureCopy[code as keyof typeof failureCopy]) })

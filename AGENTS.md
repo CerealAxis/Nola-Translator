@@ -42,18 +42,17 @@
 
 
 ```text
-src-tauri/src/             Rust 桌面宿主、窗口、存储、模型运行时、音视频、浏览器和本地引擎通信
-src/tauri/                 Tauri 事件与命令、实时会话、语音服务适配器、各功能控制器
-src/preload/               页面共用的 window.nolaTranslator 接口与播放事件
+src/host/                  Rust 桌面宿主、窗口、存储、模型运行时、音视频、浏览器和本地引擎通信
+src/bridge/                Tauri 命令与事件、window.nolaTranslator 接口、实时会话和功能控制器
 native/audio-resample/     Python 音频处理调用的 Rust 重采样库
 src/shared/                类型、Zod、默认值与协议、多语言窗口名称、video-translation.ts（视频翻译任务协议）
 src/renderer/              application.tsx（容器、页面与导航注册）、available-models.ts（模型目录与回退）、
                            bridge/、store/、i18n/、theme/（设计 token 与排版样式）
   components/              ui/（shadcn/Base UI）、assistant-ui/native/（官方 Elements 源码）、
                            primitives/、reading/、notes/、home/
-  features/                home、workspace、overlay、workbench、model-gateway、meeting、screen、game、video、
+  features/                home、workspace、overlay、voice-assistant、workbench、model-gateway、meeting、screen、game、video、
                            comic、settings、voices、models、records、onboarding
-  独立入口                 index.html、screen.html、performance-monitor.html
+  独立入口                 index.html、screen.html、assistant.html、performance-monitor.html
   引导演示                 features/onboarding/，通过 #/onboarding 或设置中的新手引导入口访问
 engine/nola_translator_engine/backend/   FastAPI 后端：gateway/、comics/、screen_ocr.py、
                            comic_inpaint.py、glossary.py、latency.py、meeting*.py

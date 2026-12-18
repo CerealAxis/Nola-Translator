@@ -1,10 +1,10 @@
 import { beforeEach, expect, it, vi } from 'vitest'
-import { gameInvoke } from '../../../src/tauri/game'
+import { gameInvoke } from '../../../src/bridge/game'
 
 const { desktop } = vi.hoisted(() => ({ desktop: vi.fn() }))
 vi.mock('@tauri-apps/api/event', () => ({ listen: vi.fn() }))
 vi.mock('@tauri-apps/api/window', () => ({ getCurrentWindow: () => ({ label: 'main' }) }))
-vi.mock('../../../src/tauri/screen', () => ({
+vi.mock('../../../src/bridge/screen', () => ({
   desktop,
   screenController: async () => ({ subscribe: vi.fn() }),
 }))

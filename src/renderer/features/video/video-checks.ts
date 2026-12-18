@@ -23,6 +23,7 @@ export function checkRows(cues: VideoCue[], source: string, target: string, word
         const matched = resolveGlossaryTerms(glossary, { text: protection.matchText, targetLanguage: target, context: { scenario: 'video' }, selection: { mode: 'auto' } }, false)
         const groups = new Map<number, { names: string[]; details: string[] }>()
         for (const hit of matched.hits) {
+          if (hit.term.nearMatch) continue
           const library = glossary.libraries.find(item => item.id === hit.libraryId)
           const entry = library?.entries.find(item => item.id === hit.entryId)
           const aliases = entry?.forms?.find(form => form.language === target)?.aliases ?? []

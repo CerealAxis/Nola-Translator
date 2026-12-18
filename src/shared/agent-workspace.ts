@@ -17,6 +17,7 @@ export const directModelRequestSchema = z.object({
   image: z.string().max(16000000).optional(),
   glossary: translationGlossarySchema.optional(),
   scenario: z.enum(['video', 'document', 'meeting']).optional(),
+  textScene: z.enum(['voice-input', 'voice-translate', 'none']).optional(),
   documentContext: z.boolean().optional(),
   skipUnsupportedGlossary: z.boolean().optional(),
 })

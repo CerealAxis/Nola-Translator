@@ -73,6 +73,7 @@ function useCaptions() {
   const [status, setStatus] = useState<Status>('connecting')
   const [title, setTitle] = useState('')
   const [languages, setLanguages] = useState<string[]>([])
+  const [hasSource, setHasSource] = useState(true)
   const [rows, setRows] = useState<Caption[]>([])
   useEffect(() => {
     const positions = new Map<string, number>()
@@ -124,6 +125,7 @@ function useCaptions() {
         if (signal.aborted) return
         document.title = info.title + ' · Nola Translator'
         setTitle(info.title)
+        setHasSource(info.languages.includes('source'))
         setLanguages(info.languages.filter(code => code !== 'source'))
         stream = new EventSource(location.pathname + '/stream')
         stream.onerror = retry
@@ -147,12 +149,13 @@ function useCaptions() {
       window.removeEventListener('pageshow', resume)
     }
   }, [])
-  return { status, title, languages, rows }
+  return { status, title, languages, hasSource, rows }
 }
 
 const CaptionLine = memo(function CaptionLine({ row, language }: { row: Caption; language: string }) {
   const date = new Date(row.time)
   const text = row.translations[language]
+  if (!row.source && !text) return null
   return <article>
     <time dateTime={date.toISOString()}>{date.toTimeString().slice(0, 8)}</time>
     <div>
@@ -163,7 +166,7 @@ const CaptionLine = memo(function CaptionLine({ row, language }: { row: Caption;
 })
 
 function CaptionViewer() {
-  const { status, title, languages, rows } = useCaptions()
+  const { status, title, languages, hasSource, rows } = useCaptions()
   const [locale, setLocale] = useState(browserLocale)
   const [choice, setChoice] = useState('')
   const [size, setSize] = useState(16)
@@ -264,7 +267,7 @@ function CaptionViewer() {
           </Select>}
         </div>
       </div>
-      <div id="scroll" ref={panel} onScroll={trackPosition} tabIndex={0} role="region" aria-label={language ? words.source + ' / ' + words.translation : words.source}>
+      <div id="scroll" ref={panel} onScroll={trackPosition} tabIndex={0} role="region" aria-label={!hasSource ? words.translation : language ? words.source + ' / ' + words.translation : words.source}>
         {rows.length ? <div id="lines" role="log" aria-live="polite" style={{ fontSize: size / 16 + 'rem' }}>
           {rows.map(row => <CaptionLine key={row.id} row={row} language={language} />)}
         </div> : <div id="empty"><AudioLines />{status === 'live' ? words.waiting : words[status]}</div>}

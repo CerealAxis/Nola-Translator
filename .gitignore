@@ -1,7 +1,7 @@
 # Node.js & frontend
 node_modules/
-/src-tauri/target/
-/src-tauri/gen/
+/target/
+/gen/
 /native/audio-resample/target/
 out/
 dist/

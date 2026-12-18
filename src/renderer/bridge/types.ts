@@ -1,6 +1,6 @@
 /**
  * The type exit of the data-access layer. Every contract type here is imported
- * from `src/shared/` rather than copied: a copy drifts the moment preload gains
+ * from `src/shared/` rather than copied: a copy drifts the moment the desktop API gains
  * a method.
  */
 

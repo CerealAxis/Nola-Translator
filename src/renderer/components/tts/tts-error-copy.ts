@@ -1,6 +1,5 @@
 import { ttsText } from '@/i18n/tts-ui'
 import { modelLanguageName, type UiLanguage } from '../../../shared/languages'
-import { restoreIpcError } from '../../../shared/ipc-error'
 
 export function ttsCompatibilityStatus(code?: string): Parameters<typeof ttsText>[1] {
   switch (code) {
@@ -35,8 +34,7 @@ export function ttsCompatibilityReason(language: UiLanguage, code?: string, deta
 }
 
 export function ttsFailureReason(language: UiLanguage, error: unknown, targetLanguage?: string): string | undefined {
-  const restored = restoreIpcError(error)
-  if (!restored || typeof restored !== 'object' || !('code' in restored) || typeof restored.code !== 'string') return undefined
-  const details = 'details' in restored && restored.details && typeof restored.details === 'object' ? restored.details as Record<string, unknown> : {}
-  return ttsCompatibilityReason(language, restored.code, details, targetLanguage)
+  if (!error || typeof error !== 'object' || !('code' in error) || typeof error.code !== 'string') return undefined
+  const details = 'details' in error && error.details && typeof error.details === 'object' ? error.details as Record<string, unknown> : {}
+  return ttsCompatibilityReason(language, error.code, details, targetLanguage)
 }

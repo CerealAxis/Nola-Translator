@@ -8,7 +8,7 @@ import { resolveUiLanguage, translate } from '@/i18n'
 import { DEFAULT_MODEL_GATEWAY, gatewayStartupHint, needsPreloadedModel, type GatewayCapability, type ModelGatewaySnapshot } from '../../../shared/model-gateway'
 import { appendSupportCode, SUPPORT_ERROR_CATALOG, supportErrorCodeForCause } from '../../../shared/error-catalog'
 import { featureConflictOwner } from '../../../shared/feature-activity'
-import { normalizeThrownError, restoreIpcError } from '../../../shared/ipc-error'
+import { normalizeThrownError } from '../../../shared/ipc-error'
 
 export const NOTIFY_DURATION = {
   error: 10000,
@@ -40,7 +40,7 @@ export function describeError(cause: unknown): string | undefined {
 }
 
 function failureOptions(message: string, options: NotifyOptions, level: 'error' | 'warn' = 'error'): NotifyOptions {
-  const normalized = options.cause === undefined ? undefined : normalizeThrownError(restoreIpcError(options.cause))
+  const normalized = options.cause === undefined ? undefined : normalizeThrownError(options.cause)
   const code = options.supportCode ?? normalized?.supportCode
   if (code) console[level]('renderer.notification.failed', JSON.stringify({ supportCode: code, correlationId: normalized?.correlationId }))
   if (!normalized) return options
@@ -54,7 +54,7 @@ function failureOptions(message: string, options: NotifyOptions, level: 'error' 
 export function sessionConflictMessage(t: I18nContextValue['t'], cause: unknown): string {
   const owner = featureConflictOwner(cause)
   if (!owner) return t('gateway.realtimeSessionBusy')
-  const name = t(owner === 'meeting' ? 'meeting.title' : owner === 'screen-translation' ? 'screen.title' : owner === 'game-translation' ? 'suite.gameTitle' : owner === 'comic-translation' ? 'suite.comicTitle' : `gateway.${owner}`)
+  const name = t(owner === 'voice-assistant' ? 'nav.assistant' : owner === 'meeting' ? 'meeting.title' : owner === 'screen-translation' ? 'screen.title' : owner === 'game-translation' ? 'suite.gameTitle' : owner === 'comic-translation' ? 'suite.comicTitle' : `gateway.${owner}`)
   return t('errors.serviceConflict', { running: name })
 }
 

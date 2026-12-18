@@ -16,7 +16,6 @@ type Session = {
   source: string
   target: string
   model: string
-  glossary: boolean
   context: boolean
   original: boolean
   output: string
@@ -112,7 +111,7 @@ export function publishDocument(item: DocumentEntry, change: Partial<DocumentEnt
 }
 
 export function useDocumentSession(target: string) {
-  current ??= { files: [], selected: 0, source: 'auto', target, model: '', glossary: true, context: true, original: true, output: 'target' }
+  current ??= { files: [], selected: 0, source: 'auto', target, model: '', context: true, original: true, output: 'target' }
   const state = useSyncExternalStore(subscribe, snapshot)
   const busy = useSyncExternalStore(subscribe, () => !!request)
   const paused = useSyncExternalStore(subscribe, () => pause)

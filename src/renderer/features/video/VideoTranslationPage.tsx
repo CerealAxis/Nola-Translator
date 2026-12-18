@@ -94,7 +94,9 @@ export default function VideoTranslationPage() {
   const voice = options.voice ?? synthesisVoiceRef(settings, binding('tts'))
   const { document: words } = useWordRules()
   const optimize = useTextProcessingEnabled('video', binding('mt'))
-  const [mask] = usePreviewSetting('scene:video', true)
+  const [sceneEnabled] = usePreviewSetting('scene:video', true)
+  const [localRulesEnabled] = usePreviewSetting('localRulesEnabled:video', true)
+  const mask = localRulesEnabled && sceneEnabled
   const masked = (row: VideoCue) => mask ? maskVideoCue(row, words, source, target) : row
   const active = cues.find(row => time >= row.start && time < row.end)
   const row = cues.find(item => item.id === focus) ?? active ?? cues[0]
@@ -103,8 +105,8 @@ export default function VideoTranslationPage() {
   const subtitleOnly = !!cues.length && !c.url
   const doc = useMemo(() => raw ? parseSubtitles(raw) : undefined, [raw])
   const speakers = useMemo(() => Array.from(new Set(cues.flatMap(cue => cue.speaker ? [cue.speaker] : []))), [cues])
-  const issues = useMemo(() => checkRows(cues, source, target, words, options.glossary && optimize ? library : undefined),
-    [cues, source, target, words, library, options.glossary, optimize])
+  const issues = useMemo(() => checkRows(cues, source, target, words, optimize ? library : undefined),
+    [cues, source, target, words, library, optimize])
   const gaps = cues.filter(missing)
   const edited = cues.filter(cue => cue.locked)
   const stats = { all: cues.length, edited: edited.length, review: issues.filter(item => item.issues.length).length,
@@ -565,7 +567,7 @@ export default function VideoTranslationPage() {
     {output && <VideoExportDialog mode={output} controls={c} inspect={inspect} masked={masked} close={() => setOutput(undefined)} />}
     {tool && <VideoReview controls={c} tool={tool} selected={selected} time={row ? (row.start + row.end) / 2 : time}
       masked={masked} selection={selection}
-      check={rows => checkRows(rows, source, target, words, options.glossary && optimize ? library : undefined)}
+      check={rows => checkRows(rows, source, target, words, optimize ? library : undefined)}
       close={() => setTool(undefined)} />}
     {c.confirmation}
   </div>

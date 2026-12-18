@@ -25,7 +25,7 @@ export const videoRequestSchema = z.object({
   cues: z.array(cue).max(100000),
   options: z.object({
     asr: z.string(), mt: z.string(), tts: z.string(), voice: ttsVoiceRefSchema.optional(),
-    speaker: z.boolean(), punct: z.enum(['off', 'rules', 'llm']), splitModel: z.string().max(512), glossary: z.boolean(), context: z.boolean(),
+    speaker: z.boolean(), punct: z.enum(['off', 'rules', 'llm']), splitModel: z.string().max(512), context: z.boolean(),
     dub: z.boolean(), rate: z.number().min(0.5).max(2), speed: z.boolean(), slow: z.boolean(),
     noise: z.boolean(), music: z.boolean(), volume: z.number().min(0).max(100),
     targetFirst: z.boolean().optional(), speakerVoices: z.record(z.string().regex(/^\d+$/), ttsVoiceRefSchema).optional(),
@@ -42,7 +42,7 @@ export const videoRequestSchema = z.object({
 export type VideoRequest = z.infer<typeof videoRequestSchema>
 export type VideoOptions = VideoRequest['options']
 export const defaultVideoOptions: VideoOptions = {
-  asr: '', mt: '', tts: '', speaker: true, punct: 'rules', splitModel: '', glossary: true, context: true,
+  asr: '', mt: '', tts: '', speaker: true, punct: 'rules', splitModel: '', context: true,
   dub: false, rate: 1, speed: true, slow: false, noise: false, music: true, volume: 100,
   font: 'Microsoft YaHei', foreground: '#FFFFFF', background: '#202020', opacity: 0,
   display: 'both', position: 'bottom', align: 'center', x: 50, y: 80, size: 24, container: 'MP4', embed: 'hard',

@@ -37,7 +37,7 @@ import { Switch, SwitchThumb } from '@/components/ui/switch'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { Textarea } from '@/components/ui/textarea'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
-import { ProcessingBackButton, ProcessingIconButton, ProcessingNotFound, ProcessingPageHeading, ProcessingRowLink, ProcessingScopeSelect, scopeLabels, scopeOptions, textProcessingPath, type BreadcrumbEntry } from '../text-processing/ProcessingPage'
+import { ProcessingBackButton, ProcessingIconButton, ProcessingNotFound, ProcessingPageHeading, ProcessingRowLink, ProcessingScopeSelect, scopeLabels, scopeOptions, textProcessingPath, useProcessingNavigate, type BreadcrumbEntry } from '../text-processing/ProcessingPage'
 import { LANGUAGE_CODES, LANGUAGE_LABELS } from '../../../../shared/languages'
 import { glossaryLibrarySchema, glossaryEntrySchema, type GlossaryCommand, type GlossaryContext, type GlossaryDocument, type GlossaryEntry, type GlossaryLibrary, type GlossaryMatch } from '../../../../shared/glossary'
 import { editorLabels } from '../../../../shared/editor-labels'
@@ -261,6 +261,7 @@ function TermTags({ names, label, disabled, onChange }: {
 }
 
 export function GlossaryTab({ libraryId }: { libraryId?: string }) {
+  const navigate = useProcessingNavigate()
   const { t, language } = useI18n()
   const api = getBridge()?.glossary
   const [document, setDocument] = useState<GlossaryDocument>()
@@ -799,7 +800,7 @@ export function GlossaryTab({ libraryId }: { libraryId?: string }) {
               void mutate(deleting.command).then(ok => {
                 if (!ok) return
                 setDeleting(undefined)
-                if (deleting.command.action === 'deleteLibrary') location.hash = base
+                if (deleting.command.action === 'deleteLibrary') navigate(base)
                 else { setConcept(undefined); setDirections(undefined) }
               })
             }}>{t('suite.delete')}</AlertDialogAction>
@@ -927,7 +928,7 @@ export function GlossaryTab({ libraryId }: { libraryId?: string }) {
                     <Alert>
                       <AlertDescription role="status">
                         {testResult.hits.length ? testResult.hits.map(hit => (
-                          <p key={`${hit.entryId}:${hit.start}`}>{hit.actual} → {hit.term.mode === 'keep' ? t('suite.keep') : hit.term.target}{hit.term.note && ' · ' + hit.term.note}</p>
+                          <p key={`${hit.entryId}:${hit.start}`}>{hit.actual}{hit.term.nearMatch && ' ≈ ' + hit.term.source} → {hit.term.mode === 'keep' ? t('suite.keep') : hit.term.target}{hit.term.note && ' · ' + hit.term.note}</p>
                         )) : t('suite.noMatches')}
                       </AlertDescription>
                     </Alert>

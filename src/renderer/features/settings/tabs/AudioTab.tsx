@@ -35,8 +35,49 @@ import { audioSourceFrom, useSpeechOutputDevices } from '@/features/workspace/Se
 import { probeAudioDevices } from '@/store/modelStore'
 import { meetingCable } from '../../../../shared/virtual-audio'
 import { useVirtualCableInstaller } from '@/use-virtual-cable-installer'
+import { DEFAULT_ASSISTANT } from '../../../../shared/voice-assistant'
+import { assistantLabels } from '../../voice-assistant/SettingsCopy'
+import { useAssistantChange } from '../../voice-assistant/SettingsBinding'
 
 const DEFAULT_OUTPUT = 'defaultOutput'
+
+// Dictation uses WebView microphone IDs. The session device list also contains loopback and process audio.
+function DictationMicrophone({ settings }: SettingsPanelProps) {
+  const { t, language } = useI18n()
+  const l = assistantLabels(language)
+  const voice = settings.voiceAssistant ?? DEFAULT_ASSISTANT
+  const { input } = voice
+  const change = useAssistantChange(voice)
+  const [devices, setDevices] = useState<MediaDeviceInfo[]>([])
+  useEffect(() => {
+    const media = navigator.mediaDevices
+    if (!media?.enumerateDevices) return
+    let active = true
+    const refresh = async () => {
+      try {
+        const list = await media.enumerateDevices()
+        if (active) setDevices(list.filter(d => d.kind === 'audioinput' && d.deviceId && d.deviceId !== 'default'))
+      } catch (cause) {
+        if (active) notifyError(t('meeting.deviceListFailed'), { cause })
+      }
+    }
+    void refresh()
+    media.addEventListener('devicechange', refresh)
+    window.addEventListener('focus', refresh)
+    return () => {
+      active = false
+      media.removeEventListener('devicechange', refresh)
+      window.removeEventListener('focus', refresh)
+    }
+  }, [t])
+  const options = devices.map((d, index) => ({ value: d.deviceId, label: d.label || t('meeting.microphone') + ' ' + (index + 1) }))
+  return <SettingsRow label={l.mic}>
+    <SettingSelect ariaLabel={l.mic} value={input.device} options={[{ value: '', label: l.device }, ...options,
+      ...(input.device && !options.some(d => d.value === input.device)
+        ? [{ value: input.device, label: l.unavailable, isDisabled: true }] : [])]}
+      onChange={device => change({ input: { ...input, device } })} />
+  </SettingsRow>
+}
 
 export function AudioTab({ settings }: SettingsPanelProps) {
   const { t, language } = useI18n()
@@ -97,6 +138,7 @@ export function AudioTab({ settings }: SettingsPanelProps) {
           </div>
         </SettingsRow>
         <AudioLevelRow label={t('settings.inputLevel')} level={preview.inputLevel} />
+        <DictationMicrophone settings={settings} />
       </SettingGroup>
 
       <SettingGroup legend={t('session.virtualCable')}>
