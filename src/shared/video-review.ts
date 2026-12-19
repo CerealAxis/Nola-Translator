@@ -7,7 +7,7 @@ import { glossaryPrompt, resolveGlossaryTerms } from './glossary-match'
 import { emptyGlossary } from './glossary'
 import { protectTranslation, emptyWordRules } from './word-rules'
 import { languageName } from './languages'
-import { localRulesEnabled, promptContext, renderPrompt, supportsTranslationOptimization } from './text-processing'
+import { activeRules, emptySceneRules, promptContext, renderPrompt, supportsTranslationOptimization } from './text-processing'
 import { missing, translatable } from './video-subtitles'
 import type { VideoCue } from './video-translation'
 import type { VideoProject } from './video-jobs'
@@ -20,7 +20,7 @@ export interface VideoServices {
   videoProcessing?(): Promise<TextProcessingConfig>
   videoWordRules?(): Promise<WordRulesDocument>
   videoPrepare?(scene: string, request: { text: string; source: string; target: string; model: string }, signal: AbortSignal,
-    document?: TextProcessingConfig): Promise<{ text: string; skip: boolean; glossary: boolean; protect: boolean; finish(text: string): Promise<string> }>
+    document?: TextProcessingConfig): Promise<{ text: string; skip: boolean; finish(text: string): Promise<string> }>
   infer(request: DirectModelRequest, signal: AbortSignal): Promise<DirectModelResult>
   generate(binding: string, prompt: string, system: string, signal: AbortSignal): Promise<string>
 }
@@ -101,27 +101,28 @@ export async function translateVideoProject(project: VideoProject, services: Vid
   const profile = settings.translation.customModels?.find(item =>
     'mt-custom:' + item.id === model || structured && ('custom:' + item.id === llm || item.id === llm))
   const values = config?.values ?? {}
-  const enabled = localRulesEnabled(values, 'video')
-  const optimize = enabled && values['scene:video'] !== false && supportsTranslationOptimization(model)
-  const library = optimize ? await services.videoGlossary?.() ?? emptyGlossary() : emptyGlossary()
+  const rulesForVideo = activeRules(values, 'video')
+  const optimize = supportsTranslationOptimization(model)
+  const glossary = { mode: 'selected' as const, libraryIds: optimize ? rulesForVideo.glossary : [] }
+  const preserve = optimize ? rulesForVideo : emptySceneRules
+  const library = glossary.libraryIds.length ? await services.videoGlossary?.() ?? emptyGlossary() : emptyGlossary()
   const settingsKey = Object.fromEntries(Object.entries(values).filter(([key]) =>
-    key === 'localRulesEnabled:video' || (key === 'localRules' && enabled && values['preprocess:video'] === true) ||
-    key === (structured ? 'prompt:subtitle' : 'prompt:general') || key === 'preprocess:video' || key === 'scene:video' ||
-      /^(?:enabled|rank|tables:|options:|script:)/.test(key)))
+    key === 'sceneRules:video' || (key === 'localRules' && rulesForVideo.regex.length) ||
+    /^(?:tables:|script:)/.test(key) && rulesForVideo.features.some(id => key.endsWith(':' + id))))
   const template = renderPrompt(structured ? 'subtitle' : 'general', values, { source, target })
   const modelKey = await videoDigest([model, profile, structured && settings.modelWorkspace, settingsKey, template])
   async function prepare(row: VideoCue, index: number) {
     const input = structured ? await services.videoPrepare?.('video', { source, target, text: row.source, model }, signal, config) : undefined
-    const protect = protectTranslation(!optimize || input?.protect === false ? emptyWordRules() : rules,
-      input?.text ?? row.source, source, { scenario: 'video' })
+    const protect = protectTranslation(rules,
+      input?.text ?? row.source, source, { scenario: 'video' }, preserve)
     const match = resolveGlossaryTerms(library, { text: protect.matchText, targetLanguage: target, context: { scenario: 'video' },
-      selection: { mode: !optimize || input?.glossary === false ? 'off' : 'auto' } })
+      selection: glossary })
     const reference = context(project, index)
     const dependencies = reference.map(ref => {
-      const prior = protectTranslation(optimize ? rules : emptyWordRules(), ref.text, source, { scenario: 'video' })
+      const prior = protectTranslation(rules, ref.text, source, { scenario: 'video' }, preserve)
       ref.text = prior.matchText
       const related = resolveGlossaryTerms(library, { text: prior.matchText, targetLanguage: target, context: { scenario: 'video' },
-        selection: { mode: optimize ? 'auto' : 'off' } })
+        selection: glossary })
       return [prior.signature, related.signature]
     })
     const key = await videoDigest([source, target, modelKey, row.source, input?.text, protect.signature, match.signature, reference, dependencies])

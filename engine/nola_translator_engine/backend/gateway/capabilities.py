@@ -367,4 +367,4 @@ class CallContext:
     task_mode: Literal["realtime", "offline"] = "realtime"
     max_concurrency: int = 1
     cloud_deadline: float | None = None
-    hotwords_enabled: bool = True
+    hotwords: list[str] = field(default_factory=list, repr=False)

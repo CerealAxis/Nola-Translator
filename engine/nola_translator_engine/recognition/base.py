@@ -15,27 +15,15 @@ from numpy.typing import NDArray
 from ..audio.resample import AudioFrame
 
 
-hotwords_enabled = ContextVar("hotwords_enabled", default=True)
+hotwords = ContextVar("hotwords", default=None)
 
 
 def local_hotwords() -> tuple[str, ...]:
-    if not hotwords_enabled.get():
-        return ()
+    selected = hotwords.get()
+    if selected is not None:
+        return _normalize_hotwords(selected)
     if os.environ.get("NOLA_TEXT_PROCESSING_PATH"):
-        from ..backend.text_processing import current_document
-
-        values = current_document().get("values", {})
-        if not values.get("hotwordsEnabled", True):
-            return ()
-        if "hotwordLibraries" in values:
-            libraries = values["hotwordLibraries"]
-            if not isinstance(libraries, list):
-                return ()
-            return _normalize_hotwords([
-                word for library in libraries
-                if isinstance(library, dict) and library.get("enabled") and isinstance(library.get("words"), list)
-                for word in library["words"]
-            ])
+        return ()
     root = os.environ.get("NOLA_TRANSLATOR_MODEL_DIR")
     if not root:
         return ()

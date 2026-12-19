@@ -191,6 +191,29 @@ const api: NolaTranslatorApi = {
     onVideoProgress: callback => subscribe('video:progress', callback),
   },
   gameTranslation: {
+    offline: {
+      startup: () => invoke('game:offline-startup'),
+      choose: folder => invoke('game:offline-choose', { folder }),
+      read: (id, path) => invoke('game:offline-read', { id, path }),
+      readTargets: (id, language, indices) => invoke('game:offline-read-targets', { id, language, indices }),
+      findTargets: (id, language, query) => invoke('game:offline-find-targets', { id, language, query }),
+      writeTargets: (id, language, targets) => invoke('game:offline-write-targets', { id, language, targets }),
+      close: id => invoke('game:offline-close', { id }),
+      font: (id, family) => invoke('game:offline-font', { id, family }),
+      begin: id => invoke('game:offline-begin', { id }),
+      async write(id, path, data) {
+        // Keep each WebView message below its single-request limit, on a base64 boundary.
+        const chunk = 2 * 1024 * 1024
+        for (let offset = 0; offset < data.length; offset += chunk) {
+          await invoke('game:offline-write', { id, path, offset, data: data.slice(offset, offset + chunk),
+            final: offset + chunk >= data.length })
+        }
+      },
+      finish: (id, options) => invoke('game:offline-finish', { id, ...options }),
+      abort: id => invoke('game:offline-abort', { id }),
+      openOutput: token => invoke('game:offline-open-output', { token }),
+      launch: (id, language) => invoke('game:offline-launch', { id, language }),
+    },
     snapshot: () => invoke('game:snapshot'),
     sources: () => invoke('game:sources'),
     command: command => invoke('game:command', command),

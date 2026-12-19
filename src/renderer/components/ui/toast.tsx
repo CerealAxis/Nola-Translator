@@ -42,10 +42,11 @@ function toastContent({ duration: _duration, title, description, ...props }: Toa
   const body = description.trim()
   if (!heading || heading === body) return { ...props, title: undefined, description: body }
   // Keep dynamic names and full sentences readable without truncating the diagnostic.
-  const eastAsian = /[\p{Script=Han}\p{Script=Hangul}\p{Script=Hiragana}\p{Script=Katakana}]/u.test(heading)
+  const titleText = props.type === 'loading' ? heading.replace(/\s+\d{1,3}%$/, '') : heading
+  const eastAsian = /[\p{Script=Han}\p{Script=Hangul}\p{Script=Hiragana}\p{Script=Katakana}]/u.test(titleText)
   const tooLong = eastAsian
-    ? Array.from(heading.replace(/\s/gu, '')).length > 8
-    : heading.length > 24 || heading.split(/\s+/u).length > 3
+    ? Array.from(titleText.replace(/\s/gu, '')).length > 8
+    : titleText.length > 24 || titleText.split(/\s+/u).length > 3
   if (tooLong || /[\r\n。！？；]|[.!?](?:\s|$)/u.test(heading)) {
     return { ...props, title: undefined, description: [heading, body].filter(Boolean).join('\n') }
   }

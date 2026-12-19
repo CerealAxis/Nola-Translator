@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useContext, useEffect, useRef, useState } from 'react'
 import type { MeetingModeSnapshot } from '../../../shared/meeting-mode'
 import { DEFAULT_MEETING_MODE } from '../../../shared/meeting-mode'
 import { CaptionStage } from '@/components/caption'
@@ -8,7 +8,7 @@ import { CaptionStatus } from '../workspace/LiveControls'
 import { useI18n } from '@/i18n'
 import { MEETING_READER_PATH, pathOf, useRoute } from '@/routes'
 import { actions, getBridge, stores, useStore } from '@/store'
-import { useSubtitleSegments } from '../settings/word-rules/useSubtitleSegments'
+import { MeetingSubtitles } from '../settings/word-rules/useSubtitleSegments'
 import { SessionBar } from '../workspace/SessionBar'
 import { WorkspaceToolbar, useWorkspaceOverlay } from '../workspace/WorkspaceToolbar'
 import { useMeetingCopy } from './meeting-copy'
@@ -27,8 +27,8 @@ export function MeetingReader({ starting = false }: { starting?: boolean }) {
   const current = useStore(stores.session, state => state.meeting?.surface === 'game' ? undefined : state.meeting)
   const snapshot = starting ? STARTING : current ?? IDLE
   const mode = useStore(stores.settings, state => state.settings?.meetingMode) ?? DEFAULT_MEETING_MODE
-  const subtitle = useSubtitleSegments(snapshot.segments ?? [], null, '*', 'meeting')
-  const { segments, speakers, onAssign } = useLiveSpeakers(snapshot.meetingId, snapshot.recordId, subtitle.segments)
+  const subtitles = useContext(MeetingSubtitles)
+  const { segments, speakers, onAssign } = useLiveSpeakers(snapshot.meetingId, snapshot.recordId, starting ? [] : subtitles ?? snapshot.segments ?? [])
   const sent = { uplink: new Map<string, number>(), downlink: new Map<string, number>() }
   const echoes = new Set<string>()
   for (const row of segments) {

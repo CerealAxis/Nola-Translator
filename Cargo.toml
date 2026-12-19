@@ -47,6 +47,7 @@ encoding_rs = "0.8"
 regex = "1"
 semver = "1"
 fontdb = { version = "0.23", default-features = false, features = ["fs", "fontconfig"] }
+ttf-parser = "0.25"
 rusqlite = { version = "0.37", features = ["bundled", "backup"] }
 
 [target.'cfg(target_os = "linux")'.dependencies]

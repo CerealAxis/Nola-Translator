@@ -1,5 +1,5 @@
 import { promptQuote } from './text-processing'
-import type { GlossaryContext, GlossaryDocument, GlossaryEntry, GlossaryHit, GlossaryLibrary, GlossaryMatch, GlossaryScope, GlossaryTerm, GlossaryTestRequest } from './glossary'
+import type { GlossaryDocument, GlossaryEntry, GlossaryHit, GlossaryLibrary, GlossaryMatch, GlossaryTerm, GlossaryTestRequest } from './glossary'
 
 export const normalizeGlossarySource = (value: string) => value.normalize('NFC').replace(/\s+/gu, ' ').trim()
 export const foldGlossarySource = (value: string) => value.toLowerCase().replace(/ß/g, 'ss').replace(/ς/g, 'σ')
@@ -33,28 +33,6 @@ export function glossaryDirections(entry: GlossaryEntry, targetLanguage?: string
 
 const blocksWord = (char: string | undefined) => !!char && /[\p{L}\p{N}\p{M}\p{Pc}]/u.test(char)
   && !/[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}\p{Script=Thai}\p{Script=Lao}\p{Script=Khmer}\p{Script=Myanmar}]/u.test(char)
-
-export function glossaryScopeMatches(scope: GlossaryScope, context: GlossaryContext): boolean {
-  if (scope.mode === 'global') return true
-  return scope.targets.some(target => {
-    if (target.kind === 'website') {
-      if (!context.pageUrl) return false
-      let url: URL
-      try { url = new URL(context.pageUrl) } catch { return false }
-      if (!['https:', 'http:'].includes(url.protocol)) return false
-      return target.patterns.length === 0 || target.patterns.some(pattern => {
-        const slash = pattern.indexOf('/')
-        const host = (slash < 0 ? pattern : pattern.slice(0, slash)).toLowerCase()
-        const rawPath = slash < 0 ? '' : pattern.slice(slash)
-        const path = rawPath.endsWith('/*') ? rawPath.slice(0, -2) : rawPath
-        const matchesHost = host.startsWith('*.') ? url.host === host.slice(2) || url.host.endsWith(`.${host.slice(2)}`) : url.host === host
-        return matchesHost && (!path || url.pathname === path || url.pathname.startsWith(path.endsWith('/') ? path : `${path}/`))
-      })
-    }
-    if (target.kind !== context.scenario) return false
-    return !('ids' in target) || target.ids === '*' || (!!context.projectId && target.ids.includes(context.projectId))
-  })
-}
 
 interface Candidate { entry: GlossaryEntry; library: GlossaryLibrary; libraryOrder: number; entryOrder: number }
 interface Trie { next: Map<string, Trie>; values: Candidate[]; nearby?: Candidate[] }
@@ -123,12 +101,11 @@ function nearbyHits(trie: Trie, raw: string, units: ReturnType<typeof indexedTex
 
 export function resolveGlossaryTerms(document: GlossaryDocument, request: GlossaryTestRequest, enforceRequestBudget = true): GlossaryMatch {
   const empty = { terms: [], hits: [], signature: '' }
-  if (!document.enabled || request.selection.mode === 'off') return empty
+  if (request.selection.mode === 'off' || (request.selection.mode === 'auto' && !document.enabled)) return empty
   const trie = node()
   let hasNearby = false
   for (const [libraryOrder, library] of document.libraries.entries()) {
-    if (!library.enabled || !glossaryScopeMatches(library.scope, request.context)
-      || (request.selection.mode === 'selected' && !request.selection.libraryIds.includes(library.id))) continue
+    if (request.selection.mode === 'selected' ? !request.selection.libraryIds.includes(library.id) : !library.enabled) continue
     for (const [entryOrder, entry] of library.entries.flatMap(row => glossaryDirections(row, request.targetLanguage)).entries()) {
       if (!entry.enabled || (entry.targetLanguage !== '*' && entry.targetLanguage !== request.targetLanguage)) continue
       const candidate = { entry, library, libraryOrder, entryOrder }

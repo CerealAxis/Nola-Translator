@@ -2,7 +2,7 @@ import { useEffect, useState, useSyncExternalStore } from 'react'
 import { notifyError } from '@/components/primitives/notify'
 import { resolveUiLanguage, translate } from '@/i18n'
 import { getBridge } from '@/store'
-import { defaultLocalRules, type LocalRule, supportsTranslationOptimization, textProcessingErrorKey, type TextProcessingConfig, type TextProcessingResult } from '../../../../shared/text-processing'
+import { defaultLocalRules, type LocalRule, emptySceneRules, processingValues, type SceneRules, hotwordsFit, type HotwordLibrary, textProcessingErrorKey, type TextProcessingConfig, type TextProcessingResult } from '../../../../shared/text-processing'
 import { optimization, pythonPre } from './text-processing-features'
 
 export interface Rule {
@@ -102,6 +102,11 @@ export async function writePreviewSetting(name: string, value: unknown): Promise
     update()
     return true
   }
+  if (name === 'hotwordLibraries' && Object.entries(committed?.values ?? {}).some(([key, selection]) =>
+    key.startsWith('sceneRules:') && !hotwordsFit(value as HotwordLibrary[], (selection as SceneRules).hotwords))) {
+    notifyError(translate('suite.hotwordLimit', resolveUiLanguage('auto', document.documentElement.lang || navigator.language)))
+    return false
+  }
   if (name === 'localRules') {
     const previous = new Map(readPreviewSetting(name, defaultLocalRules).map(rule => [rule.id, rule]))
     const changed = (value as LocalRule[]).filter(rule => {
@@ -146,13 +151,12 @@ export function usePreviewSetting<T>(name: string, fallback: T) {
   return [readPreviewSetting(name, fallback), (value: T) => writePreviewSetting(name, value)] as const
 }
 
-export function useTextProcessingEnabled(scene: string | undefined, model?: string) {
-  const [active] = usePreviewSetting('scene:' + scene, true)
-  const [enabled] = usePreviewSetting('localRulesEnabled:' + scene, true)
-  return enabled && active && supportsTranslationOptimization(model)
+export function useActiveRules(scene: string) {
+  const [rules] = usePreviewSetting('sceneRules:' + scene, emptySceneRules)
+  return rules.enabled ? rules : emptySceneRules
 }
 
-export function useProcessingPreview(input: string) {
+export function useProcessingPreview(input: string, rules?: SceneRules) {
   const revision = useSyncExternalStore(subscribe, () => version)
   const [output, setOutput] = useState('')
   const api = connection?.api
@@ -160,7 +164,10 @@ export function useProcessingPreview(input: string) {
     if (!api || !input) return
     let cancelled = false
     const timer = window.setTimeout(() => {
-      void api.preview(input).then(result => {
+      const localRules = readPreviewSetting('localRules', defaultLocalRules)
+      const preview = rules ? processingValues({ localRules }, rules.enabled ? rules : emptySceneRules)
+        : { localRules: localRules.map(rule => ({ ...rule, enabled: true })), enabled: { 'local-rules': true } }
+      void api.preview(input, preview).then(result => {
         if (cancelled) return
         setOutput(result.text)
         if (result.issues.length) toast(result.issues[0])
@@ -172,6 +179,6 @@ export function useProcessingPreview(input: string) {
       })
     }, 180)
     return () => { cancelled = true; window.clearTimeout(timer) }
-  }, [api, input, revision])
+  }, [api, input, revision, rules])
   return !api ? undefined : input ? output : ''
 }

@@ -7,6 +7,7 @@ import { byteBuffer } from './tts/adapters/sound'
 import type { PlaybackAck } from '../renderer/bridge/realtime-playback'
 import type { EngineEvent, SessionConfig } from '../shared/contracts'
 import type { GlossaryDocument } from '../shared/glossary'
+import { activeRules, type TextProcessingConfig } from '../shared/text-processing'
 import { realtimeGlossarySnapshot } from '../shared/realtime-glossary'
 import { realtimeWordRulesSnapshot, type WordRulesDocument } from '../shared/word-rules'
 import { mapSessionConfig, mapBrowserSessionConfig, type BackendSessionConfig } from '../shared/session-mapping'
@@ -96,10 +97,14 @@ type SpeechSession = Pick<Running, 'config' | 'settings'>
 const meetingVoices = new Map<string, Map<string, SpeechSession>>()
 
 export async function syncGlossary(invoke: Invoke) {
+  const { values } = await storeInvoke('text-processing:snapshot', [], invoke) as TextProcessingConfig
+  const scenes = ['quick-interpret', 'meeting', 'game:voice'].map(scene => activeRules(values, scene))
+  const terms = new Set(scenes.flatMap(scene => scene.glossary))
+  const protect = new Set(scenes.flatMap(scene => scene.protect))
   const document = await storeInvoke('glossary:snapshot', [], invoke) as GlossaryDocument
   const rules = await storeInvoke('word-rules:snapshot', [], invoke) as WordRulesDocument
-  const { libraries } = realtimeGlossarySnapshot(document)
-  await invoke('realtime:glossary', [[...libraries, ...realtimeWordRulesSnapshot(rules)]])
+  const { libraries } = realtimeGlossarySnapshot(document, terms)
+  await invoke('realtime:glossary', [[...libraries, ...realtimeWordRulesSnapshot(rules, protect)]])
 }
 
 async function speechSnapshot(config: BackendSessionConfig, settings: AppSettings, invoke: Invoke, language: string) {
@@ -172,6 +177,7 @@ function setup(invoke: Invoke) {
     }),
     listen('glossary:changed', refresh),
     listen('word-rules:changed', refresh),
+    listen('text-processing:changed', refresh),
   ])
 }
 

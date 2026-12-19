@@ -5,10 +5,7 @@ import { LANGUAGE_CODES } from '../shared/languages'
 import { captionLanguages, selectedCaptions, shareAction, type ShareState } from '../shared/caption-sharing'
 import type { CaptionSegment, EngineEvent, SessionConfig } from '../shared/contracts'
 import type { MeetingModeSettings, MeetingModeSnapshot } from '../shared/meeting-mode'
-import type { WordRulesDocument } from '../shared/word-rules'
-import { projectSubtitleSegments } from '../shared/subtitle-word-rules'
 import { workspaceClock } from './realtime'
-import { storeInvoke } from './stores/adapter'
 
 type Invoke = (channel: string, args: unknown[]) => Promise<unknown>
 type Scene = NonNullable<ShareState['scene']>
@@ -27,12 +24,10 @@ function syncClock(invoke: Invoke, meeting?: MeetingModeSnapshot) {
 }
 let generation = 0
 let pending = Promise.resolve()
-const recent: CaptionSegment[] = []
 const lines = new Map<string, Array<{ source: string; target: string; at: number; id: string }>>()
 const last = new Map<string, string>()
 function clear(invoke: Invoke) {
   generation++
-  recent.length = 0
   lines.clear()
   last.clear()
   if (obs) void invoke('obs:lines', [Object.fromEntries(tracks.map(key => [key, []]))]).catch(console.error)
@@ -62,25 +57,14 @@ function caption(invoke: Invoke, segment: CaptionSegment) {
   if (last.get(key) === signature) return
   if (last.size >= 4096) last.delete(last.keys().next().value!)
   last.set(key, signature)
-  const index = recent.findIndex(s => s.segmentId === segment.segmentId && s.direction === segment.direction)
-  if (index >= 0) {
-    if (recent[index].revision > segment.revision) return
-    recent.splice(index, 1)
-  }
-  recent.push(segment)
-  if (recent.length > 6) recent.shift()
-  const snapshot = [...recent]
   const epoch = generation
   pending = pending.then(async () => {
-    const rules = await storeInvoke('word-rules:snapshot', [], invoke) as WordRulesDocument
     if (epoch !== generation) return
-    const line = projectSubtitleSegments(rules, snapshot, segment.sourceLanguage, scene === 'workspace' ? 'realtime' : 'meeting').at(-1)
-    if (!line) return
     if (shared && segment.isFinal && segment.captureTimed) {
-      const translations = Object.fromEntries(line.translations.filter(t => t.state === 'complete' && t.text?.trim()).map(t => [t.targetLanguage, t.text!.trim()]))
-      await invoke('share:publish', [{ session, id: segment.segmentId, revision: segment.revision, source: line.sourceText.trim(),
+      const translations = Object.fromEntries(segment.translations.filter(t => t.state === 'complete' && t.text?.trim()).map(t => [t.targetLanguage, t.text!.trim()]))
+      await invoke('share:publish', [{ session, id: segment.segmentId, revision: segment.revision, source: segment.sourceText.trim(),
         lane: scene === 'meeting' ? segment.direction : scene, started: segment.startedAtMs,
-        sourceLanguage: line.sourceLanguage, translations, time: Date.now() }])
+        sourceLanguage: segment.sourceLanguage, translations, time: Date.now() }])
     }
     if (scene === 'face' || !obs?.[scene] || epoch !== generation) return
     const style = obs.style
@@ -91,11 +75,11 @@ function caption(invoke: Invoke, segment: CaptionSegment) {
       for (const track of tracks) {
         const [kind, filter] = track.split(':')
         if (scene !== kind || (filter && scene === 'meeting' && segment.direction !== filter)) continue
-        const targets = line.translations.filter(t => scene === 'meeting' ||
+        const targets = segment.translations.filter(t => scene === 'meeting' ||
           (selected?.includes(t.targetLanguage) && (!filter || filter === t.targetLanguage)))
         if (filter && scene === 'workspace' && !targets.length) continue
         const rows = (lines.get(track) ?? []).filter(r => r.id !== key && (!style.duration || Date.now() - r.at < style.duration * 1000))
-        const original = selected && !selected.includes('source') ? '' : line.sourceText
+        const original = selected && !selected.includes('source') ? '' : segment.sourceText
         const translated = targets.filter(t => t.state !== 'failed').map(t => t.text).filter(Boolean).join('\n')
         if (original || translated) rows.push({ id: key, source: original, target: translated, at: Date.now() })
         lines.set(track, rows.slice(-6))
@@ -122,20 +106,25 @@ export function prepareCaptions(channel: string, args: unknown[]) {
       ...(config.uplinkEnabled ? [config.remoteLanguage] : []), ...config.extraTargets ?? []]
   }
 }
+let output: ((segment: CaptionSegment) => void) | undefined
+export function publishCaptions(sessionId: string | null | undefined, segments: readonly CaptionSegment[]) {
+  if (!sessionId || sessionId !== source.session || source.paused) return
+  for (const segment of segments.slice(-6)) output?.(segment)
+}
+
 export async function bootCaptions(invoke: Invoke) {
+  output = segment => caption(invoke, segment)
   await listen<[EngineEvent]>('engine:event', ({ payload: [event] }) => {
     if (event.type === 'sessionStarted') session(invoke, 'workspace', event.sessionId, workspaceTargets)
     if (event.type === 'sessionStopped') session(invoke, 'workspace')
     if (event.type === 'status' && source.scene === 'workspace' && (event.code === 'paused' || event.code === 'listening')) {
       session(invoke, 'workspace', source.session, workspaceTargets, event.code === 'paused')
     }
-    if (event.type === 'caption' && event.sessionId === source.session) caption(invoke, event.segment)
   })
   await listen<[MeetingModeSnapshot]>('meeting-mode:changed', ({ payload: [event] }) => {
     if (event.surface !== 'meeting' || event.state !== 'running' || !event.meetingId) return session(invoke, 'meeting')
     session(invoke, 'meeting', event.meetingId, meetingTargets, event.paused)
     syncClock(invoke, event)
-    for (const row of event.segments?.slice(-6) ?? []) caption(invoke, row)
   })
 }
 export async function broadcastInvoke(channel: string, args: unknown[], invoke: Invoke) {

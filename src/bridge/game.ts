@@ -307,7 +307,7 @@ class Game {
 }
 let controller: Promise<Game> | undefined
 export async function gameInvoke(channel: string, args: unknown[], invoke: Invoke): Promise<unknown> {
-  if (getCurrentWindow().label !== 'main') return desktop(channel, ...args)
+  if (getCurrentWindow().label !== 'main' || channel.startsWith('game:offline-')) return desktop(channel, ...args)
   const game = await (controller ??= new Game(invoke).init())
   if (channel === 'game:snapshot') return game.state
   if (channel === 'game:command') return game.command(args[0])

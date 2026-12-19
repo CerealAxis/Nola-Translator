@@ -1,22 +1,21 @@
-import { useEffect, useState, type ReactNode } from 'react'
+import { useContext, useEffect, useState } from 'react'
 import { Settings2 } from 'lucide-react'
 import { Badge } from '@/components/ui/badge'
 import { Spinner } from '@/components/ui/spinner'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
-import { notifyError } from '@/components/primitives/notify'
 import { useI18n, type TranslationKey } from '@/i18n'
 import type { Route, TextProcessingLibrary } from '@/routes'
 import { getBridge } from '@/store'
 import type { GlossaryDocument } from '../../../../shared/glossary'
 import { HotwordLibraries } from './HotwordLibraries'
 import type { HotwordLibrary } from '../../../../shared/text-processing'
-import { SettingGroup, SettingSwitch } from '../SettingsPage'
+import { SettingGroup } from '../SettingsPage'
 import { SettingsRow } from '../SettingsRow'
 import { GlossaryTab } from '../glossary/GlossaryTab'
 import { WordRulesTab } from '../word-rules/WordRulesTab'
 import { useWordRules } from '../word-rules/useWordRules'
-import { ProcessingIconButton, ProcessingNotFound, textProcessingPath, useProcessingNavigate } from './ProcessingPage'
+import { ProcessingIconButton, ProcessingNotFound, RuleSelection, RuleSwitch, textProcessingPath, useProcessingNavigate } from './ProcessingPage'
 import { TextProcessingEditor } from './TextProcessingEditor'
 import { LocalRules } from './LocalRules'
 import { optimization, pythonPre, type ProcessingFeature } from './text-processing-features'
@@ -47,8 +46,7 @@ function LibraryRows() {
   const { t } = useI18n()
   const glossary = getBridge()?.glossary
   const [document, setDocument] = useState<GlossaryDocument>()
-  const { api, document: words, failed, refresh } = useWordRules()
-  const [busy, setBusy] = useState({ glossary: false, words: false })
+  const { document: words } = useWordRules()
 
   useEffect(() => {
     if (!glossary) return
@@ -63,38 +61,13 @@ function LibraryRows() {
     return () => { active = false; unsubscribe() }
   }, [glossary])
 
-  async function toggle(library: TextProcessingLibrary, enabled: boolean) {
-    const group = library === 'glossary' ? 'glossary' : 'words'
-    setBusy(current => ({ ...current, [group]: true }))
-    const operationId = crypto.randomUUID()
-    try {
-      if (library === 'glossary' && glossary && document) {
-        const updated = await glossary.command({
-          operationId, expectedRevision: document.revision, command: { action: 'setEnabled', enabled },
-        })
-        setDocument(current => !current || updated.revision >= current.revision ? updated : current)
-      } else if (api) {
-        await api.command({
-          operationId, expectedRevision: words.revision,
-          command: { action: 'setEnabled', kind: library === 'preserve-words' ? 'preserve' : 'mask', enabled },
-        })
-        await refresh()
-      }
-    } catch (cause) {
-      notifyError(t('suite.actionFailed'), { cause })
-    } finally {
-      setBusy(current => ({ ...current, [group]: false }))
-    }
-  }
-
   return Object.entries(libraryLabels).map(([raw, title]) => {
     const library = raw as TextProcessingLibrary
     const label = t(title)
-    const checked = library === 'glossary' ? document?.enabled
-      : library === 'preserve-words' ? words.preserveEnabled : words.maskEnabled
-    const count = library === 'glossary'
-      ? document?.libraries.length ?? 0
-      : words.libraries.filter(item => item.kind === (library === 'preserve-words' ? 'preserve' : 'mask')).length
+    const group = library === 'glossary' ? 'glossary' : library === 'preserve-words' ? 'protect' : 'mask'
+    const items = group === 'glossary' ? document?.libraries ?? []
+      : words.libraries.filter(item => item.kind === (group === 'protect' ? 'preserve' : 'mask'))
+    const count = items.length
     return (
       <SettingsRow key={library} label={
         <span className="inline-flex flex-wrap items-center gap-2">
@@ -106,9 +79,7 @@ function LibraryRows() {
           nativeButton={false} render={<a href={textProcessingPath + '/' + library} />}>
           <Settings2 />
         </ProcessingIconButton>
-        <SettingSwitch ariaLabel={label} isSelected={checked ?? false}
-          isDisabled={busy[library === 'glossary' ? 'glossary' : 'words'] || (library === 'glossary' ? !document : !api || failed)}
-          onChange={value => void toggle(library, value)} />
+        <RuleSwitch group={group} label={label} ids={items.map(item => item.id)} />
       </SettingsRow>
     )
   })
@@ -117,7 +88,6 @@ function LibraryRows() {
 function RecognitionRules() {
   const { t } = useI18n()
   const [libraries] = usePreviewSetting<HotwordLibrary[]>('hotwordLibraries', [])
-  const [enabled, setEnabled] = usePreviewSetting('hotwordsEnabled', true)
   const label = t('suite.hotwordLibraries')
   return <div className="settings-panel">
     <SettingGroup legend={t('suite.recognitionOptimize')}>
@@ -129,7 +99,7 @@ function RecognitionRules() {
           render={<a href={textProcessingPath + '/hotwords'} />}>
           <Settings2 />
         </ProcessingIconButton>
-        <SettingSwitch ariaLabel={label} isSelected={enabled} onChange={setEnabled} />
+        <RuleSwitch group="hotwords" label={label} ids={libraries.map(item => item.id)} />
       </SettingsRow>
     </SettingGroup>
   </div>
@@ -137,11 +107,11 @@ function RecognitionRules() {
 
 const optimizePath = textProcessingPath + '/optimization'
 
-export function TextProcessingTab({ route, sectionControl }: { route: Route; sectionControl?: ReactNode }) {
+export function TextProcessingTab({ route }: { route: Route }) {
   const navigate = useProcessingNavigate()
   const { t } = useI18n()
   const ready = useTextProcessingReady()
-  const [enabled, saveEnabled] = usePreviewSetting<Record<string, boolean>>('enabled', {})
+  const selection = useContext(RuleSelection)
   const summarize = useFeatureSummary()
 
   const library = route.textProcessingLibrary
@@ -203,25 +173,20 @@ export function TextProcessingTab({ route, sectionControl }: { route: Route; sec
         descriptionTooltip={Boolean(tooltipDesc)}
       >
         {renderFeatureAction(feature, label)}
-        <SettingSwitch
-          ariaLabel={label}
-          isSelected={enabled[feature.id] ?? false}
-          onChange={checked => saveEnabled({ ...enabled, [feature.id]: checked })}
-        />
+        <RuleSwitch group="features" label={label} ids={[feature.id]} />
       </SettingsRow>
     )
   }
 
   return (
-    <Tabs data-route-tabs={sectionControl ? undefined : ''} value={route.textProcessingSection ?? 'preprocess'}
+    <Tabs data-route-tabs={selection ? undefined : ''} value={route.textProcessingSection ?? 'preprocess'}
       onValueChange={value => navigate(value === 'preprocess' ? textProcessingPath : textProcessingPath + '/' + value)}>
       <div className="flex min-w-0 flex-wrap items-center justify-between gap-2">
         <TabsList className="text-processing-tabs">
-          <TabsTrigger value="preprocess">{t('suite.textPreprocess')}</TabsTrigger>
-          <TabsTrigger value="recognition">{t('suite.recognitionOptimize')}</TabsTrigger>
-          <TabsTrigger value="optimization">{t('suite.textOptimize')}</TabsTrigger>
+          <TabsTrigger disabled={selection?.support.preprocess === false} value="preprocess">{t('suite.textPreprocess')}</TabsTrigger>
+          <TabsTrigger disabled={selection?.support.recognition === false} value="recognition">{t('suite.recognitionOptimize')}</TabsTrigger>
+          <TabsTrigger disabled={!!selection && !selection.support.optimization && !selection.support.mask} value="optimization">{t('suite.textOptimize')}</TabsTrigger>
         </TabsList>
-        {sectionControl}
       </div>
       <TabsContent value="recognition" className="text-processing-panel">
         <RecognitionRules />
@@ -232,7 +197,7 @@ export function TextProcessingTab({ route, sectionControl }: { route: Route; sec
       <TabsContent value="optimization" className="text-processing-panel">
         <div className="settings-panel">
           <SettingGroup legend={t('suite.textRules')}>
-            {optimization.map(item => row(item))}
+            {optimization.filter(item => selection || item.editor).map(item => row(item))}
           </SettingGroup>
           <SettingGroup legend={t('suite.textLibraries')}>
             <LibraryRows />

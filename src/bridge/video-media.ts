@@ -58,6 +58,7 @@ export async function processVideo(request: VideoRequest, hash: MediaSource, des
     if (!options[kind]) throw new Error('VIDEO_MODEL_' + kind)
     return admit(services, kind, options[kind], signal, () => services.infer({
       id: crypto.randomUUID(), model: options[kind], taskMode: 'offline', kind, source, target, ...data,
+      ...(scenario === 'meeting' && { textScene: 'recording' as const }),
     }, signal))
   }
 

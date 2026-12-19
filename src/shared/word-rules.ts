@@ -1,3 +1,4 @@
+import type { SceneRules } from './text-processing'
 import { z } from 'zod'
 import {
   glossaryContextSchema,
@@ -8,7 +9,7 @@ import {
   type GlossarySelection,
   type GlossaryTerm,
 } from './glossary'
-import { foldGlossarySource, glossaryScopeMatches, normalizeGlossarySource, resolveGlossaryTerms } from './glossary-match'
+import { foldGlossarySource, normalizeGlossarySource, resolveGlossaryTerms } from './glossary-match'
 import { exportGlossaryCsv, parseGlossaryCsv } from './glossary-csv'
 
 export const wordRuleKindSchema = z.enum(['preserve', 'mask'])
@@ -41,16 +42,6 @@ export const wordRuleLibrarySchema = z
     entries: z.array(wordRuleEntrySchema).max(20000),
   })
   .strict()
-  .refine(
-    (value) =>
-      value.scope.mode === 'global' ||
-      value.scope.targets.every((target) =>
-        value.kind === 'mask'
-          ? target.kind === 'realtime' || target.kind === 'meeting' || target.kind === 'game' || target.kind === 'video'
-          : target.kind !== 'website',
-      ),
-    'invalidScope',
-  )
 export const wordRulesDocumentSchema = z
   .object({
     schemaVersion: z.literal(1),
@@ -271,8 +262,12 @@ export function protectTranslation(
   value: string,
   language: string,
   context: z.infer<typeof glossaryContextSchema>,
-  selection: GlossarySelection = { mode: 'auto' },
+  selection: GlossarySelection | SceneRules = { mode: 'auto' },
 ) {
+  if ('protect' in selection) {
+    document = sceneWordRules(document, selection)
+    selection = { mode: 'auto' }
+  }
   const match = resolveWordRules(document, {
     kind: 'preserve',
     text: value,
@@ -308,6 +303,17 @@ export function protectTranslation(
     },
   }
 }
+export function sceneWordRules(document: WordRulesDocument, rules: Pick<SceneRules, 'protect' | 'mask' | 'wordOverrides'>) {
+  const libraries = document.libraries.filter(library =>
+    (library.kind === 'mask' ? rules.mask : rules.protect).includes(library.id))
+  return { ...document, maskEnabled: !!rules.mask.length, preserveEnabled: !!rules.protect.length,
+    libraries: libraries.map(library => ({ ...library, enabled: true,
+      entries: rules.wordOverrides ? library.entries.map(entry => ({
+        ...entry, enabled: rules.wordOverrides?.[entry.id] ?? entry.enabled,
+      })) : library.entries,
+    })) }
+}
+
 export function maskSubtitle(
   document: WordRulesDocument,
   value: string,
@@ -356,29 +362,21 @@ export function preservedGlossaryTerms(
     ),
   ].map((actual) => ({ source: actual, target: '', caseSensitive: true, mode: 'keep' }))
 }
-export function realtimeWordRulesSnapshot(document: WordRulesDocument, context: z.infer<typeof glossaryContextSchema> = { scenario: 'realtime' }) {
-  return document.preserveEnabled
-    ? document.libraries
-        .filter(
-          (library) =>
-            library.kind === 'preserve' &&
-            library.enabled &&
-            glossaryScopeMatches(library.scope, context),
-        )
-        .map((library) =>
-          library.entries
-            .filter((entry) => entry.enabled)
-            .map((entry) => ({
-              source: entry.text,
-              target: '',
-              caseSensitive: entry.caseSensitive,
-              mode: 'keep' as const,
-              targetLanguage: '*',
-              sourceLanguage: entry.language,
-              preserve: true,
-            })),
-        )
-    : []
+export function realtimeWordRulesSnapshot(document: WordRulesDocument, ids: Set<string>) {
+  return document.libraries.filter(library => library.kind === 'preserve' && ids.has(library.id))
+    .map((library) =>
+      library.entries
+        .map((entry) => ({
+          entryId: entry.id, enabled: entry.enabled,
+          libraryId: library.id, source: entry.text,
+          target: '',
+          caseSensitive: entry.caseSensitive,
+          mode: 'keep' as const,
+          targetLanguage: '*',
+          sourceLanguage: entry.language,
+          preserve: true,
+        })),
+    )
 }
 export function parseWordRulesCsv(content: string) {
   const parsed = parseGlossaryCsv(content)

@@ -19,6 +19,9 @@ import { LanguageDirectionSelect } from '@/components/primitives/LanguageDirecti
 import { notifyError } from '@/components/primitives/notify'
 import { SettingSelect } from '../settings/SettingsPage'
 import { ModelAvailabilityLabel } from '../workspace/ModelAvailabilityLabel'
+import { useWordRules } from '../settings/word-rules/useWordRules'
+import { useActiveRules } from '../settings/text-processing/text-processing-preview'
+import { maskSubtitle, sceneWordRules } from '../../../shared/word-rules'
 import { TextProcessingSceneField } from '../settings/text-processing/TextProcessingSceneField'
 import { useModelOptions } from '@/model-options'
 import { canSpeak } from '@/components/tts/use-voice-compatibility'
@@ -58,6 +61,8 @@ export function useFaceConversation(initial: MeetingModeSettings, enabled: boole
   const [devices, setDevices] = useState<MediaDeviceInfo[]>([])
   const [active, setActive] = useState<Side>()
   const [busy, setBusy] = useState(false)
+  const { document: words } = useWordRules()
+  const rules = useActiveRules('meeting')
   const [rows, setRows] = useState<Cue[]>([])
   const turn = useRef<Turn | null>(null)
   const player = useRef<HTMLAudioElement | null>(null)
@@ -193,10 +198,13 @@ export function useFaceConversation(initial: MeetingModeSettings, enabled: boole
         transcript.current ??= { title: copy('face'), sourceLanguage: mode.localLanguage, targetLanguage: mode.remoteLanguage, cues: [] }
         transcript.current.cues.push(cue)
       }
-      setRows(previous => [...previous, cue])
+      const selected = sceneWordRules(words, rules)
+      const caption = { ...cue, source: maskSubtitle(selected, cue.source, source, 'meeting'),
+        target: maskSubtitle(selected, cue.target, target, 'meeting') }
+      setRows(previous => [...previous, caption])
       share({ action: 'faceCaption', session: shareId.current, id: current.id,
-        started: performance.timeOrigin + current.start, source: cue.source, sourceLanguage: source,
-        language: target, text: translated.text })
+        started: performance.timeOrigin + current.start, source: caption.source, sourceLanguage: source,
+        language: target, text: caption.target })
       if (!speech) return
       const result = await api.directModel({ id: current.id, kind: 'tts', scenario: 'meeting', model: tts, source, target,
         text: translated.text, voiceRef: voiceFor(side) })

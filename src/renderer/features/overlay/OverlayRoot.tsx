@@ -1,5 +1,6 @@
 import { useWordRules } from '../settings/word-rules/useWordRules'
-import { useTextProcessingEnabled } from '../settings/text-processing/text-processing-preview'
+import { sceneWordRules } from '../../../shared/word-rules'
+import { useActiveRules } from '../settings/text-processing/text-processing-preview'
 import { useDisplayLanguage } from '../workspace/display-language'
 import { maskSubtitleTracks } from '../../../shared/subtitle-word-rules'
 /**
@@ -35,7 +36,6 @@ import { Card } from '@/components/ui/card'
 import { Lock, Minus, Monitor, Pin, PinOff, SlidersHorizontal, Unlock, X } from 'lucide-react'
 
 import { DEFAULT_SETTINGS, NO_TRANSLATION_LANGUAGE } from '@/bridge'
-import { followGatewayBinding, quickGatewayBinding, sceneModelBinding } from '../../../shared/model-policy'
 import { DEFAULT_MEETING_MODE } from '../../../shared/meeting-mode'
 import { formatChineseCaption } from '@/chinese-script'
 import { actions, getBridge, sessionStore, stores, useStore } from '@/store'
@@ -72,12 +72,7 @@ export function OverlayRoot() {
   const meetingActive = !!meeting && ['running', 'starting', 'stopping', 'unknown'].includes(meeting.state)
   const gameVoice = meetingActive && meeting.surface === 'game'
   const subtitleScenario = gameVoice ? 'game' : meetingActive ? 'meeting' : 'realtime'
-  const model = useStore(stores.settings, ({ settings }) => {
-    if (!settings) return undefined
-    return meetingActive ? followGatewayBinding(settings, 'mt') : quickGatewayBinding(settings, 'mt') ?? sceneModelBinding(settings, 'mt')
-  })
-  const processingActive = useTextProcessingEnabled(gameVoice ? 'game:voice' : meetingActive ? 'meeting' : 'quick-interpret', model)
-  const wordRules = processingActive ? words : { ...words, maskEnabled: false }
+  const wordRules = sceneWordRules(words, useActiveRules(gameVoice ? 'game:voice' : meetingActive ? 'meeting' : 'quick-interpret'))
   const captionScope = gameVoice ? meeting.captionScope ?? 'both' : meetingSettings.captionScope
   const meetingRows = meeting?.segments?.filter(segment => captionScope === 'both' || segment.direction === captionScope) ?? []
   const session = meetingActive ? { ...quick, status: 'running' as const, sessionId: meeting.meetingId ?? null, segments: meetingRows, interim: null } : quick

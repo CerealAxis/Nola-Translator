@@ -20,6 +20,7 @@ import { FeedbackProvider } from './features/feedback/FeedbackProvider'
 import { ScreenTranslationNotice } from './features/screen/ScreenTranslationNotice'
 import { GameTranslationNotice } from './features/game/GameTranslationNotice'
 import { GameUnityNotice } from './features/game/GameUnityNotice'
+import { offlineText } from './features/game/offline-text'
 import { stores, useStore } from './store'
 import { clearDesktopAppearancePreview } from './theme/desktop-material'
 import type { RoutesProps } from './routes'
@@ -38,6 +39,7 @@ const ScreenTranslationPage = lazy(() => import('./features/screen/ScreenTransla
 const ComicTranslationPage = lazy(() => import('./features/comic/ComicFrontendPage').then(module => ({ default: module.ComicFrontendPage })))
 const GameTranslationPage = lazy(() => import('./features/game/GameTranslationPage').then(module => ({ default: module.GameTranslationPage })))
 const GameTranslationDemoPage = lazy(() => import('./features/game/demo/GameTranslationDemoPage'))
+const GameOfflinePage = lazy(() => import('./features/game/GameOfflinePage'))
 const RecordsPage = lazy(() => import('./features/records').then(module => ({ default: module.RecordsPage })))
 const RecordDetailPage = lazy(() => import('./features/records').then(module => ({ default: module.RecordDetailPage })))
 const ModelsPage = lazy(() => import('./features/models/preview/ModelPreviewPage'))
@@ -132,7 +134,8 @@ function ComicRoutePage() {
 }
 
 function GameRoutePage() {
-  const { gameId } = useRoute()
+  const { gameId, gameOffline } = useRoute()
+  if (gameOffline) return <GameOfflinePage />
   return gameId ? <GameTranslationPage gameId={gameId} /> : <GameTranslationDemoPage />
 }
 
@@ -181,6 +184,15 @@ export function useApplicationNavigation(): AppShellNavigationItem[] {
     ...voiceMenu('voice-assistant'),
     { id: 'workbench', label: t('workbench.title'), icon: MessagesSquare, onPress: () => navigate(pathOf('workbench')) },
   ]
+  const gameLabels = offlineText(language)
+  const offlinePath = '#/game-translation/offline'
+  const gameMenu: AppShellNavigationItem['submenu'] = [
+    { id: 'game-live', icon: Gamepad2, label: gameLabels('live'),
+      active: route === 'game-translation-demo' || route === 'game-translation' && path !== offlinePath,
+      onPress: () => navigate(pathOf('game-translation')) },
+    { id: 'game-offline', icon: FileText, label: gameLabels('offline'),
+      active: path === offlinePath, onPress: () => navigate(offlinePath) },
+  ]
   const fileMenu = ([
     ['video-translation', Clapperboard],
     ['recording-translation', FileAudio],
@@ -198,7 +210,7 @@ export function useApplicationNavigation(): AppShellNavigationItem[] {
     ['features', 'voice-assistant', t('nav.assistant'), Sparkles, pathOf('voice-assistant'), assistantMenu],
     ['features', 'workspace', t('nav.workspace'), AudioLines, pathOf('overlay')],
     ['features', 'meeting', t('meeting.navTitle'), Headphones, meetingOpen ? MEETING_READER_PATH : pathOf('meeting')],
-    ['features', 'game-translation', t('suite.gameTitle'), Gamepad2, '#/game-translation'],
+    ['features', 'game-translation', t('suite.gameTitle'), Gamepad2, '#/game-translation', gameMenu],
     ['features', 'file-translation', t('nav.fileTranslation'), Files, pathOf('video-translation'), fileMenu],
     ['features', 'screen-translation', t('screen.navTitle'), ScanText, '#/screen-translation'],
     ['features', 'records', t('nav.records'), History, '#/records'],

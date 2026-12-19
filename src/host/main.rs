@@ -305,6 +305,20 @@ fn shutdown(app: &AppHandle, restart: bool, flushed: bool) {
 }
 
 fn main() {
+    let mut args = std::env::args_os().skip(1);
+    if args.next().is_some_and(|arg| arg == "--play-exported-web") {
+        let result = match (args.next(), args.next(), args.next()) {
+            (Some(directory), Some(entry), None) => game::play_exported_web(
+                std::path::Path::new(&directory), std::path::Path::new(&entry),
+            ),
+            _ => Err("invalidGamePath".into()),
+        };
+        if let Err(cause) = result {
+            eprintln!("Could not start the exported web game: {cause}");
+            std::process::exit(1);
+        }
+        return;
+    }
     tauri::Builder::default()
         .plugin(tauri_plugin_single_instance::init(|app, _, _| {
             let _ = windows::show(app, "main");

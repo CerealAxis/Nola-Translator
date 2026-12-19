@@ -129,6 +129,23 @@
   border-top: 1px solid var(--border);
 }
 
+.video-language-field > span:first-child {
+  font-family: var(--font-ui);
+  font-size: var(--text-body);
+  font-weight: var(--font-weight-medium);
+  line-height: var(--leading-body);
+  letter-spacing: var(--tracking-body);
+  color: var(--foreground);
+}
+
+.video-settings > .card__content > .local-rules-field {
+  min-height: calc(var(--field-control-height) + var(--space-2));
+}
+
+.video-settings > .card__content + .card__content {
+  margin-top: calc(-1 * var(--label-gap));
+}
+
 :root[data-reduce-motion="true"] .video-settings [data-slot="collapsible-content"] {
   transition: none;
 }

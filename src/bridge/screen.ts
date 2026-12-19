@@ -9,7 +9,7 @@ import type { ModelGatewaySnapshot } from '../shared/model-gateway'
 import type { AppSettings } from '../shared/settings'
 import { followGatewayBinding } from '../shared/model-policy'
 import { normalizeThrownError } from '../shared/ipc-error'
-import { protectTranslation, emptyWordRules, type WordRulesDocument } from '../shared/word-rules'
+import { protectTranslation, type WordRulesDocument } from '../shared/word-rules'
 import { resolveGlossaryTerms } from '../shared/glossary-match'
 import type { GlossaryDocument, GlossaryContext } from '../shared/glossary'
 import type { TextProcessingConfig } from '../shared/text-processing'
@@ -40,7 +40,6 @@ export async function translation(invoke: Invoke, config: ScreenConfig, gameId?:
   const context: GlossaryContext = gameId
     ? { scenario: 'game', projectId: gameId === 'translation' ? transientGameId : gameId }
     : { scenario: 'screen' }
-  const library = { ...glossary, libraries: glossary.libraries.filter(item => item.enabled) }
   const processing = textProcessing(invoke, doc)
   return {
     ocr, gateway, direct: settings.modelGateway.loadMode === 'direct',
@@ -48,10 +47,9 @@ export async function translation(invoke: Invoke, config: ScreenConfig, gameId?:
     async infer(text: string, signal: AbortSignal) {
       const prepared = await processing.prepare(gameId ? 'game:' + gameId : 'screen', { model, source, target, text, kind: type }, signal)
       if (prepared.skip) return prepared.text || text
-      const protection = protectTranslation(prepared.protect === false ? emptyWordRules() : rules,
-        prepared.text, source, context, prepared.selection ?? config.excludedSelection)
-      const terms = prepared.glossary === false ? [] : resolveGlossaryTerms(library, { text: protection.matchText,
-        targetLanguage: target, context, selection: prepared.selection ?? config.glossarySelection }).terms
+      const protection = protectTranslation(rules, prepared.text, source, context, prepared.wordRules)
+      const terms = resolveGlossaryTerms(glossary, { text: protection.matchText,
+        targetLanguage: target, context, selection: prepared.glossary }).terms
       signal.throwIfAborted()
       const result = await invoke('app:direct-model', [{ id: uuid(), kind: 'mt', model, taskMode: 'realtime',
         text: protection.text, source, target, glossary: terms }, false]) as { text: string }

@@ -40,7 +40,7 @@ export function gameIssueKey(error: unknown): TranslationKey {
   return Object.entries(gameIssueKeys).find(([code]) => code === message)?.[1] ?? 'suite.actionFailed'
 }
 
-function GamePages({ current, total, setPage, label }: { current: number; total: number; setPage(page: number): void; label: string }) {
+export function GamePages({ current, total, setPage, label }: { current: number; total: number; setPage(page: number): void; label: string }) {
   const { t } = useI18n()
   if (total < 2) return null
   return <Pagination aria-label={label}><PaginationContent>{pageNumbers(current, total).map(page =>

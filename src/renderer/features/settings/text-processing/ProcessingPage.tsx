@@ -1,7 +1,3 @@
-import { Select as SelectPrimitive } from '@base-ui/react/select'
-import { Badge } from '@/components/ui/badge'
-import { Select, SelectContent, SelectGroup, SelectItem } from '@/components/ui/select'
-import type { GlossaryScope } from '../../../../shared/glossary'
 import { ArrowLeft } from 'lucide-react'
 import { createContext, Fragment, useContext, useEffect, useRef, type ComponentProps, type ReactNode } from 'react'
 import {
@@ -12,7 +8,11 @@ import {
   BreadcrumbSeparator,
 } from '@/components/ui/breadcrumb'
 import { Button } from '@/components/ui/button'
-import { selectionSummary, useI18n } from '@/i18n'
+import { useI18n } from '@/i18n'
+import { notifyError } from '@/components/primitives/notify'
+import { hotwordsFit, type SceneRules, type HotwordLibrary } from '../../../../shared/text-processing'
+import { readPreviewSetting } from './text-processing-preview'
+import { SettingSwitch } from '../SettingsPage'
 
 export const textProcessingPath = '#/settings/text-processing'
 
@@ -24,56 +24,35 @@ export interface BreadcrumbEntry {
   href?: string
 }
 
-type ScopeTarget = Extract<GlossaryScope, { mode: 'selected' }>['targets'][number]
-export const scopeLabels = {
-  realtime: 'nav.workspace', meeting: 'meeting.navTitle', game: 'suite.gameTitle',
-  video: 'suite.videoTitle', document: 'documents.title', comic: 'suite.comicTitle', screen: 'screen.navTitle', tool: 'workbench.title',
-} as const
-type ScopeOption = keyof typeof scopeLabels
-export const scopeOptions = Object.keys(scopeLabels) as ScopeOption[]
-
-function newTarget(kind: ScopeOption): ScopeTarget {
-  if (kind === 'realtime' || kind === 'meeting' || kind === 'video' || kind === 'document' || kind === 'tool') return { kind }
-  return { kind, ids: '*' }
-}
-
-export function ProcessingScopeSelect({ id, name, kind, scope, disabled, onChange }: {
-  id?: string
-  name: string
-  kind: 'glossary' | 'preserve' | 'mask'
-  scope: GlossaryScope
+export const RuleSelection = createContext<{
+  support: { preprocess: boolean; recognition: boolean; optimization: boolean; mask: boolean }
+  rules: SceneRules
+  update: (rules: SceneRules) => void
   disabled: boolean
-  onChange: (scope: GlossaryScope) => void
+} | null>(null)
+
+export function RuleSwitch({ group, label, ids }: {
+  group: Exclude<keyof SceneRules, 'enabled' | 'wordOverrides'>
+  label: string
+  ids: string[]
 }) {
+  const selection = useContext(RuleSelection)
   const { t } = useI18n()
-  const targets = scope.mode === 'selected' ? scope.targets : []
-  const options: ScopeOption[] = kind === 'mask' ? ['realtime', 'meeting', 'game', 'video'] : scopeOptions
-  const selected = options.filter(value => scope.mode === 'global' || targets.some(target => target.kind === value))
-  const labels = selected.length === options.length ? [t('homeRecent.all')]
-    : selected.length ? selected.map(value => t(scopeLabels[value])) : [t('screen.select')]
-  function change(values: ScopeOption[]) {
-    if (!values.length) return
-    const next = values.flatMap<ScopeTarget>(value => {
-      const existing = targets.filter(target => target.kind === value)
-      return existing.length ? existing : [newTarget(value)]
-    })
-    const all = values.length === options.length && next.every(target => !('ids' in target) || target.ids === '*')
-    onChange(all ? { mode: 'global' } : { mode: 'selected', targets: next })
-  }
-  return (
-    <Select multiple value={selected} onValueChange={change} disabled={disabled}>
-      <SelectPrimitive.Trigger id={id} type="button"
-        aria-label={[t('suite.scope'), name, ...labels].join(' ')}
-        className="relative z-10 inline-flex w-fit min-w-0 max-w-full cursor-pointer items-center gap-1 rounded-xl border-0 bg-transparent p-0 text-start focus-visible:outline-2 focus-visible:outline-ring disabled:cursor-default">
-        <Badge className="min-w-0 max-w-full" variant="secondary"><span className="truncate">{selectionSummary(t, labels)}</span></Badge>
-      </SelectPrimitive.Trigger>
-      <SelectContent className="w-max!">
-        <SelectGroup>
-          {options.map(value => <SelectItem key={value} value={value}>{t(scopeLabels[value])}</SelectItem>)}
-        </SelectGroup>
-      </SelectContent>
-    </Select>
-  )
+  if (!selection) return null
+  const { support, rules, disabled, update } = selection
+  const supported = group === 'regex' || group === 'features' && ids[0] === 'python-pre' ? support.preprocess
+    : group === 'hotwords' ? support.recognition : group === 'mask' ? support.mask : support.optimization
+  const current: string[] = rules[group]
+  const checked = ids.some(id => current.includes(id))
+  return <SettingSwitch ariaLabel={label} isSelected={supported && checked}
+    isDisabled={disabled || !supported || !ids.length}
+    onChange={on => {
+      const next = on ? [...new Set([...current, ...ids])] : current.filter(id => !ids.includes(id))
+      if (group === 'hotwords' && on && !hotwordsFit(readPreviewSetting<HotwordLibrary[]>('hotwordLibraries', []), next)) {
+        return notifyError(t('suite.hotwordLimit'))
+      }
+      update({ ...rules, [group]: next, enabled: on || rules.enabled })
+    }} />
 }
 
 export function ProcessingRowLink({ href, children }: { href: string; children: ReactNode }) {

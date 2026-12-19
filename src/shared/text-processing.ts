@@ -73,10 +73,37 @@ const options = z.object({
   vndbTargets: z.object({ replace: z.boolean(), glossary: z.boolean() }).optional(),
 })
 const script = z.string().max(262144).nullable()
-export const textScene = /^(?:voice-input|voice-translate|quick-interpret|meeting|video|document|screen|tool|game:[\w-]{1,128}|comic:[\w-]{1,128})$/
+export const textScene = /^(?:voice-input|voice-translate|quick-interpret|meeting|recording|video|document|screen|tool|tool-asr|game:[\w-]{1,128}|comic:[\w-]{1,128})$/
 
-export function localRulesEnabled(values: Record<string, unknown>, scene: string) {
-  return values['localRulesEnabled:' + scene] !== false
+const libraryIds = z.array(z.string().uuid()).max(1000)
+const sceneRulesSchema = z.object({
+  enabled: z.boolean(),
+  regex: z.array(z.string().min(1).max(128)).max(1000),
+  features: z.array(featureId).max(featureId.options.length),
+  wordOverrides: z.record(z.string().uuid(), z.boolean()).optional(),
+  hotwords: libraryIds, glossary: libraryIds, protect: libraryIds, mask: libraryIds,
+})
+export type SceneRules = z.infer<typeof sceneRulesSchema>
+export const emptySceneRules: SceneRules = {
+  enabled: false, regex: [], features: [], hotwords: [], glossary: [], protect: [], mask: [],
+}
+
+export function activeRules(values: TextProcessingConfig['values'], scene: string) {
+  const rules = values['sceneRules:' + scene] as SceneRules | undefined
+  return rules?.enabled ? rules : emptySceneRules
+}
+
+export function processingValues(values: TextProcessingConfig['values'], rules: SceneRules, model?: string) {
+  const optimize = supportsTranslationOptimization(model)
+  const enabled: Record<string, boolean> = {}
+  for (const feature of rules.features) {
+    if (feature === 'python-pre' || optimize) enabled[feature] = true
+  }
+  const ids = new Set(rules.regex)
+  const localRules = (values.localRules as LocalRule[] ?? defaultLocalRules)
+    .filter(rule => rule.mode === 'regex' && ids.has(rule.id)).map(rule => ({ ...rule, enabled: true }))
+  enabled['local-rules'] = localRules.length > 0
+  return { ...values, enabled, localRules }
 }
 
 export function supportsTranslationOptimization(model = '') {
@@ -94,12 +121,17 @@ export const hotwordLibrarySchema = z.object({
 export type HotwordLibrary = z.infer<typeof hotwordLibrarySchema>
 export const hotwordLibrariesSchema = z.array(hotwordLibrarySchema).max(1000)
   .refine(items => new Set(items.map(item => item.id)).size === items.length)
-  .refine(items => [...new Set(items.filter(item => item.enabled).flatMap(item => item.words))].join(', ').length <= 512)
+
+export function hotwordsFit(libraries: HotwordLibrary[], ids: string[]) {
+  const words = libraries.filter(item => ids.includes(item.id)).flatMap(item => item.words)
+  return [...new Set(words)].join(', ').length <= 512
+}
 
 export function parseTextSetting(key: string, value: unknown): unknown {
   if (key.startsWith('prompt:') && Object.hasOwn(prompts, key.slice(7))) {
     return z.string().trim().refine(text => validPrompt(key.slice(7) as PromptName, text)).nullable().parse(value)
   }
+  if (key.startsWith('sceneRules:') && textScene.test(key.slice('sceneRules:'.length))) return sceneRulesSchema.parse(value)
   if (key === 'hotwordLibraries') return hotwordLibrariesSchema.parse(value)
   if (key === 'hotwordsEnabled') return z.boolean().parse(value)
   if (['hotwords:quick-interpret', 'hotwords:meeting', 'hotwords:game:voice', 'hotwords:video', 'hotwords:tool',

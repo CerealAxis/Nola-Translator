@@ -297,7 +297,7 @@ class LocalWorkerAdapter(Adapter):
             kind="asr",
             config={**config, "sourceLanguage": language or config["sourceLanguage"]},
             resource_id=instance.configuration.resource_id,
-            payload={"audio": data_url, "hotwordsEnabled": ctx.hotwords_enabled},
+            payload={"audio": data_url, "hotwords": ctx.hotwords},
         )
         response = await self._call(instance, request, ctx, stage="asr")
         detected = response.get("language")

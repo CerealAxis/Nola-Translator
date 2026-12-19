@@ -19,6 +19,7 @@ import { LANGUAGE_CODES } from '../../../shared/languages'
 import { bindingIsLocal } from '../../../shared/model-gateway'
 import { followGatewayBinding } from '../../../shared/model-policy'
 import { DEFAULT_SETTINGS, NO_TRANSLATION_LANGUAGE } from '../../../shared/settings'
+import { TextProcessingSceneField } from '../settings/text-processing/TextProcessingSceneField'
 import { useMeetingCopy } from '../meeting/meeting-copy'
 import { generateRecordMinutes, useMinutesModel } from './RecordMinutes'
 import '../video/video.css'
@@ -158,6 +159,7 @@ export default function RecordingTranslationPage() {
               <SwitchThumb />
             </Switch>
           </Field>
+          <TextProcessingSceneField scene="recording" asrModel={asr} model={mt} disabled={!!progress} />
         </FieldGroup>
         {cloudNotice && <FieldDescription>{cloudNotice}</FieldDescription>}
       </CardContent>

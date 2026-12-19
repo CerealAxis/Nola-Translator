@@ -2,6 +2,7 @@ import { z } from 'zod'
 import { applySettingsPatch, normalizeSettings } from '../../shared/settings-normalization'
 import { settingsPatchSchema } from '../../shared/settings-schema'
 import type { AppSettingsPatch } from '../../shared/settings'
+import type { SceneRules } from '../../shared/text-processing'
 import { parseValues, configSchema, updateTextSettings } from '../../shared/text-settings'
 import { meetingMinutes, recordEdit, recordInput, exportOptions, projectExport } from '../../shared/meeting-record'
 import { exportMarkdown, exportSrt, exportText, exportWebVtt } from '../../shared/meeting-export'
@@ -12,7 +13,7 @@ import { resolveSessionModelBindings } from '../../shared/model-gateway'
 import { sessionConfigSchema } from '../../shared/schemas'
 import { supportsIntermediateTranslation, translationOptionsOf } from '../../shared/cloud-config'
 import { desktopText } from '../../shared/i18n/desktop'
-import { expandLegacyRealtimeScopes, emptyGlossary, glossaryMutationSchema, glossaryTestSchema } from '../../shared/glossary'
+import { emptyGlossary, glossaryMutationSchema, glossaryTestSchema } from '../../shared/glossary'
 import { resolveGlossaryTerms } from '../../shared/glossary-match'
 import { applyGlossaryMutation, validateGlossaryIdentities } from '../../shared/glossary-mutation'
 import {
@@ -56,7 +57,6 @@ async function glossary(invoke: Invoke, channel: string, raw?: unknown) {
   const { savedSchema, syncGameLibraries, bundles } = await import('../../shared/glossary-seed')
   const stored = await invoke('glossary:snapshot', [])
   const state = savedSchema.parse(stored ?? { document: emptyGlossary(), operations: [] })
-  if (!state.separateMeetingScope) expandLegacyRealtimeScopes(state.document.libraries)
   await syncGameLibraries(state)
   validateGlossaryIdentities(state.document)
   if (channel === 'glossary:snapshot') return state.document
@@ -69,25 +69,43 @@ async function glossary(invoke: Invoke, channel: string, raw?: unknown) {
     if (document.libraries.some(item => item.id === bundle.id)) deleted.delete(bundle.id)
     else if (state.document.libraries.some(item => item.id === bundle.id)) deleted.add(bundle.id)
   }
-  return invoke(channel, [JSON.stringify(request), document, [...deleted]])
+  const saved = await invoke(channel, [JSON.stringify(request), document, [...deleted]])
+  if (request.command.action === 'deleteLibrary') await removeLibrarySelection(invoke, request.command.libraryId, ['glossary'])
+  return saved
 }
 
 async function wordRules(invoke: Invoke, channel: string, raw: unknown) {
   const stored = await invoke('word-rules:snapshot', [])
   const state = words.parse(stored ?? { document: emptyWordRules(), operations: [] })
-  if (!state.separateMeetingScope) expandLegacyRealtimeScopes(state.document.libraries)
   validateWordRuleIdentities(state.document)
   if (channel === 'word-rules:snapshot') return state.document
   if (channel === 'word-rules:test') return resolveWordRules(state.document, wordRuleTestSchema.parse(raw))
   const request = wordRuleMutationSchema.parse(raw)
   if (replay(state.operations, request)) return state.document
-  return invoke(channel, [JSON.stringify(request), applyWordRuleMutation(state.document, request)])
+  const saved = await invoke(channel, [JSON.stringify(request), applyWordRuleMutation(state.document, request)])
+  if (request.command.action === 'deleteLibrary') await removeLibrarySelection(invoke, request.command.libraryId, ['mask', 'protect'])
+  return saved
 }
 
 async function textConfig(invoke: Invoke) {
   const raw = await invoke('text-processing:snapshot', [])
   const doc = configSchema.parse(raw ?? { revision: 0, values: {} })
   return { ...doc, values: parseValues(doc.values) }
+}
+
+async function removeLibrarySelection(invoke: Invoke, id: string, groups: ('glossary' | 'mask' | 'protect')[]) {
+  const { revision, values } = await textConfig(invoke)
+  let changed = false
+  for (const [key, value] of Object.entries(values)) {
+    if (!key.startsWith('sceneRules:')) continue
+    const rules = value as SceneRules
+    for (const group of groups) {
+      if (!rules[group].includes(id)) continue
+      rules[group] = rules[group].filter(item => item !== id)
+      changed = true
+    }
+  }
+  if (changed) await invoke('text-processing:save', [{ revision: revision + 1, values }])
 }
 
 async function exportMeeting(invoke: Invoke, [id, format, options]: unknown[]) {

@@ -201,6 +201,8 @@ pub fn setup(app: &AppHandle) -> tauri::Result<()> {
         "main",
         if first {
             "index.html#/onboarding"
+        } else if std::env::args_os().nth(1).is_some_and(|arg| arg == "--translate-game") {
+            "index.html#/game-translation/offline"
         } else {
             "index.html"
         },
@@ -213,7 +215,29 @@ pub fn setup(app: &AppHandle) -> tauri::Result<()> {
     let w = w
         .title_bar_style(tauri::TitleBarStyle::Overlay)
         .hidden_title(true);
-    w.build()?;
+    let _window = w.build()?;
+    #[cfg(windows)]
+    if let Ok(handle) = _window.hwnd() {
+        use tauri::utils::platform::WINDOWS_APP_ICON_RESOURCE_ID;
+        use windows_sys::Win32::{
+            Foundation::HINSTANCE,
+            UI::WindowsAndMessaging::{
+                GetWindowLongPtrW, LoadIconW, SendMessageW, GWLP_HINSTANCE, ICON_BIG, WM_SETICON,
+            },
+        };
+
+        // Tauri sets the small window icon. Set the large icon for the taskbar too.
+        let icon_resource = usize::from(WINDOWS_APP_ICON_RESOURCE_ID) as *const u16;
+        unsafe {
+            let instance = GetWindowLongPtrW(handle.0, GWLP_HINSTANCE) as HINSTANCE;
+            if !instance.is_null() {
+                let icon = LoadIconW(instance, icon_resource);
+                if !icon.is_null() {
+                    SendMessageW(handle.0, WM_SETICON, ICON_BIG as usize, icon as isize);
+                }
+            }
+        }
+    }
     let lang = settings["uiLanguage"].as_str().unwrap_or("auto");
     let (open, exit) = match lang {
         "zh-CN" => ("打开 Nola", "退出"),

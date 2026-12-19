@@ -331,7 +331,9 @@ class TranslationScheduler:
             request = self._request(task.source, task.key[3], accept_preview=True)
             final = task.task_class == "final"
             document = task.text_processing_document
-            processing_active = text_processing.scene_enabled(document, self.text_processing_scene)
+            use_libraries = bool(document.get("glossary") or document.get("protect"))
+            enabled = document.get("values", {}).get("enabled", {})
+            processing_active = use_libraries or any(enabled.get(key) for key in text_processing.OUTPUT_STAGES)
             source = str(task.source.get("language") or "auto")
             text = task.source["text"]
             glossary = task.glossary
@@ -348,10 +350,10 @@ class TranslationScheduler:
                         return
                     text, optimization_context = prepared["text"], prepared["context"]
                 glossary = self.glossary.match(
-                    text, task.key[3], source, game_voice=self.text_processing_scene == "game:voice",
-                ) if processing_active and self.glossary else []
+                    text, task.key[3], source, game_voice=self.text_processing_scene == "game:voice", document=document,
+                ) if use_libraries and self.glossary else []
             deadline = time.monotonic() + (self.final_deadline_s if final else self.preview_deadline_s)
-            scene = self.text_processing_scene if processing_active else None
+            scene = self.text_processing_scene if use_libraries else None
             history = [phrase for at, language, phrase in self._game_history
                        if language == task.key[3] and time.monotonic() - at < 30] if scene == "game:voice" else []
             ctx = CallContext(
@@ -529,11 +531,11 @@ class TranslationScheduler:
 
     def _glossary_terms(self, text: str, language: str, source_language: str = "auto", document=None) -> tuple[list[GlossaryTerm] | None, str]:
         try:
-            if not self.glossary or document and not text_processing.scene_enabled(document, self.text_processing_scene):
+            if not self.glossary or document and not (document.get("glossary") or document.get("protect")):
                 return [], ""
             if document and text_processing.has_input_filters(document, source_language, language):
                 return [], str(self.glossary.revision)
-            terms = self.glossary.match(text, language, source_language, game_voice=self.text_processing_scene == "game:voice")
+            terms = self.glossary.match(text, language, source_language, game_voice=self.text_processing_scene == "game:voice", document=document)
             return terms, _hash([term.model_dump() for term in terms]) if terms else ""
         except ValueError as error:
             return None, str(error)

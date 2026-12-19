@@ -1,9 +1,9 @@
 import { supportErrorCodeForCause } from '../../../shared/error-catalog'
 import { RunActionLabel } from '@/components/primitives/RunActionLabel'
-import { useSubtitleSegments } from '../settings/word-rules/useSubtitleSegments'
+import { WorkspaceSubtitles } from '../settings/word-rules/useSubtitleSegments'
 /** The quick-speak workspace: driven by the session store. */
 
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useContext, useEffect, useRef, useState } from 'react'
 
 import { Button } from '@/components/ui/button'
 import { ContentProgress, EmptyState } from '@/components/ui/empty'
@@ -62,7 +62,7 @@ export function WorkspacePage() {
   const targetLanguage = !['idle', 'error'].includes(session.status) && session.liveConfig
     ? session.liveConfig.targetLanguages[0] ?? NO_TRANSLATION_LANGUAGE
     : settings?.translation.targetLanguage ?? 'zh'
-  const subtitle = useSubtitleSegments(session.segments, session.interim, session.liveConfig?.sourceLanguage ?? settings?.recognition.sourceLanguage)
+  const subtitle = useContext(WorkspaceSubtitles) ?? { segments: [...session.segments], interim: session.interim }
   const floating = useWorkspaceOverlay()
 
   const status = session.status

@@ -9,6 +9,7 @@ export const translationGlossarySchema = glossaryTermsSchema
 export const directModelRequestSchema = z.object({
   id: z.string().uuid(), model: z.string().min(1).max(512),
   taskMode: z.enum(['realtime', 'offline']).optional(),
+  maxConcurrency: z.number().int().positive().optional(),
   kind: z.enum(['asr', 'mt', 'tts']), text: z.string().max(64000).default(''),
   source: z.string().max(32).default('auto'), target: z.string().max(32).default('zh'),
   voice: z.string().max(256).default(''), audio: z.string().max(32 * 1024 * 1024 + 64).optional(),
@@ -16,8 +17,8 @@ export const directModelRequestSchema = z.object({
   controls: ttsControlsSchema.optional(), output: ttsOutputSchema.optional(),
   image: z.string().max(16000000).optional(),
   glossary: translationGlossarySchema.optional(),
-  scenario: z.enum(['video', 'document', 'meeting']).optional(),
-  textScene: z.enum(['voice-input', 'voice-translate', 'none']).optional(),
+  scenario: z.enum(['video', 'document', 'meeting', 'game']).optional(),
+  textScene: z.enum(['recording', 'voice-input', 'voice-translate', 'game:offline', 'none']).optional(),
   documentContext: z.boolean().optional(),
   skipUnsupportedGlossary: z.boolean().optional(),
 })

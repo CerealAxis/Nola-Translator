@@ -1,6 +1,12 @@
 //! Game profiles and native subtitle sources. The renderer only receives opaque session identifiers.
 mod hook;
+mod offline;
+mod offline_web;
 mod unity;
+
+pub(crate) fn play_exported_web(directory: &Path, entry: &Path) -> Result<(), String> {
+    offline_web::launch_exported(directory, entry)
+}
 
 use crate::{read_json, screen, Desktop, Reply};
 use serde_json::{json, Value};
@@ -203,6 +209,11 @@ pub async fn handle(app: &AppHandle, ch: &str, args: &[Value]) -> Reply {
     let root = &app.state::<Desktop>().root;
     let file = root.join("game-translation.json");
     match ch {
+        name if name.starts_with("game:offline-") => {
+            let (app, name, arg) = (app.clone(), name.to_owned(), arg.clone());
+            tauri::async_runtime::spawn_blocking(move || offline::handle(&app, &name, &arg))
+                .await.map_err(err)?
+        }
         "game:snapshot" => Ok(SNAPSHOT.lock().map_err(err)?.clone()),
         "game:read" => Ok(read_json(&file)),
         "game:save" => save(app, &file, arg),

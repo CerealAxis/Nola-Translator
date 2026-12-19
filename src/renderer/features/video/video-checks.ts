@@ -4,7 +4,7 @@ import type { GlossaryDocument } from '../../../shared/glossary'
 import { resolveGlossaryTerms } from '../../../shared/glossary-match'
 import { protectTranslation, type WordRulesDocument } from '../../../shared/word-rules'
 
-export function checkRows(cues: VideoCue[], source: string, target: string, words: WordRulesDocument, glossary?: GlossaryDocument) {
+export function checkRows(cues: VideoCue[], source: string, target: string, words: WordRulesDocument, glossary?: GlossaryDocument, libraryIds: string[] = []) {
   return cues.map((row, i) => {
     const issues: ('review' | 'failed' | 'repeat' | 'missing' | 'sourceEmpty' | 'blank' | 'overlap')[] = []
     const terms: string[] = []
@@ -20,7 +20,7 @@ export function checkRows(cues: VideoCue[], source: string, target: string, word
       const protection = protectTranslation(words, row.source, source, { scenario: 'video' })
       for (const hit of protection.hits) if (!row.target.includes(hit.actual)) terms.push(hit.actual)
       if (glossary) {
-        const matched = resolveGlossaryTerms(glossary, { text: protection.matchText, targetLanguage: target, context: { scenario: 'video' }, selection: { mode: 'auto' } }, false)
+        const matched = resolveGlossaryTerms(glossary, { text: protection.matchText, targetLanguage: target, context: { scenario: 'video' }, selection: { mode: 'selected', libraryIds } }, false)
         const groups = new Map<number, { names: string[]; details: string[] }>()
         for (const hit of matched.hits) {
           if (hit.term.nearMatch) continue

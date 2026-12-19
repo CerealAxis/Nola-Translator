@@ -22,10 +22,9 @@ function decode(value: string): string {
 }
 
 function formatRule(rule: LocalRule) {
-  const prefix = rule.enabled ? '' : '# '
   const suffix = rule.blacklist.length ? ' ! ' + rule.blacklist.map(encode).join(', ') : ''
   const left = '/' + rule.pattern.replace(/\n/g, '\\n') + '/' + rule.flags + ' => '
-  return prefix + left + encode(rule.replacement) + suffix
+  return left + encode(rule.replacement) + suffix
 }
 
 export function batchText(rules: LocalRule[]) {
@@ -34,7 +33,6 @@ export function batchText(rules: LocalRule[]) {
 
 function parseLine(line: string) {
   const rule = newRule()
-  rule.enabled = !line.startsWith('#')
   const body = line.replace(/^#\s*/, '')
   let right: string
   const match = /^\/(.+)\/([a-z]*)\s*=>(.*)$/i.exec(body)

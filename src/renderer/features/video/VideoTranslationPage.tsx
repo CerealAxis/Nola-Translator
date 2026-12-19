@@ -26,7 +26,9 @@ import { missing, parseSubtitles } from '../../../shared/video-subtitles'
 import { switchTrack } from '../../../shared/video-jobs'
 import type { GlossaryDocument } from '../../../shared/glossary'
 import { useWordRules } from '../settings/word-rules/useWordRules'
-import { usePreviewSetting, useTextProcessingEnabled } from '../settings/text-processing/text-processing-preview'
+import { sceneWordRules } from '../../../shared/word-rules'
+import { supportsTranslationOptimization } from '../../../shared/text-processing'
+import { useActiveRules } from '../settings/text-processing/text-processing-preview'
 import { VideoSettings } from './VideoSettings'
 import { editCaption, parseTime, timestamp } from './subtitles'
 import { videoText } from './video-text'
@@ -92,11 +94,12 @@ export default function VideoTranslationPage() {
   const shortcuts = settings.videoShortcuts ?? DEFAULT_SETTINGS.videoShortcuts
   const binding = (kind: 'asr' | 'mt' | 'tts') => options[kind] || followGatewayBinding(settings, kind)
   const voice = options.voice ?? synthesisVoiceRef(settings, binding('tts'))
-  const { document: words } = useWordRules()
-  const optimize = useTextProcessingEnabled('video', binding('mt'))
-  const [sceneEnabled] = usePreviewSetting('scene:video', true)
-  const [localRulesEnabled] = usePreviewSetting('localRulesEnabled:video', true)
-  const mask = localRulesEnabled && sceneEnabled
+  const { document: wordDocument } = useWordRules()
+  const videoRules = useActiveRules('video')
+  const optimize = supportsTranslationOptimization(binding('mt'))
+  const words = useMemo(() => sceneWordRules(wordDocument, optimize ? videoRules : { ...videoRules, protect: [] }),
+    [wordDocument, videoRules, optimize])
+  const mask = words.maskEnabled
   const masked = (row: VideoCue) => mask ? maskVideoCue(row, words, source, target) : row
   const active = cues.find(row => time >= row.start && time < row.end)
   const row = cues.find(item => item.id === focus) ?? active ?? cues[0]
@@ -105,8 +108,8 @@ export default function VideoTranslationPage() {
   const subtitleOnly = !!cues.length && !c.url
   const doc = useMemo(() => raw ? parseSubtitles(raw) : undefined, [raw])
   const speakers = useMemo(() => Array.from(new Set(cues.flatMap(cue => cue.speaker ? [cue.speaker] : []))), [cues])
-  const issues = useMemo(() => checkRows(cues, source, target, words, optimize ? library : undefined),
-    [cues, source, target, words, library, optimize])
+  const issues = useMemo(() => checkRows(cues, source, target, words, optimize ? library : undefined, videoRules.glossary),
+    [cues, source, target, words, library, optimize, videoRules])
   const gaps = cues.filter(missing)
   const edited = cues.filter(cue => cue.locked)
   const stats = { all: cues.length, edited: edited.length, review: issues.filter(item => item.issues.length).length,
@@ -567,7 +570,7 @@ export default function VideoTranslationPage() {
     {output && <VideoExportDialog mode={output} controls={c} inspect={inspect} masked={masked} close={() => setOutput(undefined)} />}
     {tool && <VideoReview controls={c} tool={tool} selected={selected} time={row ? (row.start + row.end) / 2 : time}
       masked={masked} selection={selection}
-      check={rows => checkRows(rows, source, target, words, optimize ? library : undefined)}
+      check={rows => checkRows(rows, source, target, words, optimize ? library : undefined, videoRules.glossary)}
       close={() => setTool(undefined)} />}
     {c.confirmation}
   </div>

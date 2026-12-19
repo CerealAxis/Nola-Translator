@@ -2879,6 +2879,7 @@ dependencies = [
  "tempfile",
  "tokio",
  "tokio-tungstenite",
+ "ttf-parser",
  "url",
  "uuid",
  "windows",

@@ -8,8 +8,8 @@ import { cue, defaultVideoOptions, videoRequestSchema, type VideoProgress } from
 import type { DirectModelResult } from '../shared/agent-workspace'
 import { NO_TRANSLATION_LANGUAGE, type AppSettings } from '../shared/settings'
 import type { GlossaryDocument } from '../shared/glossary'
-import type { WordRulesDocument } from '../shared/word-rules'
-import type { TextProcessingConfig } from '../shared/text-processing'
+import { sceneWordRules, type WordRulesDocument } from '../shared/word-rules'
+import { activeRules, type TextProcessingConfig } from '../shared/text-processing'
 import { storeInvoke } from './stores/adapter'
 import { textProcessing } from './text-prepare'
 import { workbenchInvoke } from './workbench'
@@ -221,8 +221,12 @@ export async function videoInvoke(channel: string, args: unknown[], invoke: Invo
   }
 
   async function masked<T extends VideoProject | VideoRequest>(project: T) {
-    const rules = await services.videoWordRules?.()
-    if (!rules) return project
+    const config = await services.videoProcessing?.()
+    const selected = activeRules(config?.values ?? {}, 'video')
+    if (!selected.mask.length) return project
+    const document = await services.videoWordRules?.()
+    if (!document) return project
+    const rules = sceneWordRules(document, selected)
     return { ...project, cues: project.cues.map(row => maskVideoCue(row, rules, project.source, project.target)) }
   }
   async function output(entry: Entry, project: VideoProject, cmd: VideoCommand, signal: AbortSignal) {

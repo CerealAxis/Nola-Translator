@@ -81,7 +81,7 @@ export function VideoReview({ controls, tool, selected, close, time, masked, sel
             detail: conflicts.map(entry => entry.source + ' → ' + entry.target).join('\n') })) return
           await api.command({ expectedRevision: doc.revision, operationId: crypto.randomUUID(), command: {
             action: 'mergeLibrary', library: { id: crypto.randomUUID(), name: project.name.slice(0, 100), description: '',
-              enabled: true, scope: { mode: 'selected', targets: [{ kind: 'video' }] }, entries },
+              enabled: true, scope: { mode: 'global' }, entries },
           } })
           notifySuccess(l('newLibrary'))
           close()

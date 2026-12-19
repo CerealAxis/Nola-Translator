@@ -296,6 +296,9 @@ def _match_trie(trie: dict, text: str, *, game_voice: bool = False, nearby: bool
 
 
 class RealtimeRule(GlossaryTerm):
+    libraryId: str = Field(default="", max_length=128)
+    entryId: str = Field(default="", max_length=128)
+    enabled: bool = True
     targetLanguage: str = Field(min_length=1, max_length=32)
     sourceLanguage: str = Field(default="*", min_length=1, max_length=32)
     preserve: bool = False
@@ -328,11 +331,20 @@ class RealtimeGlossary:
         self.revision = snapshot.revision
         return True
 
-    def match(self, text: str, target: str, source_language: str = "auto", *, game_voice: bool = False) -> list[GlossaryTerm]:
-        key = (target, source_language, game_voice)
+    def match(self, text: str, target: str, source_language: str = "auto", *, game_voice: bool = False,
+              document: dict | None = None) -> list[GlossaryTerm]:
+        selected = frozenset(document.get("glossary", [])) if document else None
+        protected = frozenset(document.get("protect", [])) if document else None
+        overrides = document.get("wordOverrides", {}) if document else {}
+        key = (target, source_language, game_voice, selected, protected, frozenset(overrides.items()))
         if key not in self.tries:
-            preserve = [[entry for entry in library if entry.get("preserve")] for library in self.libraries]
-            normal = [[entry for entry in library if not entry.get("preserve")] for library in self.libraries]
+            preserve = [[entry for entry in library if entry.get("preserve")
+                         and overrides.get(entry["entryId"], entry["enabled"])
+                         and (protected is None or entry["libraryId"] in protected)] for library in self.libraries]
+            normal = [[entry for entry in library if not entry.get("preserve")
+                       and (selected is None or entry["libraryId"] in selected)] for library in self.libraries]
+            if len(self.tries) >= 16:
+                self.tries.clear()
             self.tries[key] = (_make_trie(preserve, target, source_language),
                                _make_trie(normal, target, source_language, game_voice=game_voice))
         preserve, normal = self.tries[key]

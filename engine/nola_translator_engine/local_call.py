@@ -548,13 +548,13 @@ async def prepare_llama_tts(runtime, model_id: str, compute) -> None:
 
 
 async def _run_asr(request, transcribe, samples, language):
-    from .recognition.base import hotwords_enabled
+    from .recognition.base import hotwords
 
-    token = hotwords_enabled.set(request.get('hotwordsEnabled', True))
+    token = hotwords.set(request.get('hotwords', []))
     try:
         return await asyncio.to_thread(transcribe, samples, language=None if language == 'auto' else language)
     finally:
-        hotwords_enabled.reset(token)
+        hotwords.reset(token)
 
 
 async def infer(request, runtime, *, prepare_only=False):
@@ -735,7 +735,7 @@ async def infer_batch(requests, runtime):
     if first.get('kind') not in ('asr', 'mt', 'tts'):
         raise ValueError('Unsupported batch operation')
     for request in requests:
-        if any(request.get(key) != first.get(key) for key in ('kind', 'config', 'resourceId', 'gatewayDevice', 'source', 'target', 'hotwordsEnabled')):
+        if any(request.get(key) != first.get(key) for key in ('kind', 'config', 'resourceId', 'gatewayDevice', 'source', 'target', 'hotwords')):
             raise ValueError('Batch requests must share a model and language pair')
         if request.get('inspect'):
             raise ValueError('Voice inspection cannot be batched')

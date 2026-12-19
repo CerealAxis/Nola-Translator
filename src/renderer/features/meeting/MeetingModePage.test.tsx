@@ -18,7 +18,9 @@ vi.mock('@/components/primitives/notify', () => ({ notifyError: vi.fn(), notifyS
 const models = vi.hoisted(() => ({ catalog: { asr: [], mt: [], tts: [], llm: [], ocr: [] } as AvailableModels }))
 vi.mock('@/available-models', async importOriginal => ({ ...await importOriginal<typeof import('@/available-models')>(), useAvailableModels: () => models.catalog, useGatewaySnapshot: () => ({ state: 'stopped' }) }))
 
-vi.mock('../settings/SettingsPage', () => ({ SettingSelect: ({ id, value, options, onChange, ariaLabel, isDisabled }: SettingSelectProps) =>
+vi.mock('../settings/SettingsPage', async importOriginal => ({
+  ...await importOriginal<typeof import('../settings/SettingsPage')>(),
+  SettingSelect: ({ id, value, options, onChange, ariaLabel, isDisabled }: SettingSelectProps) =>
   <select id={id} value={value} disabled={isDisabled} aria-label={ariaLabel} onChange={event => onChange(event.target.value)}>
     {options.map(option => <option key={option.value} value={option.value} disabled={option.isDisabled}>{option.label}</option>)}
   </select> }))

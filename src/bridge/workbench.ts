@@ -19,7 +19,7 @@ const pending = new Map<string, AbortController>()
 export async function infer(invoke: Invoke, input: DirectModelRequest, signal: AbortSignal, inspect = false,
   translate?: (prepared: DirectModelRequest) => Promise<DirectModelResult>): Promise<DirectModelResult> {
   const scenario = input.scenario ?? 'tool'
-  const scene = input.textScene === 'voice-translate' ? input.textScene : scenario
+  const scene = input.textScene ?? (scenario === 'game' ? 'game:translation' : scenario)
   const { source = 'auto', target = 'zh' } = input
   const request = { ...input }
   signal.throwIfAborted()
@@ -29,14 +29,14 @@ export async function infer(invoke: Invoke, input: DirectModelRequest, signal: A
     : undefined
   if (prepared?.skip) return { text: prepared.text }
   if (prepared) request.text = prepared.text
-  const protectedText = request.kind === 'mt' && request.text && !inspect && prepared?.protect !== false
-    ? protectTranslation(await storeInvoke('word-rules:snapshot', [], invoke) as WordRulesDocument, request.text, source, { scenario })
+  const protectedText = request.kind === 'mt' && request.text && !inspect && prepared?.wordRules.protect.length
+    ? protectTranslation(await storeInvoke('word-rules:snapshot', [], invoke) as WordRulesDocument, request.text, source, { scenario }, prepared.wordRules)
     : undefined
-  if (request.kind === 'mt' && !request.image && request.glossary === undefined) {
+  if (prepared?.glossary.libraryIds.length && request.glossary === undefined) {
     const library = await storeInvoke('glossary:snapshot', [], invoke) as GlossaryDocument
     request.glossary = resolveGlossaryTerms(library, {
       text: protectedText?.matchText ?? request.text ?? '', targetLanguage: target,
-      context: { scenario }, selection: { mode: prepared?.glossary === false ? 'off' : 'auto' },
+      context: { scenario }, selection: prepared.glossary,
     }).terms
   }
   if (protectedText) request.text = protectedText.text

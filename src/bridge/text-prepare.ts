@@ -1,7 +1,7 @@
 import { emitTo } from '@tauri-apps/api/event'
 import { storeInvoke } from './stores/adapter'
 import { prepareText, type TranslationProcessing } from '../shared/text-prepare'
-import { localRulesEnabled, type TextProcessingConfig, type TextProcessingResult } from '../shared/text-processing'
+import { type TextProcessingConfig, type TextProcessingResult } from '../shared/text-processing'
 
 type Invoke = (channel: string, args: unknown[]) => Promise<unknown>
 const reported = new Set<string>()
@@ -33,9 +33,7 @@ export async function applyDictationRules(invoke: Invoke, text: string, signal: 
   try {
     const config = await storeInvoke('text-processing:snapshot', [], invoke) as TextProcessingConfig
     signal.throwIfAborted()
-    if (!localRulesEnabled(config.values, 'voice-input') || !config.values['preprocess:voice-input']) return text
-    const document = { ...config, values: { ...config.values, 'scene:voice-input': false } }
-    const result = await textProcessing(invoke, document).prepare('voice-input', { text }, signal)
+    const result = await textProcessing(invoke, config).prepare('voice-input', { text }, signal)
     return result.text
   } catch {
     signal.throwIfAborted()

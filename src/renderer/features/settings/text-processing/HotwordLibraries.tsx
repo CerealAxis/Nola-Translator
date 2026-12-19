@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useContext, useState } from 'react'
 import { BookOpen, Pencil, Plus, Trash2 } from 'lucide-react'
 import { notifyError } from '@/components/primitives/notify'
 import {
@@ -13,17 +13,17 @@ import {
 import { EmptyState } from '@/components/ui/empty'
 import { Field, FieldGroup, FieldLabel } from '@/components/ui/field'
 import { Input } from '@/components/ui/input'
-import { Switch, SwitchThumb } from '@/components/ui/switch'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { Textarea } from '@/components/ui/textarea'
 import { useI18n } from '@/i18n'
 import { hotwordLibrariesSchema, hotwordLibrarySchema, type HotwordLibrary } from '../../../../shared/text-processing'
 import { useWordRuleText } from '../word-rules/word-rules-copy'
-import { ProcessingIconButton, ProcessingPageHeading, textProcessingPath } from './ProcessingPage'
+import { ProcessingIconButton, ProcessingPageHeading, RuleSelection, RuleSwitch, textProcessingPath } from './ProcessingPage'
 import { ExportTable, ImportTable, TableVersion } from './TableTransfer'
 import { usePreviewSetting } from './text-processing-preview'
 
 export function HotwordLibraries() {
+  const selection = useContext(RuleSelection)
   const { t } = useI18n()
   const p = useWordRuleText()
   const title = t('suite.hotwordLibraries')
@@ -72,7 +72,7 @@ export function HotwordLibraries() {
             <TableHead scope="col">{t('suite.title')}</TableHead>
             <TableHead scope="col">{t('suite.tableVersion')}</TableHead>
             <TableHead scope="col" className="processing-fit">{p('entries')}</TableHead>
-            <TableHead scope="col" className="processing-fit">{t('suite.active')}</TableHead>
+            {selection && <TableHead scope="col" className="processing-fit">{t('suite.active')}</TableHead>}
             <TableHead scope="col" className="processing-fit">{t('suite.textActions')}</TableHead>
           </TableRow></TableHeader>
           <TableBody>{libraries.map(item => <TableRow key={item.id}>
@@ -81,10 +81,9 @@ export function HotwordLibraries() {
             </TableCell>
             <TableCell>{item.version}</TableCell>
             <TableCell>{item.words.length}</TableCell>
-            <TableCell>
-              <Switch aria-label={t('suite.active') + ' ' + item.name} checked={item.enabled} disabled={busy}
-                onCheckedChange={enabled => void update({ ...item, enabled })}><SwitchThumb /></Switch>
-            </TableCell>
+            {selection && <TableCell>
+              <RuleSwitch group="hotwords" label={item.name} ids={[item.id]} />
+            </TableCell>}
             <TableCell><div className="flex">
               <ExportTable table={item} />
               <ProcessingIconButton label={t('suite.edit') + ' ' + item.name} disabled={busy}
@@ -118,11 +117,6 @@ export function HotwordLibraries() {
               <FieldLabel htmlFor="hotword-entries">{t('suite.asrHotwords')}</FieldLabel>
               <Textarea id="hotword-entries" rows={6} value={draft.words.join('\n')}
                 onChange={event => setDraft({ ...draft, words: event.target.value.split('\n') })} />
-            </Field>
-            <Field className="nola-settings-field">
-              <FieldLabel htmlFor="hotword-enabled">{t('suite.active')}</FieldLabel>
-              <Switch id="hotword-enabled" checked={draft.enabled}
-                onCheckedChange={enabled => setDraft({ ...draft, enabled })}><SwitchThumb /></Switch>
             </Field>
             <div className="flex justify-end gap-2">
               <Button type="button" variant="secondary" disabled={busy} onClick={() => setDraft(undefined)}>{t('common.cancel')}</Button>

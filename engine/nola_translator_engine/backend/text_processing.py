@@ -81,17 +81,16 @@ def supports_optimization(model):
     return not re.match(r"^(?:cloud:|resource:)?(?:google|microsoft|mymemory|recognition|nllb|opus|m2m100|marian|madlad|wmt21|crisp)(?:[-_]|$)", model, re.I)
 
 
-def _local_rules_enabled(values, scene):
-    return values.get(f"localRulesEnabled:{scene}") is not False
+def _scene_rules(values, scene):
+    rules = values.get(f"sceneRules:{scene}")
+    return rules if isinstance(rules, dict) and rules.get("enabled") is True else {}
 
 
-def scene_hotwords_enabled(scene):
-    if not scene:
-        return True
-    if scene == "none":
-        return False
+def scene_hotwords(scene):
     values = current_document().get("values", {})
-    return _local_rules_enabled(values, scene) and values.get(f"hotwords:{scene}", True)
+    selected = set(_scene_rules(values, "tool-asr" if scene == "tool" else scene).get("hotwords", []))
+    return list(dict.fromkeys(word for library in values.get("hotwordLibraries", [])
+                              if library.get("id") in selected for word in library.get("words", [])))
 
 
 def scene_document(scene, model):
@@ -99,17 +98,17 @@ def scene_document(scene, model):
         return {}
     document = current_document()
     values = document.get("values", {})
-    optimize = scene_enabled(document, scene) and supports_optimization(model)
-    preprocess = _local_rules_enabled(values, scene) and values.get(f"preprocess:{scene}") is True
-    enabled = {key: True for key, on in values.get("enabled", {}).items()
-               if on and (preprocess if key == "python-pre" else optimize)}
-    enabled[LOCAL_RULES] = preprocess
-    return {**document, "values": {**values, "enabled": enabled, f"scene:{scene}": optimize}}
-
-
-def scene_enabled(document, scene):
-    values = document.get("values", {})
-    return _local_rules_enabled(values, scene) and values.get(f"scene:{scene}", True)
+    rules = _scene_rules(values, scene)
+    optimize = supports_optimization(model)
+    enabled = {key: True for key in rules.get("features", []) if key == "python-pre" or optimize}
+    ids = set(rules.get("regex", []))
+    local = [{**rule, "enabled": True} for rule in values.get("localRules", _presets().values())
+             if rule.get("mode") == "regex" and rule.get("id") in ids]
+    enabled[LOCAL_RULES] = bool(local)
+    return {**document, "values": {**values, "enabled": enabled, "localRules": local},
+            "glossary": rules.get("glossary", []) if optimize else [],
+            "wordOverrides": rules.get("wordOverrides", {}),
+            "protect": rules.get("protect", []) if optimize else []}
 
 
 def has_input_filters(document, source, target):

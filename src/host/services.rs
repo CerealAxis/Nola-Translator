@@ -61,13 +61,23 @@ pub async fn direct(app: &AppHandle, request: &Value, inspect: bool) -> Reply {
                 json!(format!("data:audio/wav;base64,{audio}"))
             };
             data["scene"] = json!(match request["textScene"].as_str() {
-                Some(scene @ ("voice-input" | "voice-translate" | "none")) => scene,
+                Some(scene @ ("recording" | "voice-input" | "voice-translate" | "none")) => scene,
                 _ if request["scenario"] == "video" => "video",
+                _ if request["scenario"] == "meeting" => "meeting",
                 _ => "tool",
             });
             fields.extend(["source", "batch"]);
         }
         "mt" => {
+            if request["textScene"] == "game:offline" && request["taskMode"] == "offline" {
+                let default_limit = if binding.starts_with("resource:") { 1 } else { 10 };
+                let configured = saved["modelGateway"]["concurrency"]["mt"]
+                    .as_u64()
+                    .filter(|limit| *limit > 0)
+                    .unwrap_or(default_limit);
+                let requested = request["maxConcurrency"].as_u64().unwrap_or(1);
+                data["max_concurrency"] = json!(requested.clamp(1, configured));
+            }
             let mt = &saved["translation"];
             let opts = if let Some(profile) = custom {
                 let (opts, token) = auth::profile(app, profile)?;

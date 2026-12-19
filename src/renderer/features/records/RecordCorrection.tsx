@@ -40,9 +40,7 @@ export function RecordCorrection({ row, rows, speaker, target, term, onSave, clo
     if (action !== 'glossary') return
     void getBridge()?.glossary?.snapshot().then(doc => {
       setGlossary(doc)
-      const active = doc.libraries.find(item => item.enabled && (item.scope.mode === 'global' ||
-        item.scope.targets.some(entry => entry.kind === (row.direction ? 'meeting' : 'realtime'))))
-      setLibrary(active?.id ?? '')
+      setLibrary(doc.libraries[0]?.id ?? '')
     }).catch(cause => notifyError(t('suite.actionFailed'), { cause }))
   }, [action, t])
 
@@ -77,7 +75,7 @@ export function RecordCorrection({ row, rows, speaker, target, term, onSave, clo
         await api.command({ operationId: crypto.randomUUID(), expectedRevision: glossary.revision,
           command: library ? { action: 'saveTerm', libraryId: library, entry }
             : { action: 'mergeLibrary', library: { id: crypto.randomUUID(), name: copy('terms'), description: '',
-              enabled: true, scope: { mode: 'selected', targets: [{ kind: 'meeting' }, { kind: 'realtime' }] }, entries: [entry] } } })
+              enabled: true, scope: { mode: 'global' }, entries: [entry] } } })
         notifySuccess(t('suite.saved'))
       } else if (speaker) {
         await onSave({ kind: 'speaker', ids: affectedIds, name: action === 'merge' && to ? who(to) : name,

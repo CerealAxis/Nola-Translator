@@ -62,9 +62,8 @@ async function signature(invoke: Invoke) {
   return Array.from(new Uint8Array(digest), byte => byte.toString(16).padStart(2, '0')).join('')
 }
 
-async function glossary(invoke: Invoke) {
-  const document = await storeInvoke('glossary:snapshot', [], invoke) as GlossaryDocument
-  return { ...document, libraries: document.libraries.filter(library => library.enabled) }
+function glossary(invoke: Invoke) {
+  return storeInvoke('glossary:snapshot', [], invoke) as Promise<GlossaryDocument>
 }
 
 function words(invoke: Invoke) {

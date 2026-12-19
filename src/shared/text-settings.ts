@@ -1,7 +1,7 @@
 import { z } from 'zod'
 import type { GlossaryLibrary } from './glossary'
 import { glossaryEntryKey } from './glossary-match'
-import { parseTextSetting, type TextProcessingConfig, type TextReplacementTable } from './text-processing'
+import { parseTextSetting, type SceneRules, type TextProcessingConfig, type TextReplacementTable } from './text-processing'
 
 const nameSchema = z.object({ original: z.string().min(1).max(200), name: z.string().min(1).max(200) })
 export const configSchema = z.object({
@@ -55,6 +55,15 @@ export async function updateTextSettings(
   const parsed = parseTextSetting(key, value)
   let importedLibrary: GlossaryLibrary | undefined
   const values = { ...current.values, [key]: parsed }
+  if (key === 'localRules' || key === 'hotwordLibraries') {
+    const ids = new Set((parsed as { id: string }[]).map(item => item.id))
+    const group = key === 'localRules' ? 'regex' : 'hotwords'
+    for (const [name, value] of Object.entries(values)) {
+      if (!name.startsWith('sceneRules:')) continue
+      const rules = value as SceneRules
+      values[name] = { ...rules, [group]: rules[group].filter(id => ids.has(id)) }
+    }
+  }
   if (key === 'options:vndb') {
     const options = parsed as { vndbId?: string; vndbTargets?: { replace: boolean; glossary: boolean } }
     const number = options.vndbId?.toLowerCase().replace(/^v/, '')

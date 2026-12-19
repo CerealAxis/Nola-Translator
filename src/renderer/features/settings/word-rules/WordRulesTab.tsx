@@ -1,5 +1,5 @@
 import { ExportTable, ImportTable, TableVersion } from '../text-processing/TableTransfer'
-import { useEffect, useMemo, useState } from 'react'
+import { useContext, useEffect, useMemo, useState } from 'react'
 import { BookOpen, SearchX, Braces, Check, Download, FlaskConical, Pencil, Plus, Search, Trash2, Upload, X } from 'lucide-react'
 import { useI18n } from '@/i18n'
 import { Alert, AlertDescription } from '@/components/ui/alert'
@@ -46,7 +46,7 @@ import {
 import { Textarea } from '@/components/ui/textarea'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { notifyError } from '@/components/primitives/notify'
-import { ProcessingBackButton, ProcessingIconButton, ProcessingPageHeading, ProcessingRowLink, ProcessingScopeSelect, textProcessingPath, useProcessingNavigate, type BreadcrumbEntry } from '../text-processing/ProcessingPage'
+import { ProcessingBackButton, ProcessingIconButton, ProcessingPageHeading, ProcessingRowLink, RuleSelection, RuleSwitch, textProcessingPath, useProcessingNavigate, type BreadcrumbEntry } from '../text-processing/ProcessingPage'
 import { LANGUAGE_CODES, LANGUAGE_LABELS } from '../../../../shared/languages'
 import {
   exportWordRulesCsv,
@@ -63,6 +63,7 @@ import { useWordRules } from './useWordRules'
 import { useWordRuleText } from './word-rules-copy'
 
 export function WordRulesTab({ kind, libraryId }: { kind: WordRuleKind; libraryId?: string }) {
+  const selection = useContext(RuleSelection)
   const navigate = useProcessingNavigate()
   const { t, language } = useI18n(),
     p = useWordRuleText(),
@@ -94,6 +95,13 @@ export function WordRulesTab({ kind, libraryId }: { kind: WordRuleKind; libraryI
   }, [libraryId])
 
   const library = document.libraries.find((item) => item.id === libraryId && item.kind === kind)
+  const librarySelected = !!library && selection?.rules[kind === 'mask' ? 'mask' : 'protect'].includes(library.id)
+  function setTerms(ids: string[], enabled: boolean) {
+    if (!selection || !librarySelected) return
+    const wordOverrides = { ...selection.rules.wordOverrides }
+    for (const id of ids) wordOverrides[id] = enabled
+    selection.update({ ...selection.rules, wordOverrides, enabled: enabled || selection.rules.enabled })
+  }
   const base = textProcessingPath + (kind === 'preserve' ? '/preserve-words' : '/subtitle-words')
   const overview = textProcessingPath + '/optimization'
   const libraries = document.libraries.filter((item) => item.kind === kind)
@@ -216,12 +224,6 @@ export function WordRulesTab({ kind, libraryId }: { kind: WordRuleKind; libraryI
       </Select>
     </Field>
   )
-  const scopeSelect = (item: WordRuleLibrary) => (
-    <ProcessingScopeSelect name={item.name} kind={kind} scope={item.scope} disabled={busy}
-      onChange={scope => {
-        void mutate({ action: 'saveLibrary', library: { ...item, scope } })
-      }} />
-  )
   const breadcrumbs: BreadcrumbEntry[] = [
     { label: t('modelsSettingsUi.textRules'), href: textProcessingPath },
     { label: t('suite.textOptimize'), href: overview },
@@ -260,9 +262,8 @@ export function WordRulesTab({ kind, libraryId }: { kind: WordRuleKind; libraryI
                     <TableRow>
                       <TableHead scope="col">{t('suite.title')}</TableHead>
                       <TableHead scope="col">{t('suite.tableVersion')}</TableHead>
-                      <TableHead scope="col">{t('suite.scope')}</TableHead>
                       <TableHead scope="col" className="processing-fit">{p('entries')}</TableHead>
-                      <TableHead scope="col" className="processing-fit">{t('suite.active')}</TableHead>
+                      {selection && <TableHead scope="col" className="processing-fit">{t('suite.active')}</TableHead>}
                       <TableHead scope="col" className="processing-fit">{t('suite.textActions')}</TableHead>
                     </TableRow>
                   </TableHeader>
@@ -273,18 +274,12 @@ export function WordRulesTab({ kind, libraryId }: { kind: WordRuleKind; libraryI
                           <ProcessingRowLink href={base + '/' + encodeURIComponent(item.id)}>{item.name}</ProcessingRowLink>
                         </TableCell>
                         <TableCell>{item.version ?? '1.0.0'}</TableCell>
-                        <TableCell className="processing-text-cell">
-                          {scopeSelect(item)}
-                        </TableCell>
                         <TableCell>{item.entries.length}</TableCell>
-                        <TableCell>
+                        {selection && <TableCell>
                           <span className="relative z-10 inline-flex">
-                            <Switch aria-label={t('suite.active') + ' ' + item.name} disabled={busy}
-                              checked={item.enabled} onCheckedChange={enabled => void mutate({ action: 'saveLibrary', library: { ...item, enabled } })}>
-                              <SwitchThumb />
-                            </Switch>
+                            <RuleSwitch group={kind === 'mask' ? 'mask' : 'protect'} label={item.name} ids={[item.id]} />
                           </span>
-                        </TableCell>
+                        </TableCell>}
                         <TableCell><div className="relative z-10 flex">
                           <ExportTable table={item} />
                           <ProcessingIconButton label={t('suite.edit') + ' ' + item.name} disabled={busy} onClick={() => editLibrary(item)}><Pencil /></ProcessingIconButton>
@@ -306,7 +301,6 @@ export function WordRulesTab({ kind, libraryId }: { kind: WordRuleKind; libraryI
             breadcrumbs={breadcrumbs}
             actions={
               <>
-                {scopeSelect(library)}
                 <Tooltip>
                   <TooltipTrigger render={
                     <ProcessingIconButton label={t('suite.edit')} disabled={busy} onClick={() => editLibrary(library)}><Pencil /></ProcessingIconButton>
@@ -374,36 +368,12 @@ export function WordRulesTab({ kind, libraryId }: { kind: WordRuleKind; libraryI
           {selected.length > 0 && (
             <div className="flex flex-wrap items-center gap-2">
               <span className="type-small text-nola-ui-muted-foreground">{t('suite.textSelectedCount', { count: selected.length })}</span>
-              <Button
-                variant="secondary"
-                size="sm"
-                disabled={busy}
-                onClick={() =>
-                  void mutate({
-                    action: 'setTermsEnabled',
-                    libraryId: library.id,
-                    entryIds: selected,
-                    enabled: true,
-                  })
-                }
-              >
-                {p('enable')}
-              </Button>
-              <Button
-                variant="secondary"
-                size="sm"
-                disabled={busy}
-                onClick={() =>
-                  void mutate({
-                    action: 'setTermsEnabled',
-                    libraryId: library.id,
-                    entryIds: selected,
-                    enabled: false,
-                  })
-                }
-              >
-                {p('disable')}
-              </Button>
+              {selection && <>
+                <Button variant="secondary" size="sm" disabled={busy || selection.disabled || !librarySelected}
+                  onClick={() => setTerms(selected, true)}>{p('enable')}</Button>
+                <Button variant="secondary" size="sm" disabled={busy || selection.disabled || !librarySelected}
+                  onClick={() => setTerms(selected, false)}>{p('disable')}</Button>
+              </>}
               <Button
                 variant="danger"
                 size="sm"
@@ -441,7 +411,7 @@ export function WordRulesTab({ kind, libraryId }: { kind: WordRuleKind; libraryI
                       <TableHead>{p('term')}</TableHead>
                       <TableHead className="processing-fit">{p('language')}</TableHead>
                       <TableHead className="processing-fit text-center">{t('suite.caseSensitive')}</TableHead>
-                      <TableHead className="processing-fit">{t('suite.active')}</TableHead>
+                      {selection && <TableHead className="processing-fit">{t('suite.active')}</TableHead>}
                       <TableHead className="processing-fit text-right">{t('suite.textActions')}</TableHead>
                     </TableRow>
                   </TableHeader>
@@ -481,10 +451,7 @@ export function WordRulesTab({ kind, libraryId }: { kind: WordRuleKind; libraryI
                             />
                           </div>
                         </TableCell>
-                        <TableCell className="processing-fit">
-                          <Switch checked={addingEntry.enabled} disabled={busy} aria-label={t('suite.active')}
-                            onCheckedChange={(enabled) => setAddingEntry({ ...addingEntry, enabled })}><SwitchThumb /></Switch>
-                        </TableCell>
+                        {selection && <TableCell />}
                         <TableCell className="processing-fit">
                           <div className="text-processing-actions">
                             <ProcessingIconButton label={t('suite.save')} disabled={busy || !wordRuleEntrySchema.safeParse(addingEntry).success}
@@ -554,22 +521,14 @@ export function WordRulesTab({ kind, libraryId }: { kind: WordRuleKind; libraryI
                               />
                             </div>
                           </TableCell>
-                          <TableCell>
-                            <Switch
-                              aria-label={`${t('suite.active')} ${entry.text}`}
-                              disabled={busy}
-                              checked={entry.enabled}
-                              onCheckedChange={(enabled) =>
-                                void mutate({
-                                  action: 'saveTerm',
-                                  libraryId: library.id,
-                                  entry: { ...entry, enabled },
-                                })
-                              }
-                            >
+                          {selection && <TableCell>
+                            <Switch aria-label={t('suite.active') + ' ' + entry.text}
+                              disabled={busy || selection.disabled || !librarySelected}
+                              checked={!!librarySelected && (selection.rules.wordOverrides?.[entry.id] ?? entry.enabled)}
+                              onCheckedChange={on => setTerms([entry.id], on)}>
                               <SwitchThumb />
                             </Switch>
-                          </TableCell>
+                          </TableCell>}
                           <TableCell>
                             <div className="text-processing-actions">
                               <Tooltip>
@@ -651,11 +610,6 @@ export function WordRulesTab({ kind, libraryId }: { kind: WordRuleKind; libraryI
                     />
                   </Field>
                   <TableVersion value={libraryDraft.version} onChange={version => setLibraryDraft({ ...libraryDraft, version })} />
-                  <Field>
-                    <FieldLabel htmlFor="word-library-scope">{t('suite.scope')}</FieldLabel>
-                    <ProcessingScopeSelect id="word-library-scope" name={libraryDraft.name} kind={kind} scope={libraryDraft.scope}
-                      disabled={busy} onChange={scope => setLibraryDraft({ ...libraryDraft, scope })} />
-                  </Field>
                 </FieldGroup>
               </CardContent>
               <div className="flex justify-end gap-2">
@@ -831,21 +785,13 @@ export function WordRulesTab({ kind, libraryId }: { kind: WordRuleKind; libraryI
                 <Button
                   disabled={!testText || busy || !api}
                   onClick={() => {
-                    const target =
-                      library.scope.mode === 'selected' ? library.scope.targets[0] : undefined
-                    const scenario = target?.kind ?? (kind === 'mask' ? 'realtime' : 'tool')
-                    if (api && scenario !== 'website')
+                    if (api)
                       void api
                         .testMatch({
                           kind,
                           text: testText,
                           language: testLanguage,
-                          context: {
-                            scenario,
-                            ...(target && 'ids' in target && target.ids !== '*'
-                              ? { projectId: target.ids[0] }
-                              : {}),
-                          },
+                          context: { scenario: kind === 'mask' ? 'realtime' : 'tool' },
                           selection: { mode: 'selected', libraryIds: [library.id] },
                         })
                         .then(setMatches)

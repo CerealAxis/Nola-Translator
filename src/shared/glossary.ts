@@ -43,15 +43,6 @@ export const glossaryDocumentSchema = z.object({
 export type GlossaryEntry = z.infer<typeof glossaryEntrySchema>
 export type GlossaryLibrary = z.infer<typeof glossaryLibrarySchema>
 export type GlossaryDocument = z.infer<typeof glossaryDocumentSchema>
-export type GlossaryScope = z.infer<typeof glossaryScopeSchema>
-// Older desktop libraries used one scope for both live translation and meetings.
-export function expandLegacyRealtimeScopes(libraries: { scope: GlossaryScope }[]) {
-  for (const { scope } of libraries) {
-    if (scope.mode !== 'selected' || !scope.targets.some(target => target.kind === 'realtime')) continue
-    if (!scope.targets.some(target => target.kind === 'meeting')) scope.targets.push({ kind: 'meeting' })
-  }
-}
-
 export type GlossarySelection = z.infer<typeof glossarySelectionSchema>
 export const glossaryContextSchema = z.object({
   scenario: z.enum(['screen', 'game', 'comic', 'realtime', 'meeting', 'video', 'document', 'tool']), projectId: id.optional(), pageUrl: z.string().url().max(4096).optional(),

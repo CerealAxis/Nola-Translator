@@ -1388,6 +1388,45 @@ html[data-reduce-motion="true"] .image-generation__grid::after { animation: none
 
 /* game */
 
+.nola-route-content:has(> .game-offline-page) {
+  min-height: 100%;
+}
+
+.game-offline-page,
+.game-offline-review,
+.game-offline-review > .card__content {
+  flex: 1 0 auto;
+}
+
+.game-offline-page > .game-offline-review.card {
+  --card-spacing: var(--panel-padding);
+}
+
+.game-offline-rows {
+  flex: 1 1 var(--feature-preview-height);
+  min-block-size: 0;
+  max-block-size: var(--feature-preview-height);
+  overflow: auto;
+  overflow-anchor: none;
+  scroll-padding-top: var(--field-control-height);
+}
+
+.game-offline-rows [data-slot="table-container"] {
+  overflow: visible;
+}
+
+.game-offline-rows [data-offline-row] {
+  height: calc(var(--field-control-height) + var(--space-3));
+}
+
+.game-offline-rows .game-offline-editor {
+  field-sizing: fixed;
+  block-size: calc(var(--field-control-height) - var(--space-1));
+  min-block-size: 0;
+  resize: none;
+  overflow-y: auto;
+}
+
 .game-page {
   display: flex;
   min-width: 0;

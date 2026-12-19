@@ -65,13 +65,13 @@ export async function translateComicPage(services: ComicTranslationServices, inp
     const processing = prepared.get(region.id)
     return resolveGlossaryTerms(glossary, { text: region.sourceText, targetLanguage: config.targetLanguage,
       context: { scenario: 'comic', projectId: input.bookId },
-      selection: processing?.glossary === false ? { mode: 'off' } : processing?.selection ?? config.glossary })
+      selection: processing?.glossary ?? { mode: 'off' } })
   })
   const uniqueTerms = (terms: typeof matches[number]['terms']) => glossaryTermsSchema.parse([...new Map(terms.map(term => [JSON.stringify(term), term])).values()])
   const protectedTexts = regions.map((region, index) => {
     const processing = prepared.get(region.id)
-    const preserve = protectTranslation(processing?.protect === false ? emptyWordRules() : words,
-      region.sourceText, config.sourceLanguage, { scenario: 'comic', projectId: input.bookId }, processing?.selection ?? config.excludedSelection)
+    const preserve = protectTranslation(words,
+      region.sourceText, config.sourceLanguage, { scenario: 'comic', projectId: input.bookId }, processing?.wordRules ?? { mode: 'off' })
     const keepRules = emptyWordRules()
     keepRules.libraries = [{ id: crypto.randomUUID(), kind: 'preserve', name: 'glossary keep', enabled: true, scope: { mode: 'global' },
       entries: matches[index].hits.filter(hit => hit.term.mode === 'keep').map(hit => ({ id: crypto.randomUUID(), text: hit.actual, language: '*', caseSensitive: true, enabled: true })) }]

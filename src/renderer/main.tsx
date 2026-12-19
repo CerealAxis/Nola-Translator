@@ -1,4 +1,6 @@
 import '../bridge/index'
+import { publishCaptions } from '../bridge/broadcast'
+import { MeetingSubtitles, WorkspaceSubtitles, useLiveSubtitles } from './features/settings/word-rules/useSubtitleSegments'
 import { ModelCapabilityNotices } from './features/models/ModelCapabilityNotices'
 import { ModelDownloadNotice } from './features/models/ModelDownloadNotice'
 import { OfflineFailureNotice } from './features/offline/OfflineFailureNotice'
@@ -250,6 +252,23 @@ function useSplashUntilEngineSettles(settled: boolean): void {
   }, [settled])
 }
 
+function LiveSubtitles({ children }: { children: React.ReactNode }) {
+  const segments = useStore(stores.session, state => state.segments)
+  const interim = useStore(stores.session, state => state.interim)
+  const sessionId = useStore(stores.session, state => state.sessionId)
+  const language = useStore(stores.session, state => state.liveConfig?.sourceLanguage)
+  const fallback = useStore(stores.settings, state => state.settings?.recognition.sourceLanguage)
+  const meeting = useStore(stores.session, state => state.meeting?.surface === 'game' ? undefined : state.meeting)
+  const { workspace, conference } = useLiveSubtitles(segments, interim, language ?? fallback, meeting?.segments)
+  useEffect(() => {
+    publishCaptions(sessionId, workspace.interim ? [...workspace.segments, workspace.interim] : workspace.segments)
+  }, [sessionId, workspace])
+  useEffect(() => { publishCaptions(meeting?.meetingId, conference) }, [meeting?.meetingId, conference])
+  return <WorkspaceSubtitles.Provider value={workspace}>
+    <MeetingSubtitles.Provider value={conference}>{children}</MeetingSubtitles.Provider>
+  </WorkspaceSubtitles.Provider>
+}
+
 function Root() {
   const { route } = useRoute()
   const engineStatus = useStore(stores.session, state => state.engineStatus)
@@ -286,7 +305,7 @@ function Root() {
 
   return (
     <ErrorBoundary fullWindow>
-      <Suspense fallback={<PageLoading fullWindow />}><Shell /></Suspense>
+      <LiveSubtitles><Suspense fallback={<PageLoading fullWindow />}><Shell /></Suspense></LiveSubtitles>
       <ModelDownloadNotice />
       <OfflineFailureNotice />
       <ModelCapabilityNotices />

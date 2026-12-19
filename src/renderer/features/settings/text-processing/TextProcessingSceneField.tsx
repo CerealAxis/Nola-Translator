@@ -3,7 +3,7 @@ import { ChevronRight } from 'lucide-react'
 import { Dialog, DialogTrigger } from '@/components/ui/dialog'
 import { Button } from '@/components/ui/button'
 import { useI18n } from '@/i18n'
-import { supportsTranslationOptimization } from '../../../../shared/text-processing'
+import { emptySceneRules, supportsTranslationOptimization, type SceneRules } from '../../../../shared/text-processing'
 import { SettingSwitch } from '../SettingsPage'
 import { usePreviewSetting, useTextProcessingReady } from './text-processing-preview'
 
@@ -19,14 +19,6 @@ interface SceneProps {
   compact?: boolean
 }
 
-export interface SceneRule {
-  label: string
-  hint: string
-  supported: boolean
-  selected: boolean
-  save: (next: boolean) => Promise<boolean>
-}
-
 export function HotwordSceneField({ model, ...props }: SceneProps) {
   return <TextProcessingSceneField {...props} model="" asrModel={model} />
 }
@@ -40,40 +32,41 @@ export function TextProcessingSceneField({ scene, model, asrModel, disabled, dis
   const [open, setOpen] = useState(false)
   const [saving, setSaving] = useState(false)
   const ready = useTextProcessingReady()
-  const [master, saveMaster] = usePreviewSetting('localRulesEnabled:' + scene, true)
-  const [preprocess, savePreprocess] = usePreviewSetting('preprocess:' + scene, false)
-  const [recognize, saveRecognize] = usePreviewSetting('hotwords:' + scene, true)
-  const [optimize, saveOptimize] = usePreviewSetting('scene:' + scene, true)
+  const [rules, save] = usePreviewSetting('sceneRules:' + scene, emptySceneRules)
   const translation = !!model && model !== 'cloud:recognition'
-  const groups = {
-    preprocess: { label: t('suite.textPreprocess'), hint: t('suite.preprocessHint'), supported: translation || scene === 'voice-input',
-      selected: preprocess, save: savePreprocess },
-    recognition: { label: t('suite.recognitionOptimize'), hint: t('suite.recognitionHint'), supported: !!asrModel && hotwordModel.test(asrModel),
-      selected: recognize, save: saveRecognize },
-    optimization: { label: t('suite.textOptimize'), hint: t('suite.translationHint'), supported: translation && supportsTranslationOptimization(model),
-      selected: optimize, save: saveOptimize },
+  const support = {
+    preprocess: translation || scene === 'voice-input',
+    recognition: !!asrModel && hotwordModel.test(asrModel),
+    optimization: translation && supportsTranslationOptimization(model),
+    mask: ['quick-interpret', 'meeting', 'video'].includes(scene) || scene.startsWith('game:'),
   }
-  const available = Object.values(groups).filter(item => item.supported)
-  const selected = available.some(item => item.selected)
-  const enabled = master && selected
+  const available = Object.values(support).some(Boolean)
+  const selected = (support.preprocess && (rules.regex.length > 0 || rules.features.includes('python-pre')))
+    || (support.recognition && rules.hotwords.length > 0)
+    || (support.optimization && (rules.glossary.length > 0 || rules.protect.length > 0 || rules.features.some(id => id !== 'python-pre')))
+    || (support.mask && rules.mask.length > 0)
+  const enabled = rules.enabled && selected
   const locked = disabled || saving || !ready
   const title = t('modelsSettingsUi.textRules')
 
-  async function toggle(next: boolean) {
-    if (locked || !available.length) return
+  async function update(next: SceneRules) {
+    if (locked) return
     setSaving(true)
     try {
-      // Keep the current combination of rules when the feature is switched off and back on.
-      if (next && !selected && !await available[0].save(true)) return
-      if (master !== next) await saveMaster(next)
+      await save(next)
     } finally {
       setSaving(false)
     }
   }
 
+  function toggle(next: boolean) {
+    if (next && !selected) setOpen(true)
+    else void update({ ...rules, enabled: next })
+  }
+
   return <Dialog open={open} onOpenChange={setOpen}>
-    <div className={compact ? 'inline-flex items-center gap-2' : 'local-rules-field'} title={disabledReason}>
-      <DialogTrigger disabled={disabled || !ready} render={<Button type="button" variant="bare"
+    <div className={compact ? 'inline-flex items-center gap-2' : 'local-rules-field'} title={disabledReason ?? (available ? undefined : t('suite.ruleUnavailable'))}>
+      <DialogTrigger disabled={disabled || !ready || !available} render={<Button type="button" variant="bare"
         className="local-rules-trigger" aria-label={title} />}>
         <span data-slot="field-label" className="me-auto type-body font-medium text-foreground">{title}</span>
         {!compact && <span className={enabled ? 'text-primary' : 'text-muted-foreground'}>
@@ -81,12 +74,12 @@ export function TextProcessingSceneField({ scene, model, asrModel, disabled, dis
         </span>}
         <ChevronRight className="size-4 shrink-0 text-muted-foreground" />
       </DialogTrigger>
-      <SettingSwitch ariaLabel={title} isSelected={enabled} isDisabled={locked || !available.length}
-        onChange={value => void toggle(value)} />
+      <SettingSwitch ariaLabel={title} isSelected={enabled} isDisabled={locked || !available}
+        onChange={toggle} />
     </div>
     {open && <Suspense fallback={null}>
-      <LocalRulesDialog groups={groups} enabled={enabled} disabled={!!locked} toggle={toggle}
-        initial={scene === 'tool' && !model ? 'recognition' : 'preprocess'} />
+      <LocalRulesDialog support={support} rules={rules} update={update} enabled={enabled}
+        disabled={!!locked} toggle={toggle} selected={selected} />
     </Suspense>}
   </Dialog>
 }

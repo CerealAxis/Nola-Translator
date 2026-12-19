@@ -196,7 +196,7 @@ export function VideoSettings({ speakers, asrBinding, busy, mtBinding, value, on
         <Button size="icon-sm" variant="bare" aria-label={t('videoTranslation.collapseSettings')} tooltip={t('videoTranslation.collapseSettings')} onClick={onCollapse}><PanelRightClose /></Button>
       </CardAction>
     </CardHeader>
-    <CardContent><Field>
+    <CardContent><Field className="video-language-field">
       <ChoiceLabel label={t('shellUi.languageDirection')} hint={label('fileDirection')} />
       {children}
     </Field>

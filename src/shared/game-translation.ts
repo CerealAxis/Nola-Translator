@@ -73,7 +73,33 @@ export type UnityDirectoryInspection =
     reason: 'directoryUnavailable' | 'notUnity' | 'multipleGames' | 'invalidExecutable' | 'runtimeUnverified';
     failure?: AppErrorShape }
 
+export interface OfflineGame {
+  id: string
+  name: string
+  files: { path: string; size: number }[]
+  customFont: boolean
+  fontSize: boolean
+}
+
+export type OfflineGameTarget = [index: number, text: string]
+
 export interface GameTranslationBridge {
+  offline?: {
+    startup(): Promise<{ game: OfflineGame; from: string; to: string; model: string; only: string[]; play: boolean } | null>
+    choose(folder?: boolean): Promise<OfflineGame | null>
+    read(id: string, path: string): Promise<string>
+    readTargets(id: string, language: string, indices: number[]): Promise<OfflineGameTarget[]>
+    findTargets(id: string, language: string, query?: string): Promise<number[]>
+    writeTargets(id: string, language: string, targets: OfflineGameTarget[]): Promise<number>
+    close(id: string): Promise<void>
+    font(id: string, family?: string): Promise<string | null>
+    begin(id: string): Promise<void>
+    write(id: string, path: string, data: string): Promise<void>
+    finish(id: string, options: { chinese: boolean; fontFamily: string; fontSize: number; language: string; encoding?: string }): Promise<string>
+    abort(id: string): Promise<void>
+    openOutput(token: string): Promise<void>
+    launch(id: string, language?: string): Promise<void>
+  }
   unity?: GameUnityBridge
   snapshot(): Promise<GameSnapshot>
   sources(): Promise<ScreenSource[]>

@@ -1,4 +1,4 @@
-import { useState, type DragEvent, type ReactNode } from 'react'
+import { useContext, useState, type DragEvent, type ReactNode } from 'react'
 import { FilePenLine, GripVertical, Pencil, Plus, RotateCcw, Trash2 } from 'lucide-react'
 import { notifyError } from '@/components/primitives/notify'
 import {
@@ -16,7 +16,7 @@ import { useI18n } from '@/i18n'
 import { defaultLocalRules, localRulesSchema, type LocalRule } from '../../../../shared/text-processing'
 import { SettingGroup, SettingSwitch } from '../SettingsPage'
 import { SettingsRow } from '../SettingsRow'
-import { ProcessingIconButton } from './ProcessingPage'
+import { ProcessingIconButton, RuleSelection, RuleSwitch } from './ProcessingPage'
 import { usePreviewSetting, useProcessingPreview } from './text-processing-preview'
 import { batchText, builtIn, newRule, parseBatch, phrases } from './LocalRulesBatch'
 import { useLocalRulesCopy } from './LocalRulesCopy'
@@ -83,7 +83,8 @@ export function LocalRules({ pythonRule }: { pythonRule: ReactNode }) {
   const [target, setTarget] = useState<Drop>()
   const [announcement, setAnnouncement] = useState('')
   const [sample, setInput] = useState('')
-  const output = useProcessingPreview(sample)
+  const selection = useContext(RuleSelection)
+  const output = useProcessingPreview(sample, selection?.rules)
   const rules = stored.filter(rule => rule.mode === 'regex')
   const title = t('suite.textRegex')
   const display = (rule: LocalRule) => name(rule) || '/' + rule.pattern + '/' + rule.flags
@@ -197,8 +198,7 @@ export function LocalRules({ pythonRule }: { pythonRule: ReactNode }) {
               onClick={() => edit(rule)}><Pencil /></ProcessingIconButton>
             {custom && <ProcessingIconButton label={t('suite.delete') + ' ' + label} disabled={busy}
               onClick={() => setConfirm(rule)}><Trash2 /></ProcessingIconButton>}
-            <SettingSwitch ariaLabel={label} isSelected={rule.enabled} isDisabled={busy}
-              onChange={enabled => void commit(rules.map(item => item.id === rule.id ? { ...item, enabled } : item))} />
+            <RuleSwitch group="regex" label={label} ids={[rule.id]} />
           </SettingsRow>
         </div>
       })}

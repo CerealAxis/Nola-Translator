@@ -59,6 +59,7 @@ export interface Route {
   id?: string
   projectId?: string
   gameId?: string
+  gameOffline?: true
   gameLibrary?: boolean
   pageId?: string
   reader?: boolean
@@ -220,6 +221,7 @@ export function parseRoute(hash: string): Route {
     case 'screen-translation':
       return { route: 'screen-translation', path: '#/screen-translation' }
     case 'game-translation':
+      if (segments[1] === 'offline') return { route: 'game-translation', gameOffline: true, path: '#/game-translation/offline' }
       return { route: 'game-translation', ...(segments[1] ? { gameId: safeDecode(segments[1]) } : {}),
         path: '#/game-translation' + (segments[1] ? `/${encodeURIComponent(safeDecode(segments[1]))}` : '') }
     case 'game': {

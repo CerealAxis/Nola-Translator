@@ -1,10 +1,10 @@
 import { useWordRules } from '../settings/word-rules/useWordRules'
-import { useTextProcessingEnabled } from '../settings/text-processing/text-processing-preview'
+import { sceneWordRules } from '../../../shared/word-rules'
+import { useActiveRules } from '../settings/text-processing/text-processing-preview'
 import { maskSubtitleTracks } from '../../../shared/subtitle-word-rules'
 import { useEffect, useState, type CSSProperties } from 'react'
 import { useI18n } from '@/i18n'
 import { stores, useStore } from '@/store'
-import { screenConfigSchema, screenTranslationModel } from '../../../shared/screen-translation'
 import { DEFAULT_SETTINGS } from '../../../shared/settings'
 import type { GameSnapshot, GameTranslationBridge } from '../../../shared/game-translation'
 import { CaptionTrack } from '../overlay/CaptionTrack'
@@ -16,8 +16,7 @@ export function GameOverlay({ api, sessionId }: { api: Pick<GameTranslationBridg
   const settings = useStore(stores.settings, state => state.settings) ?? DEFAULT_SETTINGS
   const config = settings.overlay
   const scene = snapshot?.hookQueued !== undefined ? 'game:translation' : 'game:' + snapshot?.activeGameId
-  const processingActive = useTextProcessingEnabled(scene, screenTranslationModel(screenConfigSchema.parse({}), settings))
-  const wordRules = processingActive ? words : { ...words, maskEnabled: false }
+  const wordRules = sceneWordRules(words, useActiveRules(scene))
   useEffect(() => {
     let live = true, changed = false
     const accept = (value: GameSnapshot) => { if (live) setSnapshot(value.sessionId === sessionId && value.status === 'running' && (value.source === 'hook' || value.source === 'clipboard') ? value : undefined) }

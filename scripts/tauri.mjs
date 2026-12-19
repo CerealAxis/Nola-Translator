@@ -29,6 +29,9 @@ function run(cmd, args) {
   if (result.status !== 0) process.exit(result.status ?? 1)
 }
 const args = process.argv.slice(2)
+if (win && ['build', 'dev'].includes(args[0])) {
+  run(process.execPath, ['scripts/build-game-easyrpg.mjs'])
+}
 if (['audio', 'build', 'dev'].includes(args[0])) {
   run('cargo', ['build', '--locked', '--release', '--manifest-path', 'native/audio-resample/Cargo.toml'])
 }
@@ -42,7 +45,6 @@ if (args[0] === 'build') {
   } else {
     run(process.execPath, ['scripts/build-screen-target.mjs'])
     run(process.execPath, ['scripts/build-game-unity.mjs'])
-    run(process.execPath, [tauri, 'icon', 'assets/brand/nola-logo.svg', '--output', 'artifacts/tauri-base/icons'])
   }
   const resources = {
     './artifacts/tauri-base/engine/dist/NolaPythonEngine/': 'engine/',
@@ -51,6 +53,10 @@ if (args[0] === 'build') {
       './artifacts/browser-host/NolaBrowserHost.exe': 'browser/NolaBrowserHost.exe',
       './build/game-unity/': 'game-unity/',
       './build/game-hook/': 'game-hook/',
+      './build/game-easyrpg/Player.exe': 'game-easyrpg/Player.exe',
+      './build/game-easyrpg/Launcher.exe': 'game-easyrpg/Launcher.exe',
+      './build/game-easyrpg/COPYING': 'game-easyrpg/COPYING',
+      './build/game-easyrpg/Source.txt': 'game-easyrpg/Source.txt',
       './build/icon.ico': 'icon.ico',
     } : {
       './artifacts/browser-host/NolaBrowserHost': 'browser/NolaBrowserHost',
@@ -69,11 +75,6 @@ if (args[0] === 'build') {
     resources, publisher: author, shortDescription: description, license,
     category: mac ? 'Productivity' : 'Utility',
     targets: win ? ['nsis'] : mac ? ['dmg'] : ['deb', 'rpm'],
-  }
-  if (!win) {
-    const icons = ['32x32.png', '64x64.png', '128x128.png', '128x128@2x.png']
-    if (mac) icons.push('icon.icns')
-    bundle.icon = icons.map(icon => './artifacts/tauri-base/icons/' + icon)
   }
   if (mac) {
     writeFileSync(resolve(cwd, 'artifacts/tauri-base/Info.plist'), [
