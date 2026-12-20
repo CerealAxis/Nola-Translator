@@ -14,7 +14,7 @@ import { LANGUAGE_CODES } from '../shared/languages'
 import { defaultModelBinding, isCloudModelDisabled, isModelEnabled, modelEnablePatch, modelPolicyOf, quickGatewayBinding, sceneModelBinding, sceneModelPatch } from '../shared/model-policy'
 import { notifyError, notifyWarning } from '@/components/primitives/notify'
 import { cloudModelsOf } from '../shared/cloud-models'
-import { cloudTranslationLanguages, configuredBatchSpeechModels, onDemandLocalModels } from '../shared/model-availability'
+import { cloudTranslationLanguages, configuredBatchSpeechModels, configuredOcrModels, onDemandLocalModels } from '../shared/model-availability'
 
 const imageTranslationIds = new Set<string>([...INDEX_TRANSLATE_MODEL_IDS, ...INDEX_TRANSLATE_TRANSFORMERS_MODEL_IDS])
 
@@ -155,7 +155,7 @@ export function buildAvailableModels({ settings, resources, credentials, snapsho
   const nativeTranslation = !effectiveAsr.unavailable && (effectiveAsr.binding === 'cloud:aliyun'
     ? supportsRecognitionNativeTranslation({ ...settings.recognition, provider: 'aliyun' })
     : effectiveAsr.binding.startsWith('resource:') && readyService(snapshot, 'asr')?.nativeTranslation === true)
-  const cloudMt = clouds.filter(model => model.kind === 'translationModel' && (model.id !== 'recognition' || nativeTranslation)).map(model => {
+  const cloudMt = clouds.filter(model => model.kind === 'translationModel' && !model.chatOnly && (model.id !== 'recognition' || nativeTranslation)).map(model => {
     const profile = model.profile
     const binding = profile ? `mt-custom:${profile.id}` : `cloud:${model.id}`
     return { binding, name: displayName(binding, profile?.name ?? ''),
@@ -179,7 +179,7 @@ export function buildAvailableModels({ settings, resources, credentials, snapsho
       { binding: MIMO_TTS_BINDING, name: MIMO_TTS_NAME, kind: 'tts', origin: 'cloud', free: false, targetLanguages: MIMO_TTS_LANGUAGES },
     ] : []),
     llm: merge('llm', loaded('llm') ? [loaded('llm')!] : [], onDemand('llm'), llmClouds),
-    ocr: merge('ocr', loaded('ocr') ? [loaded('ocr')!] : [], onDemand('ocr')),
+    ocr: merge('ocr', loaded('ocr') ? [loaded('ocr')!] : [], onDemand('ocr'), configuredOcrModels(settings, credentials)),
   }
 }
 

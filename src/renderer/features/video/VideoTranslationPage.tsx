@@ -1,3 +1,4 @@
+import { inferenceGateway } from '@/bridge/model-gateway'
 import { ContentProgress, EmptyState } from '@/components/ui/empty'
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
 import { SearchX, ArrowRight, Captions, CircleHelp, Download, Ellipsis, FileUp, Languages, LockKeyhole, PanelBottomClose, PanelBottomOpen, PanelRightOpen, Play, Plus, Search, Square, Trash2, Volume2, X } from 'lucide-react'
@@ -19,9 +20,8 @@ import { matchesShortcut } from '../../../shared/keyboard-shortcuts'
 import { DEFAULT_SETTINGS, VIDEO_SHORTCUT_COMMANDS } from '../../../shared/settings'
 import { followGatewayBinding } from '../../../shared/model-policy'
 import { synthesisVoiceRef } from '../../../shared/tts/settings-migration'
-import { fontFamilyCss } from '../../../shared/desktop-appearance'
 import { LANGUAGE_CODES } from '../../../shared/languages'
-import { captionPlacement, maskVideoCue, type VideoCue } from '../../../shared/video-translation'
+import { maskVideoCue, type VideoCue } from '../../../shared/video-translation'
 import { missing, parseSubtitles } from '../../../shared/video-subtitles'
 import { switchTrack } from '../../../shared/video-jobs'
 import type { GlossaryDocument } from '../../../shared/glossary'
@@ -37,6 +37,8 @@ import { VideoImports } from './VideoImports'
 import { VideoExportDialog } from './VideoExportDialog'
 import { VideoReview, type ReviewTool } from './VideoReview'
 import { VideoWaveform } from './VideoWaveform'
+import { VideoCaptionFrame } from './VideoCaptionFrame'
+import { VideoCanvas } from './VideoCanvas'
 import { checkRows } from './video-checks'
 import './video.css'
 
@@ -104,7 +106,6 @@ export default function VideoTranslationPage() {
   const active = cues.find(row => time >= row.start && time < row.end)
   const row = cues.find(item => item.id === focus) ?? active ?? cues[0]
   const current = c.url ? active : row
-  const placement = captionPlacement(options)
   const subtitleOnly = !!cues.length && !c.url
   const doc = useMemo(() => raw ? parseSubtitles(raw) : undefined, [raw])
   const speakers = useMemo(() => Array.from(new Set(cues.flatMap(cue => cue.speaker ? [cue.speaker] : []))), [cues])
@@ -234,14 +235,14 @@ export default function VideoTranslationPage() {
     setFollow(true)
   }
   async function listen(cue: VideoCue) {
-    const api = getBridge()?.app
-    if (!api?.directModel) return notifyError(t('workbench.runtimeUnavailable'))
+    const api = inferenceGateway()
+    if (!api?.infer) return notifyError(t('workbench.runtimeUnavailable'))
     const model = binding('tts')
     if (!model) return notifyGatewayStartIssue(t, 'tts')
     speech.current?.pause()
     const audio = new Audio()
     speech.current = audio
-    const result = await api.directModel({ id: crypto.randomUUID(), kind: 'tts', model, source, target, text: masked(cue).target,
+    const result = await api.infer({ id: crypto.randomUUID(), kind: 'tts', model, source, target, text: masked(cue).target,
       scenario: 'video', voiceRef: cue.speaker && options.speakerVoices?.[cue.speaker] || voice })
     if (speech.current !== audio) return
     if (!result.audio) return notifyError(t('workbench.noAudioResult'))
@@ -387,7 +388,7 @@ export default function VideoTranslationPage() {
         importFile(event.clipboardData.files)
       }
     }}>
-    <PageHeader title={t('suite.videoTitle')} actions={<>
+    <PageHeader title={t('suite.videoTitle')} subtitle={t('videoTranslation.pageDescription')} actions={<>
       {subsCollapsed && <Button variant="secondary" onClick={() => setSubsCollapsed(false)}><PanelBottomOpen />{t('videoTranslation.subs')}</Button>}
       {settingsCollapsed && <Button variant="secondary" onClick={() => setSettingsCollapsed(false)}><PanelRightOpen />{t('videoTranslation.settings')}</Button>}
       {running && <Button variant="secondary" disabled={c.cancelling} onClick={() => void command({ action: 'pause' }).catch(report)}>{l('stop')}</Button>}
@@ -421,8 +422,8 @@ export default function VideoTranslationPage() {
       <div className="video-workspace" data-text-only={subtitleOnly}>
         {!subtitleOnly && <Card className="video-preview">
           <CardContent>
-            <div className="video-canvas" data-dragging={dragging} data-loaded={!!c.url}>
-              {c.url ? <>
+            <VideoCanvas dragging={dragging} loaded={!!c.url}>
+              {c.url && <>
                 <video controls ref={player} src={c.url} aria-label={name}
                   onTimeUpdate={event => {
                     const at = event.currentTarget.currentTime
@@ -444,22 +445,9 @@ export default function VideoTranslationPage() {
                   }}
                   onLoadedMetadata={event => { event.currentTarget.volume = options.volume / 100 }}
                   onError={() => notifyError(t('videoTranslation.error'))} />
-                {current && frame.width > 0 && <div className="video-frame" style={frame}>
-                  <div className="video-caption" style={{
-                    left: placement.x + '%', top: placement.y + '%', textAlign: options.align,
-                    transform: 'translate(-50%, -' + placement.anchorY + '%)',
-                    fontSize: options.size * frame.height / 540, fontFamily: fontFamilyCss(options.font), color: options.foreground,
-                  }}>
-                    {(options.targetFirst ? [...fields].reverse() : fields).filter(key => options.display === 'both' || key === options.display).map(key =>
-                      <div key={key}><span style={{
-                        ...(key === 'target' && options.display === 'both' ? { fontSize: (options.targetSize ?? options.size) * frame.height / 540,
-                          fontFamily: fontFamilyCss(options.targetFont ?? options.font), color: options.targetColor ?? options.foreground } : {}),
-                        ...(options.opacity ? { backgroundColor: options.background + Math.round(options.opacity * 255 / 100).toString(16).padStart(2, '0'), textShadow: 'none' } : {}),
-                      }}>{masked(current)[key]}</span></div>)}
-                  </div>
-                </div>}
-              </> : <EmptyState icon={Captions} label={l('drop')} />}
-            </div>
+                {current && frame.width > 0 && <VideoCaptionFrame cue={masked(current)} options={options} frame={frame} />}
+              </>}
+            </VideoCanvas>
             {levels && row && !row.protected && <VideoWaveform key={row.id} levels={levels} row={row} seek={seek} commit={change => replace(cues.map(item =>
               item.id === row.id ? { ...item, ...change, revision: (item.revision ?? 0) + 2 } : item))} />}
           </CardContent>

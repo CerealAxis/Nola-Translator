@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import re
 import time
 import wave
 from pathlib import Path
@@ -35,7 +36,7 @@ from .capabilities import (
     sanitize_details,
     VoiceDescriptor,
 )
-from .definitions import ModelInstance
+from .definitions import InstanceState, ModelInstance
 from .operations import (
     AsrObservation,
     SynthesisChunk,
@@ -59,7 +60,7 @@ def _decode_wav_data_url(data_url: str) -> tuple[bytes, int, int]:
         return frames, source.getframerate(), source.getnchannels()
 
 
-def map_local_error(message: str, *, stage: str) -> GatewayError:
+def map_local_error(message: str, *, stage: str, loading: bool = False) -> GatewayError:
     """Map a local_call error string onto the unified error surface.
 
     local_call prefixes messages with the exception type (e.g.
@@ -68,24 +69,26 @@ def map_local_error(message: str, *, stage: str) -> GatewayError:
     """
 
     reason = message.removeprefix("ValueError: ").strip()
+    if message.startswith("LlamaOutputLimitError:") or message.startswith("LlamaServerError: llama-server 达到输出上限"):
+        return GatewayError(GatewayErrorCode.PROVIDER_ERROR, stage=stage, message=message, provider_code="output_limit")
     if reason in ("glossaryUnsupported", "glossaryBudgetExceeded"):
         return GatewayError(GatewayErrorCode.CAPABILITY_MISMATCH, stage=stage, message=reason, provider_code=reason)
     if message.startswith("ReadTimeout:"):
         return GatewayError(GatewayErrorCode.TIMEOUT, stage=stage, message=message)
     lowered = message.lower()
-    if "not installed" in lowered or "wrong task type" in lowered:
+    if loading and ("model is not installed" in lowered or "wrong task type" in lowered):
         code = GatewayErrorCode.MODEL_NOT_INSTALLED
         scope = "request"
-    elif "integrity" in lowered or "digest" in lowered or "corrupt" in lowered:
+    elif loading and message.startswith("ModelIntegrityError:"):
         code = GatewayErrorCode.MODEL_INTEGRITY
         scope = "instance"
-    elif "out of memory" in lowered or "oom" in lowered or "cuda" in lowered and "memory" in lowered:
+    elif re.search(r"out of memory|\boom\b|outofmemoryerror|^memoryerror:|cuda_error_out_of_memory", lowered):
         code = GatewayErrorCode.WORKER_OOM
         scope = "instance"
-    elif "device is unavailable" in lowered or "resource" in lowered:
+    elif "device is unavailable" in lowered or "resource exhausted" in lowered or "resource unavailable" in lowered:
         code = GatewayErrorCode.RESOURCE_EXHAUSTED
         scope = "request"
-    elif "not supported" in lowered or "does not" in lowered:
+    elif "not supported" in lowered or "does not support" in lowered:
         code = GatewayErrorCode.NOT_SUPPORTED
         scope = "request"
     else:
@@ -270,7 +273,7 @@ class LocalWorkerAdapter(Adapter):
                                provider_code=error.provider_code, retryable=error.retryable,
                                retry_after_ms=error.retry_after_ms, correlation_id=ctx.request_id) from error
         if response.get("error"):
-            error = map_local_error(str(response["error"]), stage=stage)
+            error = map_local_error(str(response["error"]), stage=stage, loading=instance.state is InstanceState.LOADING)
             error.correlation_id = ctx.request_id
             if error.code == GatewayErrorCode.WORKER_OOM:
                 await worker.abort()
@@ -311,7 +314,8 @@ class LocalWorkerAdapter(Adapter):
         self, instance: ModelInstance, ctx: CallContext, *, text: str, source: str, target: str,
         warmup: bool = False,
     ) -> TranslationResult:
-        from ..glossary import feature_prompt, protect_keep_terms
+        from ..glossary import feature_prompt, local_prompt_budget, prompt_input, protect_keep_terms, valid_translation
+        from ..text_processing import supports_optimization
 
         protected, restore = protect_keep_terms(text, ctx.translation_context.get("glossary") or [])
         payload: dict[str, Any] = {"text": protected, "source": source, "target": target}
@@ -331,24 +335,47 @@ class LocalWorkerAdapter(Adapter):
         if fixed_terms:
             payload["glossary"] = [term.model_dump() for term in fixed_terms]
         config = instance.configuration.compute_options.get("prewarm") or _prewarm(instance, source=source, target=target)
-        if not warmup:
-            window = (config.get("compute") or {}).get("contextSize") or 2048
-            payload["featurePrompt"] = feature_prompt(ctx.translation_context, source, target, fixed_terms, budget=window // 5)
-        if instance.definition.capabilities.context.mode == "request_context":
+        family = instance.definition.family or ""
+        contextual = instance.definition.capabilities.context.mode == "request_context"
+        style = "chat" if contextual else "index" if family.startswith("index-translate") else "hy"
+        model = instance.configuration.resource_id or ""
+        if not warmup and supports_optimization(model) and not model.startswith("translategemma"):
+            from ...compute import ComputeOptions
+
+            compute = ComputeOptions.model_validate(config.get("compute") or {})
+            window, output = compute.translation_limits(instance.configuration.runtime)
+            payload["text"] = prompt_input(protected)
+            budget = local_prompt_budget(payload["text"], window, output)
+            payload["featurePrompt"] = feature_prompt(ctx.translation_context, source, target, fixed_terms,
+                                                      budget=budget, style=style)
+        if contextual:
             # Qwen uses this key to select its contextual worker. The template already carries the history.
-            payload["history"] = [] if payload.get("featurePrompt") else bounded_translation_history(ctx.translation_context.get("history"))
+            payload["history"] = [] if "featurePrompt" in payload else bounded_translation_history(ctx.translation_context.get("history"))
         request = WorkerRequest(
             kind="mt",
             config=config,
             resource_id=instance.configuration.resource_id,
             payload=payload,
         )
-        response = await self._call(instance, request, ctx, stage="mt")
-        try:
-            translated = restore(str(response.get("text", "")))
-        except ValueError as error:
-            raise GatewayError(GatewayErrorCode.PROVIDER_ERROR, stage="mt", message="preserveTermsChanged", provider_code="preserveTermsChanged") from error
-        return TranslationResult(text=translated, source=source, target=target)
+        for attempt in range(2):
+            try:
+                response = await self._call(instance, request, ctx, stage="mt")
+            except GatewayError as error:
+                malformed = error.raw_message.startswith(("TranslationOutputError:", "LlamaServerError: llama-server 响应格式无效",
+                                                          "LlamaServerError: llama-server 响应不是有效 JSON"))
+                if not attempt and not warmup and malformed:
+                    continue
+                raise
+            output = response.get("text")
+            if valid_translation(output, protected, payload.get("featurePrompt", "")):
+                try:
+                    return TranslationResult(text=restore(output), source=source, target=target)
+                except ValueError as error:
+                    if attempt:
+                        raise GatewayError(GatewayErrorCode.PROVIDER_ERROR, stage="mt", message="preserveTermsChanged", provider_code="preserveTermsChanged") from error
+            if warmup:
+                break
+        raise GatewayError(GatewayErrorCode.PROVIDER_ERROR, stage="mt", message="Invalid translation output")
 
     async def tts_voices(self, instance: ModelInstance, ctx: CallContext) -> list[str]:
         request = WorkerRequest(
@@ -442,7 +469,7 @@ class _NetworkMtAdapter(Adapter):
             raise GatewayError(GatewayErrorCode.TIMEOUT, stage="mt", message="translation deadline expired")
         try:
             async with asyncio.timeout(timeout), aclosing(self._provider(instance, ctx.provider_options)) as provider:
-                from ..glossary import feature_prompt, protect_keep_terms
+                from ..glossary import active_glossary, feature_prompt, prompt_input, protect_keep_terms, valid_translation
 
                 image = ctx.translation_context.get("image")
                 if isinstance(image, str):
@@ -450,22 +477,51 @@ class _NetworkMtAdapter(Adapter):
                         raise GatewayError(GatewayErrorCode.NOT_SUPPORTED, stage="mt", message="Image translation is unavailable")
                     from ...local_call import index_image_content, translate_public_index_image
 
-                    content = index_image_content(image, text, source, target, feature_prompt(ctx.translation_context, source, target, []))
-                    translated = await translate_public_index_image(provider, content)
-                    return TranslationResult(text=translated, source=source, target=target)
+                    instructions = feature_prompt(ctx.translation_context, source, target, [], style="index")
+                    content = index_image_content(image, prompt_input(text), source, target, instructions)
+                    for _ in range(2):
+                        ctx.cancel_token.raise_if_cancelled()
+                        try:
+                            translated = await translate_public_index_image(provider, content)
+                        except (KeyError, IndexError, TypeError, json.JSONDecodeError):
+                            continue
+                        if valid_translation(translated, text, instructions):
+                            return TranslationResult(text=translated, source=source, target=target)
+                    raise GatewayError(GatewayErrorCode.PROVIDER_ERROR, stage="mt", message="Invalid translation output")
                 all_terms = ctx.translation_context.get("glossary") or []
                 protected, restore = protect_keep_terms(text, all_terms)
                 terms = [term for term in all_terms if term.mode != "keep"]
-                from ...translation.network import _BudgetedChatProvider
+                from ...translation.network import TranslationOutputError, _BudgetedChatProvider
 
                 if isinstance(provider, _BudgetedChatProvider):
-                    provider.glossary_instructions = feature_prompt(
-                        ctx.translation_context, source, target, terms, budget=provider.context_window // 5,
+                    index = isinstance(provider, IndexTranslatePublicProvider)
+                    message = prompt_input(protected)
+                    instructions = feature_prompt(
+                        ctx.translation_context, source, target, terms, style="index" if index else "chat",
+                        budget=provider.feature_prompt_budget(message, source, target),
                     )
+                    if index:
+                        provider.constraints = instructions
+                    token = active_glossary.set("" if index else instructions)
+                    try:
+                        for attempt in range(2):
+                            ctx.cancel_token.raise_if_cancelled()
+                            try:
+                                result = await provider.translate(message, source, target)
+                                if not valid_translation(result.text, protected, instructions):
+                                    raise TranslationOutputError("Invalid translation output")
+                                translated = restore(result.text)
+                                break
+                            except (TranslationOutputError, ValueError) as error:
+                                if attempt or isinstance(error, ValueError) and str(error) != "preserveTermsChanged":
+                                    raise
+                    finally:
+                        active_glossary.reset(token)
                 elif terms:
                     raise GatewayError(GatewayErrorCode.CAPABILITY_MISMATCH, stage="mt", message="glossaryUnsupported")
-                result = await provider.translate(protected, source, target)
-                translated = restore(result.text)
+                else:
+                    result = await provider.translate(protected, source, target)
+                    translated = restore(result.text)
         except (TimeoutError, httpx.TimeoutException):
             raise GatewayError(GatewayErrorCode.TIMEOUT, stage="mt", message="translation provider timed out") from None
         except (GoogleTranslateError, MyMemoryError) as error:

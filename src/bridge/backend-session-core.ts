@@ -212,7 +212,7 @@ export class BackendSession {
     try {
       await this.command(paused ? 'pause' : 'resume', paused ? 'paused' : 'running')
       this.paused = paused
-      if (!paused && this.s2sAudio && this.id) await this.connectPlayback(this.id, true)
+      if (!paused && this.s2sAudio && this.id) await this.restorePlayback(this.id)
     } catch (error) {
       if (this.s2sAudio || (paused && this.playback)) {
         void this.stop().catch(() => {})
@@ -280,6 +280,19 @@ export class BackendSession {
     }
   }
 
+  private async restorePlayback(sessionId: string): Promise<void> {
+    try {
+      await this.connectPlayback(sessionId, true)
+    } catch (error) {
+      if (this.closed || this.stopped || this.stopping || this.paused || this.recoveringPlayback) return
+      this.backend.diagnostic?.('backend.playback.reconnect.failed', { sessionId, error })
+      if (this.muted) return
+      this.emit({ protocolVersion: 1, type: 'error', requestId: 'backend-playback-loss',
+        code: 'audioPlaybackUnavailable', recoverable: true, details: { scope: 'consumer' } })
+      await this.disableAudio()
+    }
+  }
+
   private async connectPlayback(sessionId: string, retry = false): Promise<void> {
     if (this.closed || this.stopping) return
     if (this.backend.instanceId !== this.serverInstance) throw new Error('Backend instance changed')
@@ -302,12 +315,7 @@ export class BackendSession {
       },
       onDisconnect: () => {
         if (this.playback !== playback || this.closed || this.stopped || this.stopping || this.recoveringPlayback) return
-        void this.connectPlayback(sessionId, true).catch(() => {
-          if (this.closed || this.stopped || this.stopping) return
-          this.emit({ protocolVersion: 1, type: 'error', requestId: 'backend-playback-loss',
-            code: 'audioDeviceDisconnected', recoverable: true, details: { scope: 'consumer' } })
-          void this.disableAudio()
-        })
+        void this.restorePlayback(sessionId)
       },
     })
     try {
@@ -582,11 +590,7 @@ export class BackendSession {
       }
       if (this.recoveringPlayback && state === 'running') {
         this.recoveringPlayback = false
-        void this.connectPlayback(sessionId, true).catch(() => {
-          if (this.closed || this.stopping) return
-          void this.stop().catch(() => {})
-          this.callbacks.onLoss?.()
-        })
+        void this.restorePlayback(sessionId)
       }
       if (state === 'closed' || state === 'failed') {
         this.fencePlayback(true)
@@ -617,6 +621,13 @@ export class BackendSession {
         }
       }
       this.backend.diagnostic?.('backend.session.event.error', { sessionId, requestId: envelope.requestId, error: backendFailure(error, envelope.requestId) })
+      if (!error.fatal && error.stage !== 'recording' && error.stage !== 'storage') {
+        if (this.stopping || error.safe_details?.recovering) return
+        // The playback socket reports a loss only after its own reconnect attempt.
+        if (error.scope === 'consumer' && error.stage === 'playback') return
+        if ((error.scope === 'task' || error.scope === 'consumer') &&
+            (!error.safe_details?.unavailable || epoch !== this.epoch)) return
+      }
       this.emit({ ...envelope, type: 'error', code: backendErrorCode(error),
         recoverable: !error.fatal && (error.retryable || error.scope === 'task' || error.scope === 'consumer'),
         details: { backendCode: error.code, stage: error.stage, scope: error.scope,

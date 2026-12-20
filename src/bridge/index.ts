@@ -6,6 +6,56 @@ import type { NolaTranslatorApi, EngineChannelEvent, OverlayTargetPage } from '.
 import type { EngineProcessState, HubInspectResult, HubSearchResult, PrewarmResult, ResourceRecord, SessionConfig } from '../shared/contracts'
 import { RealtimePlaybackOwner, type PlaybackChunk } from '../renderer/bridge/realtime-playback'
 import { vbCablePair } from '../shared/virtual-audio'
+import type { OfflineGame } from '../shared/game-translation'
+
+const gameDropWebview = (window as Window & {
+  chrome?: { webview?: EventTarget & { postMessageWithAdditionalObjects?(message: string, items: object[]): void } }
+}).chrome?.webview
+
+async function openDroppedGame(item: DataTransferItem): Promise<OfflineGame> {
+  const file = item.getAsFile()
+  const object = file ?? await (item as DataTransferItem & {
+    getAsFileSystemHandle?(): Promise<FileSystemHandle | null>
+  }).getAsFileSystemHandle?.().catch(() => null)
+  if (!object || !gameDropWebview?.postMessageWithAdditionalObjects) throw new Error('invalidGamePath')
+
+  const token = crypto.randomUUID()
+  let complete = (_accepted: boolean) => {}
+  const ready = new Promise<boolean>(resolve => { complete = resolve })
+  const receive: EventListener = event => {
+    const { data } = event as MessageEvent<{ kind?: string; token?: string; accepted?: boolean }>
+    if (data?.kind === 'nola-game-drop-ready' && data.token === token) complete(!!data.accepted)
+  }
+  gameDropWebview.addEventListener('message', receive)
+  const timeout = window.setTimeout(() => complete(false), 2500)
+  try {
+    gameDropWebview.postMessageWithAdditionalObjects('nola-game-drop:' + token, [object])
+    if (!(await ready)) throw new Error('invalidGamePath')
+    return await invoke('game:offline-open-drop', { token })
+  } finally {
+    window.clearTimeout(timeout)
+    gameDropWebview.removeEventListener('message', receive)
+  }
+}
+
+async function readGameBytes(id: string, path?: string, family?: string, signal?: AbortSignal) {
+  const channel = path === undefined ? 'game:offline-font' : 'game:offline-read'
+  let buffer: Uint8Array<ArrayBuffer> | undefined
+  let offset = 0
+  do {
+    signal?.throwIfAborted()
+    const result = await invoke<{ size: number; data: string } | null>(channel, { id, path, family, offset })
+    if (!result && !offset && path === undefined) return null
+    if (!result || !Number.isSafeInteger(result.size) || result.size < 0) throw new Error('invalidGameResource')
+    buffer ??= new Uint8Array(result.size)
+    const chunk = atob(result.data)
+    if (result.size !== buffer.length || offset + chunk.length > result.size || (!chunk && result.size)) {
+      throw new Error('invalidGameResource')
+    }
+    for (let i = 0; i < chunk.length; i++) buffer[offset++] = chunk.charCodeAt(i)
+  } while (offset < buffer.length)
+  return buffer
+}
 
 let realtimePlayback: {
   token: string
@@ -191,22 +241,37 @@ const api: NolaTranslatorApi = {
     onVideoProgress: callback => subscribe('video:progress', callback),
   },
   gameTranslation: {
+    componentStatus: () => invoke('game:component-status'),
+    installComponent: () => invoke('game:component-install'),
+    onComponentProgress: callback => subscribe('game:component-progress', callback),
     offline: {
       startup: () => invoke('game:offline-startup'),
       choose: folder => invoke('game:offline-choose', { folder }),
-      read: (id, path) => invoke('game:offline-read', { id, path }),
+      openDropped: gameDropWebview?.postMessageWithAdditionalObjects ? openDroppedGame : undefined,
+      async read(id, path, signal) {
+        const bytes = await readGameBytes(id, path, undefined, signal)
+        if (!bytes) throw new Error('invalidGameResource')
+        return bytes.buffer
+      },
       readTargets: (id, language, indices) => invoke('game:offline-read-targets', { id, language, indices }),
       findTargets: (id, language, query) => invoke('game:offline-find-targets', { id, language, query }),
       writeTargets: (id, language, targets) => invoke('game:offline-write-targets', { id, language, targets }),
       close: id => invoke('game:offline-close', { id }),
-      font: (id, family) => invoke('game:offline-font', { id, family }),
-      begin: id => invoke('game:offline-begin', { id }),
-      async write(id, path, data) {
-        // Keep each WebView message below its single-request limit, on a base64 boundary.
-        const chunk = 2 * 1024 * 1024
-        for (let offset = 0; offset < data.length; offset += chunk) {
-          await invoke('game:offline-write', { id, path, offset, data: data.slice(offset, offset + chunk),
-            final: offset + chunk >= data.length })
+      font: (id, family, signal) => readGameBytes(id, undefined, family, signal),
+      chooseOutput: () => invoke('game:offline-choose-output'),
+      begin: (id, directory, launcher) => invoke('game:offline-begin', { id, directory, launcher }),
+      async write(id, path, content, signal) {
+        const bytes = typeof content === 'string' ? new TextEncoder().encode(content) : content
+        const chunk = 1536 * 1024
+        if (!bytes.length) throw new Error('invalidGameResource')
+        for (let offset = 0; offset < bytes.length; offset += chunk) {
+          signal?.throwIfAborted()
+          const end = Math.min(offset + chunk, bytes.length)
+          const parts: string[] = []
+          for (let i = offset; i < end; i += 8192) {
+            parts.push(String.fromCharCode(...bytes.subarray(i, Math.min(i + 8192, end))))
+          }
+          await invoke('game:offline-write', { id, path, offset, data: btoa(parts.join('')), final: end === bytes.length })
         }
       },
       finish: (id, options) => invoke('game:offline-finish', { id, ...options }),
@@ -301,6 +366,12 @@ const api: NolaTranslatorApi = {
   confirmQuit: () => invoke('app:confirm-quit'),
   onQuitRequested: callback => subscribe('app:quit-requested', callback),
   gateway: {
+    infer: (request, inspect) => invoke('model-gateway:request', request, inspect),
+    stream: request => invoke('model-gateway:stream', request),
+    cancel: id => invoke('app:language-model:cancel', id),
+    probe: request => invoke('model-gateway:probe', request),
+    resolveAudio: result => invoke('app:language-model:audio-result', result),
+    onStream: callback => subscribe('app:language-model:chunk', callback),
     snapshot: () => invoke('model-gateway:status'),
     start: () => invoke('model-gateway:start'),
     stop: () => invoke('model-gateway:stop'),
@@ -331,11 +402,11 @@ const api: NolaTranslatorApi = {
   shareCaptions: request => invoke('share:command', request),
   onShareChanged: cb => subscribe('share:changed', cb),
   configureObs: options => invoke('obs:configure', options),
-  directModel: (request, inspect) => invoke('app:direct-model', request, inspect),
+  directModel: (request, inspect) => invoke('model-gateway:request', request, inspect),
   listCloudModels: request => invoke('cloud-model:list', request),
-  probeCloudModel: request => invoke('cloud-model:probe', request),
+  probeCloudModel: request => invoke('model-gateway:probe', request),
   chatGptPlan: request => invoke('cloud-model:chatgpt-plan', request),
-  streamLanguageModel: request => invoke('app:language-model:stream', request),
+  streamLanguageModel: request => invoke('model-gateway:stream', request),
   resolveLanguageModelAudio: result => invoke('app:language-model:audio-result', result),
   onLanguageModelStream: callback => subscribe('app:language-model:chunk', callback),
   offline: {

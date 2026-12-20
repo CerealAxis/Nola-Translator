@@ -11,12 +11,7 @@ import { getBridge } from '@/store'
 import nolaLogoUrl from '../../../../assets/brand/nola-logo.svg'
 
 function SoundMark() {
-  const wave = [2, 4, 2, 6, 12, 7, 4, 10, 22, 30, 16, 8, 13, 24, 11, 5, 3, 6, 3]
   return <div className="nola-welcome__mark" aria-hidden="true">
-    <svg viewBox="0 0 252 60" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round">
-      {wave.map((height, i) => <path key={i} opacity={(i + 2) / wave.length}
-        d={`M${3 + i * 4.5} ${30 - height / 2}v${height} M${249 - i * 4.5} ${30 - height / 2}v${height}`} />)}
-    </svg>
     <img src={nolaLogoUrl} alt="" />
   </div>
 }
@@ -96,6 +91,7 @@ export function WelcomePage({ onContinue }: { onContinue: () => void }) {
     <CardHeader className="nola-onboarding__heading">
       <SoundMark />
       <h1 id="nola-onboarding-heading" className="type-h4" tabIndex={-1} ref={heading}>{t('onboarding.welcomeTitle')}</h1>
+      <p className="type-muted text-muted-foreground">{t('onboarding.welcomeHint')}</p>
       {signedIn && <p className="type-muted text-muted-foreground wrap-anywhere">
         {accountState.profile.name || accountState.profile.email || t('onboarding.signedIn')}
       </p>}

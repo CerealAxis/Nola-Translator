@@ -1,3 +1,4 @@
+import { sourcePresets } from './model-workspace'
 import { defaultRealtimeS2s, REALTIME_S2S_MODELS, type AppSettings, type CredentialProvider, type RealtimeS2sModel } from './settings'
 
 export function quickTargets(settings: AppSettings, primary: string, s2s: boolean, available: readonly string[]) {
@@ -10,7 +11,9 @@ export function quickTargets(settings: AppSettings, primary: string, s2s: boolea
 
 export const OPENAI_TRANSLATE = 'gpt-realtime-translate'
 export const GEMINI_TRANSLATE = 'gemini-4-live-translate'
-export const DIRECT_TRANSLATORS = [OPENAI_TRANSLATE, GEMINI_TRANSLATE] as const
+export const DOUBAO_TRANSLATE = sourcePresets['doubao-s2s'].model
+export const AZURE_TRANSLATE = 'azure-live-interpreter'
+export const DIRECT_TRANSLATORS = [OPENAI_TRANSLATE, GEMINI_TRANSLATE, DOUBAO_TRANSLATE, AZURE_TRANSLATE] as const
 export type DirectTranslator = typeof DIRECT_TRANSLATORS[number]
 export type DesktopS2sModel = RealtimeS2sModel | DirectTranslator
 
@@ -23,6 +26,16 @@ export const LIVE_SERVICES = {
 
 export function liveService(service: string) {
   if (service === 'openai-realtime' || service === 'gemini-live') return LIVE_SERVICES[service]
+}
+
+export function directServiceModel(service: string) {
+  if (service === 'azure-s2s') return AZURE_TRANSLATE
+  if (service === 'doubao-s2s') return DOUBAO_TRANSLATE
+  return liveService(service)?.model
+}
+
+export function validAzureSpeechEndpoint(endpoint: string) {
+  return /^wss:\/\/[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.(?:cognitiveservices\.azure\.com|stt\.speech\.microsoft\.com)(?::443)?\/stt\/speech\/universal\/v2\/?(?:\?setfeature=llm)?$/.test(endpoint.trim())
 }
 
 export function defaultDesktopS2s(settings: AppSettings): DesktopS2sModel | null {
@@ -38,27 +51,46 @@ export function meetingS2sModel(settings: AppSettings, pipeline: 'auto' | 'casca
 
 export function desktopS2sChoices(settings: AppSettings, credentials: Readonly<Record<CredentialProvider, boolean>>) {
   return [...REALTIME_S2S_MODELS, ...DIRECT_TRANSLATORS].filter(model => {
-    const slot = directSpeechSlot(model)
-    const configured = slot ? credentials[slot] : credentials['aliyun-asr'] && settings.recognition.aliyunWorkspaceId?.trim()
-    if (!configured) return false
-    const source = settings.modelWorkspace?.connections.find(item => item.capability === 'S2S'
-      && (slot ? liveService(item.service)?.model === model : item.service === 'aliyun'))
-    if (!source) return !!slot || settings.realtime?.s2sModel !== null
-    return source.models.some(item => item.enabled && (!slot || item.id === model))
+    const slot = directSpeechSlot(model, settings)
+    if (isDirectTranslator(model)) return !!slot && credentials[slot]
+    if (!credentials['aliyun-asr'] || !settings.recognition.aliyunWorkspaceId?.trim()) return false
+    const source = settings.modelWorkspace?.connections.find(item => item.capability === 'S2S' && item.service === 'aliyun')
+    return source ? source.models.some(item => item.enabled) : settings.realtime?.s2sModel !== null
   })
 }
 
 export function isDirectTranslator(model?: string | null): model is DirectTranslator {
-  return model === OPENAI_TRANSLATE || model === GEMINI_TRANSLATE
+  return DIRECT_TRANSLATORS.some(id => id === model)
 }
 
-export function directSpeechSlot(model?: string | null): CredentialProvider | undefined {
+export function directSpeechSlot(model?: string | null, settings?: AppSettings): CredentialProvider | undefined {
+  if (!isDirectTranslator(model)) return
+  const connection = settings?.modelWorkspace?.connections.find(item =>
+    item.capability === 'S2S' && directServiceModel(item.service) === model)
+  const preset = model === AZURE_TRANSLATE ? sourcePresets['azure-s2s'] : model === DOUBAO_TRANSLATE ? sourcePresets['doubao-s2s'] : undefined
+  if (connection && !connection.models.some(item => item.enabled && item.id === (preset?.model ?? model))) return
   if (model === OPENAI_TRANSLATE) return 'live-s2s:openai'
   if (model === GEMINI_TRANSLATE) return 'live-s2s:gemini'
+  if (!connection || (model === AZURE_TRANSLATE && !validAzureSpeechEndpoint(connection.endpoint))) return
+  return `cloud-model:${connection.id}`
 }
 
 const commonTargets = 'en zh ja ko de fr es pt it ru hi id vi'.split(' ')
-export function directTargets(model: DirectTranslator) {
-  return model === OPENAI_TRANSLATE ? commonTargets
-    : [...commonTargets, ...'ar cs da fi he hu nl pl th tr sv uk'.split(' ')]
+const doubaoTargets = 'zh en es pt de fr id ja ru it ko ar ms th vi tl'.split(' ')
+export function directSources(model: DirectTranslator) {
+  return model === DOUBAO_TRANSLATE ? ['auto', ...doubaoTargets] : ['auto']
+}
+
+export function directSource(model: DirectTranslator, preferred: string) {
+  return directSources(model).includes(preferred) ? preferred : 'auto'
+}
+
+export function directTargets(model: DirectTranslator, source?: string) {
+  if (model === DOUBAO_TRANSLATE) {
+    if (!source) return doubaoTargets
+    return source === 'zh' || source === 'en' ? doubaoTargets.filter(code => code !== source) : ['zh', 'en']
+  }
+  if (model === OPENAI_TRANSLATE) return commonTargets
+  const targets = [...commonTargets, ...'ar cs da fi he hu nl pl th tr sv uk'.split(' ')]
+  return model === AZURE_TRANSLATE ? [...targets, 'zh-Hant'] : targets
 }

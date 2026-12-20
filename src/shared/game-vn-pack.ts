@@ -3,8 +3,6 @@ import { gameScript } from './game-scripts'
 type AddScript = (path: string, data: Uint8Array) => void
 type Repack = (changes: Map<string, Uint8Array>) => Promise<Uint8Array>
 
-const maxText = 24 * 1024 * 1024
-const maxFiles = 50000
 const utf8 = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true })
 const utf16 = new TextDecoder('utf-16le', { fatal: true, ignoreBOM: true })
 const tyranoScript = /(?:\[|@)_?tb_|tyrano/i
@@ -44,8 +42,7 @@ function put64(bytes: Uint8Array, at: number, value: number) {
   view(bytes).setBigUint64(at, BigInt(value), true)
 }
 
-async function inflate(bytes: Uint8Array, size = maxText) {
-  check(size <= maxText)
+async function inflate(bytes: Uint8Array, size = bytes.length * 1032) {
   const chunks: Uint8Array[] = []
   const stream = new Blob([new Uint8Array(bytes)]).stream().pipeThrough(new DecompressionStream('deflate'))
   await stream.pipeTo(new WritableStream({
@@ -86,13 +83,12 @@ async function xp3(bytes: Uint8Array, add: AddScript): Promise<Repack> {
   check(bytes[pos] === 0 || bytes[pos] === 1)
   const size = u64(bytes, pos + 1)
   const expected = bytes[pos] ? u64(bytes, pos + 9) : size
-  check(expected <= maxText)
   const index = bytes[pos] ? await inflate(slice(bytes, pos + 17, size), expected) : new Uint8Array(slice(bytes, pos + 9, size))
   check(index.length === expected)
   const names = new Set<string>()
   const scripts = new Map<string, (offset: number, data: Uint8Array) => void>()
   for (const [id, file] of xpChunks(index)) {
-    check(id === 'File' && names.size < maxFiles)
+    check(id === 'File')
     const chunks = new Map(xpChunks(file))
     const info = chunks.get('info')
     const seg = chunks.get('segm')
@@ -104,7 +100,7 @@ async function xp3(bytes: Uint8Array, add: AddScript): Promise<Repack> {
     if (!/\.ks$/i.test(name)) continue
     const parts: Uint8Array[] = []
     let remaining = u64(info, 4)
-    check(remaining <= maxText && seg.length > 0)
+    check(seg.length > 0)
     for (let i = 0; i < seg.length; i += 28) {
       const compressed = view(seg).getUint32(i, true)
       const length = u64(seg, i + 12)
@@ -196,7 +192,6 @@ function rpaIndex(data: Uint8Array, key: number) {
   while (!eat(0x2e)) {
     const batch = eat(0x28)
     do {
-      check(files.size < maxFiles)
       const short = eat(0x8c) || eat(0x55)
       check(short || eat(0x58) || eat(0x54))
       const path = utf8.decode(take(short ? take(1)[0] : int32()))
@@ -225,6 +220,119 @@ function rpaIndex(data: Uint8Array, key: number) {
   return files
 }
 
+// Read only data from Ren'Py's pickle stream. Globals, constructors and reduce
+// calls are inert tokens, never resolved or invoked.
+function dialogue(data: Uint8Array) {
+  const stack: unknown[] = []
+  const marks: number[] = []
+  const memo = new Map<number, unknown>()
+  const lines = new Set<string>()
+  let pos = 0
+  function take(n: number) {
+    const part = slice(data, pos, n)
+    pos += n
+    return part
+  }
+  function int() { return view(take(4)).getUint32(0, true) }
+  function pop() {
+    check(stack.length)
+    return stack.pop()
+  }
+  function marked() {
+    const start = marks.pop()
+    check(start !== undefined && start <= stack.length)
+    return stack.splice(start)
+  }
+  function line() {
+    const end = data.indexOf(10, pos)
+    check(end >= pos)
+    return utf8.decode(take(end - pos + 1).subarray(0, -1))
+  }
+  function add(text: unknown) {
+    if (typeof text === 'string' && text.trim() && !text.includes('\0')) lines.add(text)
+  }
+  function assign(pairs: unknown[]) {
+    const dict = stack.at(-1)
+    check(pairs.length % 2 === 0)
+    if (!(dict instanceof Map)) return
+    for (let i = 0; i < pairs.length; i += 2) {
+      if (pairs[i] === 'what' || pairs[i] === 'items') dict.set(pairs[i], pairs[i + 1])
+    }
+  }
+  while (pos < data.length) {
+    const op = data[pos++]
+    switch (op) {
+      case 0x80: check([2, 3, 4, 5].includes(data[pos++])); break
+      case 0x95: check(u64(take(8), 0) <= data.length - pos); break
+      case 0x94: memo.set(memo.size, stack.at(-1)); break
+      case 0x71: case 0x72: memo.set(op === 0x71 ? data[pos++] : int(), stack.at(-1)); break
+      case 0x68: case 0x6a: stack.push(memo.get(op === 0x68 ? data[pos++] : int())); break
+      case 0x28: marks.push(stack.length); break
+      case 0x4e: case 0x88: case 0x89: stack.push(null); break
+      case 0x4b: case 0x4d: case 0x4a: case 0x47:
+        take(op === 0x4b ? 1 : op === 0x4d ? 2 : op === 0x4a ? 4 : 8)
+        stack.push(null)
+        break
+      case 0x8a: case 0x8b: case 0x43: case 0x42:
+        take(op === 0x8a || op === 0x43 ? data[pos++] : int())
+        stack.push(null)
+        break
+      case 0x8c: case 0x58: case 0x55: case 0x54:
+        stack.push(utf8.decode(take(op === 0x8c || op === 0x55 ? data[pos++] : int())))
+        break
+      case 0x63: stack.push(line() + '.' + line()); break
+      case 0x93: {
+        const name = pop()
+        const module = pop()
+        stack.push(module === 'renpy.ast' && (name === 'Say' || name === 'Menu') ? 'renpy.ast.' + name : null)
+        break
+      }
+      case 0x81: case 0x52: pop(); break // NEWOBJ, REDUCE: retain only the class tag.
+      case 0x29: case 0x5d: case 0x8f: stack.push([]); break
+      case 0x7d: stack.push(new Map()); break
+      case 0x74: case 0x91: stack.push(marked()); break
+      case 0x85: case 0x86: case 0x87: stack.push(stack.splice(-(op - 0x84))); break
+      case 0x75: assign(marked()); break
+      case 0x73: assign(stack.splice(-2)); break
+      case 0x61: case 0x65: case 0x90: {
+        const values = op === 0x61 ? [pop()] : marked()
+        const list = stack.at(-1)
+        if (Array.isArray(list)) for (const value of values) list.push(value)
+        break
+      }
+      case 0x62: {
+        const state = pop()
+        const fields = Array.isArray(state) ? state[1] : state
+        if (!(fields instanceof Map)) break
+        if (stack.at(-1) === 'renpy.ast.Say') add(fields.get('what'))
+        const items = fields.get('items')
+        if (stack.at(-1) === 'renpy.ast.Menu' && Array.isArray(items)) {
+          for (const item of items) if (Array.isArray(item)) add(item[0])
+        }
+        break
+      }
+      case 0x2e: check(stack.length === 1 && marks.length === 0); return lines
+      default: throw new RangeError('unsupported RenPy script')
+    }
+  }
+  throw new RangeError('incomplete RenPy script')
+}
+
+export async function compiledRenPy(bytes: Uint8Array) {
+  if (bytes[0] === 0x78) return dialogue(await inflate(bytes))
+  check(utf8.decode(slice(bytes, 0, 10)) === 'RENPY RPC2')
+  const header = view(bytes)
+  for (let pos = 10; pos + 12 <= bytes.length; pos += 12) {
+    const slot = header.getUint32(pos, true)
+    if (!slot) break
+    if (slot === 1) {
+      const data = slice(bytes, header.getUint32(pos + 4, true), header.getUint32(pos + 8, true))
+      return dialogue(await inflate(data))
+    }
+  }
+  throw new RangeError('missing RenPy script')
+}
+
 async function rpa(bytes: Uint8Array, add: AddScript): Promise<Repack> {
   const version = utf8.decode(slice(bytes, 0, 8))
   check(version === 'RPA-3.0 ' || version === 'RPA-2.0 ')
@@ -234,10 +342,11 @@ async function rpa(bytes: Uint8Array, add: AddScript): Promise<Repack> {
   const key = version === 'RPA-3.0 ' ? parseInt(header.slice(25, 33), 16) : 0
   check(key <= 0x7fffffff)
   const files = rpaIndex(await inflate(slice(bytes, index, bytes.length - index)), key)
-  const hasSource = [...files.keys()].some(name => /\.rpy$/i.test(name) && !/^tl\//i.test(name))
   for (const [path, { offset, size }] of files) {
     check(offset >= header.length && offset + size <= index)
-    if (/\.rpy$/i.test(path) && !(hasSource && /^tl\//i.test(path))) add(path, slice(bytes, offset, size))
+    if (/\.rpy$/i.test(path) || (/\.rpyc$/i.test(path) && !files.has(path.slice(0, -1)))) {
+      add(path, slice(bytes, offset, size))
+    }
   }
   return async changes => {
     let offset = index
@@ -272,7 +381,7 @@ async function nw(bytes: Uint8Array, add: AddScript): Promise<Repack> {
   const { ZipReader, ZipWriter, Uint8ArrayReader, Uint8ArrayWriter } = await import('@zip.js/zip.js')
   const archive = new ZipReader(new Uint8ArrayReader(bytes), { useWebWorkers: false })
   const entries = await archive.getEntries()
-  check(entries.length <= maxFiles && entries.some(entry => /(?:^|\/)tyrano\//i.test(entry.filename)))
+  check(entries.some(entry => /(?:^|\/)tyrano\//i.test(entry.filename)))
   const names = new Set<string>()
   let size = 0
   for (const entry of entries) {
@@ -282,7 +391,6 @@ async function nw(bytes: Uint8Array, add: AddScript): Promise<Repack> {
     check(!/^(?:\/|[a-z]:)|\\|(?:^|\/)\.\.(?:\/|$)/i.test(name))
     names.add(name)
     if (entry.directory || !scenario.test(name)) continue
-    check(entry.uncompressedSize <= maxText)
     const chunks: Uint8Array[] = []
     let remaining = entry.uncompressedSize
     await entry.getData(new WritableStream<Uint8Array>({
@@ -326,16 +434,15 @@ async function asar(bytes: Uint8Array, add: AddScript): Promise<Repack> {
   const start = header.getUint32(4, true) + 8
   const size = header.getUint32(12, true)
   check(header.getUint32(0, true) === 4 && header.getUint32(8, true) === start - 12)
-  check(size <= maxText && start === 16 + Math.ceil(size / 4) * 4 && start <= bytes.length)
+  check(start === 16 + Math.ceil(size / 4) * 4 && start <= bytes.length)
   const json = utf8.decode(slice(bytes, 16, size))
   function scenarios(root: AsarNode) {
     const scripts = new Map<string, AsarNode>()
-    let count = 0
     let tyrano = false
     function scan(dir: AsarNode, prefix: string, depth: number) {
       check(depth <= 40)
       for (const [name, file] of Object.entries(dir.files ?? {})) {
-        check(++count <= maxFiles && !/[\\/]/.test(name) && name !== '..' && name !== '.')
+        check(!/[\\/]/.test(name) && name !== '..' && name !== '.')
         const path = prefix + name
         if (file.files) {
           if (name.toLowerCase() === 'tyrano') tyrano = true
@@ -429,22 +536,23 @@ export function readGameScript(name: string, data: Uint8Array, encoding?: string
   }
 }
 
-export async function gameVnPack(path: string, bytes: Uint8Array, encoding?: string) {
+export async function gameVnPack(path: string, bytes: Uint8Array, encoding?: string, compiled?: (data: Uint8Array) => Promise<void>) {
   const ext = path.split('.').pop()?.toLowerCase()
   const parse = ext === 'xp3' ? xp3 : ext === 'rpa' ? rpa : ext === 'asar' ? asar : ext === 'nw' ? nw : undefined
   if (!parse) return
   const entries: { source: string; target?: string }[] = []
   const scripts: { name: string; write: (targets: string[]) => Uint8Array | undefined }[] = []
-  let remaining = maxText
+  const scriptsCompiled: Uint8Array[] = []
   let pack: Repack
   try {
     pack = await parse(bytes, (name, data) => {
-      remaining -= data.length
-      check(remaining >= 0)
+      if (parse === rpa && /\.rpyc$/i.test(name)) {
+        scriptsCompiled.push(data)
+        return
+      }
       const script = readGameScript(name, data, encoding)
       if (!script) return
       const start = entries.length
-      check(start + script.entries.length <= 200000)
       for (const entry of script.entries) entries.push(entry)
       scripts.push({
         name,
@@ -457,6 +565,7 @@ export async function gameVnPack(path: string, bytes: Uint8Array, encoding?: str
   } catch {
     return
   }
+  if (compiled) for (const data of scriptsCompiled) await compiled(data)
   if (!entries.length) return
   return {
     engine: parse === xp3 ? 'Kirikiri' : parse === rpa ? "Ren'Py" : 'TyranoBuilder',

@@ -37,10 +37,48 @@ class Reader {
   }
 }
 
+// Field IDs and PO contexts follow liblcf's LDB schema and EasyRPG Player.
+const databaseFields: Record<number, Record<number, string>> = {
+  11: { 1: 'actors.name', 2: 'actors.title' },
+  12: { 1: 'skills.name', 2: 'skills.description', 3: 'skills.using_message1', 4: 'skills.using_message2' },
+  13: { 1: 'items.name', 2: 'items.description' },
+  14: { 1: 'enemies.name' },
+  17: { 1: 'attributes.name' },
+  18: { 1: 'states.name', 51: 'states.message_actor', 52: 'states.message_enemy',
+    53: 'states.message_already', 54: 'states.message_affected', 55: 'states.message_recovery' },
+  30: { 1: 'classes.name' },
+}
 const terms: Record<number, string> = {
-  0x72: 'new_game', 0x73: 'load_game', 0x75: 'exit_game', 0x80: 'lvl_short',
+  0x5c: 'possessed_items', 0x5d: 'equipped_items', 0x5f: 'gold',
+  0x65: 'battle_fight', 0x66: 'battle_auto', 0x67: 'battle_escape', 0x68: 'command_attack',
+  0x69: 'command_defend', 0x6a: 'command_item', 0x6b: 'command_skill', 0x6c: 'menu_equipment',
+  0x6e: 'menu_save', 0x70: 'menu_quit', 0x72: 'new_game', 0x73: 'load_game', 0x75: 'exit_game',
+  0x76: 'status', 0x77: 'row', 0x78: 'order', 0x79: 'wait_on', 0x7a: 'wait_off',
+  0x7b: 'level', 0x7c: 'health_points', 0x7d: 'spirit_points', 0x7e: 'normal_status',
+  0x7f: 'exp_short', 0x80: 'lvl_short', 0x81: 'hp_short', 0x82: 'sp_short', 0x83: 'sp_cost',
+  0x84: 'attack', 0x85: 'defense', 0x86: 'spirit', 0x87: 'agility', 0x88: 'weapon',
+  0x89: 'shield', 0x8a: 'armor', 0x8b: 'helmet', 0x8c: 'accessory',
   0x92: 'save_game_message', 0x93: 'load_game_message', 0x94: 'file',
   0x97: 'exit_game_message', 0x98: 'yes', 0x99: 'no',
+}
+const battleTerms = [
+  'encounter', 'special_combat', 'escape_success', 'escape_failure', 'victory', 'defeat',
+  'exp_received', 'gold_recieved_a', 'gold_recieved_b', 'item_recieved', 'attacking', 'enemy_critical',
+  'actor_critical', 'defending', 'observing', 'focus', 'autodestruction', 'enemy_escape', 'enemy_transform',
+  'enemy_damaged', 'enemy_undamaged', 'actor_damaged', 'actor_undamaged', 'skill_failure_a', 'skill_failure_b',
+  'skill_failure_c', 'dodge', 'use_item', 'hp_recovery', 'parameter_increase', 'parameter_decrease',
+  'enemy_hp_absorbed', 'actor_hp_absorbed', 'resistance_increase', 'resistance_decrease', 'level_up',
+  'skill_learned', 'battle_start', 'miss',
+]
+battleTerms.forEach((term, i) => { terms[i + 1] = term })
+for (let i = 0; i < 3; i++) {
+  const shop = ['greeting', 'regreeting', 'buy', 'sell', 'leave', 'buy_select', 'buy_number',
+    'purchased', 'sell_select', 'sell_number', 'sold']
+  shop.forEach((term, j) => { terms[0x29 + i * 13 + j] = 'shop_' + term + (i + 1) })
+}
+for (const [i, set] of ['a', 'b'].entries()) {
+  const inn = ['greeting_1', 'greeting_2', 'greeting_3', 'accept', 'cancel']
+  inn.forEach((term, j) => { terms[0x50 + i * 5 + j] = 'inn_' + set + '_' + term })
 }
 const encodings: Record<string, string> = {
   ja: 'shift-jis', zh: 'gbk', 'zh-Hant': 'big5', ko: 'euc-kr', ru: 'windows-1251',
@@ -86,9 +124,10 @@ export function gameLcf(path: string, bytes: Uint8Array, sourceLanguage: string,
       new Reader(data).records((key, value) => { if (key === 0x16) commands(value) })
     } else if (id === 0x15) {
       new Reader(data).fields((key, value) => { if (terms[key]) add(decoder.decode(value), 'terms.' + terms[key]) })
-    } else if (id === 11 || id === 13) {
+    } else if (databaseFields[id]) {
       new Reader(data).records((key, value) => {
-        if (key === 1) add(decoder.decode(value), id === 11 ? 'actors.name' : 'items.name')
+        const context = databaseFields[id][key]
+        if (context) add(decoder.decode(value), context)
       })
     }
   })

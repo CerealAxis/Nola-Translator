@@ -96,6 +96,13 @@ export const modelWorkspaceSchema = z.object({
 export type ModelWorkspace = z.infer<typeof modelWorkspaceSchema>
 export type WorkspaceConnection = ModelWorkspace['connections'][number]
 
+export function workspaceOcrBinding(connection: WorkspaceConnection): string {
+  const preset = sourcePresets['deepseek-ocr']
+  return connection.capability === 'OCR' && connection.service === 'deepseek-ocr'
+    && connection.endpoint === preset.endpoint && connection.models[0]?.id === preset.model
+    ? `cloud:deepseek-ocr:${connection.id}` : ''
+}
+
 export function workspaceChatConnection(workspace: ModelWorkspace | undefined, profileId: string) {
   return workspace?.connections.find(connection => connection.capability === 'LLM'
     && connection.models.some(model => model.profileId === profileId))

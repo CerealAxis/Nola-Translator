@@ -1,3 +1,4 @@
+import { inferenceGateway } from '@/bridge/model-gateway'
 import { ContentProgress, EmptyState } from '@/components/ui/empty'
 import { useEffect, useRef, useState } from 'react'
 import { CircleHelp, FileText, FileUp, Languages, Square, X } from 'lucide-react'
@@ -116,16 +117,16 @@ export default function DocumentTranslationPage() {
   }
 
   async function translate(all = false) {
-    const api = getBridge()?.app
+    const api = inferenceGateway()
     if (!mtBinding) return notifyError(t('gateway.modelNoneHint'))
-    if (!api?.directModel) return notifyError(t('workbench.runtimeUnavailable'))
+    if (!api?.infer) return notifyError(t('workbench.runtimeUnavailable'))
     const entries = (all ? files : [active]).filter(item => !isSubtitleFile(extension(item.file)))
     const controller = documentQueue.start(entries.map(item => item.file))
     if (!controller) return
     const { signal } = controller
     let id = ''
     signal.addEventListener('abort', () => {
-      if (id) void api.cancelLanguageModel?.(id).catch(cause => notifyError(t('workbench.taskFailed'), { cause }))
+      if (id) void api.cancel?.(id).catch(cause => notifyError(t('workbench.taskFailed'), { cause }))
     }, { once: true })
     let incomplete = 0
     try {
@@ -140,7 +141,9 @@ export default function DocumentTranslationPage() {
           const ranges = item.range.trim().split(/[,，]/).map(value => value.trim().split('-').map(Number))
           if (item.range.trim() && ranges.some(([start, end = start, ...rest]) => rest.length || !Number.isInteger(start) ||
             !Number.isInteger(end) || start < 1 || end < start || end > parsed!.chunks.length)) {
-            notifyError(t('documents.invalidRange')); incomplete++; continue
+            if (!all) notifyError(t('documents.invalidRange'))
+            incomplete++
+            continue
           }
           for (const [index, chunk] of parsed.chunks.entries()) {
             if (!chunk.trim() || (all && translations[index]?.trim())) continue
@@ -154,7 +157,7 @@ export default function DocumentTranslationPage() {
               }
               await documentQueue.ready(signal)
               id = crypto.randomUUID()
-              const result = await api.directModel!({
+              const result = await api.infer!({
                 id, kind: 'mt', scenario: 'document', documentContext: state.context, taskMode: 'offline',
                 model: mtBinding, source, target, text: part, skipUnsupportedGlossary: true,
               })
@@ -195,6 +198,7 @@ export default function DocumentTranslationPage() {
     try {
       const jobs = all ? files.filter(item => item.complete && edited(item)) : [active]
       const failed: string[] = []
+      let rejected = 0
       for (const item of jobs) {
         let parsed: (ParsedDocument & { pdf?: PdfSource }) | undefined
         try {
@@ -210,8 +214,7 @@ export default function DocumentTranslationPage() {
           link.href = URL.createObjectURL(blob)
           link.click()
           setTimeout(() => URL.revokeObjectURL(link.href), 1000)
-          const count = parsed.rejectedCount?.()
-          if (count) notifyWarning(copy.preserve + ' · ' + count)
+          rejected += parsed.rejectedCount?.() ?? 0
         } catch (cause) {
           if (!all) throw cause
           failed.push(item.file.name)
@@ -219,7 +222,9 @@ export default function DocumentTranslationPage() {
           if (parsed && parsed !== loaded) void parsed.pdf?.doc.loadingTask.destroy()
         }
       }
-      if (failed.length) notifyWarning(copy.failed, { description: failed.join('、') })
+      const preservation = rejected ? copy.preserve + ' · ' + rejected : ''
+      if (failed.length) notifyWarning(copy.failed, { description: [failed.join('、'), preservation].filter(Boolean).join('\n') })
+      else if (preservation) notifyWarning(preservation)
     } catch (cause) {
       notifyError(t(cause instanceof Error && cause.message === 'DOCUMENT_LINE_COUNT' ? 'documents.lineCount' : 'suite.actionFailed'), { cause })
     } finally { setExporting(false) }
@@ -247,7 +252,7 @@ export default function DocumentTranslationPage() {
       event.target.value = ''
     }} />
     <div className="document-stage">
-      <PageHeader title={t('documents.title')} actions={!file ?
+      <PageHeader title={t('documents.title')} subtitle={t('documents.pageDescription')} actions={!file ?
         <Button tooltip={formats.join(' · ').toUpperCase()} onClick={() => input.current?.click()}>
           <FileUp />{t('documents.import')}
         </Button> : <>

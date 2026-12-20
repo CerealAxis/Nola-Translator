@@ -18,14 +18,18 @@ function rows(value: unknown) {
 }
 
 export function gameRpg(path: string, text: string, pixelFont = false) {
-  const file = /(?:^|[\\/]data[\\/]|^data[\\/])([a-z0-9]+)\.json$/i.exec(path)?.[1].toLowerCase()
+  const pluginList = /(?:^|\/)js\/plugins\.js$/i.test(path)
+  const file = pluginList ? 'plugins' : /(?:^|[\\/]data[\\/]|^data[\\/])([a-z0-9]+)\.json$/i.exec(path)?.[1].toLowerCase()
   if (!file || !(Object.hasOwn(databaseFields, file) ||
-    /^(map\d+|commonevents|troops|system|project)$/.test(file))) return
+    /^(map\d+|commonevents|troops|system|project|plugins)$/.test(file))) return
 
   const bom = text.startsWith('\uFEFF') ? '\uFEFF' : ''
+  const body = text.slice(bom.length)
+  const declaration = pluginList && /^(?:\s*\/\/[^\r\n]*[\r\n]+)*\s*var\s+\$plugins\s*=\s*/.exec(body)?.[0]
+  if (file === 'plugins' && !declaration) return
   let data: unknown
   try {
-    data = JSON.parse(text.slice(bom.length))
+    data = JSON.parse(declaration ? body.slice(declaration.length).replace(/;\s*$/, '') : body)
   } catch {
     return
   }
@@ -44,6 +48,18 @@ export function gameRpg(path: string, text: string, pixelFont = false) {
     return index
   }
 
+  // Read literal UI parameters only. Leave expressions, filenames and plugin identifiers alone.
+  function messages(parameters: unknown) {
+    if (!record(parameters)) return
+    for (const [key, value] of Object.entries(parameters)) {
+      if (!/(?:text|message|label|caption|description|help|テキスト|メッセージ|説明|表示名)\s*\d*$/i.test(key) ||
+          /(?:(?<!de)script|code|eval|formula|file|path|color|font|size|context)/i.test(key)) continue
+      if (typeof value !== 'string' || !/\p{L}/u.test(value) ||
+          /^(?:\s*["'[{]|true$|false$|https?:|(?:this|window)\.|\$game)|[;=]|(?:\.(?:png|ogg|js|json))$/i.test(value)) continue
+      add(parameters, key)
+    }
+  }
+
   function commands(list: unknown) {
     const choices = new Map<number, Array<number | undefined>>()
     for (const { code, parameters, indent } of rows(list)) {
@@ -51,6 +67,7 @@ export function gameRpg(path: string, text: string, pixelFont = false) {
       const depth = typeof indent === 'number' ? indent : 0
       if (code === 401 || code === 405) add(parameters, 0)
       else if (code === 101) add(parameters, 4)
+      else if (code === 357) messages(parameters[3])
       else if (code === 320 || code === 324 || code === 325) add(parameters, 1)
       else if (code === 102 && Array.isArray(parameters[0])) {
         const options = parameters[0]
@@ -63,7 +80,9 @@ export function gameRpg(path: string, text: string, pixelFont = false) {
     }
   }
 
-  if (file === 'project') {
+  if (file === 'plugins') {
+    for (const plugin of rows(data)) if (plugin.status === true) messages(plugin.parameters)
+  } else if (file === 'project') {
     if (!record(data) || !record(data.gameInformation) || !Array.isArray(data.textList)) return
     const locale = data.gameInformation.mainLanguage
     if (typeof locale !== 'string') return
@@ -149,7 +168,9 @@ export function gameRpg(path: string, text: string, pixelFont = false) {
     render(targets: string[], language = 'zh', family = '') {
       if (!targets.some((target, i) => target?.trim() && (target !== entries[i]?.source || !!family && systemFont))) return text
       for (const write of writes) write(targets, language, family)
-      return bom + JSON.stringify(data)
+      const json = JSON.stringify(data)
+      if (declaration) return bom + declaration + json.replace(/\u2028/g, '\\u2028').replace(/\u2029/g, '\\u2029') + ';\n'
+      return bom + json
     },
   }
 }

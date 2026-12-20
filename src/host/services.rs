@@ -1,152 +1,12 @@
 use crate::{
-    auth,
     engine::{self, backend, response},
-    settings, Desktop, Reply,
+    Desktop, Reply,
 };
 use reqwest::Method;
 use serde_json::{json, Value};
 use std::{path::Path, time::Duration};
 use tauri::{AppHandle, Emitter, Manager};
 use uuid::Uuid;
-
-pub async fn direct(app: &AppHandle, request: &Value, inspect: bool) -> Reply {
-    let kind = request["kind"].as_str().ok_or("invalidConfiguration")?;
-    let binding = request["model"].as_str().ok_or("modelNotReady")?;
-    if kind == "llm" {
-        return crate::language::chat(app, binding, request["body"].clone(), None).await;
-    }
-    let id = request["id"]
-        .as_str()
-        .map(str::to_owned)
-        .unwrap_or_else(|| Uuid::new_v4().to_string());
-    let custom = binding
-        .strip_prefix("mt-custom:")
-        .or_else(|| binding.strip_prefix("custom:"));
-    let model = if custom.is_some() {
-        "custom-mt"
-    } else {
-        binding
-            .split_once(':')
-            .map(|(_, name)| name)
-            .unwrap_or(binding)
-    };
-    if model.is_empty() || model.contains(':') {
-        return Err("modelNotReady".into());
-    }
-    let mut post = backend(app, Method::POST, "gateway/infer").await?;
-    let mut data = json!({"id":id,"model":model,"kind":if inspect && kind=="tts"{"tts-voices"}else{kind},
-        "task_mode":request["taskMode"].as_str().unwrap_or("offline"),"max_concurrency":1});
-    let saved = settings(app);
-    let mut fields = vec![];
-    match kind {
-        "asr" => {
-            if matches!(model, "aliyun" | "minimax" | "deepseek") {
-                post = post.header("x-nola-asr-key", auth::get(app, &format!("{model}-asr"))?);
-                let opts = &saved["recognition"][model];
-                for (key, name) in [
-                    ("model", "model"),
-                    ("region", "region"),
-                    ("workspaceId", "workspace"),
-                    ("endpoint", "endpoint"),
-                ] {
-                    if let Some(value) = opts[key].as_str().filter(|s| !s.is_empty()) {
-                        post = post.header(format!("x-nola-asr-{name}"), value)
-                    }
-                }
-            }
-            let audio = request["audio"].as_str().ok_or("invalidAudio")?;
-            data["audio"] = if audio.starts_with("data:") {
-                json!(audio)
-            } else {
-                json!(format!("data:audio/wav;base64,{audio}"))
-            };
-            data["scene"] = json!(match request["textScene"].as_str() {
-                Some(scene @ ("recording" | "voice-input" | "voice-translate" | "none")) => scene,
-                _ if request["scenario"] == "video" => "video",
-                _ if request["scenario"] == "meeting" => "meeting",
-                _ => "tool",
-            });
-            fields.extend(["source", "batch"]);
-        }
-        "mt" => {
-            if request["textScene"] == "game:offline" && request["taskMode"] == "offline" {
-                let default_limit = if binding.starts_with("resource:") { 1 } else { 10 };
-                let configured = saved["modelGateway"]["concurrency"]["mt"]
-                    .as_u64()
-                    .filter(|limit| *limit > 0)
-                    .unwrap_or(default_limit);
-                let requested = request["maxConcurrency"].as_u64().unwrap_or(1);
-                data["max_concurrency"] = json!(requested.clamp(1, configured));
-            }
-            let mt = &saved["translation"];
-            let opts = if let Some(profile) = custom {
-                let (opts, token) = auth::profile(app, profile)?;
-                if !token.is_empty() {
-                    post = post.header("x-nola-provider-key", token)
-                }
-                opts
-            } else if model == "mymemory" {
-                json!({"endpoint":mt["mymemoryEndpoint"],"email":mt["mymemoryEmail"]})
-            } else {
-                mt["providerOverrides"][model].clone()
-            };
-            for (key, header) in [
-                ("endpoint", "endpoint"),
-                ("email", "email"),
-                ("model", "model"),
-                ("apiFormat", "api-format"),
-                ("apiService", "api-service"),
-                ("apiVersion", "api-version"),
-                ("reasoningEffort", "reasoning-effort"),
-                ("maxOutputTokens", "max-output-tokens"),
-                ("contextWindow", "context-window"),
-            ] {
-                let value = &opts[key];
-                if value.is_number() {
-                    post = post.header(format!("x-nola-provider-{header}"), value.to_string())
-                }
-                if let Some(value) = value.as_str().filter(|s| !s.is_empty()) {
-                    post = post.header(format!("x-nola-provider-{header}"), value)
-                }
-            }
-            fields.extend(["source", "target", "text", "image", "glossary"]);
-            if request["skipUnsupportedGlossary"] == true {
-                data["skip_unsupported_glossary"] = json!(true)
-            }
-        }
-        "tts" => {
-            if model == "mimo-v2.5-tts" {
-                post = post.header("x-nola-tts-key", auth::get(app, "mimo-tts")?)
-            }
-            if !inspect {
-                data["schema_version"] = json!(1);
-                data["response_format"] = json!(if request["output"]["format"] == "mp3" {
-                    "mp3"
-                } else {
-                    "wav"
-                });
-                if request["conditioning"]["kind"] == "reference-audio" {
-                    data["reference_audio"] = request["audio"].clone()
-                }
-                fields.extend([
-                    "text",
-                    "voice",
-                    "target",
-                    "conditioning",
-                    "controls",
-                    "output",
-                ]);
-            }
-        }
-        _ => return Err("invalidConfiguration".into()),
-    }
-    for key in fields {
-        if !request[key].is_null() {
-            data[key] = request[key].clone()
-        }
-    }
-    response(post.json(&data)).await
-}
 
 async fn levels(app: AppHandle, input: Value, id: String) -> Reply {
     let mut stream = backend(&app, Method::POST, "audio/input-levels")
@@ -283,11 +143,7 @@ pub async fn handle(app: &AppHandle, ch: &str, args: &[Value]) -> Reply {
     let a = args.first().unwrap_or(&Value::Null);
     let b = args.get(1).unwrap_or(&Value::Null);
     match ch {
-        "app:direct-model" => direct(app, a, *b == true).await,
         "app:direct-model:release" => Ok(Value::Null),
-        "app:language-model:fetch" | "app:language-model:cancel" => {
-            crate::language::handle(app, ch, a).await
-        }
         "audio:preview-input" => preview(app, a, b).await,
         "audio:stop-input-preview" => {
             let mut slot = workers.preview.lock().await;
@@ -361,6 +217,10 @@ pub async fn handle(app: &AppHandle, ch: &str, args: &[Value]) -> Reply {
                 {"role":"system","content":prompt},
                 {"role":"user","content":transcript}
             ]});
+            if model.starts_with("custom:") {
+                // The bridge routes these messages through the configured gateway protocol.
+                return Ok(body["messages"].take());
+            }
             if model.starts_with("resource:") {
                 let items = json!({"type":"array", "items":{"type":"string"}, "maxItems":8});
                 body["json_schema"] = json!({
@@ -376,7 +236,7 @@ pub async fn handle(app: &AppHandle, ch: &str, args: &[Value]) -> Reply {
                 body["repeat_penalty"] = json!(1.1);
                 body["max_tokens"] = json!(2048);
             }
-            let result = crate::language::chat(app, model, body, None).await?;
+            let result = crate::gateway::infer(app, &json!({"kind":"llm","model":model,"body":body}), false).await?;
             result["choices"][0]["message"]["content"]
                 .as_str()
                 .map(|s| json!(s))

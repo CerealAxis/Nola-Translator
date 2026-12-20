@@ -172,7 +172,7 @@ pub(super) fn inspect(path: &Path) -> Value {
         return bad("directoryUnavailable");
     };
     let mut candidates = vec![];
-    for entry in files.flatten().take(8193) {
+    for entry in files.flatten() {
         let p = entry.path();
         let Some(stem) = p.file_stem().and_then(|s| s.to_str()) else {
             continue;
@@ -235,14 +235,35 @@ pub(super) fn inspect(path: &Path) -> Value {
     if let Ok(file) = fs::File::open(data.join("globalgamemanagers")) {
         let mut bytes = Vec::new();
         let _ = file.take(4096).read_to_end(&mut bytes);
-        if let Some(v) = regex::Regex::new(r"\b(?:[3-9]|20\d{2})\.\d{1,2}\.\d{1,3}[abfp]\d{1,3}\b")
-            .unwrap()
-            .find(&String::from_utf8_lossy(&bytes))
+        if let Some(v) =
+            regex::Regex::new(r"\b(?:[3-9]|20\d{2}|6000)\.\d{1,2}\.\d{1,3}[abfp]\d{1,3}\b")
+                .unwrap()
+                .find(&String::from_utf8_lossy(&bytes))
         {
             result["unityVersion"] = json!(v.as_str());
         }
     }
     result
+}
+
+pub(super) fn variant(info: &Value) -> Option<String> {
+    let variant = format!(
+        "{}-{}",
+        info["runtime"].as_str()?,
+        info["architecture"].as_str()?
+    );
+    (variant == "mono-x64"
+        || (cfg!(windows) && matches!(variant.as_str(), "mono-x86" | "il2cpp-x64")))
+    .then_some(variant)
+}
+
+pub(super) fn offline_library(info: &Value) -> Option<(String, String)> {
+    let (branch, _) = info["unityVersion"].as_str()?.rsplit_once('.')?;
+    let libraries: HashMap<String, String> =
+        serde_json::from_str(include_str!("../../../../native/game-unity/libraries.json")).ok()?;
+    libraries
+        .into_iter()
+        .find(|(version, _)| version.rsplit_once('.').is_some_and(|(v, _)| v == branch))
 }
 
 pub(super) struct Installation {
@@ -277,6 +298,22 @@ fn owned(path: &Path, entry: &Value) -> bool {
         && identity(path).is_ok_and(|id| entry["id"] == id)
         && digest(path).is_ok_and(|hash| entry["sha256"] == hash)
 }
+
+fn copy_offline(source: &Path, target: &Path, hash: &str, reuse: bool) -> Result<(), String> {
+    if reuse {
+        if !target.is_file() || digest(target)? != hash {
+            return Err(CONFLICT.into());
+        }
+    } else {
+        fs::create_dir_all(target.parent().ok_or(INVALID)?).map_err(err)?;
+        let mut output = fs::File::create_new(target).map_err(err)?;
+        std::io::copy(&mut fs::File::open(source).map_err(err)?, &mut output).map_err(err)?;
+        if digest(target)? != hash {
+            return Err(INVALID.into());
+        }
+    }
+    Ok(())
+}
 impl Installation {
     pub fn new(app: &AppHandle, root: &Path) -> Result<Option<Self>, String> {
         Self::open(
@@ -290,16 +327,9 @@ impl Installation {
         let Some(exe) = info["executable"].as_str() else {
             return Ok(None);
         };
-        let variant = format!(
-            "{}-{}",
-            info["runtime"].as_str().unwrap(),
-            info["architecture"].as_str().unwrap()
-        );
-        if variant != "mono-x64"
-            && !(cfg!(windows) && matches!(variant.as_str(), "mono-x86" | "il2cpp-x64"))
-        {
+        let Some(variant) = variant(&info) else {
             return Ok(None);
-        }
+        };
         let source = bundle_dir.join(&variant);
         let real = root.canonicalize().map_err(err)?;
         let mut key = real.to_string_lossy().into_owned();
@@ -311,7 +341,7 @@ impl Installation {
         if receipt.exists()
             && (journal["rootId"] != identity(root)?
                 || journal["executable"] != exe
-                || journal["files"].as_array().is_none_or(|v| v.len() > 8192))
+                || !journal["files"].is_array())
         {
             return Err(CONFLICT.into());
         }
@@ -439,18 +469,11 @@ impl Installation {
         self.journal["phase"] = json!("installed");
         self.persist()
     }
-    pub fn prepare(&mut self) -> Reply {
-        let state = self.check()?;
-        if state["status"] != "absent" {
-            return Ok(state);
-        }
-        if running(&self.exe)? {
-            return Err("unityGameRunning".into());
-        }
+    fn manifest(&self) -> Result<Vec<Value>, String> {
         let data = read_json(&self.source.join("manifest.json"));
         let files = data["files"]
             .as_array()
-            .filter(|v| !v.is_empty() && v.len() <= 8192)
+            .filter(|v| !v.is_empty())
             .ok_or(INVALID)?;
         if data["version"] != 1
             || data["variant"] != self.variant
@@ -460,7 +483,69 @@ impl Installation {
         {
             return Err(INVALID.into());
         }
-        for item in files {
+        Ok(files.clone())
+    }
+    // The exporter owns this temporary copy and discards it on failure. No live session or receipt.
+    pub(super) fn install_offline(&self) -> Result<(), String> {
+        let reuse = self
+            .root
+            .join("BepInEx/plugins/Nola.GameUnity.dll")
+            .is_file();
+        if self.root.join(CONFIG).exists() || (!reuse && self.check()?["status"] != "absent") {
+            return Err(CONFLICT.into());
+        }
+        if self.variant == "il2cpp-x64" {
+            let (version, hash) = offline_library(&inspect(&self.root)).ok_or(INVALID)?;
+            let name = format!("{version}.zip");
+            let target = safe(&self.root, &json!(format!("BepInEx/unity-libs/{name}")))?;
+            let config = safe(&self.root, &json!("BepInEx/config/BepInEx.cfg"))?;
+            let source = format!("UnityBaseLibrariesSource = {name}");
+            let library = self
+                .source
+                .parent()
+                .ok_or(INVALID)?
+                .join("unity-libs")
+                .join(name);
+            copy_offline(&library, &target, &hash, reuse)?;
+            if reuse {
+                if !fs::read_to_string(&config)
+                    .map_err(err)?
+                    .lines()
+                    .any(|l| l.trim() == source)
+                {
+                    return Err(CONFLICT.into());
+                }
+            } else {
+                fs::create_dir_all(config.parent().ok_or(INVALID)?).map_err(err)?;
+                writeln!(
+                    fs::File::create_new(config).map_err(err)?,
+                    "[IL2CPP]\n{source}"
+                )
+                .map_err(err)?;
+            }
+        }
+        for item in self.manifest()? {
+            let target = safe(&self.root, &item["path"])?;
+            let source = safe(&self.source, &item["path"])?;
+            copy_offline(
+                &source,
+                &target,
+                item["sha256"].as_str().ok_or(INVALID)?,
+                reuse,
+            )?;
+        }
+        Ok(())
+    }
+    pub fn prepare(&mut self) -> Reply {
+        let state = self.check()?;
+        if state["status"] != "absent" {
+            return Ok(state);
+        }
+        if running(&self.exe)? {
+            return Err("unityGameRunning".into());
+        }
+        let files = self.manifest()?;
+        for item in &files {
             if safe(&self.root, &item["path"])?.exists() {
                 return Ok(self.status("conflict", vec![item["path"].clone()]));
             }
@@ -471,7 +556,7 @@ impl Installation {
         self.journal = json!({"version":1,"phase":"preparing","variant":self.variant,"transaction":Uuid::new_v4(),"rootId":identity(&self.root)?,
             "executable":self.exe,"files":files,"directories":[],"configFiles":[]});
         self.persist()?;
-        if let Err(reason) = self.copy(files) {
+        if let Err(reason) = self.copy(&files) {
             let _ = self.restore();
             return Err(reason);
         }

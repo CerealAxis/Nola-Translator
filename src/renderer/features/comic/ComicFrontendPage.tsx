@@ -1,7 +1,8 @@
 import { useState } from 'react'
 import { useI18n } from '@/i18n'
 import { CardContent } from '@/components/ui/card'
-import { Upload } from 'lucide-react'
+import { BookOpen, Upload } from 'lucide-react'
+import { EmptyState } from '@/components/ui/empty'
 import { Spinner } from '@/components/ui/spinner'
 import { notifyError } from '@/components/primitives/notify'
 import { PageHeader } from '@/components/primitives/PageHeader'
@@ -36,8 +37,9 @@ export function ComicFrontendPage({
       <section className="comic-page">
         <PageHeader
           title={t('suite.comicTitle')}
-          subtitle={t('offline.unavailable')}
+          subtitle={t('suite.comicPageDescription')}
         />
+        <EmptyState icon={BookOpen} label={t('offline.unavailable')} />
       </section>
     )
   }

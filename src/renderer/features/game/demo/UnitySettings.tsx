@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { CircleHelp, FolderOpen } from 'lucide-react'
+import { gameComponentIssue } from '../GameTranslationNotice'
 import { notifyError, notifySuccess } from '@/components/primitives/notify'
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from '@/components/ui/alert-dialog'
 import { Button } from '@/components/ui/button'
@@ -198,7 +199,10 @@ export function useUnitySetup(active = true, sourceLanguage = 'auto', targetLang
       notifyUnitySnapshotFailure(result, language, t)
       return result
     } catch (error) {
-      if (path === selectedPathRef.current) notifyError(pageText(language, 'failed'), { cause: error })
+      if (path === selectedPathRef.current) {
+        const issue = gameComponentIssue(error)
+        notifyError(issue ? t(issue) : pageText(language, 'failed'), { cause: error })
+      }
     } finally {
       requestPending.current = false
       setRequestBusy(false)

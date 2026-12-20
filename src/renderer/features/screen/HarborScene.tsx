@@ -1,10 +1,11 @@
 import { useId, type CSSProperties, type ReactNode } from 'react'
 import { useI18n } from '@/i18n'
 
-function SignScan({ x, y, width, height, surface, original, children }: {
-  x: number; y: number; width: number; height: number; surface: string; original: ReactNode; children: ReactNode
+function SignScan({ x, y, width, height, surface, original, sourceOnly, children }: {
+  x: number; y: number; width: number; height: number; surface: string; original: ReactNode; sourceOnly?: boolean; children: ReactNode
 }) {
   const reveal = useId()
+  if (sourceOnly) return <g transform={`translate(${x} ${y})`}>{original}</g>
   return <g transform={`translate(${x} ${y})`} style={{ '--scan-distance': `${height}px` } as CSSProperties}>
     <clipPath id={reveal} clipPathUnits="objectBoundingBox">
       <rect className="screen-scan-reveal" width="1" height="1" />
@@ -22,7 +23,7 @@ function SignScan({ x, y, width, height, surface, original, children }: {
   </g>
 }
 
-export function HarborScene({ fontFamily }: { fontFamily?: string }) {
+export function HarborScene({ fontFamily, sourceOnly }: { fontFamily?: string; sourceOnly?: boolean }) {
   const { t } = useI18n()
 
   return <svg className="screen-scene-game" viewBox="0 0 460 208" role="img" aria-label={t('screen.sceneDescription')}>
@@ -90,14 +91,14 @@ export function HarborScene({ fontFamily }: { fontFamily?: string }) {
       <rect x="286" y="102" width="76" height="45" rx="3" fill="#f7eccf" />
     </g>
     <g fill="#294e57" textAnchor="middle" fontWeight="600">
-      <SignScan x={135} y={68} width={127} height={35} surface="#f7eccf" original={<g>
+      <SignScan x={135} y={68} width={127} height={35} surface="#f7eccf" sourceOnly={sourceOnly} original={<g>
         <text x="63.5" y="15" fontSize="14" letterSpacing="1.35">TIDEGLASS</text>
         <text x="63.5" y="29" fontSize="11" letterSpacing=".85">FERRY TERMINAL</text>
       </g>}>
         <text x="63.5" y="15" fontSize="14" style={{ fontFamily }}>{t('screen.sceneHarbor')}</text>
         <text x="63.5" y="30" fontSize="13" style={{ fontFamily }}>{t('screen.sceneTerminal')}</text>
       </SignScan>
-      <SignScan x={290} y={106} width={68} height={18} surface="#f7eccf" original={
+      <SignScan x={290} y={106} width={68} height={18} surface="#f7eccf" sourceOnly={sourceOnly} original={
         <text x="34" y="12" fontSize="10">NEXT FERRY</text>
       }>
         <text x="34" y="13" fontSize="11" style={{ fontFamily }}>{t('screen.sceneDeparture')}</text>

@@ -231,12 +231,16 @@ def synthesize_crisp_text(session, text: str) -> np.ndarray:
     return np.concatenate(combined)
 
 
+def _tts_key(model_id, compute):
+    return (model_id, compute.recognitionDevice, compute.cpuThreads, compute.precision, compute.quantization)
+
+
 def synthesize(resources, request, compute, llama_manager=None):
     from .recognition.crisp_asr import CrispAsrRuntime, condition_qwen3_synthesis, crisp_synthesis_voices, prepare_crisp_synthesis, select_crisp_voice
     model_id = request['resourceId']
     root = resources.model_path(model_id)
     adapter = resources.adapter_for(model_id)
-    cache_key = (model_id, compute.recognitionDevice, compute.cpuThreads, compute.precision, compute.quantization)
+    cache_key = _tts_key(model_id, compute)
     if adapter == 'piper-onnx':
         from .synthesis.piper_onnx import PiperOnnxRuntime
 
@@ -364,14 +368,14 @@ def synthesize(resources, request, compute, llama_manager=None):
             controls=request.get('controls'))
         return {'text': request['text'],
                 'audio': 'data:audio/wav;base64,' + base64.b64encode(wav).decode('ascii'), 'voices': voices}
-    config = json.loads((root / 'config.json').read_text(encoding='utf8'))
+    model = _TTS_CACHE.get(cache_key)
+    config = _TTS_CACHE[(*cache_key, 'config')] if model is not None else json.loads((root / 'config.json').read_text(encoding='utf8'))
     if config.get('model_type') == 'qwen3_tts':
-        from .compute import probe_devices
-        devices, _, _ = probe_devices(None)
-        device = torch_device_for_tts(compute, devices)
-        model = _TTS_CACHE.get(cache_key)
         if model is None:
-            model = load_qwen3_tts(root, device)
+            from .compute import probe_devices
+            devices, _, _ = probe_devices(None)
+            model = load_qwen3_tts(root, torch_device_for_tts(compute, devices))
+            _TTS_CACHE[(*cache_key, 'config')] = config
             _TTS_CACHE[cache_key] = model
         voices = model.get_supported_speakers() or []
         if request.get('inspect'):
@@ -382,19 +386,19 @@ def synthesize(resources, request, compute, llama_manager=None):
         return {'text': request['text'], 'audio': encode_audio(wavs[0], rate), 'voices': voices}
     from transformers import AutoConfig, AutoModelForTextToWaveform, AutoModelForTextToSpectrogram, pipeline
     from .translation.transformers_causal import load_verified_model
-    config = AutoConfig.from_pretrained(str(root), local_files_only=True, trust_remote_code=False)
-    loader = AutoModelForTextToWaveform if type(config) in AutoModelForTextToWaveform._model_mapping else AutoModelForTextToSpectrogram
-    model = _TTS_CACHE.get(cache_key)
     if model is None:
+        metadata = AutoConfig.from_pretrained(str(root), local_files_only=True, trust_remote_code=False)
+        loader = AutoModelForTextToWaveform if type(metadata) in AutoModelForTextToWaveform._model_mapping else AutoModelForTextToSpectrogram
         model = load_verified_model(loader, root)
+        _TTS_CACHE[(*cache_key, 'config')] = config
         _TTS_CACHE[cache_key] = model
     if request.get('inspect'):
         return {'text': '', 'voices': []}
-    from .compute import probe_devices
-    devices, _, _ = probe_devices(None)
     pipeline_key = (*cache_key, 'pipeline')
     audio_pipeline = _TTS_CACHE.get(pipeline_key)
     if audio_pipeline is None:
+        from .compute import probe_devices
+        devices, _, _ = probe_devices(None)
         audio_pipeline = pipeline('text-to-audio', model=model, device=torch_device_for_tts(compute, devices), trust_remote_code=False)
         _TTS_CACHE[pipeline_key] = audio_pipeline
     result = audio_pipeline(request['text'])
@@ -411,9 +415,9 @@ async def translate_public_index_image(provider, content):
 
 
 def index_image_content(image, text, source, target, instructions=''):
-    from .translation.index_translate import prompt_header
+    from .translation.index_translate import _compose, prompt_header
 
-    prompt = prompt_header(source, target) + instructions + '\nTranslate all text in this image. ' + text
+    prompt = _compose(prompt_header(source, target, constrained=bool(instructions)), text, instructions)
     return [{'type': 'text', 'text': prompt}, {'type': 'image_url', 'image_url': {'url': image}}]
 
 
@@ -439,8 +443,8 @@ async def translate_image(runtime, request):
             input_count = inputs['input_ids'].shape[1]
             context_limit = min(inference.context_size,
                 getattr(bundle.model.config, 'max_position_embeddings', inference.context_size))
-            output_tokens = min(4096, context_limit - input_count)
-            if output_tokens < 32:
+            output_tokens = min(inference.max_new_tokens or context_limit, context_limit - input_count)
+            if output_tokens < 1:
                 raise ValueError('Image and prompt exceed the selected translation model context')
             with torch.inference_mode():
                 output = bundle.model.generate(**inputs, max_new_tokens=output_tokens, do_sample=False)
@@ -450,9 +454,11 @@ async def translate_image(runtime, request):
         return await asyncio.to_thread(run)
     if not request.get('resourceId'):
         raise ValueError('The selected translation provider does not support image translation')
-    model_dir = runtime.resources.model_path(request['resourceId'])
-    weight_path = runtime.resources.translation_gguf_path(request['resourceId'])
-    projector = find_vision_projector(model_dir, weight_path.name)
+    projector = runtime.llama_manager.mmproj_path
+    if projector is None:
+        model_dir = runtime.resources.model_path(request['resourceId'])
+        weight_path = runtime.resources.translation_gguf_path(request['resourceId'])
+        projector = find_vision_projector(model_dir, weight_path.name)
     if projector is None:
         raise ValueError('当前本地 Index-Translate 模型缺少视觉投影文件（mmproj）。请在模型管理页补充下载该文件后重试。')
     options = {'timeout_s': None} if request.get('managedMt') else {}
@@ -461,7 +467,7 @@ async def translate_image(runtime, request):
         await runtime.llama_manager.stop()
         await runtime.llama_manager.start(**options)
     return await asyncio.to_thread(
-        runtime.llama_manager.chat_sync, [{'role': 'user', 'content': content}], max_tokens=4096, **options,
+        runtime.llama_manager.chat_sync, [{'role': 'user', 'content': content}], **options,
     )
 
 
@@ -471,6 +477,7 @@ def create_runtime():
     # The caption process owns this shared status file even though models run in a separate process.
     class LocalCallRuntime(EngineRuntime):
         gateway_device = None
+        loaded_key = None
 
         async def _probe_compute_inventory(self, *, refresh: bool = False):
             devices, notes, version = await super()._probe_compute_inventory(refresh=refresh)
@@ -569,18 +576,39 @@ async def infer(request, runtime, *, prepare_only=False):
     runtime.gateway_device = request.get('gatewayDevice')
     runtime._local_call_asr_concurrency = request.get('max_concurrency', 1)
     command = PrewarmModelsCommand(protocolVersion=1, requestId='direct', type='prewarmModels', config=config)
+    kind, resource_id = request['kind'], request.get('resourceId')
+    contextual = kind == 'mt' and 'history' in request and not request.get('image')
+    key = (kind, resource_id, config.recognitionModelId, config.translationModelId, contextual,
+           config.compute.model_dump_json(), runtime.gateway_device)
+    ready = bool(resource_id and getattr(runtime, 'loaded_key', None) == key)
+    if ready and kind == 'asr':
+        recognizer = runtime._active_recognition_runtime
+        ready = runtime.active_model_id == resource_id and recognizer is not None and getattr(recognizer, 'loaded', True)
+    elif ready and kind == 'mt':
+        provider = runtime.translation_provider
+        manager = getattr(provider, 'manager', None)
+        ready = manager.ready if manager is not None else getattr(getattr(provider, 'runtime', None), 'loaded', True)
+    elif kind == 'tts':
+        prefix = _tts_key(resource_id, config.compute)
+        ready = (ready and runtime.llama_manager.ready) or any(k[:len(prefix)] == prefix for k in _TTS_CACHE)
+    elif ready:
+        ready = runtime.llama_manager.ready
+    if not ready:
+        runtime.loaded_key = None
     if request['kind'] == 'llm':
         from .models.qwen35_catalog import QWEN35_SPECS
         model_id = request.get('resourceId')
         if model_id not in {spec.model_id for spec in QWEN35_SPECS}:
             raise ValueError('Selected resource is not a supported local language model')
-        record = runtime.resources.record(model_id)
-        if not record.installed or record.kind != 'translationModel' or config.translationModelId != model_id:
-            raise ValueError('Selected language model is not installed')
-        await _start_qwen_server(runtime, model_id, config.compute)
+        if not ready:
+            record = runtime.resources.record(model_id)
+            if not record.installed or record.kind != 'translationModel' or config.translationModelId != model_id:
+                raise ValueError('Selected language model is not installed')
+            await _start_qwen_server(runtime, model_id, config.compute)
+            runtime.loaded_key = key
         return {'text': '', 'endpoint': runtime.llama_manager.api_base_url,
                 'contextWindow': config.compute.contextSize}
-    if request.get('resourceId'):
+    if resource_id and not ready:
         from .resources import INDEX_TRANSLATE_RESOURCE_IDS
         record = runtime.resources.record(request['resourceId'])
         expected = {'asr': 'recognitionModel', 'mt': 'translationModel', 'tts': 'ttsModel'}.get(request['kind'])
@@ -593,8 +621,9 @@ async def infer(request, runtime, *, prepare_only=False):
             raise ValueError('Selected model is not installed or has the wrong task type')
     if request['kind'] == 'tts':
         model_id = request['resourceId']
-        if runtime.resources.adapter_for(model_id) == 'llama.cpp' or '-llama-' in model_id:
+        if not ready and (runtime.resources.adapter_for(model_id) == 'llama.cpp' or '-llama-' in model_id):
             await prepare_llama_tts(runtime, model_id, config.compute)
+            runtime.loaded_key = key
         if prepare_only:
             return None
         return await asyncio.to_thread(synthesize, runtime.resources, request, config.compute, runtime.llama_manager)
@@ -603,7 +632,7 @@ async def infer(request, runtime, *, prepare_only=False):
 
         model_id = config.translationModelId
         if (
-            'history' in request and not request.get('image')
+            contextual
             and model_id == request.get('resourceId')
             and any(spec.model_id == model_id for spec in QWEN35_SPECS)
         ):
@@ -611,26 +640,29 @@ async def infer(request, runtime, *, prepare_only=False):
             from .translation.network import LocalQwenTranslationProvider
 
             managed = bool(request.get('managedMt'))
-            await _start_qwen_server(runtime, model_id, config.compute, managed=managed)
+            context, output = config.compute.translation_limits("llama")
+            if not ready:
+                await _start_qwen_server(runtime, model_id, config.compute.model_copy(update={"contextSize": context}), managed=managed)
+                runtime.loaded_key = key
             if prepare_only:
                 return None
             async with aclosing(LocalQwenTranslationProvider(
                 endpoint=runtime.llama_manager.api_base_url,
                 model=model_id,
-                context_window=config.compute.contextSize,
-                max_output_tokens=64 if request.get('warmup') else 512,
+                context_window=context,
+                max_output_tokens=64 if request.get('warmup') else output,
                 history=request['history'],
                 managed=managed,
             )) as provider:
                 translated = await translate_with_glossary(provider, request)
             return {'text': translated.text}
-    await runtime._configure_device_plan(command)
+    if not ready:
+        await runtime._configure_device_plan(command)
     if request['kind'] == 'mt':
-        translation_key = (runtime._local_translation_model_id(config), config.compute.model_dump_json())
-        if getattr(runtime, '_local_call_translation_key', None) != translation_key:
+        if not ready:
             runtime._configure_translation(command)
-            runtime._local_call_translation_key = translation_key
-        await runtime._ensure_translation_server(command, managed=bool(request.get('managedMt')))
+            await runtime._ensure_translation_server(command, managed=bool(request.get('managedMt')))
+            runtime.loaded_key = key
         if prepare_only:
             return None
         if request.get('image') and request.get('glossary'):
@@ -640,13 +672,14 @@ async def infer(request, runtime, *, prepare_only=False):
         return {'text': text}
     samples = decode_audio(request['audio'])
     if config.recognitionProvider == 'local':
-        if runtime.active_model_id != request['resourceId'] or runtime._active_recognition_runtime is None:
+        if not ready:
             await runtime._create_recognizer(command)
         manager = getattr(runtime._recognition_runtime(), 'manager', None)
         if manager is not None:
             manager.configure_parallel(runtime._local_call_asr_concurrency)
             if not manager.ready:
                 await manager.start()
+        runtime.loaded_key = key
         if prepare_only:
             return None
         text, language = await _run_asr(request, runtime._recognition_runtime().transcribe, samples, config.sourceLanguage)
@@ -672,11 +705,10 @@ async def infer(request, runtime, *, prepare_only=False):
 
 
 async def translate_with_glossary(provider, request):
-    from dataclasses import replace
-    from .backend.glossary import GlossaryTerm, active_glossary, glossary_prompt, protect_keep_terms, terminology_prompt
+    from .backend.glossary import GlossaryTerm, active_glossary, feature_prompt, local_prompt_budget
     from .translation.hymt2 import HyMt2TranslationProvider
     from .translation.index_translate import IndexTranslateLocalProvider
-    from .translation.network import LocalQwenTranslationProvider, _BudgetedChatProvider
+    from .translation.network import _BudgetedChatProvider
 
     terms = [GlossaryTerm.model_validate(term) for term in request.get('glossary', [])]
     supported = isinstance(provider, _BudgetedChatProvider) or getattr(provider, 'name', '') in (
@@ -684,29 +716,23 @@ async def translate_with_glossary(provider, request):
     )
     if terms and not supported:
         raise ValueError('glossaryUnsupported')
-    feature = request.get('featurePrompt') if supported else None
-    instructions = feature or glossary_prompt(terms)
-    if getattr(provider, 'name', '') in ('hymt2', 'hymt3', 'transformers-causal', 'onnx-causal'):
-        chinese = any(request[key].split('-')[0] in ('zh', 'yue') for key in ('source', 'target'))
-        if terms and not feature:
-            instructions = terminology_prompt(terms, chinese)
-        elif feature and chinese:
-            instructions = "参考下面的翻译：" + feature
-    if instructions:
-        from .translation.network import _estimate_tokens
-        manager = getattr(provider, 'manager', None)
-        context_size = getattr(provider, 'context_window', None) or getattr(getattr(provider, 'runtime', None), 'context_size', None) or getattr(getattr(manager, '_compute', None), 'contextSize', None)
-        if context_size and _estimate_tokens(instructions) > context_size // 5:
-            raise ValueError('glossaryBudgetExceeded')
-    if terms and not feature and isinstance(provider, LocalQwenTranslationProvider) and not any(term.note or term.nearMatch for term in terms):
-        protected, restore = protect_keep_terms(request['text'], terms, include_fixed=True)
-        if protected != request['text']:
-            result = await provider.translate(protected, request['source'], request['target'])
-            try:
-                return replace(result, text=restore(result.text))
-            except ValueError:
-                # Retry the original sentence with the glossary if Qwen changed a marker.
-                pass
+    instructions = request.get('featurePrompt', '') if supported else ''
+    if terms and 'featurePrompt' not in request:
+        runtime = getattr(provider, 'runtime', None)
+        compute = getattr(getattr(provider, 'manager', None), '_compute', None)
+        budget = None
+        if isinstance(provider, _BudgetedChatProvider):
+            budget = provider.feature_prompt_budget(request['text'], request['source'], request['target'])
+        elif compute is not None:
+            budget = local_prompt_budget(request['text'], *compute.translation_limits('llama'))
+        elif getattr(runtime, 'context_size', None):
+            model = getattr(getattr(runtime, '_bundle', None), 'model', None)
+            limit = getattr(getattr(model, 'config', None), 'max_position_embeddings', None)
+            window = min(runtime.context_size, limit) if limit else runtime.context_size
+            budget = local_prompt_budget(request['text'], window, getattr(runtime, 'max_new_tokens', None))
+        style = 'chat' if isinstance(provider, _BudgetedChatProvider) else (
+            'index' if getattr(provider, 'name', '').startswith('index-translate') else 'hy')
+        instructions = feature_prompt({}, request['source'], request['target'], terms, style=style, budget=budget)
     token = active_glossary.set(instructions)
     try:
         options = {}
@@ -715,14 +741,6 @@ async def translate_with_glossary(provider, request):
             if request.get('warmup'):
                 options['max_tokens'] = 64
         result = await provider.translate(request['text'], request['source'], request['target'], **options)
-        if instructions or isinstance(provider, HyMt2TranslationProvider):
-            output = result.text.casefold()
-            source = request['text'].casefold()
-            markers = ("translation glossary (data", "reference the following translations", "参考下面的翻译",
-                       "only output the translated result", "只需要输出翻译后的结果", "translate the following text into",
-                       "将以下文本翻译为", "apply fixed translations exactly", "【上下文】", "【术语表】", "【待处理内容】")
-            if any(marker in output and marker not in source for marker in markers):
-                raise ValueError("translationPromptEcho")
         return result
     finally:
         active_glossary.reset(token)
@@ -784,13 +802,12 @@ def synthesize_batch(resources, requests, compute, llama_manager=None):
     if any(request.get('conditioning') or request.get('target') or request.get('language') for request in requests):
         return [synthesize(resources, request, compute, llama_manager) for request in requests]
     model_id = requests[0].get('resourceId')
-    root = resources.model_path(model_id)
-    config_path = root / 'config.json'
-    config = json.loads(config_path.read_text(encoding='utf8')) if config_path.is_file() else {}
+    cache_key = _tts_key(model_id, compute)
+    config = _TTS_CACHE.get((*cache_key, 'config'), {})
     if config.get('model_type') != 'qwen3_tts':
         return [synthesize(resources, request, compute, llama_manager) for request in requests]
     voices = synthesize(resources, {**requests[0], 'inspect': True}, compute, llama_manager)['voices']
-    model = _TTS_CACHE[(model_id, compute.recognitionDevice, compute.cpuThreads, compute.precision, compute.quantization)]
+    model = _TTS_CACHE[cache_key]
     speakers = [request.get('voice') or (voices[0] if voices else None) for request in requests]
     wavs, rate = generate_qwen3_tts(model, config.get('tts_model_type'), [request['text'] for request in requests], speakers)
     if len(wavs) != len(requests):

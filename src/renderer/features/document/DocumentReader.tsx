@@ -21,6 +21,7 @@ type ReaderProps = {
   translations: Record<number, string>
   page: number
   busy: boolean
+  hideToolbar?: boolean
   readOnlyReason?: string
   canExport: boolean
   onPageChange: (page: number) => void
@@ -139,7 +140,7 @@ function usePreview(doc: ReaderProps['document'], format: string, translations?:
 }
 
 export function DocumentReader({ document: doc, format, chunks, pdf, exportFormat, translations, page: chunkPage,
-  busy, readOnlyReason, canExport, onPageChange: changeChunk, onEdit, onExport }: ReaderProps) {
+  busy, hideToolbar = false, readOnlyReason, canExport, onPageChange: changeChunk, onEdit, onExport }: ReaderProps) {
   const { t, language } = useI18n()
   const hint = videoText(language)
   const locked = readOnlyReason ?? (busy ? hint('wait') : undefined)
@@ -209,7 +210,7 @@ export function DocumentReader({ document: doc, format, chunks, pdf, exportForma
 
   return <div className="comic-page comic-page--workspace comic-page--reader document-reader">
     <section className="comic-canvas">
-      <div className="comic-canvas__toolbar">
+      {!hideToolbar && <div className="comic-canvas__toolbar">
         <div className="comic-toolbar-group">
           <ToggleGroup className="comic-layer-toggle" aria-label={t('documents.review')} value={[view]}
             onValueChange={([next]) => { if (next) setView(next) }}>
@@ -231,7 +232,7 @@ export function DocumentReader({ document: doc, format, chunks, pdf, exportForma
             <Download />{t('videoTranslation.export')} {exportFormat}
           </Button>
         </div>
-      </div>
+      </div>}
       <div className="comic-canvas__scroll" ref={host} data-reader data-contained-reader tabIndex={0}
         role="region" aria-label={t('documents.review')} onKeyDown={event => {
           if (event.target !== event.currentTarget || busy) return

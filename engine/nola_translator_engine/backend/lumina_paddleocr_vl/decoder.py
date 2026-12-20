@@ -57,14 +57,14 @@ class Decoder:
         results = dict(zip(self._output_names, self._dec.run(None, feed)))
         scores = np.asarray(results["logits"])[0, -1]
         if not np.isfinite(scores).all():
-            raise ValueError("modelCorrupt")
+            raise ValueError("ocrFailed")
         state = {key: np.asarray(results[value]) for key, value in self._cache_outputs.items()}
         return scores, state
 
     def decode(self, image_embeds: np.ndarray) -> str:
         image = np.asarray(image_embeds, dtype=self._emb_dtype)
         if image.ndim != 2 or not image.shape[0] or not np.isfinite(image).all():
-            raise ValueError("modelCorrupt")
+            raise ValueError("ocrFailed")
         ids = [*self._prefix_ids, *([self._ph_id] * len(image)), *self._suffix_ids]
         prompt = self._embed(ids)
         start = len(self._prefix_ids)

@@ -23,6 +23,7 @@ export type ComicCanvasTool =
 interface CanvasProps {
   projectId: string
   page: ComicPage
+  imageSrc?: string
   language?: string
   original?: boolean
   editable?: boolean
@@ -46,6 +47,7 @@ type Gesture = {
 export function ComicBubbleCanvas({
   projectId,
   page,
+  imageSrc,
   language,
   original = false,
   editable = false,
@@ -90,7 +92,7 @@ export function ComicBubbleCanvas({
         : page.hasClean
           ? 'clean'
           : 'source'
-  const image = useComicImage(projectId, page, kind, undefined, !processing)
+  const image = useComicImage(projectId, page, kind, undefined, !processing && !imageSrc)
   const [points, setPoints] = useState<[number, number][]>([])
   const point = (event: PointerEvent): [number, number] => {
     const rect = root.current!.getBoundingClientRect()
@@ -283,7 +285,7 @@ export function ComicBubbleCanvas({
       onPointerCancel={finish}
     >
       <ComicImage
-        src={image.src}
+        src={imageSrc ?? image.src}
         alt={`${page.name} · ${original ? p('source') : p('result')}`}
         failed={image.failed}
         retry={image.retry}

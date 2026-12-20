@@ -1,31 +1,47 @@
-//! Game paths come from the native picker or the local process command line.
+//! Game paths come from the native picker, a native drag object, or the local command line.
 use super::*;
 use base64::{engine::general_purpose::STANDARD, Engine};
 use std::{
-    collections::{HashMap, VecDeque},
+    collections::HashMap,
     io::{Read, Seek, SeekFrom, Write},
 };
 use tauri_plugin_opener::OpenerExt;
 use tempfile::TempDir;
 
-const LIMIT: u64 = 96 * 1024 * 1024;
+const READ_CHUNK: u64 = 1536 * 1024;
 #[cfg(windows)]
 const EXPORT_LAUNCHER: &str = "Play translated game.exe";
+#[cfg(windows)]
+mod drop;
+#[cfg(windows)]
+pub(crate) use drop::register_drop;
 static SESSION: Mutex<Option<Project>> = Mutex::new(None);
-static EXPORTED: Mutex<VecDeque<(String, PathBuf)>> = Mutex::new(VecDeque::new());
+static EXPORTED: std::sync::LazyLock<Mutex<HashMap<String, PathBuf>>> =
+    std::sync::LazyLock::new(Default::default);
 
 struct Project {
     id: String,
     root: PathBuf,
     exe: PathBuf,
     hashes: HashMap<String, String>,
+    runtime: Option<&'static str>,
     files: HashMap<String, u64>,
     stage: Option<TempDir>,
     copy: Option<PathBuf>,
+    launcher: String,
     player: Option<PathBuf>,
     play: bool,
-    upload: Option<(String, Vec<u8>)>,
+    download: Option<ResourceRead>,
+    upload: Option<(String, fs::File, u64)>,
     targets: HashMap<String, HashMap<usize, String>>,
+}
+
+struct ResourceRead {
+    path: String,
+    input: Box<dyn Read + Send>,
+    position: u64,
+    size: u64,
+    hash: Sha256,
 }
 
 struct CustomFont {
@@ -56,6 +72,7 @@ fn resource(path: &str) -> bool {
             ext,
             "assets"
                 | "rpy"
+                | "rpyc"
                 | "ks"
                 | "json"
                 | "po"
@@ -63,9 +80,12 @@ fn resource(path: &str) -> bool {
                 | "tsv"
                 | "tscn"
                 | "scn"
+                | "translation"
                 | "rxdata"
                 | "rvdata"
                 | "rvdata2"
+                | "utoc"
+                | "wolf"
                 | "mps"
                 | "rbr"
                 | "sgr"
@@ -83,18 +103,33 @@ fn resource(path: &str) -> bool {
                 | "rbpack"
                 | "dts"
         )
+        || matches!(
+            name.as_str(),
+            "nola-unity-missing.jsonl"
+                | "nola-rgss-missing.jsonl"
+                | "nola-unity.lang"
+                | "nola-rgss.lang"
+        )
+        || name == "js/plugins.js"
+        || name.ends_with("/js/plugins.js")
         || name.ends_with(".json.js")
         || name.ends_with("constants-stringtable.js")
         || name.ends_with("commonevent.dat")
         || name.ends_with("basicdata/game.dat")
-        || (ext == "txt" && name.split('/').any(|p| p == "scenes"))
+        || (ext == "txt"
+            && name
+                .split('/')
+                .any(|p| p == "scenes" || p == "streamingassets"))
 }
 
 fn bakin_prefix(file: &mut fs::File) -> Result<u64, String> {
     let mut header = [0u8; 16];
     file.read_exact(&mut header).map_err(err)?;
     let n = u64::from_le_bytes(header[8..].try_into().map_err(err)?);
-    if !header.starts_with(b"BKNPAK\0\x01") || !(32..=LIMIT - 16).contains(&n) {
+    if !header.starts_with(b"BKNPAK\0\x01")
+        || n < 32
+        || n > file.metadata().map_err(err)?.len().saturating_sub(16)
+    {
         return Err("invalidGameResource".into());
     }
     Ok(n + 16)
@@ -103,10 +138,8 @@ fn bakin_prefix(file: &mut fs::File) -> Result<u64, String> {
 fn scan(root: &Path, choice_story: Option<&Path>) -> Result<HashMap<String, u64>, String> {
     let mut pending = vec![root.to_owned()];
     let mut files = HashMap::new();
-    let mut remaining = 250_000usize;
     while let Some(dir) = pending.pop() {
         for entry in fs::read_dir(&dir).map_err(err)? {
-            remaining = remaining.checked_sub(1).ok_or("gameTooLarge")?;
             let path = entry.map_err(err)?.path();
             // A ChoiceScript web folder can contain several independent games.
             if dir == root
@@ -145,11 +178,22 @@ fn scan(root: &Path, choice_story: Option<&Path>) -> Result<HashMap<String, u64>
 }
 
 fn select(app: &AppHandle, folder: bool) -> Reply {
-    if folder {
-        let Some(selection) = app.dialog().file().blocking_pick_folder() else {
-            return Ok(Value::Null);
-        };
-        let path = selection.into_path().map_err(err)?;
+    let picker = app.dialog().file();
+    let selection = if folder {
+        picker.blocking_pick_folder()
+    } else {
+        #[cfg(windows)]
+        let picker = picker.add_filter("Game", &["exe", "html", "rpy", "rpyc", "ldb"]);
+        picker.blocking_pick_file()
+    };
+    match selection {
+        Some(selection) => open_selection(app, selection.into_path().map_err(err)?),
+        None => Ok(Value::Null),
+    }
+}
+
+fn open_selection(app: &AppHandle, path: PathBuf) -> Reply {
+    if path.is_dir() {
         // ChoiceScript stories share the runtime files in their parent folder.
         let entry = path.join("index.html");
         if !linked(&path.symlink_metadata().map_err(err)?)
@@ -161,15 +205,8 @@ fn select(app: &AppHandle, folder: bool) -> Reply {
         {
             return prepare(app, entry, None, false);
         }
-        return prepare(app, path, None, false);
     }
-    let picker = app.dialog().file();
-    #[cfg(windows)]
-    let picker = picker.add_filter("Game", &["exe", "html", "rpy", "ldb"]);
-    let Some(selection) = picker.blocking_pick_file() else {
-        return Ok(Value::Null);
-    };
-    prepare(app, selection.into_path().map_err(err)?, None, false)
+    prepare(app, path, None, false)
 }
 
 // Consume a local batch request once. No paths or launch flags are accepted from a webview.
@@ -228,7 +265,7 @@ fn prepare(app: &AppHandle, path: PathBuf, player: Option<PathBuf>, play: bool) 
         .and_then(|s| s.to_str())
         .ok_or("invalidGamePath")?
         .to_ascii_lowercase();
-    let renpy = name.ends_with(".rpy")
+    let renpy = (name.ends_with(".rpy") || name.ends_with(".rpyc"))
         && path
             .parent()
             .and_then(Path::file_name)
@@ -296,6 +333,31 @@ fn prepare(app: &AppHandle, path: PathBuf, player: Option<PathBuf>, play: bool) 
     if !folder && !files.contains_key(exe.to_str().ok_or("invalidExecutable")?) {
         return Err("invalidExecutable".into());
     }
+    #[cfg(windows)]
+    let (files, exe) = {
+        let mut files = files;
+        let mut exe = exe;
+        if files.contains_key("Nola Game/launch.txt")
+            || files.contains_key("Nola EasyRPG/launch.txt")
+        {
+            // Ignore previously exported launchers even when the user renamed them.
+            let (size, hash) = component::file_info(app, "game-easyrpg/Launcher.exe")?;
+            files.retain(|path, len| {
+                if *len == size
+                    && !path.contains('/')
+                    && path.to_ascii_lowercase().ends_with(".exe")
+                    && digest(&root.join(path)).is_ok_and(|value| value == hash)
+                {
+                    if Path::new(path) == exe {
+                        exe.clear();
+                    }
+                    return false;
+                }
+                true
+            });
+        }
+        (files, exe)
+    };
     super::offline_web::stop();
     let id = Uuid::new_v4().to_string();
     let resources = files
@@ -308,7 +370,7 @@ fn prepare(app: &AppHandle, path: PathBuf, player: Option<PathBuf>, play: bool) 
                 || k.rsplit_once('.').is_some_and(|(_, ext)| {
                     matches!(
                         ext.to_ascii_lowercase().as_str(),
-                        "wolf" | "rpyc" | "ucas" | "utoc" | "sig" | "rgssad" | "rgss2a" | "rgss3a"
+                        "ucas" | "sig" | "rgssad" | "rgss2a" | "rgss3a"
                     )
                 })
         })
@@ -316,13 +378,25 @@ fn prepare(app: &AppHandle, path: PathBuf, player: Option<PathBuf>, play: bool) 
         .collect::<Vec<_>>();
     let pages = web_entries(&files, &exe);
     let has_gui = files.contains_key("game/gui.rpy");
+    let compiled = files.contains_key("game/gui.rpyc")
+        || files
+            .keys()
+            .any(|key| key.starts_with("game/") && key.ends_with(".rpa"));
+    let runtime = if cfg!(windows) && rgss_name(&files).is_some() {
+        Some("rgss")
+    } else if super::unity::supports_offline(&root) {
+        Some("unity")
+    } else {
+        None
+    };
     let answer = json!({
-        "id":id,"name":root.file_name().and_then(|s|s.to_str()),"files":resources,
-        "customFont":has_gui || !pages.is_empty() || files.keys().any(|name| {
+        "runtime":runtime,
+        "id":id,"outputParent":root.parent(),"name":root.file_name().and_then(|s|s.to_str()),"files":resources,
+        "customFont":runtime == Some("rgss") || has_gui || compiled || !pages.is_empty() || files.keys().any(|name| {
             name.rsplit('/').next().is_some_and(|name| name.eq_ignore_ascii_case("rpg_rt.ldb"))
                 || is_unreal_font(name)
         }),
-        "fontSize":has_gui || pages.iter().any(|page| adjustable_web_text(page, &files))
+        "fontSize":runtime == Some("rgss") || has_gui || pages.iter().any(|page| adjustable_web_text(page, &files))
     });
     let mut hashes = HashMap::new();
     if !folder {
@@ -337,14 +411,262 @@ fn prepare(app: &AppHandle, path: PathBuf, player: Option<PathBuf>, play: bool) 
         exe,
         files,
         hashes,
+        runtime,
         stage: None,
         copy: None,
+        launcher: String::new(),
         player,
         play,
+        download: None,
         upload: None,
         targets: HashMap::new(),
     });
     Ok(answer)
+}
+
+fn rgss_name(files: &HashMap<String, u64>) -> Option<&str> {
+    let mut names = files.keys().filter_map(|path| {
+        let (name, ext) = path.rsplit_once('.')?;
+        if name.is_empty() || name.contains('/') || !ext.eq_ignore_ascii_case("ini") {
+            return None;
+        }
+        let packed = files.keys().any(|path| {
+            path.rsplit_once('.').is_some_and(|(stem, extension)| {
+                name.eq_ignore_ascii_case(stem)
+                    && matches!(
+                        extension.to_ascii_lowercase().as_str(),
+                        "rgssad" | "rgss2a" | "rgss3a"
+                    )
+            })
+        });
+        let loose = name.eq_ignore_ascii_case("game")
+            && files.keys().any(|path| {
+                matches!(
+                    path.to_ascii_lowercase().as_str(),
+                    "data/scripts.rxdata" | "data/scripts.rvdata" | "data/scripts.rvdata2"
+                )
+            });
+        (packed || loose).then_some(name)
+    });
+    let name = names.next()?;
+    names.next().is_none().then_some(name)
+}
+
+fn wolf_code_page(path: &Path) -> Result<Option<u8>, String> {
+    let mut header = [0; 32];
+    let mut file = fs::File::open(path).map_err(err)?;
+    if file.metadata().map_err(err)?.len() < header.len() as u64 {
+        return Ok(None);
+    }
+    file.read_exact(&mut header).map_err(err)?;
+    Ok(header.starts_with(b"\0W\0\0OL\0FM\0").then_some(header[31]))
+}
+
+// Legacy WOLF reads filenames in the same code page as dialogue. Keep the filenames
+// on disk and rewrite only full, length-prefixed references to files that exist.
+fn wolf_reference_encoding(
+    stage: &Path,
+    files: &HashMap<String, u64>,
+    root: &str,
+) -> Result<(), String> {
+    use encoding_rs::{GBK, SHIFT_JIS};
+    let mut names = HashMap::new();
+    for name in files.keys().filter_map(|file| file.strip_prefix(root)) {
+        if name.is_ascii() || name.to_ascii_lowercase().contains("autobackup") {
+            continue;
+        }
+        for path in [name.to_owned(), name.replace('/', "\\")] {
+            let (old, _, invalid) = SHIFT_JIS.encode(&path);
+            let (new, _, missing) = GBK.encode(&path);
+            if !invalid && !missing && old.len() == new.len() && old != new {
+                names.insert(old.into_owned(), new.into_owned());
+            }
+        }
+    }
+    if names.is_empty() {
+        return Ok(());
+    }
+    let lengths: std::collections::HashSet<_> = names.keys().map(|key| key.len() + 1).collect();
+    for rel in files.keys() {
+        let Some(name) = rel.strip_prefix(root) else {
+            continue;
+        };
+        let name = name.to_ascii_lowercase();
+        if !(name.starts_with("mapdata/") && name.ends_with(".mps")
+            || matches!(
+                name.as_str(),
+                "basicdata/game.dat"
+                    | "basicdata/commonevent.dat"
+                    | "basicdata/cdatabase.dat"
+                    | "basicdata/database.dat"
+                    | "basicdata/sysdatabase.dat"
+                    | "basicdata/tilesetdata.dat"
+            ))
+        {
+            continue;
+        }
+        let path = stage.join(rel);
+        let mut data = fs::read(&path).map_err(err)?;
+        let legacy_map = data.starts_with(&[0; 10])
+            && data.get(10..20) == Some(b"WOLFM\0\0\0\0\0")
+            && data.get(20..24) == Some(&100u32.to_le_bytes());
+        if !(data.starts_with(b"\0W\0\0OL\0FM\0")
+            || data.starts_with(b"\0W\0\0OL\0FC\0\x8f")
+            || legacy_map)
+        {
+            continue;
+        }
+        let mut changed = false;
+        let mut pos = 0;
+        while pos + 4 < data.len() {
+            let start = pos + 4;
+            let len = u32::from_le_bytes(data[pos..start].try_into().unwrap()) as usize;
+            pos += 1;
+            if len < 2
+                || len > data.len() - start
+                || data[start + len - 1] != 0
+                || !lengths.contains(&len)
+            {
+                continue;
+            }
+            let field = &mut data[start..start + len - 1];
+            if let Some(value) = names.get(&*field) {
+                field.copy_from_slice(value);
+                changed = true;
+                pos = start + len;
+            }
+        }
+        if changed {
+            fs::write(path, data).map_err(err)?;
+        }
+    }
+    Ok(())
+}
+
+#[cfg(windows)]
+fn rgss_rtp(local: Option<&Path>, value: &str) -> Option<PathBuf> {
+    use winreg::{enums::*, RegKey};
+
+    let (family, package) = match value.trim().to_ascii_lowercase().as_str() {
+        "rpgvxace" => ("RGSS3", "RPGVXAce"),
+        "rpgvx" => ("RGSS2", "RPGVX"),
+        "standard" => ("RGSS", "Standard"),
+        _ => return None,
+    };
+    // The original players are 32-bit, including on 64-bit Windows.
+    let key = format!(r"SOFTWARE\Enterbrain\{family}\RTP");
+    for hive in [HKEY_LOCAL_MACHINE, HKEY_CURRENT_USER] {
+        let root = RegKey::predef(hive);
+        for view in [KEY_WOW64_32KEY, KEY_WOW64_64KEY] {
+            if let Ok(dir) = root
+                .open_subkey_with_flags(&key, KEY_READ | view)
+                .and_then(|key| key.get_value::<std::ffi::OsString, _>(package))
+            {
+                let path = PathBuf::from(dir);
+                if path.is_absolute() && path.is_dir() {
+                    return Some(path);
+                }
+            }
+        }
+    }
+    ["ProgramFiles(x86)", "ProgramFiles"]
+        .into_iter()
+        .filter_map(std::env::var_os)
+        .map(|base| {
+            PathBuf::from(base)
+                .join("Common Files/Enterbrain")
+                .join(family)
+                .join(package)
+        })
+        .chain(local.map(|base| base.join("RTP").join(package)))
+        .find(|path| path.is_dir())
+}
+
+#[cfg(windows)]
+fn install_rgss(
+    app: &AppHandle,
+    stage: &Path,
+    name: &str,
+    family: &str,
+    font: Option<&CustomFont>,
+    chinese: bool,
+    scale: u64,
+) -> Result<ExportEntry, String> {
+    let assets = bundle(app, "game-rgss")?;
+    let runtime = stage.join("Nola RGSS");
+    fs::create_dir(&runtime).map_err(err)?;
+    for file in ["mkxp-z.i686.exe", "LICENSE.txt", "Source.txt"] {
+        fs::copy(assets.join(file), runtime.join(file)).map_err(err)?;
+    }
+    fs::write(runtime.join("rgss.rb"), include_bytes!("rgss.rb")).map_err(err)?;
+    let default = if chinese && font.is_none() {
+        ["Noto Sans SC", "Source Han Sans SC", "Noto Sans CJK SC"]
+            .into_iter()
+            .find_map(|name| system_font(name).ok().map(|font| (name, font)))
+    } else {
+        None
+    };
+    if let Some((name, font)) = default
+        .as_ref()
+        .map(|(name, font)| (*name, font))
+        .or_else(|| font.map(|font| (family, font)))
+    {
+        let fonts = stage.join("Fonts");
+        fs::create_dir_all(&fonts).map_err(err)?;
+        let path = fonts.join(format!("Nola-RGSS.{}", font.extension));
+        fs::File::create_new(path)
+            .map_err(err)?
+            .write_all(&font.bytes)
+            .map_err(err)?;
+        // Some variable fonts expose their thinnest face to the RGSS renderer.
+        let thin = default.is_some()
+            && ttf_parser::Face::parse(&font.bytes, 0)
+                .is_ok_and(|face| face.weight().to_number() < 300);
+        let setting = if thin {
+            format!("{name}\nbold")
+        } else {
+            name.to_owned()
+        };
+        fs::write(runtime.join("font.txt"), setting).map_err(err)?;
+    }
+    // Use an already installed, matching RTP when the project depends on its assets.
+    let ini = fs::read(stage.join(format!("{name}.ini"))).map_err(err)?;
+    let local = app.path().app_local_data_dir().ok();
+    let mut rtp = Vec::new();
+    for line in String::from_utf8_lossy(&ini).lines() {
+        let Some((key, value)) = line.split_once('=') else {
+            continue;
+        };
+        if !matches!(
+            key.trim().to_ascii_lowercase().as_str(),
+            "rtp" | "rtp1" | "rtp2" | "rtp3"
+        ) {
+            continue;
+        }
+        if let Some(path) = rgss_rtp(local.as_deref(), value) {
+            if !rtp.contains(&path) {
+                rtp.push(path);
+            }
+        }
+    }
+    let config = json!({
+        "RTP":rtp,
+        "gameFolder": "..",
+        "execName": name,
+        "renderer": 2,
+        "allowSymlinks": false,
+        "preloadScript": ["Nola RGSS/rgss.rb"],
+        "fontScale": scale as f64 / 100.0,
+    });
+    fs::write(
+        runtime.join("mkxp.json"),
+        serde_json::to_vec(&config).map_err(err)?,
+    )
+    .map_err(err)?;
+    Ok(ExportEntry::Native(
+        "Nola RGSS/mkxp-z.i686.exe".into(),
+        vec![],
+    ))
 }
 
 fn language_code(s: &str) -> bool {
@@ -357,6 +679,12 @@ fn language_code(s: &str) -> bool {
 
 // LCF databases and maps are translated by language overlays, never by rewriting originals.
 fn overlay(name: &str, hashes: &HashMap<String, String>) -> bool {
+    if name == "game/nola-translations.json" {
+        return hashes.keys().any(|key| {
+            let key = key.to_ascii_lowercase();
+            key.starts_with("game/") && (key.ends_with(".rpyc") || key.ends_with(".rpa"))
+        });
+    }
     let Some((dir, file)) = name.rsplit_once('/') else {
         return false;
     };
@@ -435,7 +763,7 @@ fn apply_resource_fonts(
     font: &CustomFont,
     language: &str,
 ) -> Result<(), String> {
-    for (name, size) in files {
+    for name in files.keys() {
         let path = Path::new(name);
         let Some(file) = path.file_name().and_then(|file| file.to_str()) else {
             continue;
@@ -460,7 +788,6 @@ fn apply_resource_fonts(
         let pixel = file.eq_ignore_ascii_case("project.json");
         let system = file.eq_ignore_ascii_case("system.json");
         if !(pixel || system)
-            || *size > 24 * 1024 * 1024
             || !parent
                 .file_name()
                 .is_some_and(|name| name.eq_ignore_ascii_case("data"))
@@ -522,14 +849,10 @@ fn apply_fonts(
     });
     let fallback_font = if let Some(fallback) = fallback.filter(|_| custom.is_none()) {
         let fallback = dir.join(fallback);
-        if fallback.metadata().map_err(err)?.len() < 24 * 1024 * 1024 {
-            let font = fs::read(&fallback).map_err(err)?;
-            ttf_parser::Face::parse(&font, 0)
-                .is_ok_and(|f| f.glyph_index('中').is_some())
-                .then_some(font)
-        } else {
-            None
-        }
+        let font = fs::read(&fallback).map_err(err)?;
+        ttf_parser::Face::parse(&font, 0)
+            .is_ok_and(|f| f.glyph_index('中').is_some())
+            .then_some(font)
     } else {
         None
     };
@@ -537,8 +860,8 @@ fn apply_fonts(
         .map(|font| font.bytes.as_slice())
         .or(fallback_font.as_deref())
     {
-        for (rel, size) in files {
-            if *size > 16 * 1024 * 1024 || !is_unreal_font(rel) {
+        for rel in files.keys() {
+            if !is_unreal_font(rel) {
                 continue;
             }
             let path = dir.join(rel);
@@ -561,7 +884,7 @@ fn apply_fonts(
             continue;
         }
         let html = dir.join(&page);
-        if !html.is_file() || html.metadata().map_err(err)?.len() > 4_194_304 {
+        if !html.is_file() {
             continue;
         }
         let Ok(mut body) = fs::read_to_string(&html) else {
@@ -601,7 +924,22 @@ fn apply_fonts(
         fs::write(html, body).map_err(err)?;
     }
     let gui = dir.join("game/gui.rpy");
-    if !gui.is_file() || gui.metadata().map_err(err)?.len() > 2_097_152 {
+    if !gui.is_file() && dir.join("game/nola-translations.json").is_file() {
+        let game = dir.join("game");
+        if let Some(font) = custom {
+            put_font(&game, font)?;
+        } else if let Some(font) = chinese.then(chinese_font).flatten() {
+            let ext = font
+                .extension()
+                .and_then(|x| x.to_str())
+                .ok_or("invalidFont")?;
+            let mut out = fs::File::create_new(game.join(format!("nola-translation-font.{ext}")))
+                .map_err(err)?;
+            std::io::copy(&mut fs::File::open(font).map_err(err)?, &mut out).map_err(err)?;
+        }
+        return Ok(());
+    }
+    if !gui.is_file() {
         return Ok(());
     }
     let Ok(mut text) = fs::read_to_string(&gui) else {
@@ -689,7 +1027,6 @@ fn opentype_checksum(data: &[u8]) -> u32 {
 }
 
 fn standalone_font(data: &[u8], index: u32) -> Option<CustomFont> {
-    const MAX_FONT_BYTES: usize = 32 * 1024 * 1024;
     let face = ttf_parser::Face::parse(data, index).ok()?;
     let raw = face.raw_face();
     let otf = [*b"CFF ", *b"CFF2"]
@@ -697,7 +1034,7 @@ fn standalone_font(data: &[u8], index: u32) -> Option<CustomFont> {
         .any(|tag| raw.table(ttf_parser::Tag::from_bytes(tag)).is_some());
     let extension = if otf { "otf" } else { "ttf" }.to_owned();
     if ttf_parser::fonts_in_collection(data).is_none() {
-        return (data.len() <= MAX_FONT_BYTES).then(|| CustomFont {
+        return Some(CustomFont {
             bytes: data.to_vec(),
             extension,
         });
@@ -723,8 +1060,8 @@ fn standalone_font(data: &[u8], index: u32) -> Option<CustomFont> {
         let table = raw.table(record.tag)?;
         let offset = bytes.len();
         let unpadded = offset.checked_add(table.len())?;
-        let end = unpadded.next_multiple_of(4);
-        if end > MAX_FONT_BYTES {
+        let end = unpadded.checked_next_multiple_of(4)?;
+        if end > u32::MAX as usize {
             return None;
         }
         bytes.extend(table);
@@ -811,6 +1148,7 @@ fn easyrpg_metadata(directory: &Path, language: &str) -> Result<(), String> {
 fn easyrpg_launcher(
     app: &AppHandle,
     directory: &Path,
+    launcher_name: &str,
     project: &Path,
     language: &str,
     encoding: &str,
@@ -844,7 +1182,7 @@ fn easyrpg_launcher(
     let mut launcher = fs::OpenOptions::new()
         .write(true)
         .create_new(true)
-        .open(directory.join(EXPORT_LAUNCHER))
+        .open(directory.join(launcher_name))
         .map_err(err)?;
     std::io::copy(
         &mut fs::File::open(assets.join("Launcher.exe")).map_err(err)?,
@@ -913,7 +1251,12 @@ fn inferred_executable(files: &HashMap<String, u64>) -> Option<PathBuf> {
 }
 
 #[cfg(windows)]
-fn write_export_launcher(app: &AppHandle, dir: &Path, config: &[&str]) -> Result<(), String> {
+fn write_export_launcher(
+    app: &AppHandle,
+    dir: &Path,
+    launcher_name: &str,
+    config: &[&str],
+) -> Result<(), String> {
     if config.iter().any(|line| line.contains(['\r', '\n'])) {
         return Err("invalidGamePath".into());
     }
@@ -923,7 +1266,7 @@ fn write_export_launcher(app: &AppHandle, dir: &Path, config: &[&str]) -> Result
     let mut launcher = fs::OpenOptions::new()
         .create_new(true)
         .write(true)
-        .open(dir.join(EXPORT_LAUNCHER))
+        .open(dir.join(launcher_name))
         .map_err(err)?;
     let mut template =
         fs::File::open(bundle(app, "game-easyrpg")?.join("Launcher.exe")).map_err(err)?;
@@ -979,7 +1322,9 @@ impl Project {
         if let [page] = pages.as_slice() {
             return Ok(ExportEntry::Web(PathBuf::from(page)));
         }
-        if selected.to_ascii_lowercase().ends_with(".rpy") {
+        if selected.to_ascii_lowercase().ends_with(".rpy")
+            || selected.to_ascii_lowercase().ends_with(".rpyc")
+        {
             let sdk = self.root.parent().and_then(|directory| {
                 let player = directory.join("renpy.exe");
                 (directory.join("renpy.py").is_file() && executable(&player)).then_some(player)
@@ -1023,7 +1368,41 @@ impl Project {
         if fs::read_dir(stage.path()).map_err(err)?.next().is_none() {
             return Err("noGameOutput".into());
         }
+        let runtime = self
+            .runtime
+            .filter(|name| stage.path().join(format!("nola-{name}.json")).is_file());
+        if let Some(name) = runtime {
+            let catalog = stage.path().join(format!("nola-{name}.json"));
+            fs::write(stage.path().join(format!("nola-{name}.lang")), language).map_err(err)?;
+            serde_json::from_reader::<_, Vec<(String, String)>>(
+                fs::File::open(catalog).map_err(err)?,
+            )
+            .map_err(|_| "invalidGameResource")?;
+        }
         let easyrpg = easyrpg_projects(stage.path(), &self.files, language);
+        let renpy_catalog = stage.path().join("game/nola-translations.json");
+        if renpy_catalog.is_file() {
+            let translations: HashMap<String, String> =
+                serde_json::from_reader(fs::File::open(&renpy_catalog).map_err(err)?)
+                    .map_err(err)?;
+            if translations.is_empty()
+                || self.files.keys().any(|path| {
+                    matches!(
+                        path.to_ascii_lowercase().as_str(),
+                        "game/nola-translations.rpy"
+                            | "game/nola-translations.rpyc"
+                            | "game/nola-translations.json"
+                    )
+                })
+            {
+                return Err("invalidGameResource".into());
+            }
+            let mut adapter = fs::File::create_new(stage.path().join("game/nola-translations.rpy"))
+                .map_err(err)?;
+            adapter
+                .write_all(include_bytes!("renpy.rpy"))
+                .map_err(err)?;
+        }
         let recompile: std::collections::HashSet<_> = self
             .files
             .keys()
@@ -1033,10 +1412,45 @@ impl Project {
             })
             .collect();
         #[cfg(windows)]
-        let entry = easyrpg
-            .is_empty()
-            .then(|| self.export_entry(stage.path()))
-            .transpose()?;
+        let entry = if runtime == Some("rgss") {
+            Some(install_rgss(
+                app,
+                stage.path(),
+                rgss_name(&self.files).ok_or("invalidGameResource")?,
+                family,
+                font.as_ref(),
+                chinese,
+                size,
+            )?)
+        } else {
+            easyrpg
+                .is_empty()
+                .then(|| self.export_entry(stage.path()))
+                .transpose()?
+        };
+        let mut wolf_roots = Vec::new();
+        if language.starts_with("zh") {
+            for rel in self.files.keys() {
+                let Some(root) = rel
+                    .to_ascii_lowercase()
+                    .strip_suffix("basicdata/game.dat")
+                    .map(str::len)
+                else {
+                    continue;
+                };
+                if root != 0 && rel.as_bytes()[root - 1] != b'/' {
+                    continue;
+                }
+                let path = stage.path().join(rel);
+                if path.is_file()
+                    && wolf_code_page(&path)? == Some(4)
+                    && wolf_code_page(&self.original(rel)?)? == Some(1)
+                {
+                    wolf_roots.push(&rel[..root]);
+                }
+            }
+        }
+        let mut containers = Vec::new();
         for (rel, size) in &self.files {
             let from = self.original(rel)?;
             if let Some(hash) = self.hashes.get(rel) {
@@ -1073,17 +1487,37 @@ impl Project {
             {
                 continue;
             }
+            if runtime == Some("rgss")
+                && self.files.contains_key("Nola RGSS/rgss.rb")
+                && (rel.starts_with("Nola RGSS/")
+                    || matches!(rel.as_str(), "Fonts/Nola-RGSS.ttf" | "Fonts/Nola-RGSS.otf"))
+            {
+                continue;
+            }
             if recompile.contains(rel) {
                 continue;
             }
             let to = stage.path().join(rel);
             if to.exists() {
-                continue;
+                if !rel.to_ascii_lowercase().ends_with(".utoc") {
+                    continue;
+                }
+                // The uploaded data holds edits. Apply them only after all companion files exist.
+                containers.push((to.clone(), fs::read(&to).map_err(err)?));
             }
             fs::create_dir_all(to.parent().ok_or("invalidGamePath")?).map_err(err)?;
             if fs::copy(from, to).map_err(err)? != *size {
                 return Err("gameChanged".into());
             }
+        }
+        for root in wolf_roots {
+            wolf_reference_encoding(stage.path(), &self.files, root)?;
+        }
+        for (toc, edits) in containers {
+            super::iostore::apply(&toc, &edits)?;
+        }
+        if runtime == Some("unity") {
+            super::unity::install_offline(app, stage.path())?;
         }
         if let Some(font) = &font {
             apply_resource_fonts(stage.path(), &self.files, font, language)?;
@@ -1103,12 +1537,20 @@ impl Project {
         }
         #[cfg(windows)]
         if let [project] = easyrpg.as_slice() {
-            easyrpg_launcher(app, stage.path(), project, language, encoding)?;
+            easyrpg_launcher(
+                app,
+                stage.path(),
+                &self.launcher,
+                project,
+                language,
+                encoding,
+            )?;
         } else {
             for project in &easyrpg {
                 easyrpg_launcher(
                     app,
                     &stage.path().join(project),
+                    &self.launcher,
                     Path::new("."),
                     language,
                     encoding,
@@ -1122,13 +1564,14 @@ impl Project {
                 ExportEntry::Native(entry, arguments) => {
                     let mut config = vec!["native", entry.to_str().ok_or("invalidGamePath")?];
                     config.extend(arguments.iter().map(String::as_str));
-                    write_export_launcher(app, dir, &config)?;
+                    write_export_launcher(app, dir, &self.launcher, &config)?;
                 }
                 ExportEntry::Web(entry) => {
                     let host = std::env::current_exe().map_err(err)?;
                     write_export_launcher(
                         app,
                         dir,
+                        &self.launcher,
                         &[
                             "web",
                             entry.to_str().ok_or("invalidGamePath")?,
@@ -1140,6 +1583,7 @@ impl Project {
                     write_export_launcher(
                         app,
                         dir,
+                        &self.launcher,
                         &[
                             "renpy",
                             entry.to_str().ok_or("invalidGamePath")?,
@@ -1155,10 +1599,7 @@ impl Project {
         let folder = stage.keep();
         self.copy = Some(folder.clone());
         let token = Uuid::new_v4().to_string();
-        exported.push_back((token.clone(), folder));
-        if exported.len() > 16 {
-            exported.pop_front();
-        }
+        exported.insert(token.clone(), folder);
         Ok(json!(token))
     }
 }
@@ -1167,16 +1608,25 @@ pub(super) fn handle(app: &AppHandle, ch: &str, arg: &Value) -> Reply {
     if ch == "game:offline-startup" {
         return startup(app);
     }
+    if ch == "game:offline-choose-output" {
+        return match app.dialog().file().blocking_pick_folder() {
+            Some(folder) => Ok(json!(folder.into_path().map_err(err)?)),
+            None => Ok(Value::Null),
+        };
+    }
     if ch == "game:offline-choose" {
         return select(app, arg["folder"] == true);
+    }
+    #[cfg(windows)]
+    if ch == "game:offline-open-drop" {
+        return drop::open(app, arg);
     }
     if ch == "game:offline-open-output" {
         let path = EXPORTED
             .lock()
             .map_err(err)?
-            .iter()
-            .find(|(token, _)| arg["token"] == token.as_str())
-            .map(|(_, path)| path.clone())
+            .get(arg["token"].as_str().ok_or("noGameOutput")?)
+            .cloned()
             .ok_or("noGameOutput")?;
         let meta = path.symlink_metadata().map_err(err)?;
         if !meta.is_dir() || linked(&meta) {
@@ -1211,9 +1661,6 @@ pub(super) fn handle(app: &AppHandle, ch: &str, arg: &Value) -> Reply {
                 "game:offline-write-targets" => {
                     let batch: Vec<(usize, String)> =
                         serde_json::from_value(arg["targets"].clone()).map_err(err)?;
-                    if batch.len() > 256 || batch.iter().any(|(index, _)| *index >= 200_000) {
-                        return Err("invalidGameResource".into());
-                    }
                     let targets = p.targets.entry(language.into()).or_default();
                     for (index, text) in batch {
                         if text.trim().is_empty() {
@@ -1227,9 +1674,6 @@ pub(super) fn handle(app: &AppHandle, ch: &str, arg: &Value) -> Reply {
                 "game:offline-read-targets" => {
                     let indices: Vec<usize> =
                         serde_json::from_value(arg["indices"].clone()).map_err(err)?;
-                    if indices.len() > 512 {
-                        return Err("invalidGameResource".into());
-                    }
                     let result: Vec<_> = p
                         .targets
                         .get(language)
@@ -1258,48 +1702,130 @@ pub(super) fn handle(app: &AppHandle, ch: &str, arg: &Value) -> Reply {
                 }
             }
         }
-        "game:offline-font" => {
-            if let Some(family) = arg["family"].as_str().filter(|family| !family.is_empty()) {
-                let font = system_font(family)?;
-                return Ok(Value::String(STANDARD.encode(font.bytes)));
-            }
-            let Some(path) = chinese_font() else {
-                return Ok(Value::Null);
-            };
-            if path.metadata().map_err(err)?.len() > 32 * 1024 * 1024 {
-                return Ok(Value::Null);
-            }
-            Ok(Value::String(STANDARD.encode(fs::read(path).map_err(err)?)))
-        }
-        "game:offline-read" => {
-            let bakin = rel.to_ascii_lowercase().ends_with(".rbpack");
-            if !resource(rel) || p.files.get(rel).is_none_or(|n| !bakin && *n > LIMIT) {
+        "game:offline-font" | "game:offline-read" => {
+            let offset = arg["offset"].as_u64().ok_or("invalidGameResource")?;
+            let font = ch == "game:offline-font";
+            if font != rel.is_empty() {
                 return Err("invalidGameResource".into());
             }
-            let input = p.original(rel)?;
-            // Leave bulk media on disk, sending only the Bakin project over IPC.
-            let data = if bakin {
-                let mut file = fs::File::open(&input).map_err(err)?;
-                let mut data = vec![0; bakin_prefix(&mut file)? as usize];
-                file.rewind().map_err(err)?;
-                file.read_exact(&mut data).map_err(err)?;
-                data
-            } else {
-                fs::read(&input).map_err(err)?
-            };
-            p.hashes.insert(
-                rel.into(),
-                if bakin {
-                    digest(&input)?
+            if offset == 0 {
+                let (input, size): (Box<dyn Read + Send>, u64) = if font {
+                    if let Some(family) = arg["family"].as_str().filter(|name| !name.is_empty()) {
+                        let bytes = system_font(family)?.bytes;
+                        let size = bytes.len() as u64;
+                        (Box::new(std::io::Cursor::new(bytes)), size)
+                    } else {
+                        let Some(path) = chinese_font() else {
+                            return Ok(Value::Null);
+                        };
+                        let file = fs::File::open(path).map_err(err)?;
+                        let size = file.metadata().map_err(err)?.len();
+                        (Box::new(file), size)
+                    }
+                } else if rel.to_ascii_lowercase().ends_with(".utoc") {
+                    let path = p.original(rel)?;
+                    let bytes = super::iostore::read(&path)?;
+                    let size = bytes.len() as u64;
+                    (Box::new(std::io::Cursor::new(bytes)), size)
                 } else {
-                    format!("{:x}", Sha256::digest(&data))
-                },
-            );
-            Ok(Value::String(STANDARD.encode(data)))
+                    if !resource(rel) {
+                        return Err("invalidGameResource".into());
+                    }
+                    let mut file = fs::File::open(p.original(rel)?).map_err(err)?;
+                    let size = if rel.to_ascii_lowercase().ends_with(".rbpack") {
+                        let prefix = bakin_prefix(&mut file)?;
+                        file.rewind().map_err(err)?;
+                        prefix
+                    } else {
+                        p.files[rel]
+                    };
+                    (Box::new(file), size)
+                };
+                p.download = Some(ResourceRead {
+                    path: rel.to_owned(),
+                    input,
+                    position: 0,
+                    size,
+                    hash: Sha256::new(),
+                });
+            }
+            let read = p.download.as_mut().ok_or("invalidGameResource")?;
+            if read.path != rel || offset != read.position {
+                return Err("invalidGameResource".into());
+            }
+            let total = read.size;
+            let mut data = vec![0; (total - offset).min(READ_CHUNK) as usize];
+            read.input.read_exact(&mut data).map_err(err)?;
+            read.position += data.len() as u64;
+            if !font {
+                read.hash.update(&data);
+            }
+            if read.position == total {
+                let mut read = p.download.take().ok_or("invalidGameResource")?;
+                if !font {
+                    // Bakin keeps bulk media on disk, but verify it along with the project.
+                    std::io::copy(&mut read.input, &mut read.hash).map_err(err)?;
+                    let digest = if rel.to_ascii_lowercase().ends_with(".utoc") {
+                        digest(&p.original(rel)?)?
+                    } else {
+                        format!("{:x}", read.hash.finalize())
+                    };
+                    if p.hashes
+                        .get(rel)
+                        .is_some_and(|original| *original != digest)
+                    {
+                        return Err("gameChanged".into());
+                    }
+                    p.hashes.insert(rel.into(), digest);
+                }
+            }
+            Ok(json!({ "size": total, "data": STANDARD.encode(data) }))
         }
         "game:offline-begin" => {
             p.upload = None;
-            let parent = p.root.parent().ok_or("invalidGamePath")?;
+            let parent = match arg["directory"].as_str().filter(|s| !s.is_empty()) {
+                Some(path) => Path::new(path),
+                None => p.root.parent().ok_or("invalidGamePath")?,
+            };
+            if !parent.is_absolute()
+                || !parent.is_dir()
+                || parent
+                    .canonicalize()
+                    .map_err(err)?
+                    .starts_with(p.root.canonicalize().map_err(err)?)
+            {
+                return Err("invalidGameDirectory".into());
+            }
+            #[cfg(windows)]
+            {
+                let name = arg["launcher"].as_str().unwrap_or(EXPORT_LAUNCHER);
+                let stem = name.strip_suffix(".exe").ok_or("invalidGameLauncher")?;
+                let base = stem
+                    .split('.')
+                    .next()
+                    .unwrap_or_default()
+                    .trim()
+                    .to_ascii_uppercase();
+                if base.is_empty()
+                    || stem.ends_with([' ', '.'])
+                    || name.encode_utf16().count() > 255
+                    || name.contains(['/', '\\', ':', '*', '?', '"', '<', '>', '|'])
+                    || name.chars().any(char::is_control)
+                    || matches!(
+                        base.as_str(),
+                        "CON" | "PRN" | "AUX" | "NUL" | "CONIN$" | "CONOUT$"
+                    )
+                    || (base.starts_with("COM") || base.starts_with("LPT"))
+                        && base.len() == 4
+                        && base.as_bytes()[3].is_ascii_digit()
+                    || p.files.keys().any(|path| path.eq_ignore_ascii_case(name))
+                    || p.root.join(name).is_dir()
+                {
+                    return Err("invalidGameLauncher".into());
+                }
+                p.launcher = name.to_owned();
+                p.copy = None;
+            }
             if fs2::available_space(parent).map_err(err)? < p.files.values().sum::<u64>() {
                 return Err("insufficientSpace".into());
             }
@@ -1321,49 +1847,59 @@ pub(super) fn handle(app: &AppHandle, ch: &str, arg: &Value) -> Reply {
                 || rel
                     .split('/')
                     .any(|s| s.is_empty() || s.ends_with(['.', ' ']))
-                || !(resource(rel) && p.hashes.contains_key(rel) || overlay(rel, &p.hashes))
+                || rel.to_ascii_lowercase().ends_with(".rpyc")
+                || !(resource(rel) && p.hashes.contains_key(rel)
+                    || overlay(rel, &p.hashes)
+                    || matches!(
+                        (p.runtime, rel),
+                        (Some("unity"), "nola-unity.json") | (Some("rgss"), "nola-rgss.json")
+                    ))
             {
                 return Err("invalidGamePath".into());
             }
             let data = arg["data"]
                 .as_str()
-                .filter(|s| !s.is_empty() && s.len() <= 2 * 1024 * 1024)
+                .filter(|s| !s.is_empty())
                 .ok_or("invalidGameResource")?;
-            let (path, bytes) = p.upload.get_or_insert_with(|| (rel.to_owned(), Vec::new()));
-            if path != rel
-                || arg["offset"].as_u64() != Some(bytes.len() as u64 / 3 * 4)
-                || bytes.len() >= 192 * 1024 * 1024
-            {
+            let offset = arg["offset"].as_u64().ok_or("invalidGameResource")?;
+            if offset == 0 && p.upload.is_none() {
+                let to = stage.path().join(rel);
+                let parent = to.parent().ok_or("invalidGamePath")?;
+                fs::create_dir_all(parent).map_err(err)?;
+                if !parent
+                    .canonicalize()
+                    .map_err(err)?
+                    .starts_with(stage.path().canonicalize().map_err(err)?)
+                {
+                    return Err("invalidGamePath".into());
+                }
+                let file = fs::OpenOptions::new()
+                    .create_new(true)
+                    .read(true)
+                    .write(true)
+                    .open(to)
+                    .map_err(err)?;
+                p.upload = Some((rel.to_owned(), file, 0));
+            }
+            let (path, output, written) = p.upload.as_mut().ok_or("invalidGameResource")?;
+            if path != rel || *written != offset {
                 return Err("invalidGameResource".into());
             }
-            STANDARD.decode_vec(data, bytes).map_err(err)?;
+            let bytes = STANDARD.decode(data).map_err(err)?;
+            output.write_all(&bytes).map_err(err)?;
+            *written += bytes.len() as u64;
             if arg["final"] != true {
                 return Ok(Value::Null);
             }
-            let (_, bytes) = p.upload.take().ok_or("invalidGameResource")?;
-            let to = stage.path().join(rel);
-            let parent = to.parent().ok_or("invalidGamePath")?;
-            fs::create_dir_all(parent).map_err(err)?;
-            if !parent
-                .canonicalize()
-                .map_err(err)?
-                .starts_with(stage.path().canonicalize().map_err(err)?)
-            {
-                return Err("invalidGamePath".into());
-            }
-            let mut output = fs::File::create_new(to).map_err(err)?;
-            output.write_all(&bytes).map_err(err)?;
+            let (_, mut output, written) = p.upload.take().ok_or("invalidGameResource")?;
             if rel.to_ascii_lowercase().ends_with(".rbpack") {
                 let mut source = fs::File::open(p.original(rel)?).map_err(err)?;
                 let offset = bakin_prefix(&mut source)?;
-                if bytes.len() < 16
-                    || !bytes.starts_with(b"BKNPAK\0\x01")
-                    || u64::from_le_bytes(bytes[8..16].try_into().map_err(err)?)
-                        != bytes.len() as u64 - 16
-                    || bytes.len() as u64 % 16 != offset % 16
-                {
+                output.rewind().map_err(err)?;
+                if bakin_prefix(&mut output)? != written || written % 16 != offset % 16 {
                     return Err("invalidGameResource".into());
                 }
+                output.seek(SeekFrom::End(0)).map_err(err)?;
                 source.seek(SeekFrom::Start(offset)).map_err(err)?;
                 std::io::copy(&mut source, &mut output).map_err(err)?;
             }
@@ -1395,8 +1931,8 @@ pub(super) fn handle(app: &AppHandle, ch: &str, arg: &Value) -> Reply {
         "game:offline-launch" => {
             let dir = p.copy.as_ref().ok_or("noGameOutput")?;
             #[cfg(windows)]
-            if p.player.is_none() && dir.join(EXPORT_LAUNCHER).is_file() {
-                let mut child = std::process::Command::new(dir.join(EXPORT_LAUNCHER))
+            if p.player.is_none() && dir.join(&p.launcher).is_file() {
+                let mut child = std::process::Command::new(dir.join(&p.launcher))
                     .current_dir(dir)
                     .spawn()
                     .map_err(err)?;
@@ -1417,7 +1953,7 @@ pub(super) fn handle(app: &AppHandle, ch: &str, arg: &Value) -> Reply {
             let mut command = if p
                 .exe
                 .extension()
-                .is_some_and(|n| n.eq_ignore_ascii_case("rpy"))
+                .is_some_and(|n| n.eq_ignore_ascii_case("rpy") || n.eq_ignore_ascii_case("rpyc"))
             {
                 let player = if let Some(player) = &p.player {
                     player.clone()

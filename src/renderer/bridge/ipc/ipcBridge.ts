@@ -112,6 +112,12 @@ export function createIpcBridge(): NolaBridge {
     confirmQuit: () => call('confirmQuit', api => api.confirmQuit?.() ?? Promise.reject(new MissingIpcApiError('confirmQuit'))),
     onQuitRequested: cb => injectedApi()?.onQuitRequested?.(cb) ?? (() => undefined),
     gateway: {
+      infer: (request, inspect) => call('gateway', api => api.gateway?.infer?.(request, inspect) ?? Promise.reject(new MissingIpcApiError('gateway.infer'))),
+      stream: request => call('gateway', api => api.gateway?.stream?.(request) ?? Promise.reject(new MissingIpcApiError('gateway.stream'))),
+      cancel: id => call('gateway', api => api.gateway?.cancel?.(id) ?? Promise.resolve()),
+      probe: request => call('gateway', api => api.gateway?.probe?.(request) ?? Promise.reject(new MissingIpcApiError('gateway.probe'))),
+      resolveAudio: result => call('gateway', api => api.gateway?.resolveAudio?.(result) ?? Promise.reject(new MissingIpcApiError('gateway.resolveAudio'))),
+      onStream: callback => injectedApi()?.gateway?.onStream?.(callback) ?? (() => undefined),
       snapshot: () => call('gateway', api => api.gateway?.snapshot() ?? Promise.reject(new MissingIpcApiError('gateway.snapshot'))),
       start: () => call('gateway', api => api.gateway?.start() ?? Promise.reject(new MissingIpcApiError('gateway.start'))),
       stop: () => call('gateway', api => api.gateway?.stop() ?? Promise.reject(new MissingIpcApiError('gateway.stop'))),

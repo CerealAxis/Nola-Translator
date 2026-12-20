@@ -83,7 +83,6 @@ export function initStores(bridge: NolaBridge, options: InitStoresOptions = {}):
   if (options.backgroundChecks !== false) {
     void actions.settings.loadRuntimeComponents().catch(() => undefined)
     void actions.settings.refreshComputeDevices().catch(() => undefined)
-    void actions.settings.refreshStorage().catch(() => undefined)
   }
   void actions.meetings.loadMeetings().catch(() => undefined)
   void actions.models.loadModels().catch(() => undefined)

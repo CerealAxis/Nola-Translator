@@ -95,7 +95,7 @@ export function installedPlaygroundModels(
       const levels = workspace?.models.find(entry => entry.profileId === profile.id)?.llm?.reasoningLevels
       if (!model.translationOnly) models.push({ id: model.id, name: profile.name, kind: 'llm',
         reasoningLevels: levels && [...new Set(levels.map(level => level.trim()).filter(Boolean))] })
-      models.push({ id: `mt-custom:${profile.id}`, name: profile.name, kind: 'mt',
+      if (!model.chatOnly) models.push({ id: `mt-custom:${profile.id}`, name: profile.name, kind: 'mt',
         sourceLanguages: ['auto', ...LANGUAGE_CODES], targetLanguages: LANGUAGE_CODES })
     } else if (model.id in names) {
       models.push({ id: `cloud:${model.id}`, name: names[model.id as keyof typeof names],

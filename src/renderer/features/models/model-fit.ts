@@ -1,4 +1,4 @@
-import type { ComputeSettings, ComputeSnapshot, RuntimeSnapshot } from '../../../shared/compute'
+import { translationLimits, type ComputeSettings, type ComputeSnapshot, type RuntimeSnapshot } from '../../../shared/compute'
 import type { ResourceRecord } from '../../../shared/contracts'
 import type { InferenceEngine } from '../../../shared/model-engines'
 import { isEngineAvailable } from './engine-availability'
@@ -30,9 +30,13 @@ export function estimatedVramMb(record: FitRecord,
     if (id.includes('-fp4')) factor = Math.max(factor, 4)
     else if (id.includes('-fp8')) factor = Math.max(factor, 2)
   }
-  const overhead = engine === 'llama' ? 512 + compute.contextSize / 4
+  const overhead = engine === 'llama' ? 512 + (record.kind === 'translationModel' ? translationLimits(compute, 'llama').contextSize : compute.contextSize) / 4
     : engine === 'onnx' || engine === 'opencv' ? 256 : 1024
-  return Math.ceil(Math.max(256, weightMb * factor) + overhead)
+  // Count v6 recognizer weights above the baseline so the three variants have distinct estimates.
+  const workingSet = engine === 'onnx' && record.provider === 'pp-ocrv6' && record.kind === 'ocrModel'
+    ? 256 + weightMb * factor
+    : Math.max(256, weightMb * factor)
+  return Math.ceil(workingSet + overhead)
 }
 
 function supportsGpu(device: ComputeSnapshot['devices'][number], engine: ModelFitEngine,

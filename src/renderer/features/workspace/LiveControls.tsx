@@ -6,39 +6,28 @@ import { useLiveSpeakers } from '@/components/caption/useLiveSpeakers'
 import { LiveLineBreaks } from '@/components/caption/CaptionLine'
 import { canSpeak } from '@/components/tts/use-voice-compatibility'
 import { LanguageSelect } from '@/components/primitives/LanguageDirectionSelect'
-import { notifyError, notifyWarning } from '@/components/primitives/notify'
+import { notifyError } from '@/components/primitives/notify'
 import { Button } from '@/components/ui/button'
 import { ContentProgress, EmptyState } from '@/components/ui/empty'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { useI18n } from '@/i18n'
 import { liveText } from '@/i18n/live-translation'
-import { pathOf, useRoute } from '@/routes'
 import { getBridge, sessionStore, type SessionState } from '@/store'
 import { languageName } from '../../../shared/languages'
 import { useDisplayLanguage } from './display-language'
 
 export function useInputStatus(session: SessionState) {
-  const { language, t } = useI18n()
-  const { navigate } = useRoute()
+  const { language } = useI18n()
   const from = useRef(Date.now())
-  const alerted = useRef<string | null>(null)
   const enabled = session.status === 'running' && !session.pausePending && !session.speechMuted
     && !session.waitingSpeechCount && (!session.playbackPhase || session.playbackPhase === 'idle')
   useEffect(() => {
     from.current = Date.now()
   }, [session.sessionId, enabled])
-  useEffect(() => { alerted.current = null }, [session.sessionId])
   const cutoff = Date.now() - 5000
   const problem = !enabled || from.current > cutoff ? undefined
     : (session.inputAt ?? 0) < cutoff ? 'missing' : (session.soundAt ?? 0) < cutoff ? 'silent'
       : (session.captionAt ?? 0) < cutoff ? 'waiting' : undefined
-  useEffect(() => {
-    if (!problem || alerted.current === problem) return
-    alerted.current = problem
-    notifyWarning(liveText(language, problem), {
-      action: { label: t('nav.settings'), onPress: () => navigate(pathOf('overlay')) },
-    })
-  }, [language, navigate, problem, t])
   if (session.status !== 'running') return
   if (problem) return liveText(language, problem)
   if ((session.soundAt ?? 0) > Date.now() - 1000) return liveText(language, 'sound')

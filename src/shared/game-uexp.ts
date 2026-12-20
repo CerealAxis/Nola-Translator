@@ -16,7 +16,7 @@ export function gameUexp(path: string, bytes: Uint8Array) {
     if (i32(start) !== namespace - 4 || bytes[pos - 1] || bytes[start - 1] || i32(start - 5) !== 0) continue
     const count = i32(pos + 37)
     const end = pos + 41 + (count < 0 ? -2 * count : count)
-    if (!count || end > bytes.length || end - pos > 65536 || bytes[end - 1] ||
+    if (!count || end > bytes.length || bytes[end - 1] ||
         i32(start - 14) !== end - start + 5 || i32(start - 10) || bytes[start - 6]) continue
     const key = ascii.decode(bytes.subarray(pos + 4, pos + 36))
     if (!/^[A-F0-9]{32}$/.test(key)) continue

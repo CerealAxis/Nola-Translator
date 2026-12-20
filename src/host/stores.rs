@@ -101,6 +101,40 @@ fn write(path: &Path, value: &Value, limit: usize) -> Result<(), String> {
     atomic_write(path, &bytes)
 }
 
+const CONTEXT_MIGRATED: &str = "contextDefault8192Applied";
+
+pub(crate) fn startup_settings(root: &Path) -> Reply {
+    let path = root.join("settings.json");
+    let mut value = crate::read_json(&path);
+    if value[CONTEXT_MIGRATED] == true || value["version"].as_u64().unwrap_or_default() > 3 {
+        return Ok(value);
+    }
+    let Some(compute) = value.get_mut("compute").and_then(Value::as_object_mut) else {
+        return Ok(value);
+    };
+    let mut changed = false;
+    if compute.get("contextSize").and_then(Value::as_u64) == Some(2048) {
+        compute.insert("contextSize".into(), json!(8192));
+        changed = true;
+    }
+    if let Some(loaders) = compute
+        .get_mut("translationLimits")
+        .and_then(Value::as_object_mut)
+    {
+        for limits in loaders.values_mut() {
+            if limits["contextSize"] == 2048 {
+                limits["contextSize"] = json!(8192);
+                changed = true;
+            }
+        }
+    }
+    if changed {
+        value[CONTEXT_MIGRATED] = json!(true);
+        write(&path, &value, LARGE)?;
+    }
+    Ok(value)
+}
+
 fn settings(app: &AppHandle, root: &Path, args: &[Value], save: bool) -> Reply {
     let path = root.join("settings.json");
     let mut captures = CAPTURES.lock().map_err(message)?;
@@ -157,6 +191,8 @@ fn settings(app: &AppHandle, root: &Path, args: &[Value], save: bool) -> Reply {
         return Err(INVALID.into());
     }
     let mut saved = next.clone();
+    // A later manual choice of 2048 must survive restarts, including on fresh installs.
+    saved[CONTEXT_MIGRATED] = json!(true);
     saved
         .as_object_mut()
         .ok_or(INVALID)?
@@ -166,6 +202,9 @@ fn settings(app: &AppHandle, root: &Path, args: &[Value], save: bool) -> Reply {
         .ok_or(INVALID)?
         .remove("voice");
     write(&path, &saved, LARGE)?;
+    if old["compute"] != saved["compute"] {
+        crate::engine::COMPUTE_REVISION.fetch_add(1, std::sync::atomic::Ordering::Release);
+    }
     *captures = Some((root.to_owned(), next["videoCaptions"].clone()));
     app.emit("settings:changed", [next]).map_err(message)?;
     Ok(next.clone())

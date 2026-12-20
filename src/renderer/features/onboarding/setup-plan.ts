@@ -4,31 +4,36 @@ import { CRISP_RUNTIME_VERSIONS, ONNX_RUNTIME_VERSIONS, runtimeTarget, supported
 import { TRANSLATION_PRESETS } from '../../../shared/provider-presets'
 import { INDEX_TRANSLATE_LANGUAGES } from '../../../shared/index-translate'
 import { ALIYUN_ASR_MODELS, MINIMAX_RECOGNITION_MODELS } from '../../../shared/settings'
-import { astrBotSpeechPreset } from '../../../shared/astrbot-speech-presets'
+import { astrBotSpeechBinding, astrBotSpeechPreset } from '../../../shared/astrbot-speech-presets'
 import { normalizeLanguage } from '../../../shared/languages'
 import { modelEngines, supportsModelRuntime } from '../../../shared/model-engines'
 import type { AvailableGatewayModel } from '../../../shared/model-gateway'
+import { sourcePresets } from '../../../shared/model-workspace'
 import { estimatedVramMb } from '../models/model-fit'
 import { cloudModelLanguages } from '../models/preview/cloud-model-languages'
-import { MODEL_SLOTS, type ModelSelections, type ModelSlot, type OnboardingPreferences, type Tier, type SetupMode } from './onboarding.store'
+import { featureNeeds, MODEL_SLOTS, type ModelSelections, type ModelSlot, type OnboardingPreferences, type Tier, type SetupMode } from './onboarding.store'
 
 const SENSEVOICE = 'sensevoice-small-crisp-q4-k'
 const QWEN = 'qwen3-asr-0.6b-gguf-q4-k-m'
-const QWEN_CRISP = 'qwen3-asr-0.6b-crisp-q4-k'
 const QWEN_LARGE = 'qwen3-asr-1.7b-gguf-q4-k-m'
+const HY_MT3_SMALL = 'hy-mt3-1.8b-q2-k'
+const MOSS_TTS = 'tts-moss-tts-nano-100m-onnx'
 export const QWEN_TTS = 'tts-qwen3-tts-crisp-0.6b-customvoice-q8-0'
 export const EDGE_TTS = 'edge-tts'
 export const HY_MT3 = 'hy-mt3-1.8b-q4-k-m'
 
 export const speechProviders = [
-  { service: 'aliyun', name: 'Alibaba Cloud', model: ALIYUN_ASR_MODELS[0] },
-  { service: 'minimax', name: 'MiniMax', model: MINIMAX_RECOGNITION_MODELS[0] },
+  { id: 'preset:aliyun', service: 'aliyun', name: 'Alibaba Cloud', model: ALIYUN_ASR_MODELS[0] },
+  { id: 'preset:minimax', service: 'minimax', name: 'MiniMax', model: MINIMAX_RECOGNITION_MODELS[0] },
+  { id: 'preset:deepseek:asr', service: 'deepseek', name: 'DeepSeek ASR', model: 'deepseek-asr' },
 ] as const
 
 export const synthesisProviders = [
-  { service: 'openai-tts-api', name: 'OpenAI TTS' },
-  { service: 'minimax-tts', name: 'MiniMax TTS' },
-  { service: 'gemini-tts', name: 'Gemini TTS' },
+  { id: 'preset:openai-tts-api', service: 'openai-tts-api', name: 'OpenAI TTS' },
+  { id: 'preset:minimax-tts', service: 'minimax-tts', name: 'MiniMax TTS' },
+  { id: 'preset:gemini-tts', service: 'gemini-tts', name: 'Gemini TTS' },
+  { id: 'preset:mimo', service: 'mimo', name: 'MiMo TTS' },
+  { id: 'preset:deepseek-tts', service: 'deepseek-tts', name: 'DeepSeek TTS' },
 ] as const
 
 const chatProviders = [
@@ -40,10 +45,11 @@ const chatProviders = [
 
 export function setupProvider(id: string) {
   if (!id.startsWith('preset:')) return
-  const service = id.slice(7)
-  const asr = speechProviders.find(item => item.service === service)
+  const service = id.slice(7).split(':')[0]
+  if (service === 'deepseek-ocr') return { service, ...sourcePresets[service] } as const
+  const asr = speechProviders.find(item => item.id === id)
   if (asr) return { ...asr, capability: 'ASR' as const }
-  const tts = synthesisProviders.find(item => item.service === service)
+  const tts = synthesisProviders.find(item => item.id === id)
   if (tts) return { ...tts, model: astrBotSpeechPreset(tts.service)!.model, capability: 'TTS' as const }
   const chat = chatProviders.find(item => item.service === service)
   if (chat) return { ...chat, model: TRANSLATION_PRESETS.find(item => item.id === service)?.model ?? '', capability: 'LLM' as const }
@@ -53,13 +59,40 @@ export interface ServiceDraft {
   key?: string
   workspace?: string
   model?: string
+  endpoint?: string
+  protocol?: string
 }
 
 export type ServiceDrafts = Record<string, ServiceDraft>
 
-const PADDLE_OCR = 'pp-ocrv5-mobile-onnx'
-const MANGA_OCR = 'manga-ocr-onnx'
+export function validSetupEndpoint(value: string) {
+  const endpoint = value.trim()
+  if (!URL.canParse(endpoint)) return false
+  const url = new URL(endpoint)
+  return ['http:', 'https:'].includes(url.protocol) && !url.username && !url.password
+}
+
+const OCR_DETECTOR = 'pp-ocrv6-tiny-det-onnx'
+const OCR_V6_TINY = 'pp-ocrv6-tiny-onnx'
+const OCR_V6_SMALL = 'pp-ocrv6-small-onnx'
+const OCR_V6_MEDIUM = 'pp-ocrv6-medium-onnx'
+const PPOCR_V6 = {
+  [OCR_V6_SMALL]: 'PP-OCRv6 Small',
+  [OCR_V6_TINY]: 'PP-OCRv6 Tiny',
+  [OCR_V6_MEDIUM]: 'PP-OCRv6 Medium',
+}
+const OCR_V6_PREFERENCE = {
+  lite: [OCR_V6_TINY, OCR_V6_SMALL, OCR_V6_MEDIUM],
+  full: [OCR_V6_MEDIUM, OCR_V6_SMALL, OCR_V6_TINY],
+  balanced: [OCR_V6_SMALL, OCR_V6_TINY, OCR_V6_MEDIUM],
+}
+const OCR_V5_PACKS = ['ch', 'en', 'korean', 'arabic', 'th', 'el', 'eslav', 'cyrillic', 'devanagari', 'ta', 'te', 'latin']
+const PPOCR_V5 = {
+  'pp-ocrv5-mobile-onnx': 'PP-OCRv5 Mobile (CJK)',
+  ...Object.fromEntries(OCR_V5_PACKS.map(pack => [`pp-ocrv5-mobile-${pack}-onnx`, `PP-OCRv5 Mobile (${pack})`])),
+}
 const BABERU = 'baberu-ocr-onnx'
+const MANGA_OCR = 'manga-ocr-onnx'
 const RT_DETR = 'comic-rtdetr-onnx'
 const KOHARU_LAYOUT = 'comic-rfdetr-seg-onnx'
 const QWEN_LLM_SMALL = 'qwen35-0.8b-q4-k-m'
@@ -68,8 +101,9 @@ const QWEN_LLM = 'qwen35-2b-q4-k-m'
 export const localModelHints = {
   [SENSEVOICE]: 'senseVoiceHint',
   [QWEN]: 'qwenAsrHint',
-  [QWEN_CRISP]: 'qwenAsrCrispHint',
   [QWEN_LARGE]: 'qwenAsrLargeHint',
+  [HY_MT3_SMALL]: 'hunyuanHint',
+  [MOSS_TTS]: 'qwenTtsHint',
   [HY_MT3]: 'hunyuanHint',
   [QWEN_TTS]: 'qwenTtsHint',
   [QWEN_LLM_SMALL]: 'qwenSmallHint',
@@ -78,27 +112,24 @@ export const localModelHints = {
 
 const YUZU_FONT = 'comic-yuzu-font-onnx'
 const STORIA_FONT = 'comic-font-classifier-onnx'
-const ocrPacks = ['ch', 'en', 'korean', 'arabic', 'th', 'el', 'eslav', 'cyrillic', 'devanagari', 'ta', 'te', 'latin']
-const TEXT_DETECTION_MODELS = {
-  [PADDLE_OCR]: 'PP-OCRv5 Mobile',
-  ...Object.fromEntries(ocrPacks.map(pack => [`pp-ocrv5-mobile-${pack}-onnx`, `PP-OCRv5 Mobile (${pack})`])),
-}
-
 export interface SetupPlan extends SetupConfiguration {
   options: Record<ModelSlot, Record<string, string>>
+  screenOcr?: { local?: string; choices: string[]; compatible: string[] }
+  comicOcr?: string
   unsupportedAsr: string[]
   unsupportedOcr: string[]
   unavailableSlots: ModelSlot[]
 }
 
 export const MODEL_OPTIONS: Record<ModelSlot, Record<string, string>> = {
-  asr: { [SENSEVOICE]: 'SenseVoiceSmall Q4_K · CrispASR', [QWEN]: 'Qwen3-ASR 0.6B Q4_K_M · llama.cpp', [QWEN_CRISP]: 'Qwen3-ASR 0.6B Q4_K · CrispASR', [QWEN_LARGE]: 'Qwen3-ASR 1.7B Q4_K_M · llama.cpp' },
-  mt: { 'index-translate': 'Index Translate', google: 'Google Translate', microsoft: 'Microsoft Translator', [HY_MT3]: 'HY-MT3 1.8B' },
-  tts: { [QWEN_TTS]: 'Qwen3-TTS 0.6B CustomVoice Q8_0', [EDGE_TTS]: 'Microsoft Edge TTS' },
+  asr: { [SENSEVOICE]: 'SenseVoiceSmall Q4_K · CrispASR', [QWEN]: 'Qwen3-ASR 0.6B Q4_K_M · llama.cpp', [QWEN_LARGE]: 'Qwen3-ASR 1.7B Q4_K_M · llama.cpp' },
+  mt: { 'index-translate': 'Index Translate', google: 'Google Translate', microsoft: 'Microsoft Translator',
+    [HY_MT3_SMALL]: 'Hy-MT3 1.8B (Q2_K) · llama.cpp', [HY_MT3]: 'Hy-MT3 1.8B (Q4_K_M) · llama.cpp' },
+  tts: { [MOSS_TTS]: 'MOSS-TTS Nano 100M · ONNX', [QWEN_TTS]: 'Qwen3-TTS 0.6B CustomVoice Q8_0', [EDGE_TTS]: 'Microsoft Edge TTS' },
   s2s: {},
   llm: { [QWEN_LLM_SMALL]: 'Qwen3.5 0.8B Q4_K_M', [QWEN_LLM]: 'Qwen3.5 2B Q4_K_M' },
-  ocr: { ...TEXT_DETECTION_MODELS, [BABERU]: 'Baberu OCR INT4', [MANGA_OCR]: 'Manga OCR' },
-  textDetection: TEXT_DETECTION_MODELS,
+  ocr: { ...PPOCR_V6, ...PPOCR_V5, [BABERU]: 'Baberu OCR INT4', [MANGA_OCR]: 'Manga OCR' },
+  textDetection: { [OCR_DETECTOR]: 'PP-OCRv6 Text Detector' },
   comicDetection: { [RT_DETR]: 'RT-DETR v2', [KOHARU_LAYOUT]: 'Koharu Layout' },
   fontRecognition: { [YUZU_FONT]: 'YuzuMarker Font', [STORIA_FONT]: 'Storia Font' },
 }
@@ -118,12 +149,10 @@ export function localModelTitle(name: string) {
 }
 
 export function localPlanDifferences(lite: SetupPlan, full: SetupPlan) {
-  // The CrispASR and llama.cpp builds of Qwen3-ASR 0.6B represent the same model tier.
-  const model = (id: string) => id === QWEN_CRISP ? QWEN : id
   return MODEL_SLOTS.filter(slot => {
     const small = lite.defaults[slot]
     const large = full.defaults[slot]
-    return small && large && model(small) !== model(large)
+    return small && large && small !== large
   })
 }
 
@@ -158,13 +187,22 @@ export function resolveSetupConfiguration(plan: SetupPlan, selections: ModelSele
     models[slot] = [...new Set(selections[slot] ?? models[slot])].filter(id =>
       Object.hasOwn(plan.options[slot], id))
   }
-  if (selections.textDetection === undefined) {
-    // Each PP-OCRv5 package ships its own text detector alongside the recognizer.
-    models.textDetection = models.ocr.filter(id => Object.hasOwn(TEXT_DETECTION_MODELS, id))
+  if (plan.screenOcr && selections.ocr) {
+    const selected = models.ocr.find(id => isOnline(id) || plan.screenOcr?.compatible.includes(id))
+    if (selected) {
+      const comic = plan.comicOcr && plan.comicOcr === plan.screenOcr.local && !isOnline(selected)
+        ? selected : plan.comicOcr
+      models.ocr = [...new Set([selected, ...(comic ? [comic] : [])])]
+      if (selections.textDetection === undefined) {
+        models.textDetection = setupOcrDetectors(selected, comic, models.comicDetection.length > 0)
+      }
+    } else {
+      models.ocr = plan.models.ocr
+    }
   }
   const defaults: ModelDefaults = {}
   for (const slot of MODEL_SLOTS) {
-    const recommended = plan.defaults[slot]
+    const recommended = slot === 'ocr' ? models.ocr[0] : plan.defaults[slot]
     const active = recommended && models[slot].includes(recommended) ? recommended
       : models[slot][0]
     if (active) defaults[slot] = active
@@ -177,21 +215,10 @@ function ocrLanguage(code: string): string {
   return language === 'kk-cyrl' || language === 'mn-cyrl' ? language.slice(0, 2) : language
 }
 
-function recommendOcr(languages: string[], resources: readonly ResourceRecord[]) {
-  const packs = resources.filter(model => model.kind === 'ocrModel' && Object.hasOwn(TEXT_DETECTION_MODELS, model.resourceId))
-  const remaining = new Set(languages.map(ocrLanguage))
-  const ocr: string[] = []
-  if (!remaining.size && packs.some(model => model.resourceId === PADDLE_OCR)) ocr.push(PADDLE_OCR)
-  while (remaining.size) {
-    const [best] = packs.map(model => ({ model, covers: model.languages.filter(code => remaining.has(ocrLanguage(code))) }))
-      .filter(candidate => candidate.covers.length > 0)
-      .sort((a, b) => Number(b.model.installed) - Number(a.model.installed) || b.covers.length - a.covers.length
-        || (a.model.downloadBytes ?? Infinity) - (b.model.downloadBytes ?? Infinity))
-    if (!best) break
-    ocr.push(best.model.resourceId)
-    for (const code of best.covers) remaining.delete(ocrLanguage(code))
-  }
-  return { ocr, unsupportedOcr: languages.filter(code => remaining.has(ocrLanguage(code))) }
+function setupOcrDetectors(screen: string | undefined, comic: string | undefined, hasComicDetector: boolean) {
+  const screenNeedsDetector = screen !== undefined && Object.hasOwn(PPOCR_V6, screen)
+  const comicNeedsDetector = !hasComicDetector && comic !== undefined && !Object.hasOwn(PPOCR_V5, comic)
+  return screenNeedsDetector || comicNeedsDetector ? [OCR_DETECTOR] : []
 }
 
 interface SetupDevice {
@@ -266,7 +293,7 @@ function fitsModels(records: ReadonlyMap<string, ResourceRecord>, device: SetupD
     const translation = resource.kind === 'translationModel'
     const preferred = translation ? compute.translationDevice : compute.recognitionDevice
     const gpuBackend = choices[engine]?.backend
-    const usesGpu = preferred !== 'cpu' && (engine !== 'llama' || compute.gpuLayers !== 0) && gpuBackend && gpuBackend !== 'cpu'
+    const usesGpu = resource.provider !== 'moss-tts-onnx' && preferred !== 'cpu' && (engine !== 'llama' || compute.gpuLayers !== 0) && gpuBackend && gpuBackend !== 'cpu'
     const gpu = usesGpu && ram >= 256 && snapshot?.devices.find(item =>
       item.id !== 'cpu' && (preferred === 'auto' || item.id === preferred)
       && item.backend === gpuBackend.replace(/^cuda\d+$/, 'cuda') && (engine !== 'llama' || item.llamaDevice !== null)
@@ -291,6 +318,7 @@ export function recommendSetup(
   mode: SetupMode, tier: Tier | 'balanced', services: AvailableGatewayModel[],
 ): SetupPlan {
   const { selectedFeatures, selectedLanguages, targetLanguages } = preferences
+  const v6Models = resources.filter(resource => Object.hasOwn(PPOCR_V6, resource.resourceId))
   const records = new Map(resources.filter(resource => {
     if (!supportsModelRuntime(resource)) return false
     const engine = modelEngines(resource)[0]
@@ -309,23 +337,24 @@ export function recommendSetup(
     models[slot] = [...new Set(ids)]
     if (ids[0]) defaults[slot] = ids[0]
   }
-  const local = (candidates: readonly string[], alongside: string[] = []) => {
-    if (mode === 'online') return undefined
+  const pickLocal = (candidates: readonly string[], alongside: string[] = []) => {
     const supported = candidates.filter(id => {
       const record = records.get(id)
       return record && fitsModels(records, device, [...alongside, id])
     })
     return tier === 'balanced' ? supported.find(id => records.get(id)?.installed) ?? supported[0] : supported[0]
   }
+  const needs = featureNeeds(preferences)
   const meeting = selectedFeatures.includes('bidirectional')
-  const bidirectional = meeting || selectedFeatures.includes('game')
-  const needsAsr = bidirectional || selectedFeatures.includes('realtime-video')
+  const bidirectional = needs.conversation
   const needsComic = selectedFeatures.includes('manga')
-  const needsScreenOcr = selectedFeatures.includes('screen') || selectedFeatures.includes('game')
+  const needsScreenOcr = needs.screenOcr
   const sources = selectedLanguages.length ? selectedLanguages : ['auto']
-  // Game chat speaks outgoing translations only. Meetings can speak both directions.
-  const spoken = meeting ? [...targetLanguages, ...selectedLanguages] : selectedLanguages
-  const speechOutputLanguages = bidirectional ? [...new Set(spoken.map(speechLanguage))] : []
+  const spoken = [
+    ...(meeting || (needs.speech && selectedFeatures.includes('video')) ? targetLanguages : []),
+    ...(bidirectional ? selectedLanguages : []),
+  ]
+  const speechOutputLanguages = [...new Set(spoken.map(speechLanguage))]
   const speechInputs = [...new Set((bidirectional ? [...selectedLanguages, ...targetLanguages] : selectedLanguages).map(speechLanguage))]
   const qwenLanguages = RECOMMENDED_CONFIGURATIONS[QWEN].languages
   const senseVoiceLanguages = RECOMMENDED_CONFIGURATIONS[SENSEVOICE].languages
@@ -344,10 +373,13 @@ export function recommendSetup(
       if (isOnline(id)) {
         if (mode === 'local' || (id === 'index-translate' && !indexCovers)) continue
         onlineNames[id] = name
-      } else if (!local([id])) continue
+      } else {
+        if (!pickLocal([id])) continue
+      }
       if (slot === 'asr' && !(id === SENSEVOICE ? senseCovers : qwenCovers)) continue
       if (id === QWEN_TTS && !speechOutputLanguages.every(code => Object.hasOwn(QWEN_TTS_VOICES, code))) continue
-      if (id === HY_MT3 && !pairs.every(([source, target]) => supportsTranslation(records.get(id), source, target))) continue
+      if (id === MOSS_TTS && !speechOutputLanguages.every(code => records.get(id)?.languages?.includes(code))) continue
+      if (slot === 'mt' && !isOnline(id) && !pairs.every(([source, target]) => supportsTranslation(records.get(id), source, target))) continue
       options[slot][id] = name
     }
     if (mode === 'local') continue
@@ -360,49 +392,91 @@ export function recommendSetup(
     }
   }
   if (mode !== 'local') {
-    for (const { service, name, model } of speechProviders) {
+    if (needsScreenOcr && !Object.keys(options.ocr).some(isOnline)) {
+      options.ocr['preset:deepseek-ocr'] = onlineNames['preset:deepseek-ocr'] = sourcePresets['deepseek-ocr'].name
+    }
+    for (const { id, service, name, model } of speechProviders) {
       const { languages } = cloudModelLanguages({ service, capability: 'ASR' }, model)
       if (options.asr[`cloud:${service}`] || !speechInputs.every(code => covers(languages, code))) continue
-      const id = `preset:${service}`
       options.asr[id] = onlineNames[id] = `${name} · ${model}`
     }
-    if (bidirectional) for (const { service, name } of synthesisProviders) {
+    if (needs.speech) for (const { id, service, name } of synthesisProviders) {
       const preset = astrBotSpeechPreset(service)!
       const { languages } = cloudModelLanguages({ service, capability: 'TTS' }, preset.model)
-      if (options.tts[`cloud:${service}`] || !speechOutputLanguages.every(code => covers(languages, code))) continue
-      const id = `preset:${service}`
+      if (options.tts[astrBotSpeechBinding(service)] || !speechOutputLanguages.every(code => covers(languages, code))) continue
       options.tts[id] = onlineNames[id] = `${name} · ${preset.model}`
     }
     for (const { service, name } of chatProviders) {
       const id = `preset:${service}`
       options.llm[id] = onlineNames[id] = name
-      if (service === 'openai' || service === 'deepseek') options.mt[id] = name
+      if (service === 'openai' || service === 'deepseek') {
+        const mtId = `preset:${service}:mt`
+        options.mt[mtId] = onlineNames[mtId] = name
+      }
     }
   }
-  if (needsAsr) {
-    const candidates = tier === 'lite' ? [SENSEVOICE, QWEN_CRISP, QWEN, QWEN_LARGE]
-      : tier === 'full' ? [QWEN_LARGE, QWEN, QWEN_CRISP, SENSEVOICE] : [QWEN, QWEN_CRISP, SENSEVOICE, QWEN_LARGE]
-    const id = local(candidates.filter(id => options.asr[id])) ?? Object.keys(options.asr).find(isOnline)
+  if (needs.asr) {
+    const localLlama = device.runtimes.local.llama
+    const llama = device.choices.llama
+    const gpu = device.compute.recognitionDevice !== 'cpu' && device.compute.gpuLayers !== 0
+      && (localLlama?.status === 'ready' && localLlama.gpuAvailable || (llama && llama.backend !== 'cpu'))
+    const light = gpu ? [QWEN, SENSEVOICE] : [SENSEVOICE, QWEN]
+    const candidates = tier === 'full' ? [QWEN_LARGE, ...light] : [...light, QWEN_LARGE]
+    const id = candidates.find(id => options.asr[id]) ?? Object.keys(options.asr).find(isOnline)
     if (id) add('asr', [id])
   }
 
   const comicLanguages = selectedLanguages.length ? selectedLanguages : ['ja']
-  const detector = needsComic ? local([RT_DETR, KOHARU_LAYOUT]) : undefined
+  const detector = needsComic ? pickLocal([RT_DETR, KOHARU_LAYOUT]) : undefined
   if (detector) add('comicDetection', [detector])
-  const baberuLanguages = ['zh', 'en', 'ja']
-  const comicOcr = needsComic && comicLanguages.some(code => baberuLanguages.includes(speechLanguage(code)))
-    ? local([BABERU], models.comicDetection) ?? (comicLanguages.includes('ja') ? local([MANGA_OCR], models.comicDetection) : undefined)
+  const comicDetector = detector ?? (options.textDetection[OCR_DETECTOR] ? OCR_DETECTOR : undefined)
+  const baberuLanguages = ['zh', 'zh-Hant', 'ja', 'en']
+  const specializedComicOcr = needsComic && comicDetector
+    ? [BABERU, MANGA_OCR].find(id => {
+      const languages = id === BABERU ? baberuLanguages : ['ja']
+      return comicLanguages.every(code => languages.includes(ocrLanguage(code)))
+        && fitsModels(records, device, [comicDetector, id])
+    }) : undefined
+  const ocrChoices = (languages: readonly string[], needsDetector: boolean, alongside: string[] = []) => {
+    const matches = (record: ResourceRecord) => languages.every(code =>
+      ocrLanguage(code) === 'auto' || record.languages.some(language => ocrLanguage(code) === ocrLanguage(language)))
+    const matchingV6 = new Set(v6Models.filter(matches).map(record => record.resourceId))
+    const available = Object.keys(options.ocr).filter(id => {
+      const v6 = Object.hasOwn(PPOCR_V6, id)
+      if (!v6 && !Object.hasOwn(PPOCR_V5, id)) return false
+      const needsWeights = needsDetector && v6
+      return (!needsWeights || Object.hasOwn(options.textDetection, OCR_DETECTOR)) &&
+        fitsModels(records, device, [...alongside, id, ...(needsWeights ? [OCR_DETECTOR] : [])])
+    })
+    const choices = available.filter(id => Object.hasOwn(PPOCR_V6, id))
+    const compatible = choices.filter(id => matchingV6.has(id))
+    // A missing detector or incompatible runtime says nothing about language coverage.
+    if (v6Models.length && !matchingV6.size) {
+      const v5 = available.filter(id => {
+        const record = records.get(id)
+        return Object.hasOwn(PPOCR_V5, id) && record && matches(record)
+      })
+      v5.sort((a, b) => (records.get(a)?.downloadBytes ?? Infinity) - (records.get(b)?.downloadBytes ?? Infinity))
+      const fallback = v5.find(id => records.get(id)?.installed) ?? v5[0]
+      if (fallback) {
+        choices.push(fallback)
+        compatible.push(fallback)
+      }
+    }
+    const local = OCR_V6_PREFERENCE[tier].find(id => compatible.includes(id)) ?? compatible[0]
+    return { choices, compatible, local }
+  }
+  const screenOcr = needsScreenOcr
+    ? ocrChoices(needsComic && !specializedComicOcr ? comicLanguages : selectedLanguages, true)
     : undefined
-  const comicCoverage = comicOcr === BABERU ? baberuLanguages : comicOcr === MANGA_OCR ? ['ja'] : []
-  const uncoveredComic = needsComic ? comicLanguages.filter(code => !comicCoverage.includes(speechLanguage(code))) : []
+  const screenModel = screenOcr && (screenOcr.local ?? Object.keys(options.ocr).find(isOnline))
+  const comicOcr = needsComic
+    ? specializedComicOcr ?? screenOcr?.local ?? ocrChoices(comicLanguages, !detector, models.comicDetection).local
+    : undefined
   const comicAlongside = [...models.comicDetection, ...(comicOcr ? [comicOcr] : [])]
-  const screenPacks = mode !== 'online' && needsScreenOcr ? recommendOcr(selectedLanguages, resources.filter(record =>
-    Object.hasOwn(TEXT_DETECTION_MODELS, record.resourceId) && fitsModels(records, device, [record.resourceId]))) : { ocr: [], unsupportedOcr: [] }
-  const comicPacks = mode !== 'online' && uncoveredComic.length ? recommendOcr(uncoveredComic, resources.filter(record =>
-    Object.hasOwn(TEXT_DETECTION_MODELS, record.resourceId) && fitsModels(records, device, [...comicAlongside, record.resourceId]))) : { ocr: [], unsupportedOcr: [] }
-  add('textDetection', [...screenPacks.ocr, ...comicPacks.ocr])
-  add('ocr', [...screenPacks.ocr, ...(comicOcr ? [comicOcr] : []), ...comicPacks.ocr])
-  if (mode !== 'online' && needsComic) {
+  add('ocr', [...(screenModel ? [screenModel] : []), ...(comicOcr ? [comicOcr] : [])])
+  add('textDetection', setupOcrDetectors(screenModel, comicOcr, !!detector))
+  if (needsComic) {
     const fonts = [...new Set(comicLanguages.flatMap(code =>
       code === 'ja' ? [YUZU_FONT] : new Intl.Locale(code).maximize().script === 'Latn' ? [STORIA_FONT] : []))]
     for (const id of fonts) if (fitsModels(records, device, [...comicAlongside, ...models.fontRecognition, id])) {
@@ -410,37 +484,33 @@ export function recommendSetup(
     }
   }
 
-  if (selectedFeatures.some(feature => feature !== 'assistant')) {
-    const speechFits = fitsModels(records, device, [...models.asr, HY_MT3])
-    const visualFits = screenPacks.ocr.every(id => fitsModels(records, device, [id, HY_MT3]))
-      && fitsModels(records, device, [...comicAlongside, ...models.fontRecognition, HY_MT3])
-      && comicPacks.ocr.every(id => fitsModels(records, device, [...comicAlongside, ...models.fontRecognition, id, HY_MT3]))
-    if (speechFits && visualFits && options.mt[HY_MT3]) add('mt', [HY_MT3])
+  if (needs.mt) {
+    const candidates = tier === 'full' ? [HY_MT3, HY_MT3_SMALL] : [HY_MT3_SMALL, HY_MT3]
+    const mt = candidates.find(id => options.mt[id]
+      && fitsModels(records, device, [...models.asr, id])
+      && fitsModels(records, device, [...(screenModel ? [screenModel] : []), ...models.textDetection, id])
+      && fitsModels(records, device, [...comicAlongside, ...models.fontRecognition, id]))
+    if (mt && !(mode === 'hybrid' && (!defaults.asr || !isOnline(defaults.asr)))) add('mt', [mt])
     else if (mode !== 'local') add('mt', [mainlandChina && indexCovers ? 'index-translate' : 'microsoft'])
   }
-  if (mode === 'hybrid' && defaults.mt && (!defaults.asr || !isOnline(defaults.asr))) {
-    add('mt', [mainlandChina && indexCovers ? 'index-translate' : 'microsoft'])
+  if (needs.speech) {
+    const voice = [MOSS_TTS, QWEN_TTS].find(id => options.tts[id] && fitsModels(records, device, [...models.asr, ...models.mt, id]))
+    if (voice || mode !== 'local') add('tts', [voice ?? EDGE_TTS])
   }
-  if (bidirectional) {
-    const qwen = speechOutputLanguages.every(code => Object.hasOwn(QWEN_TTS_VOICES, code))
-      ? local([QWEN_TTS], [...models.asr, ...models.mt]) : undefined
-    if (qwen || mode !== 'local') add('tts', [qwen ?? EDGE_TTS])
-  }
-  if (selectedFeatures.includes('assistant')) {
-    const llm = local(tier === 'lite' ? [QWEN_LLM_SMALL, QWEN_LLM] : [QWEN_LLM, QWEN_LLM_SMALL])
-      ?? Object.keys(options.llm).find(isOnline)
+  if (needs.llm) {
+    const candidates = tier === 'lite' ? [QWEN_LLM_SMALL, QWEN_LLM] : [QWEN_LLM, QWEN_LLM_SMALL]
+    const llm = pickLocal(candidates.filter(id => options.llm[id])) ?? Object.keys(options.llm).find(isOnline)
     if (llm) add('llm', [llm])
   }
   const unavailableSlots: ModelSlot[] = []
-  if (selectedFeatures.some(feature => feature !== 'assistant') && !defaults.mt) unavailableSlots.push('mt')
-  if (bidirectional && !defaults.tts) unavailableSlots.push('tts')
-  if (needsAsr && !defaults.asr) unavailableSlots.push('asr')
-  if ((needsScreenOcr || needsComic) && !defaults.ocr) unavailableSlots.push('ocr')
-  if (needsComic && !defaults.comicDetection && !comicPacks.ocr.length) unavailableSlots.push('comicDetection')
-  if (selectedFeatures.includes('assistant') && !defaults.llm) unavailableSlots.push('llm')
-  return { models, defaults, targetLanguages, speechOutputLanguages, options, onlineNames,
-    unsupportedAsr: needsAsr && !defaults.asr ? speechInputs.filter(code => !qwenLanguages.includes(code)) : [],
-    unsupportedOcr: [...new Set([...screenPacks.unsupportedOcr, ...comicPacks.unsupportedOcr])],
+  if (needs.mt && !defaults.mt) unavailableSlots.push('mt')
+  if (needs.speech && !defaults.tts) unavailableSlots.push('tts')
+  if (needs.asr && !defaults.asr) unavailableSlots.push('asr')
+  if ((needsScreenOcr && !screenModel) || (needsComic && !comicOcr)) unavailableSlots.push('ocr')
+  if (needs.llm && !defaults.llm) unavailableSlots.push('llm')
+  return { models, defaults, targetLanguages, speechOutputLanguages, options, onlineNames, screenOcr, comicOcr,
+    unsupportedAsr: needs.asr && !defaults.asr ? speechInputs.filter(code => !qwenLanguages.includes(code)) : [],
+    unsupportedOcr: unavailableSlots.includes('ocr') ? selectedLanguages : [],
     unavailableSlots,
   }
 }

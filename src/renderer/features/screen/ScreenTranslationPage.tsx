@@ -76,11 +76,9 @@ export function ScreenTranslationPage() {
     let active = true
     getBridge()?.settings?.listInstalledFonts?.().then(names => {
       if (active) setFonts(names)
-    }).catch(cause => {
-      if (active) notifyError(t('settings.fontUnavailable'), { cause })
-    })
+    }).catch(console.error)
     return () => { active = false }
-  }, [t])
+  }, [])
   const [sources, setSources] = useState<ScreenSource[]>([])
   const [choosingWindow, setChoosingWindow] = useState(false)
   const [sourceRefresh, setSourceRefresh] = useState(0)
@@ -264,7 +262,7 @@ export function ScreenTranslationPage() {
   </Tooltip>
   if (api && !snapshot && !snapshotFailed) return <PageLoading />
   return <div className="screen-page" data-slot="screen-page">
-    <PageHeader title={t('screen.title')} subtitle={t('screen.description')} actions={<>
+    <PageHeader title={t('screen.navTitle')} subtitle={t('screen.description')} actions={<>
       {canStop && <Button variant="secondary" disabled={busy || !api} onClick={() => void run({ action: 'showToolbar' })}>{t('suite.showToolbar')}</Button>}
       <Button variant={canStop ? 'danger' : 'default'}
         tooltip={requiresPortal ? t('session.x11Required') : !canStop && needsWindow ? t('suite.selectWindow') : !canStop && incompatible ? t('gateway.languagePairHint') : undefined}

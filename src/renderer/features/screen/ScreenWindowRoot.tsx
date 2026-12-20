@@ -34,8 +34,14 @@ function ScreenSurface({ api }: { api: ScreenTranslationBridge }) {
   if (!bootstrap || !snapshot) return null
   if (bootstrap.role === 'editor') return <ScreenRegionEditor api={api} snapshot={snapshot} />
   if (bootstrap.role === 'toolbar') return <ScreenToolbar api={api} snapshot={snapshot} />
-  if (bootstrap.role === 'regions') return <div className="screen-region-highlights">{snapshot.config.regions.map(region => <div key={region.id} style={{ left: `${region.x * 100}%`, top: `${region.y * 100}%`, width: `${region.width * 100}%`, height: `${region.height * 100}%` }} />)}</div>
+  if (bootstrap.role === 'regions') return <ScreenRegionHighlights regions={snapshot.config.regions} />
   return <ScreenOverlay snapshot={snapshot} />
+}
+
+export function ScreenRegionHighlights({ regions }: { regions: readonly ScreenRegion[] }) {
+  return <div className="screen-region-highlights">{regions.map(region => <div key={region.id} style={{
+    left: `${region.x * 100}%`, top: `${region.y * 100}%`, width: `${region.width * 100}%`, height: `${region.height * 100}%`,
+  }} />)}</div>
 }
 
 type Drag = { id: string; pointerId: number; kind: 'draw' | 'move' | 'resize'; edge?: string; start: { x: number; y: number }; original?: ScreenRegion }
@@ -123,16 +129,28 @@ export function ScreenRegionEditor({ api, snapshot }: { api: ScreenTranslationBr
   </div>
 }
 
-function ScreenOverlay({ snapshot }: { snapshot: ScreenSnapshot }) {
+export function ScreenOverlay({ snapshot, embedded = false }: { snapshot: ScreenSnapshot; embedded?: boolean }) {
   const { config, blocks } = snapshot
+  const surface = useRef<HTMLDivElement>(null)
   const [layout, setLayout] = useState<OverlayLayout[]>([])
   useLayoutEffect(() => {
-    const update = () => setLayout(measureScreenOverlay(blocks, { width: window.innerWidth, height: window.innerHeight },
-      config.fontFamily, config.targetLanguage, snapshot.captureRegions ?? config.regions).filter(block => !block.overflow))
-    update(); window.addEventListener('resize', update)
+    const node = surface.current
+    const update = () => {
+      const viewport = embedded && node ? { width: node.clientWidth, height: node.clientHeight }
+        : { width: window.innerWidth, height: window.innerHeight }
+      setLayout(measureScreenOverlay(blocks, viewport, config.fontFamily, config.targetLanguage,
+        snapshot.captureRegions ?? config.regions).filter(block => !block.overflow))
+    }
+    update()
+    if (embedded && node) {
+      const observer = new ResizeObserver(update)
+      observer.observe(node)
+      return () => observer.disconnect()
+    }
+    window.addEventListener('resize', update)
     return () => window.removeEventListener('resize', update)
-  }, [blocks, config.fontFamily, config.targetLanguage, snapshot.captureRegions, config.regions])
-  return <div className="screen-overlay" data-slot="screen-overlay" aria-hidden="true">
+  }, [blocks, config.fontFamily, config.targetLanguage, snapshot.captureRegions, config.regions, embedded])
+  return <div ref={surface} className="screen-overlay" data-slot="screen-overlay" aria-hidden="true">
     {snapshot.status === 'running' && <>
       {layout.flatMap(block => block.patches?.map((patch, index) => <img key={`${block.id}:${index}`}
         className="screen-overlay__patch" alt="" src={patch.image} style={{

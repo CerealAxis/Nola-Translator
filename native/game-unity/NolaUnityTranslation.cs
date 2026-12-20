@@ -1,10 +1,12 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.IO;
 using System.Net;
 using System.Reflection;
 using System.Runtime.Serialization;
 using System.Runtime.Serialization.Json;
+using System.Text;
 using System.Threading.Tasks;
 using BepInEx;
 #if IL2CPP
@@ -17,7 +19,7 @@ using UnityObject = UnityEngine.Object;
 
 namespace Nola.GameUnity
 {
-    [BepInPlugin("app.nolatranslator.game", "Nola Game Translation", "1.0.0")]
+    [BepInPlugin("app.nolatranslator.game", "Nola Game Translation", "1.1.0")]
 #if IL2CPP
     public sealed class TranslationPlugin : BasePlugin
     {
@@ -44,6 +46,11 @@ namespace Nola.GameUnity
         private void Update()
         {
             if (client != null) client.Tick(Time.realtimeSinceStartup);
+        }
+
+        private void LateUpdate()
+        {
+            if (client != null) client.RefreshDynamicLabels();
         }
 
         private void OnDestroy()
@@ -115,6 +122,79 @@ namespace Nola.GameUnity
         }
     }
 
+    // Some Unity players omit System.Runtime.Serialization. The offline wire format only uses
+    // pairs of JSON strings, and one JSON string per line in the capture log.
+    internal static class OfflineJson
+    {
+        private static bool Take(TextReader input, char expected)
+        {
+            while (input.Peek() >= 0 && Char.IsWhiteSpace((char)input.Peek())) input.Read();
+            if (input.Peek() != expected) return false;
+            input.Read();
+            return true;
+        }
+
+        public static string ReadString(TextReader input)
+        {
+            if (!Take(input, '"')) throw new FormatException();
+            var result = new StringBuilder();
+            for (int c = input.Read(); c >= 32; c = input.Read())
+            {
+                if (c == '"') return result.ToString();
+                if (c == '\\')
+                {
+                    c = input.Read();
+                    if (c == 'u')
+                    {
+                        var digits = new char[4];
+                        if (input.ReadBlock(digits, 0, 4) != 4) throw new FormatException();
+                        c = UInt16.Parse(new string(digits), NumberStyles.AllowHexSpecifier, CultureInfo.InvariantCulture);
+                    }
+                    else
+                    {
+                        int index = "\"\\/bfnrt".IndexOf((char)c);
+                        if (index < 0) throw new FormatException();
+                        c = "\"\\/\b\f\n\r\t"[index];
+                    }
+                }
+                result.Append((char)c);
+            }
+            throw new FormatException();
+        }
+
+        public static void Load(TextReader input, Dictionary<string, string> table)
+        {
+            if (!Take(input, '[')) throw new FormatException();
+            if (!Take(input, ']'))
+            {
+                do
+                {
+                    if (!Take(input, '[')) throw new FormatException();
+                    string key = ReadString(input);
+                    if (!Take(input, ',')) throw new FormatException();
+                    string value = ReadString(input);
+                    if (!Take(input, ']')) throw new FormatException();
+                    if (!String.IsNullOrWhiteSpace(key) && !String.IsNullOrWhiteSpace(value)) table[key] = value;
+                } while (Take(input, ','));
+                if (!Take(input, ']')) throw new FormatException();
+            }
+            while (input.Peek() >= 0) if (!Char.IsWhiteSpace((char)input.Read())) throw new FormatException();
+        }
+
+        public static void WriteLine(TextWriter output, string text)
+        {
+            output.Write('"');
+            foreach (char c in text)
+            {
+                if (c == '\\' || c == '"') output.Write('\\');
+                if (c < 32 || Char.IsSurrogate(c) || c == '\u2028' || c == '\u2029')
+                    output.Write("\\u" + ((int)c).ToString("x4", CultureInfo.InvariantCulture));
+                else output.Write(c);
+            }
+            output.WriteLine('"');
+        }
+    }
+
     internal sealed class TranslationClient
     {
         private sealed class Pending
@@ -126,6 +206,22 @@ namespace Nola.GameUnity
         }
 
         private readonly string configPath;
+        private readonly Dictionary<string, string> offline;
+        private static readonly char[] LabelMarkers = " \t\r\n<>-=←→▶◀".ToCharArray();
+        private readonly HashSet<string> captured = new HashSet<string>();
+        private readonly HashSet<TextComponent> dynamicLabels = new HashSet<TextComponent>();
+        private readonly List<string> missing = new List<string>();
+        private readonly string missingPath;
+        private readonly Type[] offlineTypes;
+        private readonly Type[] inputTypes;
+#if !IL2CPP
+        private readonly Type documentType;
+        private readonly Type elementType;
+        private bool reportedDocumentError;
+        private Dictionary<object, TextComponent> elements = new Dictionary<object, TextComponent>();
+#endif
+        private bool reportedApplication;
+        private float nextWrite;
         private readonly Dictionary<int, TextComponent> texts = new Dictionary<int, TextComponent>();
         private readonly List<Pending> pending = new List<Pending>();
         private Message config;
@@ -144,14 +240,65 @@ namespace Nola.GameUnity
         private Type uguiType;
         private Type tmpType;
         private readonly Dictionary<string, object> fallbackFonts = new Dictionary<string, object>();
+        private readonly bool batchMode = Array.IndexOf(Environment.GetCommandLineArgs(), "-batchmode") >= 0;
 
         public TranslationClient(string gameDirectory)
         {
             configPath = Path.Combine(gameDirectory, ".nola-unity", "session.json");
+            string catalog = Path.Combine(gameDirectory, "nola-unity.json");
+            if (!File.Exists(catalog)) return;
+            offline = new Dictionary<string, string>();
+            missingPath = Path.Combine(gameDirectory, "nola-unity-missing.jsonl");
+            offlineTypes = new[] {
+                FindType("UnityEngine.UI.Text", "UnityEngine.UI"),
+                FindType("TMPro.TMP_Text", "Unity.TextMeshPro"),
+                FindType("UnityEngine.TextMesh", "UnityEngine.TextRenderingModule"),
+                FindType("UILabel", "Assembly-CSharp")
+            };
+            inputTypes = new[] {
+                FindType("UnityEngine.UI.InputField", "UnityEngine.UI"),
+                FindType("TMPro.TMP_InputField", "Unity.TextMeshPro"),
+                FindType("UIInput", "Assembly-CSharp")
+            };
+#if !IL2CPP
+            documentType = FindType("UnityEngine.UIElements.UIDocument", "UnityEngine.UIElementsModule");
+            elementType = FindType("UnityEngine.UIElements.TextElement", "UnityEngine.UIElementsModule");
+#endif
+            try
+            {
+                using (var input = File.OpenText(catalog)) OfflineJson.Load(input, offline);
+                captured.UnionWith(offline.Values);
+                if (File.Exists(missingPath))
+                {
+                    foreach (string line in File.ReadLines(missingPath))
+                    {
+                        try { captured.Add(OfflineJson.ReadString(new StringReader(line))); }
+                        catch (FormatException) { }
+                    }
+                }
+                Debug.Log("Nola loaded offline translations: " + offline.Count);
+            }
+            catch (Exception error)
+            {
+                offline.Clear();
+                Debug.LogWarning("Nola offline catalog: " + error.Message);
+            }
         }
 
         public void Tick(float now)
         {
+            if (offline != null)
+            {
+                if (now < nextScan) return;
+                nextScan = now + 0.15f;
+                foreach (Type type in offlineTypes) Scan(type, now);
+#if !IL2CPP
+                if (documentType != null && elementType != null) ScanDocuments(now);
+#endif
+                RemoveExpired();
+                if (now >= nextWrite) FlushMissing(now);
+                return;
+            }
             if (now >= nextConfig)
             {
                 nextConfig = now + 1;
@@ -183,9 +330,158 @@ namespace Nola.GameUnity
             nextScan = now + 0.22f;
             if (config.ugui) Scan(uguiType ?? (uguiType = FindType("UnityEngine.UI.Text", "UnityEngine.UI")), now);
             if (config.textMeshPro) Scan(tmpType ?? (tmpType = FindType("TMPro.TMP_Text", "Unity.TextMeshPro")), now);
+            RemoveExpired();
+        }
+
+        private void RemoveExpired()
+        {
             var expired = new List<int>();
             foreach (var entry in texts) if (!entry.Value.Object) expired.Add(entry.Key);
             foreach (int id in expired) texts.Remove(id);
+            dynamicLabels.RemoveWhere(label => !label.Object || label.Applied == null);
+        }
+
+        private void FlushMissing(float now)
+        {
+            if (missing.Count == 0) return;
+            try
+            {
+                if (File.Exists(missingPath) && (File.GetAttributes(missingPath) & FileAttributes.ReparsePoint) != 0)
+                    throw new IOException("Linked output file");
+                using (var output = File.AppendText(missingPath))
+                    foreach (string line in missing) OfflineJson.WriteLine(output, line);
+                missing.Clear();
+            }
+            catch (Exception error)
+            {
+                if (nextWrite == 0) Debug.LogWarning("Nola offline capture: " + error.Message);
+                nextWrite = now + 5;
+            }
+        }
+
+#if !IL2CPP
+        // UI Toolkit labels belong to a visual tree, not the GameObject hierarchy.
+        private void ScanDocuments(float now)
+        {
+            var next = new Dictionary<object, TextComponent>();
+            foreach (UnityObject document in UnityObject.FindObjectsOfType(documentType))
+            {
+                try
+                {
+                    object root = documentType.GetProperty("rootVisualElement").GetValue(document, null);
+                    if (root == null) continue;
+                    var stack = new Stack<object>();
+                    stack.Push(root);
+                    while (stack.Count != 0)
+                    {
+                        object element = stack.Pop();
+                        Type type = element.GetType();
+                        if (type.Name.Contains("Field") || type.Name.Contains("Input")) continue;
+                        int count = (int)type.GetProperty("childCount").GetValue(element, null);
+                        MethodInfo child = type.GetMethod("ElementAt", new[] { typeof(int) });
+                        for (int i = count - 1; i >= 0; i--) stack.Push(child.Invoke(element, new object[] { i }));
+                        if (!elementType.IsInstanceOfType(element)) continue;
+                        TextComponent target;
+                        if (!elements.TryGetValue(element, out target))
+                            target = new TextComponent { Object = document, Accessor = element, Property = elementType.GetProperty("text") };
+                        next[element] = target;
+                        Observe(target, now);
+                    }
+                }
+                catch (Exception error)
+                {
+                    if (!reportedDocumentError) Debug.LogWarning("Nola UI Toolkit: " + error.Message);
+                    reportedDocumentError = true;
+                }
+            }
+            foreach (var entry in elements)
+                if (!next.ContainsKey(entry.Key)) dynamicLabels.Remove(entry.Value);
+            elements = next;
+        }
+#endif
+
+        private bool IsInput(Component component)
+        {
+            foreach (Type type in inputTypes)
+            {
+                if (type == null) continue;
+#if IL2CPP
+                var native = Il2CppType.From(type, false);
+                if (native != null && component.GetComponentInParent(native)) return true;
+#else
+                if (component.GetComponentInParent(type)) return true;
+#endif
+            }
+            return false;
+        }
+
+        private void ApplyOffline(TextComponent target, string text, float now)
+        {
+            string result;
+            if (!offline.TryGetValue(text, out result))
+            {
+                // Selection and hover states can decorate a label after its translation was collected.
+                string label = text.Trim(LabelMarkers);
+                if (label != text && offline.TryGetValue(label, out result))
+                {
+                    int start = text.IndexOf(label, StringComparison.Ordinal);
+                    result = text.Substring(0, start) + result + text.Substring(start + label.Length);
+                }
+                else
+                {
+                    if (now - target.ChangedAt < 0.2f || captured.Contains(text)) return;
+                    foreach (char c in text)
+                    {
+                        if (!Char.IsLetter(c) && !Char.IsSurrogate(c)) continue;
+                        captured.Add(text);
+                        missing.Add(text);
+                        break;
+                    }
+                    return;
+                }
+            }
+            if (result == text) return;
+            ApplyFont(target, result);
+            target.Property.SetValue(target.Accessor ?? target.Object, result, null);
+            if (target.Read() != result) { target.RestoreFont(); return; }
+            target.Applied = result;
+            if (!reportedApplication) Debug.Log("Nola applied offline translation to " + target.Property.DeclaringType.FullName);
+            reportedApplication = true;
+        }
+
+        private string Observe(TextComponent target, float now)
+        {
+            string text = target.Read();
+            if (target.Applied != null && text == target.Applied) return null;
+            if (target.Original != text)
+            {
+                dynamicLabels.Remove(target);
+                target.RestoreFont();
+                target.Original = text;
+                target.Applied = null;
+                target.Revision = ++revision;
+                target.ChangedAt = now;
+                target.RequestedEpoch = -1;
+            }
+            if (String.IsNullOrWhiteSpace(text)) return null;
+            if (offline == null) return text;
+            if (target.Applied != null) dynamicLabels.Add(target);
+            else ApplyOffline(target, text, now);
+            return null;
+        }
+
+        // Some games assign the same source label in every Update, after the periodic scan.
+        public void RefreshDynamicLabels()
+        {
+            foreach (TextComponent target in dynamicLabels)
+            {
+                try
+                {
+                    if (target.Applied != null && target.Read() == target.Original)
+                        target.Property.SetValue(target.Accessor ?? target.Object, target.Applied, null);
+                }
+                catch { }
+            }
         }
 
         private void RefreshConfig()
@@ -281,7 +577,6 @@ namespace Nola.GameUnity
                         TextComponent target;
                         if (!texts.TryGetValue(id, out target) || target.Object != item)
                         {
-                            if (texts.Count >= 1024) continue;
 #if IL2CPP
                             object accessor = cast.Invoke(item, null);
                             if (accessor == null) continue;
@@ -291,19 +586,14 @@ namespace Nola.GameUnity
 #endif
                             texts[id] = target;
                         }
-                        string text = target.Read();
-                        if (target.Applied != null && text == target.Applied) continue;
-                        if (target.Original != text)
+                        if (offline != null && IsInput((Component)(target.Accessor ?? target.Object)))
                         {
-                            target.RestoreFont();
-                            target.Original = text;
-                            target.Applied = null;
-                            target.Revision = ++revision;
-                            target.ChangedAt = now;
-                            target.RequestedEpoch = -1;
+                            dynamicLabels.Remove(target);
+                            continue;
                         }
+                        string text = Observe(target, now);
                         if (pending.Count >= 2 || target.RequestedEpoch == epoch || now - target.ChangedAt < 0.2f ||
-                            String.IsNullOrWhiteSpace(text) || text.Length > config.maxCharacters) continue;
+                            text == null || text.Length > config.maxCharacters) continue;
                         target.RequestedEpoch = epoch;
                         var response = Send("/text", new Message { epoch = epoch, component = id.ToString(), revision = target.Revision, text = text });
                         pending.Add(new Pending { Target = target, Response = response, Epoch = epoch, Revision = target.Revision });
@@ -352,7 +642,7 @@ namespace Nola.GameUnity
 
         private void ApplyFont(TextComponent target, string text)
         {
-            if (Application.isBatchMode) return;
+            if (batchMode) return;
             try
             {
                 char glyph = '\0';
@@ -378,21 +668,24 @@ namespace Nola.GameUnity
                 object fallback;
                 if (!fallbackFonts.TryGetValue(key, out fallback))
                 {
-                    Type font = FindType("UnityEngine.Font", "UnityEngine.TextRenderingModule");
-                    if (font == null) return;
-                    MethodInfo open = font.GetMethod("CreateDynamicFontFromOSFont", new[] { typeof(string), typeof(int) });
-                    if (open == null) return;
-                    fallback = open.Invoke(null, new object[] { family, 28 });
-                    if (tmp && fallback != null)
+                    // IL2CPP builds can retain TMP's system font factory but strip Font's overload.
+                    if (tmp)
                     {
                         MethodInfo create = originalType.GetMethod("CreateFontAsset", new[] { typeof(string), typeof(string), typeof(int) });
-                        object sourceFont = fallback;
                         try { fallback = create == null ? null : create.Invoke(null, new object[] { family, "Regular", 28 }); }
                         catch { fallback = null; }
-                        if (fallback == null)
+                    }
+                    if (fallback == null)
+                    {
+                        Type font = FindType("UnityEngine.Font", "UnityEngine.TextRenderingModule");
+                        if (font == null) return;
+                        MethodInfo open = font.GetMethod("CreateDynamicFontFromOSFont", new[] { typeof(string), typeof(int) });
+                        if (open == null) return;
+                        fallback = open.Invoke(null, new object[] { family, 28 });
+                        if (tmp && fallback != null)
                         {
-                            create = originalType.GetMethod("CreateFontAsset", new[] { font });
-                            fallback = create == null ? null : create.Invoke(null, new[] { sourceFont });
+                            MethodInfo create = originalType.GetMethod("CreateFontAsset", new[] { font });
+                            fallback = create == null ? null : create.Invoke(null, new[] { fallback });
                         }
                     }
                     fallbackFonts.Add(key, fallback);

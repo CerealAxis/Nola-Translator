@@ -12,7 +12,7 @@ import { sceneWordRules, type WordRulesDocument } from '../shared/word-rules'
 import { activeRules, type TextProcessingConfig } from '../shared/text-processing'
 import { storeInvoke } from './stores/adapter'
 import { textProcessing } from './text-prepare'
-import { workbenchInvoke } from './workbench'
+import { gatewayRequest } from './gateway'
 import { followGatewayBinding } from '../shared/model-policy'
 import { synthesisVoiceRef } from '../shared/tts/settings-migration'
 import { missing, parseSubtitles, writeSubtitles } from '../shared/video-subtitles'
@@ -157,10 +157,10 @@ async function createServices(invoke: Invoke): Promise<VideoServices> {
     videoPrepare: async (scene, request, signal, document) => textProcessing(invoke, document ?? await processing()).prepare(scene, request, signal),
     async infer(request, signal) {
       signal.throwIfAborted()
-      const abort = () => { void workbenchInvoke('app:language-model:cancel', [request.id], invoke).catch(console.error) }
+      const abort = () => { void gatewayRequest('app:language-model:cancel', [request.id], invoke).catch(console.error) }
       signal.addEventListener('abort', abort, { once: true })
       try {
-        const result = await workbenchInvoke('app:direct-model', [request, false], invoke) as DirectModelResult
+        const result = await gatewayRequest('model-gateway:request', [request, false], invoke) as DirectModelResult
         signal.throwIfAborted()
         return result
       } finally {
@@ -169,8 +169,12 @@ async function createServices(invoke: Invoke): Promise<VideoServices> {
     },
     async generate(model, prompt, system, signal) {
       signal.throwIfAborted()
+      if (model.startsWith('custom:')) {
+        const { gatewayGenerate } = await import('./gateway')
+        return gatewayGenerate(invoke, settings, model, [{ role: 'system', content: system }, { role: 'user', content: prompt }], signal)
+      }
       const body = { messages: [{ role: 'system', content: system }, { role: 'user', content: prompt }] }
-      const result = await invoke('app:direct-model', [{ kind: 'llm', model, body }]) as { choices: { message: { content: string } }[] }
+      const result = await invoke('model-gateway:infer', [{ kind: 'llm', model, body }]) as { choices: { message: { content: string } }[] }
       signal.throwIfAborted()
       return result.choices[0].message.content
     },

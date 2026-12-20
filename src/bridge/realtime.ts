@@ -20,8 +20,8 @@ import { synthesisVoiceRef } from '../shared/tts/settings-migration'
 import type { ResolvedTtsRequest } from '../shared/tts/synthesis'
 import { storeInvoke } from './stores/adapter'
 import { voiceRuntime } from './voices'
-import { workspaceSpeechConnection, workspaceSpeechModel } from '../shared/model-workspace'
-import { synthesize, type Invoke } from './voices/transport'
+import { gatewaySpeech } from './gateway'
+import type { Invoke } from './voices/transport'
 
 type Listener = (...args: unknown[]) => void
 const playback = new Map<string, Listener>()
@@ -109,7 +109,7 @@ export async function syncGlossary(invoke: Invoke) {
 
 async function speechSnapshot(config: BackendSessionConfig, settings: AppSettings, invoke: Invoke, language: string) {
   const binding = normalizeModelBinding('tts', config.speechModelId || settings.synthesis.modelId)
-  const voiceRef = config.speechVoiceRef ?? (config.speechVoice ? migrateLegacyVoice(config.speechVoice, binding).voiceRef : synthesisVoiceRef(settings))
+  const voiceRef = config.speechVoiceRef ?? (config.speechVoice ? migrateLegacyVoice(config.speechVoice, binding).voiceRef : synthesisVoiceRef(settings, binding))
   return (await voiceRuntime(invoke)).orchestrator.resolve({
     schemaVersion: 1, requestId: crypto.randomUUID(), modelBinding: binding, voiceRef, text: ' ', targetLanguage: language,
   }, 'realtime')
@@ -144,16 +144,13 @@ async function relay(invoke: Invoke, session: SpeechSession | Map<string, Speech
   if (!config.speechSnapshot || !config.targetLanguages.includes(language)) throw new Error('ttsRelayScopeMismatch')
   const voice: ResolvedTtsRequest = session instanceof Map || config.speechSnapshot.targetLanguage === language
     ? config.speechSnapshot : await speechSnapshot(config, settings, invoke, language)
-  const source = workspaceSpeechConnection(settings.modelWorkspace, 'tts', voice.modelBinding)
-  const model = source && workspaceSpeechModel(source, voice.modelBinding)
-  if (!source || !model) throw new Error('voiceModelMissing')
   const { conditioning } = voice
   const audio = conditioning.kind === 'reference-audio' ? await invoke('voices:audio', [conditioning.assetId]) as string : undefined
-  const result = await synthesize(invoke, source, model, {
+  const result = await gatewaySpeech(invoke, settings, {
     id: crypto.randomUUID(), kind: 'tts', model: voice.modelBinding, text, target: language,
     voice: conditioning.kind === 'preset' || conditioning.kind === 'provider-voice' ? conditioning.voiceId : '',
     voiceRef: voice.voiceRef, conditioning, controls: voice.controls, output: voice.output, audio,
-  })
+  }, 'realtime')
   return result.audio
 }
 

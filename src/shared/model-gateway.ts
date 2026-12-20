@@ -67,14 +67,17 @@ export const modelGatewaySettingsSchema = z.object({
  * capability is bound to" and normalize to the empty string.
  */
 const GATEWAY_MODEL_ALIAS = { asr: 'nola-asr', mt: 'nola-mt', tts: 'nola-tts' } as const
-const CLOUD_RECOGNITION = new Set(['aliyun', 'minimax', 'deepseek'])
+const CLOUD_RECOGNITION = new Set(['aliyun', 'minimax', 'deepseek', 'doubao-asr'])
 const CLOUD_TRANSLATION = new Set(['microsoft', 'google', 'mymemory', 'index-translate', 'recognition'])
 
 export function normalizeModelBinding(kind: GatewayCapability, value: unknown): string {
   const raw = typeof value === 'string' ? value.trim() : ''
   if (!raw || raw === kind || (kind !== 'llm' && kind !== 'ocr' && raw === GATEWAY_MODEL_ALIAS[kind])) return ''
   if (raw.startsWith('resource:')) return raw.slice(9) ? raw : ''
-  if (kind === 'ocr') return raw.includes(':') ? '' : `resource:${raw}`
+  if (kind === 'ocr') {
+    if (raw.startsWith('cloud:')) return /^cloud:deepseek-ocr:[a-zA-Z0-9_-]{1,64}$/.test(raw) ? raw : ''
+    return raw.includes(':') ? '' : `resource:${raw}`
+  }
   if (raw.startsWith('fallback:')) return kind === 'mt' && CLOUD_TRANSLATION.has(raw.slice(9)) ? `cloud:${raw.slice(9)}` : ''
   if (raw.startsWith('mt-custom:')) return kind === 'mt' && raw.slice(10) ? raw : ''
   if (raw.startsWith('custom:')) {
@@ -184,7 +187,15 @@ export function gatewayStartupHint(code?: string) {
   if (code === 'EADDRINUSE') return 'gateway.startupPortHint' as const
   return 'gateway.startupRetryHint' as const
 }
+type DesktopApi = import('./bridge').NolaTranslatorApi
+
 export interface ModelGatewayApi {
+  infer?: DesktopApi['directModel']
+  stream?: DesktopApi['streamLanguageModel']
+  cancel?: DesktopApi['cancelLanguageModel']
+  probe?: DesktopApi['probeCloudModel']
+  resolveAudio?: DesktopApi['resolveLanguageModelAudio']
+  onStream?: DesktopApi['onLanguageModelStream']
   snapshot(): Promise<ModelGatewaySnapshot>
   start(): Promise<ModelGatewaySnapshot>
   stop(): Promise<ModelGatewaySnapshot>

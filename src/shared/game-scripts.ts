@@ -171,11 +171,11 @@ export function gameScript(path: string, text: string): GameScript | undefined {
   const spans: Span[] = []
   const add: AddText = (start, raw, quote, original) => {
     const value = quote ? raw : raw.trim()
-    const source = original ?? value
+    const source = value.trim() ? value : original ?? value
     if (!/[\p{L}\p{N}]/u.test(source) || (!quote && /[\[\]]/.test(source) && file.endsWith('.ks'))) return
     const offset = start + raw.indexOf(value)
     spans.push({ start: offset, end: offset + value.length, quote, index: entries.length })
-    entries.push(original && value ? { source, target: value } : { source })
+    entries.push({ source })
   }
   let engine: string
   if (file.endsWith('.rpy')) {

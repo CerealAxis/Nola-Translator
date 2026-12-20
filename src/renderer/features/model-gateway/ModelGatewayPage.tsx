@@ -8,7 +8,7 @@ import { getBridge, stores, updateSettings, useStore } from '@/store'
 import { requestFeatureStart } from '@/components/primitives/FeatureActivityNotice'
 import { PageHeader } from '@/components/primitives'
 import { PageLoading } from '@/components/primitives/PageLoading'
-import { notifyError, notifySuccess, notifyWarning } from '@/components/primitives/notify'
+import { notifyError, notifyInfo, notifySuccess, notifyWarning } from '@/components/primitives/notify'
 import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
 import { Card, CardAction, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
@@ -24,19 +24,18 @@ import {
   Dialog, DialogCloseButton, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger,
 } from '@/components/ui/dialog'
 import type { GatewayCapability, ModelGatewaySnapshot } from '../../../shared/model-gateway'
-import { gatewayConcurrency, bindingIsLocal, normalizeModelBinding } from '../../../shared/model-gateway'
+import { gatewayConcurrency, gatewayStartupHint, bindingIsLocal, normalizeModelBinding } from '../../../shared/model-gateway'
+import { SUPPORT_ERROR_CATALOG, supportErrorCodeForCause } from '../../../shared/error-catalog'
 import { gatewayModelBinding, modelEnablePatch } from '../../../shared/model-policy'
-import { MIMO_TTS_BINDING, MIMO_TTS_NAME } from '../../../shared/settings'
 import { defaultDesktopS2s, desktopS2sChoices, isDirectTranslator, type DesktopS2sModel } from '../../../shared/live-translation'
 import { synthesisVoiceRef } from '../../../shared/tts/settings-migration'
 import { SettingSelect } from '../settings/SettingsPage'
 import { reportSettingsFailure } from '../settings/settingsErrorChannel'
-import { RealtimePipelineLabel, realtimeS2sNames } from '../workspace/RealtimePipelineSelect'
+import { RealtimePipelineLabel, realtimeS2sName } from '../workspace/RealtimePipelineSelect'
 import { ModelAvailabilityLabel } from '../workspace/ModelAvailabilityLabel'
 import { languageName } from '../../../shared/languages'
 import { useModelOptions } from '@/model-options'
-import { configuredBatchSpeechModels } from '../../../shared/model-availability'
-import { cloudModelsOf } from '../../../shared/cloud-models'
+import { buildConfiguredCloudModels } from '../../../shared/model-availability'
 import { gatewayBindingPatch, modelAvailabilityLabel } from '@/available-models'
 import { installedPlaygroundModels } from '../workbench/installed-models'
 import { isModelReady } from '../../../shared/model-capabilities'
@@ -121,7 +120,6 @@ export function ModelGatewayPage() {
   const runtimes = useStore(stores.settings, state => state.runtimes)
   const resources = useStore(stores.models, state => state.resources)
   const credentials = useStore(stores.models, state => state.credentials)
-  const configuredCloudModels = settings ? cloudModelsOf(settings, credentials).filter(model => model.ready) : []
   const api = getBridge()?.gateway
   const [snapshot, setSnapshot] = useState<ModelGatewaySnapshot | null>(null)
   const [pendingSettings, setPendingSettings] = useState(0)
@@ -210,7 +208,7 @@ export function ModelGatewayPage() {
   }}>{t('gateway.requestLog')}</Button>
   if (api && !loadFailed && (!snapshot || (!gatewayRequests && !settings && !settingsLoadError))) return <PageLoading />
   if (gatewayRequests) return <div ref={page} className="model-gateway-page">
-    <PageHeader title={t('gateway.requestLog')} actions={
+    <PageHeader title={t('gateway.requestLog')} subtitle={t('gateway.requestLogDescription')} actions={
       <Button variant="secondary" onClick={() => {
         if (returningFromRequests.current) back()
         else navigate('#/model-gateway')
@@ -243,7 +241,7 @@ export function ModelGatewayPage() {
     ) : <EmptyState icon={Activity} label={t('gateway.noRequests')} /> : null}
   </div>
   if (!api || !settings || !snapshot) return <div ref={page} className="model-gateway-page">
-    <PageHeader title={t('gateway.title')} actions={<>{requestsLink}{performanceMonitorButton}</>} />
+    <PageHeader title={t('nav.modelGateway')} subtitle={t('gateway.pageDescription')} actions={<>{requestsLink}{performanceMonitorButton}</>} />
   </div>
   const config = settings.modelGateway
   const configuredS2sModel = defaultDesktopS2s(settings)
@@ -270,33 +268,18 @@ export function ModelGatewayPage() {
     }
   }
   const localChoices = installedPlaygroundModels(resources, settings, credentials, t).filter(model => bindingIsLocal(model.id))
-  const cloudChoices: Array<{ id: string; name: string; kind: GatewayCapability }> = []
-  if (credentials['mimo-tts']) cloudChoices.push({ id: MIMO_TTS_BINDING, name: MIMO_TTS_NAME, kind: 'tts' })
-  for (const model of configuredBatchSpeechModels(settings, credentials)) {
-    if (model.binding === 'cloud:deepseek-tts') cloudChoices.push({ id: model.binding, name: model.name, kind: 'tts' })
+  const configured = buildConfiguredCloudModels(settings, credentials)
+  const providerNames: Record<string, string> = {
+    'cloud:aliyun': t('modelsSettingsUi.aliyunAsr'), 'cloud:deepseek': 'DeepSeek ASR',
+    'cloud:minimax': t('settings.providerMiniMax'), 'cloud:microsoft': t('settings.providerMicrosoft'),
+    'cloud:mymemory': t('settings.providerMyMemory'), 'cloud:google': t('settings.providerGoogle'),
+    'cloud:index-translate': t('settings.providerIndexTranslate'),
   }
-  configuredCloudModels.forEach(model => {
-    if (model.profile) {
-      cloudChoices.push({ id: `mt-custom:${model.profile.id}`, name: model.profile.name, kind: 'mt' })
-      if (!model.translationOnly) cloudChoices.push({ id: `custom:${model.profile.id}`, name: model.profile.name, kind: 'llm' })
-      return
-    }
-    const name = model.id === 'aliyun' ? t('modelsSettingsUi.aliyunAsr')
-      : model.id === 'deepseek' ? 'DeepSeek ASR'
-      : model.id === 'minimax' ? t('settings.providerMiniMax')
-      : model.id === 'microsoft' ? t('settings.providerMicrosoft')
-      : model.id === 'mymemory' ? t('settings.providerMyMemory')
-      : model.id === 'google' ? t('settings.providerGoogle')
-      : model.id === 'index-translate' ? t('settings.providerIndexTranslate')
-      : ''
-    if (!name || model.id === 'recognition') return
-    cloudChoices.push({ id: `cloud:${model.id}`, name, kind: model.kind === 'recognitionModel' ? 'asr' : 'mt' })
-  })
   const choices = CAPABILITIES.flatMap(kind => {
     const options = [
       ...localChoices.filter(model => model.kind === kind),
       ...(kind === 'ocr' ? resources.filter(resource => resource.kind === 'ocrModel' && resource.installed).map(resource => ({ id: `resource:${resource.resourceId}`, name: resource.name, kind: 'ocr' as const })) : []),
-      ...cloudChoices.filter(model => model.kind === kind),
+      ...configured[kind].map(model => ({ id: model.binding, name: providerNames[model.binding] ?? model.name, kind })),
     ]
     const seen = new Set<string>()
     return options.filter(option => !seen.has(option.id) && !!seen.add(option.id))
@@ -328,10 +311,7 @@ export function ModelGatewayPage() {
         reportSettingsFailure(t('notice.save'), error)
         return
       }
-      const current = operation === 'runtime' ? await api.snapshot().catch(() => null) : null
-      if (!current || (current.state !== 'failed' && !Object.values(current.services).some(service => service?.state === 'failed'))) {
-        notifyError(t('gateway.actionFailed'), { cause: error })
-      }
+      notifyError(t('gateway.actionFailed'), { cause: error })
     }
     finally {
       if (operation === 'settings') setPendingSettings(count => count - 1)
@@ -412,7 +392,7 @@ export function ModelGatewayPage() {
         value={s2sReady ? configuredS2sModel ?? '' : ''}
         options={[
           { value: '', label: t('gateway.modelNoneShort') },
-          ...s2sChoices.map(value => ({ value, label: realtimeS2sNames[value] })),
+          ...s2sChoices.map(value => ({ value, label: realtimeS2sName(value, language) })),
         ]}
         onChange={value => {
           void perform(() => selectS2s(s2sChoices.find(item => item === value)), 'settings')
@@ -501,7 +481,7 @@ socket.on('open', async () => {
 
   return (
     <div ref={page} className="model-gateway-page">
-      <PageHeader title={t('gateway.title')} actions={<>
+      <PageHeader title={t('nav.modelGateway')} subtitle={t('gateway.pageDescription')} actions={<>
         {requestsLink}
         {performanceMonitorButton}
         {directLoad && <Button
@@ -517,7 +497,26 @@ socket.on('open', async () => {
               return
             }
             const result = running ? await api.stop() : await requestFeatureStart(() => api.start(), 'model-gateway')
-            if (result) setSnapshot(result)
+            if (!result) return
+            setSnapshot(result)
+            const failed = CAPABILITIES.filter(kind => result.services[kind]?.state === 'failed')
+            if (running) {
+              if (result.state === 'stopped') notifyInfo(t('gateway.stoppedNotice'))
+              else if (result.state === 'failed') notifyError(t('notice.stop'), { cause: result.errorCode })
+            } else if (failed.length) {
+              const service = result.services[failed[0]]!
+              const code = supportErrorCodeForCause(service.errorCode ?? service.error)
+              const oom = code === 'ERR-999' && /out of memory|\boom\b|cuda.*alloc/i.test(service.error ?? '')
+              const detail = t(code !== 'ERR-999' ? SUPPORT_ERROR_CATALOG[code].messageKey
+                : oom ? 'gateway.memoryFailed' : 'gateway.serviceFailed')
+              notifyError(t('notice.start'), {
+                description: [t('gateway.startupFailedService', { service: failed.map(kind => t(`gateway.${kind}`)).join(' / ') }),
+                  /\{\w+\}/.test(detail) ? t('gateway.serviceFailed') : detail].join('\n'),
+                supportCode: oom ? 'MDL-020' : code,
+              })
+            } else if (result.state === 'failed') {
+              notifyError(t('gateway.startupFailed'), { description: t(gatewayStartupHint(result.errorCode)) })
+            } else if (result.state === 'running') notifySuccess(t('gateway.startedNotice'))
           }, 'runtime')}
         >
           <RunActionLabel active={running} busy={changing} />

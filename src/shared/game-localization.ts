@@ -16,7 +16,6 @@ interface Cell extends Span {
 
 interface Localization {
   engine: string;
-  fileLanguage?: string;
   entries: Entry[];
   render: (targets: string[], language?: string) => string;
 }
@@ -52,60 +51,14 @@ function languageTag(name: string) {
   return LANGUAGE_CODES.includes(base) || languageName(base, 'en') !== base ? code : ''
 }
 
-function catalogPath(path: string) {
-  const extension = path.lastIndexOf('.')
-  const parts = path.slice(0, extension).toLowerCase().split(/([\\/.])/)
-  for (let i = parts.length - 1; i >= 0; i -= 2) {
-    if (parts[i] === 'src') continue
-    const language = languageTag(parts[i])
-    if (!language) continue
-    parts[i] = '*'
-    return { language, group: parts.join('') + path.slice(extension).toLowerCase() }
-  }
-}
-
-// Choose a single source per catalog before loading full files (en.po, en/Game.po, game.en.po).
 const unityTable = /(?:^|\/)StreamingAssets\/Localizations?\/[a-z]{2,3}(?:[-_][a-z0-9]{2,4})*\.json$/i
 
-export function isGameCatalog(path: string) {
-  return /\.(po|locres)$/i.test(path) || unityTable.test(path)
-}
-
-export function selectGameCatalogs(paths: string[], source: string, target: string): Set<string> {
-  const from = locale(source)
-  const to = locale(target)
-  const selected = new Set<string>()
-  const groups = new Map<string, { path: string; rank: number }>()
-  for (const path of paths) {
-    if (!isGameCatalog(path)) continue
-    const catalog = catalogPath(path)
-    if (!catalog) {
-      selected.add(path)
-      continue
-    }
-    const { language, group } = catalog
-    if (from !== 'auto' && !matchesLanguage(language, from)) continue
-    const preferred = from === 'auto' ? 'en' : from
-    const rank = matchesLanguage(language, to) ? 3
-      : language === preferred ? 0
-      : matchesLanguage(language, preferred) ? 1 : 2
-    const previous = groups.get(group)
-    if (!previous || rank < previous.rank) groups.set(group, { path, rank })
-  }
-  for (const { path } of groups.values()) selected.add(path)
-  return selected
-}
-
-function poLocalization(path: string, text: string, language: string, from: string): Localization | undefined {
+function poLocalization(path: string, text: string): Localization | undefined {
   const engine = /X-CreatedBy:\s*LcfTrans|EasyRPG/i.test(text)
     ? 'EasyRPG'
     : /^#\. SourceLocation:|^#\. Key:|^#: \/Game\//m.test(text) || /Content[\\/]Localization[\\/]/i.test(path)
       ? 'Unreal Engine'
       : 'Godot'
-  const header = text.match(/^"Language:[ \t]*([\w-]+)\\n"/m)?.[1]
-  const fileLanguage = languageTag(header ?? '') || catalogPath(path)?.language
-  if (fileLanguage && from !== 'auto' && !matchesLanguage(fileLanguage, from)) return undefined
-  const otherLanguage = fileLanguage && !matchesLanguage(fileLanguage, language)
   const entries: Entry[] = []
   const spans: Span[] = []
   const fields = /^\uFEFF?(msgid|msgid_plural|msgstr(?:\[(\d+)\])?)[ \t]+("[^\r\n]*(?:\r?\n[ \t]*"[^\r\n]*)*)/gm
@@ -128,19 +81,18 @@ function poLocalization(path: string, text: string, language: string, from: stri
       const source = Number(index) > 0 ? plural : id
       // Some games use stable keys as msgid and store even the original language in msgstr.
       const keyed = /^[A-Z0-9_.-]+$/.test(source) && /[A-Z]/.test(source)
-      const useValue = value.trim() && (otherLanguage || (!fileLanguage && keyed))
       if (!source.trim() || (!value.trim() && keyed && source.includes('_'))) continue
-      entries.push(useValue ? { source: value } : { source, target: value || undefined })
+      entries.push({ source: value.trim() ? value : source })
       const end = match.index + match[0].length
       spans.push({ start: end - literal.length, end })
     }
   }
   if (!entries.length) return undefined
   return {
-    engine, entries, fileLanguage,
+    engine, entries,
     render: targets => replaceValues(text, spans, index => {
       const target = targets[index]
-      if (!target?.trim() || target === entries[index].target) return undefined
+      if (!target?.trim() || target === entries[index].source) return undefined
       return JSON.stringify(target)
     }),
   }
@@ -168,8 +120,8 @@ function* csvRows(text: string, separator: string): Generator<Cell[]> {
   }
 }
 
-function csvLocalization(text: string, language: string, from: string): Localization | undefined {
-  const separator = text.match(/^[^\r\n,;\t]*([,;\t])/m)?.[1]
+function csvLocalization(text: string, language: string): Localization | undefined {
+  const separator = text.match(/^[^\r\n,;\t]*([,;\t])/m)?.[1] ?? ''
   if (!separator) return undefined
   const rows = csvRows(text, separator)
   const first = rows.next()
@@ -187,45 +139,58 @@ function csvLocalization(text: string, language: string, from: string): Localiza
   const findColumn = (code: string) => columns.includes(code)
     ? columns.indexOf(code)
     : columns.findIndex(name => matchesLanguage(name, code))
-  const target = findColumn(language)
-  const source = from === 'auto'
-    ? columns.findIndex(name => name && !matchesLanguage(name, language))
-    : findColumn(from)
-  // Godot may use a natural-language column as the key. Never overwrite the keys.
-  if (target === 0 || source < 0 || source === target) return undefined
+  // Column zero is a lookup key even when it contains natural-language text.
   const entries: Entry[] = []
-  const indexes: number[] = [-1]
+  const indexes = new Map<number, number>()
   for (const row of rows) {
     if (row.length !== header.length) return undefined
-    const index = row[0].value === '?pluralrule' || !row[source].value.trim() ? -1 : entries.length
-    if (index >= 0) entries.push({ source: row[source].value, target: row[target]?.value || undefined })
-    indexes.push(index)
+    if (row[0].value === '?pluralrule') continue
+    const start = entries.length
+    for (let i = 1; i < row.length; i++) {
+      if (!columns[i] || !row[i].value.trim()) continue
+      indexes.set(row[i].start, entries.length)
+      entries.push({ source: row[i].value })
+    }
+    if (start === entries.length && columns[0] && row[0].value.trim()) {
+      indexes.set(row[0].start, entries.length)
+      entries.push({ source: row[0].value })
+    }
   }
   if (!entries.length) return undefined
   return {
     engine: unity ? 'Unity' : 'Godot',
     entries,
     render: (targets, outputLanguage = language) => {
-      if (!entries.some((_, i) => targets[i]?.trim())) return text
+      if (!targets.some(value => value?.trim())) return text
       const code = locale(outputLanguage)
       const destination = findColumn(code)
-      if (!languageTag(code) || destination === 0 || destination === source) throw new Error('gameLanguageColumn')
-      const append = destination < 0
+      if (!languageTag(code)) throw new Error('gameLanguageColumn')
       const column = unity ? languageName(code, 'en') + '(' + code + ')' : code.replaceAll('-', '_')
-      // Keep the original row identities. Only locate the output cells at export time.
       const spans: Span[] = []
-      for (const row of csvRows(text, separator)) {
-        const end = row[row.length - 1].end
-        spans.push(append ? { start: end, end } : row[destination])
+      const values: string[] = []
+      function put(cell: Span, value: string, append = false) {
+        const quote = text[cell.start] === '"' || value.includes(separator) || /["\r\n]/.test(value)
+        spans.push(cell)
+        values.push((append ? separator : '') + (quote ? '"' + value.replaceAll('"', '""') + '"' : value))
       }
-      return replaceValues(text, spans, i => {
-        const index = indexes[i]
-        const value = append && i === 0 ? column : targets[index]
-        if (!value?.trim()) return append ? separator : undefined
-        if (!append && destination === target && value === entries[index].target) return undefined
-        const quote = text[spans[i].start] === '"' || value.includes(separator) || /["\r\n]/.test(value)
-        return (append ? separator : '') + (quote ? '"' + value.replaceAll('"', '""') + '"' : value)
-      })
+      let heading = true
+      for (const row of csvRows(text, separator)) {
+        const translations = row.map(cell => {
+          const index = indexes.get(cell.start)
+          return index === undefined ? undefined : targets[index]
+        })
+        const fallback = translations.find(value => value?.trim()) ?? ''
+        for (let i = 1; i < row.length; i++) {
+          const value = i === destination && !row[i].value.trim() ? fallback : translations[i]
+          if (value?.trim() && value !== row[i].value) put(row[i], value)
+        }
+        if (destination < 0) {
+          const end = row[row.length - 1].end
+          put({ start: end, end }, heading ? column : fallback, true)
+        }
+        heading = false
+      }
+      return replaceValues(text, spans, i => values[i])
     },
   }
 }
@@ -234,9 +199,7 @@ export function gameLocalization(
   path: string,
   text: string,
   language: string,
-  sourceLanguage = 'auto',
 ): Localization | undefined {
-  const source = locale(sourceLanguage)
   if (unityTable.test(path)) {
     const data = JSON.parse(text)
     if (!data || typeof data !== 'object' || Array.isArray(data)) return
@@ -254,7 +217,7 @@ export function gameLocalization(
       },
     }
   }
-  if (/\.po$/i.test(path)) return poLocalization(path, text, locale(language), source)
-  if (/\.(?:csv|tsv)$/i.test(path)) return csvLocalization(text, locale(language), source)
+  if (/\.po$/i.test(path)) return poLocalization(path, text)
+  if (/\.(?:csv|tsv)$/i.test(path)) return csvLocalization(text, locale(language))
   return undefined
 }

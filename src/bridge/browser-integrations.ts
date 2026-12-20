@@ -65,7 +65,7 @@ async function direct(invoke: Invoke, signal: AbortSignal, request: DirectModelR
   const cancel = () => { void invoke('app:language-model:cancel', [request.id]).catch(console.error) }
   signal.addEventListener('abort', cancel, { once: true })
   try {
-    const result = await invoke('app:direct-model', [request, inspect]) as DirectModelResult
+    const result = await invoke('model-gateway:infer', [request, inspect]) as DirectModelResult
     signal.throwIfAborted()
     return result
   } finally {
@@ -151,8 +151,8 @@ export async function integrate(raw: BrowserRequest, invoke: Invoke, connectionI
     }
     const id = crypto.randomUUID()
     if (request.type === 'generate') {
-      const { generate } = await import('./workbench/stream')
-      return { text: await generate(invoke, settings, model, request.messages, signal) }
+      const { gatewayGenerate } = await import('./gateway')
+      return { text: await gatewayGenerate(invoke, settings, model, request.messages, signal) }
     }
     if (request.type === 'translate') {
       const result = await direct(invoke, signal, { id, model, kind: 'mt', text: request.text,

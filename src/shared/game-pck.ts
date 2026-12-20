@@ -1,6 +1,6 @@
 import { Md5 } from 'ts-md5'
 import { gameAgm, isGameSceneText } from './game-agm'
-import { gameLocalization, selectGameCatalogs } from './game-localization'
+import { gameLocalization } from './game-localization'
 
 interface Part {
   entries: Array<{ source: string; target?: string }>;
@@ -42,7 +42,7 @@ class Reader {
   }
   count() {
     const count = this.u32()
-    if (count > 500000) throw new RangeError()
+    if (count > this.bytes.length - this.pos) throw new RangeError()
     return count
   }
   string() {
@@ -89,20 +89,183 @@ function variant(r: Reader, depth = 0): string | undefined {
   return undefined
 }
 
-function packedScene(bytes: Uint8Array): Part | undefined {
+// Godot OptimizedTranslation uses the SMAZ codebook. See public/smaz-license.txt.
+const codebook = [
+  " ", "the", "e", "t", "a", "of", "o", "and", "i", "n", "s", "e ",
+  "r", " th", " t", "in", "he", "th", "h", "he ", "to", "\r\n", "l", "s ",
+  "d", " a", "an", "er", "c", " o", "d ", "on", " of", "re", "of ", "t ",
+  ", ", "is", "u", "at", "   ", "n ", "or", "which", "f", "m", "as", "it",
+  "that", "\n", "was", "en", "  ", " w", "es", " an", " i", "\r", "f ", "g",
+  "p", "nd", " s", "nd ", "ed ", "w", "ed", "http://", "for", "te", "ing", "y ",
+  "The", " c", "ti", "r ", "his", "st", " in", "ar", "nt", ",", " to", "y",
+  "ng", " h", "with", "le", "al", "to ", "b", "ou", "be", "were", " b", "se",
+  "o ", "ent", "ha", "ng ", "their", "\"", "hi", "from", " f", "in ", "de", "ion",
+  "me", "v", ".", "ve", "all", "re ", "ri", "ro", "is ", "co", "f t", "are",
+  "ea", ". ", "her", " m", "er ", " p", "es ", "by", "they", "di", "ra", "ic",
+  "not", "s, ", "d t", "at ", "ce", "la", "h ", "ne", "as ", "tio", "on ", "n t",
+  "io", "we", " a ", "om", ", a", "s o", "ur", "li", "ll", "ch", "had", "this",
+  "e t", "g ", "e\r\n", " wh", "ere", " co", "e o", "a ", "us", " d", "ss", "\n\r\n",
+  "\r\n\r", "=\"", " be", " e", "s a", "ma", "one", "t t", "or ", "but", "el", "so",
+  "l ", "e s", "s,", "no", "ter", " wa", "iv", "ho", "e a", " r", "hat", "s t",
+  "ns", "ch ", "wh", "tr", "ut", "/", "have", "ly ", "ta", " ha", " on", "tha",
+  "-", " l", "ati", "en ", "pe", " re", "there", "ass", "si", " fo", "wa", "ec",
+  "our", "who", "its", "z", "fo", "rs", ">", "ot", "un", "<", "im", "th ",
+  "nc", "ate", "><", "ver", "ad", " we", "ly", "ee", " n", "id", " cl", "ac",
+  "il", "</", "rt", " wi", "div", "e, ", " it", "whi", " ma", "ge", "x", "e c",
+  "men", ".com",
+]
+
+function expand(bytes: Uint8Array, size: number) {
+  if (bytes.length === size) return bytes
+  if (size > bytes.length * 8) throw new RangeError()
+  const out = new Uint8Array(size)
+  let pos = 0
+  for (let i = 0; i < bytes.length;) {
+    const token = bytes[i++]
+    if (token < 254) {
+      const word = codebook[token]
+      for (let j = 0; j < word.length; j++) out[pos++] = word.charCodeAt(j)
+    } else {
+      const count = token === 254 ? 1 : bytes[i++] + 1
+      if (i + count > bytes.length) throw new RangeError()
+      out.set(bytes.subarray(i, i + count), pos)
+      pos += count
+      i += count
+    }
+  }
+  if (pos !== size) throw new RangeError()
+  return out
+}
+
+function translationTable(r: Reader, names: string[], properties: number): Part | undefined {
+  const entries: Part['entries'] = []
+  const ranges: { start: number; end: number }[] = []
+  for (let i = 0; i < properties; i++) {
+    if (names[r.u32()] !== 'messages') {
+      variant(r)
+      continue
+    }
+    if (r.u32() !== 26) return
+    for (let n = r.count(); n; n--) {
+      variant(r) // Leave source keys and their string types unchanged.
+      if (![5, 44].includes(r.u32())) return
+      const start = r.pos
+      const source = r.string()
+      if (!source.trim()) continue
+      entries.push({ source })
+      ranges.push({ start, end: r.pos })
+    }
+  }
+  if (!entries.length || r.u32() !== 0x43525352 || r.pos !== r.bytes.length) return
+  return {
+    entries,
+    render(targets) {
+      const changed = ranges.map(({ start, end }, i) => {
+        const value = targets[i]
+        if (!value?.trim() || value === entries[i].source) return r.bytes.subarray(start, end)
+        const data = encoder.encode(value + '\0')
+        return binary(data.length, data)
+      })
+      const length = ranges.reduce((total, { start, end }, i) => total + changed[i].length - (end - start), r.bytes.length)
+      const output = new Uint8Array(length)
+      let offset = 0
+      let cursor = 0
+      ranges.forEach(({ start, end }, i) => {
+        output.set(r.bytes.subarray(offset, start), cursor)
+        cursor += start - offset
+        output.set(changed[i], cursor)
+        cursor += changed[i].length
+        offset = end
+      })
+      output.set(r.bytes.subarray(offset), cursor)
+      return output
+    },
+  }
+}
+
+function optimizedTranslation(r: Reader, names: string[], properties: number): Part | undefined {
+  let table = 0
+  let length = 0
+  let strings = 0
+  let size = 0
+  for (let i = 0; i < properties; i++) {
+    const name = names[r.u32()]
+    if (name === 'bucket_table') {
+      if (r.u32() !== 32 || table) return
+      length = r.u32() * 4
+      table = r.take(length)
+    } else if (name === 'strings') {
+      if (r.u32() !== 31 || strings) return
+      size = r.u32()
+      strings = r.take(Math.ceil(size / 4) * 4)
+    } else variant(r)
+  }
+  if (!table || !strings || table + length > strings || r.u32() !== 0x43525352 || r.pos !== r.bytes.length) return
+  const bytes = r.bytes
+  const entries: Part['entries'] = []
+  const records: { field: number; data: Uint8Array; raw: number; index: number }[] = []
+  r.pos = table
+  while (r.pos < table + length) {
+    const count = r.count()
+    r.take(4)
+    if (count > (table + length - r.pos) / 16) return
+    for (let i = 0; i < count; ++i) {
+      r.take(4) // Keep the key hash and bucket order intact.
+      const field = r.pos
+      const offset = r.u32()
+      const stored = r.u32()
+      const raw = r.u32()
+      if (offset + stored > size || stored > raw) return
+      const data = bytes.subarray(strings + offset, strings + offset + stored)
+      const text = expand(data, raw)
+      if (text.at(-1) !== 0) return
+      const source = decoder.decode(text.subarray(0, -1))
+      const index = source.trim() ? entries.push({ source }) - 1 : -1
+      records.push({ field, data, raw, index })
+    }
+  }
+  if (!entries.length || r.pos !== table + length) return
+  return {
+    entries,
+    render(targets) {
+      const parts = records.map(({ data, index }) => {
+        const target = targets[index]
+        return target?.trim() && target !== entries[index].source ? encoder.encode(target + '\0') : data
+      })
+      const total = parts.reduce((n, part) => n + part.length, 0)
+      if (total > 0xffffffff) throw new RangeError()
+      const output = binary(bytes.subarray(0, strings - 4), total, new Uint8Array(Math.ceil(total / 4) * 4),
+        bytes.subarray(strings + Math.ceil(size / 4) * 4))
+      const view = new DataView(output.buffer)
+      let pos = 0
+      records.forEach(({ field, raw, data }, i) => {
+        const part = parts[i]
+        view.setUint32(field, pos, true)
+        view.setUint32(field + 4, part.length, true)
+        view.setUint32(field + 8, part === data ? raw : part.length, true)
+        output.set(part, strings + pos)
+        pos += part.length
+      })
+      return output
+    },
+  }
+}
+
+function binaryResource(bytes: Uint8Array): Part | undefined {
   const r = new Reader(bytes)
   if (r.u32() !== 0x43525352 || r.u32() || r.u32()) return
   const major = r.u32()
   r.take(4)
   const version = r.u32()
   if (![1, 3, 4].includes(major) || version < 3 || version > 6) return
-  if (r.string() !== 'PackedScene' || r.u64()) return
+  const type = r.string()
+  if (!['PackedScene', 'OptimizedTranslation', 'Translation'].includes(type) || r.u64()) return
   const flags = r.u32()
   if (flags & ~11) return
   r.take(52)
   if (flags & 8) r.string()
   const names = Array.from({ length: r.count() }, () => r.string())
-  if (!names.includes('_bundled')) return
+  if (type === 'PackedScene' && !names.includes('_bundled')) return
   for (let n = r.count(); n; --n) {
     r.string()
     r.string()
@@ -118,8 +281,10 @@ function packedScene(bytes: Uint8Array): Part | undefined {
   // The root resource must be last so growing its variant array cannot move other resources.
   if (root < r.pos || root >= bytes.length) return
   r.pos = root
-  if (r.string() !== 'PackedScene') return
+  if (r.string() !== type) return
   const properties = r.count()
+  if (type === 'Translation') return translationTable(r, names, properties)
+  if (type === 'OptimizedTranslation') return optimizedTranslation(r, names, properties)
   const labels: string[] = []
   const values: Array<string | undefined> = []
   let countOffset = 0
@@ -209,10 +374,10 @@ function packedScene(bytes: Uint8Array): Part | undefined {
   }
 }
 
-function textPart(path: string, bytes: Uint8Array, source: string, target: string): Part | undefined {
+function textPart(path: string, bytes: Uint8Array, target: string): Part | undefined {
   const text = decoder.decode(bytes)
   if (text.includes('\0')) return
-  const part = gameAgm(path, text) ?? gameLocalization(path, text, target, source)
+  const part = gameAgm(path, text) ?? gameLocalization(path, text, target)
   if (!part) return
   return {
     entries: part.entries,
@@ -314,7 +479,6 @@ function applyFont(bytes: Uint8Array, members: Member[], paths: Set<string>, cha
     }
     if (setting instanceof Uint8Array) changes.set(project, setting)
   }
-  let rawSize = 0
   for (const member of members) {
     if (!/\.(?:ttf|otf)\.import$/i.test(member.path) && !latinFont.test(member.path)) continue
     const data = bytes.subarray(member.start, member.start + member.size)
@@ -333,8 +497,6 @@ function applyFont(bytes: Uint8Array, members: Member[], paths: Set<string>, cha
         return fontResource(font, major, replace ? undefined : original)
       } else if (format === 0x00000100 && new Reader(data).u32() === format) {
         // Unlike imported fonts, each raw TTF requires a separate copy in the pack.
-        if (rawSize + font.length > 64 * 1024 * 1024) continue
-        rawSize += font.length
         changes.set(member, font)
       }
     } catch {
@@ -344,7 +506,7 @@ function applyFont(bytes: Uint8Array, members: Member[], paths: Set<string>, cha
   if (setting instanceof Uint8Array) return fontResource(font, major)
 }
 
-function readPack(bytes: Uint8Array, source: string, target: string) {
+function readPack(bytes: Uint8Array, target: string) {
   const r = new Reader(bytes)
   if (r.u32() !== 0x43504447) return
   const version = r.u32()
@@ -375,7 +537,6 @@ function readPack(bytes: Uint8Array, source: string, target: string) {
     || (paths.has('project_info.json') && allPaths.some(path => path.endsWith('.vs')))
   if (major === 1 && !agm) return
   const engine = agm ? 'ACTION GAME MAKER' : 'Godot ' + major
-  const catalogs = selectGameCatalogs(allPaths, source, target)
   const entries: Part['entries'] = []
   let previousEnd = version >= 3 ? base : r.pos
   const dataEnd = version >= 3 ? directory : bytes.length
@@ -384,19 +545,17 @@ function readPack(bytes: Uint8Array, source: string, target: string) {
     const { start, size, path, record } = member
     if (start < previousEnd || start + size > dataEnd) return
     previousEnd = start + size
-    if (!/\.(?:po|csv|tsv|tscn|scn)$/i.test(path)) continue
+    if (!/\.(?:po|csv|tsv|tscn|scn|translation)$/i.test(path)) continue
     if (/\.(?:csv|tsv)$/i.test(path) && paths.has(path + '.import')) continue
     if (/^(?:addons|debug|AGMaker\/templates)\//i.test(path)) continue
-    if (/\.po$/i.test(path) && !catalogs.has(path)) continue
     const data = bytes.subarray(start, start + size)
     try {
-      member.part = /\.scn$/i.test(path) ? packedScene(data) : textPart(path, data, source, target)
+      member.part = /\.(?:scn|translation)$/i.test(path) ? binaryResource(data) : textPart(path, data, target)
     } catch {
       continue
     }
     if (!member.part) continue
     if (!checksum(data).every((byte, i) => byte === bytes[record + 16 + i])) return
-    if (entries.length + member.part.entries.length > 200000) return
     for (const entry of member.part.entries) entries.push(entry)
   }
   if (!entries.length) return
@@ -471,11 +630,11 @@ function readPack(bytes: Uint8Array, source: string, target: string) {
   }
 }
 
-export function gamePck(path: string, bytes: Uint8Array, source: string, target: string) {
+export function gamePck(path: string, bytes: Uint8Array, target: string) {
   try {
-    if (/\.pck$/i.test(path)) return readPack(bytes, source, target)
-    if (/\.scn$/i.test(path)) {
-      const scene = packedScene(bytes)
+    if (/\.pck$/i.test(path)) return readPack(bytes, target)
+    if (/\.(?:scn|translation)$/i.test(path)) {
+      const scene = binaryResource(bytes)
       if (scene) return { engine: 'Godot', entries: scene.entries, render: (targets: string[]) => scene.render(targets) }
     }
   } catch {

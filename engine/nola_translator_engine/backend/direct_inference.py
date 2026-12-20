@@ -16,7 +16,7 @@ from .gateway.adapters import _decode_wav_data_url
 from .gateway.capabilities import CallContext, GatewayError, GatewayErrorCode, Operation, VoiceDescriptor
 from .gateway.gateway import MatchRequest, ModelGateway
 from .gateway.operations import SynthesisResult
-from .glossary import GlossaryTerm, glossary_prompt, resolve_conflicts
+from .glossary import GlossaryTerm, glossary_data, resolve_conflicts
 from .text_processing import scene_hotwords
 from .tts_contracts import SynthesisRequest, ResolvedVoiceConditioning, TtsControls, TtsOutput
 
@@ -24,7 +24,10 @@ Language = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1,
 Text = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=64_000)]
 WAV_PREFIX = "data:audio/wav;base64,"
 DIRECT_INFERENCE_TIMEOUT_S = 600.0
-PUBLIC_PROVIDER_CODES = frozenset({"authentication_failed", "rate_limited", "request_timeout", "network_unavailable"})
+PUBLIC_PROVIDER_CODES = frozenset({
+    "authentication_failed", "rate_limited", "request_timeout", "network_unavailable",
+    "output_limit", "memory_budget", "glossaryUnsupported", "glossaryBudgetExceeded",
+})
 
 
 class _DirectRequest(BaseModel):
@@ -46,6 +49,7 @@ class DirectAsrRequest(_DirectRequest):
 
 class DirectMtRequest(_DirectRequest):
     kind: Literal["mt"]
+    scene: Literal["general", "quick-interpret", "video", "meeting", "recording", "document", "game:text", "screen", "comic:text", "voice-input"] | None = None
     text: Annotated[str, StringConstraints(strip_whitespace=True, max_length=64_000)]
     image: str | None = Field(default=None, max_length=16_000_000, repr=False,
                               pattern=r"^data:image/[a-z0-9.+-]+;base64,[A-Za-z0-9+/]+={0,2}$")
@@ -168,13 +172,15 @@ async def run_direct_inference(
         task_mode=request.task_mode, max_concurrency=request.max_concurrency,
     )
     if isinstance(request, DirectMtRequest):
+        if request.scene:
+            ctx.translation_context["scene"] = request.scene
         if request.image:
             if request.glossary:
                 raise GatewayError(GatewayErrorCode.CAPABILITY_MISMATCH, stage="mt", message="glossaryUnsupported")
             ctx.translation_context["image"] = request.image
         if request.glossary:
             terms = resolve_conflicts(request.text, request.glossary)
-            glossary_prompt(terms)
+            glossary_data(terms)
             ctx.translation_context["glossary"] = terms
         if translation_history:
             ctx.translation_context["history"] = translation_history

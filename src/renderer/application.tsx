@@ -2,7 +2,6 @@ import { lazy, Suspense, useEffect, useLayoutEffect, useRef, useState, type Reac
 import { BrowserSubtitles } from './features/workspace/BrowserSubtitles'
 import { StopSharing } from './features/workspace/ShareCaptions'
 import { syncObs } from './features/workspace/ObsCaptions'
-import { notifyError } from './components/primitives/notify'
 import { Button } from './components/ui/button'
 import { AppShell } from './components/primitives/AppShell'
 import { ErrorBoundary } from './components/primitives/ErrorBoundary'
@@ -19,9 +18,11 @@ import { SETTINGS_NAVIGATION } from './features/settings/settingsNavigation'
 import { FeedbackProvider } from './features/feedback/FeedbackProvider'
 import { ScreenTranslationNotice } from './features/screen/ScreenTranslationNotice'
 import { GameTranslationNotice } from './features/game/GameTranslationNotice'
+import { MeetingTaskNotice } from './features/meeting/useMeetingErrorNotice'
 import { GameUnityNotice } from './features/game/GameUnityNotice'
 import { offlineText } from './features/game/offline-text'
-import { stores, useStore } from './store'
+import { getBridge, stores, useStore } from './store'
+import { notifyError } from './components/primitives/notify'
 import { clearDesktopAppearancePreview } from './theme/desktop-material'
 import type { RoutesProps } from './routes'
 import type { AppShellNavigationItem } from './components/primitives/AppShell'
@@ -61,9 +62,12 @@ export function ApplicationShell({ children, pages = APPLICATION_PAGES }: { chil
     if (!onboarding) return observeRouteSurface(currentRoute, currentRoute.navigate)
   }, [currentRoute, onboarding])
   const { t } = useI18n()
+  useEffect(() => getBridge()?.events.onEngineEvent(event => {
+    if (event.type === 'transcriptSaveFailed') notifyError(t('errors.transcriptSaveFailed'))
+  }), [t])
   useEffect(() => {
-    void syncObs().catch(cause => notifyError(t('suite.actionFailed'), { cause }))
-  }, [t])
+    void syncObs().catch(cause => console.warn('[obs.sync]', cause))
+  }, [])
   const active = route === 'workbench'
   const [opened, setOpened] = useState(active)
   const [sidebar, setSidebar] = useState<HTMLDivElement | null>(null)
@@ -80,7 +84,8 @@ export function ApplicationShell({ children, pages = APPLICATION_PAGES }: { chil
     actions={<><StopSharing />{active && <div ref={setActions} className="nola-no-drag" />}</>}>
     <BrowserSubtitles />
     <ScreenTranslationNotice />
-    <GameTranslationNotice />
+    <GameTranslationNotice onboarding={onboarding} />
+    <MeetingTaskNotice />
     <GameUnityNotice />
     {children}
     {!active && !onboarding && <Routes pages={pages} />}
@@ -177,7 +182,7 @@ export function useApplicationNavigation(): AppShellNavigationItem[] {
   const voiceMenu = (group: keyof typeof voicePages) => voicePages[group]
     .filter(page => page !== 'gestures' || window.nolaHost?.XDG_SESSION_TYPE !== 'wayland' && !window.nolaHost?.WAYLAND_DISPLAY)
     .map(page => ({
-      id: page, label: page === 'input' ? labels.basic : labels[page], icon: icons[page],
+      id: page, label: page === 'input' ? t('workbench.voiceInput') : labels[page], icon: icons[page],
       active: path === voicePath(group, page), onPress: () => navigate(voicePath(group, page)),
     }))
   const assistantMenu: AppShellNavigationItem['submenu'] = [

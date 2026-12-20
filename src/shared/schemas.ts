@@ -1,6 +1,7 @@
 import { modelConfigurationSchema } from './model-capabilities'
 import { ttsVoiceRefSchema } from './tts/voice-ref'
 import { z } from 'zod'
+import { DIRECT_TRANSLATORS } from './live-translation'
 import { PYPI_MIRROR_NODES, PYTORCH_WHEEL_MIRROR_NODES } from './pypi-mirrors'
 import { INDEX_NAILONG_MODEL_IDS, INDEX_TRANSLATE_MODEL_IDS, INDEX_TRANSLATE_TRANSFORMERS_MODEL_IDS } from './index-translate'
 import { HYMT3_MODEL_IDS } from './hymt3'
@@ -89,7 +90,7 @@ const translationOptionsSchema = z.object({
 export const sessionConfigSchema = z
   .object({
     outputMode: z.enum(['source', 'translation', 'speech']).optional(),
-    s2sModel: z.enum([...REALTIME_S2S_MODELS, 'gpt-realtime-translate', 'gemini-4-live-translate']).nullable().optional(),
+    s2sModel: z.enum([...REALTIME_S2S_MODELS, ...DIRECT_TRANSLATORS]).nullable().optional(),
     speechTargetLanguage: z.string().min(1).max(32).optional(),
     speechOutputDeviceId: z.string().max(512).optional(),
     speechVoice: z.string().max(256).optional(),
@@ -287,6 +288,8 @@ const errorCodes = [
   'recognitionTimeout',
   'recognitionInvalidResponse',
   'recognitionClosed',
+  'recognitionOutputLimit',
+  'recognitionFailed',
   'recognitionBufferOverflow',
   'vadUnavailable',
   'translationProviderUnavailable',
@@ -294,6 +297,7 @@ const errorCodes = [
   'translationRateLimited',
   'translationNetworkUnavailable',
   'translationTimeout',
+  'translationOutputTooLong',
   'glossaryUnsupported',
   'glossaryBudgetExceeded',
   'translationInvalidResponse',

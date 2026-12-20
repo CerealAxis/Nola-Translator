@@ -32,6 +32,7 @@ struct Session {
     id: String,
     browser: bool,
     meeting: Option<String>,
+    archive_failed: bool,
     pipeline: Value,
     translation_binding: Option<String>,
     relay: Option<relay::Relay>,
@@ -49,6 +50,13 @@ pub(crate) async fn active() -> bool {
 }
 fn publish(app: &AppHandle, data: &Value) -> Result<(), String> {
     app.emit("engine:event", json!([data])).map_err(err)
+}
+
+pub(crate) fn warn_archive(app: &AppHandle, reported: &mut bool) {
+    if !*reported {
+        *reported = true;
+        let _ = app.emit_to("main", "engine:event", json!([{"type":"transcriptSaveFailed"}]));
+    }
 }
 async fn request(app: &AppHandle, lease: &str, channel: &str, args: &[Value]) -> Reply {
     let id = Uuid::new_v4().to_string();
@@ -87,7 +95,7 @@ pub async fn stop(app: &AppHandle) {
 }
 
 async fn close(app: &AppHandle, lease: &str, force: bool) -> Reply {
-    let Some(session) = SESSIONS.lock().await.remove(lease) else {
+    let Some(mut session) = SESSIONS.lock().await.remove(lease) else {
         return Ok(Value::Null);
     };
     let mut result = Ok(());
@@ -100,7 +108,11 @@ async fn close(app: &AppHandle, lease: &str, force: bool) -> Reply {
         if let Some(id) = &session.meeting {
             let root = &app.state::<Desktop>().root;
             result = if session.active {
-                stores::finish(root, id, force)
+                if let Err(error) = stores::finish(root, id, force || session.archive_failed) {
+                    eprintln!("realtime archive finish: {error}");
+                    warn_archive(app, &mut session.archive_failed);
+                }
+                Ok(())
             } else {
                 stores::abandon(root, id)
             };
@@ -149,9 +161,9 @@ async fn activate(app: &AppHandle, lease: &str) -> Reply {
 }
 
 async fn event(app: &AppHandle, lease: &str, event: &Value) -> Reply {
-    let sessions = SESSIONS.lock().await;
+    let mut sessions = SESSIONS.lock().await;
     let session = sessions
-        .get(lease)
+        .get_mut(lease)
         .filter(|s| s.active && !s.browser)
         .ok_or(STALE)?;
     if let Some(id) = event["sessionId"].as_str() {
@@ -182,7 +194,10 @@ async fn event(app: &AppHandle, lease: &str, event: &Value) -> Reply {
                 rows.drain(..rows.len() - 2048);
             }
             if let Some(id) = &session.meeting {
-                stores::record(&app.state::<Desktop>().root, id, segment)?;
+                if let Err(error) = stores::record(&app.state::<Desktop>().root, id, segment) {
+                    eprintln!("realtime archive: {error}");
+                    warn_archive(app, &mut session.archive_failed);
+                }
             }
         }
         "status" if event["code"] == "paused" => {
@@ -262,6 +277,7 @@ async fn create(app: &AppHandle, lease: &str, mut body: Value, config: &Value) -
             Session {
                 id: id.into(),
                 meeting,
+                archive_failed: false,
                 pipeline,
                 translation_binding: config["translationBinding"].as_str().map(str::to_owned),
                 relay,

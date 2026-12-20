@@ -1,5 +1,6 @@
 import { useEffect, useRef } from 'react'
 import { notifyError } from '@/components/primitives/notify'
+import { stores, useStore } from '@/store'
 import { useI18n, type TranslationKey } from '@/i18n'
 import { SUPPORT_ERROR_CATALOG, supportErrorCodeForCause } from '../../../shared/error-catalog'
 import { hasDesktopTranslation } from '../../../shared/i18n/desktop'
@@ -11,8 +12,15 @@ function errorCopy(error: MeetingModeSnapshot['error']): TranslationKey | undefi
   if (key === 'session.speechLanguageUnavailable') return key
   if (key === 'session.slotBusy') return 'meeting.busy'
   if (error?.code === 'modelNotLoaded') return 'meeting.modelNotReady'
-  const code = supportErrorCodeForCause(error?.code)
+  const code = supportErrorCodeForCause(error?.code ?? key)
   return code !== 'ERR-999' ? SUPPORT_ERROR_CATALOG[code].messageKey : key ? 'meeting.pipelineFailed' : undefined
+}
+
+export function MeetingTaskNotice() {
+  const failure = useStore(stores.session, state => state.meeting?.taskFailure)
+  const game = useStore(stores.session, state => state.meeting?.surface === 'game')
+  useMeetingErrorNotice(failure, game)
+  return null
 }
 
 export function useMeetingErrorNotice(error: MeetingModeSnapshot['error'], game = false): void {
@@ -28,9 +36,10 @@ export function useMeetingErrorNotice(error: MeetingModeSnapshot['error'], game 
         : game && key === 'meeting.stopFailed' ? 'notice.gameStopFailed'
         : key === 'meeting.pipelineFailed' ? interrupted : key)
       const detail = /\{\w+\}/.test(message) ? t(interrupted) : message
+      const supportCode = supportErrorCodeForCause(error?.code ?? error?.key)
       notifyError(t(game ? 'notice.voice' : 'notice.meeting'), {
         description: direction ? [t(direction === 'uplink' ? 'meeting.uplink' : 'meeting.downlink'), detail].join(' · ') : detail,
-        supportCode: error?.code ? supportErrorCodeForCause(error.code) : undefined,
+        supportCode: supportCode === 'ERR-999' ? undefined : supportCode,
       })
     }
     lastError.current = identity

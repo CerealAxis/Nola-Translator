@@ -151,8 +151,14 @@ export async function storeInvoke(channel: string, args: unknown[], invoke: Invo
       }
       return invoke(channel, [config])
     }
-    case 'meeting:draft':
-      return invoke(channel, [...args, resolveUiLanguage((await settings(invoke)).current.uiLanguage, navigator.language)])
+    case 'meeting:draft': {
+      const { current } = await settings(invoke)
+      const result = await invoke(channel, [...args, resolveUiLanguage(current.uiLanguage, navigator.language)])
+      const [binding] = args
+      if (typeof binding !== 'string' || !binding.startsWith('custom:')) return result
+      const { gatewayGenerate } = await import('../gateway')
+      return gatewayGenerate(invoke, current, binding, result as import('ai').ModelMessage[], AbortSignal.timeout(120_000))
+    }
     case 'app:get-settings':
       await writes
       return (await settings(invoke)).current

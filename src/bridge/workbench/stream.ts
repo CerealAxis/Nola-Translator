@@ -70,7 +70,7 @@ function transport(invoke: Invoke, model: string, lifetime: AbortSignal): typeof
     })
     signal.addEventListener('abort', abort, { once: true })
     if (signal.aborted) abort()
-    else void invoke('app:language-model:fetch', [{ id, model, body }]).then(() => {
+    else void invoke('model-gateway:chat', [{ id, model, body }]).then(() => {
       success = true
       finish()
     }, error => {

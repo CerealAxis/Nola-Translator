@@ -4,7 +4,7 @@ import { RotateCcw } from 'lucide-react'
 import { Input } from '@/components/ui/input'
 import { useI18n } from '@/i18n'
 import { updateSettings, stores, useStore } from '@/store'
-import { DEFAULT_COMPUTE_SETTINGS, type ComputeSettings } from '../../../../shared/compute'
+import { DEFAULT_COMPUTE_SETTINGS, translationLimits, type ComputeSettings } from '../../../../shared/compute'
 import { SettingsRow } from '../SettingsRow'
 import { SettingGroup, SettingSelect, type SettingsPanelProps } from '../SettingsPage'
 import { TooltipHint } from '@/components/ui/tooltip'
@@ -44,31 +44,61 @@ export function PerformanceTab({ settings }: SettingsPanelProps) {
   const save = (patch: Partial<ComputeSettings>) => {
     void updateSettings({ compute: patch }).catch(() => undefined)
   }
-  const numeric = (field: 'reservedVramMb' | 'cpuThreads' | 'gpuLayers' | 'contextSize', label: string, desc: string, min: number, max: number) =>
-    <SettingsRow descriptionTooltip label={label} desc={desc}><NumberSetting value={compute[field]} min={min} max={max} label={label} resetLabel={field === 'reservedVramMb' || field === 'cpuThreads' ? c.restore : undefined} defaultValue={DEFAULT_COMPUTE_SETTINGS[field]} onSave={value => save({ [field]: value })} /></SettingsRow>
+  function loaderLimits(engine: Exclude<ComputeSettings['translationEngine'], 'auto'>, name: string) {
+    const limits = translationLimits(compute, engine)
+    const overrides = compute.translationLimits?.[engine]
+    function field(key: 'contextSize' | 'maxOutputTokens', label: string, hint: string) {
+      const commit = (value?: number) => {
+        const next = { ...overrides }
+        if (value === undefined) delete next[key]
+        else next[key] = value
+        save({ translationLimits: { ...compute.translationLimits, [engine]: next } })
+      }
+      return <SettingsRow descriptionTooltip label={label} desc={hint}>
+        <NumberSetting label={name + ' ' + label} value={limits[key]} min={1}
+          placeholder={t('compute.nativeDefault')} max={engine === 'crisp' ? 2147483647 : undefined} onSave={commit}
+          resetLabel={overrides?.[key] === undefined ? undefined : c.restore} onReset={() => commit()} />
+      </SettingsRow>
+    }
+    return <>
+      {engine !== 'crisp' && field('contextSize', c.context, c.contextHint)}
+      {field('maxOutputTokens', t('settings.maxOutputTokens'), t('compute.outputHint'))}
+    </>
+  }
+  const numeric = (field: 'reservedVramMb' | 'cpuThreads' | 'gpuLayers' | 'contextSize', label: string, desc: string, min: number, max?: number) =>
+    <SettingsRow descriptionTooltip label={label} desc={desc}><NumberSetting value={compute[field]} min={min} max={max} label={label} resetLabel={field === 'reservedVramMb' || field === 'cpuThreads' || field === 'contextSize' ? c.restore : undefined} defaultValue={DEFAULT_COMPUTE_SETTINGS[field]} onSave={value => save({ [field]: value })} /></SettingsRow>
   return <div className="settings-panel">
-    {usesTorch ? <SettingGroup legend="PyTorch">
-      <SettingsRow descriptionTooltip label={c.precision} desc={c.precisionHint}><SettingSelect ariaLabel={c.precision} value={compute.precision} options={[{ value: 'auto', label: c.automatic }, ...['fp32', 'fp16', 'bf16'].map(value => ({ value, label: value.toUpperCase() }))]} onChange={value => save({ precision: value as ComputeSettings['precision'] })} /></SettingsRow>
-      <SettingsRow descriptionTooltip label={c.quantization} desc={c.quantHint}><SettingSelect ariaLabel={c.quantization} value={compute.quantization} options={[{ value: 'auto', label: c.automatic }, { value: 'none', label: c.none }, { value: 'nf4', label: 'NF4' }, { value: '8bit', label: '8bit' }]} onChange={value => save({ quantization: value as ComputeSettings['quantization'] })} /></SettingsRow>
-    </SettingGroup> : null}
     <SettingGroup legend={t('compute.memoryCpu')}>
       {numeric('reservedVramMb', c.reserve, c.reserveHint, 256, 65536)}
       {numeric('cpuThreads', c.threads, c.threadsHint, 0, 256)}
+      {numeric('contextSize', t('compute.defaultContext'), c.contextHint, 1)}
     </SettingGroup>
-    {usesLlama ? <SettingGroup legend="llama.cpp">
+    <SettingGroup legend="PyTorch">
+      {loaderLimits('pytorch', 'PyTorch')}
+      {usesTorch && <>
+      <SettingsRow descriptionTooltip label={c.precision} desc={c.precisionHint}><SettingSelect ariaLabel={c.precision} value={compute.precision} options={[{ value: 'auto', label: c.automatic }, ...['fp32', 'fp16', 'bf16'].map(value => ({ value, label: value.toUpperCase() }))]} onChange={value => save({ precision: value as ComputeSettings['precision'] })} /></SettingsRow>
+      <SettingsRow descriptionTooltip label={c.quantization} desc={c.quantHint}><SettingSelect ariaLabel={c.quantization} value={compute.quantization} options={[{ value: 'auto', label: c.automatic }, { value: 'none', label: c.none }, { value: 'nf4', label: 'NF4' }, { value: '8bit', label: '8bit' }]} onChange={value => save({ quantization: value as ComputeSettings['quantization'] })} /></SettingsRow>
+      </>}
+    </SettingGroup>
+    <SettingGroup legend="llama.cpp">
+      {loaderLimits('llama', 'llama.cpp')}
+      {usesLlama && <>
       {numeric('gpuLayers', c.layers, c.layersHint, -1, 1000)}
-      {numeric('contextSize', c.context, c.contextHint, 512, 32768)}
       <SettingsRow descriptionTooltip label={c.flash} desc={c.flashHint}><SettingSelect ariaLabel={c.flash} value={compute.flashAttention} options={[{ value: 'auto', label: c.automatic }, { value: 'on', label: c.on }, { value: 'off', label: c.off }]} onChange={value => save({ flashAttention: value as ComputeSettings['flashAttention'] })} /></SettingsRow>
-    </SettingGroup> : null}
+      </>}
+    </SettingGroup>
+    <SettingGroup legend="ONNX">{loaderLimits('onnx', 'ONNX')}</SettingGroup>
+    <SettingGroup legend="Crisp">{loaderLimits('crisp', 'Crisp')}</SettingGroup>
   </div>
 }
 
-function NumberSetting({ value, min, max, label, resetLabel, defaultValue, onSave }: { value: number; min: number; max: number; label: string; resetLabel?: string; defaultValue: number; onSave: (value: number) => void }) {
+function NumberSetting({ value, min, max, placeholder, label, resetLabel, defaultValue, onReset, onSave }: { value?: number; min: number; max?: number; placeholder?: string; label: string; resetLabel?: string; defaultValue?: number; onReset?: () => void; onSave: (value: number) => void }) {
   const [draft, setDraft] = useState<string | null>(null)
-  return <div style={{ position: 'relative' }}><Input className="compute-number" style={resetLabel ? { paddingRight: '2.5rem' } : undefined} type="number" aria-label={label} min={min} max={max} step={1} value={draft ?? String(value)}
+  return <div style={{ position: 'relative' }}><Input className="compute-number" style={resetLabel ? { paddingRight: '2.5rem' } : undefined} type="number" aria-label={label} min={min} max={max} step={1} placeholder={placeholder} value={draft ?? String(value ?? '')}
     onChange={e => setDraft(e.target.value)} onBlur={() => {
       const next = Number(draft)
-      if (draft !== null && draft !== '' && Number.isInteger(next) && next >= min && next <= max) onSave(next)
+      if (draft === '' && onReset) onReset()
+      else if (draft !== null && Number.isSafeInteger(next) && next >= min && (max === undefined || next <= max)) onSave(next)
       setDraft(null)
-    }} onKeyDown={e => { if (e.key === 'Enter') e.currentTarget.blur() }} />{resetLabel ? <TooltipHint content={resetLabel}><button type="button" aria-label={`${resetLabel} ${label}`} onMouseDown={e => e.preventDefault()} onClick={() => { setDraft(null); onSave(defaultValue) }} style={{ position: 'absolute', right: '0.5rem', top: '50%', transform: 'translateY(-50%)', background: 'transparent', border: 0, cursor: 'pointer', color: 'inherit' }}><RotateCcw size={16} /></button></TooltipHint> : null}</div>
+    }} onKeyDown={e => { if (e.key === 'Enter') e.currentTarget.blur() }} />{resetLabel ? <TooltipHint content={resetLabel}><button type="button" aria-label={`${resetLabel} ${label}`} onMouseDown={e => e.preventDefault()} onClick={() => { setDraft(null); if (onReset) onReset(); else if (defaultValue !== undefined) onSave(defaultValue) }} style={{ position: 'absolute', right: '0.5rem', top: '50%', transform: 'translateY(-50%)', background: 'transparent', border: 0, cursor: 'pointer', color: 'inherit' }}><RotateCcw size={16} /></button></TooltipHint> : null}</div>
 }

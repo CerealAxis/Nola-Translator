@@ -51,7 +51,7 @@ export function RuntimeOperationNotice() {
         })
         return
       }
-      if (!current.runtimeBusy && cause) {
+      if (current.runtimeChecking && !current.runtimeBusy && cause) {
         const pythonFailed = current.runtimes?.python?.reason === cause.message
         notifyError(t('runtime.operationFailed', { action: t('runtime.recheck') }), {
           cause,

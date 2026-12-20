@@ -1,6 +1,11 @@
 import type { ScreenBlurPatch, ScreenConfig, ScreenRegion, ScreenTextBlock } from '../shared/screen-translation'
 import { normalizeThrownError } from '../shared/ipc-error'
 
+const blockedTranslationCodes = new Set(['GTW-001', 'ARG-004', 'MDL-003', 'MDL-018', 'MDL-019', 'MDL-024', 'MDL-025'])
+export function translationUnavailable(error: unknown): boolean {
+  return blockedTranslationCodes.has(normalizeThrownError(error).supportCode ?? '')
+}
+
 export interface OcrBlock {
   text: string;
   quad: number[][];
@@ -9,17 +14,17 @@ export interface OcrBlock {
   patches?: ScreenBlurPatch[];
 }
 interface RegionRevision {
+  action?: { reported: boolean };
   lastText: string;
   blocks: ScreenTextBlock[];
   keys: string[];
 }
 
-const transientTranslationFailures = new Set(['ENG-004', 'MT-011', 'MT-014', 'NET-008', 'NET-009'])
-
 export class ScreenPipeline {
   private readonly regions = new Map<string, RegionRevision>()
   private readonly cache = new Map<string, string>()
-  private readonly pending: Array<{ region: RegionRevision; index: number; retried?: true }> = []
+  private readonly pending: Array<{ region: RegionRevision; index: number }> = []
+  private unavailableReported = false
   private readonly abort = new AbortController()
   private revision = 0
   private translating = false
@@ -34,7 +39,7 @@ export class ScreenPipeline {
     return [...this.regions.values()].flatMap(region => region.blocks.map(block => ({ ...block })))
   }
 
-  update(region: ScreenRegion, input: OcrBlock[], width: number, height: number, force = false): void {
+  update(region: ScreenRegion, input: OcrBlock[], width: number, height: number, action?: RegionRevision['action']): void {
     if (this.abort.signal.aborted) return
     const boxes = input.filter(item => /[\p{L}\p{N}]/u.test(item.text) && item.quad.length === 4).map(bounds)
       .filter(box => {
@@ -63,7 +68,7 @@ export class ScreenPipeline {
         lineHeight: (block.lineHeight ?? sourceLineHeight(block)) / height * region.height,
         ink: block.ink, patches }
     })
-    if (previous && !force && blocks.length === previous.blocks.length && text
+    if (previous && !action && blocks.length === previous.blocks.length && text
       && editDistanceBelow(previous.lastText, text, this.config.textChangeThreshold)
       && blocks.every((block, index) => sameRecognizedBlock(previous.blocks[index], block, this.config.textChangeThreshold))) {
       previous.lastText = text
@@ -75,7 +80,7 @@ export class ScreenPipeline {
       return
     }
     this.revision++
-    this.replace(region.id, text, blocks)
+    this.replace(region.id, text, blocks, action)
   }
 
   refreshRules(): void {
@@ -96,14 +101,14 @@ export class ScreenPipeline {
     return JSON.stringify([this.signature(text), text])
   }
 
-  private replace(id: string, text: string, blocks: ScreenTextBlock[]): void {
+  private replace(id: string, text: string, blocks: ScreenTextBlock[], action?: RegionRevision['action']): void {
     const previous = this.regions.get(id)
     if (previous) {
       for (let i = this.pending.length - 1; i >= 0; i--) {
         if (this.pending[i].region === previous) this.pending.splice(i, 1)
       }
     }
-    const region = { lastText: text, blocks, keys: blocks.map(block => this.key(block.text)) }
+    const region = { lastText: text, blocks, action, keys: blocks.map(block => this.key(block.text)) }
     this.regions.set(id, region)
     blocks.forEach((block, index) => {
       block.translation = this.cache.get(region.keys[index])
@@ -128,6 +133,7 @@ export class ScreenPipeline {
             const cached = this.cache.get(key)
             // Cancelling each OCR revision can restart the local model worker.
             const result = cached ?? await this.translate(block.text, signal)
+            if (cached === undefined) this.unavailableReported = false
             if (!signal.aborted && this.key(block.text) === key) {
               this.cache.set(key, result)
               if (this.cache.size > 256) {
@@ -141,11 +147,11 @@ export class ScreenPipeline {
             }
           } catch (error) {
             if (isCurrent()) {
-              const failure = normalizeThrownError(error)
-              if (!task.retried && failure.retryable && failure.supportCode && transientTranslationFailures.has(failure.supportCode)) {
-                this.pending.push({ region, index, retried: true })
-              } else {
-                block.status = 'error'
+              block.status = 'error'
+              const blocked = translationUnavailable(error)
+              if (region.action ? !region.action.reported : blocked && !this.unavailableReported) {
+                if (region.action) region.action.reported = true
+                if (blocked) this.unavailableReported = true
                 this.failed(error)
               }
             }

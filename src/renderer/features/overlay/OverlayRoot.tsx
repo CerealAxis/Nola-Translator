@@ -29,11 +29,8 @@ import { maskSubtitleTracks } from '../../../shared/subtitle-word-rules'
  */
 
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
-import type { CSSProperties, ReactNode } from 'react'
 
 import { Button } from '@/components/ui/button'
-import { Card } from '@/components/ui/card'
-import { Lock, Minus, Monitor, Pin, PinOff, SlidersHorizontal, Unlock, X } from 'lucide-react'
 
 import { DEFAULT_SETTINGS, NO_TRANSLATION_LANGUAGE } from '@/bridge'
 import { DEFAULT_MEETING_MODE } from '../../../shared/meeting-mode'
@@ -41,20 +38,12 @@ import { formatChineseCaption } from '@/chinese-script'
 import { actions, getBridge, sessionStore, stores, useStore } from '@/store'
 import { useI18n } from '@/i18n'
 import { notifyError } from '@/components/primitives/notify'
-import { failedTranslations, translationErrorReason } from '@/translation-status'
 
-import { CaptionTrack } from './CaptionTrack'
 import type { TrackLine } from './CaptionTrack'
 import { OverlayControls } from './OverlayControls'
 import { allocateCaptionLines } from './lineBudget'
-import { captionScrimColor } from './scrimColor'
-
-export const CAPTION_SCHEMES = {
-  dark: { bg: '#0d0e10', source: '#f7f7f7', target: '#d7dee8', border: 'rgba(255,255,255,0.10)', chrome: '#d7dee8' },
-  light: { bg: '#f7f7f7', source: '#1a1c22', target: '#4a5160', border: 'rgba(0,0,0,0.08)', chrome: '#4a5160' },
-} as const
-
-export type CaptionScheme = keyof typeof CAPTION_SCHEMES
+import { OverlayCaptionTracks } from './OverlayCaptionTracks'
+import { OverlayCaptionWindow } from './OverlayCaptionWindow'
 
 export function OverlayRoot() {
   const { document: words } = useWordRules()
@@ -99,7 +88,6 @@ export function OverlayRoot() {
   const [locked, setLocked] = useState(false)
   const [captionTextSelected, setCaptionTextSelected] = useState(false)
   const closeRequest = useRef(false)
-  const reportedTranslationErrors = useRef({ sessionId: null as string | null, at: new Map<string, number>(), initialized: false })
 
   /*
    * 「−」 minimizes to the taskbar; 「✕」 hides this window and leaves the session running.
@@ -126,8 +114,6 @@ export function OverlayRoot() {
 
   const appearance = overlay ?? DEFAULT_SETTINGS.overlay
   const config = sourceOnly && !meetingActive ? { ...appearance, showSource: true, showTranslation: false } : appearance
-  const scheme: CaptionScheme = config.colorScheme === 'light' ? 'light' : 'dark'
-  const palette = { ...CAPTION_SCHEMES[scheme], bg: config.backgroundColor, source: config.sourceColor, target: config.translationColor }
   const opacity = clamp(config.backgroundOpacity, 0, 1)
 
   /*
@@ -174,26 +160,6 @@ export function OverlayRoot() {
     ...(session.interim ? [session.interim] : []),
   ]
     .sort((left, right) => left.startedAtMs - right.startedAtMs)
-  const failed = orderedSegments.flatMap(segment => failedTranslations(segment).map(translation => ({ translation, segmentId: segment.segmentId })))
-  const failedSignature = failed.map(({ translation, segmentId }) => `${segmentId}:${translation.errorCode ?? 'unknown'}`).join('|')
-  useEffect(() => {
-    if (reportedTranslationErrors.current.sessionId !== session.sessionId) {
-      reportedTranslationErrors.current = { sessionId: session.sessionId, at: new Map(), initialized: false }
-    }
-    if (!reportedTranslationErrors.current.initialized) {
-      for (const { translation } of failed) reportedTranslationErrors.current.at.set(translation.errorCode ?? 'unknown', Date.now())
-      reportedTranslationErrors.current.initialized = true
-      return
-    }
-    const now = Date.now()
-    for (const { translation } of failed) {
-      const code = translation.errorCode ?? 'unknown'
-      const previous = reportedTranslationErrors.current.at.get(code) ?? 0
-      if (now - previous < 15000) continue
-      reportedTranslationErrors.current.at.set(code, now)
-      notifyError(t('notice.translation'), { description: translationErrorReason(t, translation) })
-    }
-  }, [failedSignature, session.sessionId, t])
   const sourceTrackLines = orderedSegments.flatMap((segment): TrackLine[] =>
     segment.sourceText ? [{ key: segment.segmentId, ...speakerOf(segment as typeof meetingRows[number]), text: `${meetingActive && !gameVoice ? `${labelOf(segment as typeof meetingRows[number])} · ` : ''}${formatChineseCaption(segment.sourceText, segment.sourceLanguage ?? sourceLanguage)}` }] : [])
   const translatedTrackLines = orderedSegments.map((segment): TrackLine => {
@@ -309,175 +275,82 @@ export function OverlayRoot() {
     })
   }, [t])
 
-  /**
-   * CSS custom properties. The glass's whole palette and typography enters
-   * `caption-card.css` from here.
-   */
-  const cardStyle = {
-    '--overlay-background-color': palette.bg,
-    '--overlay-background-alpha': `${Math.round(opacity * 100)}%`,
-    '--overlay-scrim-color': captionScrimColor(palette.bg, opacity, scheme),
-    '--overlay-source-color': palette.source,
-    '--overlay-translation-color': palette.target,
-    '--overlay-font-size': `${config.fontSize}px`,
-    '--overlay-font-weight': config.fontWeight,
-    '--overlay-line-height': config.lineHeight,
-    '--overlay-translation-font-size': `${config.translationFontSize}px`,
-    '--overlay-translation-font-weight': config.translationFontWeight,
-    '--overlay-translation-line-height': config.translationLineHeight,
-  } as CSSProperties
-
   return (
-    <main data-slot="overlay-root" className="nola-overlay-window">
-      <section
-        ref={cardRef}
-        data-slot="caption-surface"
-        data-scheme={scheme}
-        data-locked={locked ? 'true' : 'false'}
-        data-hover={hovered || menuOpen ? 'true' : 'false'}
-        data-text-selected={locked && captionTextSelected ? 'true' : 'false'}
-        data-layout={config.layout}
-        data-bilingual={config.showSource && config.showTranslation ? 'true' : 'false'}
-        data-transparent={opacity <= 0 ? 'true' : 'false'}
-        className="nola-caption-card"
-        style={cardStyle}
-        onPointerDownCapture={() => {
-          const selection = window.getSelection()
-          const card = cardRef.current
-          if (selection && !selection.isCollapsed && selection.rangeCount > 0
-            && card?.contains(selection.getRangeAt(0).commonAncestorContainer)) {
-            selection.removeAllRanges()
-          }
-        }}
-      >
-        <div ref={stageRef} className="nola-caption-stage">
-          {hasCaption ? (
-            <>
-              {/*
-               * Keyed on sessionId: a new session mounts a fresh track, so the
-               * previous session's folded stream cannot bleed into it.
-               */}
-              {config.showSource ? (
-                <CaptionTrack
-                  key={`source-${session.sessionId ?? 'idle'}-${config.layout}`}
-                  kind="source"
-                  lines={maskSubtitleTracks(wordRules, sourceTrackLines, sourceLanguage, subtitleScenario)}
-                  maxLines={sourceLines}
-                  layout={config.layout}
-                />
-              ) : null}
+    <OverlayCaptionWindow
+      config={config}
+      opacity={opacity}
+      locked={locked}
+      hovered={hovered || menuOpen}
+      textSelected={captionTextSelected}
+      cardRef={cardRef}
+      stageRef={stageRef}
+      onPointerDownCapture={() => {
+        const selection = window.getSelection()
+        const card = cardRef.current
+        if (selection && !selection.isCollapsed && selection.rangeCount > 0
+          && card?.contains(selection.getRangeAt(0).commonAncestorContainer)) {
+          selection.removeAllRanges()
+        }
+      }}
+      onPosition={() => patchOverlay({ mode: config.mode === 'top' ? 'bottom' : 'top' })}
+      onLock={toggleLock}
+      onPin={() => patchOverlay({ alwaysOnTop: !config.alwaysOnTop })}
+      onAppearance={openAppearanceSettings}
+      onMinimize={() => {
+        const bridge = getBridge()
+        if (!bridge) return
+        void bridge.overlay.minimize().catch((error: unknown) => {
+          notifyError(t('overlay.minimizeFailed'), { cause: error })
+        })
+      }}
+      onClose={() => void closeOverlay()}
+      controls={!meetingActive ? <OverlayControls active={active} locked={locked} /> : !locked ? <div className="nola-caption-controls"><Button variant="secondary" size="sm" onClick={() => void getBridge()?.meetingMode?.setPaused(!meeting?.paused).catch(error => notifyError(t(meeting?.paused ? 'notice.resume' : 'notice.pause'), { cause: error }))}>{t(meeting?.paused ? 'workspace.resume' : 'workspace.pause')}</Button></div> : null}
+    >
+      {hasCaption ? (
+        <OverlayCaptionTracks
+          key={`${session.sessionId ?? 'idle'}-${config.layout}`}
+          layout={config.layout}
+          source={config.showSource ? {
+            lines: maskSubtitleTracks(wordRules, sourceTrackLines, sourceLanguage, subtitleScenario),
+            maxLines: sourceLines,
+          } : undefined}
+          translation={config.showTranslation ? {
+            lines: maskSubtitleTracks(wordRules, effectiveTranslationTrackLines, '*', subtitleScenario),
+            maxLines: translationLines,
+          } : undefined}
+        />
+      ) : (
+        /* The idle state is two real tracks, not an absolutely positioned
+         * layer, so it occupies the same place captions do and the display
+         * settings split the stage the same way. Typography comes entirely
+         * from `data-kind` plus the `--overlay-*` variables, so a font size
+         * chosen in appearance settings applies here too.
+         *
+         * The second line sits in the translation track, so it is English — Chinese
+         * prompt copy there reads as a translation failure. No `aria-live`:
+         * the live region belongs to the real tracks, and this is not a
+         * caption event. */
+        <>
+          {config.showSource ? (
+            <div className="nola-caption-track pointer-events-none" data-kind="source" data-layout={config.layout}>
+              <div className="nola-caption-track-flow">
+                <p className="nola-caption-entry">{t('overlay.notStarted')}</p>
+              </div>
+            </div>
+          ) : null}
 
-              {config.showTranslation ? (
-                <div className="nola-caption-translations">
-                  <CaptionTrack
-                    key={`translation-${session.sessionId ?? 'idle'}-${config.layout}`}
-                    kind="translation"
-                    lines={maskSubtitleTracks(wordRules, effectiveTranslationTrackLines, '*', subtitleScenario)}
-                    maxLines={translationLines}
-                    layout={config.layout}
-                  />
+          {config.showTranslation ? (
+            <div className="nola-caption-translations">
+              <div className="nola-caption-track pointer-events-none" data-kind="translation" data-layout={config.layout}>
+                <div className="nola-caption-track-flow">
+                  <p className="nola-caption-entry">{t('overlay.notStartedHint')}</p>
                 </div>
-              ) : null}
-            </>
-          ) : (
-            /* The idle state is two real tracks, not an absolutely positioned
-             * layer, so it occupies the same place captions do and the display
-             * settings split the stage the same way. Typography comes entirely
-             * from `data-kind` plus the `--overlay-*` variables, so a font size
-             * chosen in appearance settings applies here too.
-     *
-     * The second line sits in the translation track, so it is English — Chinese
-             * prompt copy there reads as a translation failure. No `aria-live`:
-             * the live region belongs to the real tracks, and this is not a
-             * caption event. */
-            <>
-              {config.showSource ? (
-                <div className="nola-caption-track pointer-events-none" data-kind="source" data-layout={config.layout}>
-                  <div className="nola-caption-track-flow">
-                    <p className="nola-caption-entry">{t('overlay.notStarted')}</p>
-                  </div>
-                </div>
-              ) : null}
-
-              {config.showTranslation ? (
-                <div className="nola-caption-translations">
-                  <div className="nola-caption-track pointer-events-none" data-kind="translation" data-layout={config.layout}>
-                    <div className="nola-caption-track-flow">
-                      <p className="nola-caption-entry">{t('overlay.notStartedHint')}</p>
-                    </div>
-                  </div>
-                </div>
-              ) : null}
-            </>
-          )}
-        </div>
-
-        {/* Fade scrims: siblings of the stage, not a mask on the scroll container. */}
-        <div className="nola-caption-scrim" data-edge="top" aria-hidden="true" />
-        <div className="nola-caption-scrim" data-edge="bottom" aria-hidden="true" />
-
-        {/*
-         * Position · lock · pin │ appearance · minimize · close. The divider
-         * splits changing how the window sits from changing whether it is
-         * there at all.
-         */}
-        <div role="group" className="nola-caption-actions" aria-label={t('overlay.title')}>
-          <GhostButton
-            label={t('overlay.position')}
-            active={config.mode === 'top'}
-            onClick={() => patchOverlay({ mode: config.mode === 'top' ? 'bottom' : 'top' })}
-            color={palette.chrome}
-          >
-            <Monitor aria-hidden="true" />
-          </GhostButton>
-          <GhostButton
-            label={locked ? t('overlay.unlock') : t('overlay.lock')}
-            active={locked}
-            onClick={toggleLock}
-            color={palette.chrome}
-          >
-            {locked ? <Lock aria-hidden="true" /> : <Unlock aria-hidden="true" />}
-          </GhostButton>
-          <GhostButton
-            label={config.alwaysOnTop ? t('overlay.unpin') : t('overlay.pin')}
-            active={config.alwaysOnTop}
-            onClick={() => patchOverlay({ alwaysOnTop: !config.alwaysOnTop })}
-            color={palette.chrome}
-          >
-            {config.alwaysOnTop ? <Pin aria-hidden="true" /> : <PinOff aria-hidden="true" />}
-          </GhostButton>
-
-          <span className="nola-caption-divider" aria-hidden="true" />
-
-          <GhostButton
-            label={t('overlay.style')}
-            onClick={openAppearanceSettings}
-            color={palette.chrome}
-          >
-            <SlidersHorizontal aria-hidden="true" />
-          </GhostButton>
-          <GhostButton
-            label={t('overlay.minimize')}
-            onClick={() => {
-              const bridge = getBridge()
-              if (!bridge) return
-              void bridge.overlay.minimize().catch((error: unknown) => {
-                notifyError(t('overlay.minimizeFailed'), { cause: error })
-              })
-            }}
-            color={palette.chrome}
-          >
-            <Minus aria-hidden="true" />
-          </GhostButton>
-          <GhostButton label={t('overlay.close')} onClick={() => void closeOverlay()} color={palette.chrome}>
-            <X aria-hidden="true" />
-          </GhostButton>
-        </div>
-
-        {!meetingActive ? <OverlayControls active={active} locked={locked} /> : !locked ? <div className="nola-caption-controls"><Button variant="secondary" size="sm" onClick={() => void getBridge()?.meetingMode?.setPaused(!meeting?.paused).catch(error => notifyError(t(meeting?.paused ? 'notice.resume' : 'notice.pause'), { cause: error }))}>{t(meeting?.paused ? 'workspace.resume' : 'workspace.pause')}</Button></div> : null}
-
-      </section>
-    </main>
+              </div>
+            </div>
+          ) : null}
+        </>
+      )}
+    </OverlayCaptionWindow>
   )
 }
 
@@ -500,48 +373,4 @@ export function withAlpha(hex: string, alpha: number): string {
   const g = Number.parseInt(value.slice(2, 4), 16)
   const b = Number.parseInt(value.slice(4, 6), 16)
   return `rgba(${r}, ${g}, ${b}, ${clamp(alpha, 0, 1)})`
-}
-
-/**
- * Icon button in the overlay action row. Geometry lives in `caption-card.css`.
- *
- * The colour is the window's own palette rather than `--foreground`: this
- * window does not follow the app theme, and a theme colour would give black on
- * black against the dark glass.
- */
-function GhostButton({
-  label,
-  onClick,
-  color,
-  children,
-  className,
-  active,
-}: {
-  label: string
-  onClick: () => void
-  color: string
-  /** No children makes this a text-only action. */
-  children?: ReactNode
-  className?: string
-  /** An active action lights up in the accent colour; see `[data-active]` in `caption-card.css`. */
-  active?: boolean
-}) {
-  /*
-   * No inline colour when active: an inline style outranks any stylesheet rule
-   * and would override the accent colour from `[data-active]`.
-   */
-  return (
-    <Button
-      variant="secondary"
-      size={children ? 'icon' : 'sm'}
-      onClick={onClick}
-      tooltip={label} aria-label={label}
-      aria-pressed={active}
-      data-active={active ? 'true' : 'false'}
-      className={['nola-caption-action', className ?? ''].filter(Boolean).join(' ')}
-      style={active ? undefined : { color }}
-    >
-      {children ?? label}
-    </Button>
-  )
 }

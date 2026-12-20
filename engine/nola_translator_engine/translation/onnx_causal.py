@@ -161,8 +161,8 @@ class OnnxCausalTranslationRuntime:
         model_dir: Path,
         *,
         device: str = "auto",
-        context_size: int = 2_048,
-        max_new_tokens: int = 512,
+        context_size: int = 8_192,
+        max_new_tokens: int | None = None,
         threads: int = 0,
         allow_cpu_fallback: bool = True,
     ) -> None:
@@ -284,7 +284,7 @@ class OnnxCausalTranslationRuntime:
         rendered = prompt if self.gemma else render_hymt3_chat(bundle.chat_template, prompt)
         encoded = bundle.tokenizer.encode(rendered, add_special_tokens=False)
         prompt_ids = list(encoded.ids)
-        budget = min(self.max_new_tokens, self.context_size - len(prompt_ids))
+        budget = min(self.max_new_tokens or self.context_size, self.context_size - len(prompt_ids))
         if budget < 1:
             raise ValueError("翻译原文超过模型上下文长度，请缩短原文或增大上下文窗口。")
 

@@ -21,6 +21,15 @@ export type Bounds = { id: string; name: string; identity: string; x: number; y:
   focused: boolean; minimized: boolean; display: NonNullable<ScreenConfig['display']>; cursor: { x: number; y: number } }
 export const desktop = <T = void>(channel: string, ...args: unknown[]) => native<T>('desktop', { channel, args })
 const uuid = () => crypto.randomUUID()
+const transientTranslationFailures = new Set(['ENG-004', 'MT-011', 'MT-014', 'MT-015', 'NET-008', 'NET-009'])
+function ocrIssue(code: string): ScreenError | undefined {
+  switch (code) {
+    case 'modelNotLoaded': return 'ocrNotReady'
+    case 'modelMissing': return 'ocrMissing'
+    case 'modelCorrupt': return 'ocrCorrupt'
+    case 'runtimeUnavailable': return 'ocrRuntimeUnavailable'
+  }
+}
 const owner = () => getCurrentWindow().label === 'main'
 export const transientGameId = '00000000-0000-4000-8000-000000000000'
 
@@ -51,8 +60,15 @@ export async function translation(invoke: Invoke, config: ScreenConfig, gameId?:
       const terms = resolveGlossaryTerms(glossary, { text: protection.matchText,
         targetLanguage: target, context, selection: prepared.glossary }).terms
       signal.throwIfAborted()
-      const result = await invoke('app:direct-model', [{ id: uuid(), kind: 'mt', model, taskMode: 'realtime',
-        text: protection.text, source, target, glossary: terms }, false]) as { text: string }
+      const request = () => invoke('model-gateway:infer', [{ id: uuid(), kind: 'mt', model, taskMode: 'realtime',
+        ...(context.scenario === 'game' ? { scenario: 'game' } : { textScene: 'screen' }),
+        text: protection.text, source, target, glossary: terms }, false]) as Promise<{ text: string }>
+      const result = await request().catch(error => {
+        signal.throwIfAborted()
+        const failure = normalizeThrownError(error)
+        if (!failure.retryable || !transientTranslationFailures.has(failure.supportCode ?? '')) throw error
+        return request()
+      })
       signal.throwIfAborted()
       return prepared.finish(protection.restore(result.text))
     },
@@ -68,6 +84,7 @@ class Controller {
   state: ScreenSnapshot = { status: 'ready', sessionId: uuid(), config: screenConfigSchema.parse({}), epoch: 0, blocks: [],
     presets: [], frames: 0, ocrMs: 0, translationMs: 0, shortcutError: false, overlayVisible: true }
   private pipeline?: ScreenPipeline
+  private captureRequest?: AbortController
   private translator?: Translator
   private saved?: ScreenConfig
   private draft?: ScreenRegionSet
@@ -77,7 +94,8 @@ class Controller {
   private highlight?: ReturnType<typeof setTimeout>
   private recording = false
   private resumeEdit = false
-  private manual = false
+  private manual?: { reported: boolean; retried?: boolean }
+  private sampleFailures = 0
   private once = false
   private last = 0
   private lastCursor?: { x: number; y: number }
@@ -125,7 +143,7 @@ class Controller {
     const ok = await desktop<boolean>('screen:shortcuts', this.recording ? {} : { ...this.state.config,
       cancelEdit: this.state.status === 'editing' ? 'Escape' : undefined })
     this.state.shortcutError = !ok
-    this.state.shortcutErrorId = ok ? undefined : uuid()
+    this.state.shortcutErrorId = ok ? undefined : this.state.shortcutErrorId ?? uuid()
   }
   private save() {
     return desktop('screen:write', { version: 2, config: this.saved ?? this.state.config, presets: this.state.presets,
@@ -144,10 +162,13 @@ class Controller {
   }
   private invalidate() {
     this.state.epoch++
+    this.captureRequest?.abort()
     this.pipeline?.stop()
     this.pipeline = undefined
     clearTimeout(this.timer)
     this.state.blocks = []
+    this.sampleFailures = 0
+    this.manual = undefined
     this.last = 0
     this.lastCursor = undefined
   }
@@ -161,7 +182,7 @@ class Controller {
     this.invalidate()
     clearTimeout(this.highlight)
     const ocr = this.translator?.ocr
-    if (ocr && !this.translator?.direct) await desktop('screen:release', { model: ocr }).catch(console.error)
+    if (ocr && !this.translator?.direct) await this.invoke('model-gateway:ocr-release', [{ model: ocr }]).catch(console.error)
     this.translator = undefined
     await Promise.all((['editor', 'overlay', 'toolbar', 'regions'] as Role[]).map(role => surface(role, 'close')))
     if (this.saved) this.state.config = this.saved
@@ -169,7 +190,7 @@ class Controller {
     this.bounds = undefined
     this.clearFailure()
     Object.assign(this.state, { gameId: undefined, status: 'ready', captureRegions: [], captureSize: undefined, regionsVisible: false, overlayVisible: true })
-    this.manual = this.once = false
+    this.once = false
     await this.shortcuts()
   }
   private async locate() {
@@ -202,8 +223,8 @@ class Controller {
     this.translator = await translation(this.invoke, c, state.gameId)
     const { ocr, gateway, direct } = this.translator
     if (!ocr) throw new Error('ocrMissing')
-    if (direct && gateway.state !== 'running') throw new Error('gatewayNotReady')
-    if (!direct) await desktop('screen:load', { model: ocr })
+    if (direct && ocr.startsWith('resource:') && gateway.state !== 'running') throw new Error('gatewayNotReady')
+    if (!direct || ocr.startsWith('cloud:')) await this.invoke('model-gateway:ocr-load', [{ model: ocr }])
     const target = await this.locate()
     if (c.captureMode !== 'cursor' && (c.reviewRequired || (c.captureMode === 'regions' && !c.regions.length)
       || (c.display && (c.display.width !== target.display.width || c.display.height !== target.display.height)))) {
@@ -211,7 +232,8 @@ class Controller {
       return
     }
     Object.assign(c, { sourceId: target.id, sourceName: target.name, display: target.display, windowIdentity: target.identity })
-    this.manual = this.once = once
+    this.once = once
+    if (once) this.manual = { reported: false }
     state.captureRegions = c.captureMode !== 'cursor' && c.regions.length ? c.regions : [{ id: uuid(), x: 0, y: 0, width: 1, height: 1 }]
     state.sessionId = uuid()
     state.frames = 0
@@ -225,7 +247,7 @@ class Controller {
       state.blocks = this.pipeline?.blocks() ?? []
       if (state.error === 'translationFailed' && state.blocks.every(b => b.status === 'ready')) this.clearFailure()
       void this.publish().catch(console.error)
-    }, reason => { this.failure('translationFailed', reason); void this.publish().catch(console.error) }, () => this.translator?.revision ?? '')
+    }, reason => this.failure('translationFailed', reason), () => this.translator?.revision ?? '')
     await this.publish()
     await surface('toolbar', 'show')
     void this.sample(state.epoch)
@@ -234,6 +256,8 @@ class Controller {
     const s = this.state, c = s.config, pipeline = this.pipeline
     if (!pipeline || s.epoch !== epoch) return
     let stage: ScreenError = 'captureFailed'
+    let loading = false
+    let action = this.manual
     try {
       const previous = this.bounds
       const b = await this.locate()
@@ -256,12 +280,13 @@ class Controller {
           this.last = 0
         }
       }
-      if (!this.manual && (this.once || c.ocrMode === 'trigger' || (c.ocrMode === 'period' && Date.now() - this.last < c.intervalMs))) return
+      if (!this.manual && (this.once || c.ocrMode === 'trigger' || (!this.sampleFailures && c.ocrMode === 'period' && Date.now() - this.last < c.intervalMs))) return
       const regions = s.captureRegions!
-      const manual = this.manual
-      this.manual = false
+      action = this.manual
+      this.manual = undefined
       this.last = Date.now()
-      const frames = await desktop<ScreenCaptureResult['frames']>('screen:capture', { id: b.id, identity: b.identity, regions, mode: c.ocrMode, manual })
+      // A failed OCR frame may already be in the native change detector's cache.
+      const frames = await desktop<ScreenCaptureResult['frames']>('screen:capture', { id: b.id, identity: b.identity, regions, mode: c.ocrMode, manual: !!action || this.sampleFailures > 0 })
       if (s.epoch !== epoch || !frames.length) return
       stage = 'ocrFailed'
       s.frames++
@@ -269,22 +294,59 @@ class Controller {
         const region = regions.find(r => r.id === frame.id)
         if (!region || s.epoch !== epoch) continue
         const start = Date.now()
-        const ocr = await desktop<ScreenOcrResult>('screen:ocr', { model: this.translator!.ocr,
-          input: { image: frame.image, overlay: true, language: c.sourceLanguage === 'zh-Hant' ? 'zh' : c.sourceLanguage } })
+        const { ocr: model, direct } = this.translator!
+        const controller = new AbortController()
+        this.captureRequest = controller
+        const recognize = () => this.recognize(model, frame.image, c.sourceLanguage, controller.signal)
+        const ocr = await recognize().catch(async error => {
+          if (s.epoch !== epoch || direct || (error instanceof Error ? error.message : String(error)) !== 'modelNotLoaded') throw error
+          loading = true
+          await this.invoke('model-gateway:ocr-load', [{ model }])
+          loading = false
+          if (s.epoch !== epoch) throw error
+          return recognize()
+        }).finally(() => {
+          if (this.captureRequest === controller) this.captureRequest = undefined
+        })
         if (s.epoch !== epoch) return
         s.ocrMs = Date.now() - start
-        pipeline.update(region, ocr.blocks, ocr.width, ocr.height, manual || c.ocrMode === 'trigger')
+        pipeline.update(region, ocr.blocks, ocr.width, ocr.height, action)
       }
+      this.sampleFailures = 0
+      if (s.error === 'captureFailed' || s.error === 'ocrFailed') this.clearFailure()
       await this.publish()
     } catch (error) {
       if (s.epoch !== epoch) return
-      this.invalidate()
-      this.failure(stage, error)
-      s.status = 'error'
-      await surface('overlay', 'hide')
+      const code = error instanceof Error ? error.message : String(error)
+      const fileError = !loading && (code === 'modelCorrupt' || code === 'modelMissing')
+      const cloudOcr = stage === 'ocrFailed' && this.translator?.ocr.startsWith('cloud:')
+      const unavailable = cloudOcr ? 'ocrFailed' : stage === 'ocrFailed' && !fileError ? ocrIssue(code) : undefined
+      if (unavailable || code === 'targetChanged' || code === 'targetUnavailable' || code === 'permissionDenied') {
+        this.invalidate()
+        const reason = unavailable ?? (code === 'targetChanged' || code === 'targetUnavailable' ? code : 'captureFailed')
+        this.failure(reason, cloudOcr ? error : new Error(reason))
+        s.status = 'error'
+        await surface('overlay', 'hide')
+      } else {
+        this.sampleFailures++
+        if (!action) return
+        if (this.manual === action) this.manual = undefined
+        if (!action.retried) {
+          action.retried = true
+          this.manual ??= action
+          return
+        }
+        if (action.reported) return
+        action.reported = true
+        this.failure(stage, fileError ? new Error(stage) : error)
+      }
       await this.publish()
     } finally {
-      if (s.epoch === epoch) this.timer = setTimeout(() => void this.sample(epoch), 100)
+      if (s.epoch === epoch) {
+        const delay = this.sampleFailures && !this.manual && !this.once && c.ocrMode !== 'trigger'
+          ? Math.min(2000, 300 * 2 ** (this.sampleFailures - 1)) : 100
+        this.timer = setTimeout(() => void this.sample(epoch), delay)
+      }
     }
   }
 
@@ -298,6 +360,19 @@ class Controller {
     return this.publish()
   }
 
+  private async recognize(model: string, image: string, language: string, signal: AbortSignal) {
+    signal.throwIfAborted()
+    const id = uuid()
+    const cancel = () => { void this.invoke('model-gateway:cancel', [id]).catch(console.error) }
+    signal.addEventListener('abort', cancel, { once: true })
+    try {
+      const input = { image, overlay: true, language: language === 'zh-Hant' ? 'zh' : language }
+      return await this.invoke('model-gateway:infer', [{ id, kind: 'ocr', model, input }]) as ScreenOcrResult
+    } finally {
+      signal.removeEventListener('abort', cancel)
+    }
+  }
+
   // Serialize transient OCR with screen start/stop. Loading another variant would evict the active one.
   readWindow(model: string, image: string, signal: AbortSignal, direct: boolean) {
     const result = this.queue.then(async () => {
@@ -305,12 +380,12 @@ class Controller {
       const current = this.translator?.ocr
       if (current && current !== model) throw new Error('ocr')
       const load = !current && !direct
-      if (load) await desktop('screen:load', { model })
+      if (load) await this.invoke('model-gateway:ocr-load', [{ model }])
       try {
         signal.throwIfAborted()
-        return await desktop<ScreenOcrResult>('screen:ocr', { model, input: { image, overlay: true, language: 'auto' } })
+        return await this.recognize(model, image, 'auto', signal)
       } finally {
-        if (load) await desktop('screen:release', { model }).catch(console.error)
+        if (load) await this.invoke('model-gateway:ocr-release', [{ model }]).catch(console.error)
       }
     })
     this.queue = result.then(() => {}, () => {})
@@ -343,7 +418,7 @@ class Controller {
         case 'showToolbar': if (active || s.status === 'paused') await surface('toolbar', 'show'); break
         case 'hideToolbar': await surface('toolbar', 'hide'); break
         case 'toggleOverlay': s.overlayVisible = !s.overlayVisible; break
-        case 'readOnce': if (!active) await this.start(true); else this.manual = true; break
+        case 'readOnce': if (!active) await this.start(true); else this.manual = { reported: false }; break
         case 'start':
         case 'resume': if (!active || this.once) await this.start(); break
         case 'pause': if (active) { this.invalidate(); s.status = 'paused'; await surface('overlay', 'hide') } break
@@ -404,7 +479,8 @@ class Controller {
       const known: ScreenError[] = ['sameLanguage', 'targetUnavailable', 'targetChanged', 'ocrNotReady', 'ocrMissing', 'gatewayNotReady',
         'translationModelMissing', 'translationModelNotReady', 'regionsMissing', 'invalidConfig', 'captureFailed']
       this.invalidate()
-      this.failure(known.find(k => k === code) ?? 'startFailed', error)
+      const issue = ocrIssue(code)
+      this.failure(issue ?? known.find(k => k === code) ?? 'startFailed', issue ? new Error(issue) : error)
       s.status = 'error'
       await surface('overlay', 'hide')
     }

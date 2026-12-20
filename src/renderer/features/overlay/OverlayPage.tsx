@@ -16,7 +16,7 @@ import { LanguageDirectionSelect, LanguageSelect } from '@/components/primitives
 import type { AppSettingsPatch } from '@/bridge'
 import { ChoiceLabel } from '@/components/primitives/ChoiceField'
 import { useI18n } from '@/i18n'
-import { defaultDesktopS2s, desktopS2sChoices, quickTargets, isDirectTranslator, directTargets } from '../../../shared/live-translation'
+import { defaultDesktopS2s, desktopS2sChoices, quickTargets, isDirectTranslator, directSources, directTargets } from '../../../shared/live-translation'
 import { liveText } from '@/i18n/live-translation'
 import { pathOf, useRoute, WORKSPACE_START_PATH } from '@/routes'
 import { sessionStore, stores, updateSettings, useStore } from '@/store'
@@ -80,15 +80,18 @@ export function OverlayPage() {
   const config = settings.overlay
   const display = config.showSource && config.showTranslation ? 'both' : config.showSource ? 'source' : 'translation'
   const patch = (value: AppSettingsPatch) => { void updateSettings(value).catch(cause => notifyOverlayError(t('errors.settingsSaveFailed'), { cause })) }
-  const sourceLanguages = isDirectTranslator(s2sModel) ? ['auto'] : s2sModel ? remoteSourceLanguages({ ...settings.recognition, provider: 'aliyun', aliyunModel: s2sModel }) : modelOptions.sourceLanguages
+  const sourceLanguages = isDirectTranslator(s2sModel) ? directSources(s2sModel) : s2sModel ? remoteSourceLanguages({ ...settings.recognition, provider: 'aliyun', aliyunModel: s2sModel }) : modelOptions.sourceLanguages
   const sourceLanguage = s2sModel && !sourceLanguages.includes(settings.recognition.sourceLanguage) ? 'auto' : settings.recognition.sourceLanguage
   const targetLanguage = settings.translation.targetLanguage
   const { targets, speechLanguage } = quickTargets(settings, targetLanguage, !!s2sModel, modelOptions.targetLanguages)
-  const targetLanguages = isDirectTranslator(s2sModel) ? directTargets(s2sModel) : s2sModel ? ALIYUN_LANGUAGES : modelOptions.targetLanguages
-  const swappedLanguages = swappedLanguagesOf(sourceLanguage, targetLanguage, sourceLanguages, s2sModel ? targetLanguages : modelOptions.translation ? translationLanguages(modelOptions.translation, targetLanguage) : targetLanguages)
+  const targetLanguages: readonly string[] = isDirectTranslator(s2sModel) ? directTargets(s2sModel, sourceLanguage) : s2sModel ? ALIYUN_LANGUAGES : modelOptions.targetLanguages
+  const languageIssue = s2sModel ? targetLanguages.includes(targetLanguage) ? undefined : 'pair' : modelOptions.languageUnavailable
+  const reverseTargets = isDirectTranslator(s2sModel) ? directTargets(s2sModel, targetLanguage)
+    : !s2sModel && modelOptions.translation ? translationLanguages(modelOptions.translation, targetLanguage) : targetLanguages
+  const swappedLanguages = swappedLanguagesOf(sourceLanguage, targetLanguage, sourceLanguages, reverseTargets)
   return (
     <div className="nola-overlay-page">
-      <PageHeader title={t('home.quickStart')} subtitle={t('workspace.pageDescription')}
+      <PageHeader title={t('nav.workspace')} subtitle={t('workspace.pageDescription')}
         actions={<>
           {sessionActive && <Button variant="secondary" onClick={() => navigate(pathOf('workspace'))}>{liveText(language, 'back')}</Button>}
           <Button disabled={switching} tooltip={sessionActive ? liveText(language, 'restartHint') : undefined} onClick={() => navigate(WORKSPACE_START_PATH)}>
@@ -102,7 +105,7 @@ export function OverlayPage() {
             <h4 className="nola-settings-heading">{t('session.processingGroup')}</h4>
             <div className="nola-settings-field nola-language-pair-field">
               <ModelAvailabilityLabel label={t('shellUi.languageDirection')} hint={t('shellUi.languageDirectionHint')} />
-              <LanguageDirectionSelect source={sourceLanguage} target={targetLanguage} sourceCodes={sourceLanguages} targetCodes={targetLanguages} unavailable={s2sModel ? undefined : modelOptions.languageUnavailable} requiredModels={modelOptions.requiredModels} disabled={switching}
+              <LanguageDirectionSelect source={sourceLanguage} target={targetLanguage} sourceCodes={sourceLanguages} targetCodes={targetLanguages} unavailable={languageIssue} requiredModels={modelOptions.requiredModels} disabled={switching}
                 multiple={s2sModel ? undefined : { values: targets, change: ([primary, ...extraTargets]) =>
                   patch({ ...targetLanguagePatch(primary, targetLanguage), realtime: { extraTargets } }) }}
                 onSourceChange={sourceLanguage => patch({ recognition: { sourceLanguage },

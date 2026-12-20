@@ -53,28 +53,8 @@ def current_document():
 
 
 @cache
-def _prompt_defaults():
-    return json.loads(Path(__file__).with_name("translation-prompts.json").read_text(encoding="utf-8"))
-
-
-_PLACEHOLDER = re.compile(r"{{(\w+)}}")
-
-
-def render_prompt(name: str, **data: str) -> str:
-    default = _prompt_defaults()[name]
-    template = current_document().get("values", {}).get("prompt:" + name)
-    if isinstance(template, str) and len(template) <= 3000:
-        allowed = set(_PLACEHOLDER.findall(default))
-        remaining = _PLACEHOLDER.sub("", template)
-        if (not set(_PLACEHOLDER.findall(template)) <= allowed or "{{" in remaining or "}}" in remaining
-                or not template.rstrip().endswith("{{text}}") or template.count("{{text}}") != 1
-                or template.count("{{glossary}}") != 1 or "{{target}}" not in template):
-            template = default
-    else:
-        template = default
-    # Protocols with a separate user message append the source after the system prompt.
-    template = re.sub(r"^{{(context|glossary)}}\r?\n", lambda m: m[0] if data.get(m[1]) else "", template, flags=re.M)
-    return _PLACEHOLDER.sub(lambda match: data.get(match[1], ""), template)
+def prompt_defaults():
+    return json.loads(Path(__file__).with_name("translation-prompts.json").read_text(encoding="utf-8"))["editor"]
 
 
 def supports_optimization(model):

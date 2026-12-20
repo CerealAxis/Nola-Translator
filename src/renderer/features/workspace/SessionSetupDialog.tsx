@@ -12,7 +12,7 @@ import { Label } from '@/components/ui/label'
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from '@/components/ui/dialog'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { liveText } from '@/i18n/live-translation'
-import { defaultDesktopS2s, desktopS2sChoices, quickTargets, directTargets, isDirectTranslator } from '../../../shared/live-translation'
+import { defaultDesktopS2s, desktopS2sChoices, quickTargets, directSources, directTargets, isDirectTranslator } from '../../../shared/live-translation'
 import { CircleHelp } from 'lucide-react'
 
 import { DEFAULT_SETTINGS, NO_TRANSLATION_LANGUAGE } from '@/bridge'
@@ -93,12 +93,12 @@ export function SessionSetupDialog({
   const effectiveRecognition = s2sModel && !isDirectTranslator(s2sModel)
     ? { ...recognition, provider: 'aliyun' as const, aliyunModel: s2sModel }
     : { ...recognition, ...modelBindingPatch('asr', asr.binding, settings).recognition }
-  const sourceLanguages = isDirectTranslator(s2sModel) ? ['auto'] : s2sModel ? remoteSourceLanguages(effectiveRecognition) : modelOptions.sourceLanguages
+  const sourceLanguages = isDirectTranslator(s2sModel) ? directSources(s2sModel) : s2sModel ? remoteSourceLanguages(effectiveRecognition) : modelOptions.sourceLanguages
   const sourceLanguage = s2sModel && !sourceLanguages.includes(recognition.sourceLanguage) ? 'auto' : recognition.sourceLanguage
   const unsupportedSource = (!!s2sModel || !asr.unavailable) && !sourceLanguages.includes(sourceLanguage)
-  const s2sReady = !s2sModel || realtime?.quickS2sModel === undefined || desktopS2sChoices(settings, credentials).includes(s2sModel)
+  const s2sReady = !s2sModel || desktopS2sChoices(settings, credentials).includes(s2sModel)
   const { targets, speechLanguage } = quickTargets(settings, targetLanguage, !!s2sModel, modelOptions.targetLanguages)
-  const s2sTargets: readonly string[] = isDirectTranslator(s2sModel) ? directTargets(s2sModel) : outputMode === 'speech' ? ALIYUN_S2S_SPEECH_LANGUAGES : ALIYUN_LANGUAGES
+  const s2sTargets: readonly string[] = isDirectTranslator(s2sModel) ? directTargets(s2sModel, sourceLanguage) : outputMode === 'speech' ? ALIYUN_S2S_SPEECH_LANGUAGES : ALIYUN_LANGUAGES
   const s2sTargetValid = !s2sModel || s2sTargets.includes(targetLanguage)
   const incompatible = needsMt && !mt.unavailable
     && targets.some(code => !modelOptions.supportsTranslation(sourceLanguage, code))

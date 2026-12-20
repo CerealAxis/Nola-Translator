@@ -46,7 +46,8 @@ export function ScreenTranslationNotice() {
       if (!notify) return
 
       const failure = value.failure
-      const code = (failure?.supportCode ?? supportErrorCodeForCause(reason)) as keyof typeof SUPPORT_ERROR_CATALOG
+      const code = (failure?.supportCode && failure.supportCode !== 'ERR-999'
+        ? failure.supportCode : supportErrorCodeForCause(reason)) as keyof typeof SUPPORT_ERROR_CATALOG
       if (reason === 'gatewayNotReady' || reason === 'ocrNotReady' || reason === 'translationModelMissing' || reason === 'translationModelNotReady') {
         const missing = reason === 'gatewayNotReady' ? undefined : reason === 'ocrNotReady' ? 'ocr' : 'mt'
         const config = stores.settings.getState().settings?.modelGateway

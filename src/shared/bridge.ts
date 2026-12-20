@@ -74,7 +74,7 @@ export type EngineLifecycleEvent = {
  * than split because one pipe keeps ordering: the protocol handshake and the process-ready state
  * stay strictly ordered, which is what `startSession` used to infer from message order.
  */
-export type EngineChannelEvent = EngineEvent | EngineLifecycleEvent
+export type EngineChannelEvent = EngineEvent | EngineLifecycleEvent | { type: 'transcriptSaveFailed' }
 
 /** Pages the caption overlay can send the main window to. */
 export type OverlayTargetPage = 'appearance' | 'captions' | 'resources' | 'translation' | 'torch' | 'llama' | 'crisp'

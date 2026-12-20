@@ -37,7 +37,7 @@ def inpaint_with_model(model, device, image, mask):
         predicted = model(tensor * (1 - binary), binary)
     if (not isinstance(predicted, torch.Tensor) or predicted.shape != tensor.shape
             or not bool(torch.isfinite(predicted).all())):
-        raise ValueError("modelCorrupt")
+        raise ValueError("inpaintFailed")
     output = (predicted[0].float().clamp(0, 1).cpu().permute(1, 2, 0).numpy() * 255).astype(np.uint8)
     output = output[:size[1], :size[0]]
     output = cv2.resize(output, (width, height), interpolation=cv2.INTER_LINEAR)
@@ -172,7 +172,6 @@ class ComicInpainter(ScreenOcr):
         try:
             if self._closed or self._lock.locked() or not self._loaded:
                 raise ValueError("modelNotLoaded")
-            self._verify()
             task = asyncio.create_task(self._infer_worker(image, mask))
             try:
                 return await asyncio.shield(task)
@@ -234,12 +233,12 @@ def inpaint_onnx(session, image, mask, *, manga: bool):
     inputs = session.get_inputs()
     feed = {entry.name: binary if 'mask' in entry.name.lower() else pixels for entry in inputs}
     if len(inputs) != 2:
-        raise ValueError('modelCorrupt')
+        raise ValueError('inpaintFailed')
     if not any('mask' in entry.name.lower() for entry in inputs):
         feed = {inputs[0].name: pixels, inputs[1].name: binary}
     predicted = np.asarray(session.run(None, feed)[0])
     if predicted.shape != (1, 3, 512, 512) or not np.isfinite(predicted).all():
-        raise ValueError('modelCorrupt')
+        raise ValueError('inpaintFailed')
     predicted = predicted[0].transpose(1, 2, 0) * (255 if manga else 1)
     patch = cv2.resize(predicted[py:py + nh, px:px + nw], (width, height))
     return np.where((mask > 0)[:, :, None], patch.clip(0, 255).astype(np.uint8), image)
@@ -275,7 +274,7 @@ class OnnxComicInpainter(ScreenOcr):
         try:
             if self._closed or self._lock.locked() or not self._loaded:
                 raise ValueError('modelNotLoaded')
-            session = self._session(self._verify() / self.spec.files[0].path)
+            session = self._session(self._directory / self.spec.files[0].path)
             task = asyncio.create_task(asyncio.to_thread(inpaint_onnx, session, image, mask, manga=self.manga))
             try:
                 return await asyncio.shield(task)

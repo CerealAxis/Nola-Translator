@@ -1,16 +1,11 @@
-import { ContentProgress, EmptyState } from '@/components/ui/empty'
-import { CaptionStatus } from '../workspace/LiveControls'
+import { inferenceGateway } from '@/bridge/model-gateway'
 import { useEffect, useRef, useState } from 'react'
-import { Mic } from 'lucide-react'
 import { useI18n } from '@/i18n'
 import { MEETING_READER_PATH, pathOf, useRoute } from '@/routes'
 import { actions, getBridge, stores, useStore } from '@/store'
-import { Button } from '@/components/ui/button'
-import { Separator } from '@/components/ui/separator'
 import { WorkspaceToolbar } from '../workspace/WorkspaceToolbar'
 import type { ShareAction } from '../../../shared/caption-sharing'
 import { SessionBar } from '../workspace/SessionBar'
-import { languageName } from '../../../shared/languages'
 import { Field, FieldLabel } from '@/components/ui/field'
 import { SliderControl, SliderIndicator, SliderRoot, SliderThumb, SliderTrack } from '@/components/ui/slider'
 import { Switch, SwitchThumb } from '@/components/ui/switch'
@@ -34,7 +29,8 @@ import { useMeetingCopy } from './meeting-copy'
 import { liveText } from '@/i18n/live-translation'
 import { ChoiceLabel as MeetingLabel } from '@/components/primitives/ChoiceField'
 
-type Side = 'uplink' | 'downlink'
+import { FaceConversationView, type FaceConversationSide as Side } from './FaceConversationView'
+
 type Turn = { side: Side; released: boolean; recorder?: MediaRecorder; start: number; id: string; controller: AbortController }
 type Cue = RecordInput['cues'][number]
 
@@ -122,7 +118,7 @@ export function useFaceConversation(initial: MeetingModeSettings, enabled: boole
     const current = turn.current
     if (current) {
       current.controller.abort()
-      void getBridge()?.app.cancelLanguageModel?.(current.id)
+      void inferenceGateway()?.cancel?.(current.id)
       release()
       current.recorder?.stream.getTracks().forEach(track => track.stop())
       turn.current = null
@@ -164,10 +160,10 @@ export function useFaceConversation(initial: MeetingModeSettings, enabled: boole
     setActive(side)
     const source = side === 'uplink' ? mode.localLanguage : mode.remoteLanguage
     const target = side === 'uplink' ? mode.remoteLanguage : mode.localLanguage
-    const api = getBridge()?.app
+    const api = inferenceGateway()
     let stream: MediaStream | undefined
     try {
-      if (!api?.directModel) throw new Error('MODEL_UNAVAILABLE')
+      if (!api?.infer) throw new Error('MODEL_UNAVAILABLE')
       stream = await navigator.mediaDevices.getUserMedia({ audio: { ...(mic !== 'default' && { deviceId: { exact: mic } }), echoCancellation: true } })
       void navigator.mediaDevices.enumerateDevices().then(setDevices).catch(() => undefined)
       if (current.released || signal.aborted) return
@@ -186,10 +182,10 @@ export function useFaceConversation(initial: MeetingModeSettings, enabled: boole
       signal.throwIfAborted()
       setBusy(true)
       const audio = await pcmWavData(new Blob(parts, { type: recorder.mimeType }), signal)
-      const recognized = await api.directModel({ id: current.id, kind: 'asr', scenario: 'meeting', model: asr, source, target, audio })
+      const recognized = await api.infer({ id: current.id, kind: 'asr', scenario: 'meeting', model: asr, source, target, audio })
       signal.throwIfAborted()
       if (!recognized.text.trim()) return notifyError(t('workbench.noSpeechDetected'))
-      const translated = await api.directModel({ id: current.id, kind: 'mt', scenario: 'meeting', model: mt, source, target, text: recognized.text })
+      const translated = await api.infer({ id: current.id, kind: 'mt', scenario: 'meeting', model: mt, source, target, text: recognized.text })
       signal.throwIfAborted()
       if (!translated.text.trim()) return notifyError(t('workbench.emptyResult'))
       const cue: Cue = { source: recognized.text, target: translated.text, direction: side, sourceLanguage: source, targetLanguage: target,
@@ -206,7 +202,7 @@ export function useFaceConversation(initial: MeetingModeSettings, enabled: boole
         started: performance.timeOrigin + current.start, source: caption.source, sourceLanguage: source,
         language: target, text: caption.target })
       if (!speech) return
-      const result = await api.directModel({ id: current.id, kind: 'tts', scenario: 'meeting', model: tts, source, target,
+      const result = await api.infer({ id: current.id, kind: 'tts', scenario: 'meeting', model: tts, source, target,
         text: translated.text, voiceRef: voiceFor(side) })
       signal.throwIfAborted()
       if (!result.audio) return notifyError(t('workbench.noAudioResult'))
@@ -322,54 +318,9 @@ export function useFaceConversation(initial: MeetingModeSettings, enabled: boole
       <Switch id="face-save" checked={save} onCheckedChange={setSave}><SwitchThumb /></Switch>
     </Field>
   </>
-  function panel(side: Side) {
-    const pressed = active === side
-    const label = copy(side === 'uplink' ? 'mine' : 'other')
-    const code = side === 'uplink' ? mode.localLanguage : mode.remoteLanguage
-    return <section aria-label={label} className="flex min-w-0 flex-1 flex-col gap-(--panel-gap) p-(--panel-padding)">
-      <header className="flex flex-wrap items-baseline gap-(--label-gap)">
-        <h4 className="type-h4">{label}</h4>
-        <span className="type-muted">{languageName(code, language)}</span>
-      </header>
-      <div className="flex min-h-0 flex-1 flex-col-reverse overflow-y-auto">
-        {!rows.length && (saving || busy ? <ContentProgress label={saving ? t('workspace.stopping') : copy('busy')} />
-          : active ? <EmptyState icon={Mic} label={copy('listen')} />
-          : <CaptionStatus status={paused ? 'paused' : 'running'} />)}
-        <div role="log" aria-label={label} className="flex flex-col gap-(--panel-gap)">
-          {rows.map((row, index) => <p key={index} dir="auto"
-            className={row.direction === side ? 'type-body wrap-anywhere' : 'type-h4 wrap-anywhere'}>
-            {row.direction === side ? row.source : row.target}
-          </p>)}
-        </div>
-      </div>
-      <Button type="button" aria-pressed={pressed} disabled={paused || saving || busy || !!active && !pressed}
-        className="touch-none self-center select-none" onPointerDown={event => {
-          if (tap || event.button !== 0 || !event.isPrimary) return
-          event.currentTarget.setPointerCapture(event.pointerId)
-          void speak(side)
-        }}
-        onPointerUp={() => { if (!tap) release(side) }} onPointerCancel={() => release(side)}
-        onLostPointerCapture={() => { if (!tap) release(side) }}
-        onKeyDown={event => {
-          if (tap || !['Enter', ' '].includes(event.key)) return
-          event.preventDefault()
-          if (!event.repeat) void speak(side)
-        }}
-        onKeyUp={event => {
-          if (!tap && ['Enter', ' '].includes(event.key)) { event.preventDefault(); release(side) }
-        }}
-        onBlur={() => { if (!tap) release(side) }}
-        onClick={() => { if (tap) pressed ? release(side) : void speak(side) }}>
-        <Mic data-icon="inline-start" />{copy(pressed ? busy ? 'busy' : tap ? 'finish' : 'listen' : tap ? 'tap' : 'hold')}
-      </Button>
-    </section>
-  }
   const stage = running && <section className="nola-workspace" aria-label={copy('face')}>
-    <div className="flex min-h-0 flex-1">
-      {panel('uplink')}
-      <Separator orientation="vertical" />
-      {panel('downlink')}
-    </div>
+    <FaceConversationView localLanguage={mode.localLanguage} remoteLanguage={mode.remoteLanguage} rows={rows}
+      active={active} busy={busy} saving={saving} paused={paused} tap={tap} speak={side => void speak(side)} release={release} />
     <SessionBar tools={<WorkspaceToolbar settingsPath={pathOf('meeting')} />} status={saving ? 'stopping' : paused ? 'paused' : 'running'}
       onPause={() => { interrupt(); setActive(undefined); setBusy(false); setPaused(true) }}
       onResume={() => setPaused(false)} onStop={() => void toggle()} />

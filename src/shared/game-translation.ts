@@ -74,6 +74,8 @@ export type UnityDirectoryInspection =
     failure?: AppErrorShape }
 
 export interface OfflineGame {
+  runtime?: 'unity' | 'rgss' | null
+  outputParent: string
   id: string
   name: string
   files: { path: string; size: number }[]
@@ -84,17 +86,22 @@ export interface OfflineGame {
 export type OfflineGameTarget = [index: number, text: string]
 
 export interface GameTranslationBridge {
+  componentStatus(): Promise<{ ready: boolean; bytes: number }>
+  installComponent(): Promise<void>
+  onComponentProgress(callback: (percent: number | null) => void): () => void
   offline?: {
     startup(): Promise<{ game: OfflineGame; from: string; to: string; model: string; only: string[]; play: boolean } | null>
     choose(folder?: boolean): Promise<OfflineGame | null>
-    read(id: string, path: string): Promise<string>
+    openDropped?(item: DataTransferItem): Promise<OfflineGame>
+    read(id: string, path: string, signal?: AbortSignal): Promise<ArrayBuffer>
     readTargets(id: string, language: string, indices: number[]): Promise<OfflineGameTarget[]>
     findTargets(id: string, language: string, query?: string): Promise<number[]>
     writeTargets(id: string, language: string, targets: OfflineGameTarget[]): Promise<number>
     close(id: string): Promise<void>
-    font(id: string, family?: string): Promise<string | null>
-    begin(id: string): Promise<void>
-    write(id: string, path: string, data: string): Promise<void>
+    font(id: string, family?: string, signal?: AbortSignal): Promise<Uint8Array | null>
+    chooseOutput(): Promise<string | null>
+    begin(id: string, directory: string, launcher: string): Promise<void>
+    write(id: string, path: string, data: string | Uint8Array, signal?: AbortSignal): Promise<void>
     finish(id: string, options: { chinese: boolean; fontFamily: string; fontSize: number; language: string; encoding?: string }): Promise<string>
     abort(id: string): Promise<void>
     openOutput(token: string): Promise<void>

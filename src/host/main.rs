@@ -309,7 +309,8 @@ fn main() {
     if args.next().is_some_and(|arg| arg == "--play-exported-web") {
         let result = match (args.next(), args.next(), args.next()) {
             (Some(directory), Some(entry), None) => game::play_exported_web(
-                std::path::Path::new(&directory), std::path::Path::new(&entry),
+                std::path::Path::new(&directory),
+                std::path::Path::new(&entry),
             ),
             _ => Err("invalidGamePath".into()),
         };
@@ -340,7 +341,11 @@ fn main() {
         .setup(|app| {
             let root = data_root(app.handle())?;
             std::fs::create_dir_all(&root)?;
-            let storage = read_json(&root.join("settings.json"))["modelStoragePath"]
+            let startup = stores::startup_settings(&root).unwrap_or_else(|error| {
+                eprintln!("Could not migrate context settings: {error}");
+                read_json(&root.join("settings.json"))
+            });
+            let storage = startup["modelStoragePath"]
                 .as_str()
                 .map(PathBuf::from)
                 .filter(|p| p.is_absolute())

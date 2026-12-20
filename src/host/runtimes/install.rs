@@ -57,6 +57,7 @@ async fn download(
     part: &Value,
     completed: u64,
     total: u64,
+    mut report: impl FnMut(&str, u64, u64, &str),
 ) -> Result<()> {
     let bytes = part["bytes"].as_u64().ok_or("invalidPackage")?;
     let mut response = client
@@ -84,7 +85,7 @@ async fn download(
         }
         file.write_all(&chunk).await.map_err(err)?;
         hash.update(&chunk);
-        progress(
+        report(
             "download",
             completed + size,
             total,
@@ -92,15 +93,14 @@ async fn download(
         );
     }
     file.flush().await.map_err(err)?;
-    progress("verify", completed + size, total, "");
+    report("verify", completed + size, total, "");
     if size != bytes || part["sha256"] != format!("{:x}", hash.finalize()) {
         return Err("checksumMismatch".into());
     }
     Ok(())
 }
 
-pub(super) async fn fetch(app: &AppHandle, entry: &Entry, folder: &Path) -> Result<()> {
-    let settings = network(app);
+fn download_client(settings: &Value) -> Result<reqwest::Client> {
     let mut builder = reqwest::Client::builder()
         .https_only(true)
         .connect_timeout(Duration::from_secs(20))
@@ -113,7 +113,33 @@ pub(super) async fn fetch(app: &AppHandle, entry: &Entry, folder: &Path) -> Resu
             builder = builder.proxy(reqwest::Proxy::all(url).map_err(err)?)
         }
     }
-    let client = builder.build().map_err(err)?;
+    builder.build().map_err(err)
+}
+
+pub(crate) async fn download_component(
+    app: &AppHandle,
+    url: &str,
+    path: &Path,
+    part: &Value,
+    mut report: impl FnMut(u64, u64),
+) -> Result<()> {
+    let client = download_client(&network(app))?;
+    let total = part["bytes"].as_u64().ok_or("invalidPackage")?;
+    download(
+        &client,
+        url,
+        path,
+        part,
+        0,
+        total,
+        |_, current, total, _| report(current, total),
+    )
+    .await
+}
+
+pub(super) async fn fetch(app: &AppHandle, entry: &Entry, folder: &Path) -> Result<()> {
+    let settings = network(app);
+    let client = download_client(&settings)?;
     let total = entry.parts.iter().filter_map(|p| p["bytes"].as_u64()).sum();
     let mut bytes = 0;
     for part in &entry.parts {
@@ -121,7 +147,7 @@ pub(super) async fn fetch(app: &AppHandle, entry: &Entry, folder: &Path) -> Resu
         let path = folder.join(name);
         let mut result = Err("failed".into());
         for url in urls(part["url"].as_str().ok_or("invalidPackage")?, &settings) {
-            result = download(&client, &url, &path, part, bytes, total).await;
+            result = download(&client, &url, &path, part, bytes, total, progress).await;
             if result.is_ok() {
                 break;
             }

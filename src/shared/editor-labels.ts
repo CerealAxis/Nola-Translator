@@ -1,6 +1,21 @@
 import type { UiLanguage } from './languages'
 
 const labels = {
+  system: ["系统提示词","系統提示詞","System prompt","システムプロンプト","시스템 프롬프트"],
+  user: ["用户提示词","使用者提示詞","User prompt","ユーザープロンプト","사용자 프롬프트"],
+  background: ["背景说明","背景說明","Background","背景情報","배경 설명"],
+  scene: ["场景背景说明","情境背景說明","Scene background","シーンの背景情報","상황별 배경 설명"],
+  gameText: ["游戏文本","遊戲文字","Game text","ゲームテキスト","게임 텍스트"],
+  gameVoice: ["游戏语音","遊戲語音","Game voice chat","ゲーム内ボイスチャット","게임 음성 채팅"],
+  original: ["历史原文","歷史原文","Previous source","前の原文","이전 원문"],
+  translation: ["历史译文","歷史譯文","Previous translation","前の訳文","이전 번역"],
+  both: ["双语上下文","雙語上下文","Bilingual context","対訳の文脈","이중 언어 문맥"],
+  raw: ["显示占位符源码","顯示佔位符原始碼","Show placeholder syntax","プレースホルダーの構文を表示","자리표시자 구문 표시"],
+  request: ["请求预览","請求預覽","Request preview","リクエストのプレビュー","요청 미리보기"],
+  previewModel: ["预览模型","預覽模型","Preview model","プレビュー用モデル","미리보기 모델"],
+  chat: ["通用大模型","通用大模型","General LLM","汎用 LLM","범용 LLM"],
+  glossary: ["术语库","術語庫","Glossary","用語集","용어집"],
+  invalid: ["请检查占位符，用户提示词中需保留一个原文标签。","請檢查佔位符，使用者提示詞中需保留一個原文標籤。","Check the placeholders. Include the source text once in the user prompt.","プレースホルダーを確認し、ユーザープロンプトに原文を一度だけ入れてください。","자리표시자를 확인하고 사용자 프롬프트에 원문을 한 번만 넣어 주세요."],
   missingTags: ["缺少必填标签「{tags}」","缺少必填標籤「{tags}」","Add the required tags ({tags})","必須タグがありません（{tags}）","필수 태그가 없습니다({tags})"],
   draftKept: ["已保留草稿，翻译仍使用上次有效的模板。","已保留草稿，翻譯仍使用上次有效的範本。","Draft kept. Translation still uses the last valid template.","下書きを保持しました。翻訳には前回の有効なテンプレートを使用します。","초안을 보관했습니다. 번역에는 마지막으로 유효했던 템플릿이 계속 사용됩니다."],
   prompt: ["字幕台词","字幕台詞","Subtitle dialogue","字幕の台詞","자막 대사"],

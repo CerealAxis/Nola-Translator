@@ -35,7 +35,7 @@ class LlamaAsrRuntime:
         messages, prefill = self._messages(samples, language, ", ".join(local_hotwords()))
         if not messages:
             return "", None
-        raw = self.manager.chat_sync(messages, timeout_s=120, max_tokens=512)
+        raw = self.manager.chat_sync(messages, timeout_s=120)
         return self._parse(raw, prefill, language)
 
     def transcribe_batch(self, samples, *, language=None):
@@ -44,7 +44,7 @@ class LlamaAsrRuntime:
         indices = [index for index, item in enumerate(inputs) if item[0]]
         output = [("", None)] * len(samples)
         if indices:
-            results = self.manager.chat_batch_sync([inputs[index][0] for index in indices], timeout_s=120, max_tokens=512)
+            results = self.manager.chat_batch_sync([inputs[index][0] for index in indices], timeout_s=120)
             if len(results) != len(indices):
                 raise ValueError("ASR batch result count mismatch")
             for index, raw in zip(indices, results):

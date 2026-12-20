@@ -6,7 +6,7 @@ import { useI18n } from '@/i18n'
 import { formatBytes } from '../models/ModelCard'
 import type { ModelSlot, SetupMode, Tier } from './onboarding.store'
 import { ServiceForm, type ServiceProps } from './ServiceForm'
-import { downloadBytes, type SetupEstimate, type SetupProgress } from './setup-install'
+import { downloadBytes, GAME_COMPONENT, type SetupEstimate, type SetupProgress } from './setup-install'
 import { localModelTitle, type SetupPlan } from './setup-plan'
 
 interface SetupProps extends ServiceProps {
@@ -106,13 +106,14 @@ export function EnvironmentProgress({ estimate, phase, progress }: {
         const active = index === current
         const done = index < current
         const percent = done ? 100 : active ? Math.round(fraction * 100) : 0
+        const downloading = active && phase === 'running' && id === GAME_COMPONENT && progress?.fraction === undefined
         return <li key={id} aria-current={active ? 'step' : undefined} data-complete={done}>
-          <Progress value={percent} className="w-full gap-2">
+          <Progress value={downloading ? null : percent} className="w-full gap-2">
             <ProgressLabel className="flex w-full items-center justify-between gap-2 type-muted">
               <span>{name}</span>
               <span className="tabular-nums">{done ? t('onboarding.completeItem')
                 : !active ? t('onboarding.waitingItem') : phase === 'paused' ? t('onboarding.pausedSetup')
-                  : phase === 'failed' ? t('gateway.failed') : `${percent}%`}</span>
+                  : phase === 'failed' ? t('gateway.failed') : downloading ? t('status.downloading') : `${percent}%`}</span>
             </ProgressLabel>
           </Progress>
         </li>

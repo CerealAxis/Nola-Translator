@@ -16,6 +16,11 @@ from pydantic import BaseModel, Field
 LLAMA_EXECUTABLE = "llama-server.exe" if os.name == "nt" else "llama-server"
 
 
+class TranslationLimits(BaseModel):
+    contextSize: int | None = Field(default=None, gt=0)
+    maxOutputTokens: int | None = Field(default=None, gt=0)
+
+
 class ComputeOptions(BaseModel):
     recognitionEngine: Literal["pytorch", "llama", "crisp", "onnx"] = "pytorch"
     translationEngine: Literal["auto", "pytorch", "llama", "crisp", "onnx"] = "auto"
@@ -27,8 +32,14 @@ class ComputeOptions(BaseModel):
     reservedVramMb: int = Field(default=1024, ge=256, le=65536)
     cpuThreads: int = Field(default=0, ge=0, le=256)
     gpuLayers: int = Field(default=-1, ge=-1, le=1000)
-    contextSize: int = Field(default=2048, ge=512, le=32768)
+    contextSize: int = Field(default=8192, gt=0)
+    translationLimits: dict[Literal["llama", "pytorch", "onnx", "crisp"], TranslationLimits] = Field(default_factory=dict)
     flashAttention: Literal["auto", "on", "off"] = "auto"
+
+    def translation_limits(self, engine: str) -> tuple[int, int | None]:
+        limits = self.translationLimits.get(engine) or TranslationLimits()
+        context = limits.contextSize or self.contextSize
+        return context, limits.maxOutputTokens
 
 
 @dataclass(frozen=True)

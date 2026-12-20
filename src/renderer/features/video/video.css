@@ -57,6 +57,10 @@
   border-color: var(--primary);
 }
 
+.recording-source {
+  min-height: var(--feature-preview-height);
+}
+
 .video-canvas video {
   position: absolute;
   inset: 0;

@@ -230,7 +230,7 @@ function NativeConversation(props: NativeAgentSurfaceProps & { memoryOpen: boole
     <ThreadPrimitive.Viewport data-hide-scrollbar className="flex min-h-0 flex-1 flex-col overflow-y-auto px-6" turnAnchor="top" autoScroll>
       {props.memoryOpen ? <div className="mx-auto flex w-full max-w-3xl flex-1 flex-col px-6"><Breadcrumb aria-label={t('workbench.chats')} className="py-5"><BreadcrumbList><BreadcrumbItem><button type="button" className="rounded-md text-muted-foreground hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring" onClick={props.onMemoryClose}>{t('workbench.chats')}</button></BreadcrumbItem><BreadcrumbSeparator /><BreadcrumbItem><BreadcrumbPage>{t('workbench.memory')}</BreadcrumbPage></BreadcrumbItem></BreadcrumbList></Breadcrumb><div className="flex flex-1 items-start justify-center"><NativeAgentSettings page="memory" snapshot={props.snapshot} onAction={props.onAction} busy={props.busy} model={props.models.find(model => model.id === props.config.model && model.kind === props.config.kind)?.name ?? ''} onPrompt={() => undefined} memories={props.memories} onMemories={props.onMemories} /></div></div> : <div className="mx-auto flex min-h-full w-full max-w-3xl flex-1 flex-col">
         {empty ? <div className="flex flex-1 flex-col items-center justify-center py-8"><div className="w-full px-6"><NativeComposer key={threadId} {...props} /></div></div> : <>
-          <WorkbenchBranchContext.Provider value={{ browsing, setBrowsing }}><WorkbenchConfigContext.Provider value={props.config}><WorkbenchModelReadyContext.Provider value={props.models.some(model => model.id === props.config.model && model.kind === props.config.kind)}><div className="flex-1 py-8"><ThreadPrimitive.Messages components={{ UserMessage: NativeUserMessage, UserEditComposer: NativeUserEditComposer, AssistantMessage: NativeAssistantMessage }} /></div></WorkbenchModelReadyContext.Provider></WorkbenchConfigContext.Provider></WorkbenchBranchContext.Provider>
+          <WorkbenchBranchContext.Provider value={{ browsing, setBrowsing }}><WorkbenchConfigContext.Provider value={props.config}><WorkbenchModelReadyContext.Provider value={props.models.some(model => model.id === props.config.model && model.kind === props.config.kind)}><div className="flex-1 py-8"><NativeThreadMessages /></div></WorkbenchModelReadyContext.Provider></WorkbenchConfigContext.Provider></WorkbenchBranchContext.Provider>
           <div className="nola-workbench-dock sticky bottom-0 w-full shrink-0 bg-background pb-5 pt-3">
             <NativeComposer key={threadId} {...props} />
           </div>
@@ -238,6 +238,10 @@ function NativeConversation(props: NativeAgentSurfaceProps & { memoryOpen: boole
       </div>}
     </ThreadPrimitive.Viewport>
   </ThreadPrimitive.Root>
+}
+
+export function NativeThreadMessages() {
+  return <ThreadPrimitive.Messages components={{ UserMessage: NativeUserMessage, UserEditComposer: NativeUserEditComposer, AssistantMessage: NativeAssistantMessage }} />
 }
 
 function NativeMarkdown() {
@@ -253,7 +257,7 @@ function NativeUserMessage() {
     <div className={['min-w-0 rounded-2xl bg-muted px-3.5 py-2 type-body', hasAttachments ? 'w-full max-w-sm' : 'max-w-[85%]'].join(' ')}>
       <MessagePrimitive.Attachments components={{ Image: NativeUserAttachment, File: NativeUserAttachment, Document: NativeUserAttachment }} /><MessagePrimitive.Parts components={{ Text: NativeMarkdown }} />
     </div>
-    <div className="flex items-center gap-1 opacity-0 transition-opacity group-hover/message:opacity-100 group-focus-within/message:opacity-100">
+    <div data-slot="workbench-message-actions" className="flex items-center gap-1 opacity-0 transition-opacity group-hover/message:opacity-100 group-focus-within/message:opacity-100">
       <BranchPickerPrimitive.Root hideWhenSingleBranch className="flex items-center gap-1 text-muted-foreground">
         <BranchPickerPrimitive.Previous aria-label={t('workbench.previous')} className={`${ghostButton} size-7 disabled:opacity-50`}><ChevronLeft aria-hidden="true" className="size-4" /></BranchPickerPrimitive.Previous>
         <span className="type-small tabular-nums"><BranchPickerPrimitive.Number /> / <BranchPickerPrimitive.Count /></span>
@@ -415,8 +419,9 @@ function NativeMediaWorkflow() {
 }
 
 function NativeReasoning() {
+  const { t } = useI18n()
   const streaming = useAuiState(s => s.part.status.type === 'running')
-  return <ReasoningRoot variant="ghost" streaming={streaming}><ReasoningTrigger active={streaming} /><ReasoningContent><ReasoningText><NativeMarkdown /></ReasoningText></ReasoningContent></ReasoningRoot>
+  return <ReasoningRoot variant="ghost" streaming={streaming}><ReasoningTrigger active={streaming} label={t('workbench.thinkingProcess')} /><ReasoningContent><ReasoningText><NativeMarkdown /></ReasoningText></ReasoningContent></ReasoningRoot>
 }
 
 function NativeQuestionBranches() {
@@ -470,13 +475,6 @@ function NativeAssistantMessage() {
     setBrowsing(false)
     aui.message.reload()
   }
-  const notifiedError = useRef('')
-  useEffect(() => {
-    if (!browsing && errorText && !projectorDownloadStarted && notifiedError.current !== errorText) {
-      notifyError(errorTitle, { cause: error, supportCode: localized ? supportCode : undefined, description: localized ? errorText : undefined })
-    }
-    notifiedError.current = errorText
-  }, [browsing, error, errorText, errorTitle, localized, projectorDownloadStarted, supportCode])
   return <div className="mb-8"><NativeDaySeparator /><MessagePrimitive.Root data-role="assistant" className="group/message flex w-full flex-col items-start gap-3">
     <NativeMediaWorkflow />
     {running && !hasContent && <ThinkingIndicator role="status" label={t(audioRequest ? 'workbench.transcribingMedia' : 'workbench.thinkingProcess')} />}
@@ -490,7 +488,7 @@ function NativeAssistantMessage() {
       retryLabel={t('workbench.retry')} retryingLabel={t('workbench.retrying')}
       retrying={running} onRetry={retry}
     />}
-    {!running && <div className="flex items-center gap-1 opacity-0 transition-opacity group-hover/message:opacity-100 group-focus-within/message:opacity-100"><NativeQuestionBranches /><BranchPickerPrimitive.Root hideWhenSingleBranch className="flex items-center gap-1 text-muted-foreground">
+    {!running && <div data-slot="workbench-message-actions" className="flex items-center gap-1 opacity-0 transition-opacity group-hover/message:opacity-100 group-focus-within/message:opacity-100"><NativeQuestionBranches /><BranchPickerPrimitive.Root hideWhenSingleBranch className="flex items-center gap-1 text-muted-foreground">
       <BranchPickerPrimitive.Previous onClick={() => setBrowsing(true)} aria-label={t('workbench.previous')} className={`${ghostButton} size-7 disabled:opacity-50`}><ChevronLeft aria-hidden="true" className="size-4" /></BranchPickerPrimitive.Previous>
       <span className="type-small tabular-nums"><BranchPickerPrimitive.Number /> / <BranchPickerPrimitive.Count /></span>
       <BranchPickerPrimitive.Next onClick={() => setBrowsing(true)} aria-label={t('workbench.next')} className={`${ghostButton} size-7 disabled:opacity-50`}><ChevronRight aria-hidden="true" className="size-4" /></BranchPickerPrimitive.Next>

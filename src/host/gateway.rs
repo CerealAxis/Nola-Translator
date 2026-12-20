@@ -1,12 +1,15 @@
 //! Public API lifecycle and model inventory. Python owns inference and live performance counters.
+mod asr;
 mod http;
+mod inference;
+mod ocr;
 mod realtime;
-pub(crate) use realtime::open as open_asr;
+pub(crate) use realtime::{asr_headers, open as open_asr};
 
 use crate::{
     auth,
     engine::{backend, response},
-    services, settings, Reply,
+    settings, Reply,
 };
 use base64::{engine::general_purpose::URL_SAFE_NO_PAD, Engine};
 use reqwest::Method;
@@ -19,6 +22,103 @@ use std::{
 use tauri::{AppHandle, Emitter};
 use tokio::{sync::watch, task::JoinHandle};
 use uuid::Uuid;
+
+pub(crate) fn s2s_headers(
+    app: &AppHandle,
+    mut req: reqwest::RequestBuilder,
+    model: &str,
+) -> Result<reqwest::RequestBuilder, String> {
+    let slot = match model {
+        "gpt-realtime-translate" => "live-s2s:openai".to_owned(),
+        "gemini-4-live-translate" => "live-s2s:gemini".to_owned(),
+        "qwen3.8-livetranslate-flash-realtime" | "qwen3.5-livetranslate-flash-realtime" => {
+            let saved = settings(app);
+            let rec = &saved["recognition"];
+            if rec["aliyunWorkspaceId"]
+                .as_str()
+                .unwrap_or("")
+                .trim()
+                .is_empty()
+            {
+                return Err("CLOUD_MODEL_WORKSPACE_REQUIRED".into());
+            }
+            for (field, name) in [
+                ("aliyunWorkspaceId", "workspace"),
+                ("aliyunRegion", "region"),
+                ("aliyunS2sEndpoint", "endpoint"),
+            ] {
+                if let Some(value) = rec[field].as_str().filter(|s| !s.is_empty()) {
+                    req = req.header(format!("x-nola-provider-{name}"), value);
+                }
+            }
+            "aliyun-asr".to_owned()
+        }
+        "volc.service_type.10053" | "azure-live-interpreter" => {
+            let (service, preset) = if model == "azure-live-interpreter" {
+                ("azure-s2s", "Live Interpreter")
+            } else {
+                ("doubao-s2s", model)
+            };
+            let saved = settings(app);
+            let connection = saved["modelWorkspace"]["connections"]
+                .as_array()
+                .and_then(|items| {
+                    items.iter().find(|item| {
+                        item["capability"] == "S2S"
+                            && item["service"] == service
+                            && item["models"][0]["id"] == preset
+                            && item["models"][0]["enabled"] == true
+                    })
+                })
+                .ok_or("invalidConfiguration")?;
+            let id = connection["id"]
+                .as_str()
+                .filter(|id| crate::valid_id(id))
+                .ok_or("invalidConfiguration")?;
+            if service == "azure-s2s" {
+                let endpoint = connection["endpoint"].as_str().unwrap_or("").trim();
+                if !valid_azure_speech_endpoint(endpoint) {
+                    return Err("invalidConfiguration".into());
+                }
+                req = req.header("x-nola-provider-endpoint", endpoint);
+            }
+            format!("cloud-model:{id}")
+        }
+        _ => return Err("invalidConfiguration".into()),
+    };
+    let key = auth::get(app, &slot)?;
+    if key.trim().is_empty() {
+        return Err("CLOUD_MODEL_KEY_REQUIRED".into());
+    }
+    Ok(req.header("x-nola-provider-key", key))
+}
+
+fn valid_azure_speech_endpoint(endpoint: &str) -> bool {
+    let Ok(url) = reqwest::Url::parse(endpoint) else {
+        return false;
+    };
+    let host = url.host_str().unwrap_or("");
+    let resource = host
+        .strip_suffix(".cognitiveservices.azure.com")
+        .or_else(|| host.strip_suffix(".stt.speech.microsoft.com"));
+    url.scheme() == "wss"
+        && url.username().is_empty()
+        && url.password().is_none()
+        && url.port().is_none()
+        && url.fragment().is_none()
+        && matches!(url.query(), None | Some("setfeature=llm"))
+        && matches!(
+            url.path(),
+            "/stt/speech/universal/v2" | "/stt/speech/universal/v2/"
+        )
+        && resource.is_some_and(|s| {
+            !s.is_empty()
+                && s.len() <= 63
+                && !s.starts_with('-')
+                && !s.ends_with('-')
+                && s.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-')
+        })
+}
 
 static SPEECH: LazyLock<Mutex<HashMap<String, tokio::sync::oneshot::Sender<Value>>>> =
     LazyLock::new(Default::default);
@@ -134,6 +234,25 @@ impl Gateway {
                 })
                 .cloned()
                 .collect();
+            if self.snapshot["state"] == "running"
+                && service["model"].as_str().is_some_and(|id| {
+                    id.starts_with("custom:")
+                        || id.starts_with("mt-custom:")
+                        || id.starts_with("cloud:") && id != "cloud:recognition"
+                })
+            {
+                let service = &mut self.snapshot["services"][k];
+                if let Some(model) = available.iter().find(|m| m["binding"] == service["model"]) {
+                    service["state"] = json!("ready");
+                    service["name"] = model["name"].clone();
+                    if let Some(object) = service.as_object_mut() {
+                        object.remove("error");
+                    }
+                } else {
+                    service["state"] = json!("failed");
+                    service["error"] = json!("modelNotReady");
+                }
+            }
             self.snapshot["availableModels"][k] = json!(available);
         }
     }
@@ -169,7 +288,21 @@ struct Request {
 impl Request {
     fn begin(app: &AppHandle, kind: &str, model: &str) -> Option<Self> {
         let mut g = current();
-        let concurrency = g.catalog[kind]["concurrency"].as_u64().unwrap_or(1) as usize;
+        if g.snapshot.is_null() {
+            g.snapshot = base();
+        }
+        let configured = &g.catalog[kind];
+        let concurrency = if configured["binding"] == model || configured["legacy"] == model {
+            configured["concurrency"].as_u64()
+        } else {
+            g.config["concurrency"][kind].as_u64()
+        }
+        .unwrap_or(if model.starts_with("resource:") {
+            1
+        } else {
+            10
+        })
+        .max(1) as usize;
         let requests = g.snapshot["requests"].as_array_mut()?;
         if requests
             .iter()
@@ -201,9 +334,85 @@ impl Request {
         })
     }
 }
+static CAPACITY: tokio::sync::Notify = tokio::sync::Notify::const_new();
+type PendingRequests = HashMap<String, Option<tokio::sync::oneshot::Sender<()>>>;
+static PENDING: LazyLock<Mutex<PendingRequests>> = LazyLock::new(Default::default);
+
+struct PendingRequest<'a>(&'a str);
+impl Drop for PendingRequest<'_> {
+    fn drop(&mut self) {
+        if let Ok(mut pending) = PENDING.lock() {
+            pending.remove(self.0);
+        }
+    }
+}
+static VOICE_REQUESTS: LazyLock<Mutex<HashMap<String, Request>>> = LazyLock::new(Default::default);
+
+impl Request {
+    async fn acquire(app: &AppHandle, kind: &str, binding: &str) -> Result<Self, String> {
+        if binding.is_empty() || binding.len() > 512 || !KINDS.contains(&kind) {
+            return Err("invalidConfiguration".into());
+        }
+        // Internal callers queue behind the same limit used by the external API.
+        tokio::time::timeout(Duration::from_secs(120), async {
+            loop {
+                let released = CAPACITY.notified();
+                if let Some(entry) = Self::begin(app, kind, binding) {
+                    return entry;
+                }
+                released.await;
+            }
+        })
+        .await
+        .map_err(|_| "REQUEST_TIMEOUT".into())
+    }
+
+    async fn admit(
+        app: &AppHandle,
+        kind: &str,
+        binding: &str,
+        input: &Value,
+    ) -> Result<Self, String> {
+        let acquire = Self::acquire(app, kind, binding);
+        let mut entry = if let Some(id) = input["id"].as_str() {
+            let (tx, rx) = tokio::sync::oneshot::channel();
+            {
+                let mut pending = PENDING.lock().map_err(|_| "modelNotReady")?;
+                if pending.contains_key(id) {
+                    return Err("Duplicate model request".into());
+                }
+                pending.insert(id.to_owned(), Some(tx));
+            }
+            let _pending = PendingRequest(id);
+            tokio::select! {
+                biased;
+                _ = rx => return Err("Cancelled".into()),
+                result = acquire => result?,
+            }
+        } else {
+            acquire.await?
+        };
+        if let Err(reason) = inference::check_enabled(app, kind, binding) {
+            entry.status = "failed";
+            return Err(reason);
+        }
+        Ok(entry)
+    }
+
+    fn finish(mut self, result: Reply) -> Reply {
+        self.status = match &result {
+            Ok(_) => "completed",
+            Err(reason) if reason == "Cancelled" => "cancelled",
+            Err(_) => "failed",
+        };
+        result
+    }
+}
+
 impl Drop for Request {
     fn drop(&mut self) {
         let mut g = current();
+        CAPACITY.notify_waiters();
         let Some(requests) = g.snapshot["requests"].as_array_mut() else {
             return;
         };
@@ -326,7 +535,12 @@ async fn launch(app: &AppHandle, saved: &Value) -> Result<(), String> {
     let catalog = {
         let mut g = current();
         g.config = cfg.clone();
-        g.snapshot = base();
+        let mut snapshot = base();
+        if g.snapshot["requests"].is_array() {
+            snapshot["requests"] = g.snapshot["requests"].take();
+            snapshot["activeRequests"] = g.snapshot["activeRequests"].take();
+        }
+        g.snapshot = snapshot;
         g.snapshot["address"] = json!(format!("http://{host}:{port}/v2"));
         g.snapshot["port"] = json!(port);
         g.snapshot["state"] = json!("starting");
@@ -385,7 +599,10 @@ async fn launch(app: &AppHandle, saved: &Value) -> Result<(), String> {
             .flatten()
             .find(|m| m["binding"] == model);
         let mut service = json!({"name":found.map(|m|m["name"].clone()).unwrap_or_else(||json!(model)),"model":model,"state":"ready"});
-        if model.is_empty() || saved["modelPolicy"]["enabled"][format!("{kind}:{model}")] == false {
+        if model.is_empty()
+            || (found.is_none() && !model.starts_with("resource:") && model != "cloud:recognition")
+            || saved["modelPolicy"]["enabled"][format!("{kind}:{model}")] == false
+        {
             service["state"] = json!("failed");
             service["error"] = json!("modelNotReady");
         } else if let Some(id) = model.strip_prefix("resource:") {
@@ -398,7 +615,12 @@ async fn launch(app: &AppHandle, saved: &Value) -> Result<(), String> {
                 selected.push((kind, id.to_string(), false));
             }
         } else if model == "cloud:aliyun" && kind == "asr" {
-            service["nativeTranslation"] = json!(true);
+            service["nativeTranslation"] = json!(matches!(
+                saved["recognition"]["aliyunModel"].as_str(),
+                Some(
+                    "qwen3.8-livetranslate-flash-realtime" | "qwen3.5-livetranslate-flash-realtime"
+                )
+            ));
         }
         current().snapshot["services"][kind] = service;
     }
@@ -541,6 +763,25 @@ pub async fn configure(app: &AppHandle) {
     }
 }
 
+// HTTP speech needs the voice resolver in the main window. Desktop speech has already resolved it.
+pub(crate) async fn dispatch(app: &AppHandle, request: &Value, inspect: bool) -> Reply {
+    if request["kind"] == "tts" {
+        speech(app, request, inspect).await
+    } else {
+        inference::execute(app, request, inspect).await
+    }
+}
+
+pub(crate) async fn infer(app: &AppHandle, input: &Value, inspect: bool) -> Reply {
+    let kind = input["kind"].as_str().ok_or("invalidConfiguration")?;
+    let model = input["model"].as_str().ok_or("modelNotReady")?;
+    if inspect && kind == "tts" {
+        return inference::execute(app, input, true).await;
+    }
+    let entry = Request::admit(app, kind, model, input).await?;
+    entry.finish(inference::execute(app, input, false).await)
+}
+
 pub async fn handle(app: &AppHandle, ch: &str, args: &[Value]) -> Reply {
     if matches!(
         ch,
@@ -555,7 +796,100 @@ pub async fn handle(app: &AppHandle, ch: &str, args: &[Value]) -> Reply {
             g.refresh();
         }
     }
+    let input = args.first().unwrap_or(&Value::Null);
     match ch {
+        "model-gateway:infer" => infer(app, input, args.get(1).is_some_and(|v| *v == true)).await,
+        "model-gateway:ocr-load" | "model-gateway:ocr-release" => {
+            ocr::lifecycle(
+                app,
+                input["model"].as_str().ok_or("ocrMissing")?,
+                ch == "model-gateway:ocr-load",
+            )
+            .await
+        }
+        "model-gateway:chat" => {
+            let model = input["model"].as_str().ok_or("modelNotReady")?;
+            let entry = Request::admit(app, "llm", model, input).await?;
+            entry.finish(crate::language::handle(app, ch, input).await)
+        }
+        "model-gateway:cancel" => {
+            if let Some(id) = input.as_str() {
+                if let Some(tx) = PENDING
+                    .lock()
+                    .map_err(|_| "modelNotReady")?
+                    .get_mut(id)
+                    .and_then(Option::take)
+                {
+                    let _ = tx.send(());
+                    return Ok(Value::Null);
+                }
+            }
+            crate::language::handle(app, "app:language-model:cancel", input).await
+        }
+        "model-gateway:probe" => {
+            let binding = input["binding"].as_str().ok_or("modelNotReady")?;
+            let kind = input["capability"]
+                .as_str()
+                .ok_or("invalidConfiguration")?
+                .to_ascii_lowercase();
+            let entry =
+                Request::acquire(app, if kind == "s2s" { "asr" } else { &kind }, binding).await?;
+            let result = tokio::time::timeout(Duration::from_secs(25), async {
+                if kind == "ocr" {
+                    ocr::infer(app, binding, input, true)
+                        .await
+                        .map(|_| json!({}))
+                } else {
+                    crate::language::probe(app, input).await
+                }
+            })
+            .await
+            .unwrap_or_else(|_| Err("REQUEST_TIMEOUT".into()));
+            entry.finish(result)
+        }
+        "model-gateway:speech-local"
+            if input["kind"] == "tts"
+                && input["model"]
+                    .as_str()
+                    .is_some_and(|s| s.starts_with("resource:") || s == "cloud:mimo-v2.5-tts") =>
+        {
+            inference::execute(app, input, false).await
+        }
+        "model-gateway:speech-begin" => {
+            let model = input["model"]
+                .as_str()
+                .filter(|s| s.starts_with("cloud:"))
+                .ok_or("modelNotReady")?;
+            let entry = Request::admit(app, "tts", model, input).await?;
+            let id = entry.id.clone();
+            VOICE_REQUESTS
+                .lock()
+                .map_err(|_| "ttsUnavailable")?
+                .insert(id.clone(), entry);
+            let lease = id.clone();
+            tauri::async_runtime::spawn(async move {
+                tokio::time::sleep(Duration::from_secs(300)).await;
+                if let Ok(mut entries) = VOICE_REQUESTS.lock() {
+                    entries.remove(&lease);
+                }
+            });
+            Ok(json!(id))
+        }
+        "model-gateway:speech-end" => {
+            let id = input.as_str().ok_or("invalidConfiguration")?;
+            if let Some(mut entry) = VOICE_REQUESTS
+                .lock()
+                .map_err(|_| "ttsUnavailable")?
+                .remove(id)
+            {
+                entry.status = if args.get(1).is_some_and(|v| *v == true) {
+                    "completed"
+                } else {
+                    "failed"
+                };
+            }
+            Ok(Value::Null)
+        }
         "model-gateway:speech-result" => {
             let id = args
                 .first()

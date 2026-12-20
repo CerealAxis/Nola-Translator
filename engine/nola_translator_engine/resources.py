@@ -75,7 +75,7 @@ from .models.ocr_catalog import (BABERU_OCR_IDS, COMIC_DETECTOR_IDS,
                                 LAMA_ONNX, LAMA_ONNX_ID, LAMA_MANGA_ONNX, LAMA_MANGA_ONNX_ID,
                                 ANGLENET, ANGLENET_ID, COMIC_FONT_CLASSIFIER, COMIC_FONT_CLASSIFIER_ID, COMIC_YUZU_FONT, COMIC_YUZU_FONT_ID)
 from .models.inpaint_catalog import INPAINT_RESOURCE_ID, LAMA_MANGA
-from .models.ocr_catalog import (OCR_RESOURCE_ID, PP_OCRV5_MOBILE, PPOCRV6_IDS,
+from .models.ocr_catalog import (OCR_RESOURCE_ID, PP_OCRV5_MOBILE, PPOCRV6_IDS, PPOCRV6_DETECTOR,
                                  PADDLEOCR_VL, PADDLEOCR_VL_GENERATION_CONFIG,
                                  PADDLEOCR_VL_GENERATION_ENTRY,
                                  OCR_SPECS, OCR_LANGUAGES, OCR_NAMES)
@@ -493,13 +493,13 @@ RESOURCE_DEFINITIONS = _definitions() + tuple(
         tuple(sorted(LANGUAGE_CODES)), spec.total_bytes,
     ) for spec in QWEN35_SPECS
 ) + tuple(ResourceDefinition(
-    spec.model_id, "ocrModel",
+    spec.model_id, "detectModel" if spec is PPOCRV6_DETECTOR else "ocrModel",
     ("hunyuan-ocr-pytorch" if spec == HUNYUAN_OCR_PYTORCH else
      "hunyuan-ocr" if spec == HUNYUAN_OCR else
      "manga-ocr" if spec.model_id == "manga-ocr-onnx" else
      "baberu" if spec.model_id in BABERU_OCR_IDS else
      "pp-ocrv6-pytorch" if spec.model_id in PPOCRV6_IDS and spec.model_id.endswith("-pytorch") else
-     "pp-ocrv6" if spec.model_id in PPOCRV6_IDS else
+     "pp-ocrv6" if spec.model_id in PPOCRV6_IDS or spec is PPOCRV6_DETECTOR else
      "paddleocr-vl" if spec.model_id == "paddleocr-vl-1.6-onnx" else "pp-ocrv5"),
     OCR_NAMES[spec.model_id],
     ("HunyuanOCR 1B PyTorch." if spec == HUNYUAN_OCR_PYTORCH else
@@ -508,7 +508,8 @@ RESOURCE_DEFINITIONS = _definitions() + tuple(
      "Baberu OCR multilingual manga recognition. Model weights: Apache-2.0." if spec.model_id in BABERU_OCR_IDS else
      ("PP-OCRv6 text recognition via PyTorch Transformers. Model weights: Apache-2.0."
       if spec.model_id.endswith("-pytorch") else
-      "PP-OCRv6 text recognition via ONNX Runtime. Model weights: Apache-2.0.") if spec.model_id in PPOCRV6_IDS else
+     "PP-OCRv6 text recognition via ONNX Runtime. Model weights: Apache-2.0.") if spec.model_id in PPOCRV6_IDS else
+     "PP-OCRv6 text detection via ONNX Runtime. Model weights: Apache-2.0." if spec is PPOCRV6_DETECTOR else
      "Experimental PaddleOCR-VL 1.6 ONNX vision-language recognition. Model weights: Apache-2.0." if spec.model_id == "paddleocr-vl-1.6-onnx" else
      "PP-OCRv5 mobile multilingual OCR model. Model weights: Apache-2.0."),
     OCR_LANGUAGES[spec.model_id], spec.total_bytes,

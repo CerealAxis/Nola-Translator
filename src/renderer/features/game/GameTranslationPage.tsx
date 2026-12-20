@@ -2,6 +2,7 @@ import { TextProcessingSceneField } from '../settings/text-processing/TextProces
 import { useEffect, useRef, useState } from 'react'
 import { Captions, ArrowLeft, Gamepad2, Pause, Play, Plus, Save, Square, Trash2 } from 'lucide-react'
 import { useI18n, type TranslationKey } from '@/i18n'
+import { gameComponentIssue } from './GameTranslationNotice'
 import { getBridge } from '@/store'
 import { PageHeader } from '@/components/primitives'
 import { LanguageDirectionSelect } from '@/components/primitives/LanguageDirectionSelect'
@@ -37,7 +38,7 @@ const gameIssueKeys = {
 
 export function gameIssueKey(error: unknown): TranslationKey {
   const message = error instanceof Error ? error.message : String(error ?? '')
-  return Object.entries(gameIssueKeys).find(([code]) => code === message)?.[1] ?? 'suite.actionFailed'
+  return gameComponentIssue(error) ?? Object.entries(gameIssueKeys).find(([code]) => code === message)?.[1] ?? 'suite.actionFailed'
 }
 
 export function GamePages({ current, total, setPage, label }: { current: number; total: number; setPage(page: number): void; label: string }) {
@@ -70,7 +71,7 @@ export function GameTranslationPage({ gameId }: { gameId?: string }) {
     let live = true
     setRecords([])
     const meetings = getBridge()?.meetings
-    if (gameId && meetings) void meetings.list().then(items => { if (live) setRecords(items.filter(item => item.sourceKind === 'game' && item.gameId === gameId)) }).catch(error => notifyError(t('notice.load'), { cause: error }))
+    if (gameId && meetings) void meetings.list().then(items => { if (live) setRecords(items.filter(item => item.sourceKind === 'game' && item.gameId === gameId)) }).catch(console.error)
     return () => { live = false }
   }, [gameId, snapshot?.recordRevision])
   const [embedId, setEmbedId] = useState('')
@@ -79,7 +80,6 @@ export function GameTranslationPage({ gameId }: { gameId?: string }) {
   const [hookCode, setHookCode] = useState('')
   const pending = useRef(false)
   const loadFailureReported = useRef(false)
-  const reportedRuntimeError = useRef<string | null>(null)
   const accept = (value: GameSnapshot) => setSnapshot(value)
   const load = async () => {
     if (!api) return
@@ -109,17 +109,6 @@ export function GameTranslationPage({ gameId }: { gameId?: string }) {
     return api?.onChanged(accept)
   }, [api])
   const profile = snapshot?.profiles.find(item => item.id === gameId)
-  useEffect(() => {
-    const error = snapshot && snapshot.activeGameId === gameId ? snapshot.error : undefined
-    if (!error) {
-      reportedRuntimeError.current = null
-      return
-    }
-    const signature = String(error)
-    if (reportedRuntimeError.current === signature) return
-    reportedRuntimeError.current = signature
-    notifyError(t(gameIssueKey(error)), { cause: error })
-  }, [gameId, snapshot?.activeGameId, snapshot?.error, t])
   useEffect(() => {
     if (draftChanged.current && draftBase.current?.id === profile?.id) {
       if (JSON.stringify(profile) === JSON.stringify(draftBase.current)) setDraftRevision(snapshot?.revision ?? 0)
@@ -151,7 +140,8 @@ export function GameTranslationPage({ gameId }: { gameId?: string }) {
   }
   const active = snapshot?.activeGameId === gameId && snapshot?.status !== 'idle' && snapshot?.status !== 'error'
   if (!api) return <div className="game-page">
-    <PageHeader title={t('suite.gameTitle')} subtitle={t('suite.gameDesktopOnly')} />
+    <PageHeader title={t('suite.gameTitle')} subtitle={t('suite.gamePageDescription')} />
+    <EmptyState icon={Gamepad2} label={t('suite.gameDesktopOnly')} />
   </div>
   if (!snapshot) return failed ? <PageHeader title={t('suite.gameTitle')} subtitle={t('suite.gamePageDescription')} /> : <PageLoading />
   if (!gameId) return <div className="game-page"><PageHeader title={t('suite.gameTitle')} subtitle={t('suite.gamePageDescription')} actions={<Button disabled={busy || !api} onClick={() => void run({ action: 'add' })}><Plus data-icon="inline-start" />{t('suite.addGame')}</Button>} />

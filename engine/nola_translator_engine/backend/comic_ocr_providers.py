@@ -10,7 +10,7 @@ from pathlib import Path
 import numpy as np
 
 from ..optional_components import opencv
-from .screen_ocr import ComicTextRecognizer, ScreenOcr
+from .screen_ocr import ComicTextRecognizer, ScreenOcr, _add_overlay_patches, decode_image
 from ..models.ocr_catalog import BABERU_OCR, PPOCRV6, PADDLEOCR_VL, RFDETR_SEG
 
 
@@ -193,7 +193,7 @@ class BaberuOcr(ComicTextRecognizer):
     def _decode(self, crop):
         from PIL import Image
 
-        directory = self._verify()
+        directory = self._directory
         vision = self._session(directory / self._vision_path())
         prefill = self._session(directory / "onnx/decoder_prefill_int8.onnx")
         step = self._session(directory / "onnx/decoder_step_int8.onnx")
@@ -276,7 +276,7 @@ class PPOcrV6(ComicTextRecognizer):
     def _recognize(self, crop):
         from .lumina_ppocrv6 import postprocess, preprocess
 
-        directory = self._verify()
+        directory = self._directory
         session = self._session(directory / "inference.onnx")
         lines, vertical = preprocess.split_lines(crop)
         parts, scores = [], []
@@ -299,8 +299,27 @@ class PPOcrV6(ComicTextRecognizer):
             lambda: [self._recognize(_crop_quad(image, quad)) for quad in quads])
 
     async def recognize_comic_box(self, image, quad, language, vertical):
-        results = await self.recognize_comic(image, [quad], language)
-        return results[0] if results else ("", 0.0)
+        return await self.recognize_comic(image, [quad], language)
+
+    async def infer(self, request):
+        if request.language not in ("auto", *self.languages):
+            raise ValueError("unsupportedLanguage")
+        image = decode_image(request.image)
+        quads = await self.detect_comic(image)
+
+        def recognize():
+            blocks = []
+            for quad in quads:
+                text, confidence = self._recognize(_crop_quad(image, quad))
+                if text.strip() and confidence >= .5:
+                    blocks.append({"id": str(len(blocks)), "text": text, "confidence": round(confidence, 5),
+                                   "quad": quad.round(2).tolist()})
+            if request.overlay:
+                _add_overlay_patches(image, blocks)
+            return {"blocks": blocks, "width": image.shape[1], "height": image.shape[0]}
+
+        return await self._run_inference(request.language, request.max_concurrency,
+                                         request.task_mode == "realtime", recognize)
 
 class PPOcrV6PyTorch(PPOcrV6):
     """Official PP-OCRv6 safetensors loaded by Transformers."""
@@ -338,7 +357,6 @@ class PPOcrV6PyTorch(PPOcrV6):
         import torch
         from .lumina_ppocrv6 import postprocess, preprocess
 
-        self._verify()
         model = self._sessions.get("torch-model")
         if model is None:
             raise ValueError("modelNotLoaded")
@@ -355,7 +373,7 @@ class PPOcrV6PyTorch(PPOcrV6):
             if prediction is None:
                 prediction = getattr(output, "last_hidden_state", None)
             if prediction is None:
-                raise ValueError("modelCorrupt")
+                raise ValueError("ocrFailed")
             text, score = postprocess.ctc_decode(self._characters, prediction[0].float().cpu().numpy())
             if text and score >= .3:
                 parts.append(text)
@@ -470,16 +488,16 @@ class RfDetrSeg(ScreenOcr):
         tensor = resized.astype(np.float32) / 255
         tensor = ((tensor - np.array([.485, .456, .406], np.float32)) /
                   np.array([.229, .224, .225], np.float32)).transpose(2, 0, 1)[None]
-        session = self._session(self._verify() / self.spec.files[0].path)
+        session = self._session(self._directory / self.spec.files[0].path)
         output_values = session.run(None, {session.get_inputs()[0].name: tensor.astype(
             np.float16 if "float16" in session.get_inputs()[0].type else np.float32)})
         outputs = {item.name.lower(): np.asarray(value) for item, value in zip(session.get_outputs(), output_values)}
         dets, labels, masks = outputs.get("dets"), outputs.get("labels"), outputs.get("masks")
         if dets is None or labels is None or masks is None:
-            raise ValueError("modelCorrupt")
+            raise ValueError("ocrFailed")
         dets, labels, masks = dets.reshape(-1, dets.shape[-2], 4), labels.reshape(-1, labels.shape[-2], labels.shape[-1]), masks.reshape(-1, masks.shape[-3], masks.shape[-2], masks.shape[-1])
         if dets.shape[0] != 1 or masks.shape[1] != dets.shape[1] or labels.shape[1] != dets.shape[1] or labels.shape[-1] < 4:
-            raise ValueError("modelCorrupt")
+            raise ValueError("ocrFailed")
         logits = labels[0, :, :4]
         scores = 1 / (1 + np.exp(-logits))
         class_ids, confidences = scores.argmax(axis=-1), scores.max(axis=-1)

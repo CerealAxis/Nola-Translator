@@ -14,6 +14,8 @@ const safeBackendDetails = z.object({
   native_code: optionalInteger,
   reason: optionalToken,
   direction: z.enum(['uplink', 'downlink']).optional().catch(undefined),
+  unavailable: z.boolean().optional().catch(undefined),
+  recovering: z.boolean().optional().catch(undefined),
 })
 
 export const backendError = z.object({
@@ -38,7 +40,6 @@ const causes: Readonly<Partial<Record<string, EngineErrorCode>>> = {
   SYNTHESIS_FAILED: 'synthesisFailed',
   PLAYBACK_DEVICE_LOST: 'audioPlaybackUnavailable',
   PLAYBACK_UNKNOWN: 'playbackUnconfirmed',
-  PROVIDER_DISCONNECTED: 'recognitionClosed',
   RESYNC_REQUIRED: 'sessionInvalidStream',
   SESSION_NOT_FOUND: 'sessionNotRunning',
   SESSION_SLOT_BUSY: 'sessionAlreadyRunning',
@@ -64,6 +65,7 @@ const reasons: Readonly<Partial<Record<string, EngineErrorCode>>> = {
   'pipeline.recognitionInvalidResponse': 'recognitionInvalidResponse',
   'pipeline.recognitionInvalidHandshake': 'recognitionInvalidResponse',
   'pipeline.recognitionClosed': 'recognitionClosed',
+  'pipeline.recognitionOutputLimit': 'recognitionOutputLimit',
   'pipeline.recognitionBufferOverflow': 'recognitionBufferOverflow',
   'pipeline.finalRecognitionQueueFull': 'recognitionBufferOverflow',
   'pipeline.speakerInstallationInvalid': 'modelLoadFailed',
@@ -83,6 +85,12 @@ const reasons: Readonly<Partial<Record<string, EngineErrorCode>>> = {
 }
 
 export function backendErrorCode(error: BackendError): EngineErrorCode {
+  if (error.provider_code === 'memory_budget' || (error.code === 'RESOURCE_EXHAUSTED' && error.stage === 'admission')) return 'modelOutOfMemory'
+  if (error.provider_code === 'glossaryBudgetExceeded' || error.provider_code === 'glossaryUnsupported') return error.provider_code
+  if (error.provider_code === 'output_limit') {
+    if (error.stage === 'asr') return 'recognitionOutputLimit'
+    if (error.stage === 'mt') return 'translationOutputTooLong'
+  }
   if (error.stage === 'vad' && error.message_key === 'gateway.LOAD_FAILED') return 'vadUnavailable'
   if (Object.hasOwn(reasons, error.message_key)) return reasons[error.message_key]!
   if (error.provider_code === 'authentication_failed') return 'invalidCredential'
@@ -90,6 +98,7 @@ export function backendErrorCode(error: BackendError): EngineErrorCode {
     if (error.provider_code === 'rate_limited') return 'cloudRecognitionRateLimited'
     if (error.provider_code === 'network_unavailable') return 'recognitionNetworkUnavailable'
     if (error.provider_code === 'request_timeout' || error.message_key === 'gateway.TIMEOUT') return 'recognitionTimeout'
+    if (error.message_key === 'gateway.PROVIDER_ERROR' || error.code === 'PROVIDER_DISCONNECTED') return 'recognitionFailed'
   }
   if (error.stage === 'mt') {
     if (error.provider_code === 'rate_limited') return 'translationRateLimited'
@@ -100,7 +109,6 @@ export function backendErrorCode(error: BackendError): EngineErrorCode {
   if (error.code === 'PROVIDER_DISCONNECTED' && error.stage === 's2s') return 's2sConnectionLost'
   if (error.code === 'PROVIDER_DISCONNECTED' && error.stage === 'tts') return 'synthesisFailed'
   if (error.code === 'PROVIDER_DISCONNECTED' && error.stage === 'mt') return 'translationProviderUnavailable'
-  if (error.code === 'PROVIDER_DISCONNECTED' && error.stage !== 'asr') return 'internalError'
   return Object.hasOwn(causes, error.code) ? causes[error.code]! : 'internalError'
 }
 

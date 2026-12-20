@@ -131,11 +131,13 @@ def _validated_text(text: str) -> str:
     return text
 
 
-def _validated_max_tokens(max_tokens: int) -> int:
+def _validated_max_tokens(max_tokens: int | None) -> int | None:
+    if max_tokens is None:
+        return None
     if isinstance(max_tokens, bool) or not isinstance(max_tokens, int):
         raise TypeError("max_tokens must be an integer")
-    if not 1 <= max_tokens <= 4096:
-        raise ValueError("max_tokens must be between 1 and 4096")
+    if not 1 <= max_tokens <= 2**31 - 1:
+        raise ValueError("max_tokens must fit a positive native int")
     return max_tokens
 
 
@@ -169,14 +171,13 @@ class CrispTranslationRuntime(CrispAsrRuntime):
         )
 
     def _translate_loaded(
-        self, text: str, source: str, target: str, max_tokens: int
+        self, text: str, source: str, target: str, max_tokens: int | None
     ) -> str:
         session = self._session
         if session is None:
             raise ModelUnavailable("CrispASR translation session is not loaded")
-        result = session.translate_text(
-            text, source, target, max_tokens=max_tokens
-        )
+        options = {} if max_tokens is None else {"max_tokens": max_tokens}
+        result = session.translate_text(text, source, target, **options)
         if not isinstance(result, str) or not result.strip():
             raise RuntimeError("CrispASR returned an empty translation")
         return result.strip()
@@ -187,7 +188,7 @@ class CrispTranslationRuntime(CrispAsrRuntime):
         source: str,
         target: str,
         *,
-        max_tokens: int = 512,
+        max_tokens: int | None = None,
     ) -> str:
         text = _validated_text(text)
         source = _native_language_code(source) or ""
@@ -205,7 +206,7 @@ class CrispTranslationRuntime(CrispAsrRuntime):
         source: str,
         target: str,
         *,
-        max_tokens: int = 512,
+        max_tokens: int | None = None,
     ) -> list[str]:
         if not texts:
             return []
@@ -231,7 +232,7 @@ class CrispTranslationProvider:
         model_path: Path,
         *,
         profile: str = "auto",
-        max_tokens: int = 512,
+        max_tokens: int | None = None,
         **runtime_options,
     ) -> None:
         self.profile = profile

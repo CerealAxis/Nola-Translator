@@ -46,9 +46,9 @@ export function MeetingReader({ starting = false }: { starting?: boolean }) {
     let active = true
     void getBridge()?.meetings.read(snapshot.recordId).then(rows => {
       if (active) setFlags(new Set(rows.filter(row => row.review).map(row => row.segmentId)))
-    }).catch(cause => { if (active) notifyError(t('errors.meetingsLoadFailed'), { cause }) })
+    }).catch(console.error)
     return () => { active = false }
-  }, [snapshot.recordId, t])
+  }, [snapshot.recordId])
   const overlay = useWorkspaceOverlay()
   const [pausePending, setPausePending] = useState(false)
   const status = snapshot.state === 'running' ? snapshot.paused ? 'paused' : 'running'
@@ -57,7 +57,7 @@ export function MeetingReader({ starting = false }: { starting?: boolean }) {
   const wasLive = useRef(false)
   useEffect(() => {
     if (wasLive.current && !live && window.location.hash === MEETING_READER_PATH) {
-      void actions.meetings.loadMeetings().catch(cause => notifyError(t('errors.meetingsLoadFailed'), { cause }))
+      void actions.meetings.loadMeetings().catch(console.error)
       navigate(pathOf('meeting'))
     }
     wasLive.current = live

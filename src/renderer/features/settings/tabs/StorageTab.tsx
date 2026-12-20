@@ -7,7 +7,6 @@ import { Button } from '@/components/ui/button'
 import { InputGroup, InputGroupAddon, InputGroupInput } from '@/components/ui/input-group'
 import { useI18n } from '@/i18n'
 import { actions, stores, useStore } from '@/store'
-import { reportSettingsFailure } from '../settingsErrorChannel'
 import { SettingGroup } from '../SettingsPage'
 import type { SettingsPanelProps } from '../SettingsPage'
 import { OfflineResources } from '../../offline'
@@ -21,14 +20,8 @@ export function StorageTab({ settings }: SettingsPanelProps) {
   const chooseFolderLabel = t('desktopData.chooseFolder')
 
   useEffect(() => {
-    // A failed refresh is recorded in the store's error field rather than rejected, and a
-    // successful one clears that field.
-    void actions.settings.refreshStorage().then(() => {
-      const failure = stores.settings.getState().error
-      if (failure === null) return
-      reportSettingsFailure(t('settings.storageRefreshFailed'), failure)
-    })
-  }, [t])
+    void actions.settings.refreshStorage()
+  }, [])
 
   return (
     <div className="settings-panel">

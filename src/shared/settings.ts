@@ -151,7 +151,7 @@ export type RealtimeSettings = {
   desktopS2sModel?: import('./live-translation').DirectTranslator | null
   quickS2sModel?: import('./live-translation').DesktopS2sModel | null
   workspaceS2sModel?: RealtimeS2sModel | null
-  browserS2sModel?: RealtimeS2sModel | null
+  browserS2sModel?: import('./live-translation').DesktopS2sModel | null
   defaultPipeline?: 'cascade' | 's2s'
   virtualInputDeviceId?: string
 }
@@ -165,6 +165,7 @@ export function defaultRealtimeS2s(settings: AppSettings): RealtimeS2sModel | nu
 /** `keepAudio: false` stops the engine from being handed a recording path, so no WAV is written. */
 export type RecordingSettings = {
   keepAudio: boolean
+  transcribeOnly?: boolean
 }
 
 export type UiFont = string

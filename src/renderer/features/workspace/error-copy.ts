@@ -73,6 +73,8 @@ const ERROR_ACTIONS: Record<SupportErrorCode, { target: ErrorActionTarget; label
   'ASR-007': { target: { kind: 'reset' }, label: 'errors.startFailedAction' },
   'ASR-008': { target: { kind: 'reset' }, label: 'errors.startFailedAction' },
   'ASR-009': { target: { kind: 'reset' }, label: 'errors.startFailedAction' },
+  'ASR-010': { target: { kind: 'reset' }, label: 'errors.startFailedAction' },
+  'ASR-011': { target: { kind: 'reset' }, label: 'errors.startFailedAction' },
 
   // Audio devices: the capture device is picked in the audio settings.
   'AUD-001': { target: { kind: 'settings', tab: 'audio' }, label: 'modelsSettingsUi.audio' },
@@ -122,7 +124,7 @@ const ERROR_ACTIONS: Record<SupportErrorCode, { target: ErrorActionTarget; label
   // transient, and a missing dependency is a runtime component the engine needs.
   'MDL-003': { target: { kind: 'models' }, label: 'errors.modelMissingAction' },
   'MDL-012': { target: { kind: 'models' }, label: 'errors.modelMissingAction' },
-  'MDL-013': { target: { kind: 'models' }, label: 'errors.modelMissingAction' },
+  'MDL-013': { target: { kind: 'gateway' }, label: 'gateway.title' },
   'MDL-014': { target: { kind: 'models' }, label: 'errors.modelMissingAction' },
   'MDL-015': { target: { kind: 'reset' }, label: 'errors.startFailedAction' },
   'MDL-017': { target: { kind: 'models' }, label: 'errors.modelLoadFailedAction' },

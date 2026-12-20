@@ -196,11 +196,12 @@ class ModelGateway:
         limit = 1 if realtime or crisp else max(1, ctx.max_concurrency)
         if not instance.configuration.is_cloud and limit > 1:
             compute = instance.configuration.compute_options.get("compute", {})
-            slot_mb = compute.get("contextSize", 2048) / 4 if instance.configuration.runtime == "llama" else 1024
+            slot_mb = compute.get("contextSize", 8192) / 4 if instance.configuration.runtime == "llama" else 1024
             try:
                 self.admission.reserve_parallel(instance.instance_id, instance.configuration.device, limit, slot_mb)
             except ResourceExhausted as error:
-                raise GatewayError(GatewayErrorCode.RESOURCE_EXHAUSTED, stage="admission", message="Insufficient memory for concurrency") from error
+                raise GatewayError(GatewayErrorCode.RESOURCE_EXHAUSTED, stage="admission",
+                                   provider_code="memory_budget", message="Insufficient memory for concurrency") from error
         return await self.concurrency.acquire(instance.instance_id, limit, realtime=realtime)
 
     def _exit(self, instance: ModelInstance) -> None:
@@ -208,6 +209,10 @@ class ModelGateway:
 
     async def release(self, instance: ModelInstance, lease: Lease) -> None:
         await self.manager.release(lease)
+        # Screen sessions hold an explicit lease. Comic-only models can be large
+        # and must leave memory before loading the next stage.
+        if instance.definition.supports(Operation.VISION) and not instance.active_leases:
+            await self.manager.retire(instance)
         # A worker that exited while a lease was held must fail the instance so
         # the next acquire rebuilds it rather than serving a dead handle.
         worker = instance.handle
@@ -242,6 +247,15 @@ class ModelGateway:
                     observe=self.performance.cloud_observer(queued))
             with self.performance.executing(instance.definition.model_id, queued):
                 return await adapter.transcribe(instance, ctx, audio=audio, language=language)  # type: ignore[attr-defined]
+
+    @asynccontextmanager
+    async def vision(self, model_id: str, *, realtime: bool = False, concurrency: int = 1):
+        request = MatchRequest(operation=Operation.VISION, model_id=model_id)
+        ctx = CallContext(Operation.VISION, model_id, task_mode="realtime" if realtime else "offline",
+                          max_concurrency=concurrency)
+        async with self._execution(request, ctx) as (instance, _, queued):
+            with self.performance.executing(model_id, queued):
+                yield instance.handle
 
     @asynccontextmanager
     async def cloud_asr_session(self, request: MatchRequest, options: dict[str, str], *, observe=None):
@@ -364,6 +378,9 @@ class _WorkerLoader:
 
         if instance.configuration.is_cloud:
             return LoadResult(handle=None, measured_memory_mb=None)
+        if instance.definition.supports(Operation.VISION):
+            adapter = self._gateway.adapters.require(Operation.VISION, instance.definition.capabilities.adapter_id)
+            return LoadResult(handle=await adapter.load(instance.definition.model_id))
         worker = self._gateway._worker_factory()
         instance.handle = worker
         try:
@@ -407,7 +424,7 @@ class _WorkerLoader:
                 if error.code == GatewayErrorCode.PROVIDER_ERROR:
                     raise GatewayError(
                         GatewayErrorCode.LOAD_FAILED, stage=error.stage, message=error.raw_message,
-                        fatal_scope="instance", correlation_id=error.correlation_id,
+                        fatal_scope="instance", correlation_id=error.correlation_id, provider_code=error.provider_code,
                     ) from error
             raise
         memory = worker.resident_memory_mb() if instance.configuration.device in (None, "cpu") else None
@@ -419,6 +436,8 @@ class _WorkerLoader:
         worker = instance.handle
         if isinstance(worker, LocalModelWorker):
             await worker.close()
+        elif instance.definition.supports(Operation.VISION) and worker is not None:
+            await worker.release()
 
 
 # ---------------------------------------------------------------------------

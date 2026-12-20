@@ -1,3 +1,4 @@
+import { inferenceGateway } from '@/bridge/model-gateway'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { AssistantRuntimeProvider, SimpleImageAttachmentAdapter, SimpleTextAttachmentAdapter, CompositeAttachmentAdapter, useAui, useAuiState, useAuiEvent, useAssistantInstructions, AuiConfig, Tools, defineToolkit, useRemoteThreadListRuntime } from '@assistant-ui/react'
 import { createLocalStorageAdapter } from '@assistant-ui/core/react'
@@ -97,7 +98,7 @@ class WorkbenchSpeechSynthesisAdapter {
     const utterance = {
       get status() { return status },
       cancel: () => {
-        void getBridge()?.app.cancelLanguageModel?.(requestId).catch(() => undefined)
+        void inferenceGateway()?.cancel?.(requestId).catch(() => undefined)
         try { source?.stop() } catch { /* The source may not have started. */ }
         void audioContext?.close().catch(() => undefined)
         notify('cancelled')
@@ -113,9 +114,9 @@ class WorkbenchSpeechSynthesisAdapter {
       if (!modelId) throw new Error(this.t('workbench.ttsDefaultModelMissing'))
       audioContext = new AudioContext()
       await audioContext.resume()
-      const app = getBridge()?.app
-      if (!app?.directModel) throw new Error(this.t('workbench.runtimeUnavailable'))
-      const result = await app.directModel({ id: requestId, model: modelId, kind: 'tts', text, voiceRef, target })
+      const gateway = inferenceGateway()
+      if (!gateway?.infer) throw new Error(this.t('workbench.runtimeUnavailable'))
+      const result = await gateway.infer({ id: requestId, model: modelId, kind: 'tts', text, voiceRef, target })
       if (isEnded()) return
       if (!result.audio) throw new Error(this.t('workbench.noAudioResult'))
       const samples = await audioContext.decodeAudioData(await (await fetch(result.audio)).arrayBuffer())
@@ -260,11 +261,11 @@ function WorkbenchChat({ snapshot, onAction, busy, ...page }: WorkbenchChatProps
   const audioDictation = useMemo(() => new AudioRecordingDictationAdapter(async data => {
     if (config.kind !== 'asr') {
       const asr = models.find(model => model.kind === 'asr')
-      const app = getBridge()?.app
-      if (!asr || !app?.directModel) throw new Error(t('workbench.noAsr'))
+      const gateway = inferenceGateway()
+      if (!asr || !gateway?.infer) throw new Error(t('workbench.noAsr'))
       const id = crypto.randomUUID()
       dictationRequestId.current = id
-      try { return (await app.directModel({ id, model: asr.id, kind: 'asr', audio: data.url })).text }
+      try { return (await gateway.infer({ id, model: asr.id, kind: 'asr', audio: data.url })).text }
       finally { if (dictationRequestId.current === id) dictationRequestId.current = null }
     }
     runtimeRef.current?.thread.append({ role: 'user', content: [{ type: 'file', mimeType: data.mimeType, data: data.url, filename: `${t('workbench.recording')}.wav` }] })
@@ -273,7 +274,7 @@ function WorkbenchChat({ snapshot, onAction, busy, ...page }: WorkbenchChatProps
     description: t('workbench.micErrorDescription'),
     action: { label: t('workbench.micErrorAction'), onPress: () => { void actions.settings.openMainPage(settingsPath('audio')).catch(cause => notifyError(t('workbench.actionFailed'), { cause })) } },
   }), () => {
-    if (dictationRequestId.current) void getBridge()?.app.cancelLanguageModel?.(dictationRequestId.current).catch(() => undefined)
+    if (dictationRequestId.current) void inferenceGateway()?.cancel?.(dictationRequestId.current).catch(() => undefined)
     dictationRequestId.current = null
   }), [config.model, config.kind, settings, models, t])
   useEffect(() => () => audioDictation.dispose(), [audioDictation])

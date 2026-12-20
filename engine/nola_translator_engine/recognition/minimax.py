@@ -169,6 +169,8 @@ class MiniMaxRecognizer:
             except TimeoutError:
                 await self._cancel_tasks()
                 self._fail(CloudRecognitionError("recognitionTimeout"))
+        if self._failure is not None and self.on_error is None:
+            raise self._failure
         return self._drain()
 
     async def close(self) -> None:

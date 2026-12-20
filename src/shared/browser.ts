@@ -3,6 +3,7 @@ import { desktopPaletteSchema, desktopTypographySchema } from './desktop-appeara
 import { glossaryTermsSchema } from './glossary'
 import type { AudioDevice, EngineErrorCode, EngineEvent } from './contracts'
 import type { SupportErrorCode } from './error-catalog'
+import { DIRECT_TRANSLATORS } from './live-translation'
 import { REALTIME_S2S_MODELS } from './settings'
 import type { BrowserCaptionStyleSettings, VideoCaptionAudioSource } from './settings'
 
@@ -50,7 +51,7 @@ export const browserRequestSchema = z.discriminatedUnion('type', [
   z.object({ ...identity, type: z.literal('runtimeSettings'), component: z.enum(['engine', 'llama']) }).strict(),
   z.object({ ...identity, type: z.literal('translate'), text: z.string().trim().min(1).max(4000), sourceLanguage: language, targetLanguage: language, glossary: glossaryTermsSchema.optional() }).strict(),
   z.object({ ...identity, type: z.literal('cancelTranslation'), requestId: identity.id }).strict(),
-  z.object({ ...identity, type: z.literal('start'), ...timeline, source: z.enum(['tab', 'system']), streamId: z.string().min(1).max(128), deviceId: z.string().min(1).max(512).optional(), ...languages, pipeline: z.enum(['desktop', 'cascade', 's2s']).optional(), model: z.enum(REALTIME_S2S_MODELS).optional() }).strict(),
+  z.object({ ...identity, type: z.literal('start'), ...timeline, source: z.enum(['tab', 'system']), streamId: z.string().min(1).max(128), deviceId: z.string().min(1).max(512).optional(), ...languages, pipeline: z.enum(['desktop', 'cascade', 's2s']).optional(), model: z.enum([...REALTIME_S2S_MODELS, ...DIRECT_TRANSLATORS]).optional() }).strict(),
   z.object({ ...session, type: z.literal('stop') }).strict(),
   z.object({ ...session, type: z.literal('finish'), epoch: timeline.epoch }).strict(),
   z.object({ ...session, type: z.literal('pause'), paused: z.boolean() }).strict(),

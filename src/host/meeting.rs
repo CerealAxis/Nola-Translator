@@ -21,6 +21,7 @@ struct Meeting {
     speech: Option<(String, relay::Relay)>,
     ack: [u64; 2],
     missing: bool,
+    archive_warned: bool,
 }
 static CURRENT: LazyLock<Mutex<Meeting>> = LazyLock::new(Default::default);
 
@@ -34,51 +35,13 @@ pub(crate) fn headers(
     pipeline: &Value,
     translation_binding: Option<&str>,
 ) -> Result<reqwest::RequestBuilder, String> {
-    let slot = match pipeline["s2s_model"].as_str() {
-        Some("gpt-realtime-translate") => Some("live-s2s:openai"),
-        Some("gemini-4-live-translate") => Some("live-s2s:gemini"),
-        _ => None,
-    };
-    if let Some(slot) = slot {
-        return Ok(req.header("x-nola-provider-key", auth::get(app, slot)?));
+    if pipeline["kind"] == "s2s" {
+        let model = pipeline["s2s_model"].as_str().ok_or("invalidConfiguration")?;
+        return crate::gateway::s2s_headers(app, req, model);
     }
     let saved = settings(app);
-    let rec = &saved["recognition"];
-    if pipeline["kind"] == "s2s" {
-        req = req.header("x-nola-provider-key", auth::get(app, "aliyun-asr")?);
-        for (key, name) in [
-            ("aliyunS2sEndpoint", "endpoint"),
-            ("aliyunWorkspaceId", "workspace"),
-            ("aliyunRegion", "region"),
-        ] {
-            if let Some(value) = rec[key].as_str().filter(|s| !s.is_empty()) {
-                req = req.header(format!("x-nola-provider-{name}"), value)
-            }
-        }
-        return Ok(req);
-    }
     if let Some(model @ ("aliyun" | "minimax" | "deepseek")) = pipeline["asr_model"].as_str() {
-        req = req.header("x-nola-asr-key", auth::get(app, &format!("{model}-asr"))?);
-        for (key, name) in [
-            ("Model", "model"),
-            ("WorkspaceId", "workspace"),
-            ("Region", "region"),
-            (
-                if model == "aliyun" {
-                    "AsrEndpoint"
-                } else {
-                    "Endpoint"
-                },
-                "endpoint",
-            ),
-        ] {
-            if let Some(value) = rec[format!("{model}{key}")]
-                .as_str()
-                .filter(|s| !s.is_empty())
-            {
-                req = req.header(format!("x-nola-asr-{name}"), value)
-            }
-        }
+        req = req.headers(crate::gateway::asr_headers(app, model)?);
     }
     if let Some(model) = pipeline["tts_model"]
         .as_str()
@@ -138,8 +101,15 @@ pub(crate) fn headers(
             ("endpoint", "endpoint"),
             ("email", "email"),
             ("apiFormat", "api-format"),
+            ("apiService", "api-service"),
+            ("apiVersion", "api-version"),
+            ("reasoningEffort", "reasoning-effort"),
+            ("maxOutputTokens", "max-output-tokens"),
+            ("contextWindow", "context-window"),
         ] {
             if let Some(value) = options[key].as_str().filter(|s| !s.is_empty()) {
+                req = req.header(format!("x-nola-{prefix}-{name}"), value)
+            } else if let Some(value) = options[key].as_u64() {
                 req = req.header(format!("x-nola-{prefix}-{name}"), value)
             }
         }
@@ -165,7 +135,8 @@ impl Meeting {
                 &id,
                 interrupted || self.missing,
             ) {
-                eprintln!("meeting archive: {e}")
+                eprintln!("meeting archive: {e}");
+                crate::realtime::warn_archive(app, &mut self.archive_warned);
             }
         }
         self.id.clear();
@@ -178,16 +149,29 @@ impl Meeting {
             for (index, dir) in ["uplink", "downlink"].iter().enumerate() {
                 let group = &result["archive"][*dir];
                 self.missing |= group["missing"] == true;
+                let mut write_failed = false;
                 if let Some(rows) = group["entries"].as_array() {
                     for row in rows {
                         let seq = row["seq"].as_u64().ok_or("invalidArchive")?;
                         if seq > self.ack[index] {
-                            stores::record(&app.state::<Desktop>().root, id, &row["row"])?;
+                            if let Err(error) = stores::record(&app.state::<Desktop>().root, id, &row["row"]) {
+                                eprintln!("meeting archive: {error}");
+                                write_failed = true;
+                                break;
+                            }
                             self.ack[index] = seq;
                         }
                     }
                 }
-                self.ack[index] = self.ack[index].max(group["cursor"].as_u64().unwrap_or(0));
+                if write_failed || self.missing {
+                    crate::realtime::warn_archive(app, &mut self.archive_warned);
+                }
+                if write_failed {
+                    // Keep the failed entry unacknowledged so the next poll can retry it.
+                    self.missing |= result["state"] != "running";
+                } else {
+                    self.ack[index] = self.ack[index].max(group["cursor"].as_u64().unwrap_or(0));
+                }
             }
         }
         let state = match result["state"].as_str() {
@@ -209,8 +193,20 @@ impl Meeting {
                 "sourceText":t["source_text"],"translatedText":t["translated_text"],"playback":t["playback"]})
             }
         }
-        if result["last_error"].is_object() {
-            next["error"] = json!({"key":result["last_error"]["message_key"]})
+        let error = &result["last_error"];
+        if error.is_object() {
+            let mut notice = json!({"key":error["message_key"]});
+            if let Some(direction) = error["safe_details"]["direction"].as_str() {
+                notice["direction"] = json!(direction);
+            }
+            if let Some(code) = crate::engine::inference_error_code(error) {
+                notice["code"] = json!(code);
+            }
+            if state == "running" && (error["scope"] == "task" || error["scope"] == "consumer") {
+                next["taskFailure"] = notice;
+            } else {
+                next["error"] = notice;
+            }
         }
         if matches!(state, "idle" | "failed") {
             self.finish(app, state == "failed")
@@ -385,13 +381,16 @@ pub async fn handle(app: &AppHandle, ch: &str, args: &[Value]) -> Reply {
             if current.id != id {
                 break;
             }
-            if current
-                .request(&app, Method::GET, Value::Null)
-                .await
-                .is_err()
-            {
+            if let Err(cause) = current.request(&app, Method::GET, Value::Null).await {
+                if !matches!(cause.as_str(), "SESSION_NOT_FOUND" | "meeting.notFound") {
+                    continue;
+                }
+                if current.record.is_some() {
+                    crate::realtime::warn_archive(&app, &mut current.archive_warned);
+                }
                 current.finish(&app, true);
-                current.publish(&app,json!({"state":"failed","passthroughActive":false,"error":{"key":"meeting.backendUnavailable"}}));
+                let surface = current.surface.clone();
+                current.publish(&app,json!({"state":"failed","surface":surface,"passthroughActive":false,"error":{"key":"meeting.backendUnavailable"}}));
                 break;
             }
         }

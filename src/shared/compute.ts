@@ -15,6 +15,11 @@ export function compatibleRuntimeWheel(filename: string): boolean {
   return !required || macVersion >= Number(required[1])
 }
 
+const translationLimitsSchema = z.partialRecord(z.enum(['llama', 'pytorch', 'onnx', 'crisp']), z.object({
+  contextSize: z.number().int().positive().optional(),
+  maxOutputTokens: z.number().int().positive().optional(),
+}))
+
 export const computeSettingsSchema = z.object({
   recognitionEngine: z.enum(['pytorch', 'llama', 'crisp', 'onnx']).default('pytorch'),
   translationEngine: z.enum(['auto', 'pytorch', 'llama', 'crisp', 'onnx']).default('auto'),
@@ -26,12 +31,19 @@ export const computeSettingsSchema = z.object({
   reservedVramMb: z.number().int().min(256).max(65536).default(1024),
   cpuThreads: z.number().int().min(0).max(256).default(0),
   gpuLayers: z.number().int().min(-1).max(1000).default(-1),
-  contextSize: z.number().int().min(512).max(32768).default(2048),
+  contextSize: z.number().int().positive().default(8192),
+  translationLimits: translationLimitsSchema.optional(),
   flashAttention: z.enum(['auto', 'on', 'off']).default('auto'),
 })
 
 export type ComputeSettings = z.infer<typeof computeSettingsSchema>
 export const DEFAULT_COMPUTE_SETTINGS: ComputeSettings = computeSettingsSchema.parse({})
+
+export function translationLimits(compute: ComputeSettings, engine: Exclude<ComputeSettings['translationEngine'], 'auto'>) {
+  const limits = compute.translationLimits?.[engine]
+  const contextSize = limits?.contextSize ?? compute.contextSize
+  return { contextSize, maxOutputTokens: limits?.maxOutputTokens }
+}
 
 // Patches must not fill omitted fields with defaults (including through Zod optional fields).
 const computeFields = computeSettingsSchema.shape
@@ -47,6 +59,7 @@ export const computeSettingsPatchSchema = z.object({
   cpuThreads: computeFields.cpuThreads.removeDefault(),
   gpuLayers: computeFields.gpuLayers.removeDefault(),
   contextSize: computeFields.contextSize.removeDefault(),
+  translationLimits: computeFields.translationLimits,
   flashAttention: computeFields.flashAttention.removeDefault(),
 }).partial()
 

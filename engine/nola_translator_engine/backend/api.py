@@ -140,6 +140,7 @@ def _configure_realtime_provider(registry, session, headers):
             if 0 < len(api_key) <= 4096:
                 registry.provider_connections.setdefault(session.session_id, {
                     "provider": PROVIDERS[pipeline.s2s_model], "api_key": api_key,
+                    "endpoint": headers.get("x-nola-provider-endpoint", "")[:2048],
                 })
             return
         workspace = headers.get("x-nola-provider-workspace", "")
@@ -581,7 +582,7 @@ def build_router() -> APIRouter:
         from .s2s_provider import MODELS, S2SProtocolError
 
         ctx = backend(request)
-        from .live_translation import PROVIDERS
+        from .live_translation import PROVIDERS, SERVICES
         if ctx.gateway is None or body.model not in (*MODELS, *PROVIDERS):
             return _error_response(422, ErrorPayload(
                 code="INVALID_CONFIG", stage="gateway", message_key="pipeline.s2sConfigurationUnavailable",
@@ -593,7 +594,8 @@ def build_router() -> APIRouter:
             "workspace_id": request.headers.get("x-nola-provider-workspace", "")[:128],
             "region": request.headers.get("x-nola-provider-region", "")[:32],
             "endpoint": request.headers.get("x-nola-provider-endpoint", "")[:2048],
-            "source_language": "auto", "target_language": "en", "outputs": ["target"],
+            "source_language": "auto", "target_language": "en",
+            "outputs": ["target", "source", "audio"] if body.model in SERVICES else ["target"],
         }
 
         async def probe():
@@ -754,7 +756,7 @@ def build_router() -> APIRouter:
                 code="RESOURCE_BUSY", stage="gateway", message_key="backend.gatewayDisabled",
             ), ctx.server_instance_id)
         if ctx.refresh_installed_models:
-            refresh_local_models(ctx.gateway.registry)
+            refresh_local_models(ctx.gateway)
         async def load():
             operation = {'asr': Operation.TRANSCRIBE, 'mt': Operation.TRANSLATE, 'tts': Operation.SYNTHESIZE}[body.kind]
             instance, lease, _, _ = await ctx.gateway.acquire(MatchRequest(operation=operation, model_id=body.model))
@@ -804,7 +806,7 @@ def build_router() -> APIRouter:
                 ctx.server_instance_id,
             )
         if ctx.refresh_installed_models:
-            refresh_local_models(ctx.gateway.registry)
+            refresh_local_models(ctx.gateway)
         entries = []
         for entry in ctx.gateway.registry.entries():
             caps = entry.definition.capabilities
@@ -974,6 +976,8 @@ def _gateway_failure(error: GatewayError) -> tuple[int, ErrorPayload]:
     from ..recognition.aliyun import CloudRecognitionError
 
     status, code = _GATEWAY_FAILURES.get(error.code, (500, "INTERNAL_ERROR"))
+    if error.code == GatewayErrorCode.PROVIDER_ERROR and error.stage == "asr" and not isinstance(error.__cause__, CloudRecognitionError):
+        code = "INTERNAL_ERROR"
     log_exception("backend", "gateway.request.failed", error, status=status, backendCode=code, stage=error.stage)
     return status, ErrorPayload(
         code=code, stage=error.stage, message_key=f"pipeline.{error.__cause__.reason}"

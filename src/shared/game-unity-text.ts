@@ -13,7 +13,7 @@ function record(value: unknown): value is Record<string, unknown> {
 
 const localeName = /^(?:(?:locali[sz]ation|locali[sz]edText|strings|lang(?:uage)?|translations?)[._-])?([a-z]{2,3}(?:[-_][a-z]{2,4})?)$/i
 
-export function unityLocale(name: string) {
+function unityLocale(name: string) {
   const tag = localeName.exec(name.replace(/\.json$/i, ''))?.[1]
   return tag && LANGUAGE_CODES.includes(normalizeLanguage(tag.split(/[-_]/)[0])) ? tag : undefined
 }
@@ -38,7 +38,7 @@ function jsonPart(name: string, text: string): TextPart | undefined {
   let engine = 'Unity'
   function add(row: Record<string, unknown> | unknown[], key: string | number) {
     const offset: unknown = Reflect.get(row, key)
-    if (typeof offset !== 'string') return
+    if (typeof offset !== 'string' || indexes.has(offset)) return
     const value = literals.get(offset)
     if (!value || !/\p{L}/u.test(value) || value.includes('\0') || resource.test(value.trim())) return
     indexes.set(offset, entries.length)
@@ -71,17 +71,22 @@ function jsonPart(name: string, text: string): TextPart | undefined {
       }
     }
   } else if (table) {
-    const rows = record(data) ? [data.items, data.Items, data.entries].find(Array.isArray) ?? data : data
+    const rows = record(data) ? [data.items, data.Items, data.entries, data.messages, data.dialogues, data.lines].find(Array.isArray) ?? data : data
+    function localized(row: Record<string, unknown>, dictionary: boolean) {
+      for (const [key, value] of Object.entries(row)) {
+        if (/^(?:locale|languageCode|lang|font|version|id|key|path|file|icon|url)$/i.test(key)) continue
+        if (record(value)) {
+          const byLanguage = !!unityLocale(key)
+          if (byLanguage || Object.keys(value).some(unityLocale)) localized(value, byLanguage)
+        } else if (dictionary || unityLocale(key) || /^(?:value|text|line)$/i.test(key)) {
+          add(row, key)
+        }
+      }
+    }
     if (Array.isArray(rows)) {
-      for (const row of rows) {
-        if (!record(row)) continue
-        if ('Key' in row) add(row, 'Value')
-        else if ('key' in row || 'id' in row) add(row, 'text' in row ? 'text' : 'value')
-      }
-    } else if (record(rows) && Object.values(rows).every(value => typeof value === 'string')) {
-      for (const key of Object.keys(rows)) {
-        if (!/^(?:locale|languageCode|lang|font|version|id|path|file|icon|url)$/i.test(key)) add(rows, key)
-      }
+      rows.forEach((row, i) => record(row) ? localized(row, false) : add(rows, i))
+    } else if (record(rows)) {
+      localized(rows, true)
     }
   }
   if (!entries.length) return
@@ -124,13 +129,13 @@ function prose(name: string, text: string): TextPart | undefined {
   }
 }
 
-export function unityText(name: string, text: string, source: string, target: string) {
+export function unityText(name: string, text: string, target: string) {
   if (!text || /[\x00-\x08\x0b\x0c\x0e-\x1f]/.test(text)) return
   const base = name.replace(/\.(?:txt|json|csv|tsv|po)$/i, '')
   if (/^\s*[\[{]/.test(text)) return jsonPart(base, text)
-  if (/^msgid /m.test(text)) return gameLocalization(base + '.po', text, target, source)
+  if (/^msgid /m.test(text)) return gameLocalization(base + '.po', text, target)
   if (/^(?:keys?|id|"key")?[,;\t]/i.test(text)) {
-    return gameLocalization(base + '.csv', text, target, source)
+    return gameLocalization(base + '.csv', text, target)
   }
   return prose(base, text)
 }

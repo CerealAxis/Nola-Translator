@@ -1,4 +1,6 @@
 mod catalog;
+pub(crate) use catalog::http_error;
+pub(crate) use catalog::probe;
 mod plan;
 use crate::{
     auth,
@@ -123,6 +125,8 @@ async fn provider(
             ]);
         url.query_pairs_mut().append_pair("alt", "sse");
         url
+    } else if azure && base.ends_with("/openai/v1") {
+        parse(&format!("{base}/chat/completions"))?
     } else if azure {
         let mut url = parse(base.trim_end_matches("/openai"))?;
         url.path_segments_mut()
@@ -300,11 +304,6 @@ pub async fn cloud(app: &AppHandle, channel: &str, args: &[Value]) -> Reply {
         "hub:model-card" => catalog::card(app, args).await,
         "cloud-model:list" => {
             tokio::time::timeout(Duration::from_secs(15), catalog::list(app, input))
-                .await
-                .map_err(|_| "REQUEST_TIMEOUT")?
-        }
-        "cloud-model:probe" => {
-            tokio::time::timeout(Duration::from_secs(25), catalog::probe(app, input))
                 .await
                 .map_err(|_| "REQUEST_TIMEOUT")?
         }

@@ -41,7 +41,9 @@ const ENTRIES: &[(&str, &str)] = &[
     ("cache", "cache"),
     ("logs", "logs"),
 ];
-static LOCK: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
+static DATA_ACCESS: tokio::sync::RwLock<()> = tokio::sync::RwLock::const_new(());
+// A mutation can wait for readers while still rejecting a second mutation.
+static DATA_MUTATION: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
 fn err(e: impl std::fmt::Display) -> String {
     e.to_string()
 }
@@ -507,10 +509,18 @@ fn inventory(app: &AppHandle, clean: Option<&str>) -> Reply {
     )
 }
 pub async fn handle(app: &AppHandle, ch: &str, args: &[Value]) -> Reply {
-    let _guard = LOCK.try_lock().map_err(|_| "DATA_OPERATION_BUSY")?;
+    let read_only = matches!(ch, "desktop-data:snapshot" | "storage:get");
+    let (_mutation, _reader, _writer) = if read_only {
+        (None, Some(DATA_ACCESS.read().await), None)
+    } else {
+        let mutation = DATA_MUTATION
+            .try_lock()
+            .map_err(|_| "DATA_OPERATION_BUSY")?;
+        (Some(mutation), None, Some(DATA_ACCESS.write().await))
+    };
     let app = app.clone();
     let channel = ch.to_owned();
-    if !matches!(ch, "desktop-data:snapshot" | "storage:get")
+    if !read_only
         && (!crate::services::activity()["owner"].is_null()
             || crate::meeting::active().await
             || !app

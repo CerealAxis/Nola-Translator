@@ -1,7 +1,13 @@
 import type { UiLanguage } from '@/i18n'
 
 const labels = {
-  basic: ['基础设计', '基礎設計', 'General', '基本設定', '기본 설정'],
+  inputDescription: ['把口述内容转成文字', '將口述內容轉成文字', 'Turn speech into text', '話した内容を文字に変換', '말한 내용을 텍스트로 변환'],
+  orbDescription: ['从桌面快速启动语音输入', '從桌面快速啟動語音輸入', 'Start dictation from the desktop', 'デスクトップから音声入力を開始', '바탕 화면에서 음성 입력 시작'],
+  gesturesDescription: ['用鼠标手势唤起语音输入', '用滑鼠手勢啟動語音輸入', 'Start dictation with mouse gestures', 'マウスジェスチャーで音声入力を開始', '마우스 제스처로 음성 입력 시작'],
+  polishDescription: ['自动润色口述内容', '自動潤飾口述內容', 'Polish dictated text automatically', '音声入力した文章を自動で推敲', '받아쓴 문장 자동 다듬기'],
+  translateDescription: ['口述原文，输入译文', '口述原文，輸入譯文', 'Dictate in one language and type in another', '話した内容を別の言語に翻訳して入力', '말한 내용을 다른 언어로 번역해 입력'],
+  editDescription: ['用语音指令改写选中的文字', '用語音指令改寫選取的文字', 'Rewrite selected text by voice', '音声指示で選択した文章を書き換え', '음성 명령으로 선택한 텍스트 수정', '用語音指令改寫所選文字'],
+  askDescription: ['用语音向助手提问', '用語音向助理提問', 'Ask the assistant by voice', 'アシスタントに音声で質問', '음성으로 도우미에게 질문', '用語音向助手提問'],
   access: ['智能助手权限', '智慧助理權限', 'AI assistant permissions', 'AIアシスタントの権限', 'AI 도우미 권한', '智能助手權限'],
   mic: ['语音输入麦克风', '語音輸入麥克風', 'Dictation microphone', '音声入力用マイク', '음성 입력 마이크'],
   inputSettings: ['输入设置', '輸入設定', 'Input settings', '入力設定', '입력 설정'],

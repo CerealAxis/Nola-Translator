@@ -72,6 +72,7 @@ class S2SAudioOutput:
         self.muted = False
         self._discard_response: str | None = None
         self._incoming_response: str | None = None
+        self._failure_reported = False
         self._pending: asyncio.Queue = asyncio.Queue(maxsize=128)
         self.queued_ms = 0.0
         self._worker: asyncio.Task | None = None
@@ -85,11 +86,13 @@ class S2SAudioOutput:
     def detach(self, owner_id: str) -> bool:
         if self.owner_id != owner_id:
             return False
+        interrupted = self._active_stream_id is not None and not self.muted and not self._stopped
         self._fence()
         self.owner_id = self.sink = None
         for stream in self._streams.values():
             self._drop_stream(stream)
-        self._report("PLAYBACK_DEVICE_LOST", "s2sAudioOwnerDetached", {"owner_id": owner_id})
+        if interrupted:
+            self._report("PLAYBACK_DEVICE_LOST", "s2sAudioOwnerDetached", {"owner_id": owner_id})
         return True
 
     async def enqueue(self, observation: S2SObservation, translation_id: str | None, segment_id: str | None = None):
@@ -300,6 +303,11 @@ class S2SAudioOutput:
             stream.ack_offset = played_sample_offset
             return True
         if state in ("finished", "interrupted", "unknown"):
+            if state == "finished":
+                self._failure_reported = False
+                last = getattr(self.session, "last_error", None)
+                if last and last.scope == "consumer" and last.stage == "playback":
+                    self.session.last_error = None
             stream.ack_offset = played_sample_offset
             stream.ack_state = state
             if self._active_stream_id == audio_stream_id:
@@ -357,8 +365,13 @@ class S2SAudioOutput:
 
     def _report(self, code: str, message_key: str, details: dict[str, Any]) -> None:
         if self.event_sink:
+            unavailable = message_key in ("s2sAudioOwnerDetached", "s2sAudioOwnerMissing")
+            report = not self._failure_reported and unavailable
+            self._failure_reported |= report
             error = ErrorPayload(code=code, stage="playback", scope="consumer",
-                                 message_key=message_key, safe_details={k: str(v) for k, v in details.items()})
+                                 message_key=message_key, safe_details={**{k: str(v) for k, v in details.items()}, "unavailable": report})
+            if report and getattr(self.session, "owner", None) == "meeting":
+                self.session.last_error = error
             result = self.event_sink("error", {"error": error.model_dump(mode="json")})
             if inspect.isawaitable(result):
                 asyncio.create_task(result)

@@ -104,12 +104,16 @@ export function useVideoProject() {
   }
   function autosave() {
     void flush().catch(cause => {
-      if (String(cause).includes('VIDEO_CONFLICT')) return report(cause)
+      if (saveNotice.current) return
+      if (String(cause).includes('VIDEO_CONFLICT')) {
+        saveNotice.current = notifyError(label('conflict'), { cause })
+        return
+      }
       const { id } = latest.current
-      clearSaveNotice()
       saveNotice.current = notifyRetryableFailure(label('unsaved'), {
         cause,
         action: mounted.current ? { label: t('common.retry'), onPress: () => {
+          clearSaveNotice()
           if (latest.current.id === id && dirty.current) autosave()
         } } : undefined,
       })

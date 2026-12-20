@@ -2196,20 +2196,6 @@ html[data-reduce-motion="true"] .image-generation__grid::after { animation: none
   background: var(--warning);
 }
 
-.nola-record-page__header {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--label-gap) var(--page-heading-gap);
-  min-width: 0;
-  padding: 12px 0;
-}
-
-.nola-record-page__header h3 {
-  margin: 0;
-  color: var(--foreground);
-}
-
 .nola-record-page__search-field {
   width: min(380px, 100%);
   margin-inline-start: auto;
@@ -5226,13 +5212,24 @@ td .text-processing-actions {
 }
 
 .prompt-template-editor {
-  height: calc(9lh + 2 * var(--space-2) + 2px);
-  min-height: calc(3lh + 2 * var(--space-2));
+  min-height: calc(2lh + 2 * var(--space-1) + 2px);
   resize: vertical;
   overflow: hidden;
   border: 1px solid var(--field-border);
   border-radius: var(--field-radius);
   @apply bg-nola-ui-field-background dark:bg-nola-ui-input/30;
+}
+
+.prompt-editor-heading {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--label-gap) var(--field-gap);
+}
+
+.prompt-editor-heading .settings-control-field {
+  width: min(100%, calc(var(--space-8) * 2.5));
+  margin-inline-start: auto;
 }
 
 .prompt-template-editor:focus-within {
@@ -5241,6 +5238,7 @@ td .text-processing-actions {
 
 .prompt-template-editor .cm-editor {
   height: 100%;
+  max-height: 18lh;
   outline: none;
 }
 
@@ -5249,7 +5247,7 @@ td .text-processing-actions {
 }
 
 .prompt-template-editor .cm-editor .cm-content {
-  padding: var(--space-2) calc(var(--spacing) * 2.5);
+  padding: var(--space-1) calc(var(--spacing) * 2.5);
   caret-color: currentColor;
 }
 

@@ -268,14 +268,16 @@ fn line(a: &Value) -> Result<String, String> {
 }
 
 pub(super) async fn handle(app: &AppHandle, ch: &str, a: &Value) -> Reply {
-    let root = bundle(app, "game-hook")?;
     match ch {
-        "game:helper-version" => Ok(json!(tokio::task::spawn_blocking(
-            move || version(&root).unwrap_or(0)
-        )
-        .await
-        .map_err(err)?)),
-        "game:helper-start" => connect(app, &root, a).await,
+        // Availability is a platform capability. Validate the installed helper in connect().
+        "game:helper-version" => Ok(json!(if cfg!(windows)
+            && component::available(app, "game-hook/manifest.json")
+        {
+            4
+        } else {
+            0
+        })),
+        "game:helper-start" => connect(app, &bundle(app, "game-hook")?, a).await,
         "game:helper-stop" => {
             stop().await;
             Ok(Value::Null)

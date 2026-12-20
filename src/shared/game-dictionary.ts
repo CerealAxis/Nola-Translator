@@ -52,6 +52,31 @@ export function repairGameLabel(source: string, translated: string, target: stri
   return translated
 }
 
+export function gameBatchInput(source: string) {
+  const text = source.trim()
+  const lines = text.split(/\r?\n/).map(line => line.trim())
+  if (!/\p{L}/u.test(lines[0]) || lines.some(line => !line || line.match(directive) || line.includes('\r'))) return
+  if (lines.length > 1) return lines.join('\n')
+  return text.match(/^"(.+)"$/)?.[1] ?? text
+}
+
+export function parseGameBatch(inputs: string[], result: string) {
+  const lines = result.trim().split(/\r?\n/)
+  const translations = []
+  let offset = 0
+  for (const [index, input] of inputs.entries()) {
+    const match = /^\s*\[(\d+)\]\s*(.+)$/.exec(lines[offset++] ?? '')
+    if (!match || Number(match[1]) !== index + 1) return
+    const translated = [match[2].trim()]
+    for (const [n, source] of input.split('\n').entries()) {
+      if (n) translated.push(lines[offset++]?.trim() ?? '')
+      if (suspicious(source, translated[n]) || !validGameText(source, translated[n])) return
+    }
+    translations.push(translated.join('\n'))
+  }
+  if (offset === lines.length) return translations
+}
+
 export async function translateGameText(source: string, translate: (text: string) => Promise<string>) {
   const parts = source.split(new RegExp('(' + directive.source + ')', 'gi'))
   for (let i = 0; i < parts.length; i += 2) {

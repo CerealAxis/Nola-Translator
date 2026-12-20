@@ -389,11 +389,19 @@ class AsrPipeline:
         except Exception as error:
             self._worker_error = error
 
+    @staticmethod
+    def _segment_failure(error):
+        return error.code in (GatewayErrorCode.TIMEOUT, GatewayErrorCode.WORKER_EXITED) or (
+            error.fatal_scope == "request" and error.code in (
+                GatewayErrorCode.PROVIDER_ERROR, GatewayErrorCode.INVALID_INPUT, GatewayErrorCode.RESOURCE_EXHAUSTED,
+            )
+        )
+
     async def _run_preview(self, job):
         try:
             observation = await self._recognize(job.segment, 3, epoch=job.epoch)
         except GatewayError as error:
-            if error.code == GatewayErrorCode.TIMEOUT:
+            if self._segment_failure(error):
                 return
             raise
         if (
@@ -435,17 +443,53 @@ class AsrPipeline:
             return replace(observation, text="", words=None)
         return observation
 
+    async def _recognize_final(self, job):
+        try:
+            return await self._recognize(job.segment, 3, epoch=job.epoch)
+        except GatewayError as error:
+            if error.provider_code != "output_limit":
+                if (error.code in (GatewayErrorCode.WORKER_EXITED, GatewayErrorCode.TIMEOUT)
+                        and not job.agreement.snapshot.text.strip() and not self._finishing and len(self._final_jobs) == 1):
+                    return await self._recognize(job.segment, 3, epoch=job.epoch)
+                raise
+            samples = job.segment.samples
+            if len(samples) < 16000 or self._finishing or len(self._final_jobs) > 1:
+                raise
+        # Retry once at the quietest 20 ms near the middle, keeping the original caption span.
+        start = len(samples) // 3
+        frames = samples[start:start + start // 320 * 320].reshape(-1, 320)
+        cut = start + int(np.argmin(np.mean(frames ** 2, axis=1))) * 320 + 160
+        left = await self._recognize(replace(job.segment, samples=samples[:cut]), 3, epoch=job.epoch)
+        right = await self._recognize(replace(job.segment, samples=samples[cut:]), 3, epoch=job.epoch)
+        language = left.language or right.language or job.language
+        joiner = "" if (language or "").split("-")[0] in ("zh", "ja", "yue") else " "
+        return replace(left, text=joiner.join(filter(None, (left.text, right.text))), language=language, words=None)
+
     async def _finalize(self, job):
         try:
-            observation = await self._recognize(job.segment, 3, epoch=job.epoch)
+            observation = await self._recognize_final(job)
             text = observation.text
             language = observation.language or job.language
         except GatewayError as error:
-            if error.code != "TIMEOUT":
+            if not self._segment_failure(error):
                 raise
+            from ..debug_log import log_exception
+            log_exception("backend", "recognition.segment.failed", error, segmentId=job.segment_id,
+                          correlationId=error.correlation_id)
             text = job.agreement.snapshot.text
             language = job.language
-            job = replace(job, flags=(*job.flags, "finalization_timeout"))
+            flag = "finalization_timeout" if error.code == GatewayErrorCode.TIMEOUT else "finalization_failed"
+            job = replace(job, flags=(*job.flags, flag))
+            if not text.strip():
+                self.emit("error", {"error": {
+                    "code": {GatewayErrorCode.TIMEOUT: "SOURCE_FINALIZE_TIMEOUT",
+                             GatewayErrorCode.RESOURCE_EXHAUSTED: "RESOURCE_EXHAUSTED"}.get(error.code, "INTERNAL_ERROR"),
+                    "stage": "asr", "scope": "task", "fatal": False,
+                    "retryable": error.retryable, "correlation_id": error.correlation_id,
+                    "segment_id": job.segment_id, "provider_code": error.provider_code,
+                    "message_key": "pipeline.recognitionOutputLimit" if error.provider_code == "output_limit"
+                    else f"gateway.{error.code.value}",
+                }})
         span = self._span(job.segment)
         speaker_id = None
         if self.speakers and text.strip():

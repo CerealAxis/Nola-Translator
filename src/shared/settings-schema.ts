@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { DIRECT_TRANSLATORS } from './live-translation'
 import { modelGatewaySettingsSchema } from './model-gateway'
 import { modelPolicySchema } from './model-policy'
 import { modelWorkspaceSchema } from './model-workspace'
@@ -88,10 +89,10 @@ export const settingsPatchSchema = z.object({
     extraTargets: z.array(z.enum(LANGUAGE_CODES)).max(2),
     speechTargetLanguage: z.enum(LANGUAGE_CODES),
     s2sModel: z.enum(REALTIME_S2S_MODELS).nullable(),
-    desktopS2sModel: z.enum(['gpt-realtime-translate', 'gemini-4-live-translate']).nullable(),
-    quickS2sModel: z.enum([...REALTIME_S2S_MODELS, 'gpt-realtime-translate', 'gemini-4-live-translate']).nullable(),
+    desktopS2sModel: z.enum(DIRECT_TRANSLATORS).nullable(),
+    quickS2sModel: z.enum([...REALTIME_S2S_MODELS, ...DIRECT_TRANSLATORS]).nullable(),
     workspaceS2sModel: z.enum(REALTIME_S2S_MODELS).nullable(),
-    browserS2sModel: z.enum(REALTIME_S2S_MODELS).nullable(),
+    browserS2sModel: z.enum([...REALTIME_S2S_MODELS, ...DIRECT_TRANSLATORS]).nullable(),
     defaultPipeline: z.enum(['cascade', 's2s']),
     virtualInputDeviceId: z.string().max(512),
   }).partial().optional(),
@@ -135,6 +136,7 @@ export const settingsPatchSchema = z.object({
   storagePolicy: storagePolicySchema.partial().optional(),
   recording: z.object({
     keepAudio: z.boolean().optional(),
+    transcribeOnly: z.boolean().optional(),
   }).partial().optional(),
   appearance: desktopAppearanceSchema.partial().optional(),
   videoShortcuts: z.object({

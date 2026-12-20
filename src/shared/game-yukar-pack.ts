@@ -2,7 +2,6 @@ import { gameBakin, smileFont } from './game-bakin'
 
 // Early SGB replaces the first eight bytes of a classic ZIP with YUKARPKG.
 // Both SGBDAT v1 and BKNPAK v1 use the same byte transformations.
-const maxResources = 32 * 1024 * 1024
 
 function crc32(bytes: Uint8Array) {
   let crc = -1
@@ -14,6 +13,7 @@ function crc32(bytes: Uint8Array) {
 }
 
 async function inflate(bytes: Uint8Array, length: number) {
+  if (length > bytes.length * 1032) throw new RangeError()
   const data = new Uint8Array(length)
   const stream = new Blob([new Uint8Array(bytes)]).stream()
     .pipeThrough(new DecompressionStream('deflate-raw'))
@@ -80,7 +80,7 @@ export async function gameYukarPack(path: string, bytes: Uint8Array) {
   if (!/\.rbpack$/i.test(path) || signature !== 'BKNPAK\0\x01') return
   const header = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength)
   const end = 16 + Number(header.getBigUint64(8, true))
-  if (end > bytes.length || end > 96 * 1024 * 1024) return
+  if (end > bytes.length) return
   const sizes = [16, 17, 18 + bytes[17]].map(pos => pos + 5 + bytes[pos + 4])
   const sizeAt = sizes.find(pos => pos + 40 < end && header.getBigUint64(pos, true) === BigInt(end - pos))
   if (!sizeAt) return
@@ -122,7 +122,6 @@ async function readRecords(bytes: Uint8Array, bakin: boolean, encoded: boolean) 
   const members: Member[] = []
   const entries: Array<{ source: string; target?: string }> = []
   let central = directory
-  let budget = maxResources
   try {
     for (let i = 0; i < count; i++) {
       const local = u32(central + 42)
@@ -154,8 +153,6 @@ async function readRecords(bytes: Uint8Array, bakin: boolean, encoded: boolean) 
       const name = new TextDecoder().decode(bytes.subarray(local + 30, local + 30 + u16(local + 26)))
       if (!(bakin ? /\.rbr$/i : /\.sgr$/i).test(name)) continue
       const length = u32(local + 22)
-      budget -= length
-      if (budget < 0) return
       const raw = bytes.subarray(start, end)
       const data = u16(local + 8) ? await inflate(raw, length) : raw
       if (crc32(data) !== u32(local + 14)) return

@@ -1,6 +1,5 @@
 //! Screen capture, target geometry, hotkeys and overlay windows. Only the main window can capture.
 use crate::{
-    engine::{backend, response},
     read_json, settings, windows, Desktop, Reply,
 };
 use base64::{engine::general_purpose::STANDARD, Engine};
@@ -463,24 +462,6 @@ pub async fn handle(win: &WebviewWindow, ch: &str, args: &[Value]) -> Reply {
             tokio::task::spawn_blocking(move || capture(&request))
                 .await
                 .map_err(err)?
-        }
-        "screen:ocr" | "screen:load" | "screen:release" => {
-            let resource = a["model"]
-                .as_str()
-                .and_then(|s| s.strip_prefix("resource:"))
-                .ok_or("ocrMissing")?;
-            let route = match ch {
-                "screen:load" => "screen/ocr/load",
-                "screen:release" => "screen/ocr/release",
-                _ => "screen/ocr",
-            };
-            let mut req = backend(app, reqwest::Method::POST, route)
-                .await?
-                .query(&[("resource_id", resource)]);
-            if ch == "screen:ocr" {
-                req = req.json(&a["input"]);
-            }
-            response(req).await
         }
         _ => Err("invalidConfiguration".into()),
     }

@@ -32,9 +32,3 @@ class DeepSeekRecognizer(MiniMaxRecognizer):
         data = response.json()
         state.text = self._text(data.get("text") if isinstance(data, dict) else None)
         await self._publish(state, True)
-
-    async def flush(self, ended_at_ms: float):
-        updates = await super().flush(ended_at_ms)
-        if self._failure is not None and self.on_error is None:
-            raise self._failure
-        return updates

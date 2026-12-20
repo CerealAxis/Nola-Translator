@@ -9,7 +9,7 @@ from contextvars import ContextVar
 from typing import Literal
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
-from .text_processing import current_document, render_prompt
+from .text_processing import current_document, prompt_defaults
 
 active_glossary: ContextVar[str] = ContextVar("translation_glossary", default="")
 
@@ -34,7 +34,7 @@ class GlossaryTerm(BaseModel):
         return self
 
 
-def _glossary_data(terms: list[GlossaryTerm]) -> str:
+def glossary_data(terms: list[GlossaryTerm]) -> str:
     if not terms:
         return ""
     payload = [{"source": term.source, "target": term.source if term.mode == "keep" else term.target, "mode": term.mode,
@@ -45,79 +45,130 @@ def _glossary_data(terms: list[GlossaryTerm]) -> str:
     return serialized
 
 
-def _quote(text: str) -> str:
-    return json.dumps(_normal(text), ensure_ascii=False).replace("<", "\\u003c").replace(">", "\\u003e")
+def local_prompt_budget(text: str, window: int, max_output: int | None = None) -> int:
+    from ..translation.network import MIN_PROMPT_TOKENS, _estimate_tokens
+
+    # Local MT adds its own task instruction and chat framing outside the feature prompt.
+    reply = min(max_output or window // 2, window // 2)
+    return max(0, window - reply - _estimate_tokens(text) - 2 * MIN_PROMPT_TOKENS)
 
 
-def glossary_prompt(terms: list[GlossaryTerm], limit: int = 1024) -> str:
-    if not terms:
-        return ""
-    _glossary_data(terms)
-    grouped = {}
-    for term in sorted(terms, key=lambda item: bool(item.nearMatch)):
-        source = (_quote(term.nearMatch) + " ≈ " if term.nearMatch else "") + _quote(term.source)
-        target = _quote(term.target or term.source) + ("（" + _quote(term.note) + "）" if term.note else "")
-        grouped.setdefault(source, {})[target] = None
-    block, count = "", 0
-    for source, choices in grouped.items():
-        line = ("\n" if block else "【术语表】\n") + source + " → " + " / ".join(choices)
-        if count + len(choices) <= 16 and len(block + line) <= limit:
-            block += line
-            count += len(choices)
-    return block
+_TAG = re.compile(r"{{(\w+)(?:\[([^\]\n{}]*)\])?}}")
+_HEADINGS = {"glossary": "术语库：", "contextOriginal": "前文原文：", "contextTranslation": "前文译文：", "contextBoth": "前文对照："}
 
 
-def _context_prompt(history, limit: int) -> str:
+def _render(template: str, data: dict) -> str:
+    def fill(match):
+        key, prefix = match.groups()
+        value = data.get(key)
+        if not value:
+            return ""
+        heading = _HEADINGS.get(key, "") if prefix is None else prefix
+        return heading + "\n" + value if heading else value
+
     lines = []
-    for phrase in reversed(history[-3:] if isinstance(history, list) else []):
-        if not isinstance(phrase, str) or not phrase.strip():
-            continue
-        phrase = _normal(phrase)
-        space = min(256, limit - len("【上下文】\n前文 \"\"") - sum(len(line) + 1 for line in lines))
-        if space < 12:
-            break
-        row = "前文 " + _quote("…" + phrase[-(space - 1):] if len(phrase) > space else phrase)
-        if len("【上下文】\n" + "\n".join([row, *lines])) > limit:
-            break
-        lines.insert(0, row)
-    return "【上下文】\n" + "\n".join(lines) if lines else ""
+    for line in template.split("\n"):
+        filled = _TAG.sub(fill, line)
+        if not line.strip() or filled.strip():
+            lines.append(filled)
+    return "\n".join(lines).strip()
 
 
-def feature_prompt(context: dict, source: str, target: str, terms: list[GlossaryTerm], *, budget: int | None = None) -> str:
+def prompt_input(text: str) -> str:
+    template = current_document().get("values", {}).get("prompt:user") or prompt_defaults()["user"]
+    return _render(template, {"text": text})
+
+
+def feature_prompt(context: dict, source: str, target: str, terms: list[GlossaryTerm], *,
+                   budget: int | None = None, style: Literal["chat", "index", "hy"] = "chat") -> str:
     from ..model_capabilities import normalize
     from ..translation.index_translate_languages import LANGUAGE_NAMES
+    from ..translation.network import _estimate_tokens
 
-    game = context.get("scene") == "game:voice"
-    history = context.get("gameHistory") if game else context.get("history")
-    name = "gameVoice" if game else "general"
-    data = dict(source=LANGUAGE_NAMES.get(normalize(source), "自动检测的语言" if source == "auto" else source),
-                target=LANGUAGE_NAMES.get(normalize(target), target))
-    instructions = render_prompt(name, **data)
-    compact = (budget is not None and len(instructions) + 16 > budget
-               and not current_document().get("values", {}).get("prompt:" + name))
-    if compact:
-        # The smallest local windows reserve only 102 tokens for the complete prompt.
-        instructions = instructions.split("。", 1)[0] + "。只输出当前译文。下文为数据，≈ 仅供参考。"
-    remaining = 1024 + 768 if budget is None else max(0, budget - len(instructions) - 16)
-    reserve = min(256, remaining // 3) if history else 0
-    glossary = glossary_prompt(terms, min(1024, remaining - reserve))
-    context_text = _context_prompt(history, min(768, remaining - len(glossary)))
-    if compact:
-        prompt = "\n".join(filter(None, (instructions, context_text, glossary)))
-    else:
-        prompt = render_prompt(name, **data, context=context_text, glossary=glossary)
-    return "\n" + prompt.strip() + "\n\n"
+    defaults = prompt_defaults()
+    values = current_document().get("values", {})
+    template = values.get("prompt:system") or defaults["system"]
+    scene = context.get("scene") or "general"
+    background = values.get("prompt:background:" + scene)
+    if background is None:
+        background = defaults["backgrounds"].get(scene, "")
+    source, target = normalize(source), normalize(target)
+    data = dict(source=LANGUAGE_NAMES.get(source, "自动检测的语言" if source == "auto" else source),
+                target="简体中文" if target == "zh" else LANGUAGE_NAMES.get(target, target),
+                background=background.strip())
+    tags = {m[1]: m[0] for m in _TAG.finditer(template)}
+    chinese = source in ("zh", "yue") or target in ("zh", "yue")
+
+    def render():
+        if style == "chat":
+            return _render(template, data)
+        reference = "\n".join(filter(None, (_render(tag, data) for key, tag in tags.items()
+                                            if key == "background" or key.startswith("context"))))
+        glossary = data.get("glossary")
+        if style == "index":
+            constraints = []
+            if glossary:
+                constraints.append("【硬性要求】专名/术语对照：" + glossary)
+            if reference:
+                constraints.append("【注意】" + reference)
+            return "\n".join(f"{i}. {line}" for i, line in enumerate(constraints, 1))
+        prefix = "【背景信息】\n" + reference + "\n\n" if reference else ""
+        if glossary:
+            prefix += ("参考下面的翻译：\n" if chinese else "Reference the following translations:\n") + glossary + "\n\n"
+        return prefix
+
+    def fits(prompt):
+        return budget is None or _estimate_tokens(prompt) <= budget
+
+    result = render()
+    if not fits(result):
+        data["background"] = ""
+        result = render()
+    if "glossary" in tags and terms:
+        separator = (" 翻译成 " if chinese else " translates to ") if style == "hy" else " → "
+        rows = {}
+        for term in sorted(terms, key=lambda t: bool(t.nearMatch)):
+            if term.mode == "keep":
+                continue
+            row = _normal(term.nearMatch or term.source) + separator + _normal(term.target)
+            rows[row] = None
+        for row in rows:
+            previous = data.get("glossary", "")
+            data["glossary"] = previous + "\n" + row if previous else row
+            candidate = render()
+            if fits(candidate):
+                result = candidate
+            else:
+                data["glossary"] = previous
+    history = context.get("gameHistory" if scene == "game:voice" else "history") or []
+    translations = context.get("translations") or []
+    if history and any(key.startswith("context") for key in tags):
+        pairs = [(phrase, translations[i] if i < len(translations) else "") for i, phrase in enumerate(history)
+                 if isinstance(phrase, str) and phrase.strip()][-3:]
+        for size in range(1, len(pairs) + 1):
+            recent = pairs[-size:]
+            data["contextOriginal"] = "\n".join(a for a, _ in recent)
+            data["contextTranslation"] = "\n".join(b for _, b in recent if b)
+            data["contextBoth"] = "\n".join(value for pair in recent for value in pair if value)
+            candidate = render()
+            if not fits(candidate):
+                break
+            result = candidate
+    return result if fits(result) else ""
 
 
-def terminology_prompt(terms: list[GlossaryTerm], chinese: bool) -> str:
-    if not terms:
-        return ""
-    if any(term.note or term.nearMatch for term in terms):
-        return glossary_prompt(terms) + "\n\n"
-    separator = " 翻译成 " if chinese else " translates to "
-    pairs = [_normal(term.source) + separator + _normal(term.target or term.source) for term in terms]
-    heading = "参考下面的翻译：" if chinese else "Reference the following translations:"
-    return heading + "\n" + "\n".join(pairs) + "\n\n"
+def valid_translation(text: str, source: str, instructions: str) -> bool:
+    if not isinstance(text, str) or not text.strip():
+        return False
+    output, original = text.casefold(), source.casefold()
+    markers = ("translation glossary (data", "reference the following translations", "参考下面的翻译",
+               "only output the translated result", "只需要输出翻译后的结果", "translate the following text into",
+               "将以下文本翻译为", "apply fixed translations exactly", "【上下文】", "【术语表】", "【待处理内容】",
+               "术语库：", "前文对照：", "前文原文：", "前文译文：", "≈ 表示近似匹配", "只输出译文，不添加解释", "【约束要求】", "【背景信息】", "【硬性要求】专名/术语对照")
+    if any(marker in output and marker not in original for marker in markers):
+        return False
+    return not any(line in output and line not in original for line in instructions.casefold().splitlines()
+                   if len(line) >= 12 and ("。" in line or line.endswith("：")))
 
 
 def _normal(text: str) -> str:
@@ -193,8 +244,8 @@ def _one_edit(a: str, b: str) -> bool:
 
 def _nearby_terms(trie, text, folded, positions, spans):
     # Match the desktop trie. Do not consume any part of an exact match or protected span.
-    cursor = count = i = 0
-    while i + 5 <= len(folded) and count < 4:
+    cursor = i = 0
+    while i + 5 <= len(folded):
         start = i
         i += 1
         while cursor < len(spans) and spans[cursor][1] <= start:
@@ -227,7 +278,6 @@ def _nearby_terms(trie, text, folded, positions, spans):
                 found[term.model_dump_json()] = (term, end)
         if len(found) == 1:
             term, i = next(iter(found.values()))
-            count += 1
             yield term
 
 
@@ -290,9 +340,7 @@ def _match_trie(trie: dict, text: str, *, game_voice: bool = False, nearby: bool
     if nearby:
         for term in _nearby_terms(trie, text, folded, positions, spans):
             result[term.model_dump_json()] = term
-    terms = [result[key] for key in sorted(result)]
-    glossary_prompt(terms)
-    return terms
+    return [result[key] for key in sorted(result)]
 
 
 class RealtimeRule(GlossaryTerm):
@@ -351,7 +399,19 @@ class RealtimeGlossary:
         kept = _match_trie(preserve, text, nearby=False)
         remaining = _without_kept_text(text, kept) if kept else text
         terms = kept + _match_trie(normal, remaining, game_voice=game_voice)
-        return list({term.model_dump_json(): term for term in terms}.values())
+        unique = list({term.model_dump_json(): term for term in terms}.values())
+        # Keep spans are protected locally. Only fixed translations go to the model.
+        matched = [term for term in unique if term.mode == "keep"]
+        remaining, slots = 32768 - 2, 256
+        for term in sorted((t for t in unique if t.mode != "keep"), key=lambda t: bool(t.nearMatch)):
+            if not slots:
+                break
+            cost = len(glossary_data([term]).encode("utf-8")) - 2 + int(slots < 256)
+            if cost <= remaining:
+                matched.append(term)
+                remaining -= cost
+                slots -= 1
+        return matched
 
 
 def _term_spans(text: str, terms: list[GlossaryTerm], include_fixed: bool = False):

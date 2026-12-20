@@ -25,6 +25,24 @@ const BAD: StatusCode = StatusCode::UNPROCESSABLE_ENTITY;
 static ACTIVE: AsyncMutex<Option<Session>> = AsyncMutex::const_new(None);
 static PENDING: LazyLock<Mutex<HashMap<String, oneshot::Sender<String>>>> =
     LazyLock::new(Default::default);
+
+pub(super) fn supports_offline(root: &Path) -> bool {
+    if !cfg!(windows) {
+        return false;
+    }
+    let info = install::inspect(root);
+    install::variant(&info).is_some()
+        && (info["runtime"] != "il2cpp" || install::offline_library(&info).is_some())
+        && (info["components"].as_array().is_some_and(Vec::is_empty)
+            || root.join("BepInEx/plugins/Nola.GameUnity.dll").is_file())
+}
+
+pub(super) fn install_offline(app: &AppHandle, stage: &Path) -> Result<(), String> {
+    Installation::new(app, stage)?
+        .ok_or("unityBundleInvalid")?
+        .install_offline()
+}
+
 struct Session {
     state: Arc<Server>,
     listener: JoinHandle<()>,
@@ -406,11 +424,16 @@ pub(super) async fn handle(app: &AppHandle, ch: &str, arg: &Value) -> Reply {
             json!({"status":"unsupported","conflicts":[]}),
         ));
     };
-    let state = match ch {
+    let mut state = match ch {
         "game:unity-prepare" => ctx.prepare()?,
         "game:unity-restore" => ctx.restore()?,
         _ => ctx.check()?,
     };
+    if state["status"] == "bundleUnavailable"
+        && component::available(app, "game-unity/mono-x64/manifest.json")
+    {
+        state["status"] = json!("absent");
+    }
     let result = snapshot(&path, state);
     if ch == "game:unity-connect" && result["installation"]["status"] == "installed" {
         let session = connect(app, arg, ctx, result).await?;

@@ -4,6 +4,7 @@ import { gameCommandSchema, gameProfileSchema, gameDocumentSchema, type GameDocu
 import { unityConnectionSchema, unityControlSchema, unityPathSchema, type UnityConnection } from '../shared/game-unity'
 import { screenConfigSchema, type ScreenSnapshot } from '../shared/screen-translation'
 import { normalizeThrownError } from '../shared/ipc-error'
+import { translationUnavailable } from './screen-pipeline'
 import { desktop, screenController, translation, transientGameId as identity, type Invoke, type Bounds } from './screen'
 
 type GameHookEvent =
@@ -147,13 +148,16 @@ class Game {
         await this.publish()
         try {
           line.translation = await this.translator.infer(line.text, signal)
+          if (signal.aborted) return
           line.status = 'ready'
-          s.failure = s.error = undefined
+          if (s.error === 'translationFailed') s.failure = s.error = undefined
         } catch (error) {
           if (signal.aborted) return
           line.status = 'error'
-          s.error = 'translationFailed'
-          s.failure = normalizeThrownError(error)
+          if (s.error !== 'translationFailed' && translationUnavailable(error)) {
+            s.error = 'translationFailed'
+            s.failure = normalizeThrownError(error)
+          }
         }
         if (!signal.aborted) { await this.publish(); await this.overlay() }
       }
@@ -307,7 +311,7 @@ class Game {
 }
 let controller: Promise<Game> | undefined
 export async function gameInvoke(channel: string, args: unknown[], invoke: Invoke): Promise<unknown> {
-  if (getCurrentWindow().label !== 'main' || channel.startsWith('game:offline-')) return desktop(channel, ...args)
+  if (getCurrentWindow().label !== 'main' || channel.startsWith('game:offline-') || channel.startsWith('game:component-')) return desktop(channel, ...args)
   const game = await (controller ??= new Game(invoke).init())
   if (channel === 'game:snapshot') return game.state
   if (channel === 'game:command') return game.command(args[0])

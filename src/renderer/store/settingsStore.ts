@@ -529,9 +529,8 @@ export async function flushPendingSettings(): Promise<void> {
 }
 
 /**
- * Re-reads disk usage in the background: those numbers only change once models are installed or
- * removed, and the storage tab re-reads them again when it opens. Touches neither `storageBusy` nor
- * `loaded`, and a failure keeps the previous `storage` — stale numbers beat an empty row.
+ * Reads the storage location when the storage tab opens. A failed refresh keeps the
+ * last successful result and reports the failure through the settings notice.
  */
 export async function refreshStorage(): Promise<void> {
   if (!bridge) return

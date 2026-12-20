@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { directModelRequestSchema, type DirectModelRequest, type DirectModelResult } from '../shared/agent-workspace'
+import { directModelRequestSchema, type DirectModelRequest } from '../shared/agent-workspace'
 import { MIMO_TTS_BINDING, MIMO_TTS_MODEL, type AppSettings } from '../shared/settings'
 import type { ResourceSnapshot } from '../shared/contracts'
 import { workspaceSpeechConnection, workspaceSpeechModel, type WorkspaceConnection } from '../shared/model-workspace'
@@ -20,7 +20,7 @@ import { dashscopeVoiceApiModel } from './tts/adapters/dashscope-voice-family'
 import { byteBuffer } from './tts/adapters/sound'
 import { TtsResolution } from './tts/tts-resolution'
 import type { VoiceAsset } from './tts/voice-assets'
-import { capabilityRegistry, synthesize, transport, type Invoke } from './voices/transport'
+import { capabilityRegistry, transport, type Invoke } from './voices/transport'
 import { storeInvoke } from './stores/adapter'
 
 const localInventories = new Map<string, TtsPresetVoiceDescriptor[]>()
@@ -78,7 +78,7 @@ export async function voiceRuntime(invoke: Invoke) {
     if (!isQwen && resource.languages.length) value.languages = { mode: 'finite', values: resource.languages }
     if (/llama/i.test(resource.provider)) value.conditioning = []
     if (refresh && value.conditioning?.includes('preset')) {
-      const result = await invoke('app:direct-model', [{ model: binding, kind: 'tts', id: crypto.randomUUID() }, true]) as {
+      const result = await invoke('model-gateway:infer', [{ model: binding, kind: 'tts', id: crypto.randomUUID() }, true]) as {
         voice_inventory?: TtsPresetVoiceDescriptor[]; voices?: string[]
       }
       // The engine sends an empty list when the voice inherits the model's languages.
@@ -217,7 +217,7 @@ export async function voiceRuntime(invoke: Invoke) {
         endpoint: connection.endpoint, apiFamily: `${connection.service}:voice-v1`, voiceId, modelIds: [model.id],
         status: status === 'ready' ? 'ready' : 'processing', sourceAssetHashes: [], createdAt: now, lastVerifiedAt: now })
   }
-  const infer = async (input: DirectModelRequest, inspect = false, save = true) => {
+  const infer = async (input: DirectModelRequest, { inspect = false, save = true, external = false } = {}) => {
     const binding = normalizeModelBinding('tts', input.model) || followGatewayBinding(settings, 'tts')
     const connection = workspaceSpeechConnection(settings.modelWorkspace, 'tts', binding)
     const model = connection && workspaceSpeechModel(connection, binding)
@@ -229,7 +229,7 @@ export async function voiceRuntime(invoke: Invoke) {
     }
     const voiceRef = selectTtsVoiceRef(input.voiceRef,
       input.voice ? migrateLegacyVoice(input.voice, binding).voiceRef : undefined,
-      settings.synthesis.voiceRef ?? (settings.synthesis.voice ? synthesisVoiceRef(settings) : undefined),
+      settings.synthesis.voiceRef || settings.synthesis.voice ? synthesisVoiceRef(settings, binding) : undefined,
       model?.tts?.defaultVoiceRef ?? (binding.startsWith('resource:') ? settings.modelWorkspace?.localTts?.[binding.slice('resource:'.length)]?.defaultVoiceRef : undefined))
     if (voiceRef.kind === 'preset' && binding.startsWith('resource:') && !localInventories.has(binding)) {
       await capabilities(binding, true)
@@ -244,9 +244,8 @@ export async function voiceRuntime(invoke: Invoke) {
         voice: conditioning.kind === 'preset' || conditioning.kind === 'provider-voice' ? conditioning.voiceId : '',
         audio: conditioning.kind === 'reference-audio' ? await library.audio(conditioning.assetId) : undefined,
       }
-      const result = connection && model
-        ? await synthesize(invoke, connection, model, request)
-        : await invoke('app:direct-model', [request, false]) as DirectModelResult
+      const { gatewaySpeech } = await import('./gateway')
+      const result = await gatewaySpeech(invoke, settings, request, external ? 'external' : 'desktop')
       if (!result.audio) throw new Error('ttsNoAudio')
       if (save) await invoke('voices:finish', [generation, result.audio])
       return { text: resolved.text, audio: result.audio }
@@ -276,8 +275,20 @@ export async function voiceInvoke(channel: string, args: unknown[], invoke: Invo
   }
   const runtime = await voiceRuntime(invoke)
   switch (channel) {
-    case 'voices:read': return runtime.infer(directModelRequestSchema.parse(a), false, false)
-    case 'app:direct-model': return runtime.infer(directModelRequestSchema.parse(a), b === true)
+    case 'model-gateway:speech': {
+      const input = directModelRequestSchema.parse(a)
+      if (input.kind !== 'tts') throw new Error('invalidConfiguration')
+      if (!b && input.model.startsWith('cloud:')) {
+        // The public gateway converts the provider's native audio to the requested format.
+        if (input.output?.format && !(await runtime.capabilities(input.model, false, undefined, true)).outputFormats.includes(input.output.format)) {
+          input.output = undefined
+        }
+        if (!input.voice && !input.voiceRef) input.voiceRef = { kind: 'engine-default' }
+      }
+      return runtime.infer(input, { inspect: b === true, external: true })
+    }
+    case 'voices:read': return runtime.infer(directModelRequestSchema.parse(a), { save: false })
+    case 'model-gateway:infer': return runtime.infer(directModelRequestSchema.parse(a), { inspect: b === true })
     case 'voices:capabilities': return runtime.capabilities(bindingSchema.parse(a), z.boolean().optional().parse(b),
       z.string().min(1).max(256).optional().parse(c), false, z.boolean().optional().parse(d))
     case 'voices:compatibility': return runtime.orchestrator.compatibility(bindingSchema.parse(a), languageSchema.nullable().parse(b),

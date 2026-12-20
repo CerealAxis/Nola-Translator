@@ -76,6 +76,7 @@ export interface MeetingModeSnapshot {
   passthroughActive: boolean
   telemetry?: { uplink?: MeetingRouteTelemetry; downlink?: MeetingRouteTelemetry }
   error?: { key: string; code?: EngineErrorCode | 'realtimeGlossarySyncFailed'; direction?: 'uplink' | 'downlink'; correlationId?: string }
+  taskFailure?: MeetingModeSnapshot['error']
 }
 
 export interface MeetingModeApi {

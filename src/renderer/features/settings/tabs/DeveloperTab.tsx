@@ -46,6 +46,7 @@ import { AppUpdateDialog } from '../AppUpdateNotice'
 import { StartupFailureDialog } from '../StartupFailureDialog'
 import { DataMigrationDialog } from '../DataMigrationDialog'
 import { DownloadSourceDialog } from '../../models/DownloadSourceDialog'
+import { SKIP_ONBOARDING_DOWNLOADS_KEY } from '../../onboarding/onboarding.store'
 import {
   DEMO_ASR_RECORD,
   DEMO_BULK_COUNT,
@@ -101,11 +102,21 @@ export function DeveloperTab() {
   const { t } = useI18n()
   const reduceMotion = useStore(stores.settings, (state) => state.settings?.appearance?.reduceMotion ?? false)
   const [motionPreview, setMotionPreview] = useState(false)
+  const [skipDownloads, setSkipDownloads] = useState(() => sessionStorage.getItem(SKIP_ONBOARDING_DOWNLOADS_KEY) === 'true')
 
   return (
     <div className="settings-panel">
       <p className="type-muted text-muted">{t('dev.intro')}</p>
 
+      <SettingGroup legend={t('onboarding.title')}>
+        <SettingsRow label={t('dev.skipOnboardingDownloads')} desc={t('dev.skipOnboardingDownloadsDesc')}>
+          <SettingSwitch isSelected={skipDownloads} ariaLabel={t('dev.skipOnboardingDownloads')} onChange={next => {
+            if (next) sessionStorage.setItem(SKIP_ONBOARDING_DOWNLOADS_KEY, 'true')
+            else sessionStorage.removeItem(SKIP_ONBOARDING_DOWNLOADS_KEY)
+            setSkipDownloads(next)
+          }} />
+        </SettingsRow>
+      </SettingGroup>
       <ButtonGroup />
       <ToastGroup />
       <OverlayToastPreviewGroup />

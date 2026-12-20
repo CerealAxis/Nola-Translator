@@ -15,7 +15,7 @@ import { CaptionStatus, LiveTranscript, PlaybackTools, useInputStatus } from './
 import { liveText } from '@/i18n/live-translation'
 import { probeAudioDevices } from '@/store/modelStore'
 import { notifyError, notifyGatewayStartIssue, notifySuccess, notifyWarning, sessionConflictMessage } from '@/components/primitives/notify'
-import { FeatureActivityNotice, requestFeatureStart } from '@/components/primitives/FeatureActivityNotice'
+import { requestFeatureStart } from '@/components/primitives/FeatureActivityNotice'
 import { useI18n } from '@/i18n'
 import { pathOf, recordPath, useRoute, WORKSPACE_START_PATH } from '@/routes'
 import { NO_TRANSLATION_LANGUAGE } from '@/bridge'
@@ -71,8 +71,7 @@ export function WorkspacePage() {
   useEffect(() => {
     if (errorRequestId === lastPlaybackNotice.current || status !== 'running') return
     lastPlaybackNotice.current = errorRequestId
-    if (!floating.visible && (errorCode === 'AUDIOPLAYBACKUNAVAILABLE' || errorCode === 'AUDIODEVICEDISCONNECTED'
-      || errorCode === 'PLAYBACKUNCONFIRMED' || errorCode === 'SYNTHESISFAILED')) {
+    if (!floating.visible && errorCode) {
       notifyWarning(t(errorCopyOf(errorCode, 'stop').message), { supportCode: supportErrorCodeForCause(errorCode) })
     }
   }, [errorCode, errorRequestId, floating.visible, status, t])
@@ -89,13 +88,6 @@ export function WorkspacePage() {
   const recovering = session.engineStatus === 'recovering'
   const interrupted = session.interrupted && session.liveConfig && status !== 'starting'
   const starting = status === 'starting'
-  const engineFailed = session.engineStatus === 'failed'
-  useEffect(() => {
-    if (engineFailed && !active) notifyError(t('errors.engineNotReady'), {
-      supportCode: 'ENG-001',
-      action: { label: t('errors.engineNotReadyAction'), onPress: openSetup },
-    })
-  }, [active, engineFailed, openSetup, t])
 
   const handledStart = useRef(false)
   useEffect(() => {
@@ -155,8 +147,6 @@ export function WorkspacePage() {
         notifyWarning(sessionConflictMessage(t, error))
       } else if (unsupportedRecognitionLanguageOf(error)) {
         notifyError(t('errors.unsupportedRecognitionLanguage', { language: unsupportedRecognitionLanguageOf(error) ?? '' }))
-      } else if (sessionStore.getState().errorCode === 'AUDIODEVICEUNAVAILABLE') {
-        notifyError(t('overlay.audioDeviceOpenFailed', { device: audioDeviceNameOf(config.audioSource, devices, t('overlay.selectedAudioDevice')) }), { supportCode: 'AUD-002' })
       } else if (sessionStore.getState().status !== 'error') {
         /*
          * The store leaves the status at 'idle' for the failures it does not own,
@@ -267,7 +257,6 @@ export function WorkspacePage() {
       aria-label={t('home.quickStart')}
       className="nola-workspace"
     >
-      <FeatureActivityNotice />
       <div className="nola-workspace-transcript">
         {active ? (
           <LiveTranscript key={session.sessionId} subtitle={subtitle} session={session} sourceOnly={targetLanguage === NO_TRANSLATION_LANGUAGE} />

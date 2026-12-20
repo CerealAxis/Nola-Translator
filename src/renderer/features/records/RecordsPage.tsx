@@ -9,7 +9,7 @@ import { Pagination, PaginationContent, PaginationItem, PaginationLink } from '@
 import { PageLoading } from '@/components/primitives/PageLoading'
 import type { RecordSelection } from './RecordsTable'
 import { History, SearchX, Search } from 'lucide-react'
-import { ErrorBoundary } from '@/components/primitives'
+import { ErrorBoundary, PageHeader } from '@/components/primitives'
 import { dismissNotice, notifyError, notifySuccess, notifyWarning } from '@/components/primitives/notify'
 import { useI18n } from '@/i18n'
 import { pathOf, recordPath, useRoute } from '@/routes'
@@ -160,8 +160,7 @@ export function RecordsPage(): ReactNode {
   return (
     <ErrorBoundary resetKey={path}>
       <div className="nola-record-page">
-        <header className="nola-record-page__header">
-          <h3>{t('records.title')}</h3>
+        <PageHeader title={t('nav.records')} subtitle={t('records.subtitle')} actions={<>
           <InputGroup className="nola-record-page__search-field">
             <InputGroupInput type="search" value={filterText} onChange={(event) => { setFilterText(event.target.value); setPage(1); setSelection(new Set()) }} aria-label={t('records.search')} placeholder={copy('search')} />
             <InputGroupAddon><Search aria-hidden="true" /></InputGroupAddon>
@@ -175,7 +174,7 @@ export function RecordsPage(): ReactNode {
               <Button variant="danger" size="sm" onClick={() => deleteRecords(selectedIds)}>{t('records.deleteSelected', { count: selectedCount })}</Button>
             </div>
           ) : null}
-        </header>
+        </>} />
         <Card className="nola-record-card">
           <CardContent className="flex flex-1 flex-col">
             {loadFailed ? null : filtered.length === 0 ? (

@@ -6,6 +6,7 @@ param(
 $ErrorActionPreference = 'Stop'
 $ProgressPreference = 'SilentlyContinue'
 . (Join-Path $PSScriptRoot 'sha256.ps1')
+Add-Type -AssemblyName System.IO.Compression.FileSystem
 $repo = Split-Path $PSScriptRoot -Parent
 $cache = Join-Path $repo '.cache/game-unity-dependencies'
 $build = Join-Path $repo 'build'
@@ -64,16 +65,23 @@ $compiler = Join-Path $cache 'roslyn-4.8.0/tasks/net472/csc.exe'
 if ($compile) {
   $roslyn = Get-ReleaseFile 'roslyn-4.8.0.zip' 'https://api.nuget.org/v3-flatcontainer/microsoft.net.compilers.toolset/4.8.0/microsoft.net.compilers.toolset.4.8.0.nupkg' '37333F4F1E2CE55E621355D6DA651DC23D4CB5F94A8F76B9478816E87F110AD9'
   if (-not (Test-Path -LiteralPath $compiler)) {
-    Expand-Archive -LiteralPath $roslyn -DestinationPath (Join-Path $cache 'roslyn-4.8.0') -Force
+    [IO.Compression.ZipFile]::ExtractToDirectory($roslyn, (Join-Path $cache 'roslyn-4.8.0'))
   }
 }
 
 try {
+  $libraries = Get-Content -LiteralPath (Join-Path $repo 'native/game-unity/libraries.json') -Raw | ConvertFrom-Json
+  $libraryDir = New-Item -ItemType Directory -Path (Join-Path $stage 'unity-libs')
+  foreach ($library in $libraries.PSObject.Properties) {
+    $name = "$($library.Name).zip"
+    $zip = Get-ReleaseFile "unity-$name" "https://unity.bepinex.dev/libraries/$name" $library.Value
+    Copy-Item -LiteralPath $zip -Destination (Join-Path $libraryDir.FullName $name)
+  }
   foreach ($variant in $variants.Keys) {
     $release = $variants[$variant]
     $zip = Get-ReleaseFile $release[0] $release[1] $release[2]
     $target = Join-Path $stage $variant
-    Expand-Archive -LiteralPath $zip -DestinationPath $target
+    [IO.Compression.ZipFile]::ExtractToDirectory($zip, $target)
     $releaseNotes = Join-Path $target 'changelog.txt'
     if (Test-Path -LiteralPath $releaseNotes) { Remove-Item -LiteralPath $releaseNotes }
     $plugins = Join-Path $target 'BepInEx/plugins'

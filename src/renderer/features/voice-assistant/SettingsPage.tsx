@@ -79,7 +79,7 @@ export default function SettingsPage() {
   const task = section === 'translate' || section === 'edit' || section === 'ask' ? section : undefined
   const demoAction = task ?? 'input'
   const shortcut = (action: Action) => <SettingsShortcut action={action} bindings={bindings} change={change} />
-  const title = section === 'input' ? l.basic : l[section]
+  const title = section === 'input' ? t('workbench.voiceInput') : l[section]
   const link = section === 'input' ? (
     <Button variant="secondary" onClick={() => navigate(settingsPath('audio'))}>
       <Mic data-icon="inline-start" />{t('settings.audioDevicesGroup')}
@@ -106,7 +106,7 @@ export default function SettingsPage() {
   return (
     <VoiceModelsProvider value={models}>
       <div className="nola-overlay-page assistant-settings">
-        <PageHeader title={title} actions={link} />
+        <PageHeader title={title} subtitle={l[`${section}Description`]} actions={link} />
         <Card className="nola-overlay-preview" role="region" aria-label={title}>
           <CardContent className="nola-overlay-stage assistant-preview">
             <SettingsDemo section={section} action={demoAction} settings={{ ...settings, orb }} target={target}

@@ -1,3 +1,4 @@
+import { inferenceGateway } from '@/bridge/model-gateway'
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type UIEvent } from 'react'
 import { Check, Download, FileUp, FolderOpen, Gamepad2, Languages, Play, Search, Square, Upload, X } from 'lucide-react'
 import { useI18n } from '@/i18n'
@@ -6,27 +7,26 @@ import { useAvailableModels, usePendingModelOptions } from '@/available-models'
 import { useScreenLanguageModels } from '@/model-options'
 import { PageHeader } from '@/components/primitives'
 import { ChoiceLabel } from '@/components/primitives/ChoiceField'
-import { LanguageDirectionSelect } from '@/components/primitives/LanguageDirectionSelect'
+import { LanguageSelect } from '@/components/primitives/LanguageDirectionSelect'
 import { dismissNotice, NOTIFY_DURATION, notifyError, notifyInfo, notifyLoading, notifySuccess, notifyUpdate, notifyWarning } from '@/components/primitives/notify'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent } from '@/components/ui/card'
 import { EmptyState, NoMatches } from '@/components/ui/empty'
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
-import { Field, FieldGroup } from '@/components/ui/field'
+import { Field, FieldGroup, FieldLabel } from '@/components/ui/field'
 import { Input } from '@/components/ui/input'
 import { InputGroup, InputGroupAddon, InputGroupInput } from '@/components/ui/input-group'
 import { Progress } from '@/components/ui/progress'
-import { Textarea } from '@/components/ui/textarea'
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { LANGUAGE_CODES } from '../../../shared/languages'
 import type { GameTranslationBridge, OfflineGameTarget } from '../../../shared/game-translation'
 import { DEFAULT_SETTINGS } from '../../../shared/settings'
 import { bindingIsLocal, gatewayConcurrency } from '../../../shared/model-gateway'
-import { repairGameLabel, translateGameText, validGameText } from '../../../shared/game-dictionary'
+import { translationLimits } from '../../../shared/compute'
+import { translationEngine } from '../../../shared/model-engines'
+import { gameBatchInput, parseGameBatch, repairGameLabel, translateGameText, validGameText } from '../../../shared/game-dictionary'
 import { maskSubtitle, sceneWordRules } from '../../../shared/word-rules'
 import { SettingSelect } from '../settings/SettingsPage'
-import { ProcessingIconButton } from '../settings/text-processing/ProcessingPage'
 import { TextProcessingSceneField } from '../settings/text-processing/TextProcessingSceneField'
 import { useActiveRules } from '../settings/text-processing/text-processing-preview'
 import { useWordRules } from '../settings/word-rules/useWordRules'
@@ -34,9 +34,9 @@ import { ModelAvailabilityLabel } from '../workspace/ModelAvailabilityLabel'
 import '../video/video.css'
 import { gameIssueKey } from './GameTranslationPage'
 import { offlineText } from './offline-text'
+import { GameOfflineRow, GameOfflineTable } from './GameOfflineEditor'
 import { exceedsGameField, gameDraft, gameOutputs, readGame, restoreGameDraft, type GameProject } from './game-files'
 
-const sources = ['auto', ...LANGUAGE_CODES]
 const overscan = 5
 const targetBatchSize = 64
 const exportReadSize = 512
@@ -45,6 +45,17 @@ const scene = 'game:offline'
 type Batch = NonNullable<Awaited<ReturnType<NonNullable<GameTranslationBridge['offline']>['startup']>>>
 type FontSettings = NonNullable<GameProject['font']>
 const defaultFont: FontSettings = { family: '', size: 100 }
+
+function defaultBatchLimit(binding: string, contextSize: number, outputLimit?: number) {
+  if (bindingIsLocal(binding)) {
+    // Reserve 20% for prompts and glossary, then budget four tokens per source character across both sides.
+    const estimate = Math.min(contextSize * 0.8 / 4, (outputLimit ?? Infinity) * 0.8)
+    return Math.floor(estimate / 50) * 50
+  }
+  if (binding === 'cloud:index-translate' || binding === 'cloud:mymemory') return 900
+  return 3000
+}
+
 const encodings = [
   ['utf-8', 'UTF-8'], ['shift_jis', 'Shift JIS (CP932)'], ['gbk', 'GBK (CP936)'],
   ['big5', 'Big5 (CP950)'], ['euc-kr', 'EUC-KR (CP949)'],
@@ -68,17 +79,6 @@ function save(blob: Blob, name: string) {
   setTimeout(() => URL.revokeObjectURL(link.href), 1000)
 }
 
-function encodeFile(content: string | Uint8Array) {
-  const bytes = typeof content === 'string' ? new TextEncoder().encode(content) : content
-  // Encode whole groups of three so only the last chunk can contain padding.
-  const step = 3 * 8192
-  const chunks: string[] = []
-  for (let i = 0; i < bytes.length; i += step) {
-    chunks.push(btoa(String.fromCharCode(...bytes.subarray(i, i + step))))
-  }
-  return chunks.join('')
-}
-
 export default function GameOfflinePage() {
   const { t, language } = useI18n()
   const l = offlineText(language)
@@ -88,13 +88,17 @@ export default function GameOfflinePage() {
   const models = useAvailableModels().mt
   const pending = usePendingModelOptions().mt
   const [selection, setSelection] = useState(project?.model ?? '')
-  const [source, setSource] = useState(project?.source ?? 'auto')
   const [target, setTarget] = useState(project?.target ?? settings.translation.targetLanguage)
   const [encoding, setEncoding] = useState(project?.encoding || 'auto')
   const [font, setFont] = useState(project?.font ?? defaultFont)
+  const [directory, setDirectory] = useState<string>()
+  const [batchLimits, setBatchLimits] = useState<Record<string, number>>({})
+  const [launcher, setLauncher] = useState<string>()
   const [fonts, setFonts] = useState<string[]>([])
   const showFont = !!(project?.game?.customFont || project?.resources.some(resource => resource.systemFont))
   const [busy, setBusy] = useState<'choose' | 'read' | 'restore' | 'translate' | 'export' | 'save'>()
+  const [dragging, setDragging] = useState(false)
+  const opening = useRef(false)
   const [readPercent, setReadPercent] = useState(0)
   const [confirm, setConfirm] = useState(false)
   const [edit, setEdit] = useState<{ index: number; text: string }>()
@@ -107,8 +111,19 @@ export default function GameOfflinePage() {
   const [geometry, setGeometry] = useState({ rowHeight: 60, height: 320 })
   const jump = useRef<number | undefined>(undefined)
   const [manual, setManual] = useState(!!project?.model)
-  const languages = useScreenLanguageModels({ source, binding: manual ? selection : undefined, needsOcr: false })
-  const { mtBinding: model, sourceLanguages, targetLanguages, targetsFor } = languages
+  const languages = useScreenLanguageModels({ source: 'auto', binding: manual ? selection : undefined, needsOcr: false })
+  const { mtBinding: model, targetLanguages } = languages
+  const batchModel = project?.model || model
+  const resources = useStore(stores.models, state => state.resources)
+  const defaultLimitFor = (binding: string) => {
+    const resource = resources.find(item => 'resource:' + item.resourceId === binding)
+    const limits = translationLimits(settings.compute, translationEngine(settings.compute, resource?.provider))
+    return defaultBatchLimit(binding, limits.contextSize, limits.maxOutputTokens)
+  }
+  const batchLimitFor = (binding: string) => batchLimits[binding] ?? defaultLimitFor(binding)
+  const recommendedLimit = defaultLimitFor(batchModel)
+  const batchOptions = [...new Set([200, 400, 900, 1500, 3000, 5000, recommendedLimit, batchLimitFor(batchModel)])]
+    .filter(limit => limit > 0).sort((a, b) => a - b)
   const { document: words } = useWordRules()
   const rules = useActiveRules(scene)
   const table = useRef<HTMLDivElement>(null)
@@ -120,8 +135,15 @@ export default function GameOfflinePage() {
   const rowCount = search ? matches?.length ?? 0 : sourceRows?.length ?? 0
   const { rowHeight, height } = geometry
   const visibleCount = Math.ceil(height / rowHeight) + 1
-  const start = Math.max(0, Math.min(scrollRow, rowCount - visibleCount) - overscan)
-  const end = Math.min(rowCount, start + visibleCount + overscan * 2)
+  // Scale only the scroll distance when a table exceeds the WebView's layout range.
+  const scrollStep = Math.min(rowHeight, 2 ** 23 / Math.max(1, rowCount))
+  const last = Math.max(0, rowCount - visibleCount)
+  const first = Math.min(scrollRow, last)
+  const start = first - Math.min(overscan, Math.floor(first * scrollStep / rowHeight))
+  const end = first + Math.min(rowCount - first, visibleCount + overscan,
+    visibleCount + Math.floor((last - first) * scrollStep / rowHeight))
+  const before = first * scrollStep - (first - start) * rowHeight
+  const after = (last - first) * scrollStep - Math.max(0, end - first - visibleCount) * rowHeight
   const visible = useMemo(() => matches?.slice(start, end) ??
     Array.from({ length: end - start }, (_, offset) => start + offset), [matches, start, end])
   const visibleTargets = display?.scope === scope ? display.targets : undefined
@@ -156,21 +178,21 @@ export default function GameOfflinePage() {
         const rowHeight = measured || previous.rowHeight
         return rowHeight === previous.rowHeight && height === previous.height ? previous : { rowHeight, height }
       })
-      if (measured) setScrollRow(Math.floor(node.scrollTop / measured))
+      if (measured) setScrollRow(Math.max(0, Math.floor(node.scrollTop / scrollStep)))
     }
     measure()
     const observer = new ResizeObserver(measure)
     observer.observe(node)
     if (row) observer.observe(row)
     return () => observer.disconnect()
-  }, [projectId, visible[0]])
+  }, [projectId, visible[0], scrollStep])
 
   useLayoutEffect(() => {
     if (jump.current === undefined || !table.current || search) return
-    table.current.scrollTop = jump.current * rowHeight
-    setScrollRow(Math.floor(table.current.scrollTop / rowHeight))
+    table.current.scrollTop = Math.ceil(jump.current * scrollStep)
+    setScrollRow(Math.floor(table.current.scrollTop / scrollStep))
     jump.current = undefined
-  }, [edit, search, rowHeight])
+  }, [edit, search, scrollStep])
 
   useLayoutEffect(() => {
     if (!offline || !projectId) return
@@ -229,8 +251,7 @@ export default function GameOfflinePage() {
     const timer = setTimeout(() => {
       void offline.startup().then(async request => {
         if (!request || session) return
-        if (!sources.includes(request.from) || !LANGUAGE_CODES.includes(request.to)) throw new Error('invalidLanguage')
-        setSource(request.from)
+        if (!LANGUAGE_CODES.includes(request.to)) throw new Error('invalidLanguage')
         setTarget(request.to)
         setManual(!!request.model)
         setSelection(request.model)
@@ -275,17 +296,12 @@ export default function GameOfflinePage() {
     if (value && !bindingIsLocal(value)) notifyInfo(l('cloud'))
   }
 
-  function changeDirection(from: string, to: string) {
-    if (busy || (from === source && to === target)) return
-    setSource(from)
+  function changeTarget(to: string) {
+    if (busy || to === target) return
     setTarget(to)
     if (!project) return
-    if (to === target) {
-      update({ ...project, source: from })
-      return
-    }
     setTargetTotal(targetCounts.get(to) ?? 0)
-    update({ ...project, source: from, target: to })
+    update({ ...project, target: to })
   }
 
   function revealEdit(current: GameProject, index: number, text: string) {
@@ -297,7 +313,7 @@ export default function GameOfflinePage() {
   }
 
   function onTableScroll(event: UIEvent<HTMLDivElement>) {
-    setScrollRow(Math.floor(event.currentTarget.scrollTop / rowHeight))
+    setScrollRow(Math.max(0, Math.floor(event.currentTarget.scrollTop / scrollStep)))
   }
 
   async function writeTargets(current: GameProject, targets: OfflineGameTarget[]) {
@@ -344,33 +360,40 @@ export default function GameOfflinePage() {
     }
   }
 
-  async function open(folder = false, request?: Batch) {
-    if (!offline || busy) return
+  async function chooseOutput() {
+    try {
+      const path = await offline?.chooseOutput()
+      if (path) setDirectory(path)
+    } catch (cause) {
+      notifyError(t('suite.actionFailed'), { cause })
+    }
+  }
+
+  async function open(folder = false, request?: Batch, dropped?: DataTransferItem) {
+    if (!offline || busy || opening.current || (dropped && !offline.openDropped)) return
+    opening.current = true
     setBusy(request ? 'read' : 'choose')
     setReadPercent(0)
     const controller = job.current = new AbortController()
+    let pendingGame: string | undefined
     try {
-      const game = request?.game ?? await offline.choose(folder)
-      if (!game || controller.signal.aborted) return
+      const game = request?.game ?? (dropped ? await offline.openDropped?.(dropped) : await offline.choose(folder))
+      if (!game) return
+      pendingGame = game.id
+      if (controller.signal.aborted) return
       setBusy('read')
-      const inputs = game.files.map(({ path, size }) => ({
+      const inputs = game.files.map(({ path }) => ({
         name: path.split('/').at(-1) ?? path,
         webkitRelativePath: game.name + '/' + path,
-        size: /\.rbpack$/i.test(path) ? Math.min(size, 96 * 1024 * 1024) : size,
-        async arrayBuffer() {
-          const binary = atob(await offline.read(game.id, path))
-          const bytes = new Uint8Array(binary.length)
-          for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i)
-          return bytes.buffer
-        },
+        arrayBuffer: (signal?: AbortSignal) => offline.read(game.id, path, signal),
       }))
-      const result = await readGame(inputs, request?.from ?? source, request?.to ?? target, controller.signal, setReadPercent,
-        encoding === 'auto' ? undefined : encoding)
-      result.game = { id: game.id, customFont: game.customFont, fontSize: game.fontSize }
+      const result = await readGame(inputs, 'auto', request?.to ?? target, controller.signal, setReadPercent,
+        encoding === 'auto' ? undefined : encoding, game.runtime)
+      result.game = { id: game.id, outputParent: game.outputParent, customFont: game.customFont, fontSize: game.fontSize }
       result.font = font
       result.encoding = encoding
       if (controller.signal.aborted) return
-      if (!result.rows.length) return notifyError(l('empty'), {
+      if (!result.rows.length && !result.runtime) return notifyError(l('unsupported'), {
         description: result.unreadable ? l('packed') + ' · ' + result.unreadable : result.skipped ? l('skipped') + ' · ' + result.skipped : undefined,
       })
       const initial: OfflineGameTarget[] = []
@@ -386,21 +409,35 @@ export default function GameOfflinePage() {
       targetCounts.set(result.target, initial.length)
       setTargetTotal(initial.length)
       result.model = request?.model ?? (manual ? selection : '')
-      setSource(result.source)
       setTarget(result.target)
       resetList()
       update(result)
-      if (result.skipped) notifyWarning(l('skipped') + ' · ' + result.skipped)
+      pendingGame = undefined
+      if (result.unreadable || result.skipped) notifyWarning([
+        result.unreadable && l('packed') + ' · ' + result.unreadable,
+        result.skipped ? l('skipped') + ' · ' + result.skipped : '',
+      ].filter(Boolean).join(' · '))
+      if (result.capture && !result.rows.length) notifyInfo(l('captureHint'))
       if (request) {
-        await translate(result, request.only)
-        if (!(targetCounts.get(result.target) ?? 0)) return
+        if (result.rows.length) await translate(result, request.only)
+        if (!result.capture && !(targetCounts.get(result.target) ?? 0)) return
         if (await output(result) && request.play) {
           await offline.launch(game.id, result.engine.includes('EasyRPG') ? result.target : undefined)
         }
       }
     } catch (cause) {
-      if (!controller.signal.aborted) notifyError(t('suite.actionFailed'), { cause })
+      if (!controller.signal.aborted) {
+        const reason = cause instanceof Error ? cause.message : String(cause)
+        if (/invalidExecutable|invalidGamePath/.test(reason)) notifyError(l('unsupported'))
+        else notifyError(t('suite.actionFailed'), { cause })
+      }
     } finally {
+      if (pendingGame) {
+        await offline.close(pendingGame).catch(cause => notifyError(t('suite.actionFailed'), { cause }))
+        resetList()
+        update()
+      }
+      opening.current = false
       setBusy(undefined)
     }
   }
@@ -449,8 +486,8 @@ export default function GameOfflinePage() {
     const currentProject = project
     const activeModel = project.model || model
     const wordRules = sceneWordRules(words, rules)
-    const api = getBridge()?.app
-    if (!api?.directModel) return void notifyError(t('workbench.runtimeUnavailable'))
+    const api = inferenceGateway()
+    if (!api?.infer) return void notifyError(t('workbench.runtimeUnavailable'))
     if (!activeModel) return void notifyError(t('gateway.modelNoneHint'))
 
     const controller = job.current = new AbortController()
@@ -482,7 +519,7 @@ export default function GameOfflinePage() {
     const cache = new Map<string, Promise<string>>()
     const activeRequests = new Set<string>()
     signal.addEventListener('abort', () => {
-      const cancellations = Array.from(activeRequests, id => api.cancelLanguageModel?.(id))
+      const cancellations = Array.from(activeRequests, id => api.cancel?.(id))
       void Promise.all(cancellations).catch(cause => notifyError(t('notice.stop'), { cause }))
     }, { once: true })
     const modelName = models.find(item => item.binding === activeModel)?.name ?? activeModel
@@ -524,52 +561,105 @@ export default function GameOfflinePage() {
       return writes
     }
 
+    const requestText = async (input: string) => {
+      signal.throwIfAborted()
+      const id = crypto.randomUUID()
+      activeRequests.add(id)
+      try {
+        const result = await api.infer!({
+          id, kind: 'mt', model: activeModel, scenario: 'game', textScene: scene,
+          taskMode: 'offline', maxConcurrency: parallel, text: input,
+          source: project.source, target: project.target, skipUnsupportedGlossary: true,
+        })
+        return result.text
+      } finally {
+        activeRequests.delete(id)
+      }
+    }
+
+    // Some display fonts swap upper and lower case to select small capitals.
+    const normalizeInput = (index: number, text: string) =>
+      project.rows[index].fixedBytes !== undefined && /^[a-z][A-Z]+(?: [a-z][A-Z]+)+$/.test(text)
+        ? text.toLowerCase().replace(/\b[a-z]/g, char => char.toUpperCase()) : text
+    const rowKey = (index: number) => {
+      const row = project.rows[index]
+      return JSON.stringify([row.fixedBytes, row.utf8Limit, row.source])
+    }
+    let characterLimit = batchLimitFor(activeModel)
     const worker = async () => {
       while (!signal.aborted && !stoppedForFailures && next < queue.length) {
-        const index = queue[next++]
-        const row = project.rows[index]
-        const cacheKey = JSON.stringify([row.fixedBytes, row.utf8Limit, row.source])
-        const translation = cache.get(cacheKey) ?? translateGameText(row.source, async text => {
-          signal.throwIfAborted()
-          // Some display fonts swap upper and lower case to select small capitals.
-          const input = row.fixedBytes !== undefined && /^[a-z][A-Z]+(?: [a-z][A-Z]+)+$/.test(text)
-            ? text.toLowerCase().replace(/\b[a-z]/g, char => char.toUpperCase()) : text
-          const id = crypto.randomUUID()
-          activeRequests.add(id)
-          try {
-            const result = await api.directModel!({
-              id, kind: 'mt', model: activeModel, scenario: 'game', textScene: scene,
-              taskMode: 'offline', maxConcurrency: parallel, text: input,
-              source: project.source, target: project.target, skipUnsupportedGlossary: true,
-            })
-            const repaired = repairGameLabel(text, result.text, project.target, row.utf8Limit)
-            return maskSubtitle(wordRules, repaired, project.target, 'game')
-          } finally {
-            activeRequests.delete(id)
+        const start = next
+        const inputs = new Set<string>()
+        let length = 0
+        const budget = characterLimit
+        while (budget && next < queue.length) {
+          const index = queue[next]
+          const text = gameBatchInput(project.rows[index].source)
+          if (!text && /\p{L}/u.test(project.rows[index].source)) break
+          if (text && !cache.has(rowKey(index))) {
+            const input = normalizeInput(index, text)
+            if (!inputs.has(input)) {
+              if (input.length > budget * 2) break
+              const prefix = (inputs.size ? '\n' : '') + '[' + (inputs.size + 1) + '] '
+              const size = prefix.length + Array.from(input).length
+              if (length + size > budget) break
+              inputs.add(input)
+              length += size
+            }
           }
-        })
-        cache.set(cacheKey, translation)
-        let value: string
-        try {
-          value = await translation
-        } catch (cause) {
-          const message = cause instanceof Error ? cause.message : String(cause)
-          if (signal.aborted || !/translationPromptEcho|translationFailed|PROVIDER_DISCONNECTED|Inference failed/i.test(message)
-            || consecutiveFailures >= 2) throw cause
-          value = ''
+          next++
         }
-        signal.throwIfAborted()
-        if (!value.trim() || !validGameText(row.source, value) || exceedsGameField({ ...row, target: value })) {
-          if (cache.get(cacheKey) === translation) cache.delete(cacheKey)
-          firstRejected ??= index
-          if (++consecutiveFailures >= 5) stoppedForFailures = true
-          continue
+        if (next === start) next++
+        const end = next
+        const prefetched = new Map<string, string>()
+        if (inputs.size > 1) {
+          const texts = [...inputs]
+          const prompt = texts.map((text, i) => '[' + (i + 1) + '] ' + text).join('\n')
+          try {
+            const result = parseGameBatch(texts, await requestText(prompt))
+            if (result) texts.forEach((text, i) => prefetched.set(text, result[i]))
+          } catch (cause) {
+            if (signal.aborted || !/translationPromptEcho|translationFailed|translationOutputTooLong|Inference failed|too long|context (length|window)|output limit|上下文长度|输出上限/i.test(String(cause))) throw cause
+          }
+          if (!prefetched.size && characterLimit === budget) {
+            characterLimit = length < 200 ? 0 : Math.floor(length / 2)
+          }
         }
-        consecutiveFailures = 0
-        completed++
-        pendingTargets.push([index, value])
-        if (pendingTargets.length >= targetBatchSize) await flush()
-        else flushTimer ??= window.setTimeout(() => { void flush() }, publishInterval)
+        for (let position = start; position < end && !stoppedForFailures; position++) {
+          signal.throwIfAborted()
+          const index = queue[position]
+          const row = project.rows[index]
+          const cacheKey = rowKey(index)
+          const translation = cache.get(cacheKey) ?? translateGameText(row.source, async text => {
+            signal.throwIfAborted()
+            const input = normalizeInput(index, text)
+            const translated = prefetched.get(input) ?? await requestText(input)
+            const repaired = repairGameLabel(text, translated, project.target, row.utf8Limit)
+            return maskSubtitle(wordRules, repaired, project.target, 'game')
+          })
+          cache.set(cacheKey, translation)
+          let value: string
+          try {
+            value = await translation
+          } catch (cause) {
+            const message = cause instanceof Error ? cause.message : String(cause)
+            if (signal.aborted || !/translationPromptEcho|translationFailed|PROVIDER_DISCONNECTED|Inference failed/i.test(message)
+              || consecutiveFailures >= 2) throw cause
+            value = ''
+          }
+          signal.throwIfAborted()
+          if (!value.trim() || !validGameText(row.source, value) || exceedsGameField({ ...row, target: value })) {
+            if (cache.get(cacheKey) === translation) cache.delete(cacheKey)
+            firstRejected ??= index
+            if (++consecutiveFailures >= 5) stoppedForFailures = true
+            continue
+          }
+          consecutiveFailures = 0
+          completed++
+          pendingTargets.push([index, value])
+          if (pendingTargets.length >= targetBatchSize) await flush()
+          else flushTimer ??= window.setTimeout(() => { void flush() }, publishInterval)
+        }
       }
     }
 
@@ -616,7 +706,7 @@ export default function GameOfflinePage() {
     }
   }
 
-  async function output(project = session) {
+  async function output(project = session, captureOnly = false) {
     const id = project?.game?.id
     if (!project || !id || !offline || busy) return
     const controller = job.current = new AbortController()
@@ -625,26 +715,32 @@ export default function GameOfflinePage() {
     const notice = notifyLoading(l('exporting'))
     try {
       project = await withTargets(project, signal)
+      if (captureOnly) {
+        const path = 'nola-' + project.runtime + '.json'
+        project = { ...project, capture: true, resources: [], rows: project.rows.filter(row => row.path === path) }
+      }
       signal.throwIfAborted()
       const invalid = project.rows.findIndex(row => row.target && (exceedsGameField(row) || !validGameText(row.source, row.target)))
       if (invalid >= 0) {
         const row = project.rows[invalid]
-        revealEdit(project, invalid, row.target)
+        const index = captureOnly && session ? session.rows.findIndex(item => item.path === row.path && item.source === row.source) : invalid
+        if (index >= 0) revealEdit(project, index, row.target)
         return void notifyError(l(exceedsGameField(row) ? 'shorten' : 'check'))
       }
       const selectedFont = project.font ?? defaultFont
       const chinese = project.target.startsWith('zh') && project.rows.some(row => /\p{Script=Han}/u.test(row.target))
       const pack = project.rows.some(row => /\.pck$/i.test(row.path) && row.target.trim())
       const fallback = pack && (chinese || selectedFont.family)
-        ? await offline.font(id, selectedFont.family || undefined) : null
-      const outputs = await gameOutputs(project, fallback ? Uint8Array.from(atob(fallback), c => c.charCodeAt(0)) : undefined)
+        ? await offline.font(id, selectedFont.family || undefined, signal) : null
+      const outputs = gameOutputs(project, fallback ?? undefined, signal)
       signal.throwIfAborted()
-      await offline.begin(id)
+      const name = (launcher?.trim() || l('defaultLauncher')).replace(/\.exe$/i, '')
+      await offline.begin(id, directory?.trim() ?? '', name + '.exe')
       let exportToken: string
       try {
-        for (const { path, content } of outputs.values()) {
+        for await (const { path, content } of outputs) {
           signal.throwIfAborted()
-          await offline.write(id, path, encodeFile(content))
+          await offline.write(id, path, content, signal)
         }
         signal.throwIfAborted()
         exportToken = await offline.finish(id, {
@@ -656,7 +752,7 @@ export default function GameOfflinePage() {
         throw cause
       }
       if (!signal.aborted) {
-        notifySuccess(l('exported'), {
+        notifySuccess(project.capture ? l('captureHint') : l('exported'), {
           duration: NOTIFY_DURATION.warning,
           action: {
             label: l('openOutput'),
@@ -667,10 +763,12 @@ export default function GameOfflinePage() {
       }
     } catch (cause) {
       if (!signal.aborted) {
-        const issue = cause instanceof Error ? cause.message : ''
-        notifyError(issue === 'controls' ? l('check') : issue === 'gameLanguageColumn' ? l('column')
+        const issue = cause instanceof Error ? cause.message : String(cause)
+        notifyError(issue.includes('invalidGameLauncher') ? l('invalidLauncher')
+          : issue.includes('invalidGameDirectory') ? l('invalidDirectory')
+          : issue === 'controls' ? l('check') : issue === 'gameLanguageColumn' ? l('column')
           : issue === 'invalidGameFont' ? l('invalidFont') : issue === 'gameExportLaunchEntry' ? l('exportEntry')
-            : t('suite.actionFailed'), { cause })
+            : t(gameIssueKey(cause)), { cause })
       }
     } finally {
       dismissNotice(notice)
@@ -680,7 +778,6 @@ export default function GameOfflinePage() {
 
   const running = busy === 'translate'
   const complete = !!project && targetTotal === project.rows.length
-  const canSwap = source !== 'auto' && sourceLanguages.includes(target) && targetsFor(target).includes(source)
   const locked = !!busy || !!edit
   const encodingOptions = [
     { value: 'auto', label: l('autoEncoding') },
@@ -692,22 +789,14 @@ export default function GameOfflinePage() {
       <CardContent className="nola-settings-content">
         <FieldGroup className="nola-settings-fields">
           <h4 className="nola-settings-heading">{t('session.processingGroup')}</h4>
-          <Field className="nola-settings-field nola-language-pair-field">
-            <ModelAvailabilityLabel label={t('shellUi.languageDirection')} hint={l('direction')} />
-            <LanguageDirectionSelect
-              source={source}
-              target={target}
-              sourceCodes={sourceLanguages}
-              targetCodes={targetLanguages}
-              unavailable={languages.unavailable}
-              requiredModels={languages.requiredModels}
+          <Field className="nola-settings-field">
+            <ModelAvailabilityLabel label={t('screen.targetLanguage')} hint={l('direction')} />
+            <LanguageSelect
+              value={target}
+              codes={targetLanguages.length ? targetLanguages : LANGUAGE_CODES}
+              label={t('screen.targetLanguage')}
               disabled={locked}
-              onSourceChange={from => {
-                const targets = targetsFor(from)
-                changeDirection(from, targets.includes(target) ? target : targets[0] ?? target)
-              }}
-              onTargetChange={to => changeDirection(source, to)}
-              onSwap={canSwap ? () => changeDirection(target, source) : undefined}
+              onChange={changeTarget}
             />
           </Field>
           <Field className="nola-settings-field">
@@ -727,7 +816,6 @@ export default function GameOfflinePage() {
               }}
             />
           </Field>
-          <TextProcessingSceneField scene={scene} model={model} disabled={locked} />
           {manual && (
             <Field className="nola-settings-field">
               <ChoiceLabel id="game-offline-model" label={t('screen.model')} hint={t('gateway.mtHint')} />
@@ -791,6 +879,66 @@ export default function GameOfflinePage() {
               />
             </Field>
           )}
+          <Field className="nola-settings-field">
+            <ChoiceLabel id="game-offline-batch" label={l('batch')}
+              hint={l('batchHint').replace('{limit}', recommendedLimit.toLocaleString(language))} />
+            <SettingSelect
+              id="game-offline-batch"
+              ariaLabel={l('batch')}
+              isDisabled={locked}
+              value={String(batchLimitFor(batchModel))}
+              options={[
+                ...batchOptions.map(limit => ({ value: String(limit), label: limit.toLocaleString(language) })),
+                { value: '0', label: l('batchSingle') },
+              ]}
+              onChange={value => setBatchLimits(previous => {
+                const next = { ...previous }
+                if (Number(value) === recommendedLimit) delete next[batchModel]
+                else next[batchModel] = Number(value)
+                return next
+              })}
+            />
+          </Field>
+          {project?.runtime && (
+            <Field className="nola-settings-field">
+              <ChoiceLabel id="game-offline-capture" label={l('capture')} hint={l('captureHint')} />
+              <SettingSelect
+                id="game-offline-capture"
+                ariaLabel={l('capture')}
+                isDisabled={locked || !project.rows.length || project.rows.some(row => row.path === 'nola-' + project.runtime + '.json')}
+                value={project.capture ? 'on' : 'off'}
+                options={[{ value: 'on', label: l('captureOn') }, { value: 'off', label: l('captureOff') }]}
+                onChange={value => update({ ...project, capture: value === 'on' })}
+              />
+            </Field>
+          )}
+          <Field className="nola-settings-field">
+            <FieldLabel htmlFor="game-offline-directory">{l('directory')}</FieldLabel>
+            <InputGroup className="settings-path-input">
+              <InputGroupInput id="game-offline-directory" disabled={locked} spellCheck={false}
+                value={directory ?? project?.game?.outputParent ?? ''} placeholder={l('parent')}
+                onChange={event => setDirectory(event.target.value)}
+                onBlur={() => { if (!directory?.trim()) setDirectory(undefined) }} />
+              <InputGroupAddon align="inline-end">
+                <Button variant="bare" size="icon-sm" disabled={locked} tooltip={l('directory')}
+                  aria-label={l('directory')} onClick={() => void chooseOutput()}>
+                  <FolderOpen />
+                </Button>
+              </InputGroupAddon>
+            </InputGroup>
+          </Field>
+          {window.nolaTranslator?.isWindows && (
+            <Field className="nola-settings-field">
+              <FieldLabel htmlFor="game-offline-launcher">{l('launcher')}</FieldLabel>
+              <InputGroup>
+                <InputGroupInput id="game-offline-launcher" disabled={locked} spellCheck={false}
+                  value={launcher ?? l('defaultLauncher')} onChange={event => setLauncher(event.target.value)}
+                  onBlur={() => setLauncher(launcher?.trim().replace(/\.exe$/i, '') || undefined)} />
+                <InputGroupAddon align="inline-end">.exe</InputGroupAddon>
+              </InputGroup>
+            </Field>
+          )}
+          <TextProcessingSceneField scene={scene} model={model} disabled={locked} />
         </FieldGroup>
       </CardContent>
     </Card>
@@ -800,6 +948,7 @@ export default function GameOfflinePage() {
     <div className="nola-overlay-page game-offline-page">
       <PageHeader
         title={l('offline')}
+        subtitle={t('suite.gameOfflinePageDescription')}
         actions={project && <>
           <Button variant="bare" disabled={locked} onClick={() => {
             if ([...targetCounts.values()].some(count => count > 0)) setConfirm(true)
@@ -807,13 +956,18 @@ export default function GameOfflinePage() {
           }}>
             <X data-icon="inline-start" />{t('common.close')}
           </Button>
+          {project.runtime && !complete && !running && (
+            <Button variant="secondary" disabled={locked} tooltip={l('captureHint')} onClick={() => void output(project, true)}>
+              <Download data-icon="inline-start" />{l('captureExport')}
+            </Button>
+          )}
           {running ? (
             <Button onClick={() => job.current?.abort()}>
               <Square data-icon="inline-start" />{t('screen.stop')}
             </Button>
           ) : complete ? (
             <Button disabled={locked} onClick={() => void output()}>
-              <Download data-icon="inline-start" />{t('suite.export')}
+              <Download data-icon="inline-start" />{project?.capture && !project.rows.length ? l('captureExport') : t('suite.export')}
             </Button>
           ) : (
             <Button disabled={locked} onClick={() => void translate()}>
@@ -826,8 +980,29 @@ export default function GameOfflinePage() {
       {!project && (
         <Card className="nola-overlay-preview">
           <CardContent>
-            <div className="video-canvas" style={{ minHeight: 'var(--feature-preview-height)' }} data-loaded="false">
-              <EmptyState icon={Gamepad2} label={offline ? l('hint') : t('workbench.runtimeUnavailable')}>
+            <div className="video-canvas" style={{ minHeight: 'var(--feature-preview-height)' }}
+              data-loaded="false" data-dragging={dragging}
+              onDragOver={event => {
+                if (!event.dataTransfer.types.includes('Files')) return
+                event.preventDefault()
+                const canDrop = !!offline?.openDropped && !busy && !opening.current
+                event.dataTransfer.dropEffect = canDrop ? 'copy' : 'none'
+                setDragging(canDrop)
+              }}
+              onDragLeave={event => {
+                if (event.relatedTarget instanceof Node && event.currentTarget.contains(event.relatedTarget)) return
+                setDragging(false)
+              }}
+              onDrop={event => {
+                if (!event.dataTransfer.types.includes('Files')) return
+                event.preventDefault()
+                setDragging(false)
+                if (!offline?.openDropped || busy || opening.current) return
+                const items = Array.from(event.dataTransfer.items).filter(item => item.kind === 'file')
+                if (items.length === 1) void open(false, undefined, items[0])
+                else if (items.length > 1) notifyWarning(l('dropOne'))
+              }}>
+              <EmptyState icon={Gamepad2} label={offline ? l(offline.openDropped ? 'drop' : 'hint') : t('workbench.runtimeUnavailable')}>
                 <div className="flex flex-wrap justify-center gap-2">
                   <Button disabled={!!busy || !offline} onClick={() => void open()}>
                     <FileUp data-icon="inline-start" />{l('choose')}
@@ -867,89 +1042,21 @@ export default function GameOfflinePage() {
               </div>
             </div>
             <div ref={table} className="game-offline-rows" onScroll={onTableScroll}>
-              <Table aria-label={l('offline')} aria-rowcount={rowCount + 1} className="table-fixed">
-                <TableHeader className="sticky top-0 z-10 bg-card">
-                  <TableRow>
-                    <TableHead scope="col">
-                      <span className="inline-flex items-center gap-2">
-                        {t('suite.source')}
-                        <Badge className="tabular-nums">{project.rows.length.toLocaleString(language)}</Badge>
-                      </span>
-                    </TableHead>
-                    <TableHead scope="col">{l('target')}</TableHead>
-                    <TableHead scope="col" className="w-20 text-center">{t('suite.textActions')}</TableHead>
-                  </TableRow>
-                </TableHeader>
-                <TableBody>
-                  {start > 0 && <tr aria-hidden="true"><td colSpan={3} style={{ height: start * rowHeight }} /></tr>}
-                  {visible.map((index, offset) => {
-                    const row = project.rows[index]
-                    const value = visibleTargets?.get(index) ?? ''
-                    const rowLocked = locked || !visibleTargets?.has(index)
-                    const draft = edit?.index === index && !busy ? edit : undefined
-                    const openEdit = () => setEdit({ index, text: value })
-                    return (
-                      <TableRow key={index} data-offline-row="" aria-rowindex={start + offset + 2}>
-                        <TableCell><span className="block truncate" title={row.source}>{row.source}</span></TableCell>
-                        <TableCell
-                          id={'game-target-' + index}
-                          tabIndex={rowLocked ? -1 : 0}
-                          className={rowLocked ? undefined : 'cursor-text'}
-                          aria-keyshortcuts={rowLocked ? undefined : 'Enter F2'}
-                          onDoubleClick={rowLocked ? undefined : openEdit}
-                          onKeyDown={rowLocked ? undefined : event => {
-                            if (event.key !== 'Enter' && event.key !== 'F2') return
-                            event.preventDefault()
-                            openEdit()
-                          }}
-                        >
-                          {draft ? (
-                            <Textarea
-                              autoFocus
-                              rows={1}
-                              className="game-offline-editor"
-                              aria-label={l('edit')}
-                              value={draft.text}
-                              onChange={event => setEdit({ index, text: event.target.value })}
-                              onKeyDown={event => {
-                                if (event.nativeEvent.isComposing) return
-                                if (event.key === 'Enter' && !event.shiftKey) {
-                                  event.preventDefault()
-                                  void saveEdit()
-                                } else if (event.key === 'Escape') {
-                                  event.preventDefault()
-                                  finishEdit()
-                                }
-                              }}
-                            />
-                          ) : <span className="block truncate" title={value || l('edit')}>{value}</span>}
-                        </TableCell>
-                        <TableCell>
-                          <div className="flex justify-center">
-                            {draft ? <>
-                                <ProcessingIconButton label={t('suite.save')} onClick={() => void saveEdit()}>
-                                <Check />
-                              </ProcessingIconButton>
-                              <ProcessingIconButton label={t('common.cancel')} onClick={finishEdit}>
-                                <X />
-                              </ProcessingIconButton>
-                            </> : (
-                              <ProcessingIconButton
-                                  label={value.trim() ? l('retry') : t('suite.translate')}
-                                  disabled={rowLocked}
-                                onClick={() => void translate(project, [], index)}
-                              >
-                                <Languages />
-                              </ProcessingIconButton>
-                            )}
-                          </div>
-                        </TableCell>
-                      </TableRow>
-                    )
-                  })}
-                  {end < rowCount && <tr aria-hidden="true"><td colSpan={3} style={{ height: (rowCount - end) * rowHeight }} /></tr>}
-                </TableBody>
-              </Table>
+              <GameOfflineTable total={project.rows.length} rowCount={rowCount}>
+                {before > 0 && <tr aria-hidden="true"><td colSpan={3} style={{ height: before }} /></tr>}
+                {visible.map((index, offset) => {
+                  const row = project.rows[index]
+                  const value = visibleTargets?.get(index) ?? ''
+                  return <GameOfflineRow key={index} index={index} rowIndex={start + offset + 2}
+                    source={row.source} value={value} locked={locked || !visibleTargets?.has(index)}
+                    draft={edit?.index === index && !busy ? edit.text : undefined}
+                    onEdit={() => setEdit({ index, text: value })}
+                    onDraft={text => setEdit({ index, text })}
+                    onSave={() => void saveEdit()} onCancel={finishEdit}
+                    onTranslate={() => void translate(project, [], index)} />
+                })}
+                {after > 0 && <tr aria-hidden="true"><td colSpan={3} style={{ height: after }} /></tr>}
+              </GameOfflineTable>
               {matches?.length === 0 && <NoMatches />}
             </div>
           </CardContent>

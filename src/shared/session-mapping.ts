@@ -1,4 +1,4 @@
-import { directSpeechSlot } from './live-translation'
+import { directSource, directSpeechSlot, directTargets, isDirectTranslator } from './live-translation'
 import { MIMO_TTS_BINDING, MIMO_TTS_MODEL, type AppSettings } from './settings'
 import type { SessionConfig } from './contracts'
 
@@ -71,10 +71,15 @@ export function mapSessionConfig(
   if ((speech || options.output === 'translation') && targets.length === 0) return
   const speechLanguage = options.speechLanguage || config.speechTargetLanguage || targets[0]
   if (speech && !targets.includes(speechLanguage)) return
+  let sourceLanguage = config.sourceLanguage
   let pipeline: MappedBackendSession['config']['pipeline']
   if (options.s2sModel) {
     if (!enabledModelIds.has(options.s2sModel) || targets.length !== 1) return
-    if (!directSpeechSlot(options.s2sModel) && !settings.recognition.aliyunWorkspaceId) return
+    if (isDirectTranslator(options.s2sModel)) {
+      if (!directSpeechSlot(options.s2sModel, settings)) return
+      sourceLanguage = directSource(options.s2sModel, sourceLanguage)
+      if (!directTargets(options.s2sModel, sourceLanguage).includes(targets[0])) return
+    } else if (!settings.recognition.aliyunWorkspaceId) return
     pipeline = { kind: 's2s', s2s_model: options.s2sModel }
   } else {
     const recognition = config.recognitionProvider ?? 'local'
@@ -132,7 +137,7 @@ export function mapSessionConfig(
         capture_backend: source.kind === 'virtualInput' ? 'virtual_input' : 'device',
         ...('deviceId' in source ? { device_id: source.deviceId } : {}),
       },
-      source_language: config.sourceLanguage, target_languages: targets, required_outputs: required,
+      source_language: sourceLanguage, target_languages: targets, required_outputs: required,
       ...(speech ? { speech_target_language: speechLanguage } : {}),
       max_segment_ms: config.max_segment_ms, silence_end_ms: config.silence_end_ms,
       translation_preview: config.allowIntermediateTranslation,

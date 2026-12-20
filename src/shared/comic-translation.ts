@@ -1,16 +1,18 @@
 import { z } from 'zod'
 import type { ComicConfig, ComicRegion, ComicWorkflow } from './comic'
 import { glossaryTermsSchema, type GlossaryDocument } from './glossary'
-import { glossaryPrompt, resolveGlossaryTerms } from './glossary-match'
+import { renderWithGlossary, requestGlossaryTerms, resolveGlossaryTerms } from './glossary-match'
+import type { AppSettings } from './settings'
 import { emptyWordRules, protectTranslation, type WordRulesDocument } from './word-rules'
 import type { DirectModelRequest, DirectModelResult } from './agent-workspace'
 import type { ModelGatewaySnapshot } from './model-gateway'
 import type { TranslationProcessing } from './text-prepare'
 import { languageName } from './languages'
-import { promptContext, renderPrompt, type TextProcessingConfig } from './text-processing'
+import { promptContext, renderPrompt, renderTemplate, translationTemplates, type TextProcessingConfig } from './text-processing'
 
 export interface ComicModelInput { bookId: string; kind: ComicWorkflow; config: ComicConfig; page: { regions: ComicRegion[] }; sourceImage?: string; regionImages?: Record<string, string>; regionIds?: string[]; glossaryDocument?: GlossaryDocument; wordRulesDocument?: WordRulesDocument; modelConfigSignature?: string; textProcessingDocument?: TextProcessingConfig }
 export interface ComicTranslationServices {
+  settings?: AppSettings
   glossary(): Promise<GlossaryDocument>
   wordRules(): Promise<WordRulesDocument>
   modelConfigSignature?(): string
@@ -19,7 +21,7 @@ export interface ComicTranslationServices {
     snapshotWithCatalog(): Promise<Pick<ModelGatewaySnapshot, 'availableModels'>>
     infer(request: DirectModelRequest, signal: AbortSignal): Promise<DirectModelResult>
     acquireLanguageModel(binding: string): Promise<{
-      generate(prompt: string, image?: string): Promise<string>
+      generate(prompt: string, image?: string, system?: string): Promise<string>
       release(error?: unknown): void
     }>
   }
@@ -65,9 +67,9 @@ export async function translateComicPage(services: ComicTranslationServices, inp
     const processing = prepared.get(region.id)
     return resolveGlossaryTerms(glossary, { text: region.sourceText, targetLanguage: config.targetLanguage,
       context: { scenario: 'comic', projectId: input.bookId },
-      selection: processing?.glossary ?? { mode: 'off' } })
+      selection: processing?.glossary ?? { mode: 'off' } }, false)
   })
-  const uniqueTerms = (terms: typeof matches[number]['terms']) => glossaryTermsSchema.parse([...new Map(terms.map(term => [JSON.stringify(term), term])).values()])
+  const uniqueTerms = (terms: typeof matches[number]['terms']) => [...new Map(terms.map(term => [JSON.stringify(term), term])).values()]
   const protectedTexts = regions.map((region, index) => {
     const processing = prepared.get(region.id)
     const preserve = protectTranslation(words,
@@ -85,8 +87,8 @@ export async function translateComicPage(services: ComicTranslationServices, inp
     const result = [...skipped]
     for (const [index, region] of regions.entries()) {
       signal.throwIfAborted()
-      const translated = await services.gateway.infer({ id: crypto.randomUUID(), kind: 'mt', model: binding, text: protectedTexts[index].text,
-        source: config.sourceLanguage, target: config.targetLanguage, glossary: uniqueTerms(protectedTexts[index].terms),
+      const translated = await services.gateway.infer({ id: crypto.randomUUID(), kind: 'mt', model: binding, textScene: 'comic:text', text: protectedTexts[index].text,
+        source: config.sourceLanguage, target: config.targetLanguage, glossary: glossaryTermsSchema.parse(requestGlossaryTerms(uniqueTerms(protectedTexts[index].terms))),
       }, signal)
       result.push({ id: region.id, text: await protectedTexts[index].finish(translated.text ?? '') })
     }
@@ -117,16 +119,29 @@ export async function translateComicPage(services: ComicTranslationServices, inp
       .slice(0, 2).map(region => ({ label: '同页已定稿对白', text: region.targetText! }))
     const context = promptContext([...confirmed, { label: '同页气泡位置（序号及左上角坐标）', text: positions.join('，') }])
     for (let round = 0; round < rounds; round++) {
-      const prompt = '逐条处理漫画气泡，保护标记必须原样保留。仅返回 JSON 数组，每项为 {"id":"原始 id","text":"译文"}。\n'
-        + renderPrompt(input.kind === 'proof' ? 'comicProof' : 'general', values, {
-          source: languageName(source, 'zh-CN'), target: languageName(target, 'zh-CN'),
-          context, glossary: glossaryPrompt(terms), text: JSON.stringify(current),
-        })
-      const response = await lease.generate(prompt, llm.images ? input.sourceImage : undefined)
-      signal.throwIfAborted()
-      result = parseComicModelOutput(response, regions.map(region => region.id))
-      // Validate protected spans before using a candidate in the next round.
-      for (const [index, region] of regions.entries()) protectedTexts[index].restore(result.find(item => item.id === region.id)!.text)
+      const template = translationTemplates(values, 'comic:text')
+      const proof = input.kind === 'proof'
+      const text = JSON.stringify(current)
+      const data = { source: languageName(source, 'zh-CN'), target: languageName(target, 'zh-CN') }
+      const prompt = proof ? text : renderTemplate(template.user, { text })
+      const reference = context.replace(/^【上下文】\n/, '')
+      const system = renderWithGlossary(terms, services.settings, binding, glossary => proof
+        ? renderPrompt('comicProof', values, { ...data, context, glossary }).trim()
+        : renderTemplate(template.system, {
+          ...data, background: template.background, contextBoth: reference, contextTranslation: reference, glossary,
+        }) + '\n仅返回 JSON 数组，每项为 {"id":"原始 id","text":"译文"}。', prompt)
+      for (let attempt = 0; ; attempt++) {
+        signal.throwIfAborted()
+        const response = await lease.generate(prompt, llm.images ? input.sourceImage : undefined, system)
+        signal.throwIfAborted()
+        try {
+          result = parseComicModelOutput(response, regions.map(region => region.id))
+          for (const [index, region] of regions.entries()) protectedTexts[index].restore(result.find(item => item.id === region.id)!.text)
+          break
+        } catch (error) {
+          if (attempt) throw error
+        }
+      }
       current = current.map(item => ({ ...item, translation: result.find(value => value.id === item.id)!.text }))
     }
     const output = [...skipped]

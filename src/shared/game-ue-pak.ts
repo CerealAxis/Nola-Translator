@@ -1,4 +1,3 @@
-import { selectGameCatalogs } from './game-localization'
 import { gameLocres } from './game-locres'
 
 const utf8 = new TextDecoder('utf-8', { fatal: true })
@@ -19,7 +18,7 @@ function footer(view: DataView) {
     for (let i = end; i < magic; i++) if (view.getUint8(i)) return
     const index = Number(view.getBigUint64(magic + 8, true))
     if (index + Number(view.getBigUint64(magic + 16, true)) !== end) return
-    return { magic, index, end, header: tail === 172 ? 50 : 53 }
+    return { magic, index, end, version, header: tail === 172 ? 50 : 53 }
   }
 }
 
@@ -36,7 +35,7 @@ async function directory(bytes: Uint8Array) {
     const start = pos + 4
     const width = length < 0 ? 2 : 1
     pos = start + Math.abs(length) * width
-    if (pos > end || Math.abs(length) > 65536) throw new RangeError()
+    if (pos > end) throw new RangeError()
     if (!length) return ''
     if (bytes[pos - 1] || (width === 2 && bytes[pos - 2])) throw new RangeError()
     return (width === 2 ? utf16 : utf8).decode(bytes.subarray(start, pos - width))
@@ -44,7 +43,7 @@ async function directory(bytes: Uint8Array) {
   const mount = string()
   const count = view.getUint32(pos, true)
   pos += 4
-  if (count > 500000 || count * (header + 4) > end - pos) return
+  if (count * (header + 4) > end - pos) return
   const members = []
   const spans: Array<{ offset: number; end: number }> = []
   for (let i = 0; i < count; i++) {
@@ -54,16 +53,23 @@ async function directory(bytes: Uint8Array) {
     if (!path || path.includes('\0') || pos > end) return
     const offset = Number(view.getBigUint64(record, true))
     const size = Number(view.getBigUint64(record + 8, true))
-    const start = offset + header
-    if (start + size > index || size !== Number(view.getBigUint64(record + 16, true))) return
+    const rawSize = Number(view.getBigUint64(record + 16, true))
     const method = header === 50 ? bytes[record + 24] : view.getUint32(record + 24, true)
-    if (method || bytes[pos - 5] || view.getUint32(pos - 4, true)) return
+    const blocks = method ? view.getUint32(pos - 5, true) : 0
+    if (method) pos += 4 + blocks * 16
+    const start = offset + pos - record
+    if (pos > end || start + size > index || bytes[pos - 5] || !Number.isSafeInteger(rawSize)) return
+    if (method ? !blocks : size !== rawSize || view.getUint32(pos - 4, true)) return
     // Local and directory headers are identical except for the offset field.
     if (view.getBigUint64(offset, true) !== 0n) return
-    for (let j = 8; j < header; j++) if (bytes[offset + j] !== bytes[record + j]) return
+    for (let j = 8; j < pos - record; j++) if (bytes[offset + j] !== bytes[record + j]) return
     spans.push({ offset, end: start + size })
     if (/\.locres$/i.test(path) && !/(?:^|[\\/])Engine[\\/]/i.test(mount + path)) {
-      members.push({ path, record, offset, start, size })
+      const slot = magic + 44 + Number(info.version === 9) + 32 * (method - 1)
+      const codec = !method ? '' : info.version < 8 ? ['', 'zlib', 'gzip'][method]
+        : utf8.decode(bytes.subarray(slot, slot + 32)).split('\0')[0].toLowerCase()
+      if (method && codec !== 'zlib' && codec !== 'gzip') return
+      members.push({ path, record, offset, start, size, rawSize, blocks, codec, next: pos })
     }
   }
   if (pos !== end) return
@@ -72,13 +78,12 @@ async function directory(bytes: Uint8Array) {
   return { ...info, members }
 }
 
-export async function gameUePak(path: string, bytes: Uint8Array, source: string, target: string) {
+export async function gameUePak(path: string, bytes: Uint8Array) {
   if (!/\.pak$/i.test(path)) return
   try {
     const table = await directory(bytes)
     if (!table) return
     const { index, end, magic, header, members } = table
-    const selected = selectGameCatalogs(members.map(item => item.path), source, target)
     const entries: Array<{ source: string; target?: string }> = []
     const parts: Array<typeof members[number] & {
       data: Uint8Array;
@@ -86,14 +91,42 @@ export async function gameUePak(path: string, bytes: Uint8Array, source: string,
       first: number;
     }> = []
     for (const member of members) {
-      if (!selected.has(member.path)) continue
-      const data = bytes.subarray(member.start, member.start + member.size)
-      const hash = await sha1(data)
-      if (hash.some((byte, i) => byte !== bytes[member.start - 25 + i])) return
+      const packed = bytes.subarray(member.start, member.start + member.size)
+      const hash = await sha1(packed)
+      if (hash.some((byte, i) => byte !== bytes[member.record + header - 25 + i])) return
+      let data = packed
+      if (member.blocks) {
+        const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.length)
+        const blockSize = view.getUint32(member.next - 4, true)
+        if (!blockSize || Math.ceil(member.rawSize / blockSize) !== member.blocks ||
+            member.rawSize > member.size * 1032) return
+        data = new Uint8Array(member.rawSize)
+        const base = table.version >= 5 ? member.offset : 0
+        let cursor = member.start
+        let written = 0
+        for (let i = 0; i < member.blocks; i++) {
+          const at = member.record + header - 1 + 16 * i
+          const begin = base + Number(view.getBigUint64(at, true))
+          const stop = base + Number(view.getBigUint64(at + 8, true))
+          if (begin !== cursor || stop <= begin || stop > member.start + member.size) return
+          const stream = new Blob([new Uint8Array(bytes.subarray(begin, stop))]).stream()
+            .pipeThrough(new DecompressionStream(member.codec === 'gzip' ? 'gzip' : 'deflate'))
+          const expected = Math.min(member.rawSize, written + blockSize)
+          await stream.pipeTo(new WritableStream({
+            write(chunk) {
+              if (written + chunk.length > expected) throw new RangeError()
+              data.set(chunk, written)
+              written += chunk.length
+            },
+          }))
+          if (written !== expected) return
+          cursor = stop
+        }
+        if (cursor !== member.start + member.size || written !== member.rawSize) return
+      }
       const part = gameLocres(member.path, data)
       if (!part) continue
       parts.push({ ...member, data, part, first: entries.length })
-      if (entries.length + part.entries.length > 200000) return
       for (const entry of part.entries) entries.push(entry)
     }
     if (!entries.length) return
@@ -106,28 +139,36 @@ export async function gameUePak(path: string, bytes: Uint8Array, source: string,
           const { first, part } = member
           const data = part.render(targets.slice(first, first + part.entries.length))
           if (data === member.data) continue
-          // Move growing resources to the old index boundary. Other payloads keep their alignment.
-          const grow = data.length > member.size
-          changes.push({ data, offset: grow ? index + extra : member.offset, record: member.record })
-          if (grow) extra += header + data.length
+          // Only changed catalogs become uncompressed. Preserve all other payload offsets.
+          const move = member.blocks > 0 || data.length > member.size
+          changes.push({ data, offset: move ? index + extra : member.offset, member })
+          if (move) extra += header + data.length
         }
         if (!changes.length) return bytes
-        const output = new Uint8Array(bytes.length + extra)
-        output.set(bytes.subarray(0, index))
-        output.set(bytes.subarray(index), index + extra)
+        const removed = changes.reduce((n, { member }) => n + member.next - member.record - header, 0)
+        const output = new Uint8Array(bytes.length + extra - removed)
         const view = new DataView(output.buffer)
-        for (const { record, offset, data } of changes) {
-          const entry = record + extra
-          view.setBigUint64(entry, BigInt(offset), true)
-          view.setBigUint64(entry + 8, BigInt(data.length), true)
-          view.setBigUint64(entry + 16, BigInt(data.length), true)
-          output.set(await sha1(data), entry + header - 25)
+        output.set(bytes.subarray(0, index))
+        let cursor = index
+        let dest = index + extra
+        for (const { member, offset, data } of changes) {
+          output.set(bytes.subarray(cursor, member.record), dest)
+          dest += member.record - cursor
+          cursor = member.next
+          view.setBigUint64(dest, BigInt(offset), true)
+          view.setBigUint64(dest + 8, BigInt(data.length), true)
+          view.setBigUint64(dest + 16, BigInt(data.length), true)
+          output.set(await sha1(data), dest + header - 25)
           view.setBigUint64(offset, 0n, true)
-          output.set(output.subarray(entry + 8, entry + header), offset + 8)
+          output.set(output.subarray(dest + 8, dest + header), offset + 8)
           output.set(data, offset + header)
+          dest += header
         }
-        view.setBigUint64(magic + extra + 8, BigInt(index + extra), true)
-        output.set(await sha1(output.subarray(index + extra, end + extra)), magic + extra + 24)
+        output.set(bytes.subarray(cursor), dest)
+        const footer = magic + extra - removed
+        view.setBigUint64(footer + 8, BigInt(index + extra), true)
+        view.setBigUint64(footer + 16, BigInt(end - index - removed), true)
+        output.set(await sha1(output.subarray(index + extra, end + extra - removed)), footer + 24)
         return output
       },
     }

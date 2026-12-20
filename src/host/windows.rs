@@ -140,14 +140,16 @@ pub fn builder<'a>(
         .title("Nola Translator")
         .disable_drag_drop_handler()
         .initialization_script(init(app))
-        .on_navigation(|url| {
-            (url.scheme() == "tauri" && url.host_str() == Some("localhost"))
-                || (url.scheme() == "http" && url.host_str() == Some("tauri.localhost"))
-                || (cfg!(debug_assertions)
-                    && url.scheme() == "http"
-                    && url.host_str() == Some("localhost")
-                    && url.port() == Some(1420))
-        })
+        .on_navigation(local_webview_url)
+}
+
+pub(crate) fn local_webview_url(url: &tauri::Url) -> bool {
+    (url.scheme() == "tauri" && url.host_str() == Some("localhost"))
+        || (url.scheme() == "http" && url.host_str() == Some("tauri.localhost"))
+        || (cfg!(debug_assertions)
+            && url.scheme() == "http"
+            && url.host_str() == Some("localhost")
+            && url.port() == Some(1420))
 }
 
 pub fn show(app: &AppHandle, label: &str) -> tauri::Result<()> {
@@ -216,6 +218,10 @@ pub fn setup(app: &AppHandle) -> tauri::Result<()> {
         .title_bar_style(tauri::TitleBarStyle::Overlay)
         .hidden_title(true);
     let _window = w.build()?;
+    #[cfg(windows)]
+    if let Err(error) = crate::game::register_drop(&_window) {
+        eprintln!("Could not register offline game drop handler: {error}");
+    }
     #[cfg(windows)]
     if let Ok(handle) = _window.hwnd() {
         use tauri::utils::platform::WINDOWS_APP_ICON_RESOURCE_ID;
@@ -428,6 +434,7 @@ fn menu(app: &AppHandle, request: &Value) -> Reply {
         builder(app, "overlay-menu", "index.html?overlay=1&overlayMenu=1")
             .transparent(true)
             .decorations(false)
+            .shadow(false)
             .always_on_top(true)
             .skip_taskbar(true)
             .visible(false)

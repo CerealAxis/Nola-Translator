@@ -1,5 +1,5 @@
+import { inferenceGateway } from '@/bridge/model-gateway'
 import { createUIMessageStream, createUIMessageStreamResponse, type UIMessage } from 'ai'
-import { getBridge } from '@/store'
 import type { TranslationKey } from '@/i18n'
 import { normalizeThrownError } from '../../../shared/ipc-error'
 import { playgroundReasoningEffort, type PlaygroundModel } from './installed-models'
@@ -35,9 +35,9 @@ export function createPlaygroundFetch(getConfig: () => PlaygroundConfig, t: (key
     }
     const body = JSON.parse(String(init?.body ?? '{}')) as { messages: UIMessage[]; system?: string }
     const signal = init?.signal
-    const app = getBridge()?.app
+    const gateway = inferenceGateway()
     if (config.kind !== 'llm') {
-      if (!app?.directModel) throw new Error(t('workbench.runtimeUnavailable'))
+      if (!gateway?.infer) throw new Error(t('workbench.runtimeUnavailable'))
       const id = crypto.randomUUID()
       return createUIMessageStreamResponse({ stream: createUIMessageStream({ execute: async ({ writer }) => {
         const user = [...body.messages].reverse().find(message => message.role === 'user')
@@ -46,7 +46,7 @@ export function createPlaygroundFetch(getConfig: () => PlaygroundConfig, t: (key
         const video = user?.parts.find(part => part.type === 'file' && part.mediaType.startsWith('video/'))
         if (config.kind === 'asr' && !audio && !video) throw new Error(t('workbench.asrNeedsAudio'))
         if (image && !config.images) throw new Error(t('workbench.imageUnsupported'))
-        const cancel = () => { void app.cancelLanguageModel?.(id).catch(() => undefined) }
+        const cancel = () => { void gateway.cancel?.(id).catch(() => undefined) }
         signal?.addEventListener('abort', cancel, { once: true })
         let activeStep: string | undefined
         const beginStep = (toolName: string, input: Record<string, string>) => {
@@ -72,7 +72,7 @@ export function createPlaygroundFetch(getConfig: () => PlaygroundConfig, t: (key
             beginStep('nola_transcribe_audio', { model: config.model })
           } else if (config.kind === 'mt') beginStep(image ? 'nola_translate_image' : 'nola_translate_text', { model: config.model, target: config.target })
           else if (config.kind === 'tts') beginStep('nola_synthesize_speech', { model: config.model, target: config.target })
-          const result = await app.directModel!({ id, model: config.model, kind: config.kind as 'asr' | 'mt' | 'tts',
+          const result = await gateway.infer!({ id, model: config.model, kind: config.kind as 'asr' | 'mt' | 'tts',
             text: user?.parts.filter(part => part.type === 'text').map(part => part.text).join('\n') ?? '',
             source: config.source, target: config.target, voiceRef: config.voiceRef,
             ...(recognitionAudio ? { audio: recognitionAudio } : {}), ...(image?.type === 'file' ? { image: image.url } : {}),
@@ -99,14 +99,14 @@ export function createPlaygroundFetch(getConfig: () => PlaygroundConfig, t: (key
       }, onError: error => error instanceof Error ? error.message : t(fallbackErrorKey(config)) }) })
     }
     const local = config.model.startsWith('resource:')
-    if ((!local && !config.model.startsWith('custom:')) || !app?.streamLanguageModel || !app.onLanguageModelStream) throw new Error(t('workbench.configureFirst'))
+    if ((!local && !config.model.startsWith('custom:')) || !gateway?.stream || !gateway.onStream) throw new Error(t('workbench.configureFirst'))
     signal?.throwIfAborted()
     const id = crypto.randomUUID()
     const encoder = new TextEncoder()
     body.system = [body.system, ...getMemories()].filter(Boolean).join('\n')
     let unsubscribe: (() => void) | undefined
     let closed = false
-    const cancel = () => { void app.cancelLanguageModel?.(id).catch(() => undefined) }
+    const cancel = () => { void gateway.cancel?.(id).catch(() => undefined) }
     const stream = new ReadableStream<Uint8Array>({
       start(controller) {
         const abort = () => { cancel(); finish(new DOMException('Aborted', 'AbortError')) }
@@ -119,21 +119,21 @@ export function createPlaygroundFetch(getConfig: () => PlaygroundConfig, t: (key
           if (error) controller.error(error)
           else controller.close()
         }
-        unsubscribe = app.onLanguageModelStream!(event => {
+        unsubscribe = gateway.onStream!(event => {
           if (event.id !== id || closed) return
           if (event.audioPreparation) {
             const preparation = event.audioPreparation
             void (async () => {
-              if (!app.resolveLanguageModelAudio) throw new Error(t('workbench.runtimeUnavailable'))
+              if (!gateway.resolveAudio) throw new Error(t('workbench.runtimeUnavailable'))
               try {
                 if (!/^data:(audio|video)\//.test(preparation.url)) throw new Error(t('workbench.asrNeedsAudio'))
                 const input = preparation.mimeType.startsWith('video/')
                   ? await extractVideoAudio(await (await fetch(preparation.url, { signal })).blob(), signal ?? undefined, key => t(`workbench.${key}`))
                   : preparation.url
                 const audio = await pcmWavData(input, signal ?? undefined)
-                if (!closed) await app.resolveLanguageModelAudio({ id: preparation.id, ok: true, audio })
+                if (!closed) await gateway.resolveAudio({ id: preparation.id, ok: true, audio })
               } catch (error) {
-                if (!closed && !signal?.aborted) await app.resolveLanguageModelAudio({ id: preparation.id, ok: false,
+                if (!closed && !signal?.aborted) await gateway.resolveAudio({ id: preparation.id, ok: false,
                   error: error instanceof Error ? error.message : t('workbench.mediaPreparationError') })
               }
             })().catch(error => { cancel(); finish(error instanceof Error ? error : new Error(t('workbench.mediaPreparationError'))) })
@@ -144,7 +144,7 @@ export function createPlaygroundFetch(getConfig: () => PlaygroundConfig, t: (key
         })
         signal?.addEventListener('abort', abort, { once: true })
         if (config.comicProjectId) comicRequests.set(id, abort)
-        void app.streamLanguageModel!({ id, source: local ? 'local' : 'custom', modelId: config.model.slice(local ? 9 : 7), body, projectId: config.projectId ?? null,
+        void gateway.stream!({ id, source: local ? 'local' : 'custom', modelId: config.model.slice(local ? 9 : 7), body, projectId: config.projectId ?? null,
           comicProjectId: config.comicProjectId ?? null,
           effort: selected ? playgroundReasoningEffort(selected, config.effort) : config.effort,
         }).catch(error => finish(inferenceError(error)))

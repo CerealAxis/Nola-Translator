@@ -112,6 +112,12 @@ def create_app(
 
             active_gateway = build_default_gateway()
 
+        if active_gateway is not None and screen_ocr is not None:
+            from .screen_ocr import ScreenOcr
+
+            if isinstance(screen_ocr, ScreenOcr):
+                screen_ocr.bind_gateway(active_gateway)
+
         if effect is None and enable_gateway:
             from .realtime import RealtimePipelines
 

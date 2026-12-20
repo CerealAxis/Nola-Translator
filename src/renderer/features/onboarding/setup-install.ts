@@ -7,9 +7,11 @@ import { modelEngines } from '../../../shared/model-engines'
 import { downloadSourceFor } from '../../../shared/model-download-sources'
 import { normalizeModelBinding, type GatewayCapability } from '../../../shared/model-gateway'
 import { modelPolicyKey, modelPolicyOf } from '../../../shared/model-policy'
-import { DEFAULT_SETTINGS, type AppSettingsPatch, type CredentialProvider } from '../../../shared/settings'
+import { workspaceOcrBinding } from '../../../shared/model-workspace'
+import { DEFAULT_SETTINGS, MIMO_TTS_BINDING, type AppSettingsPatch, type CredentialProvider } from '../../../shared/settings'
 import { applySettingsPatch } from '../../../shared/settings-normalization'
 import { settingsPatchSchema } from '../../../shared/settings-schema'
+import { DEFAULT_ASSISTANT } from '../../../shared/voice-assistant'
 import { DEFAULT_MEETING_MODE, gameSettingsKey } from '../../../shared/meeting-mode'
 import { meetingCable } from '../../../shared/virtual-audio'
 import { customModelPatch, customModelsOf } from '../../../shared/custom-models'
@@ -18,7 +20,7 @@ import { ttsCatalogCapabilities } from '../../../shared/tts/catalog'
 import { ttsLanguageCompatibility } from '../../../shared/tts/compatibility'
 import type { TtsVoiceRef } from '../../../shared/tts/voice-ref'
 import { createWorkspaceConnection, emptyWorkspace, enqueueModelWorkspaceSave, workspaceConnectionPatch } from '../models/preview/model-workspace-settings'
-import type { OnboardingFeature, OnboardingPreferences } from './onboarding.store'
+import { featureNeeds, type OnboardingFeature, type OnboardingPreferences } from './onboarding.store'
 import { EDGE_TTS, isOnline, MODEL_OPTIONS, QWEN_TTS, QWEN_TTS_VOICES, setupModelItems, setupProvider,
   setupRuntimes, speechLanguage, type ServiceDrafts, type SetupConfiguration } from './setup-plan'
 
@@ -29,6 +31,7 @@ interface SetupItem {
 }
 type Component = 'llama' | 'crisp' | 'onnx'
 type RuntimeItem = SetupItem & { kind: Component }
+export const GAME_COMPONENT = 'game-component'
 
 // VB-CABLE Driver Pack 46 and BlackHole 2ch 0.7.1. Linux uses existing PulseAudio modules.
 const virtualCable: SetupItem = runtimeTarget.startsWith('darwin')
@@ -45,6 +48,7 @@ export interface SetupInventory {
   computeSnapshot?: ComputeSnapshot
   cableReady: boolean
   canInstallCable: boolean
+  gameComponent?: { ready: boolean; bytes?: number }
 }
 
 export interface SetupEstimate {
@@ -56,18 +60,19 @@ export interface SetupEstimate {
 }
 
 export async function scanSetup(bridge: NolaBridge): Promise<SetupInventory> {
-  const [runtimeSnapshot, { resources }, mainlandChina, computeSnapshot, devices] = await Promise.all([
+  const [runtimeSnapshot, { resources }, mainlandChina, computeSnapshot, devices, gameComponent] = await Promise.all([
     bridge.runtimes.list(), bridge.engine.listResources(),
     bridge.app.isMainlandChina?.().catch(() => false) ?? false,
     bridge.engine.listComputeDevices().catch(() => undefined),
     bridge.engine.listDevices().catch(() => []),
+    bridge.gameTranslation?.componentStatus?.().catch(() => ({ ready: false })),
   ])
-  return { runtimeSnapshot, resources, mainlandChina, computeSnapshot,
+  return { runtimeSnapshot, resources, mainlandChina, computeSnapshot, gameComponent,
     cableReady: !!meetingCable(devices), canInstallCable: !!bridge.app.installVirtualCable, choices: setupRuntimes(runtimeSnapshot, computeSnapshot) }
 }
 
 export function estimateSetup(
-  inventory: SetupInventory, configuration: SetupConfiguration, features: readonly OnboardingFeature[] = [],
+  inventory: SetupInventory, configuration: SetupConfiguration, features: readonly OnboardingFeature[], gameComponentName: string,
 ): SetupEstimate {
   const required = new Set<Component>()
   const unavailable: string[] = []
@@ -83,7 +88,7 @@ export function estimateSetup(
   const selected = configuration.models
   const online = [...new Set(Object.values(selected).flat().filter(isOnline))].map(id => ({ id, name: configuration.onlineNames[id] }))
   if (features.includes('manga')
-    || selected.ocr.length || selected.textDetection.length || selected.comicDetection.length || selected.fontRecognition.length) {
+    || selected.ocr.some(id => !isOnline(id)) || selected.textDetection.length || selected.comicDetection.length || selected.fontRecognition.length) {
     addComponent('python-opencv')
   }
   for (const item of setupModelItems(configuration)) {
@@ -96,6 +101,11 @@ export function estimateSetup(
     required.add(kind)
     if (!record.installed || record.state !== 'idle') models.push({ ...item, bytes: record.downloadBytes })
     else ready.push(item)
+  }
+  if (inventory.gameComponent && (features.includes('game') || features.includes('game-offline'))) {
+    const { ready: installed, bytes } = inventory.gameComponent
+    const list = installed ? ready : models
+    list.push({ id: GAME_COMPONENT, name: gameComponentName, bytes })
   }
   if (features.includes('bidirectional') || features.includes('game')) {
     if (inventory.cableReady) ready.push(virtualCable)
@@ -139,6 +149,21 @@ export interface SetupProgress {
   canPause?: boolean
 }
 
+export async function simulateSetup(
+  estimate: SetupEstimate, report: (progress: SetupProgress) => void, signal: AbortSignal, resume?: SetupProgress,
+) {
+  const ids = [...estimate.runtimes, ...estimate.models].map(item => item.id).concat('configure')
+  const start = Math.max(0, ids.findIndex(id => id === resume?.id))
+  for (const id of ids.slice(start)) {
+    const initialPercent = id === resume?.id ? Math.round((resume.fraction ?? 0) * 100) : 0
+    for (let percent = initialPercent; percent <= 100; percent += 10) {
+      signal.throwIfAborted()
+      report({ id, fraction: percent / 100, canPause: true })
+      await new Promise(resolve => window.setTimeout(resolve, 100))
+    }
+  }
+}
+
 export async function installSetup(
   bridge: NolaBridge, estimate: SetupEstimate, mainlandChina: boolean,
   report: (progress: SetupProgress) => void, signal: AbortSignal,
@@ -177,6 +202,28 @@ export async function installSetup(
   for (const { id, name } of estimate.models) {
     signal.throwIfAborted()
     report({ id })
+    if (id === GAME_COMPONENT) {
+      const game = bridge.gameTranslation
+      if (!game) throw new Error('gameComponentDownloadFailed')
+      const current = await game.componentStatus()
+      signal.throwIfAborted()
+      if (current.ready) continue
+      const unsubscribe = game.onComponentProgress(percent => {
+        if (!signal.aborted && percent !== null && Number.isFinite(percent)) {
+          report({ id, fraction: Math.max(0, Math.min(1, percent / 100)) })
+        }
+      })
+      try {
+        await game.installComponent()
+      } finally {
+        unsubscribe()
+      }
+      signal.throwIfAborted()
+      const installed = await game.componentStatus()
+      signal.throwIfAborted()
+      if (!installed.ready) throw new Error('gameComponentInvalid')
+      continue
+    }
     if (id === virtualCable.id) {
       if (meetingCable(await actions.models.probeAudioDevices())) continue
       signal.throwIfAborted()
@@ -240,13 +287,17 @@ export async function applySetupModels(bridge: NolaBridge, configuration: SetupC
     for (const id of new Set(Object.values(configuration.models).flat())) {
       const provider = setupProvider(id)
       if (!provider) continue
-      const draft = drafts[id]
+      const draft = drafts[id] ?? {}
       const connection = createWorkspaceConnection(provider.service, provider.capability)
       const model = (draft.model ?? provider.model).trim()
       const name = provider.capability === 'LLM' ? model : provider.name
       const previous = settings.modelWorkspace?.connections.find(entry => entry.id === connection.id)
       const otherModels = previous?.models.filter(entry => entry.profileId) ?? []
       connection.workspace = draft.workspace?.trim() ?? ''
+      if (provider.capability === 'LLM') {
+        connection.protocol = draft.protocol ?? connection.protocol
+        connection.endpoint = draft.endpoint?.trim() ?? connection.endpoint
+      }
       connection.models = [{ id: model, name, enabled: true,
         ...(provider.capability === 'LLM' ? { llm: { id: model, name, images: false,
           contextWindow: DEFAULT_SETTINGS.translation.cloudContextWindow,
@@ -257,7 +308,9 @@ export async function applySetupModels(bridge: NolaBridge, configuration: SetupC
       settings = applySettingsPatch(settings, prepared.patch)
       if (prepared.patch.translation) patch.translation = { ...patch.translation, ...prepared.patch.translation }
       if (prepared.patch.recognition) patch.recognition = { ...patch.recognition, ...prepared.patch.recognition }
-      bindings.set(id, provider.capability === 'LLM' ? `custom:${prepared.models[0].profileId}` : `cloud:${provider.service}`)
+      bindings.set(id, provider.capability === 'LLM' ? `custom:${prepared.models[0].profileId}`
+        : provider.capability === 'OCR' ? workspaceOcrBinding(connection)
+          : provider.service === 'mimo' ? MIMO_TTS_BINDING : `cloud:${provider.service}`)
     }
     const policy = modelPolicyOf(settings)
     const modelGateway: NonNullable<AppSettingsPatch['modelGateway']> = {}
@@ -265,13 +318,22 @@ export async function applySetupModels(bridge: NolaBridge, configuration: SetupC
     patch.modelPolicy = policy
     patch.modelGateway = modelGateway
     patch.modelWorkspace = workspace
+    const needs = featureNeeds(preferences)
+    if (preferences.selectedFeatures.includes('recording')) {
+      patch.recording = { transcribeOnly: needs.optionalTranslation && !!preferences.transcribeOnly }
+    }
     if (configuration.defaults.mt) {
       patch.translation = { ...patch.translation, targetLanguage }
       modelGateway.targetLanguage = targetLanguage
       patch.realtime = { extraTargets, speechTargetLanguage: targetLanguage }
     }
     if (configuration.defaults.asr) {
-      patch.recognition = { ...patch.recognition, sourceLanguage: preferences.selectedLanguages.length === 1 && source ? speechLanguage(source) : 'auto' }
+      const language = preferences.selectedLanguages.length === 1 ? speechLanguage(preferences.selectedLanguages[0]) : 'auto'
+      patch.recognition = { ...patch.recognition, sourceLanguage: language }
+      if (!needs.mt && preferences.selectedFeatures.includes('voice-input')) {
+        const voice = settings.voiceAssistant ?? DEFAULT_ASSISTANT
+        patch.voiceAssistant = { ...voice, input: { ...voice.input, source: language } }
+      }
       patch.realtime = { ...patch.realtime, defaultPipeline: 'cascade' }
     }
     if (preferences.selectedFeatures.includes('bidirectional') && source) {
@@ -329,8 +391,9 @@ export async function applySetupModels(bridge: NolaBridge, configuration: SetupC
         modelGateway[`${slot}Model`] = binding
         if (slot === 'asr') {
           if (binding.startsWith('resource:')) patch.recognition = { ...patch.recognition, provider: 'local', modelId: id }
-          if (binding === 'cloud:aliyun' || binding === 'cloud:minimax') {
-            patch.recognition = { ...patch.recognition, provider: binding === 'cloud:aliyun' ? 'aliyun' : 'minimax' }
+          const provider = binding.slice(6)
+          if (binding.startsWith('cloud:') && (provider === 'aliyun' || provider === 'minimax' || provider === 'deepseek')) {
+            patch.recognition = { ...patch.recognition, provider }
           }
         }
         if (slot === 'mt') {
@@ -344,7 +407,10 @@ export async function applySetupModels(bridge: NolaBridge, configuration: SetupC
             patch.translation = { ...patch.translation, provider }
           }
         }
-        if (slot === 'tts') patch.synthesis = { modelId: binding, voice: '', voiceRef: (id === QWEN_TTS ? qwenVoiceRef : edgeVoiceRef) ?? { kind: 'engine-default' } }
+        if (slot === 'tts') {
+          const voiceRef = id === QWEN_TTS ? qwenVoiceRef : id === EDGE_TTS ? edgeVoiceRef : undefined
+          patch.synthesis = { modelId: binding, voice: '', voiceRef: voiceRef ?? { kind: 'engine-default' } }
+        }
       }
       for (const model of configuration.models[slot]) policy.enabled[modelPolicyKey(slot, bindingOf(slot, model))] = true
     }

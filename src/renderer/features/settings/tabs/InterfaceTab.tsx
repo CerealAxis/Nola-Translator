@@ -82,11 +82,9 @@ export function InterfaceTab({ settings }: SettingsPanelProps) {
     let active = true
     void request.then(fonts => {
       if (active) setInstalledFonts(fonts)
-    }).catch(cause => {
-      if (active) notifyError(t('settings.fontUnavailable'), { cause })
-    })
+    }).catch(console.error)
     return () => { active = false }
-  }, [t])
+  }, [])
 
   useLayoutEffect(() => {
     const element = tokenSource.current

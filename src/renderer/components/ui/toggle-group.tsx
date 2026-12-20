@@ -4,13 +4,15 @@ import type { ComponentProps, RefAttributes } from 'react'
 import { cn } from '@/lib/utils'
 import { SlidingSelectionIndicator } from './sliding-selection-indicator'
 
-export interface ToggleGroupProps<Value extends string = string> extends ToggleGroupPrimitive.Props<Value>, RefAttributes<HTMLDivElement> {}
+export interface ToggleGroupProps<Value extends string = string> extends ToggleGroupPrimitive.Props<Value>, RefAttributes<HTMLDivElement> {
+  indicator?: boolean
+}
 export interface ToggleGroupItemProps extends ComponentProps<typeof TogglePrimitive> {}
 
-function ToggleGroup<Value extends string>({ children, className, multiple, ...props }: ToggleGroupProps<Value>) {
+function ToggleGroup<Value extends string>({ children, className, multiple, indicator = true, ...props }: ToggleGroupProps<Value>) {
   return <ToggleGroupPrimitive data-slot="toggle-group" className={cn('nola-segmented', className)} multiple={multiple} {...props}>
     {children}
-    {!multiple && <SlidingSelectionIndicator selectedBy="aria-pressed" />}
+    {indicator && !multiple && <SlidingSelectionIndicator selectedBy="aria-pressed" />}
   </ToggleGroupPrimitive>
 }
 

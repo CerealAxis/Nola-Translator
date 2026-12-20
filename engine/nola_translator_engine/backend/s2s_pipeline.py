@@ -15,6 +15,8 @@ import numpy as np
 from ..audio.resample import AudioFrame, TARGET_SAMPLE_RATE
 from ..recognition.speaker import BufferedSpeakerTracker
 from .latency import unix_ms
+from .azure_s2s import AzureSession
+from .doubao_s2s import DoubaoSession
 from .live_translation import LiveTranslationSession
 from .s2s_provider import LANGUAGE_ALIASES, MODELS, QwenS2SSession, S2SObservation, S2SProtocolError
 from .sessions import Session
@@ -39,11 +41,15 @@ class TargetSegment:
     revision: int = 0
 
 
+DirectSession = LiveTranslationSession | AzureSession | DoubaoSession
+
+
 class S2SPipeline:
-    def __init__(self, session: Session, provider: QwenS2SSession | LiveTranslationSession, emit: EventSink, *,
+    def __init__(self, session: Session, provider: QwenS2SSession | DirectSession, emit: EventSink, *,
                  on_audio: AudioSink | None = None, latency_detection: bool = False) -> None:
         self.session = session
         self.provider = provider
+        self.direct = isinstance(provider, DirectSession)
         self.emit = emit
         self.on_audio = on_audio
         self.latency_detection = latency_detection
@@ -114,7 +120,7 @@ class S2SPipeline:
                 elif self.on_audio:
                     source = self._sources.get(observation.source_ids[0]) if len(observation.source_ids) == 1 else None
                     segment_id = source.segment_id if source else None
-                    if isinstance(self.provider, LiveTranslationSession):
+                    if self.direct:
                         segment_id = observation.item_id
                     await self.on_audio(observation, target.translation_id, segment_id)
             elif observation.kind == "response":
@@ -126,7 +132,7 @@ class S2SPipeline:
         segment = self._sources.get(observation.item_id)
         if segment is None:
             segment = SourceSegment(index=self._segment_index)
-            if isinstance(self.provider, LiveTranslationSession):
+            if self.direct:
                 segment.segment_id = observation.item_id
             self._segment_index += 1
             self._sources[observation.item_id] = segment
@@ -199,7 +205,7 @@ class S2SPipeline:
         payload = {
             "translation_id": target.translation_id,
             "segment_id": source.segment_id if source else (
-                observation.item_id if isinstance(self.provider, LiveTranslationSession) else target.translation_id),
+                observation.item_id if self.direct else target.translation_id),
             "target_language": language, "target_revision": target.revision,
             "text": observation.text, "based_on_source_revision": source_revision, "origin": "s2s",
             "source_refs": tuple(item.segment_id for item in sources),

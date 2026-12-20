@@ -57,7 +57,7 @@ export function gameDts(path: string, bytes: Uint8Array) {
   let pos = base + u32(base - 4)
   if (project > bytes.length || pos + 4 > project) return
   const count = u32(pos)
-  if (!count || count > 10000) return
+  if (!count || count * 12 > project - pos - 4) return
   pos += 4
 
   const entries: { source: string; target?: string }[] = []
@@ -99,7 +99,7 @@ export function gameDts(path: string, bytes: Uint8Array) {
     // Some releases append a list of material names and binary blobs here.
     if (pos + 4 <= project) {
       const materials = u32(pos)
-      if (materials > 10000) return
+      if (materials * 10 > project - pos - 4) return
       pos += 4
       for (let i = 0; i < materials; i++) {
         field()

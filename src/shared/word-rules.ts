@@ -244,7 +244,7 @@ export function resolveWordRules(
       context: request.context,
       selection: request.selection,
     },
-    request.kind !== 'mask',
+    false,
   )
   return {
     hits: result.hits.map(({ entryId, libraryId, start, end, actual }) => ({

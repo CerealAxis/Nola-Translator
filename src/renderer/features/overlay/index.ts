@@ -1,5 +1,5 @@
-export { OverlayRoot, CAPTION_SCHEMES } from './OverlayRoot'
-export type { CaptionScheme } from './OverlayRoot'
+export { OverlayRoot } from './OverlayRoot'
+export { CAPTION_SCHEMES, type CaptionScheme } from './OverlayCaptionWindow'
 export { CaptionTrack } from './CaptionTrack'
 export type { TrackLine } from './CaptionTrack'
 export { OverlayControls } from './OverlayControls'

@@ -150,32 +150,98 @@ pub fn profile(app: &AppHandle, id: &str) -> Result<(Value, String), String> {
     let saved = settings(app);
     let mt = &saved["translation"];
     let id = if id.is_empty() {
-        mt["customModelId"].as_str().unwrap_or("legacy")
+        mt["customModelId"]
+            .as_str()
+            .filter(|v| !v.is_empty())
+            .unwrap_or("legacy")
     } else {
         id
     };
     let selected = mt["customModels"]
         .as_array()
         .and_then(|list| list.iter().find(|m| m["id"] == id));
-    let slot = saved["modelWorkspace"]["connections"]
+    let connection = saved["modelWorkspace"]["connections"]
         .as_array()
         .and_then(|items| {
             items.iter().find(|item| {
-                item["capability"] == "LLM"
-                    && item["models"]
-                        .as_array()
-                        .is_some_and(|list| list.iter().any(|m| m["profileId"] == id))
+                (item["capability"] == "MT" && item["id"] == id)
+                    || item["capability"] == "LLM"
+                        && item["models"]
+                            .as_array()
+                            .is_some_and(|list| list.iter().any(|m| m["profileId"] == id))
             })
-        })
-        .and_then(|c| c["id"].as_str())
-        .unwrap_or(id);
+        });
+    let slot = connection.and_then(|c| c["id"].as_str()).unwrap_or(id);
     let key = if slot == "legacy" {
         "cloud".into()
     } else {
         format!("cloud-model:{slot}")
     };
-    if let Some(item) = selected {
-        return Ok((item.clone(), get(app, &key)?));
+    if let Some(source) = connection.filter(|c| c["service"] == "deepl") {
+        let model = &source["models"][0];
+        if model["enabled"] != true {
+            return Err("modelNotReady".into());
+        }
+        let token = get(app, &key)?;
+        if token.is_empty() {
+            return Err("CLOUD_MODEL_KEY_REQUIRED".into());
+        }
+        return Ok((
+            json!({"endpoint": source["endpoint"], "model": model["id"], "apiService": "deepl"}),
+            token,
+        ));
+    }
+    if let Some(mut item) = selected.cloned() {
+        if let Some(source) = connection {
+            item["apiService"] = source["service"].clone();
+            if matches!(
+                source["protocol"].as_str(),
+                Some("google-native" | "azure-openai")
+            ) {
+                item["apiFormat"] = source["protocol"].clone();
+            }
+            if source["protocol"] == "azure-openai" {
+                item["apiVersion"] = source["workspace"].clone();
+            }
+            if let Some(llm) = source["models"]
+                .as_array()
+                .and_then(|models| models.iter().find(|m| m["profileId"] == id))
+                .map(|model| &model["llm"])
+                .filter(|llm| llm["reasoningLevelsDefault"] != true)
+            {
+                if let Some(level) = llm["reasoningLevels"]
+                    .as_array()
+                    .into_iter()
+                    .flatten()
+                    .filter_map(Value::as_str)
+                    .map(str::trim)
+                    .find(|level| {
+                        crate::valid_id(level)
+                            && level.len() <= 64
+                            && level.as_bytes()[0].is_ascii_alphanumeric()
+                            && !matches!(
+                                level.to_ascii_lowercase().as_str(),
+                                "none"
+                                    | "disabled"
+                                    | "off"
+                                    | "auto"
+                                    | "default"
+                                    | "provider-default"
+                            )
+                    })
+                {
+                    item["reasoningEffort"] = json!(if matches!(
+                        level.to_ascii_lowercase().as_str(),
+                        "enabled" | "on"
+                    ) {
+                        "enabled"
+                    } else {
+                        level
+                    });
+                }
+            }
+        }
+        return Ok((item, get(app, &key)?));
     }
     if id != "legacy" {
         return Err("invalidConfiguration".into());
@@ -204,6 +270,17 @@ pub fn apply_credentials(app: &AppHandle, config: &mut Value) -> Result<(), Stri
         }
         if let Some(map) = opts.as_object_mut() {
             map.remove("endpoint");
+            let field = match key {
+                "aliyun-asr" => "aliyunAsrEndpoint",
+                "minimax-asr" => "minimaxEndpoint",
+                _ => "",
+            };
+            if let Some(endpoint) = saved["recognition"][field]
+                .as_str()
+                .filter(|s| !s.is_empty())
+            {
+                map.insert("endpoint".into(), json!(endpoint));
+            }
         }
         opts["apiKey"] = json!(token);
     }
@@ -217,12 +294,15 @@ pub fn apply_credentials(app: &AppHandle, config: &mut Value) -> Result<(), Stri
         config["translationOptions"] = opts;
     }
     if config["fallbackTranslationProvider"] == "cloud" {
-        let mut opts = saved["translation"]["fallback"].clone();
-        if !opts.is_object() {
+        let fallback = &saved["translation"]["fallback"];
+        if fallback["provider"] != "cloud" {
             return Err("invalidConfiguration".into());
         }
-        opts["apiKey"] = json!(get(app, "fallback-cloud")?);
-        config["fallbackTranslationOptions"] = opts;
+        config["fallbackTranslationOptions"] = json!({
+            "endpoint": fallback["cloudEndpoint"], "model": fallback["cloudModel"],
+            "apiFormat": fallback["cloudApiFormat"], "contextWindow": fallback["cloudContextWindow"],
+            "maxOutputTokens": fallback["cloudMaxOutputTokens"], "apiKey": get(app, "fallback-cloud")?,
+        });
     }
     Ok(())
 }

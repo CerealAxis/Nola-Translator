@@ -298,7 +298,6 @@ function Root() {
     return (
       <ErrorBoundary>
         <OverlayRoot />
-        <ModelCapabilityNotices />
       </ErrorBoundary>
     )
   }

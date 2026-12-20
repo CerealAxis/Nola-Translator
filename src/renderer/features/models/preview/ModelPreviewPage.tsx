@@ -93,7 +93,7 @@ export default function ModelPreviewPage() {
     value={modelManagementView} onValueChange={view => {
       if (view === 'sources' || view === 'search') navigate(modelManagementPath(view))
     }}>
-    <PageHeader title={t('models.title')} subtitle={t('models.pageDescription')} actions={
+    <PageHeader title={t('nav.models')} subtitle={t('models.pageDescription')} actions={
       <div className="flex min-w-0 flex-wrap justify-end gap-[var(--label-gap)]">
         <Button variant="secondary" onClick={() => navigate(`${settingsPath('engine')}?component=engine`)}>
           {t('modelsSettingsUi.runtimeSetup')}

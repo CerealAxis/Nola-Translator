@@ -2,6 +2,7 @@ use super::*;
 use axum::extract::ws::{Message, WebSocket};
 use base64::engine::general_purpose::STANDARD;
 use futures_util::{SinkExt, StreamExt};
+use reqwest::header::{HeaderMap, HeaderValue};
 use tokio_tungstenite::{
     connect_async,
     tungstenite::{client::IntoClientRequest, Message as Frame},
@@ -12,6 +13,38 @@ pub(crate) type Channel = WebSocketStream<MaybeTlsStream<tokio::net::TcpStream>>
 type Result<T = ()> = std::result::Result<T, &'static str>;
 const DISCONNECTED: &str = "Realtime recognition disconnected";
 const INVALID: &str = "Invalid realtime request";
+
+pub(crate) fn asr_headers(app: &AppHandle, model: &str) -> std::result::Result<HeaderMap, String> {
+    let options: &[(&str, &str)] = match model {
+        "aliyun" => &[
+            ("aliyunModel", "x-nola-asr-model"),
+            ("aliyunRegion", "x-nola-asr-region"),
+            ("aliyunWorkspaceId", "x-nola-asr-workspace"),
+            ("aliyunAsrEndpoint", "x-nola-asr-endpoint"),
+        ],
+        "minimax" => &[
+            ("minimaxModel", "x-nola-asr-model"),
+            ("minimaxEndpoint", "x-nola-asr-endpoint"),
+        ],
+        "deepseek" => &[],
+        _ => return Err("invalidConfiguration".into()),
+    };
+    let key = auth::get(app, &format!("{model}-asr"))?;
+    if key.is_empty() {
+        return Err("CLOUD_RECOGNITION_CREDENTIAL_MISSING".into());
+    }
+    let mut token = HeaderValue::from_str(&key).map_err(|_| "invalidConfiguration")?;
+    token.set_sensitive(true);
+    let mut headers = HeaderMap::new();
+    headers.insert("x-nola-asr-key", token);
+    let recognition = &settings(app)["recognition"];
+    for &(field, header) in options {
+        if let Some(value) = recognition[field].as_str().filter(|s| !s.is_empty()) {
+            headers.insert(header, value.parse().map_err(|_| "invalidConfiguration")?);
+        }
+    }
+    Ok(headers)
+}
 
 pub(crate) async fn open(app: &AppHandle, binding: &str) -> Result<Channel> {
     let model = binding
@@ -32,23 +65,9 @@ pub(crate) async fn open(app: &AppHandle, binding: &str) -> Result<Channel> {
         .map_err(|_| DISCONNECTED)?;
     request.headers_mut().extend(req.headers().clone());
     if matches!(model, "aliyun" | "minimax" | "deepseek") {
-        let key = auth::get(app, &format!("{model}-asr")).map_err(|_| DISCONNECTED)?;
         request
             .headers_mut()
-            .insert("x-nola-asr-key", key.parse().map_err(|_| INVALID)?);
-        let opts = &settings(app)["recognition"][model];
-        for (k, name) in [
-            ("model", "x-nola-asr-model"),
-            ("region", "x-nola-asr-region"),
-            ("workspaceId", "x-nola-asr-workspace"),
-            ("endpoint", "x-nola-asr-endpoint"),
-        ] {
-            if let Some(v) = opts[k].as_str().filter(|s| !s.is_empty()) {
-                request
-                    .headers_mut()
-                    .insert(name, v.parse().map_err(|_| INVALID)?);
-            }
-        }
+            .extend(asr_headers(app, model).map_err(|_| DISCONNECTED)?);
     }
     tokio::time::timeout(Duration::from_secs(10), connect_async(request))
         .await

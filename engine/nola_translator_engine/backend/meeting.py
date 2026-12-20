@@ -320,6 +320,8 @@ class _Route:
             if await done:
                 if playback.ack(claim.job_id, self.owner, claim.claim_id, claim.generation, "finished", claim.sample_count):
                     self.playback = "finished"
+            elif playback.ack(claim.job_id, self.owner, claim.claim_id, claim.generation, "interrupted"):
+                self.playback = "idle"
 
         async def s2s(packet):
             if packet.chunk_seq == 0:
@@ -334,6 +336,8 @@ class _Route:
                             "finished", packet.sample_start + len(packet.pcm) // (2 * packet.channels),
                         ):
                             self.playback = "finished"
+                    else:
+                        playback.ack(packet.audio_stream_id, self.owner, packet.claim_id, packet.generation, "interrupted")
 
                 done.add_done_callback(finish)
 
@@ -372,9 +376,7 @@ class _Route:
                 raise RuntimeError("Playback ended")
         except (OSError, RuntimeError) as exc:
             raise SessionError(self.error("PLAYBACK_DEVICE_LOST", "playback", "audioOutputUnavailable")) from exc
-        if self.session.state in ("failed", "closed") or (
-            self.session.last_error is not None and self.session.last_error.code == "SYNTHESIS_FAILED"
-        ):
+        if self.session.state in ("failed", "closed"):
             self.raise_pipeline_error()
 
     def raise_pipeline_error(self) -> None:
@@ -418,7 +420,8 @@ class Meeting:
     def snapshot(self, uplink_ack: int = 0, downlink_ack: int = 0) -> dict:
         server = self.ctx.server_instance_id
         last_error = self.last_error or next((route.session.last_error.model_copy(update={"safe_details": {"direction": route.name}})
-            for route in self.routes if route.session.last_error and route.session.last_error.scope == "task"), None)
+            for route in self.routes if route.session.last_error and route.session.last_error.scope in ("task", "consumer")
+            and route.session.last_error.safe_details.get("unavailable")), None)
         return {
             "meeting_id": str(self.config.command_id), "state": self.state, "passthrough_active": self.passthrough, "paused": self.paused,
             "last_error": last_error.model_dump(mode="json") if last_error else None,

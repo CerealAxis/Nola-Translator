@@ -6,7 +6,7 @@ import { findPypiMirrorNode, findPytorchWheelMirrorNode, PYPI_MIRROR_AUTO, PYPI_
 import { ALIYUN_RECOGNITION_MODELS, MINIMAX_RECOGNITION_MODELS, RECOGNITION_PROVIDERS } from './settings'
 import { remoteSourceLanguages, supportsRecognitionNativeTranslation } from './cloud-config'
 import { desktopAppearanceSchema, settingsPatchSchema } from './settings-schema'
-import { customModelSchema, synchronizeCustomModel } from './custom-models'
+import { customModelSchema, customModelsOf, synchronizeCustomModel } from './custom-models'
 import { LANGUAGE_CODES } from './languages'
 import { mergeModelPolicy, modelPolicyOf, modelPolicySchema } from './model-policy'
 import { assistantSchema } from './voice-assistant'
@@ -154,6 +154,21 @@ function sanitizeVideoCaptionDeviceId(value: unknown): string | undefined {
 
 /** Old installations default to local recognition; malformed connection fields never survive reload. */
 function sanitizeCloudSettings(settings: AppSettings): void {
+  // Older DeepL connections had a credential slot but no translation binding.
+  for (const connection of settings.modelWorkspace?.connections ?? []) {
+    const model = connection.models[0]
+    if (connection.service !== 'deepl' || !model || model.profileId) continue
+    const profiles = customModelsOf(settings.translation)
+    if (profiles.length >= 100 || profiles.some(item => item.id === connection.id)) continue
+    const profile = customModelSchema.safeParse({
+      id: connection.id, name: connection.name, model: model.id, endpoint: connection.endpoint, apiFormat: 'chat-completions',
+      contextWindow: DEFAULT_SETTINGS.translation.cloudContextWindow, maxOutputTokens: DEFAULT_SETTINGS.translation.cloudMaxOutputTokens,
+      languages: [...LANGUAGE_CODES],
+    })
+    if (!profile.success) continue
+    model.profileId = connection.id
+    settings.translation.customModels = [...profiles, profile.data]
+  }
   const models = settings.translation.customModels
   if (models !== undefined) settings.translation.customModels = Array.isArray(models)
     ? [...new Map(models.flatMap(stored => {

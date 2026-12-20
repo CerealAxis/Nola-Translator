@@ -1,4 +1,5 @@
-import { isNativeChatProfile } from './model-workspace'
+import { isNativeChatProfile, workspaceChatConnection } from './model-workspace'
+import { CHATGPT_PLAN_SERVICE } from './chatgpt-plan'
 import type { AppSettings, CredentialProvider, CustomTranslationModel } from './settings'
 import { DEFAULT_SETTINGS } from './settings'
 import { supportsRecognitionNativeTranslation } from './cloud-config'
@@ -9,6 +10,7 @@ export interface CloudModel {
   id: CloudModelId
   profile?: CustomTranslationModel
   translationOnly?: boolean
+  chatOnly?: boolean
   kind: 'recognitionModel' | 'translationModel'
   free: boolean
   ready: boolean
@@ -44,10 +46,16 @@ export function cloudModelsOf(settings: AppSettings | null, credentials: Readonl
       ready: id === 'cloud' ? false : id === 'recognition' ? nativeReady : id === 'mymemory' ? validEndpoint(translation?.mymemoryEndpoint ?? DEFAULT_SETTINGS.translation.mymemoryEndpoint) : true,
     })),
     ...(translation ? customModelsOf(translation).map(profile => {
-      const translationOnly = settings?.modelWorkspace?.connections.some(entry => entry.capability === 'MT' && entry.id === profile.id)
+      const translationSource = settings?.modelWorkspace?.connections.find(entry => entry.capability === 'MT' && entry.id === profile.id)
+      const translationOnly = !!translationSource
+      const chatSource = workspaceChatConnection(settings?.modelWorkspace, profile.id)
+      const chatOnly = chatSource?.service === CHATGPT_PLAN_SERVICE
       return {
-        id: `custom:${profile.id}` as const, profile, translationOnly, kind: 'translationModel' as const, free: false,
-        ready: customModelSchema.safeParse(profile).success && ((!translationOnly && profile.apiFormat !== 'anthropic' && !isNativeChatProfile(settings?.modelWorkspace, profile.id)) || !!credentials[customCredentialSlot(profile.id, settings?.modelWorkspace)]),
+        id: `custom:${profile.id}` as const, profile, translationOnly, chatOnly, kind: 'translationModel' as const, free: false,
+        ready: (!translationSource || translationSource.models.some(entry => entry.enabled))
+          && (!chatSource || chatSource.models.some(entry => entry.profileId === profile.id && entry.enabled))
+          && customModelSchema.safeParse(profile).success
+          && ((!translationOnly && profile.apiFormat !== 'anthropic' && !isNativeChatProfile(settings?.modelWorkspace, profile.id)) || !!credentials[customCredentialSlot(profile.id, settings?.modelWorkspace)]),
       }
     }) : []),
   ]

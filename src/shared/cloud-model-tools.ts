@@ -19,8 +19,9 @@ export interface RemoteChatModel {
 }
 
 export const cloudModelProbeRequestSchema = z.object({
-  capability: z.enum(['LLM', 'ASR', 'MT', 'TTS', 'S2S']),
+  capability: z.enum(['LLM', 'ASR', 'MT', 'TTS', 'S2S', 'OCR']),
   binding: z.string().min(1).max(512),
+  image: z.string().startsWith('data:image/png;base64,').max(128 * 1024).optional(),
   audio: z.string().startsWith('data:audio/wav;base64,').max(1024 * 1024).optional(),
   text: z.string().trim().min(1).max(1000).optional(),
   voice: z.string().trim().max(256).optional(),

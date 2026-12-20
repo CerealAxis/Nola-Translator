@@ -13,7 +13,7 @@ from .screen_ocr import ScreenOcr
 def angle_from_logits(logits):
     values = np.asarray(logits, dtype=np.float64).reshape(-1)
     if values.shape != (180,) or not np.isfinite(values).all():
-        raise ValueError('modelCorrupt')
+        raise ValueError('ocrFailed')
     probabilities = np.exp(values - values.max())
     probabilities /= probabilities.sum()
     radians = np.radians(np.arange(180) * 2)
@@ -74,7 +74,7 @@ class ComicAngleNet(ScreenOcr):
         resized = cv2.resize(gray, (nw, nh), interpolation=cv2.INTER_AREA)
         tensor = np.zeros((64, 64), np.float32)
         tensor[(64 - nh) // 2:(64 - nh) // 2 + nh, (64 - nw) // 2:(64 - nw) // 2 + nw] = resized / 255
-        session = self._session(self._verify() / self.spec.files[0].path)
+        session = self._session(self._directory / self.spec.files[0].path)
         outputs = session.run(None, {session.get_inputs()[0].name: tensor[None, None]})
         angle, vertical = angle_from_logits(outputs[0])
         if vertical:

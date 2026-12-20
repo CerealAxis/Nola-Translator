@@ -4,6 +4,7 @@ import { CircleHelp, Crop, MoreHorizontal, Pause, Play } from 'lucide-react'
 import { PageHeader } from '@/components/primitives'
 import { PageLoading } from '@/components/primitives/PageLoading'
 import { LanguageDirectionSelect } from '@/components/primitives/LanguageDirectionSelect'
+import { gameComponentIssue } from '../GameTranslationNotice'
 import { notifyError, notifySuccess } from '@/components/primitives/notify'
 import { Button } from '@/components/ui/button'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
@@ -274,7 +275,7 @@ export default function GameTranslationDemoPage({ capability = 'ready' }: { capa
         else if (command.action === 'stop' && running && result.status === 'idle') notifySuccess(label('translationStopped'))
       }
       return result
-    } catch (error) { notifyError(t('suite.actionFailed'), { cause: error }); return undefined }
+    } catch (error) { notifyError(t(gameComponentIssue(error) ?? 'suite.actionFailed'), { cause: error }); return undefined }
     finally { pendingGameCommand.current = false; setGameBusy(false) }
   }
   const softwareTrigger = useRef<HTMLButtonElement>(null)

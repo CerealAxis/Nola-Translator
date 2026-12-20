@@ -88,19 +88,48 @@ jobs:
           cargo check --locked
       - name: Build desktop and native installers
         run: npm run dist:tauri
-      - name: Verify installer contents and run bundled audio
+      - name: Verify game download, installer contents and bundled audio
         shell: bash
+        env:
+          GAME_FILE: ${{ steps.version.outputs.prefix }}-${{ runner.os }}-${{ matrix.arch }}-Game.zip
         run: |
           set -eu
           work=$(mktemp -d)
           bundle="$PWD/target/release/bundle"
+          python - <<'PY'
+          import hashlib, json, os, pathlib, zipfile
+          build = pathlib.Path('build')
+          catalog = json.loads((build / 'game-component.json').read_text('utf-8'))
+          assert catalog['version'] == json.loads(pathlib.Path('package.json').read_text('utf-8'))['version']
+          assert catalog['file'] == pathlib.Path(os.environ['GAME_FILE']).name
+          archive = build / catalog['file']
+          assert archive.stat().st_size == catalog['bytes']
+          with archive.open('rb') as stream:
+              assert hashlib.file_digest(stream, 'sha256').hexdigest() == catalog['sha256']
+          with zipfile.ZipFile(archive) as package:
+              paths = [item['path'] for item in catalog['files']]
+              assert package.namelist() == paths and len(set(paths)) == len(paths)
+              assert 'game-unity/mono-x64/manifest.json' in paths
+              if os.environ['RUNNER_OS'] == 'Windows':
+                  assert 'game-hook/manifest.json' in paths and 'game-rgss/LICENSE.txt' in paths
+                  assert 'game-unity/il2cpp-x64/manifest.json' in paths
+                  assert {p.split('/')[1] for p in paths if p.startswith('game-easyrpg/')} == {
+                      'COPYING', 'Source.txt', 'Player.exe', 'Launcher.exe'}
+              else:
+                  assert all(path.startswith('game-unity/mono-x64/') for path in paths)
+              for item in catalog['files']:
+                  entry = package.getinfo(item['path'])
+                  assert entry.file_size == item['bytes']
+                  assert bool((entry.external_attr >> 16) & 0o111) == item['executable']
+                  with package.open(entry) as stream:
+                      assert hashlib.file_digest(stream, 'sha256').hexdigest() == item['sha256']
+          PY
           verify_resources() {
             local root="$1" python=bin/python3 ffmpeg=ffmpeg host=NolaBrowserHost
             if [[ "$RUNNER_OS" = Windows ]]; then
               python=python.exe
               ffmpeg=ffmpeg.exe
               host=NolaBrowserHost.exe
-              test -s "$root/game-hook/manifest.json"
             else
               test -x "$root/screen-target/nola-screen-target"
               test -s "$root/browser/host.py"
@@ -108,7 +137,10 @@ jobs:
             test -s "$root/runtime-catalog.json"
             test -s "$root/runtime-recipes.json"
             test -s "$root/engine/runtime-base.json"
-            test -s "$root/game-unity/mono-x64/manifest.json"
+            cmp build/game-component.json "$root/game-component.json"
+            for name in game-hook game-unity game-rgss game-easyrpg "${GAME_FILE##*/}"; do
+              test ! -e "$root/$name" || { echo "Embedded game component: $name"; exit 1; }
+            done
             test -x "$root/browser/$host"
             "$root/media/$ffmpeg" -version
             "$root/engine/$python" -I -B -c '
@@ -152,6 +184,7 @@ jobs:
           PREFIX: ${{ steps.version.outputs.prefix }}
         run: |
           mkdir -p release
+          cp "build/${PREFIX##*/}-$RUNNER_OS-${{ matrix.arch }}-Game.zip" release/
           bundle=target/release/bundle
           case "$RUNNER_OS" in
             Windows)
@@ -170,5 +203,6 @@ jobs:
         uses: ./.github/actions/upload-distributions
         with:
           installer: ${{ steps.version.outputs.prefix }}-${{ runner.os }}-${{ matrix.arch }}-Setup.${{ matrix.ext }}
+          game: ${{ steps.version.outputs.prefix }}-${{ runner.os }}-${{ matrix.arch }}-Game.zip
           extra: ${{ matrix.extra && format('{0}-{1}', steps.version.outputs.prefix, matrix.extra) || '' }}
           retention-days: ${{ inputs.release-tag && 30 || 14 }}

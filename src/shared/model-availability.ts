@@ -1,4 +1,5 @@
 import { astrBotSpeechBinding, astrBotSpeechPreset } from './astrbot-speech-presets'
+import { workspaceOcrBinding } from './model-workspace'
 import { customCredentialSlot } from './custom-models'
 import { cloudModelsOf } from './cloud-models'
 import { ALIYUN_LANGUAGES, recognitionLabel, remoteSourceLanguages } from './cloud-config'
@@ -36,9 +37,18 @@ export function cloudTranslationLanguages(binding: string) {
   return { sourceLanguages: binding === 'cloud:mymemory' ? LANGUAGE_CODES : ['auto', ...targetLanguages], targetLanguages }
 }
 
+export function configuredOcrModels(settings: AppSettings, credentials: Readonly<Record<CredentialProvider, boolean>>): AvailableGatewayModel[] {
+  return (settings.modelWorkspace?.connections ?? []).flatMap(connection => {
+    const binding = workspaceOcrBinding(connection)
+    if (!binding || !connection.models[0]?.enabled || !credentials[customCredentialSlot(connection.id)]
+      || isCloudModelDisabled(settings, 'ocr', binding)) return []
+    return [{ binding, name: connection.name, kind: 'ocr', origin: 'cloud', free: false, sourceLanguages: ['auto', ...LANGUAGE_CODES] }]
+  })
+}
+
 /** The main process supplies credential presence; this catalog never reads or returns secrets. */
 export function buildConfiguredCloudModels(settings: AppSettings, credentials: Readonly<Record<CredentialProvider, boolean>>): Record<GatewayCapability, AvailableGatewayModel[]> {
-  const result: Record<GatewayCapability, AvailableGatewayModel[]> = { asr: [], mt: [], tts: [], llm: [], ocr: [] }
+  const result: Record<GatewayCapability, AvailableGatewayModel[]> = { asr: [], mt: [], tts: [], llm: [], ocr: configuredOcrModels(settings, credentials) }
   if (credentials['mimo-tts'] && isModelEnabled(settings, 'tts', MIMO_TTS_BINDING)) {
     result.tts.push({ binding: MIMO_TTS_BINDING, name: MIMO_TTS_NAME, kind: 'tts', origin: 'cloud', free: false, targetLanguages: MIMO_TTS_LANGUAGES })
   }
@@ -53,7 +63,7 @@ export function buildConfiguredCloudModels(settings: AppSettings, credentials: R
       if (!model.translationOnly) add({ binding: `custom:${profile.id}`, name: profile.name, kind: 'llm', origin: 'cloud', free: false,
         images: profile.images === true,
         sourceLanguages: ['auto', ...LANGUAGE_CODES], targetLanguages: LANGUAGE_CODES })
-      add({ binding: `mt-custom:${profile.id}`, name: profile.name, kind: 'mt', origin: 'cloud', free: false,
+      if (!model.chatOnly) add({ binding: `mt-custom:${profile.id}`, name: profile.name, kind: 'mt', origin: 'cloud', free: false,
         sourceLanguages: ['auto', ...LANGUAGE_CODES], targetLanguages: LANGUAGE_CODES })
       continue
     }
@@ -72,7 +82,11 @@ export function buildConfiguredCloudModels(settings: AppSettings, credentials: R
 }
 
 export function configuredBatchSpeechModels(settings: AppSettings, credentials: Readonly<Record<CredentialProvider, boolean>>): AvailableGatewayModel[] {
-  return (settings.modelWorkspace?.connections ?? []).flatMap(connection => {
+  return (settings.modelWorkspace?.connections ?? []).flatMap<AvailableGatewayModel>(connection => {
+    if (connection.service === 'doubao-asr' && credentials[customCredentialSlot(connection.id)] && connection.models[0]?.enabled) {
+      return [{ binding: 'cloud:doubao-asr', name: connection.name, kind: 'asr', origin: 'cloud', free: false,
+        sourceLanguages: ['auto', 'zh', 'en', 'ja', 'id', 'es', 'pt', 'de', 'fr', 'ko', 'tl', 'ms'] }]
+    }
     const preset = astrBotSpeechPreset(connection.service)
     if (!preset || (!preset.keyless && !credentials[preset.id === 'mimo' ? 'mimo-tts' : customCredentialSlot(connection.id)])) return []
     return connection.models.flatMap(model => {

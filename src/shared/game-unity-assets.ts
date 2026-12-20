@@ -1,5 +1,4 @@
-import { selectGameCatalogs } from './game-localization'
-import { unityLocale, unityText } from './game-unity-text'
+import { unityText } from './game-unity-text'
 
 const utf8 = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true })
 const encode = new TextEncoder()
@@ -57,7 +56,7 @@ function directory(bytes: Uint8Array) {
   }
   if (!classes.includes(49)) return
   const count = u32()
-  if (count > 500000) return
+  if (count > (limit - pos) / (wide ? 24 : 20)) return
   const objects: Asset[] = []
   for (let i = 0; i < count; i++) {
     pos = align(pos, 4)
@@ -85,12 +84,10 @@ function textAsset(bytes: Uint8Array, view: DataView, asset: Asset) {
   if (!size || (end - offset !== size && end - offset !== align(size, 4))) return
   const script = utf8.decode(bytes.subarray(offset, offset + size))
   const bom = script.startsWith('\uFEFF') ? '\uFEFF' : ''
-  const lang = unityLocale(name)
-  const catalog = lang && 'StreamingAssets/Localization/' + lang + '.json'
-  return { name, catalog, lengthField, bom, text: script.slice(bom.length), padded: end % 4 === 0 }
+  return { name, lengthField, bom, text: script.slice(bom.length), padded: end % 4 === 0 }
 }
 
-function serialized(bytes: Uint8Array, source: string, target: string) {
+function serialized(bytes: Uint8Array, target: string) {
   const table = directory(bytes)
   if (!table) return
   const { objects, view, base, wide } = table
@@ -104,22 +101,19 @@ function serialized(bytes: Uint8Array, source: string, target: string) {
       return []
     }
   })
-  const selected = selectGameCatalogs(texts.map(item => item.catalog || ''), source, target)
   const entries: Array<{ source: string; target?: string }> = []
   const updates = new Map<Asset, (targets: string[], language: string) => Uint8Array | undefined>()
   let engine = 'Unity'
-  for (const { asset, name, catalog, text, lengthField, bom, padded } of texts) {
-    if (catalog && !selected.has(catalog)) continue
+  for (const { asset, name, text, lengthField, bom, padded } of texts) {
     let part
     try {
-      part = unityText(name, text, source, target)
+      part = unityText(name, text, target)
     } catch {
       continue
     }
     if (!part) continue
     if (part.engine === 'RPG Maker Unite') engine = part.engine
     const first = entries.length
-    if (first + part.entries.length > 200000) return
     for (const entry of part.entries) entries.push(entry)
     updates.set(asset, (targets, language) => {
       const values = targets.slice(first, first + part.entries.length)
@@ -175,15 +169,16 @@ function serialized(bytes: Uint8Array, source: string, target: string) {
   }
 }
 
-export function gameUnityAssets(path: string, bytes: Uint8Array, source: string, target: string) {
+export function gameUnityAssets(path: string, bytes: Uint8Array, target: string) {
   try {
-    if (/(?:\.assets|(?:^|[\\/])level\d+)$/i.test(path)) return serialized(bytes, source, target)
-    const name = path.match(/(?:^|[\\/])RPGMaker[\\/]Storage[\\/].*[\\/]([^\\/]+)\.json$/i)?.[1]
+    if (/(?:\.assets|(?:^|[\\/])level\d+)$/i.test(path)) return serialized(bytes, target)
+    const streaming = path.match(/(?:^|\/)StreamingAssets\/(?:[^/]+\/)*([^/]+\.(?:txt|json))$/i)?.[1]
+    const name = streaming ?? path.match(/(?:^|[\\/])RPGMaker[\\/]Storage[\\/].*[\\/]([^\\/]+)\.json$/i)?.[1]
     if (!name) return
     const raw = utf8.decode(bytes)
     const bom = raw.startsWith('\uFEFF') ? '\uFEFF' : ''
-    const part = unityText(name, raw.slice(bom.length), source, target)
-    if (part?.engine !== 'RPG Maker Unite') return
+    const part = unityText(name, raw.slice(bom.length), target)
+    if (!part || (!streaming && part.engine !== 'RPG Maker Unite')) return
     return {
       engine: part.engine, entries: part.entries,
       render: (targets: string[], language = target) => targets.some(value => value?.trim())

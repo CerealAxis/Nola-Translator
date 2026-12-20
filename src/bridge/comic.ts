@@ -54,8 +54,8 @@ async function requireOpenCV(invoke: Invoke, signal?: AbortSignal) {
   }
 }
 
-async function signature(invoke: Invoke) {
-  const { translation, compute, modelWorkspace } = await storeInvoke('app:get-settings', [], invoke) as AppSettings
+async function signature(invoke: Invoke, settings?: AppSettings) {
+  const { translation, compute, modelWorkspace } = settings ?? await storeInvoke('app:get-settings', [], invoke) as AppSettings
   const cloudModels = modelWorkspace?.connections.filter(connection => connection.capability === 'LLM')
   const raw = JSON.stringify({ translation, compute, cloudModels, localChat: modelWorkspace?.localChat })
   const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(raw))
@@ -75,14 +75,15 @@ function processing(invoke: Invoke) {
 }
 
 async function translate(invoke: Invoke, input: ComicModelInput, signal: AbortSignal) {
-  const current = await signature(invoke)
+  const settings = await storeInvoke('app:get-settings', [], invoke) as AppSettings
+  const current = await signature(invoke, settings)
   const document = input.textProcessingDocument ?? await processing(invoke)
   const direct = async <T = DirectModelResult>(request: { id: string }) => {
     signal.throwIfAborted()
     const cancel = () => { void invoke('app:language-model:cancel', [request.id]).catch(console.error) }
     signal.addEventListener('abort', cancel, { once: true })
     try {
-      const result = await invoke('app:direct-model', [request, false]) as T
+      const result = await invoke('model-gateway:infer', [request, false]) as T
       signal.throwIfAborted()
       return result
     } finally {
@@ -90,16 +91,17 @@ async function translate(invoke: Invoke, input: ComicModelInput, signal: AbortSi
     }
   }
   return translateComicPage({
+    settings,
     gateway: {
       snapshotWithCatalog: () => invoke('model-gateway:status', []) as Promise<ModelGatewaySnapshot>,
       infer: direct,
       async acquireLanguageModel(model) {
         return {
-          async generate(text, image) {
+          async generate(text, image, system) {
+            const instructions = system ? [{ role: 'system' as const, content: system }] : []
             if (model.startsWith('custom:')) {
-              const { generate } = await import('./workbench/stream')
-              const settings = await storeInvoke('app:get-settings', [], invoke) as AppSettings
-              return generate(invoke, settings, model, [{ role: 'user', content: image
+              const { gatewayGenerate } = await import('./gateway')
+              return gatewayGenerate(invoke, settings, model, [...instructions, { role: 'user', content: image
                 ? [{ type: 'text', text }, { type: 'image', image: image.replace(/^data:image\/\w+;base64,/, ''), mediaType: 'image/png' }]
                 : text }], signal)
             }
@@ -107,7 +109,7 @@ async function translate(invoke: Invoke, input: ComicModelInput, signal: AbortSi
               { type: 'text', text },
               { type: 'image_url', image_url: { url: image.startsWith('data:') ? image : 'data:image/png;base64,' + image } },
             ] : text
-            const request = { id: crypto.randomUUID(), model, kind: 'llm', body: { messages: [{ role: 'user', content }] } }
+            const request = { id: crypto.randomUUID(), model, kind: 'llm', body: { messages: [...instructions, { role: 'user', content }] } }
             const response = await direct<{ choices: { message: { content: string } }[] }>(request)
             return response.choices[0]?.message.content ?? ''
           },

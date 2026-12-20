@@ -1,5 +1,5 @@
 import { useRef, useState } from 'react'
-import { FileAudio, FileUp, Play } from 'lucide-react'
+import { Play } from 'lucide-react'
 import { useAvailableModels } from '@/available-models'
 import { PageHeader } from '@/components/primitives'
 import { ChoiceLabel } from '@/components/primitives/ChoiceField'
@@ -7,7 +7,6 @@ import { LanguageDirectionSelect } from '@/components/primitives/LanguageDirecti
 import { notifyError, notifyGatewayStartIssue, notifySuccess } from '@/components/primitives/notify'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent } from '@/components/ui/card'
-import { ContentProgress, EmptyState } from '@/components/ui/empty'
 import { Field, FieldDescription, FieldGroup } from '@/components/ui/field'
 import { Switch, SwitchThumb } from '@/components/ui/switch'
 import { useI18n } from '@/i18n'
@@ -22,7 +21,7 @@ import { DEFAULT_SETTINGS, NO_TRANSLATION_LANGUAGE } from '../../../shared/setti
 import { TextProcessingSceneField } from '../settings/text-processing/TextProcessingSceneField'
 import { useMeetingCopy } from '../meeting/meeting-copy'
 import { generateRecordMinutes, useMinutesModel } from './RecordMinutes'
-import '../video/video.css'
+import { RecordingSource } from './RecordingSource'
 
 const formats = ['mp3', 'wav', 'm4a', 'aac', 'flac', 'ogg', 'opus', 'wma', 'aiff', 'webm', 'amr']
 const sources = ['auto', ...LANGUAGE_CODES]
@@ -38,7 +37,7 @@ export default function RecordingTranslationPage() {
   const minutesModel = useMinutesModel(models.llm)
   const progress = useStore(importTask, state => state.progress)
   const [source, setSource] = useState('auto')
-  const [target, setTarget] = useState(settings.translation.targetLanguage)
+  const [target, setTarget] = useState(settings.recording.transcribeOnly ? NO_TRANSLATION_LANGUAGE : settings.translation.targetLanguage)
   const [speaker, setSpeaker] = useState(false)
   const [minutes, setMinutes] = useState(false)
   const [file, setFile] = useState<File>()
@@ -124,14 +123,8 @@ export default function RecordingTranslationPage() {
       <CardContent>
         <input ref={input} type="file" accept={formats.map(ext => `.${ext}`).join(',')} hidden
           onChange={event => { choose(event.currentTarget.files); event.currentTarget.value = '' }} />
-        <div className="video-canvas" style={{ minHeight: 'var(--feature-preview-height)' }} data-loaded="false" data-dragging={dragging}>
-          {progress ? <ContentProgress label={progress} /> :
-            <EmptyState icon={FileAudio} label={file?.name ?? t('recording.drop')} className="wrap-anywhere">
-              <Button variant="secondary" tooltip={formats.join(' · ').toUpperCase()} onClick={() => input.current?.click()}>
-                <FileUp data-icon="inline-start" />{t(file ? 'recording.replace' : 'recording.select')}
-              </Button>
-            </EmptyState>}
-        </div>
+        <RecordingSource name={file?.name} progress={progress} dragging={dragging}
+          formats={formats.join(' · ').toUpperCase()} onSelect={() => input.current?.click()} />
       </CardContent>
     </Card>
     <Card className="nola-section-card nola-settings-card">

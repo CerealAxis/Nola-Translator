@@ -1,6 +1,6 @@
 import { useModelOptions } from '@/model-options'
 import { canSpeak } from '@/components/tts/use-voice-compatibility'
-import { defaultDesktopS2s, quickTargets, isDirectTranslator, directSpeechSlot, directTargets } from '../../../shared/live-translation'
+import { defaultDesktopS2s, quickTargets, isDirectTranslator, directSource, directSpeechSlot, directTargets } from '../../../shared/live-translation'
 import { ALIYUN_S2S_SPEECH_LANGUAGES, recognitionFieldsOf, remoteSourceLanguages } from '../../../shared/cloud-config'
 
 import { useModelSelection, useAvailableModels, modelBindingPatch, savedBindingOf, type AvailableModel } from '@/available-models'
@@ -110,7 +110,8 @@ function startConfigOf(settings: AppSettings, devices: readonly AudioDevice[], o
     recognitionMode: 'realtime',
     recognitionModelId: settings.recognition.modelId,
     ...recognitionFieldsOf(recognition),
-    sourceLanguage: isDirectTranslator(s2sModel) || s2sModel && !remoteSourceLanguages(recognition).includes(recognition.sourceLanguage) ? 'auto' : recognition.sourceLanguage,
+    sourceLanguage: isDirectTranslator(s2sModel) ? directSource(s2sModel, recognition.sourceLanguage)
+      : s2sModel && !remoteSourceLanguages(recognition).includes(recognition.sourceLanguage) ? 'auto' : recognition.sourceLanguage,
     ...(s2sModel ? { targetLanguages: targets, translationProvider: 'recognition' as const }
       : { ...translationFieldsOf(translation, { enabled: outputMode !== 'source', targetLanguage }),
           ...(outputMode !== 'source' && { targetLanguages: targets }) }),
@@ -256,6 +257,7 @@ export function OverlayControls({ active, locked }: OverlayControlsProps) {
     }
     if (reportedFailure.current === failureSignature || !failureMessage) return
     reportedFailure.current = failureSignature
+    if (document.visibilityState === 'hidden' || errorCode === 'AUDIODEVICEUNAVAILABLE' && !active) return
     const supportCode = supportErrorCodeForCause(errorCode)
     if (runtimeComponent) {
       const label = t(runtimeComponent === 'engine' ? 'runtime.goTorch' : 'runtime.goLlama')
@@ -265,7 +267,7 @@ export function OverlayControls({ active, locked }: OverlayControlsProps) {
         onPress: () => { void actions.settings.openRuntimeSettings(runtimeComponent).catch(error => console.error('[overlay.runtime-settings]', error)) },
       } })
     } else notifyError(failureMessage, { supportCode })
-  }, [errorCode, failureMessage, failureSignature, runtimeComponent, t])
+  }, [active, errorCode, failureMessage, failureSignature, runtimeComponent, t])
 
   /**
    * The mic starts an idle session; while a session is active it toggles
@@ -288,13 +290,13 @@ export function OverlayControls({ active, locked }: OverlayControlsProps) {
       return
     }
     if (status === 'idle' || status === 'error') {
-      const slot = directSpeechSlot(s2sModel)
-      if (slot ? !await checkCredential(slot).catch(() => false)
+      const slot = directSpeechSlot(s2sModel, settings)
+      if (isDirectTranslator(s2sModel) ? !slot || !await checkCredential(slot).catch(() => false)
         : s2sModel && !aliyunConnectionReady(settings, await checkCredential('aliyun-asr').catch(() => false))) {
-        notifyError(t(slot ? 'session.s2sModelRequired' : 'session.s2sSetupHint'))
+        notifyError(t(isDirectTranslator(s2sModel) ? 'session.s2sModelRequired' : 'session.s2sSetupHint'))
         return
       }
-      if (isDirectTranslator(s2sModel) ? !directTargets(s2sModel).includes(target) : s2sModel && outputMode === 'speech' && !ALIYUN_S2S_SPEECH_LANGUAGES.includes(target)) {
+      if (isDirectTranslator(s2sModel) ? !directTargets(s2sModel, directSource(s2sModel, settings.recognition.sourceLanguage)).includes(target) : s2sModel && outputMode === 'speech' && !ALIYUN_S2S_SPEECH_LANGUAGES.includes(target)) {
         notifyError(t('session.speechLanguageUnavailable'))
         return
       }

@@ -3,14 +3,14 @@ import type { ModelMessage } from 'ai'
 import type { AppSettings } from '../shared/settings'
 import type { GatewayCapability } from '../shared/model-gateway'
 import { followGatewayBinding, isModelEnabled } from '../shared/model-policy'
-import { workspaceSpeechConnection, workspaceSpeechModel } from '../shared/model-workspace'
+import { workspaceOcrBinding, workspaceSpeechConnection, workspaceSpeechModel } from '../shared/model-workspace'
 import { customModelsOf } from '../shared/custom-models'
 import { LANGUAGE_CODES, resolveUiLanguage } from '../shared/languages'
 import { defaultTemplates, type Action, type AssistantSettings, type Task } from '../shared/voice-assistant'
 import { polishPrompt } from '../shared/voice-templates'
 import type { Invoke } from './screen'
 import { applyDictationRules } from './text-prepare'
-import { infer } from './workbench'
+import { infer } from './gateway'
 
 export interface Target {
   window: string
@@ -29,8 +29,10 @@ export interface Job {
 export function binding(settings: AppSettings, kind: GatewayCapability, selected = '') {
   const model = selected || followGatewayBinding(settings, kind)
   const connection = workspaceSpeechConnection(settings.modelWorkspace, kind, model)
+  const cloudOcr = kind === 'ocr' && model.startsWith('cloud:') && settings.modelWorkspace?.connections
+    .some(entry => workspaceOcrBinding(entry) === model && entry.models[0]?.enabled)
   if (!model || model === 'cloud:recognition' ||
-    !(isModelEnabled(settings, kind, model) || (connection && workspaceSpeechModel(connection, model)?.enabled))) {
+    !(isModelEnabled(settings, kind, model) || cloudOcr || (connection && workspaceSpeechModel(connection, model)?.enabled))) {
     throw new Error(kind)
   }
   return model
@@ -48,10 +50,10 @@ function protectSelection(job: Job, model: string, source: string | null | undef
 }
 
 async function complete(job: Job, model: string, messages: ModelMessage[],
-  options?: Parameters<typeof import('./workbench/stream').assistantCompletion>[5]) {
-  const { assistantCompletion } = await import('./workbench/stream')
+  options?: Parameters<typeof import('./gateway').gatewayCompletion>[5]) {
+  const { gatewayCompletion } = await import('./gateway')
   const signal = AbortSignal.any([job.signal, AbortSignal.timeout(180000)])
-  return assistantCompletion(job.invoke, job.settings, model, messages, signal, options)
+  return gatewayCompletion(job.invoke, job.settings, model, messages, signal, options)
 }
 
 function unpack(value: string) {
@@ -140,7 +142,6 @@ export async function transform(job: Job, action: Exclude<Action, 'ask'>, text: 
 
 async function screenText(job: Job, image: string) {
   const model = binding(job.settings, 'ocr')
-  if (!model.startsWith('resource:')) throw new Error('ocr')
   const { screenController } = await import('./screen')
   const controller = await screenController(job.invoke)
   const result = await controller.readWindow(model, image, job.signal, job.settings.modelGateway.loadMode === 'direct')

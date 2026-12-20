@@ -1,8 +1,51 @@
 import { z } from 'zod'
 import presets from '../../engine/nola_translator_engine/backend/local-rules.json'
-import prompts from '../../engine/nola_translator_engine/backend/translation-prompts.json'
+import promptConfig from '../../engine/nola_translator_engine/backend/translation-prompts.json'
 
-export const translationPrompts = prompts
+export const { editor: defaults, ...translationPrompts } = promptConfig
+const prompts = translationPrompts
+export const variables = {
+  system: ['source', 'target', 'background', 'glossary', 'contextOriginal', 'contextTranslation', 'contextBoth'],
+  user: ['text'],
+} as const
+export type Variable = typeof variables[keyof typeof variables][number]
+export const placeholderPattern = /\{\{(\w+)(?:\[([^\]\n{}]*)\])?\}\}/g
+
+export function validDraft(role: 'system' | 'user', text: string) {
+  const allowed: readonly string[] = variables[role]
+  const tags = Array.from(text.matchAll(placeholderPattern))
+  return text.length <= 3000 && !!text.trim() && !/\{\{|\}\}/.test(text.replace(placeholderPattern, ''))
+    && tags.every(match => allowed.includes(match[1]))
+    && new Set(tags.map(match => match[1].startsWith('context') ? 'context' : match[1])).size === tags.length
+    && (role === 'system' || tags.length === 1)
+}
+
+export function renderTemplate(template: string, data: Partial<Record<Variable, string>>) {
+  const hints: Partial<Record<Variable, string>> = {
+    glossary: '术语库', contextOriginal: '前文原文', contextTranslation: '前文译文', contextBoth: '前文对照',
+  }
+  return template.split('\n').flatMap(line => {
+    const filled = line.replace(placeholderPattern, (_, key: Variable, prefix?: string) => {
+      if (!data[key]) return ''
+      const heading = prefix ?? (hints[key] ? hints[key] + '：' : '')
+      return heading ? heading + '\n' + data[key] : data[key]
+    })
+    return line.trim() && !filled.trim() ? [] : [filled]
+  }).join('\n').trim()
+}
+
+export function translationTemplates(values: Record<string, unknown> | undefined, scene: keyof typeof defaults.backgrounds) {
+  const setting = (key: string, fallback: string) => {
+    const value = values?.['prompt:' + key]
+    return typeof value === 'string' ? value : fallback
+  }
+  return {
+    system: setting('system', defaults.system),
+    user: setting('user', defaults.user),
+    background: setting('background:' + scene, defaults.backgrounds[scene]).trim(),
+  }
+}
+
 export type PromptName = keyof typeof prompts
 export type PromptVariable = 'source' | 'target' | 'context' | 'glossary' | 'text'
 const placeholder = /{{(\w+)}}/g
@@ -128,6 +171,16 @@ export function hotwordsFit(libraries: HotwordLibrary[], ids: string[]) {
 }
 
 export function parseTextSetting(key: string, value: unknown): unknown {
+  if (key === 'prompt:system' || key === 'prompt:user') {
+    return z.string().refine(text => validDraft(key === 'prompt:system' ? 'system' : 'user', text)).nullable().parse(value)
+  }
+  if (key.startsWith('prompt:background:') && Object.hasOwn(defaults.backgrounds, key.slice('prompt:background:'.length))) {
+    return z.string().max(3000).nullable().parse(value)
+  }
+  // Preserve old overrides when saving other settings, without injecting a second translation task.
+  if (['prompt:general', 'prompt:subtitle', 'prompt:gameVoice'].includes(key)) {
+    return z.string().max(3000).nullable().parse(value)
+  }
   if (key.startsWith('prompt:') && Object.hasOwn(prompts, key.slice(7))) {
     return z.string().trim().refine(text => validPrompt(key.slice(7) as PromptName, text)).nullable().parse(value)
   }

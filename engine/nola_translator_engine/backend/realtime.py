@@ -169,8 +169,30 @@ class RealtimePipelines:
                 return await self._start_s2s(session)
             pending_source = []
             latency_detection = self._latency_enabled(session)
+            unavailable = set()
+
+            def recovered(stage, target=""):
+                unavailable.discard((stage, target))
+                last = session.last_error
+                if last and last.scope == "task" and last.stage == stage and last.safe_details.get("target_language", "") == target:
+                    session.last_error = None
+
+            def task_error(error):
+                details = error.setdefault("safe_details", {})
+                group = (error["stage"], details.get("target_language", ""))
+                if details.pop("unavailable", False):
+                    first = not any(stage == group[0] for stage, _ in unavailable)
+                    unavailable.add(group)
+                    if first:
+                        details["unavailable"] = True
+                        if session.owner == "meeting":
+                            session.last_error = ErrorPayload.model_validate(error)
+                session._log.submit("error", {"error": error})
 
             def emit(event, payload):
+                if event == "error" and payload["error"]["scope"] == "task":
+                    task_error(payload["error"])
+                    return
                 session._log.submit(event, payload)
                 if config.translation_model and event in ("source_text", "source_committed"):
                     pending_source.append((event, payload))
@@ -182,21 +204,21 @@ class RealtimePipelines:
             speech_language = session.config.speech_target_language
 
             def emit_translation(event, payload):
+                if event == "error" and payload["error"]["scope"] == "task":
+                    task_error(payload["error"])
+                    return
+                if event == "translation_committed":
+                    recovered("mt", payload["target_language"])
                 session._log.submit(event, payload)
-                if session.owner == "meeting":
-                    if event == "error" and payload["error"]["scope"] == "task":
-                        session.last_error = ErrorPayload.model_validate(payload["error"])
-                    elif event == "translation_committed" and session.last_error and session.last_error.scope == "task":
-                        session.last_error = None
                 if playback is not None and event == "translation_committed" and payload["target_language"] == (playback.language or speech_language):
                     playback.translation_committed(payload)
 
             def emit_playback(event, payload):
                 session._log.submit(event, payload)
-                if session.owner == "meeting" and event == "synthesis_state" and payload["state"] == "failed":
-                    session.last_error = ErrorPayload.model_validate(payload["failure"]) if payload.get("failure") else ErrorPayload(
-                        code="SYNTHESIS_FAILED", stage="tts", message_key="gateway.synthesisFailed",
-                    )
+                if event == "synthesis_state" and payload.get("failure"):
+                    task_error(payload["failure"])
+                elif event == "synthesis_state" and payload["state"] == "complete":
+                    recovered("tts")
 
             connection = self.provider_connections.get(key, {})
             stage = "mt"
@@ -260,6 +282,7 @@ class RealtimePipelines:
                         pipeline_id=str(session.pipeline_id), epoch=session.epoch,
                         model_id=config.tts_model, voice=config.tts_voice, snapshot=config.tts_snapshot, event_sink=emit_playback,
                         provider_options=tts_options,
+                        live=True,
                         latency_detection=latency_detection,
                     )
                     self.playbacks[key] = playback
@@ -291,6 +314,7 @@ class RealtimePipelines:
                 self.captures[key] = capture
             if playback is not None and command == "resume":
                 playback.epoch = session.epoch
+                playback.event_sink = emit_playback
                 playback.resume()
             if mt is not None and mt.glossary is not None:
                 self.desktop_translators.add(mt)
@@ -552,7 +576,8 @@ class RealtimePipelines:
                 safe_details=details, correlation_id=correlation_id,
             )
             return
-        if isinstance(error, GatewayError) and error.stage == "asr" and error.code == GatewayErrorCode.RESOURCE_EXHAUSTED:
+        if (isinstance(error, GatewayError) and error.stage == "asr"
+                and error.code == GatewayErrorCode.RESOURCE_EXHAUSTED and error.fatal_scope == "session"):
             session.last_error = ErrorPayload(
                 code="RESOURCE_EXHAUSTED", stage="asr", scope="session", fatal=True,
                 message_key="pipeline.finalRecognitionQueueFull", correlation_id=correlation_id,
@@ -570,7 +595,8 @@ class RealtimePipelines:
                 GatewayErrorCode.WORKER_EXITED: "MODEL_NOT_READY",
                 GatewayErrorCode.WORKER_OOM: "RESOURCE_EXHAUSTED",
                 GatewayErrorCode.LEASE_CONFLICT: "RESOURCE_BUSY",
-                GatewayErrorCode.PROVIDER_ERROR: "PROVIDER_DISCONNECTED",
+                GatewayErrorCode.PROVIDER_ERROR: "INTERNAL_ERROR" if error.stage == "asr" and not isinstance(
+                    error.__cause__, CloudRecognitionError) else "PROVIDER_DISCONNECTED",
                 GatewayErrorCode.NOT_SUPPORTED: "CAPABILITY_MISMATCH",
             }.get(error.code, "INTERNAL_ERROR")
             session.last_error = ErrorPayload(

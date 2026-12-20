@@ -33,7 +33,7 @@ from .adapters import (
     CloudAsrAdapter, CustomMtAdapter, LocalWorkerAdapter, MicrosoftMtAdapter, MiMoTtsAdapter, MyMemoryMtAdapter,
 )
 from .capabilities import ConcurrencyCapabilities, ContextCapabilities, LanguageCapabilities, ModelCapabilities, ModelKind, Operation, OperationProfile, TranslationPolicy, VoiceCapabilities
-from .definitions import ModelDefinition, ProviderConfiguration
+from .definitions import InstanceState, ModelDefinition, ProviderConfiguration
 from .gateway import ModelGateway, ModelRegistry, RegistryEntry
 from .languages import (
     asr_definition,
@@ -75,13 +75,21 @@ def register_device_budgets(admission: ResourceAdmission) -> list[ComputeDevice]
 
 def _local_placement(entry: RegistryEntry, devices: list[ComputeDevice], overrides: dict | None = None) -> ProviderConfiguration:
     configuration = entry.configuration
-    if configuration.is_cloud or configuration.device != "auto":
+    if configuration.is_cloud or configuration.device != "auto" or configuration.kind == ModelKind.VISION:
         return configuration
     model_compute = configuration.compute_options.get("compute", {})
     compute = {**model_compute, **(overrides or {})}
     for key in ("recognitionEngine", "translationEngine"):
         if key in model_compute:
             compute[key] = model_compute[key]
+    # Unrelated loader preferences must not change the resident model's identity.
+    limits = compute.pop("translationLimits", {})
+    engine = configuration.runtime
+    if configuration.kind == ModelKind.MT or (configuration.kind == ModelKind.ASR and engine == "llama"):
+        if engine in limits:
+            compute["translationLimits"] = {engine: limits[engine]}
+            if limits[engine].get("contextSize"):
+                compute["contextSize"] = limits[engine]["contextSize"]
     options = ComputeOptions.model_validate(compute)
     resource = RESOURCE_BY_ID.get(configuration.resource_id)
     adapter = resource.provider if resource else configuration.compute_options.get("model_adapter")
@@ -256,7 +264,7 @@ def build_default_gateway(*, model_dir: Path | None = None, worker_factory: Call
     return gateway
 
 
-def register_local_asr(registry: ModelRegistry, root: Path | None = None) -> None:
+def register_local_asr(registry: ModelRegistry, root: Path | None = None, *, loaded: frozenset[str] = frozenset()) -> None:
     """Refresh installed built-in ASR entries without replacing unchanged registrations."""
     from ...models.catalog import QWEN3_ASR_0_6B_HF, QWEN3_ASR_1_7B_HF, SENSEVOICE_SMALL
     from ...models.asr_expansion_catalog import FUN_ASR_PYTORCH_SPECS
@@ -281,6 +289,8 @@ def register_local_asr(registry: ModelRegistry, root: Path | None = None) -> Non
     ):
         for spec in specs:
             model_id = spec.model_id
+            if model_id in loaded:
+                continue
             installed = manager is not None and manager.is_installed(spec)
             current = registry.get(model_id)
             if current is not None:
@@ -315,7 +325,7 @@ def register_local_asr(registry: ModelRegistry, root: Path | None = None) -> Non
             )
 
 
-def register_local_mt(registry: ModelRegistry, root: Path) -> None:
+def register_local_mt(registry: ModelRegistry, root: Path, *, loaded: frozenset[str] = frozenset()) -> None:
     from ...models.manager import ModelManager
     from ...models.qwen35_catalog import QWEN35_SPECS
     from ...models.workspace_catalog import TRANSLATEGEMMA_SPECS, TRANSLATEGEMMA_PYTORCH_SPECS, TRANSLATEGEMMA_ONNX_SPECS
@@ -358,6 +368,8 @@ def register_local_mt(registry: ModelRegistry, root: Path) -> None:
         ("onnx", HYMT3_ONNX_SPECS + TRANSLATEGEMMA_ONNX_SPECS),
     ):
         for spec in specs:
+            if spec.model_id in loaded:
+                continue
             installed = manager.is_installed(spec)
             existing = registry.get(spec.model_id)
             if existing is not None:
@@ -368,8 +380,6 @@ def register_local_mt(registry: ModelRegistry, root: Path) -> None:
             resource = RESOURCE_BY_ID[spec.model_id]
             contextual = spec in QWEN35_SPECS
             compute = {"translationEngine": engine}
-            if contextual:
-                compute["contextSize"] = 4096
             definition = local_mt_definition(
                 spec.model_id,
                 languages=resource.languages,
@@ -390,7 +400,7 @@ def register_local_mt(registry: ModelRegistry, root: Path) -> None:
             )
 
 
-def register_local_tts(registry: ModelRegistry, root: Path) -> None:
+def register_local_tts(registry: ModelRegistry, root: Path, *, loaded: frozenset[str] = frozenset()) -> None:
     from ...models.manager import ModelManager
     from ...models.speech_vision_expansion_catalog import PIPER_MULTILINGUAL_ONNX_SPECS
     from ...optional_components import component_ready, tts_components
@@ -399,6 +409,8 @@ def register_local_tts(registry: ModelRegistry, root: Path) -> None:
 
     manager = ModelManager(root)
     for spec in (*QWEN3_TTS_SPECS, *ADDITIONAL_TTS_SPECS, *PIPER_ONNX_SPECS, *PIPER_MULTILINGUAL_ONNX_SPECS, *KOKORO_SPECS, MOSS_TTS):
+        if spec.model_id in loaded:
+            continue
         resource = RESOURCE_BY_ID[spec.model_id]
         installed = manager.is_installed(spec) and all(
             component_ready(root, component) for component in tts_components(spec.model_id, resource.provider)
@@ -422,13 +434,15 @@ def register_local_tts(registry: ModelRegistry, root: Path) -> None:
         )
 
 
-def register_local_llm(registry: ModelRegistry, root: Path) -> None:
+def register_local_llm(registry: ModelRegistry, root: Path, *, loaded: frozenset[str] = frozenset()) -> None:
     from ...models.manager import ModelManager
     from ...models.qwen35_catalog import QWEN35_SPECS
 
     manager = ModelManager(root)
     for spec in QWEN35_SPECS:
         model_id = LOCAL_LLM_MODEL_PREFIX + spec.model_id
+        if model_id in loaded:
+            continue
         installed = manager.is_installed(spec)
         if registry.get(model_id) is not None:
             registry.set_enabled(model_id, installed)
@@ -447,18 +461,20 @@ def register_local_llm(registry: ModelRegistry, root: Path) -> None:
             )
 
 
-def register_custom_models(registry: ModelRegistry, root: Path) -> None:
+def register_custom_models(registry: ModelRegistry, root: Path, *, loaded: frozenset[str] = frozenset()) -> None:
     from ...models.manager import ModelManager
     from ...models.registry import CustomModelRegistry, RegistryError
     from ...optional_components import component_ready, tts_components
 
     manager = ModelManager(root)
-    installed = set()
+    installed = set(loaded)
     try:
         custom_models = CustomModelRegistry(root).all()
     except RegistryError:
         custom_models = ()
     for entry in custom_models:
+        if entry.resource_id in loaded:
+            continue
         spec = entry.spec()
         config = entry.configuration
         if not manager.is_installed(spec) or config is None and entry.slot != "synthesis":
@@ -499,24 +515,32 @@ def register_custom_models(registry: ModelRegistry, root: Path) -> None:
             registry.set_enabled(entry.definition.model_id, False)
 
 
-def refresh_local_models(registry: ModelRegistry) -> None:
+def refresh_local_models(gateway: ModelGateway) -> None:
+    registry = gateway.registry
+    loaded = frozenset(
+        item.definition.model_id for item in gateway.manager.instances()
+        if item.state in (InstanceState.READY, InstanceState.BUSY) and not item.configuration.is_cloud
+    )
     root = _model_dir()
-    register_local_asr(registry, root)
+    register_local_asr(registry, root, loaded=loaded)
     if root is not None:
-        register_local_mt(registry, root)
-        register_local_tts(registry, root)
-        register_local_llm(registry, root)
-        register_custom_models(registry, root)
+        register_local_mt(registry, root, loaded=loaded)
+        register_local_tts(registry, root, loaded=loaded)
+        register_local_llm(registry, root, loaded=loaded)
+        register_custom_models(registry, root, loaded=loaded)
 
 
 def register_s2s(registry: ModelRegistry, adapters: AdapterRegistry) -> None:
     from ..s2s_provider import ALIYUN_LANGUAGES, AUDIO_LANGUAGES, LANGUAGE_ALIASES, MODELS, QwenS2SAdapter
 
-    from ..live_translation import LiveTranslationAdapter, PROVIDERS, TARGETS
+    from ..live_translation import LiveTranslationAdapter, PROVIDERS, SERVICES, TARGETS
 
     live = LiveTranslationAdapter()
     adapters.register(live)
     for model, targets in TARGETS.items():
+        service = SERVICES.get(model)
+        provider = PROVIDERS[model]
+        credential = f"cloud-model:S2S-{provider}-s2s" if service else f"live-s2s:{provider}"
         capabilities = ModelCapabilities(
             model_id=model, adapter_id=live.adapter_id, kinds=[ModelKind.S2S],
             operations=[Operation.S2S_SESSION],
@@ -524,14 +548,18 @@ def register_s2s(registry: ModelRegistry, adapters: AdapterRegistry) -> None:
                 streaming_input="true", streaming_output="true", partial_output="true",
                 cancellation="close_session", audio_output="chunks", source_transcript="required",
             )},
-            languages=LanguageCapabilities(input=["auto"], text_output=targets, speech_output=targets,
-                                           speech_output_available=True, auto_detection=True),
+            languages=LanguageCapabilities(
+                input=service.SOURCES if service else ["auto"], text_output=targets, speech_output=targets,
+                speech_output_available=True, auto_detection=True,
+                explicit_pairs=[(source, target) for source in service.SOURCES for target in targets
+                                if service.supports(source, target)] if service else [],
+            ),
             context=ContextCapabilities(mode="session_context"),
             concurrency=ConcurrencyCapabilities(max_active_requests=2, max_streams=2),
         )
         registry.register(
             ModelDefinition(model, [ModelKind.S2S], capabilities, family="livetranslate"),
-            cloud_configuration(model, ModelKind.S2S, endpoint="", credential_ref=f"live-s2s:{PROVIDERS[model]}"),
+            cloud_configuration(model, ModelKind.S2S, endpoint="", credential_ref=credential),
         )
 
     adapter = QwenS2SAdapter()

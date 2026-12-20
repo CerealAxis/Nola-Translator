@@ -1,4 +1,6 @@
+import { inferenceGateway } from '@/bridge/model-gateway'
 import { EmptyState } from '@/components/ui/empty'
+import { directServiceModel } from '../../../../shared/live-translation'
 import { languageName } from '../../../../shared/languages'
 import { TruncatedText } from '@/components/ui/tooltip'
 import { AudioPlayer } from '@/components/assistant-ui/native/media-player'
@@ -16,6 +18,7 @@ import { ChoiceLabel } from '@/components/primitives/ChoiceField'
 import { useI18n } from '@/i18n'
 import { getBridge, stores, useStore } from '@/store'
 import { astrBotSpeechBinding, astrBotSpeechPreset } from '../../../../shared/astrbot-speech-presets'
+import { workspaceOcrBinding } from '../../../../shared/model-workspace'
 import { customModelsOf } from '../../../../shared/custom-models'
 import type { CloudModelListRequest, CloudModelProbeRequest, RemoteChatModel } from '../../../../shared/cloud-model-tools'
 import { CHATGPT_PLAN_SERVICE } from '../../../../shared/chatgpt-plan'
@@ -129,12 +132,28 @@ export function CloudModelListDialog({ connection, models, creating, onAdd, onCl
 }
 
 function probeBinding(connection: Connection, model: CloudModel) {
+  if (connection.capability === 'OCR') return workspaceOcrBinding(connection)
+  if (connection.service === 'deepl') return `mt-custom:${connection.id}`
   if (connection.capability === 'LLM') return model.profileId ? `custom:${model.profileId}` : ''
   if (connection.capability === 'MT' && model.profileId) return `mt-custom:${model.profileId}`
-  if (connection.capability === 'S2S') return model.id
+  if (connection.capability === 'S2S') return directServiceModel(connection.service) ?? model.id
   const speech = astrBotSpeechPreset(connection.service)
   if (speech) return astrBotSpeechBinding(speech.id, model.profileId)
   return `cloud:${connection.service === 'index' ? 'index-translate' : connection.service}`
+}
+
+function ocrSample() {
+  const canvas = document.createElement('canvas')
+  canvas.width = 320
+  canvas.height = 96
+  const ctx = canvas.getContext('2d')
+  if (!ctx) throw new Error('CLOUD_MODEL_SAMPLE_UNAVAILABLE')
+  ctx.fillStyle = 'white'
+  ctx.fillRect(0, 0, canvas.width, canvas.height)
+  ctx.fillStyle = 'black'
+  ctx.font = '40px sans-serif'
+  ctx.fillText('Nola OCR 123', 24, 62)
+  return canvas.toDataURL('image/png')
 }
 
 export function CloudModelTest({ connection, model, disabled }: { connection: Connection; model: CloudModel; disabled: boolean }) {
@@ -143,20 +162,19 @@ export function CloudModelTest({ connection, model, disabled }: { connection: Co
   const [testing, setTesting] = useState(false)
   const [preview, setPreview] = useState(false)
   const binding = probeBinding(connection, model)
-  const probe = getBridge()?.app.probeCloudModel
+  const probe = inferenceGateway()?.probe
   const run = async (request: CloudModelProbeRequest) => {
     if (!probe) throw new Error('Cloud model test unavailable')
     return probe(request)
   }
   const test = async () => {
-    if (connection.capability === 'OCR') return
     setTesting(true)
     try {
       const audio = connection.capability === 'ASR' ? await pcmWavData(speechSample).catch(() => {
         throw Object.assign(new Error(), { code: 'CLOUD_MODEL_SAMPLE_UNAVAILABLE' })
       }) : undefined
       const started = performance.now()
-      await run({ capability: connection.capability, binding, audio })
+      await run({ capability: connection.capability, binding, audio, image: connection.capability === 'OCR' ? ocrSample() : undefined })
       const elapsed = Math.round(performance.now() - started)
       notifySuccess(copy('connectionPassed'), { description: copy('connectionLatency').replace('{ms}', String(elapsed)) })
     } catch (error) {

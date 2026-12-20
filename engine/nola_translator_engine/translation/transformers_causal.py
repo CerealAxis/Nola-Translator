@@ -113,9 +113,11 @@ def load_verified_model(loader, directory, *, trust_remote_code=False, **options
 class CausalTranslationRuntime(TransformersTranslationRuntime):
     model_label = "Transformers causal LM"
 
-    def __init__(self, model_dir, *, context_size=2048, **options):
+    def __init__(self, model_dir, *, context_size=8192, max_new_tokens=None, **options):
         super().__init__(model_dir, **options)
         self.context_size = context_size
+        self.max_new_tokens = max_new_tokens
+        self.generation_options = {} if max_new_tokens is None else {"max_new_tokens": max_new_tokens}
 
     def _load_bundle(self):
         import torch
@@ -157,8 +159,8 @@ class CausalTranslationRuntime(TransformersTranslationRuntime):
             inputs = bundle.tokenizer(rendered, return_tensors="pt", add_special_tokens=False, padding=True).to(self.device)
             count = inputs["input_ids"].shape[1]
             limit = min(self.context_size, getattr(bundle.model.config, "max_position_embeddings", self.context_size))
-            output_tokens = min(512, limit - count)
-            if output_tokens < 32:
+            output_tokens = min(self.max_new_tokens or limit, limit - count)
+            if output_tokens < 1:
                 raise ValueError("Translation batch exceeds the model context window")
             with torch.inference_mode():
                 output = bundle.model.generate(**inputs, max_new_tokens=output_tokens, do_sample=False)
@@ -188,8 +190,8 @@ class CausalTranslationRuntime(TransformersTranslationRuntime):
         inputs = bundle.tokenizer(rendered, return_tensors="pt", add_special_tokens=False).to(self.device)
         count = inputs['input_ids'].shape[1]
         limit = min(self.context_size, getattr(bundle.model.config, 'max_position_embeddings', self.context_size))
-        output_tokens = min(512, limit - count)
-        if output_tokens < 32:
+        output_tokens = min(self.max_new_tokens or limit, limit - count)
+        if output_tokens < 1:
             raise ValueError("翻译原文超过模型上下文长度，请缩短原文或增大上下文窗口。")
         with torch.inference_mode():
             output = bundle.model.generate(**inputs, max_new_tokens=output_tokens, do_sample=False)
@@ -243,8 +245,10 @@ class Seq2SeqTranslationRuntime(CausalTranslationRuntime):
             prompts = [(prefix or f'translate {LANGUAGE_NAMES.get(source, source)} to {LANGUAGE_NAMES.get(target, target)}: ') + text for text in texts]
             inputs = tokenizer(prompts, return_tensors='pt', padding=True)
         inputs = {key: value.to(self.device) if hasattr(value, 'to') else value for key, value in inputs.items()}
+        if inputs["input_ids"].shape[1] > self.context_size:
+            raise ValueError("Translation exceeds the model context window")
         with torch.inference_mode():
-            output = self._bundle.model.generate(**inputs, max_new_tokens=min(512, self.context_size), do_sample=False)
+            output = self._bundle.model.generate(**inputs, do_sample=False, **self.generation_options)
         return [item.strip() for item in tokenizer.batch_decode(output, skip_special_tokens=True)]
 
     def _translate_locked(self, text, source, target):
@@ -267,8 +271,10 @@ class Seq2SeqTranslationRuntime(CausalTranslationRuntime):
             prompt = text if prefix else f'translate {source_name} to {target_name}: {text}'
             inputs = tokenizer((prefix or '') + prompt, return_tensors='pt')
         inputs = {key: value.to(self.device) if hasattr(value, 'to') else value for key, value in inputs.items()}
+        if inputs["input_ids"].shape[1] > self.context_size:
+            raise ValueError("Translation exceeds the model context window")
         with torch.inference_mode():
-            output = bundle.model.generate(**inputs, max_new_tokens=min(512, self.context_size), do_sample=False)
+            output = bundle.model.generate(**inputs, do_sample=False, **self.generation_options)
         return tokenizer.batch_decode(output, skip_special_tokens=True)[0].strip()
 
 

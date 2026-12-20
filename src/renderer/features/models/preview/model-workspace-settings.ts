@@ -4,12 +4,12 @@ import { TRANSLATION_PRESETS } from '../../../../shared/provider-presets'
 import { customCredentialSlot, customModelPatch, customModelsOf, customModelSchema, providerGroupOf } from '../../../../shared/custom-models'
 import { LANGUAGE_CODES } from '../../../../shared/languages'
 import { isCloudModelDisabled, isModelEnabled, modelPolicyKey, modelPolicyOf } from '../../../../shared/model-policy'
-import { sourcePreset, modelWorkspaceSchema, type ModelWorkspace, type WorkspaceConnection } from '../../../../shared/model-workspace'
+import { sourcePreset, modelWorkspaceSchema, workspaceOcrBinding, type ModelWorkspace, type WorkspaceConnection } from '../../../../shared/model-workspace'
 import { ALIYUN_ASR_MODELS, DEFAULT_SETTINGS, MINIMAX_RECOGNITION_MODELS, MIMO_TTS_BINDING, REALTIME_S2S_MODELS, SOURCE_LANGUAGE_OPTIONS, defaultRealtimeS2s, type AppSettings, type AppSettingsPatch, type CredentialProvider } from '../../../../shared/settings'
 import { newConnection, templates, type CloudModel, type Connection, type Service } from './cloud-preview-data'
 import { CHATGPT_PLAN_SERVICE } from '../../../../shared/chatgpt-plan'
 import { synthesisVoiceRef } from '../../../../shared/tts/settings-migration'
-import { defaultDesktopS2s, directSpeechSlot, liveService } from '../../../../shared/live-translation'
+import { defaultDesktopS2s, directServiceModel, directSpeechSlot, liveService } from '../../../../shared/live-translation'
 
 export const emptyWorkspace: ModelWorkspace = { connections: [], localSources: {} }
 
@@ -197,14 +197,15 @@ function llmPatch(settings: AppSettings, connection: Connection, previous: Conne
 function fixedPatch(settings: AppSettings, connection: Connection, previous?: Connection): AppSettingsPatch {
   const model = connection.models[0]
   if (connection.capability === 'S2S') {
-    const direct = liveService(connection.service)
+    const direct = directServiceModel(connection.service)
     if (direct) {
       const realtime: NonNullable<AppSettingsPatch['realtime']> = {}
       if (model?.enabled) {
-        if (!previous?.models[0]?.enabled && !defaultDesktopS2s(settings)) realtime.desktopS2sModel = direct.model
+        if (!previous?.models[0]?.enabled && !defaultDesktopS2s(settings)) realtime.desktopS2sModel = direct
       } else {
-        if (settings.realtime?.desktopS2sModel === direct.model) realtime.desktopS2sModel = null
-        if (settings.realtime?.quickS2sModel === direct.model) realtime.quickS2sModel = null
+        if (settings.realtime?.desktopS2sModel === direct) realtime.desktopS2sModel = null
+        if (settings.realtime?.quickS2sModel === direct) realtime.quickS2sModel = null
+        if (settings.realtime?.browserS2sModel === direct) realtime.browserS2sModel = null
       }
       return { realtime }
     }
@@ -242,7 +243,7 @@ function fixedPatch(settings: AppSettings, connection: Connection, previous?: Co
 
 export function workspaceConnectionPatch(settings: AppSettings, connection: Connection, previous?: Connection, removing = false) {
   const preset = sourcePreset(connection.service)
-  const translationProfile = connection.capability === 'MT' && connection.service === 'deepseek'
+  const translationProfile = connection.capability === 'MT' && ['deepseek', 'deepl'].includes(connection.service)
   const speech = astrBotSpeechPreset(connection.service)
   let models = connection.models
   if (translationProfile) {
@@ -264,14 +265,22 @@ export function workspaceConnectionPatch(settings: AppSettings, connection: Conn
   const slot = credentialSlot(previous ?? connection)
   const patch = connection.capability === 'LLM' || translationProfile
     ? llmPatch(settings, connection, previous ?? connection, models)
-    : preset || (connection.service !== 'mimo' && speech) ? {} : fixedPatch(settings, { ...saved, key }, previous)
+    : (preset && connection.capability !== 'S2S') || (connection.service !== 'mimo' && speech) ? {}
+      : fixedPatch(settings, { ...saved, key, models: removing ? [] : models }, previous)
   const workspace = settings.modelWorkspace ?? emptyWorkspace
   const existing = workspace.connections.some(entry => entry.id === saved.id)
   const connections = removing ? workspace.connections.filter(entry => entry.id !== saved.id)
     : existing ? workspace.connections.map(entry => entry.id === saved.id ? saved : entry)
       : [...workspace.connections, saved]
   const managedBindings = new Set(workspace.managedBindings)
-  if (translationProfile) {
+  if (connection.capability === 'OCR') {
+    const binding = workspaceOcrBinding(saved) || (previous && workspaceOcrBinding(previous))
+    if (binding) {
+      const name = modelPolicyKey('ocr', binding)
+      managedBindings.add(name)
+      patch.modelPolicy = { enabled: { [name]: !removing && !!models[0]?.enabled }, defaults: {}, selections: {} }
+    }
+  } else if (translationProfile) {
     managedBindings.add(modelPolicyKey('mt', `mt-custom:${connection.id}`))
     managedBindings.add(modelPolicyKey('llm', `custom:${connection.id}`))
   } else if (connection.capability === 'LLM') {

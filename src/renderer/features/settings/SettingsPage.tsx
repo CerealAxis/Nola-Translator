@@ -3,6 +3,7 @@ import type { ReactNode, Ref } from 'react'
 import { Fieldset } from '@base-ui/react/fieldset'
 
 import type { AppSettings } from '@/bridge'
+import { quickGatewayBinding, sceneModelBinding } from '../../../shared/model-policy'
 import { PageHeader } from '@/components/primitives/PageHeader'
 import { PageLoading } from '@/components/primitives/PageLoading'
 import { Switch, SwitchThumb } from '@/components/ui'
@@ -77,7 +78,8 @@ export function SettingsPage() {
     appearance: <AppearanceTab settings={settings} />,
     storage: <StorageTab settings={settings} />,
     'text-processing': <TextProcessingTab route={route} />,
-    prompts: <PromptEditor headingActionTarget={headingActionTarget} />,
+    prompts: <PromptEditor headingActionTarget={headingActionTarget}
+      mtBinding={quickGatewayBinding(settings, 'mt') || sceneModelBinding(settings, 'mt')} />,
     help: <MoreTab />,
     browser: <BrowserTab />,
     developer: import.meta.env.DEV ? <DeveloperTab /> : null,
@@ -95,7 +97,12 @@ export function SettingsPage() {
   return (
     <section className="settings-page" ref={page} aria-labelledby="settings-heading">
       {!processingSubpage && (
-        <PageHeader titleId="settings-heading" title={t(SETTINGS_NAVIGATION[active].label)} actions={headingAction} />
+        <PageHeader
+          titleId="settings-heading"
+          title={t(SETTINGS_NAVIGATION[active].label)}
+          subtitle={active === 'browser' ? t('browser.pageDescription') : undefined}
+          actions={headingAction}
+        />
       )}
       <div className="settings-panels">
         {panels?.[active]}

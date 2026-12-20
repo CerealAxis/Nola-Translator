@@ -1,7 +1,6 @@
 """Image stages using the host's installed visual resources."""
 from __future__ import annotations
 
-from contextlib import asynccontextmanager
 from copy import deepcopy
 import asyncio
 import math
@@ -16,7 +15,6 @@ from ...models.ocr_catalog import COMIC_DETECTOR_SPECS, RFDETR_SEG_SPECS
 from ...optional_components import opencv
 from .schemas import Style
 
-RESOURCE_WAIT_SECONDS = 30
 COMIC_DETECTORS = {'rtdetr': COMIC_DETECTOR_SPECS, 'rfdetr-seg': RFDETR_SEG_SPECS}
 AUTOMATIC_COMIC_DETECTORS = (
   COMIC_DETECTOR_SPECS[0], RFDETR_SEG_SPECS[0],
@@ -25,11 +23,18 @@ AUTOMATIC_COMIC_DETECTORS = (
 
 
 def ppocr_model(owner, language, detector=False):
-  from ...models.ocr_catalog import OCR_SPECS, OCR_LANGUAGES
+  from ...models.ocr_catalog import OCR_SPECS, OCR_LANGUAGES, PPOCRV6_DETECTOR, PPOCRV6_ONNX_SPECS
   if owner is None:
     raise ValueError('ocrUnavailable')
+  if detector and owner.available(PPOCRV6_DETECTOR):
+    return PPOCRV6_DETECTOR.model_id
+  if not detector:
+    tiny, small, medium = PPOCRV6_ONNX_SPECS
+    for spec in (small, tiny, medium):
+      if owner.available(spec) and (language == 'auto' or language in OCR_LANGUAGES[spec.model_id]):
+        return spec.model_id
   candidates = [spec for name, spec in OCR_SPECS.items() if name.startswith('pp-ocrv5-')
-    and owner.models.is_installed(spec)
+    and owner.available(spec)
     and (detector or language == 'auto' or language in OCR_LANGUAGES.get(name, ()))]
   if not candidates:
     raise ValueError('ocrUnavailable')
@@ -43,31 +48,15 @@ def inpaint_model(owner):
   if owner is None:
     raise ValueError('inpaintUnavailable')
   for spec in (LAMA_MANGA_ONNX, LAMA_MANGA):
-    if owner.models.is_installed(spec):
+    if owner.available(spec):
       return spec.model_id
   raise ValueError('inpaintUnavailable')
 
 
-@asynccontextmanager
-async def resource(owner, resource_id):
+def resource(owner, resource_id):
   if owner is None:
     raise ValueError('ocrUnavailable')
-  instance = owner.variant(resource_id)
-  try:
-    await asyncio.wait_for(instance.lease.acquire(), timeout=RESOURCE_WAIT_SECONDS)
-  except TimeoutError as error:
-    raise ValueError('resourceBusy') from error
-  try:
-    owned = not instance._loaded
-    try:
-      if owned:
-        await instance.load()
-      yield instance
-    finally:
-      if owned:
-        await instance.release()
-  finally:
-    instance.lease.release()
+  return owner.vision.resource(resource_id)
 
 
 def pixels(image):
@@ -110,7 +99,7 @@ def comic_detector(owner, language, choice):
   specs = AUTOMATIC_COMIC_DETECTORS if choice == 'auto' else COMIC_DETECTORS[choice]
   if owner is not None:
     for spec in specs:
-      if owner.models.is_installed(spec):
+      if owner.available(spec):
         return spec.model_id
   if choice == 'auto':
     return ppocr_model(owner, language, detector=True)
@@ -373,7 +362,7 @@ async def detect(owner, image, config, existing):
   model = comic_detector(owner, config['sourceLanguage'], config['detector'])
   async with resource(owner, model) as detector:
     quads = await detector.detect_comic(pixels(image))
-    polygons = await detector.detect_comic_polygons(pixels(image)) if model.startswith('pp-ocrv5-') and hasattr(detector,'detect_comic_polygons') else []
+    polygons = await detector.detect_comic_polygons(pixels(image)) if model.startswith('pp-ocrv') and hasattr(detector,'detect_comic_polygons') else []
     bubbles = deepcopy(getattr(detector,'bubble_quads',None))
   block_detector = any(model == spec.model_id for spec in AUTOMATIC_COMIC_DETECTORS)
   grouped_lines = []
@@ -496,7 +485,7 @@ async def recognize(owner, image, config, regions):
   from ...models.ocr_catalog import BABERU_OCR, MANGA_OCR
   source = config['sourceLanguage']
   use_baberu = (config['ocr'] == 'auto' and source in ('auto', 'zh', 'zh-Hant', 'ja', 'en')
-    and owner is not None and owner.models.is_installed(BABERU_OCR))
+    and owner is not None and owner.available(BABERU_OCR))
   groups = {}
   for region in regions:
     if region.get('locked') or region.get('ignored'):
@@ -507,7 +496,7 @@ async def recognize(owner, image, config, regions):
     choice = config['ocr']
     if choice == 'auto':
       manga = (config['sourceLanguage'] in ('ja', 'auto') and region['style']['direction'] == 'vertical-rl'
-        and owner is not None and owner.models.is_installed(MANGA_OCR))
+        and owner is not None and owner.available(MANGA_OCR))
       choice = 'manga-ocr' if manga else 'ppocr'
     model = 'manga-ocr-onnx' if choice == 'manga-ocr' else ppocr_model(owner, config['sourceLanguage'])
     groups.setdefault(model, []).append(region)

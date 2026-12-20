@@ -1267,7 +1267,8 @@ html[data-reduce-motion="true"] .nola-live-dot {
  * `?overlay=1`, before `<body>` is parsed.
  */
 
-html.is-overlay body {
+html.is-overlay body,
+html.is-overlay #root {
   background: transparent;
 }
 

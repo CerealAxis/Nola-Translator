@@ -137,7 +137,7 @@ async fn models(State(app): State<AppHandle>) -> Json<Value> {
         };
         let mut model = json!({"id":format!("nola-{kind}"),"object":"model","created":0,"owned_by":"nola","capabilities":[kind]});
         if kind == "tts" {
-            let voices = speech(
+            let voices = super::dispatch(
                 &app,
                 &json!({"model":binding,"kind":kind,"id":Uuid::new_v4()}),
                 true,
@@ -332,19 +332,86 @@ fn pcm(wav: &[u8]) -> Api<&[u8]> {
     Err(FAILED)
 }
 
-fn encode(kind: &str, data: &Value, result: &Value, id: &str) -> Api<Response> {
+async fn convert_speech(app: &AppHandle, bytes: &[u8], source: &str, target: &str) -> Api<Vec<u8>> {
+    use std::process::Stdio;
+    use tokio::io::AsyncWriteExt;
+    let mut cmd = tokio::process::Command::new(crate::media::ffmpeg(app).map_err(|_| FAILED)?);
+    #[cfg(windows)]
+    cmd.creation_flags(0x08000000);
+    let mut child = cmd
+        .kill_on_drop(true)
+        .args([
+            "-v",
+            "error",
+            "-protocol_whitelist",
+            "pipe",
+            "-f",
+            source,
+            "-i",
+            "pipe:0",
+            "-vn",
+            "-map_metadata",
+            "-1",
+            "-fflags",
+            "+bitexact",
+            "-fs",
+            "50331648",
+            "-f",
+            target,
+            "pipe:1",
+        ])
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::null())
+        .spawn()
+        .map_err(|_| FAILED)?;
+    let mut stdin = child.stdin.take().ok_or(FAILED)?;
+    let write = async move { stdin.write_all(bytes).await };
+    let (_, output) = tokio::time::timeout(Duration::from_secs(60), async {
+        tokio::try_join!(write, child.wait_with_output())
+    })
+    .await
+    .map_err(|_| FAILED)?
+    .map_err(|_| FAILED)?;
+    let mut data = output.stdout;
+    if !output.status.success() || data.is_empty() || data.len() >= 48 * 1024 * 1024 {
+        return Err(FAILED);
+    }
+    if target == "wav" {
+        // FFmpeg cannot seek back to finalize the two sizes when writing to a pipe.
+        if data.get(36..40) != Some(b"data") || data.len() <= 44 {
+            return Err(FAILED);
+        }
+        let len = data.len() as u32;
+        data[4..8].copy_from_slice(&(len - 8).to_le_bytes());
+        data[40..44].copy_from_slice(&(len - 44).to_le_bytes());
+    }
+    Ok(data)
+}
+
+async fn encode(
+    app: &AppHandle,
+    kind: &str,
+    data: &Value,
+    result: &Value,
+    id: &str,
+) -> Api<Response> {
     if kind == "tts" {
         let format = data["response_format"].as_str().unwrap_or("mp3");
-        let prefix = if format == "mp3" {
-            "data:audio/mpeg;base64,"
-        } else {
-            "data:audio/wav;base64,"
-        };
-        let audio = result["audio"]
+        let (mime, audio) = result["audio"]
             .as_str()
-            .and_then(|s| s.strip_prefix(prefix))
+            .and_then(|s| s.split_once(','))
             .ok_or(FAILED)?;
-        let bytes = STANDARD.decode(audio).map_err(|_| FAILED)?;
+        let source = match mime {
+            "data:audio/mpeg;base64" => "mp3",
+            "data:audio/wav;base64" => "wav",
+            _ => return Err(FAILED),
+        };
+        let target = if format == "mp3" { "mp3" } else { "wav" };
+        let mut bytes = STANDARD.decode(audio).map_err(|_| FAILED)?;
+        if target != source {
+            bytes = convert_speech(app, &bytes, source, target).await?;
+        }
         let (mime, bytes) = match format {
             "pcm" => ("application/octet-stream", pcm(&bytes)?.to_vec()),
             "mp3" => ("audio/mpeg", bytes),
@@ -425,15 +492,12 @@ async fn infer(State(app): State<AppHandle>, req: HttpRequest) -> Api<Response> 
             input
         }
     };
+    super::inference::check_enabled(&app, kind, &model).map_err(|_| FAILED)?;
     let mut entry = Request::begin(&app, kind, &model).ok_or(BUSY)?;
     payload["kind"] = json!(kind);
     payload["model"] = json!(model);
     payload["id"] = json!(entry.id);
-    let mut result = if kind == "tts" {
-        speech(&app, &payload, false).await
-    } else {
-        services::direct(&app, &payload, false).await
-    };
+    let mut result = super::dispatch(&app, &payload, false).await;
     if kind == "mt"
         && result.as_ref().map_or(true, |r| {
             r["text"].as_str().is_none_or(|v| v.trim().is_empty())
@@ -447,15 +511,20 @@ async fn infer(State(app): State<AppHandle>, req: HttpRequest) -> Api<Response> 
                 .as_array()
                 .is_some_and(|a| a.iter().any(|m| m["binding"] == backup))
             {
+                entry.status = "failed";
+                drop(entry);
+                super::inference::check_enabled(&app, "mt", backup).map_err(|_| FAILED)?;
+                entry = Request::begin(&app, "mt", backup).ok_or(BUSY)?;
                 payload["model"] = json!(backup);
-                payload["id"] = json!(Uuid::new_v4());
-                result = services::direct(&app, &payload, false).await;
+                payload["id"] = json!(entry.id);
+                result = super::dispatch(&app, &payload, false).await;
             }
         }
     }
-    let response = result
-        .map_err(|_| FAILED)
-        .and_then(|value| encode(kind, &data, &value, &entry.id));
+    let response = match result {
+        Ok(value) => encode(&app, kind, &data, &value, &entry.id).await,
+        Err(_) => Err(FAILED),
+    };
     entry.status = if response.is_ok() {
         "completed"
     } else {

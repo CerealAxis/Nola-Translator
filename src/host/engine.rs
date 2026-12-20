@@ -5,7 +5,7 @@ use std::{
     path::{Path, PathBuf},
     process::Stdio,
     sync::{
-        atomic::{AtomicBool, Ordering},
+        atomic::{AtomicBool, AtomicU64, Ordering},
         Arc,
     },
     time::Duration,
@@ -542,7 +542,10 @@ pub async fn handle(app: &AppHandle, ch: &str, args: &[Value]) -> Reply {
     }
 }
 
+pub(crate) static COMPUTE_REVISION: AtomicU64 = AtomicU64::new(1);
+
 struct Backend {
+    compute_revision: u64,
     id: String,
     child: Child,
     address: String,
@@ -606,13 +609,29 @@ pub async fn backend(
             async move { while let Ok(Some(_)) = lines.next_line().await {} },
         );
         *slot = Some(Backend {
+            compute_revision: 0,
             id,
             child,
             address,
             token,
         });
     }
-    let worker = slot.as_ref().unwrap();
+    let worker = slot.as_mut().unwrap();
+    let revision = COMPUTE_REVISION.load(Ordering::Acquire);
+    if worker.compute_revision != revision {
+        let settings = crate::settings(app);
+        if let Some(compute) = settings["compute"].as_object() {
+            response(
+                app.state::<Desktop>()
+                    .client
+                    .put(format!("http://{}/api/v2/gateway/compute", worker.address))
+                    .bearer_auth(&worker.token)
+                    .json(compute),
+            )
+            .await?;
+        }
+        worker.compute_revision = revision;
+    }
     Ok(app
         .state::<Desktop>()
         .client
@@ -633,6 +652,52 @@ pub(crate) async fn backend_instance(app: &AppHandle) -> Result<String, String> 
         .ok_or_else(|| "realtimeBackendUnavailable".into())
 }
 
+// Native inference commands return a single cause to the desktop. Preserve the
+// specific reason before falling back to the broad v2 transport code.
+pub(crate) fn inference_error_code(error: &Value) -> Option<&'static str> {
+    let stage = error["stage"].as_str().unwrap_or_default();
+    let reason = error["message_key"].as_str().unwrap_or_default();
+    let provider = error["provider_code"].as_str().unwrap_or_default();
+    match (stage, reason, provider) {
+        (_, "gateway.WORKER_OOM", _) | (_, _, "memory_budget") => Some("modelOutOfMemory"),
+        ("asr", "pipeline.recognitionOutputLimit", _) | ("asr", _, "output_limit") => Some("recognitionOutputLimit"),
+        ("mt", _, "output_limit") => Some("translationOutputTooLong"),
+        (_, "gateway.MODEL_INTEGRITY", _) => Some("modelWeightsInvalid"),
+        (_, "gateway.MODEL_NOT_INSTALLED", _) => Some("modelMissing"),
+        (_, "gateway.LOAD_FAILED", _) => Some("modelLoadFailed"),
+        (_, "gateway.RESOURCE_EXHAUSTED", _) => Some("resourceUnavailable"),
+        (_, "gateway.LEASE_CONFLICT", _) => Some("resourceBusy"),
+        (_, "gateway.WORKER_EXITED", _) => Some("engineTransportUnavailable"),
+        (_, "glossaryBudgetExceeded", _) | (_, _, "glossaryBudgetExceeded") => Some("glossaryBudgetExceeded"),
+        (_, "glossaryUnsupported", _) | (_, _, "glossaryUnsupported") => Some("glossaryUnsupported"),
+        (_, _, "authentication_failed") => Some("invalidCredential"),
+        ("asr", "pipeline.recognitionClosed", _) => Some("recognitionClosed"),
+        ("asr", "pipeline.recognitionTimeout", _) => Some("recognitionTimeout"),
+        ("asr", "pipeline.recognitionUnauthorized", _) => Some("invalidCredential"),
+        ("asr", "pipeline.recognitionInsufficientBalance", _) => Some("cloudRecognitionInsufficientBalance"),
+        ("asr", "pipeline.recognitionRateLimited", _) => Some("cloudRecognitionRateLimited"),
+        ("asr", "pipeline.recognitionNetworkError", _) => Some("recognitionNetworkUnavailable"),
+        ("asr", "pipeline.finalRecognitionQueueFull" | "pipeline.recognitionBufferOverflow", _) => Some("recognitionBufferOverflow"),
+        ("asr", "gateway.TIMEOUT", _) | ("asr", _, "request_timeout") => Some("recognitionTimeout"),
+        ("asr", _, "rate_limited") => Some("cloudRecognitionRateLimited"),
+        ("asr", _, "network_unavailable") => Some("recognitionNetworkUnavailable"),
+        ("asr", "gateway.PROVIDER_ERROR", _) => Some("recognitionFailed"),
+        ("mt", "gateway.TIMEOUT", _) | ("mt", _, "request_timeout") => Some("translationTimeout"),
+        ("mt", _, "rate_limited") => Some("translationRateLimited"),
+        ("mt", _, "network_unavailable") => Some("translationNetworkUnavailable"),
+        ("mt", "translation.failed" | "gateway.PROVIDER_ERROR", _) => Some("translationFailed"),
+        ("tts", "gateway.synthesisFailed" | "gateway.PROVIDER_ERROR", _) => Some("synthesisFailed"),
+        ("playback", "pipeline.playbackUnknown", _) => Some("playbackUnconfirmed"),
+        ("playback", "s2sAudioResponseFailed", _) => Some("synthesisFailed"),
+        ("playback", "s2sPlaybackAckTimeout", _) => Some("playbackUnconfirmed"),
+        ("playback", "s2sAudioOwnerDetached" | "s2sAudioOwnerMissing" | "s2sAudioSinkFailed", _) => Some("audioPlaybackUnavailable"),
+        ("playback", _, _) if error["code"] == "PROTOCOL_ERROR" => Some("protocolValidationFailed"),
+        ("asr", _, _) if error["scope"] == "task" => Some("recognitionFailed"),
+        ("mt", _, _) if error["scope"] == "task" => Some("translationFailed"),
+        _ => None,
+    }
+}
+
 pub async fn response(request: reqwest::RequestBuilder) -> Reply {
     let response = request.send().await.map_err(|e| e.to_string())?;
     let code = response.status();
@@ -643,8 +708,8 @@ pub async fn response(request: reqwest::RequestBuilder) -> Reply {
     if code.is_success() {
         Ok(body)
     } else {
-        Err(body["error"]["code"]
-            .as_str()
+        Err(inference_error_code(&body["error"])
+            .or(body["error"]["code"].as_str())
             .or(body["detail"].as_str())
             .unwrap_or("backendError")
             .to_string())

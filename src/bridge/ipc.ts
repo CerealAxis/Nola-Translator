@@ -13,7 +13,7 @@ import { bootBrowser, browserInvoke } from './browser'
 import { realtimeInvoke, onPlayback } from './realtime'
 import { meetingInvoke } from './meeting'
 import { comicInvoke } from './comic'
-import { gatewayInvoke } from './gateway'
+import { gatewayInvoke, gatewayRequest } from './gateway'
 import { workbenchInvoke } from './workbench'
 import { desktopAppearanceData, desktopAppearanceVariables, type DesktopAppearanceBoot } from '../shared/desktop-appearance'
 import { normalizeSettings } from '../shared/settings-normalization'
@@ -82,9 +82,9 @@ function off(channel: string, fn: Listener) {
 async function call(channel: string, args: unknown[]) {
   if (channel.startsWith('game:')) return gameInvoke(channel, args, call)
   if (channel.startsWith('screen:')) return screenInvoke(channel, args, call)
-  if (channel.startsWith('voices:') || (channel === 'app:direct-model' && (args[0] as { kind?: string })?.kind === 'tts')) {
-    return voiceInvoke(channel, args, rawInvoke)
-  }
+  if (channel === 'app:language-model:cancel') return gatewayInvoke('model-gateway:cancel', args, rawInvoke)
+  if (channel === 'voices:preview' || channel === 'voices:read') return gatewayInvoke(channel, args, rawInvoke)
+  if (channel.startsWith('voices:')) return voiceInvoke(channel, args, rawInvoke)
   if (channel.startsWith('model-gateway:') && channel !== 'model-gateway:open-performance-monitor') {
     return gatewayInvoke(channel, args, rawInvoke)
   }
@@ -124,9 +124,12 @@ export async function request(channel: string, ...args: unknown[]) {
   if (channel.startsWith('realtime:') || ['engine:start-session', 'engine:set-session-paused', 'engine:stop-session',
     'engine:control-speech', 'engine:resolve-playback'].includes(channel)) return realtimeInvoke(channel, args, call)
   if (channel.startsWith('meeting-mode:')) return meetingInvoke(channel, args, call)
-  if (['cloud-model:list', 'cloud-model:probe', 'cloud-model:chatgpt-plan', 'hub:model-card',
-    'app:agent-workspace', 'language-model:comics', 'document:print-text', 'app:direct-model',
-    'app:language-model:stream', 'app:language-model:cancel', 'app:language-model:audio-result'].includes(channel)) {
+  if (['model-gateway:probe', 'model-gateway:request', 'model-gateway:stream',
+    'app:language-model:cancel', 'app:language-model:audio-result'].includes(channel)) {
+    return gatewayRequest(channel, args, call)
+  }
+  if (['cloud-model:list', 'cloud-model:chatgpt-plan', 'hub:model-card',
+    'app:agent-workspace', 'language-model:comics', 'document:print-text'].includes(channel)) {
     return workbenchInvoke(channel, args, call)
   }
   if (channel === 'meeting:recognize-recording') {

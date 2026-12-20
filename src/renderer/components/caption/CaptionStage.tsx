@@ -40,6 +40,7 @@ export interface CaptionStageProps {
   interim?: CaptionMessage | null
   sourceOnly?: boolean
   live?: boolean
+  followOutput?: boolean
   activeSegmentId?: string
   paused?: boolean
   emptyState?: ReactNode
@@ -87,7 +88,7 @@ export function CaptionSpeakerAvatar({ number, label, hidden = false }: { number
 
 export function CaptionStage({
   onSeek, rowTools, sides, recordId, targetLanguage, untimed, speakers, onAssign,
-  segments, interim, sourceOnly = false, live = true, activeSegmentId, paused = false, emptyState, showSpeaker = true,
+  segments, interim, sourceOnly = false, live = true, followOutput = live, activeSegmentId, paused = false, emptyState, showSpeaker = true,
 }: CaptionStageProps) {
   const { t } = useI18n()
   const copy = useMeetingCopy()
@@ -142,7 +143,7 @@ export function CaptionStage({
         <Badge variant="warning">{t('workspace.paused')}</Badge>
       </div> : null}
       {rows.length ? (
-        <MessageScrollerProvider autoScroll={live && !paused && !selecting} defaultScrollPosition={live ? 'end' : 'start'}>
+        <MessageScrollerProvider autoScroll={followOutput && !paused && !selecting} defaultScrollPosition={followOutput ? 'end' : 'start'}>
           <MessageScroller>
             <MessageScrollerViewport ref={scrollRef} className="nola-caption-scroll" aria-label={t('meeting.conversation')}>
               <MessageScrollerContent className="nola-caption-messages" role="list" aria-live="off">

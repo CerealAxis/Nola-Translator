@@ -45,6 +45,7 @@ class TtsPipeline:
         deadline_s: float = 30.0,
         provider_options: dict[str, str] | None = None,
         latency_detection: bool = False,
+        live: bool = False,
     ) -> None:
         self.gateway, self.queue = gateway, queue
         self.pipeline_id, self.epoch = pipeline_id, epoch
@@ -54,6 +55,7 @@ class TtsPipeline:
         self.event_sink, self.deadline_s = event_sink, deadline_s
         self.provider_options = provider_options or {}
         self.latency_detection = latency_detection
+        self.live = live
         self._owner_id: str | None = None
         self._sink: PlaybackSink | None = None
         self._synth_wake = asyncio.Event()
@@ -168,8 +170,11 @@ class TtsPipeline:
                 if job.synthesis_attempt < 2 and retryable:
                     self.queue.retry(job.job_id)
                 else:
+                    blocked = isinstance(error, GatewayError) and error.blocks_inference
                     self._failures[job.job_id] = ErrorPayload(
-                        code="SYNTHESIS_FAILED", stage="tts", message_key="gateway.synthesisFailed",
+                        code="SYNTHESIS_FAILED", stage="tts",
+                        message_key=f"gateway.{error.code.value}" if blocked else "gateway.synthesisFailed",
+                        safe_details={"unavailable": blocked},
                         provider_code=error.provider_code if isinstance(error, GatewayError) else None,
                         retryable=retryable,
                     )
@@ -194,6 +199,16 @@ class TtsPipeline:
             blocked = self.queue.blocked_job()
             if blocked:
                 state, job = blocked
+                if self.live and self.queue.skip(job.job_id):
+                    # Delivery may already have started. Never replay unconfirmed audio.
+                    failure = self._failures.pop(job.job_id, None) or ErrorPayload(
+                        code="PLAYBACK_UNKNOWN", stage="playback", message_key="pipeline.playbackUnknown",
+                    )
+                    await self._emit("synthesis_state", {
+                        **self._state(job, "cancelled"),
+                        "failure": failure.model_copy(update={"scope": "task"}).model_dump(mode="json"),
+                    })
+                    continue
                 key = (state, job.job_id, job.synthesis_attempt, self._attachment)
                 if key != last_blocked:
                     payload = self._state(job, state)

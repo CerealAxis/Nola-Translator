@@ -43,9 +43,11 @@ class _OnnxSeq2SeqBundle:
 class OnnxMadladTranslationRuntime(TransformersTranslationRuntime):
     model_label = "MADLAD-400 ONNX sequence-to-sequence"
 
-    def __init__(self, model_dir, *, context_size=2048, allow_cpu_fallback=True, **options):
+    def __init__(self, model_dir, *, context_size=8192, max_new_tokens=None, allow_cpu_fallback=True, **options):
         super().__init__(model_dir, **options)
         self.context_size = context_size
+        self.max_new_tokens = max_new_tokens
+        self.generation_options = {} if max_new_tokens is None else {"max_new_tokens": max_new_tokens}
         self.allow_cpu_fallback = allow_cpu_fallback
 
     @property
@@ -100,11 +102,12 @@ class OnnxMadladTranslationRuntime(TransformersTranslationRuntime):
                 failures.append(f"{providers[0]}: {type(error).__name__}: {error}")
         raise RuntimeError("; ".join(failures) or "No ONNX execution provider is available")
 
-    @staticmethod
-    def _onnx_generate(bundle: _OnnxSeq2SeqBundle, text: str, target: str, limit: int) -> str:
+    def _onnx_generate(self, bundle: _OnnxSeq2SeqBundle, text: str, target: str, limit: int) -> str:
         import numpy as np
 
         encoded = bundle.tokenizer.encode(madlad_prompt(text, target), add_special_tokens=True)
+        if len(encoded.ids) > self.context_size:
+            raise ValueError("Translation exceeds the model context window")
         input_ids = np.asarray([encoded.ids], dtype=np.int64)
         attention_mask = np.asarray([encoded.attention_mask], dtype=np.int64)
         encoder_inputs = {item.name for item in bundle.encoder.get_inputs()}
@@ -136,9 +139,11 @@ class OnnxMadladTranslationRuntime(TransformersTranslationRuntime):
         bundle = self._bundle
         assert bundle is not None
         if isinstance(bundle, _OnnxSeq2SeqBundle):
-            return [self._onnx_generate(bundle, text, target, min(512, self.context_size)) for text in texts]
+            return [self._onnx_generate(bundle, text, target, self.max_new_tokens or self.context_size) for text in texts]
         inputs = bundle.tokenizer([madlad_prompt(text, target) for text in texts], return_tensors="pt", padding=True)
-        output = bundle.model.generate(**inputs, max_new_tokens=min(512, self.context_size), do_sample=False)
+        if inputs["input_ids"].shape[1] > self.context_size:
+            raise ValueError("Translation exceeds the model context window")
+        output = bundle.model.generate(**inputs, do_sample=False, **self.generation_options)
         return [item.strip() for item in bundle.tokenizer.batch_decode(output, skip_special_tokens=True)]
 
     def _translate_batch_locked(self, texts, source, target):

@@ -2,7 +2,7 @@ import { useEffect } from 'react'
 import type { ResourceRecord } from '@/bridge'
 import { actions, stores } from '@/store'
 import { useI18n } from '@/i18n'
-import { notifyInfo, notifyRetryableFailure, notifySuccess, notifyWarning, type NotifyOptions } from '@/components/primitives/notify'
+import { notifyInfo, notifyRetryableFailure, notifySuccess, type NotifyOptions } from '@/components/primitives/notify'
 import { pathOf, settingsPath } from '@/routes'
 import { supportErrorCodeForCause } from '../../../shared/error-catalog'
 
@@ -42,7 +42,7 @@ export function notifyModelRemoveFailure(record: Pick<ResourceRecord, 'resourceI
   })
 }
 
-/** Observe terminal transitions outside the models page so navigation cannot hide notifications. */
+/** Keep background download failures in the download list while other features are in use. */
 export function ModelDownloadNotice() {
   const { t } = useI18n()
   useEffect(() => {
@@ -91,9 +91,9 @@ export function ModelDownloadNotice() {
         const wasInstalling = (prior?.state === 'running' &&
           (prior.phase === 'resolve' || prior.phase === 'download' || prior.phase === 'verify' || prior.phase === 'install')) || prior?.state === 'cancelling'
         if (!wasInstalling) continue
-        if (record.state === 'failed') notifyFailure(record, t)
+        if (record.state === 'failed' && prior?.state !== 'cancelling' &&
+          [pathOf('models'), pathOf('downloads')].some(path => window.location.hash.startsWith(path))) notifyFailure(record, t)
         if (record.state === 'idle' && record.installed) notifySuccess(t('models.downloadComplete', { name: record.name }))
-        if (record.state === 'idle' && !record.installed) notifyWarning(t('models.downloadCancelled', { name: record.name }))
       }
     })
   }, [t])

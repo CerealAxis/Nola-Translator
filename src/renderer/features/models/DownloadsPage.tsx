@@ -85,7 +85,7 @@ export default function DownloadsPage() {
 
   return (
     <div className="flex flex-1 flex-col gap-4">
-      <PageHeader title={t('nav.downloads')} />
+      <PageHeader title={t('nav.downloads')} subtitle={t('models.downloadsDescription')} />
       <DownloadSourceDialog record={downloadTarget} onClose={() => setDownloadTarget(null)} onSelect={source => {
         const target = downloadTarget
         setDownloadTarget(null)

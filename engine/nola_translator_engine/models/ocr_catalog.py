@@ -41,6 +41,13 @@ MANGA_OCR_ID = "manga-ocr-onnx"
 BABERU_OCR_ID = "baberu-ocr-onnx"
 BABERU_OCR_FP16_ID = "baberu-ocr-onnx-fp16"
 PPOCRV6_ID = "pp-ocrv6-medium-onnx"
+PPOCRV6_DETECTOR_ID = "pp-ocrv6-tiny-det-onnx"
+PPOCRV6_DETECTOR = ModelSpec(
+    model_id=PPOCRV6_DETECTOR_ID, directory=PPOCRV6_DETECTOR_ID,
+    repo="PaddlePaddle/PP-OCRv6_tiny_det_onnx", revision="2ba1506c0380b8f0b03dd142459aac66d4421f6c",
+    files=(FileEntry("inference.onnx", 1_780_590,
+                     "193bab7a04fca699a6c82e6abb5b81bdb28177f0abd4062552b04908dafb19f8"),),
+)
 PADDLEOCR_VL_ID = "paddleocr-vl-1.6-onnx"
 PADDLEOCR_VL_GENERATION_CONFIG = (
     b'{\n'
@@ -412,7 +419,8 @@ OCR_VARIANTS = tuple(
     ) for group, (size, digest) in OCR_VARIANT_FILES.items()
 )
 OCR_SPECS = {spec.model_id: spec for spec in (
-    PP_OCRV5_MOBILE, *OCR_VARIANTS, MANGA_OCR, *BABERU_OCR_SPECS, *PPOCRV6_SPECS, PADDLEOCR_VL, HUNYUAN_OCR, HUNYUAN_OCR_PYTORCH
+    PP_OCRV5_MOBILE, *OCR_VARIANTS, MANGA_OCR, *BABERU_OCR_SPECS, *PPOCRV6_SPECS, PPOCRV6_DETECTOR,
+    PADDLEOCR_VL, HUNYUAN_OCR, HUNYUAN_OCR_PYTORCH
 )}
 OCR_LANGUAGES = {OCR_RESOURCE_ID: ("zh", "zh-Hant", "en", "ja", "ko"), **{
     spec.model_id: OCR_GROUP_LANGUAGES[group] for spec, group in zip(OCR_VARIANTS, OCR_VARIANT_FILES)
@@ -421,6 +429,7 @@ OCR_LANGUAGES[MANGA_OCR_ID] = ("ja",)
 PPOCRV6_TINY_LANGUAGES = ("zh", "zh-Hant", "en", *OCR_GROUP_LANGUAGES["latin"])
 PPOCRV6_MULTILINGUAL_LANGUAGES = (*PPOCRV6_TINY_LANGUAGES, "ja")
 OCR_LANGUAGES.update({
+    PPOCRV6_DETECTOR_ID: (),
     HUNYUAN_OCR.model_id: ("zh", "en"),
     HUNYUAN_OCR_PYTORCH.model_id: ("zh", "en"),
     **{model_id: ("ja", "zh", "zh-Hant", "ko", "en") for model_id in BABERU_OCR_IDS},
@@ -433,6 +442,7 @@ OCR_NAMES = {OCR_RESOURCE_ID: "PP-OCRv5 mobile (CJK)", **{
 }}
 OCR_NAMES[MANGA_OCR_ID] = "Manga OCR (Japanese)"
 OCR_NAMES.update({
+    PPOCRV6_DETECTOR_ID: "PP-OCRv6 Text Detector",
     HUNYUAN_OCR_PYTORCH.model_id: PRESET_NAMES[HUNYUAN_OCR_PYTORCH.model_id],
     HUNYUAN_OCR.model_id: PRESET_NAMES[HUNYUAN_OCR.model_id],
     **BABERU_OCR_NAMES,

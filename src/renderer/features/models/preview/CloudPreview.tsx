@@ -13,7 +13,7 @@ import { presetVoiceId } from '../../../../shared/tts/settings-migration'
 import { ttsText } from '@/i18n/tts-ui'
 import { astrBotSpeechPreset } from '../../../../shared/astrbot-speech-presets'
 import { sourcePreset } from '../../../../shared/model-workspace'
-import { liveService } from '../../../../shared/live-translation'
+import { liveService, validAzureSpeechEndpoint } from '../../../../shared/live-translation'
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react'
 import { notifyError, notifyInfo, notifySuccess } from '@/components/primitives/notify'
 import { Box, Download, Eye, EyeOff, Image, Pencil, Plus, Trash2 } from 'lucide-react'
@@ -163,7 +163,7 @@ export function CloudDetails({ connection, creating, onSave, onCancel, saving, s
     if (!URL.canParse(endpoint)) return false
     const url = new URL(endpoint)
     if (!endpointProtocols.includes(url.protocol) || url.username || url.password) return false
-    if (azureSpeech) return url.pathname.replace(/\/$/, '') === '/stt/speech/universal/v2'
+    if (azureSpeech) return validAzureSpeechEndpoint(endpoint)
     if (connection.service === 'deepl') return url.protocol === 'https:' && url.pathname.replace(/\/$/, '') === '/v2/translate'
     return true
   }
@@ -323,8 +323,8 @@ export function CloudDetails({ connection, creating, onSave, onCancel, saving, s
               } catch { /* The parent displays the save error. */ }
             }}>{t('common.confirm')}</Button>
           </> : <>
-            {!preset && <CloudModelTest key={JSON.stringify([model.id, model.profileId, model.tts?.defaultVoiceRef, connection.endpoint, connection.protocol, connection.workspace, connection.region])}
-              connection={connection} model={model} disabled={Boolean(creating || saving)} />}
+            <CloudModelTest key={JSON.stringify([model.id, model.profileId, model.tts?.defaultVoiceRef, connection.endpoint, connection.protocol, connection.workspace, connection.region])}
+              connection={connection} model={model} disabled={Boolean(creating || saving)} />
             <Button variant="bare" size="icon-sm" disabled={fetchingModels} tooltip={copy('editModel')} aria-label={copy('editModel') + ' ' + model.id} onClick={() => setEditor({ modelId: model.id })}><Pencil /></Button>
             <Button variant="bare" size="icon-sm" tooltip={t('modelsSettingsUi.deleteModel')} aria-label={t('modelsSettingsUi.deleteModel') + ' ' + model.id} onClick={() => setRemoval(model.id)}><Trash2 /></Button>
             <Switch checked={model.enabled} disabled={saving} aria-label={t('workbench.enable') + ' ' + model.id} onCheckedChange={enabled => void saveModel({ ...model, enabled }, model.id)}><SwitchThumb /></Switch>

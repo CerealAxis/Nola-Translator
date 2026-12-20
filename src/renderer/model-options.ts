@@ -52,7 +52,7 @@ export function useScreenLanguageModels({ source, binding, needsOcr = true }: { 
   const ocrBinding = followGatewayBinding(settings, 'ocr')
   const ocrResource = resources.find(resource => resource.kind === 'ocrModel' && `resource:${resource.resourceId}` === ocrBinding)
   const ocrCodes = ocrResource?.languages.length ? ['auto', ...ocrResource.languages]
-    : gateway?.availableModels?.ocr?.find(model => model.binding === ocrBinding)?.sourceLanguages ?? []
+    : catalog.ocr.find(model => model.binding === ocrBinding)?.sourceLanguages ?? []
   const translationSources = configurationOf(translation)?.sourceLanguages ?? translator?.sourceLanguages
   const targetsFor = (from: string) => modelTranslationLanguages(translator, translation, from)
   const sourceLanguages = intersectLanguages(needsOcr ? ocrCodes : translationSources ?? [], translationSources)

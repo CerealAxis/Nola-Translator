@@ -122,9 +122,9 @@ class HyMt2TranslationProvider:
 
 def translation_prompt(text: str, code: str, target_name: str) -> str:
     terms = active_glossary.get()
-    if code == "yue" or terms.startswith("参考下面的翻译"):
-        language = {"yue": "粤语", "zh": "中文", "en": "英语"}.get(code, target_name)
-        return f"{terms}将以下文本翻译为{language}，注意只需要输出翻译后的结果，不要额外解释：\n{text}"
+    if code in ("zh", "yue") or "参考下面的翻译：" in terms:
+        language = {"yue": "粤语", "zh": "简体中文", "en": "英语"}.get(code, target_name)
+        return f"{terms}将以下文本翻译为{language}，注意只需要输出翻译后的结果，不要额外解释：\n\n{text}"
     return (f"{terms}Translate the following text into {target_name}. "
             "Note that you should only output the translated result "
             f"without any additional explanation:\n{text}")

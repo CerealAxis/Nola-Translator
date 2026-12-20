@@ -106,6 +106,7 @@ class TranslationScheduler:
         self._segments: dict[tuple[str, int, str], _Segment] = {}
         self._finals: deque[_Task] = deque()
         self._game_history: deque[tuple[float, str, str]] = deque(maxlen=2)
+        self._translations: dict[str, deque[tuple[str, str]]] = {}
         self._wake = asyncio.Event()
         self._idle = asyncio.Event()
         self._idle.set()
@@ -239,7 +240,7 @@ class TranslationScheduler:
                 matched = self._match(new_source, language, accept_preview=True)
                 task = self._make_task(base_key, state, language, "final", matched)
             except Exception as error:
-                await self._emit("error", self._error_event_payload(segment_id, error))
+                await self._emit("error", self._error_event_payload(segment_id, error, language))
                 continue
             self._finals.append(task)
         if self._finals:
@@ -327,6 +328,7 @@ class TranslationScheduler:
             if provisional is not None and provisional[1] == task.fingerprint:
                 await self._commit(task, provisional[0], game_source=provisional[3])
                 return
+        primary_blocked = not self.fallback_model_id
         try:
             request = self._request(task.source, task.key[3], accept_preview=True)
             final = task.task_class == "final"
@@ -353,9 +355,11 @@ class TranslationScheduler:
                     text, task.key[3], source, game_voice=self.text_processing_scene == "game:voice", document=document,
                 ) if use_libraries and self.glossary else []
             deadline = time.monotonic() + (self.final_deadline_s if final else self.preview_deadline_s)
-            scene = self.text_processing_scene if use_libraries else None
+            scene = self.text_processing_scene
             history = [phrase for at, language, phrase in self._game_history
                        if language == task.key[3] and time.monotonic() - at < 30] if scene == "game:voice" else []
+            previous = history if scene == "game:voice" else task.context.get("history", [])
+            committed = dict(self._translations.get(task.key[3], ()))
             ctx = CallContext(
                 operation=Operation.TRANSLATE, task_id=task.task_id,
                 session_id=self._uuid_or_none(self.session_id), pipeline_id=self.pipeline_id,
@@ -366,6 +370,7 @@ class TranslationScheduler:
                     **({"glossary": glossary} if glossary else {}),
                     **({"scene": scene} if scene else {}),
                     **({"gameHistory": history} if history else {}),
+                    **({"translations": [committed.get(line, "") for line in previous]} if previous and committed else {}),
                 },
             )
             arguments = {
@@ -387,9 +392,10 @@ class TranslationScheduler:
                     result = await self.gateway.translate(ctx, **arguments)
                 if not result.text.strip() or not result.is_final:
                     raise ValueError("empty or incomplete translation")
-            except (GatewayError, ValueError):
+            except (GatewayError, ValueError) as primary:
                 if not final or not self.fallback_model_id or not self._current(task, state):
                     raise
+                primary_blocked = isinstance(primary, GatewayError) and primary.blocks_inference
                 arguments["request"] = replace(request, model_id=self.fallback_model_id)
                 if not text_processing.supports_optimization(self.fallback_model_id):
                     processing_active = False
@@ -400,7 +406,10 @@ class TranslationScheduler:
                 ), **arguments)
         except Exception as error:
             if task.task_class == "final" and self._current(task, state):
-                await self._emit("error", self._error_payload(task, error))
+                payload = self._error_payload(task, error)
+                if primary_blocked and isinstance(error, GatewayError) and error.blocks_inference:
+                    payload["error"]["safe_details"]["unavailable"] = True
+                await self._emit("error", payload)
             return
         if not isinstance(result.text, str) or not result.text.strip() or not result.is_final:
             if task.task_class == "final" and self._current(task, state):
@@ -412,12 +421,17 @@ class TranslationScheduler:
             return
         output = result.text.strip()
         if document and processing_active:
-            processed = await text_processing.apply(document, "output", output, source, task.key[3], context=optimization_context)
+            try:
+                processed = await text_processing.apply(document, "output", output, source, task.key[3], context=optimization_context)
+            except Exception as error:
+                if final and self._current(task, state):
+                    await self._emit("error", self._error_payload(task, error))
+                return
             text_processing.report_realtime(document, processed["issues"])
             if not self._current(task, state):
                 return
             output = processed["text"]
-        game_source = text[-160:] if scene == "game:voice" and processing_active else None
+        game_source = text[-160:] if scene == "game:voice" else None
         if task.task_class == "final":
             if started is not None:
                 ready = unix_ms()
@@ -493,6 +507,7 @@ class TranslationScheduler:
             },
         )
         state.committed.add(language)
+        self._translations.setdefault(language, deque(maxlen=3)).append((game_source or task.source["text"], text))
 
     def _make_task(self, base_key: tuple[str, int, str], state: _Segment, language: str, task_class: str, matched: Any) -> _Task:
         document = text_processing.scene_document(self.text_processing_scene, self.model_id)
@@ -559,7 +574,7 @@ class TranslationScheduler:
                     task = self._make_task(key, state, lang, "final" if final else "preview", matched)
                 except Exception as error:
                     if final:
-                        await self._emit("error", self._error_event_payload(key[2], error))
+                        await self._emit("error", self._error_event_payload(key[2], error, lang))
                     continue
                 if final:
                     self._finals.append(task)
@@ -624,12 +639,9 @@ class TranslationScheduler:
         }
 
     def _error_payload(self, task: _Task, error: Exception) -> dict[str, Any]:
-        payload = self._error_event_payload(task.key[2], error, task.task_id)
-        payload["error"]["scope"] = "task"
-        payload["error"]["safe_details"]["target_language"] = task.key[3]
-        return payload
+        return self._error_event_payload(task.key[2], error, task.key[3], task.task_id)
 
-    def _error_event_payload(self, segment_id: str, error: Exception, task_id: str | None = None) -> dict[str, Any]:
+    def _error_event_payload(self, segment_id: str, error: Exception, language: str, task_id: str | None = None) -> dict[str, Any]:
         from ..debug_log import log_exception
 
         correlation_id = error.correlation_id if isinstance(error, GatewayError) else task_id or str(uuid4())
@@ -649,17 +661,17 @@ class TranslationScheduler:
             "error": {
                 "code": "CAPABILITY_MISMATCH" if reason else code,
                 "stage": "mt",
-                "scope": "task" if reason else "pipeline",
+                "scope": "task",
                 "retryable": code == "TRANSLATION_TIMEOUT" or bool(getattr(error, "retryable", False)),
                 "fatal": False,
                 "message_key": reason or (f"gateway.{error.code.value}" if isinstance(error, GatewayError)
                                           and error.code != GatewayErrorCode.PROVIDER_ERROR else "translation.failed"),
                 "correlation_id": correlation_id,
                 "provider_code": provider_code if provider_code in (
-                    "authentication_failed", "rate_limited", "request_timeout", "network_unavailable",
+                    "authentication_failed", "rate_limited", "request_timeout", "network_unavailable", "output_limit", "memory_budget",
                 ) else None,
                 "segment_id": segment_id,
-                "safe_details": {"exception": type(error).__name__},
+                "safe_details": {"exception": type(error).__name__, "target_language": language},
             }
         }
 

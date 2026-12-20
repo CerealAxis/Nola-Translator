@@ -8,7 +8,6 @@ import { sharingLabels } from '../../../shared/sharing-labels'
 import { SettingsRow } from './SettingsRow'
 import { SettingSelect, SettingSwitch, SettingTabs } from './SettingsPage'
 import { StyleSliderRow } from './tabs/BrowserTab'
-import { reportSettingsFailure } from './settingsErrorChannel'
 
 const PRESET_COLORS = ['#F7F7F7', '#D7DEE8', '#87D5FF', '#0D0E10', '#FFFFFF', '#4C9AFF']
 
@@ -39,7 +38,7 @@ export function ObsStyleFields({ style, hasTranslations, write }: {
   useEffect(() => {
     void getBridge()?.settings?.listInstalledFonts?.().then(names => {
       setFonts(names.filter(name => /^[\p{L}\p{M}\p{N} ._()-]{1,128}$/u.test(name)))
-    }).catch(error => reportSettingsFailure(t('suite.actionFailed'), error))
+    }).catch(console.error)
   }, [])
 
   function slider(key: 'maxLines' | 'sourceSize' | 'targetSize' | 'weight' | 'lineHeight' | 'opacity' | 'duration' | 'delay',

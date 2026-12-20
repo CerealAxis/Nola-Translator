@@ -7,7 +7,7 @@ import { useI18n } from '@/i18n'
 import { stores, useStore } from '@/store'
 import { DEFAULT_SETTINGS } from '../../../shared/settings'
 import type { GameSnapshot, GameTranslationBridge } from '../../../shared/game-translation'
-import { CaptionTrack } from '../overlay/CaptionTrack'
+import { CaptionTrack, type TrackLine } from '../overlay/CaptionTrack'
 
 export function GameOverlay({ api, sessionId }: { api: Pick<GameTranslationBridge, 'snapshot' | 'onChanged'>; sessionId: string }) {
   const { t } = useI18n()
@@ -29,6 +29,18 @@ export function GameOverlay({ api, sessionId }: { api: Pick<GameTranslationBridg
   const source = (config.showSource || line.status === 'error') ? line.text : ''
   const target = config.showTranslation && line.status === 'ready' ? line.translation : undefined
   if (!source && !target) return null
+  return <main className="game-overlay" data-slot="game-overlay" aria-label={t('suite.gameTitle')}>
+    <GameOverlayCaption config={config}
+      source={source ? maskSubtitleTracks(wordRules, [{ key: line.id, text: source }], '*', 'game', snapshot?.activeGameId ?? undefined) : []}
+      target={target ? maskSubtitleTracks(wordRules, [{ key: line.id, text: target }], '*', 'game', snapshot?.activeGameId ?? undefined) : []} />
+  </main>
+}
+
+export function GameOverlayCaption({ config, source, target }: {
+  config: typeof DEFAULT_SETTINGS.overlay
+  source: readonly TrackLine[]
+  target: readonly TrackLine[]
+}) {
   const style = {
     '--overlay-background-color': config.backgroundColor,
     '--overlay-background-alpha': `${Math.round(config.backgroundOpacity * 100)}%`,
@@ -37,8 +49,8 @@ export function GameOverlay({ api, sessionId }: { api: Pick<GameTranslationBridg
     '--overlay-font-size': `${config.fontSize}px`, '--overlay-font-weight': config.fontWeight, '--overlay-line-height': config.lineHeight,
     '--overlay-translation-font-size': `${config.translationFontSize}px`, '--overlay-translation-font-weight': config.translationFontWeight, '--overlay-translation-line-height': config.translationLineHeight,
   } as CSSProperties
-  return <main className="game-overlay" data-slot="game-overlay" aria-label={t('suite.gameTitle')} style={style}><div className="game-overlay__caption">
-    {source && <CaptionTrack key={`source:${line.id}`} kind="source" lines={maskSubtitleTracks(wordRules, [{ key: line.id, text: source }], '*', 'game', snapshot?.activeGameId ?? undefined)} maxLines={3} layout="sentence" />}
-    {target && <CaptionTrack key={`translation:${line.id}`} kind="translation" lines={maskSubtitleTracks(wordRules, [{ key: line.id, text: target }], '*', 'game', snapshot?.activeGameId ?? undefined)} maxLines={3} layout="sentence" />}
-  </div></main>
+  return <div className="game-overlay__caption" style={style}>
+    {!!source.length && <CaptionTrack key={`source:${source[0].key}`} kind="source" lines={source} maxLines={3} layout="sentence" />}
+    {!!target.length && <CaptionTrack key={`translation:${target[0].key}`} kind="translation" lines={target} maxLines={3} layout="sentence" />}
+  </div>
 }

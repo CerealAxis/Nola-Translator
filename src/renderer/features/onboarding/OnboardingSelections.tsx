@@ -1,6 +1,6 @@
 import { EmptyState } from '@/components/ui/empty'
 import { useMemo, useRef, useState } from 'react'
-import { SearchX, AudioLines, BookOpen, Check, ChevronDown, ChevronUp, Gamepad2, Headphones, MessagesSquare, ScanText, Search } from 'lucide-react'
+import { Clapperboard, FileAudio, FileText, FolderOpen, Mic, Sparkles, SearchX, AudioLines, BookOpen, Check, ChevronDown, ChevronUp, Gamepad2, Headphones, MessagesSquare, ScanText, Search } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { InputGroup, InputGroupAddon, InputGroupInput } from '@/components/ui/input-group'
 import { useI18n } from '@/i18n'
@@ -12,10 +12,16 @@ import { Badge } from '@/components/ui/badge'
 import { LANGUAGE_CODES, languageName } from '../../../shared/languages'
 import { MODES, ONBOARDING_FEATURES, type OnboardingFeature, type SetupMode } from './onboarding.store'
 
-const features = {
+export const features = {
+  'voice-input': { title: 'workbench.voiceInput', Icon: Mic },
+  'voice-assistant': { title: 'nav.assistant', Icon: Sparkles },
+  video: { title: 'suite.videoTitle', Icon: Clapperboard },
+  recording: { title: 'recording.title', Icon: FileAudio },
+  document: { title: 'documents.title', Icon: FileText },
+  'game-offline': { title: 'onboarding.gameOffline', Icon: FolderOpen },
   'realtime-video': { title: 'nav.workspace', Icon: AudioLines },
-  bidirectional: { title: 'meeting.title', Icon: Headphones },
-  game: { title: 'suite.gameTitle', Icon: Gamepad2 },
+  bidirectional: { title: 'meeting.navTitle', Icon: Headphones },
+  game: { title: 'onboarding.gameLive', Icon: Gamepad2 },
   screen: { title: 'screen.title', Icon: ScanText },
   manga: { title: 'suite.comicTitle', Icon: BookOpen },
   assistant: { title: 'workbench.title', Icon: MessagesSquare },
@@ -37,6 +43,11 @@ function searchText(text: string) {
   return text.normalize('NFKC').toLowerCase()
 }
 
+export function featureHint(feature: OnboardingFeature) {
+  return feature === 'game' ? 'suite.gamePageDescription' : feature === 'game-offline'
+    ? 'suite.gameOfflinePageDescription' : `onboarding.featureHint.${feature}` as const
+}
+
 export function FeatureSelection({ selected, toggle }: { selected: OnboardingFeature[]; toggle: (feature: OnboardingFeature) => void }) {
   const { t } = useI18n()
   return <div className="nola-onboarding__options" role="group" aria-labelledby="nola-onboarding-heading">
@@ -46,10 +57,10 @@ export function FeatureSelection({ selected, toggle }: { selected: OnboardingFea
         <FieldLabel htmlFor={feature} className="nola-choice__label">
           <span className="nola-choice__top">
             <Icon aria-hidden="true" />
+            <span className="type-body font-semibold grow">{t(title)}</span>
             <Checkbox id={feature} checked={selected.includes(feature)} onCheckedChange={() => toggle(feature)} />
           </span>
-          <span className="type-body font-semibold">{t(title)}</span>
-          <span className="type-muted font-normal">{t(`onboarding.featureHint.${feature}`)}</span>
+          <span className="type-muted font-normal">{t(featureHint(feature))}</span>
         </FieldLabel>
       </Card>
     })}

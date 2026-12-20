@@ -1,6 +1,10 @@
 //! Game profiles and native subtitle sources. The renderer only receives opaque session identifiers.
+mod component;
 mod hook;
+mod iostore;
 mod offline;
+#[cfg(windows)]
+pub(crate) use offline::register_drop;
 mod offline_web;
 mod unity;
 
@@ -34,12 +38,7 @@ fn digest(path: &Path) -> Result<String, String> {
     Ok(format!("{:x}", hash.finalize()))
 }
 fn bundle(app: &AppHandle, folder: &str) -> Result<PathBuf, String> {
-    Ok(if cfg!(debug_assertions) {
-        Path::new(env!("CARGO_MANIFEST_DIR")).join("build")
-    } else {
-        app.path().resource_dir().map_err(err)?
-    }
-    .join(folder))
+    Ok(component::directory(app)?.join(folder))
 }
 fn executable(path: &Path) -> bool {
     if !path.is_absolute() {
@@ -209,10 +208,23 @@ pub async fn handle(app: &AppHandle, ch: &str, args: &[Value]) -> Reply {
     let root = &app.state::<Desktop>().root;
     let file = root.join("game-translation.json");
     match ch {
+        "game:component-status" => return component::status(app).await,
+        "game:component-install" => {
+            component::ensure(app).await?;
+            return Ok(Value::Null);
+        }
+        "game:helper-start" | "game:offline-begin" if cfg!(windows) => {
+            component::ensure(app).await?
+        }
+        "game:unity-prepare" | "game:unity-connect" => component::ensure(app).await?,
+        _ => {}
+    }
+    match ch {
         name if name.starts_with("game:offline-") => {
             let (app, name, arg) = (app.clone(), name.to_owned(), arg.clone());
             tauri::async_runtime::spawn_blocking(move || offline::handle(&app, &name, &arg))
-                .await.map_err(err)?
+                .await
+                .map_err(err)?
         }
         "game:snapshot" => Ok(SNAPSHOT.lock().map_err(err)?.clone()),
         "game:read" => Ok(read_json(&file)),

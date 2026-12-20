@@ -15,7 +15,7 @@ import { LanguageDirectionSelect } from '@/components/primitives/LanguageDirecti
 import { DEFAULT_MEETING_MODE, gameSettingsKey, meetingAudioIssue, meetingModeSettingsSchema, type MeetingModeSettings, type MeetingModeSnapshot, type MeetingSurface } from '../../../shared/meeting-mode'
 import { isVbCableEndpoint, meetingCables } from '../../../shared/virtual-audio'
 import { DEFAULT_SETTINGS } from '../../../shared/settings'
-import { directTargets, isDirectTranslator, meetingS2sModel } from '../../../shared/live-translation'
+import { directSource, directSources, directTargets, isDirectTranslator, meetingS2sModel } from '../../../shared/live-translation'
 import { PageHeader } from '@/components/primitives'
 import { PageLoading } from '@/components/primitives/PageLoading'
 import { notifyError, notifySuccess } from '@/components/primitives/notify'
@@ -145,16 +145,15 @@ export function useMeetingTranslation(surface: MeetingSurface = 'meeting', enabl
   const codes: readonly string[] = directSpeech ? directLanguages ?? ALIYUN_LANGUAGES : [...new Set([...sources, ...targets].map(normalizeLanguage))].filter(code => code !== 'auto' && code !== 'none')
   const canTranslate = (from: string, to: string) => sources.includes(from) && targets.includes(to) && modelOptions.supportsTranslation(from, to)
   const pairSupported = (local: string, remote: string) => local !== remote && (directSpeech
-    ? codes.includes(local) && codes.includes(remote)
+    ? codes.includes(local) && codes.includes(remote) && (!isDirectTranslator(s2sModel) || directTargets(s2sModel, local).includes(remote))
     : (!mode.uplinkEnabled || canTranslate(local, remote)) && (!mode.downlinkEnabled || canTranslate(remote, local)))
   const meetingCodes = game ? [] : codes
   const localWithCurrentRemote = meetingCodes.filter(code => pairSupported(code, mode.remoteLanguage))
   const remoteWithCurrentLocal = meetingCodes.filter(code => pairSupported(mode.localLanguage, code))
   const localCodes = localWithCurrentRemote.length ? localWithCurrentRemote : meetingCodes.filter(local => codes.some(remote => pairSupported(local, remote)))
   const remoteCodes = remoteWithCurrentLocal.length ? remoteWithCurrentLocal : meetingCodes.filter(remote => codes.some(local => pairSupported(local, remote)))
-  const languageIssue = directSpeech ? undefined
-    : modelOptions.languageUnavailable === 'models' ? 'models'
-      : !pairSupported(mode.localLanguage, mode.remoteLanguage) ? 'pair' : undefined
+  const languageIssue = !directSpeech && modelOptions.languageUnavailable === 'models' ? 'models'
+    : !pairSupported(mode.localLanguage, mode.remoteLanguage) ? 'pair' : undefined
 
   const receiveOnly = !mode.uplinkEnabled && mode.downlinkEnabled
   const primary = receiveOnly ? mode.localLanguage : mode.remoteLanguage
@@ -168,11 +167,12 @@ export function useMeetingTranslation(surface: MeetingSurface = 'meeting', enabl
     { from: 'uplinkSourceLanguage', to: 'remoteLanguage', label: t('suite.gameVoiceSend') },
     { from: 'downlinkSourceLanguage', to: 'localLanguage', label: t('suite.gameVoiceReceive') },
   ] as const).map(({ from, to, label }) => {
-    const source = directLanguages ? 'auto' : mode[from] ?? 'auto'
+    const source = isDirectTranslator(s2sModel) ? directSource(s2sModel, mode[from] ?? 'auto') : mode[from] ?? 'auto'
     const target = mode[to]
-    const sourceCodes = directLanguages ? ['auto'] : directSpeech ? ['auto', ...codes] : sources
+    const sourceCodes = isDirectTranslator(s2sModel) ? directSources(s2sModel) : directSpeech ? ['auto', ...codes] : sources
     const available = directSpeech ? codes : targets.filter(code => code !== 'none' && code !== 'auto')
-    const supports = (a: string, b: string) => a !== b && (directSpeech || modelOptions.supportsTranslation(a, b))
+    const supports = (a: string, b: string) => a !== b && (isDirectTranslator(s2sModel)
+      ? directTargets(s2sModel, a).includes(b) : directSpeech || modelOptions.supportsTranslation(a, b))
     const targetCodes = available.filter(code => supports(source, code))
     const unavailable = !directSpeech && modelOptions.languageUnavailable === 'models' ? 'models' as const
       : !sourceCodes.includes(source) || !targetCodes.includes(target) ? 'pair' as const : undefined
@@ -247,7 +247,8 @@ export function useMeetingTranslation(surface: MeetingSurface = 'meeting', enabl
         applicationId: applications.some(device => device.deviceId === route.applicationId) ? route.applicationId : '',
         headphonesId: hasDevice('headphonesId') ? route.headphonesId : '',
       }, surface)
-      const invalid = gameDirections.find(item => item.unavailable)
+      const invalid = gameDirections.find(item => item.unavailable &&
+        (item.from === 'uplinkSourceLanguage' ? mode.uplinkEnabled : mode.downlinkEnabled))
       const sameLanguage = game ? invalid && invalid.source === invalid.target : mode.localLanguage === mode.remoteLanguage
       const unavailable = game ? invalid?.unavailable : languageIssue
       const issue = audioIssue ?? (sameLanguage ? 'meeting.differentLanguagesRequired'
@@ -459,7 +460,7 @@ export function MeetingModePage() {
   if (reader) return face && conversation.running ? conversation.stage : <MeetingReader />
   if (loading && !face) return <PageLoading />
   return <section data-slot="meeting-page" className="flex min-w-0 flex-col gap-6">
-    <PageHeader title={t('meeting.title')} subtitle={t('meeting.pageDescription')} actions={<>
+    <PageHeader title={t('meeting.navTitle')} subtitle={t('meeting.pageDescription')} actions={<>
       {active && <Button variant={changes ? 'default' : 'secondary'} disabled={pending} onClick={() => void openReader()}>
         <MessagesSquare data-icon="inline-start" />{changes ? copy('apply') : t('meeting.conversation')}
       </Button>}

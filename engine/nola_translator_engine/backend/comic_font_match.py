@@ -47,7 +47,7 @@ def font_classifier_input(image):
 def font_candidates(logits, classnames, count=5):
     values = np.asarray(logits, dtype=np.float64).reshape(-1)
     if len(values) != len(classnames) or not len(values) or not np.isfinite(values).all():
-        raise ValueError('modelCorrupt')
+        raise ValueError('fontMatchFailed')
     probabilities = np.exp(values-values.max())
     probabilities /= probabilities.sum()
     return [{'family': classnames[int(index)], 'confidence': float(probabilities[index])}
@@ -123,7 +123,7 @@ def calligraphic_font_family(fonts, text):
 
 def match_installed_candidates(candidates, fonts, text, serif=None, language="zh"):
     if not candidates:
-        raise ValueError('modelCorrupt')
+        raise ValueError('fontMatchFailed')
     result = {**candidates[0], 'candidates': candidates}
     if type(serif) is bool:
         result['serif']=serif
@@ -163,7 +163,7 @@ async def match_comic_fonts(owner, image, regions, fonts, cache, language='zh'):
     for model_id,(spec,members) in groups.items():
         pending=[]
         descriptions={}
-        available=owner is not None and owner.models.is_installed(spec)
+        available=owner is not None and owner.available(spec)
         for region,cjk in members:
             if not available:
                 descriptions[region['id']]={'candidates':[], 'reason':'modelMissing'}
@@ -271,7 +271,7 @@ class ComicFontMatcher(ScreenOcr):
         session = self._session(self.root / self.spec.directory / self.model_filename)
         output = np.asarray(session.run(None, {session.get_inputs()[0].name: self._input(image)})[0])
         if output.shape != (1, self.output_dimensions):
-            raise ValueError('modelCorrupt')
+            raise ValueError('fontMatchFailed')
         return font_candidates(output[0,:len(self.classnames)], self.classnames)
 
     async def classify(self, image):
@@ -346,7 +346,7 @@ class YuzuComicFontMatcher(ComicFontMatcher):
         session=self._session(self.root/self.spec.directory/self.model_filename)
         output=np.asarray(session.run(None,{session.get_inputs()[0].name:self._input(image)})[0])
         if output.shape!=(1,6162) or not np.isfinite(output).all():
-            raise ValueError('modelCorrupt')
+            raise ValueError('fontMatchFailed')
         values=output[0]
         candidates=font_candidates(values[:6150],self.classnames)
         label=self.labels[int(np.argmax(values[:6150]))]

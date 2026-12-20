@@ -1,4 +1,4 @@
-"""Dedicated continuous translation WebSockets. Neither API uses assistant turns."""
+"""Dedicated continuous translation WebSockets."""
 
 from __future__ import annotations
 
@@ -12,16 +12,21 @@ from uuid import uuid4
 import numpy as np
 
 from ..recognition.aliyun import Connector, WebSocketTransport, connect_websocket
+from . import azure_s2s, doubao_s2s
 from .gateway.capabilities import ModelKind, Operation
 from .s2s_provider import S2SObservation, S2SProtocolError
 
 OPENAI = "gpt-realtime-translate"
 GEMINI = "gemini-4-live-translate"
+DOUBAO = doubao_s2s.RESOURCE
+AZURE = "azure-live-interpreter"
+SERVICES = {DOUBAO: doubao_s2s, AZURE: azure_s2s}
 TARGETS = {
+    **{model: service.TARGETS for model, service in SERVICES.items()},
     OPENAI: "en zh ja ko de fr es pt it ru hi id vi".split(),
     GEMINI: "en zh ja ko de fr es pt it ru hi id vi ar cs da fi he hu nl pl th tr sv uk".split(),
 }
-PROVIDERS = {OPENAI: "openai", GEMINI: "gemini"}
+PROVIDERS = {OPENAI: "openai", GEMINI: "gemini", DOUBAO: "doubao", AZURE: "azure"}
 
 
 class LiveTranslationAdapter:
@@ -38,6 +43,14 @@ class LiveTranslationAdapter:
         key = config.get("api_key")
         if not isinstance(key, str) or not re.fullmatch(r"[!-~]{1,4096}", key):
             raise S2SProtocolError("provider_credentials_required")
+        if service := SERVICES.get(model):
+            if not service.supports(config.get("source_language"), target):
+                raise S2SProtocolError("unsupported_provider_language")
+            from websockets.exceptions import WebSocketException
+            try:
+                return await service.open_session(config, self.connect)
+            except (OSError, WebSocketException, ValueError) as error:
+                raise S2SProtocolError("translation_setup_failed") from error
         if target not in TARGETS.get(model, ()) or config.get("source_language") != "auto":
             raise S2SProtocolError("unsupported_provider_language")
         if model == OPENAI:

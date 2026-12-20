@@ -90,12 +90,21 @@ function sendOverlayToast(notification: MainErrorNotification): string {
   return id
 }
 
+const visibleErrors = new Map<string, string>()
+
 /** A failure notice that dismisses automatically. */
 export function notifyError(message: string, options: NotifyOptions = {}): string {
   options = failureOptions(message, options)
   const duration = options.duration ?? NOTIFY_DURATION.error
   if (overlayDocument()) return overlayFailure(message, options, duration)
-  return showToast(payload(message, 'error', { ...options, duration }))
+  const content = payload(message, 'error', { ...options, duration })
+  if (options.action || options.onRemove) return showToast(content)
+  const key = JSON.stringify([content.title, content.description])
+  const existing = visibleErrors.get(key)
+  if (existing) return existing
+  const id = showToast({ ...content, onRemove: () => { visibleErrors.delete(key) } })
+  visibleErrors.set(key, id)
+  return id
 }
 
 /** Show an error with a shortcut to Model Gateway. */

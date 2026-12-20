@@ -27,12 +27,14 @@ from ..models.ocr_catalog import (COMIC_DETECTOR_IDS, COMIC_DETECTOR_SPECS_BY_ID
                                   OCR_DETECTOR, OCR_RECOGNIZERS,
                                   PP_OCRV5_MOBILE, OCR_SPECS, OCR_LANGUAGES, OCR_RESOURCE_ID,
                                   RFDETR_SEG_IDS, RFDETR_SEG_SPECS_BY_ID, BABERU_OCR_IDS,
-                                  PPOCRV6_IDS, LAMA_ONNX_ID, LAMA_MANGA_ONNX_ID, ANGLENET_ID,
+                                  PPOCRV6_IDS, PPOCRV6_DETECTOR, LAMA_ONNX_ID, LAMA_MANGA_ONNX_ID, ANGLENET_ID,
                                   COMIC_FONT_CLASSIFIER_ID, COMIC_YUZU_FONT_ID)
 from ..protocol import NetworkSettings, ResourceRecord
 from ..translation.onnx_causal import open_onnx_session
 from ..debug_log import exception_fields, write as write_diagnostic
 from .gateway.resources import ConcurrencyGate
+from .gateway.gateway import ModelGateway
+from .gateway.vision import VisionAdapter
 
 MAX_IMAGE_BYTES = 12 * 1024 * 1024
 MAX_IMAGE_PIXELS = 12_000_000
@@ -253,7 +255,7 @@ def ctc_decode(prediction, characters: list[str]) -> tuple[str, float]:
 
     values = np.asarray(prediction)[0]
     if values.ndim != 2 or values.shape[1] != len(characters) or not np.isfinite(values).all():
-        raise ValueError("modelCorrupt")
+        raise ValueError("ocrFailed")
     indices = values.argmax(axis=1)
     scores = values.max(axis=1)
     keep = (indices != 0)
@@ -272,14 +274,15 @@ def recognition_quality(result: tuple[str, float]) -> float:
     return result[1] * math.sqrt(sum(not char.isspace() for char in result[0]))
 
 
-def detected_quads(probability, width: int, height: int, *, perspective: bool = False):
+def detected_quads(probability, width: int, height: int, *, perspective: bool = False,
+                   threshold: float = 0.3, box_threshold: float = 0.5, unclip_ratio: float = 1.5):
     cv2 = opencv()
     import numpy as np
 
     probability = np.asarray(probability).squeeze()
     if probability.ndim != 2 or not np.isfinite(probability).all():
-        raise ValueError("modelCorrupt")
-    binary = (probability > 0.3).astype(np.uint8)
+        raise ValueError("ocrFailed")
+    binary = (probability > threshold).astype(np.uint8)
     contours, _ = cv2.findContours(binary, cv2.RETR_LIST, cv2.CHAIN_APPROX_SIMPLE)
     quads = []
     scale = np.array([width / probability.shape[1], height / probability.shape[0]])
@@ -291,13 +294,13 @@ def detected_quads(probability, width: int, height: int, *, perspective: bool = 
         x, y, box_width, box_height = cv2.boundingRect(contour)
         mask = np.zeros((box_height, box_width), dtype=np.uint8)
         cv2.drawContours(mask, [contour - [x, y]], -1, 1, -1)
-        if cv2.mean(probability[y:y + box_height, x:x + box_width], mask)[0] < 0.5:
+        if cv2.mean(probability[y:y + box_height, x:x + box_width], mask)[0] < box_threshold:
             continue
         # DB detection shrinks text; expand the fitted rectangle by its area/perimeter.
-        expand = bw * bh * 1.5 / max(bw + bh, 1)
+        expand = bw * bh * unclip_ratio / max(bw + bh, 1)
         if perspective and len(cv2.convexHull(contour)) >= 4:
             # PaddleOCR's DB poly path keeps the contour before area/perimeter unclip.
-            distance = cv2.contourArea(contour) * 1.5 / max(cv2.arcLength(contour, True), 1)
+            distance = cv2.contourArea(contour) * unclip_ratio / max(cv2.arcLength(contour, True), 1)
             radius = max(1, math.ceil(distance))
             padding = radius + 2
             expanded = np.zeros((box_height + 2*padding, box_width + 2*padding), np.uint8)
@@ -328,8 +331,10 @@ class ScreenOcr:
         self.spec = spec or PP_OCRV5_MOBILE
         self.languages = OCR_LANGUAGES.get(self.spec.model_id, ())
         self._variants: dict[str, ScreenOcr] = {}
+        self._vision: VisionAdapter | None = None
         self.models = manager or ModelManager(model_root)
         self.root = self.models.model_root
+        self._directory = self.models.model_path(self.spec)
         # Only the OCR owner cleans its staging folders; listing models in the other
         # engine process must never remove a currently downloading OCR snapshot.
         self.models.cleanup_stale([self.spec])
@@ -345,17 +350,23 @@ class ScreenOcr:
         self._closed = False
         self._loaded = False
 
+    @property
+    def vision(self) -> VisionAdapter:
+        if self._vision is None:
+            return self.bind_gateway(ModelGateway())
+        return self._vision
+
+    def bind_gateway(self, gateway: ModelGateway) -> VisionAdapter:
+        self._vision = VisionAdapter(gateway, self)
+        return self._vision
+
+    def available(self, spec) -> bool:
+        instance = self if spec.model_id == self.spec.model_id else self._variants.get(spec.model_id)
+        return bool(instance and instance._loaded) or self.models.is_installed(spec)
+
     def status(self) -> dict:
-        installed = self.models.is_installed(self.spec) and component_ready(self.root, OPENCV)
-        state = dict(self._state)
-        if installed and not self._lock.locked():
-            try:
-                self._verify()
-            except ValueError as exc:
-                installed = False
-                state = {"state": "failed", "error": str(exc)}
-                if state != self._state:
-                    self._publish(**state)
+        installed = self._loaded or (self.models.is_installed(self.spec) and component_ready(self.root, OPENCV))
+        state = {} if self._loaded else dict(self._state)
         snapshot = {
             "installed": installed,
             "state": "idle", "downloadBytes": self.spec.total_bytes,
@@ -364,9 +375,9 @@ class ScreenOcr:
         from ..resources import RESOURCE_BY_ID
 
         definition = RESOURCE_BY_ID[self.spec.model_id]
-        directory = self.models.model_path(self.spec)
-        installed_bytes = sum((directory / entry.path).stat().st_size for entry in self.spec.files
-                              if (directory / entry.path).is_file())
+        installed_bytes = self.spec.total_bytes if self._loaded else sum(
+            (self._directory / entry.path).stat().st_size for entry in self.spec.files
+            if (self._directory / entry.path).is_file())
         snapshot["resource"] = ResourceRecord(
             resourceId=definition.resource_id, kind=definition.kind, provider=definition.provider,
             name=definition.name, description=definition.description, languages=list(definition.languages),
@@ -402,7 +413,9 @@ class ScreenOcr:
                     staging.unlink(missing_ok=True)
 
     def _verify(self) -> Path:
-        directory = self.models.model_path(self.spec)
+        directory = self._directory
+        if self._loaded:
+            return directory
         if not directory.exists():
             raise ValueError("modelMissing")
         if not self.models._owned_directory(directory) or any(
@@ -413,18 +426,20 @@ class ScreenOcr:
         try:
             fingerprint = tuple((path.stat().st_size, path.stat().st_mtime_ns) for path in
                                 (directory / entry.path for entry in self.spec.files))
-        except OSError as exc:
+        except FileNotFoundError as exc:
             raise ValueError("modelMissing") from exc
+        except OSError as exc:
+            raise ValueError("resourceUnavailable") from exc
         if fingerprint != self._verified:
-            self._sessions.clear()
-            if self._loaded:
-                self._loaded = False
-                raise ValueError("modelCorrupt")
             try:
                 for entry in self.spec.files:
                     self.models._verify_file(directory / entry.path, entry)
             except ModelIntegrityError as exc:
+                self._sessions.clear()
+                self._verified = None
                 raise ValueError("modelCorrupt") from exc
+            except OSError as exc:
+                raise ValueError("resourceUnavailable") from exc
             self._verified = fingerprint
         return directory
 
@@ -546,7 +561,7 @@ class ScreenOcr:
 
         metadata = recognizer.get_modelmeta().custom_metadata_map
         if not metadata.get("character"):
-            raise ValueError("modelCorrupt")
+            raise ValueError("ocrFailed")
         characters = [""] + metadata["character"].splitlines() + [" "]
         shape = recognizer.get_inputs()[0].shape
         height = shape[2] if isinstance(shape[2], int) else 48
@@ -560,7 +575,7 @@ class ScreenOcr:
                 tensor[index, :, :, :resized_width] = resized.transpose(2, 0, 1)
             prediction = recognizer.run(None, {recognizer.get_inputs()[0].name: tensor})[0]
             if len(prediction) != len(images):
-                raise ValueError("modelCorrupt")
+                raise ValueError("ocrFailed")
             return [ctc_decode(prediction[index:index + 1], characters) for index in range(len(images))]
 
         batch_size = min(5, shape[0]) if isinstance(shape[0], int) else 5
@@ -585,8 +600,12 @@ class ScreenOcr:
         tensor = cv2.resize(image, size).astype(np.float32) / 255
         tensor = ((tensor - np.array([0.485, 0.456, 0.406], dtype=np.float32)) /
                   np.array([0.229, 0.224, 0.225], dtype=np.float32)).transpose(2, 0, 1)[None]
-        detector = self._session(directory / OCR_DETECTOR)
+        v6 = self.spec is PPOCRV6_DETECTOR
+        detector = self._session(directory / (PPOCRV6_DETECTOR.files[0].path if v6 else OCR_DETECTOR))
         prediction = detector.run(None, {detector.get_inputs()[0].name: tensor})[0]
+        if v6:
+            return detected_quads(prediction, width, height, perspective=perspective,
+                                  threshold=0.2, box_threshold=0.4, unclip_ratio=1.4)
         return detected_quads(prediction, width, height, perspective=perspective)
 
     def _recognize_quads(self, image, quads, directory, language, batch_size, *, rotate_tall=True):
@@ -622,7 +641,7 @@ class ScreenOcr:
         return recognized
 
     def _infer(self, request: OcrRequest) -> dict:
-        directory = self._verify()
+        directory = self._directory
         image = decode_image(request.image)
         height, width = image.shape[:2]
         quads = self._detect_quads(image, directory)
@@ -636,28 +655,30 @@ class ScreenOcr:
         return {"blocks": blocks, "width": width, "height": height}
 
     async def infer(self, request: OcrRequest) -> dict:
+        if self.spec is PPOCRV6_DETECTOR:
+            raise ValueError("unsupportedModel")
         return await self._run_inference(request.language, request.max_concurrency,
                                          request.task_mode == "realtime", self._infer, request)
 
     async def detect_comic(self, image):
         def detect():
-            return self._detect_quads(image, self._verify())
+            return self._detect_quads(image, self._directory)
         return await self._run_inference("auto", 1, False, detect)
 
     async def detect_comic_polygons(self, image):
         return await self._run_inference("auto", 1, False,
-            lambda: self._detect_quads(image, self._verify(), perspective=True))
+            lambda: self._detect_quads(image, self._directory, perspective=True))
 
     async def recognize_comic(self, image, quads, language):
         def recognize():
-            return self._recognize_quads(image, quads, self._verify(), language, 5)
+            return self._recognize_quads(image, quads, self._directory, language, 5)
         return await self._run_inference(language, 1, False, recognize)
 
     async def recognize_comic_box(self, image, quad, language, vertical):
         def recognize():
             import numpy as np
 
-            directory = self._verify()
+            directory = self._directory
             xs, ys = zip(*quad)
             x, y = math.floor(min(xs)), math.floor(min(ys))
             crop = image[y:math.ceil(max(ys)), x:math.ceil(max(xs))]
@@ -721,6 +742,8 @@ class ScreenOcr:
 
     async def close(self) -> None:
         self._closed = True
+        if self._vision and self._vision.owner is self:
+            await self._vision.close()
         await asyncio.gather(*(variant.close() for variant in self._variants.values()))
         await self.cancel_install()
         await self.release()
@@ -737,6 +760,8 @@ class ScreenOcr:
         return await asyncio.to_thread(self.status)
 
     async def load(self) -> dict:
+        if self._loaded and not self._closed:
+            return self.status()
         if self._closed or self._lock.locked() or self._inference_gate.active(self.spec.model_id) or (self._install and not self._install.done()):
             raise ValueError("resourceBusy")
         async with self._lock:
@@ -745,7 +770,8 @@ class ScreenOcr:
 
                 cv2.setNumThreads(1)
                 directory = self._verify()
-                detector = self.spec.files[0].path if self.spec.model_id in COMIC_DETECTOR_IDS else OCR_DETECTOR
+                detector = (self.spec.files[0].path if self.spec is PPOCRV6_DETECTOR
+                            or self.spec.model_id in COMIC_DETECTOR_IDS else OCR_DETECTOR)
                 self._session(directory / detector)
                 for entry in self.spec.files:
                     if "_rec_" not in entry.path:
@@ -862,23 +888,15 @@ class ComicTextRecognizer(ScreenOcr):
         selected, _, _ = choose_devices(devices, options, model_memory_mb(directory, "pytorch", options), 0, None)
         return selected.torchDevice or "cpu"
 
-    def _detector(self):
-        for spec in (PP_OCRV5_MOBILE, *OCR_SPECS.values()):
-            if spec.model_id.startswith('pp-ocrv5-') and self.models.is_installed(spec):
-                return self.variant(spec.model_id)
-        raise ValueError('ocrUnavailable')
-
     async def detect_comic(self, image):
-        detector = self._detector()
-        async with detector.lease:
-            owned = not detector._loaded
-            try:
-                if owned:
-                    await detector.load()
+        if self.available(PPOCRV6_DETECTOR):
+            async with self.vision.resource(PPOCRV6_DETECTOR.model_id) as detector:
                 return await detector.detect_comic(image)
-            finally:
-                if owned:
-                    await detector.release()
+        for spec in (PP_OCRV5_MOBILE, *OCR_SPECS.values()):
+            if spec.model_id.startswith('pp-ocrv5-') and self.available(spec):
+                async with self.vision.resource(spec.model_id) as detector:
+                    return await detector.detect_comic(image)
+        raise ValueError('ocrUnavailable')
 
 
 class MangaOcr(ComicTextRecognizer):
@@ -889,6 +907,8 @@ class MangaOcr(ComicTextRecognizer):
         self.languages = ('ja',)
 
     async def load(self):
+        if self._loaded and not self._closed:
+            return self.status()
         if (self._closed or self._lock.locked() or self._inference_gate.active(self.spec.model_id)
                 or self._install and not self._install.done()):
             raise ValueError('resourceBusy')
@@ -897,6 +917,7 @@ class MangaOcr(ComicTextRecognizer):
                 directory = self._verify()
                 self._session(directory / 'encoder_model.onnx')
                 self._session(directory / 'decoder_model.onnx')
+                self._sessions['vocab'] = (directory / 'vocab.txt').read_text(encoding='utf-8').splitlines()
             task = asyncio.create_task(asyncio.to_thread(weights))
             try:
                 await asyncio.shield(task)
@@ -929,7 +950,7 @@ class MangaOcr(ComicTextRecognizer):
         crop = Image.fromarray(cv2.cvtColor(crop_pixels, cv2.COLOR_BGR2RGB))
         crop = crop.convert('L').convert('RGB').resize((224, 224), Image.Resampling.BILINEAR)
         pixels = ((np.asarray(crop, np.float32) / 255 - .5) / .5).transpose(2, 0, 1)[None]
-        directory = self._verify()
+        directory = self._directory
         encoder = self._session(directory / 'encoder_model.onnx')
         decoder = self._session(directory / 'decoder_model.onnx')
         hidden = encoder.run(None, {encoder.get_inputs()[0].name: pixels})[0]
@@ -949,7 +970,7 @@ class MangaOcr(ComicTextRecognizer):
             ids.append(token)
         else:
             raise ValueError('textTooLong')
-        vocab = (directory / 'vocab.txt').read_text(encoding='utf-8').splitlines()
+        vocab = self._sessions['vocab']
         text = ''.join(vocab[token] for token in ids[1:] if token < len(vocab)
                        and vocab[token] not in {'[CLS]', '[SEP]', '[PAD]', '[MASK]', '[UNK]'}).replace('##', '')
         # The decoder exposes no calibrated confidence; 1.0 only marks a completed decode.
@@ -1020,6 +1041,8 @@ def build_screen_ocr_router(service: ScreenOcr) -> APIRouter:
     async def invoke(action):
         try:
             return await action
+        except HTTPException:
+            raise
         except ValueError as exc:
             code = str(exc)
             raise HTTPException(409 if code == "resourceBusy" else 422, detail=code) from exc
@@ -1034,7 +1057,7 @@ def build_screen_ocr_router(service: ScreenOcr) -> APIRouter:
 
     @router.post("")
     async def infer(body: OcrRequest, resource_id: str = OCR_RESOURCE_ID):
-        return await invoke(service.variant(resource_id).infer(body))
+        return await invoke(service.vision.infer(resource_id, body))
 
     @router.post("/install")
     async def install(body: OcrInstallRequest | None = None, resource_id: str = OCR_RESOURCE_ID):
@@ -1050,14 +1073,10 @@ def build_screen_ocr_router(service: ScreenOcr) -> APIRouter:
 
     @router.post("/release")
     async def release(resource_id: str = OCR_RESOURCE_ID):
-        return await invoke(service.variant(resource_id).release())
+        return await invoke(service.vision.release(resource_id))
 
     @router.post("/load")
     async def load(resource_id: str = OCR_RESOURCE_ID):
-        target = service.variant(resource_id)
-        for other in (service, *service._variants.values()):
-            if other is not target and other.spec.model_id in OCR_SPECS and other._loaded:
-                await invoke(other.release())
-        return await invoke(target.load())
+        return await invoke(service.vision.pin(resource_id))
 
     return router

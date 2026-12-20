@@ -21,7 +21,7 @@ GATEWAY_SCHEMA_VERSION = 1
 
 
 class ModelKind(str, Enum):
-    """Five model classifications (doc 08 §1).
+    """Model classifications (doc 08 §1).
 
     S2S is a distinct kind with its own selection entry and call path even
     though its backbone may be a causal LM; a general LLM can serve the MT
@@ -33,6 +33,7 @@ class ModelKind(str, Enum):
     LLM = "llm"
     TTS = "tts"
     S2S = "s2s"
+    VISION = "vision"
 
 
 class Operation(str, Enum):
@@ -49,6 +50,7 @@ class Operation(str, Enum):
     DESIGN_VOICE = "design_voice"
     INSPECT_VOICES = "inspect_voices"
     S2S_SESSION = "s2s_session"
+    VISION = "vision"
 
 
 #: Which operations each kind is allowed to declare. Kept explicit so a
@@ -59,6 +61,7 @@ KIND_OPERATIONS: dict[ModelKind, frozenset[Operation]] = {
     ModelKind.LLM: frozenset({Operation.GENERATE, Operation.TRANSLATE, Operation.TRANSLATE_STREAM}),
     ModelKind.TTS: frozenset({Operation.SYNTHESIZE, Operation.SYNTHESIZE_STREAM, Operation.CONVERT_VOICE, Operation.DESIGN_VOICE, Operation.INSPECT_VOICES}),
     ModelKind.S2S: frozenset({Operation.S2S_SESSION}),
+    ModelKind.VISION: frozenset({Operation.VISION}),
 }
 
 
@@ -301,6 +304,12 @@ class GatewayError(Exception):
         self.retry_after_ms = retry_after_ms
         self.correlation_id = correlation_id or str(uuid4())
         self.retryable = _RETRYABLE.__contains__(code) if retryable is None else retryable
+
+    @property
+    def blocks_inference(self) -> bool:
+        return self.provider_code == "authentication_failed" or self.code in (
+            GatewayErrorCode.MODEL_NOT_INSTALLED, GatewayErrorCode.MODEL_INTEGRITY,
+        )
 
     def to_payload(self) -> dict[str, object]:
         return {

@@ -192,6 +192,7 @@ class InstanceManager:
                     GatewayErrorCode.RESOURCE_EXHAUSTED,
                     stage="admission",
                     message=str(error),
+                    provider_code="memory_budget",
                     fatal_scope="request",
                 ) from error
         try:

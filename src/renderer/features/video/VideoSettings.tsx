@@ -12,7 +12,6 @@ import { ColorPicker } from '@/components/ui/color-picker'
 import { TooltipHint } from '@/components/ui/tooltip'
 import { captionPlacement, defaultVideoOptions as defaults, type VideoOptions as Options } from '../../../shared/video-translation'
 import { useI18n } from '@/i18n'
-import { notifyError } from '@/components/primitives/notify'
 import { Button } from '@/components/ui/button'
 import { Card, CardAction, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible'
@@ -45,9 +44,9 @@ export function VideoSettings({ speakers, asrBinding, busy, mtBinding, value, on
     if (open !== 'style' || fonts.length) return
     void getBridge()?.settings.listInstalledFonts?.().then(names => {
       setFonts(names.filter(name => /^[\p{L}\p{M}\p{N} ._()-]{1,128}$/u.test(name)))
-    }).catch(cause => {
+    }).catch(error => {
       setFonts(['Arial', 'Segoe UI'])
-      notifyError(t('suite.actionFailed'), { cause })
+      console.error(error)
     })
   }, [open, fonts.length])
   const splitModels = Object.fromEntries(models.llm.map(item => [item.binding, item.name]))

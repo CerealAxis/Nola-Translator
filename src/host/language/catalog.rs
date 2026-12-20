@@ -9,7 +9,7 @@ fn text(value: &Value) -> &str {
     value.as_str().unwrap_or_default()
 }
 
-pub(super) fn http_error(status: u16, key: bool) -> &'static str {
+pub(crate) fn http_error(status: u16, key: bool) -> &'static str {
     match status {
         401 if !key => NO_KEY,
         401 => "AUTHENTICATION_FAILED",
@@ -224,42 +224,14 @@ pub(super) async fn list(app: &AppHandle, input: &Value) -> Reply {
     Ok(Value::Array(models))
 }
 
-pub(super) async fn probe(app: &AppHandle, input: &Value) -> Reply {
+pub(crate) async fn probe(app: &AppHandle, input: &Value) -> Reply {
     let binding = text(&input["binding"]);
     let settings = crate::settings(app);
     let recognition = &settings["recognition"];
     match text(&input["capability"]) {
         "S2S" => {
-            let slot = match binding {
-                "gpt-realtime-translate" => "live-s2s:openai",
-                "gemini-4-live-translate" => "live-s2s:gemini",
-                "qwen3.8-livetranslate-flash-realtime" | "qwen3.5-livetranslate-flash-realtime" => {
-                    "aliyun-asr"
-                }
-                _ => return Err("invalidConfiguration".into()),
-            };
-            let key = auth::get(app, slot)?;
-            if key.trim().is_empty() {
-                return Err(NO_KEY.into());
-            }
-            let mut req = backend(app, Method::POST, "gateway/s2s-probe")
-                .await?
-                .header("x-nola-provider-key", key);
-            if slot == "aliyun-asr" {
-                if text(&recognition["aliyunWorkspaceId"]).is_empty() {
-                    return Err("CLOUD_MODEL_WORKSPACE_REQUIRED".into());
-                }
-                for (header, field) in [
-                    ("workspace", "aliyunWorkspaceId"),
-                    ("region", "aliyunRegion"),
-                    ("endpoint", "aliyunS2sEndpoint"),
-                ] {
-                    req = req.header(
-                        format!("x-nola-provider-{header}"),
-                        text(&recognition[field]),
-                    );
-                }
-            }
+            let req = backend(app, Method::POST, "gateway/s2s-probe").await?;
+            let req = crate::gateway::s2s_headers(app, req, binding)?;
             response(req.json(&json!({"model":binding}))).await?;
             Ok(json!({}))
         }
@@ -292,7 +264,10 @@ pub(super) async fn probe(app: &AppHandle, input: &Value) -> Reply {
                     request["target"] = json!("zh");
                 }
             }
-            let result = crate::services::direct(app, &request, false).await?;
+            let result = crate::gateway::dispatch(app, &request, false).await?;
+            if capability == "ASR" && text(&result["text"]).trim().is_empty() {
+                return Err(BAD_RESPONSE.into());
+            }
             if capability == "MT" && text(&result["text"]).trim().is_empty() {
                 return Err("CLOUD_MODEL_NO_TRANSLATION".into());
             }

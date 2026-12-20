@@ -37,6 +37,7 @@ export function visualModelName(record: ResourceRecord): string {
   if (!family) return record.name
   switch (record.resourceId) {
     case 'hunyuan-ocr-pytorch':
+    case 'pp-ocrv6-tiny-det-onnx':
     case 'hunyuan-ocr-q8-0': return record.name
     case 'pp-ocrv6-tiny-onnx':
     case 'pp-ocrv6-tiny-pytorch': return 'PP-OCRv6 Tiny'

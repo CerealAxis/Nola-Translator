@@ -36,6 +36,10 @@ class LlamaServerError(RuntimeError):
     """llama-server failed to start, or to serve a request."""
 
 
+class LlamaOutputLimitError(LlamaServerError):
+    """The generated text is incomplete and must not be committed."""
+
+
 def resolve_llama_dir() -> Path | None:
     """Resolve the llama.cpp runtime directory: env → packaged → dev."""
     env_value = os.environ.get(LLAMA_DIR_ENV, "").strip()
@@ -259,7 +263,7 @@ class LlamaServerManager:
 
     @property
     def ready(self) -> bool:
-        return self._ready
+        return self._ready and self._process is not None and self._process.poll() is None
 
     @property
     def device(self) -> str | None:
@@ -579,6 +583,8 @@ class LlamaServerManager:
         payload = {"messages": messages, "temperature": 0, "stream": False}
         if chat_template_kwargs is not None:
             payload["chat_template_kwargs"] = chat_template_kwargs
+        if max_tokens is None:
+            _, max_tokens = self._compute.translation_limits("llama")
         if max_tokens is not None:
             payload["max_tokens"] = max_tokens
         result = _post_chat(
@@ -592,8 +598,10 @@ class LlamaServerManager:
         except (KeyError, IndexError, TypeError) as error:
             raise LlamaServerError("llama-server 响应格式无效") from error
         if choice.get("finish_reason") == "length":
-            raise LlamaServerError("llama-server 达到输出上限，请缩短输入或增大上下文窗口")
-        return str(content).strip()
+            raise LlamaOutputLimitError("llama-server 达到输出上限")
+        if not isinstance(content, str):
+            raise LlamaServerError("llama-server 响应格式无效")
+        return content.strip()
 
     async def _wait_ready(self, process: Any, port: int, timeout_s: float | None) -> bool:
         """Poll /health until 200; a dead process or a timeout counts as failure."""

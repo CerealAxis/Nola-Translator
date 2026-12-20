@@ -1,6 +1,7 @@
 //! Managed runtimes share the existing on-disk catalog, ownership records and Python interpreter.
 mod catalog;
 mod install;
+pub(crate) use install::download_component;
 mod legacy;
 mod offline;
 

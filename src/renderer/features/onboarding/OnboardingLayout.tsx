@@ -8,7 +8,10 @@ import { usePrefersReducedMotion } from '@/theme/motion-preferences'
 import type { OnboardingStep } from './onboarding.store'
 
 export const STEPS: readonly OnboardingStep[] = ['welcome', 'features', 'languages', 'mode', 'environment']
-const labels = ['welcomeTitle', 'featuresStep', 'languagesStep', 'modeTitle', 'environmentStep'] as const
+export const stepLabels = {
+  welcome: 'welcomeTitle', features: 'featuresStep', languages: 'languagesStep',
+  mode: 'modeTitle', environment: 'environmentStep',
+} as const
 
 function InterfaceLanguage() {
   const { t, uiLanguage, setLanguage } = useI18n()
@@ -28,26 +31,29 @@ function InterfaceLanguage() {
 
 interface LayoutProps {
   children: ReactNode
-  step: OnboardingStep
+  index: number
+  titles: string[]
+  secondary?: ReactNode
+  step: OnboardingStep | 'tour'
   next?: string
-  disabled: boolean
-  running: boolean
-  locked: boolean
+  disabled?: boolean
+  running?: boolean
   onBack?: () => void
   advance: () => void
-  move: (step: OnboardingStep) => void
+  move: (index: number) => void
   exit: () => void
 }
 
-export function OnboardingLayout({ children, step, next, disabled, running, locked, onBack, advance, move, exit }: LayoutProps) {
+export function OnboardingLayout({
+  children, index, titles, secondary, step, next, disabled, running, onBack, advance, move, exit,
+}: LayoutProps) {
   const { t } = useI18n()
-  const index = STEPS.indexOf(step)
   const reducedMotion = usePrefersReducedMotion()
   return <main className="nola-onboarding" data-reduced={reducedMotion || undefined} data-page={step} aria-labelledby="nola-onboarding-heading">
     <header className="nola-onboarding__nav nola-drag">
       <div className="nola-no-drag flex items-center gap-2">
         {step === 'welcome' && <InterfaceLanguage />}
-        <Button variant="bare" disabled={locked} size="icon" aria-label={t('onboarding.exit')} tooltip={t('onboarding.exit')} onClick={exit}>
+        <Button variant="bare" disabled={running} size="icon" aria-label={t('onboarding.exit')} tooltip={t('onboarding.exit')} onClick={exit}>
           <X aria-hidden="true" />
         </Button>
       </div>
@@ -57,17 +63,18 @@ export function OnboardingLayout({ children, step, next, disabled, running, lock
         <div className="nola-onboarding__content" data-step={step}>{children}</div>
       </div>
       {step !== 'welcome' && <footer className="nola-onboarding__footer">
-        <div><Button variant="bare" disabled={locked} onClick={onBack ?? (() => move(STEPS[index - 1]))}>
+        <div className="nola-onboarding__back"><Button variant="bare" disabled={running} onClick={onBack ?? (() => move(index - 1))}>
           <ArrowLeft data-icon="inline-start" />{t('onboarding.back')}
         </Button></div>
         <ol className="nola-onboarding__steps" aria-label={t('onboarding.progress')}>
-          {STEPS.map((item, i) => <li key={item}>
-            <Button variant="bare" size="icon-sm" aria-label={t(`onboarding.${labels[i]}`)} aria-current={i === index ? 'step' : undefined}
-              data-reached={i <= index} disabled={locked || i >= index} onClick={() => move(item)} />
+          {titles.map((title, i) => <li key={i}>
+            <Button variant="bare" size="icon-sm" aria-label={title} tooltip={title} aria-current={i === index ? 'step' : undefined}
+              data-reached={i <= index} disabled={running || (step !== 'tour' && i >= index)} onClick={() => move(i)} />
           </li>)}
         </ol>
-        <div className="flex items-center justify-end gap-2">
-          {next && <Button disabled={disabled} variant={running ? 'secondary' : 'default'} onClick={advance}>
+        <div className="nola-onboarding__actions">
+          <div className="nola-onboarding__secondary">{secondary}</div>
+          {next && <Button className="nola-onboarding__next" disabled={disabled} variant={running ? 'secondary' : 'default'} onClick={advance}>
             {running && <Pause data-icon="inline-start" />}{next}{!running && <ArrowRight data-icon="inline-end" />}
           </Button>}
         </div>

@@ -403,7 +403,8 @@ class SessionManager:
         session.transition("recovering")
         session.last_error = error
         session.updated_at_unix_ms = self._clock()
-        session._log.submit("error", {"error": error.model_dump(mode="json")})
+        recovery = error.model_copy(update={"safe_details": {**error.safe_details, "recovering": True}})
+        session._log.submit("error", {"error": recovery.model_dump(mode="json")})
         session._log.submit("pipeline_state", {"state": session.state, "reason": "provider_reconnect"})
 
     def complete_drain(self, session_id: UUID) -> None:

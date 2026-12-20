@@ -41,11 +41,13 @@ class MadladTranslationRuntime(Seq2SeqTranslationRuntime):
             key: value.to(self.device) if hasattr(value, "to") else value
             for key, value in inputs.items()
         }
+        if inputs["input_ids"].shape[1] > self.context_size:
+            raise ValueError("Translation exceeds the model context window")
         with torch.inference_mode():
             output = bundle.model.generate(
                 **inputs,
-                max_new_tokens=min(512, self.context_size),
                 do_sample=False,
+                **self.generation_options,
             )
         return [item.strip() for item in bundle.tokenizer.batch_decode(output, skip_special_tokens=True)]
 

@@ -1,4 +1,6 @@
-import { promptQuote } from './text-processing'
+import { localChatSettingsOf } from './language-model'
+import { customModelsOf } from './custom-models'
+import type { AppSettings } from './settings'
 import type { GlossaryDocument, GlossaryEntry, GlossaryHit, GlossaryLibrary, GlossaryMatch, GlossaryTerm, GlossaryTestRequest } from './glossary'
 
 export const normalizeGlossarySource = (value: string) => value.normalize('NFC').replace(/\s+/gu, ' ').trim()
@@ -65,7 +67,7 @@ function oneEdit(a: string, b: string) {
 function nearbyHits(trie: Trie, raw: string, units: ReturnType<typeof indexedText>, exact: GlossaryHit[]) {
   const hits: GlossaryHit[] = []
   let cursor = 0
-  for (let i = 0; i + 5 <= units.length && hits.length < 4; i++) {
+  for (let i = 0; i + 5 <= units.length; i++) {
     const start = units[i].start
     while (cursor < exact.length && exact[cursor].end <= start) cursor++
     const limit = exact[cursor]?.start ?? raw.length
@@ -165,28 +167,64 @@ export function resolveGlossaryTerms(document: GlossaryDocument, request: Glossa
     hits.push(...nearby)
     hits.sort((a, b) => a.start - b.start)
   }
-  const terms = [...new Map(hits.map(hit => [JSON.stringify(hit.term), hit.term])).entries()]
+  const matched = [...new Map(hits.map(hit => [JSON.stringify(hit.term), hit.term])).entries()]
     .sort(([a], [b]) => a < b ? -1 : a > b ? 1 : 0).map(([, term]) => term)
+  const terms = enforceRequestBudget ? requestGlossaryTerms(matched) : matched
   const signature = terms.length ? JSON.stringify({ matcher: 2, renderer: 2, terms }) : ''
-  if (enforceRequestBudget && (terms.length > 256 || new TextEncoder().encode(signature).length > 32768)) throw new Error('glossaryBudgetExceeded')
   return { terms, hits, signature }
 }
 
-export function glossaryPrompt(terms: readonly GlossaryTerm[]): string {
-  const groups = new Map<string, Set<string>>()
+// The wire limit applies before the gateway knows which model will translate the text.
+export function requestGlossaryTerms(terms: GlossaryTerm[]): GlossaryTerm[] {
+  const encoder = new TextEncoder()
+  const priority = (term: GlossaryTerm) => term.mode === 'keep' ? 0 : term.nearMatch ? 2 : 1
+  const ordered = [...terms].sort((a, b) => priority(a) - priority(b))
+  if (ordered.length <= 256 && encoder.encode(JSON.stringify(ordered)).length <= 32768) return ordered
+  const selected: GlossaryTerm[] = []
+  let remaining = 32768 - 2
+  for (const term of ordered) {
+    const bytes = encoder.encode(JSON.stringify(term)).length + Number(selected.length > 0)
+    if (selected.length >= 256 || bytes > remaining) {
+      if (term.mode === 'keep') throw new Error('glossaryBudgetExceeded')
+      continue
+    }
+    selected.push(term)
+    remaining -= bytes
+  }
+  return selected
+}
+
+function estimatedTokens(text: string) {
+  let units = 0
+  for (const char of text) units += char.charCodeAt(0) < 128 ? 1 : 3
+  return Math.ceil(units / 3)
+}
+
+export function renderWithGlossary(terms: GlossaryTerm[], settings: AppSettings | undefined, binding: string,
+  render: (glossary: string) => string, system = '') {
+  const base = render('')
+  if (!terms.length) return base
+  const limits = binding.startsWith('resource:')
+    ? localChatSettingsOf(settings?.modelWorkspace, binding.slice('resource:'.length))
+    : settings && customModelsOf(settings.translation).find(model => model.id === binding.replace(/^custom:/, ''))
+  if (!limits) return render(glossaryPrompt(terms))
+  const reply = Math.min(limits.maxOutputTokens, Math.floor(limits.contextWindow / 2))
+  const withHeading = render('x')
+  if (withHeading === base) return base
+  const budget = limits.contextWindow - reply - estimatedTokens(system + withHeading) - 64
+  return budget > 0 ? render(glossaryPrompt(terms, budget)) : base
+}
+
+export function glossaryPrompt(terms: readonly GlossaryTerm[], budget = 1024): string {
+  const lines = new Set<string>()
   for (const term of [...terms].sort((a, b) => Number(!!a.nearMatch) - Number(!!b.nearMatch))) {
-    const source = (term.nearMatch ? promptQuote(term.nearMatch) + ' ≈ ' : '') + promptQuote(term.source)
-    const target = promptQuote(term.target || term.source) + (term.note ? '（' + promptQuote(term.note) + '）' : '')
-    if (!groups.has(source)) groups.set(source, new Set())
-    groups.get(source)!.add(target)
+    const source = normalizeGlossarySource(term.nearMatch || term.source)
+    const line = source + ' → ' + normalizeGlossarySource(term.target || term.source)
+    if (lines.has(line)) continue
+    const cost = estimatedTokens((lines.size ? '\n' : '') + line)
+    if (cost > budget) continue
+    budget -= cost
+    lines.add(line)
   }
-  let block = ''
-  let count = 0
-  for (const [source, choices] of groups) {
-    const line = (block ? '\n' : '【术语表】\n') + source + ' → ' + [...choices].join(' / ')
-    if (count + choices.size > 16 || Array.from(block + line).length > 1024) continue
-    block += line
-    count += choices.size
-  }
-  return block
+  return [...lines].join('\n')
 }

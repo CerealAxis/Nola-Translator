@@ -15,8 +15,21 @@ function packedLength(size: number) {
   return result
 }
 
+const databaseText = new Map<string, Set<string>>([
+  ['Actor', new Set(['@name', '@nickname', '@description'])],
+  ['Class', new Set(['@name'])],
+  ['Skill', new Set(['@name', '@description', '@message1', '@message2'])],
+  ['Item', new Set(['@name', '@description'])],
+  ['Weapon', new Set(['@name', '@description'])],
+  ['Armor', new Set(['@name', '@description'])],
+  ['Enemy', new Set(['@name'])],
+  ['State', new Set(['@name', '@message1', '@message2', '@message3', '@message4'])],
+  ['Map', new Set(['@display_name'])],
+  ['System', new Set(['@game_title', '@currency_unit'])],
+])
+
 export function gameRgss(path: string, bytes: Uint8Array) {
-  const extension = /(?:^|[\\/])(?:map\d+|commonevents|troops)\.(rxdata|rvdata2?)$/i
+  const extension = /(?:^|[\\/])(?:map\d+|commonevents|troops|actors|classes|skills|items|weapons|armors|enemies|states|system)\.(rxdata|rvdata2?)$/i
     .exec(path)?.[1].toLowerCase()
   if (!extension || bytes[0] !== 4 || bytes[1] !== 8) return
   const xp = extension === 'rxdata'
@@ -28,7 +41,6 @@ export function gameRgss(path: string, bytes: Uint8Array) {
   const choices = new Map<number, Array<number | undefined>>()
   let pos = 2
   let objectCount = 0
-  let valueCount = 0
 
   function add(value: Value, index = entries.length) {
     if (!value || typeof value !== 'object' || Array.isArray(value)) return
@@ -45,6 +57,7 @@ export function gameRgss(path: string, bytes: Uint8Array) {
     if (!Array.isArray(params) || typeof indent !== 'number') return
     // XP stores the first line in 101. VX and Ace use it for the face asset.
     if ((xp && code === 101) || code === 401 || code === 405) add(params[0])
+    if (code === 320 || code === 324 || code === 325) add(params[1])
     if (code === 102 && Array.isArray(params[0])) {
       choices.set(indent, params[0].map(value => add(value)))
     }
@@ -87,8 +100,7 @@ export function gameRgss(path: string, bytes: Uint8Array) {
 
   // Parse Marshal 4.8 structurally. User-defined dumps remain opaque byte blocks.
   function read(depth: number): Value {
-    // Bound both deeply nested values and flat arrays of tiny objects.
-    if (depth > 128 || ++valueCount > 2_000_000) throw new RangeError()
+    if (depth > 128) throw new RangeError()
     const tag = String.fromCharCode(byte())
     const next = () => read(depth + 1)
     if (tag === '0') return
@@ -143,12 +155,21 @@ export function gameRgss(path: string, bytes: Uint8Array) {
     }
     if (tag === 'o') {
       const name = next()
+      const type = typeof name === 'string' && name.startsWith('RPG::') ? name.slice(5) : ''
+      const fields = databaseText.get(type)
       let code: Value
       let indent: Value
       let params: Value
       for (let i = length(); i > 0; i--) {
         const key = next()
         const value = next()
+        if (typeof key === 'string') {
+          if (fields?.has(key) || type === 'System::Words') add(value)
+          if (Array.isArray(value) && (type === 'System::Terms' ||
+              (type === 'System' && /^@(elements|skill_types|weapon_types|armor_types)$/.test(key)))) {
+            for (const text of value) add(text)
+          }
+        }
         if (key === '@code') code = value
         if (key === '@indent') indent = value
         if (key === '@parameters') params = value

@@ -1,6 +1,6 @@
 import { meetingAudioIssue, meetingModeSettingsSchema } from '../shared/meeting-mode'
 import type { AppSettings } from '../shared/settings'
-import { directSpeechSlot, directTargets, isDirectTranslator, meetingS2sModel } from '../shared/live-translation'
+import { directSource, directSpeechSlot, directTargets, isDirectTranslator, meetingS2sModel } from '../shared/live-translation'
 import { followGatewayBinding } from '../shared/model-policy'
 import { ALIYUN_S2S_SPEECH_LANGUAGES, remoteSourceLanguages, recognitionFieldsOf, fallbackTranslationFieldsOf, translationOptionsFor } from '../shared/cloud-config'
 import { aliyunConnectionReady } from '../shared/cloud-models'
@@ -24,7 +24,8 @@ export async function meetingInvoke(channel: string, args: unknown[], invoke: In
   const s2sModel = meetingS2sModel(settings, mode.pipeline)
   if (s2sModel) {
     if (!enabled.has(s2sModel)) return fail('meeting.s2sModelUnavailable')
-    const slot = directSpeechSlot(s2sModel)
+    const slot = directSpeechSlot(s2sModel, settings)
+    if (isDirectTranslator(s2sModel) && !slot) return fail('session.s2sModelRequired')
     const configured = !!await invoke('translation:has-credential', [slot ?? 'aliyun-asr'])
     if (slot ? !configured : !aliyunConnectionReady(settings, configured)) return fail(slot ? 'session.s2sModelRequired' : 'meeting.s2sCredentials')
   }
@@ -45,10 +46,10 @@ export async function meetingInvoke(channel: string, args: unknown[], invoke: In
     const speech = surface === 'game' ? up : mode.speechEnabled !== false
     const source = up ? mode.localLanguage : mode.remoteLanguage
     const target = up ? mode.remoteLanguage : mode.localLanguage
-    const sourceLanguage = isDirectTranslator(s2sModel) ? 'auto'
-      : surface === 'game' ? (up ? mode.uplinkSourceLanguage : mode.downlinkSourceLanguage) ?? source : source
+    const preferred = surface === 'game' ? (up ? mode.uplinkSourceLanguage : mode.downlinkSourceLanguage) ?? 'auto' : source
+    const sourceLanguage = isDirectTranslator(s2sModel) ? directSource(s2sModel, preferred) : preferred
     if (sourceLanguage === target) return fail('meeting.differentLanguagesRequired')
-    if (isDirectTranslator(s2sModel) ? !directTargets(s2sModel).includes(target)
+    if (isDirectTranslator(s2sModel) ? !directTargets(s2sModel, sourceLanguage).includes(target)
       : speech && s2sModel && !ALIYUN_S2S_SPEECH_LANGUAGES.includes(target)) return fail('session.speechLanguageUnavailable')
     const config: BackendSessionConfig = resolveSessionModelBindings({
       ...recognitionFieldsOf(settings.recognition), ...fallbackTranslationFieldsOf(settings.translation),
