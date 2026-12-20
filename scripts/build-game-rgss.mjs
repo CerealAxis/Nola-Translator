@@ -1,5 +1,6 @@
 import { execFileSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
+import { existsSync } from 'node:fs'
 import { mkdir, readFile, writeFile } from 'node:fs/promises'
 import { join, resolve } from 'node:path'
 
@@ -13,6 +14,8 @@ const files = {
 }
 const sha256 = bytes => createHash('sha256').update(bytes).digest('hex')
 const cached = async (file, checksum) => readFile(file).then(data => sha256(data) === checksum, () => false)
+const installed7Zip = join(process.env.ProgramFiles || 'C:\\Program Files', '7-Zip', '7z.exe')
+const sevenZip = existsSync(installed7Zip) ? installed7Zip : '7z.exe'
 await mkdir(target, { recursive: true })
 const archive = resolve(target, '../game-rgss.7z')
 for (const [file, checksum] of Object.entries(files)) {
@@ -25,7 +28,14 @@ for (const [file, checksum] of Object.entries(files)) {
     if (sha256(bytes) !== archiveHash) throw new Error('Invalid mkxp-z archive checksum')
     await writeFile(archive, bytes)
   }
-  execFileSync('tar.exe', ['-xf', archive, '--strip-components', '2', '-C', target, 'mkxp-z/windows-i686/' + file])
+  const member = 'mkxp-z/windows-i686/' + file
+  // Windows runners ship a tar.exe that cannot decode this archive's LZMA data.
+  try {
+    execFileSync(sevenZip, ['e', '-y', '-o' + target, archive, member])
+  } catch (error) {
+    if (error.code !== 'ENOENT') throw error
+    execFileSync('tar.exe', ['-xf', archive, '--strip-components', '2', '-C', target, member])
+  }
   if (!await cached(output, checksum)) throw new Error('Invalid mkxp-z component checksum')
 }
 await writeFile(join(target, 'Source.txt'), [
