@@ -82,7 +82,7 @@ export function WorkspacePage() {
   const openSetup = useCallback(() => {
     const { sessionId, status } = sessionStore.getState()
     const replaceId = sessionId && (status === 'running' || status === 'paused') ? sessionId : undefined
-    setDraft({ title: '', keepAudio: settings?.recording.keepAudio ?? true, replaceId })
+    setDraft({ ...EMPTY_DRAFT, keepAudio: settings?.recording.keepAudio ?? EMPTY_DRAFT.keepAudio, replaceId })
     setSetupOpen(true)
   }, [settings])
 
@@ -209,7 +209,7 @@ export function WorkspacePage() {
    * re-render, which is also why `stop()` reads the id the same way.
    */
   const lastMeetingIdRef = useRef<string | null>(null)
-  if (session.meetingId !== null) lastMeetingIdRef.current = session.meetingId
+  if (session.sessionId !== null || status === 'starting') lastMeetingIdRef.current = session.meetingId
 
   const viewRecord = useCallback(() => {
     const meetingId = lastMeetingIdRef.current
@@ -290,9 +290,10 @@ export function WorkspacePage() {
       <StopSessionDialog isOpen={stopConfirmOpen} onOpenChange={setStopConfirmOpen} onEnd={() => void stop()} />
 
       <SessionErrorNotice state={session} attempt={failedStopAttempts} onCopyDiagnostics={copyDiagnostics}
-        onReset={resetError} onRetry={retryStart} onStop={stop} onViewRecord={viewRecord} />
+        onReset={resetError} onRetry={retryStart} onStop={stop}
+        onViewRecord={lastMeetingIdRef.current ? viewRecord : undefined} />
     </div>
   )
 }
 
-const EMPTY_DRAFT: SetupDraft = { title: '', keepAudio: true }
+const EMPTY_DRAFT: SetupDraft = { title: '', keepAudio: false }

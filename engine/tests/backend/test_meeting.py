@@ -243,7 +243,8 @@ def test_cascade_translates_both_directions_and_only_synthesizes_enabled_audio(a
     captures, _ = audio
     monkeypatch.setattr(SileroVadSegmenter, "load", lambda self: None)
     monkeypatch.setattr(SileroVadSegmenter, "_speech_probability", lambda self, samples: 0.9 if np.any(samples) else 0.0)
-    monkeypatch.setattr("nola_translator_engine.recognition.speaker.SpeakerEmbedder", lambda: None)
+    monkeypatch.setattr("nola_translator_engine.recognition.speaker.SpeakerEmbedder",
+                        lambda: SimpleNamespace(embed=lambda _samples: None))
     gateway = Cascade()
     app = create_app(control_token="test", gateway=gateway, enable_gateway=True)
     with TestClient(app) as client:

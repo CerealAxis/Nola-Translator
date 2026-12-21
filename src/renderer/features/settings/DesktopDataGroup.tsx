@@ -177,9 +177,9 @@ export function DesktopDataGroup({ settings, location, migrationPending }: Setti
           {t('desktopData.manageRuntimes')}
         </Button>
       </SettingsRow>
-      <SettingsRow label={t('settings.keepAudio')} desc={t('settings.keepAudioHint')} descriptionTooltip>
-        <SettingSwitch isSelected={settings.recording?.keepAudio ?? true} ariaLabel={t('settings.keepAudio')}
-          onChange={keepAudio => { void updateSettings({ recording: { keepAudio } }).catch(() => undefined) }} />
+      <SettingsRow label={t('settings.saveRecord')} desc={t('settings.saveRecordHint')} descriptionTooltip>
+        <SettingSwitch isSelected={settings.recording.keepAudio} ariaLabel={t('settings.saveRecord')}
+          onChange={saveRecord => { void updateSettings({ recording: { keepAudio: saveRecord } }).catch(() => undefined) }} />
       </SettingsRow>
       {(['cache', 'logs'] as const).map(kind => {
         const label = t(kind === 'cache' ? 'desktopData.clearCache' : 'desktopData.clearLogs')

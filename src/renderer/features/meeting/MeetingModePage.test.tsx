@@ -147,7 +147,7 @@ it('disables the selected direction in place and restores its controls when re-e
   const send = screen.getByRole('switch', { name: '我说给对方' })
   const microphone = screen.getByRole('combobox', { name: '麦克风' })
   const virtualMicrophone = screen.getByRole('textbox', { name: '虚拟麦克风' })
-  const routingHelp = screen.getByRole('button', { name: '虚拟麦克风' })
+  const routingHelp = screen.getByRole('button', { name: '虚拟麦克风, 说明' })
   act(() => routingHelp.focus())
   expect(await screen.findByRole('tooltip')).toHaveTextContent('请在会议软件的音频设置中，将此设备选为麦克风。')
   const copy = screen.getByRole('button', { name: '复制名称' })

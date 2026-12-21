@@ -162,8 +162,8 @@ export function defaultRealtimeS2s(settings: AppSettings): RealtimeS2sModel | nu
   return realtime?.s2sModel ?? (realtime?.defaultPipeline === 's2s' ? REALTIME_S2S_MODELS[0] : null)
 }
 
-/** `keepAudio: false` stops the engine from being handed a recording path, so no WAV is written. */
 export type RecordingSettings = {
+  /** Saved under the original key for compatibility. Controls the realtime caption and audio record. */
   keepAudio: boolean
   transcribeOnly?: boolean
 }
@@ -552,7 +552,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
     audioSource: 'defaultOutput',
   },
   recording: {
-    keepAudio: true,
+    keepAudio: false,
   },
   storagePolicy: { ...DEFAULT_STORAGE_POLICY },
   appearance: { ...DEFAULT_APPEARANCE },

@@ -197,6 +197,7 @@ class SessionConfig(ContractModel):
         default_factory=SpeakerDetectionConfig
     )
     audio_route_id: str = Field(default="", max_length=128)
+    save_record: bool = True
     recording_path: str | None = Field(default=None, min_length=1, max_length=4096)
     max_segment_ms: int = Field(default=10_000, ge=3000, le=30000)
     silence_end_ms: int = Field(default=900, ge=300, le=2000)

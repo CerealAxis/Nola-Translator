@@ -224,7 +224,7 @@ class SessionManager:
             session_id=session_id, owner=owner, config=config, pipeline_id=pipeline_id,
             _log=SessionEventLog(
                 session_id=session_id, server_instance_id=self.server_instance_id, pipeline_id=pipeline_id,
-                journal=self._journal if owner == "quick_interpret" else None,
+                journal=self._journal if owner == "quick_interpret" and config.save_record else None,
             ),
         )
         self._sessions[session_id] = session
@@ -361,7 +361,7 @@ class SessionManager:
                     "required_actions": [],
                 },
             )
-            if self._journal is not None and command.type in ("stop", "pause", "resume"):
+            if session.config.save_record and self._journal is not None and command.type in ("stop", "pause", "resume"):
                 self._journal.append(
                     "session_command",
                     str(session.session_id),

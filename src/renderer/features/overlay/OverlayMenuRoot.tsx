@@ -4,7 +4,7 @@ import { actions, getBridge, stores, useStore } from '@/store'
 import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
 import { Dialog as BaseDialog } from '@base-ui/react/dialog'
-import { OverlayControls } from './OverlayControls'
+import { OverlayDisplayMenu, OverlayLayoutMenu } from './OverlayDisplayMenu'
 import { useI18n } from '@/i18n'
 import { notifyError } from '@/components/primitives/notify'
 
@@ -41,10 +41,21 @@ export function OverlayMenuRoot() {
       const content = document.querySelector(menu.kind === 'confirm' ? '.nola-confirm-dialog' : '.nola-caption-menu')
       if (!content || content.getBoundingClientRect().height <= 0) return
       window.clearInterval(timer)
-      void actions.settings.presentOverlayMenu(id).catch((error: unknown) => {
-        console.warn('[overlay] menu show failed', error)
-        notifyError(t('overlay.menuFailed'), { cause: error })
-      })
+      void actions.settings.presentOverlayMenu(id)
+        .then(() => {
+          if (!content.isConnected || stores.settings.getState().overlayMenu?.id !== id) return
+          const list = content.querySelector<HTMLElement>('[role="menu"]')
+          if (!list) return
+          // This window is focused only after the preloaded menu has been laid out.
+          const target = menu.modality === 'keyboard'
+            ? list.querySelector<HTMLElement>('[role="menuitemradio"][aria-checked="true"]') ?? list
+            : list
+          target.focus({ preventScroll: target === list })
+        })
+        .catch((error: unknown) => {
+          console.warn('[overlay] menu show failed', error)
+          notifyError(t('overlay.menuFailed'), { cause: error })
+        })
     }, 16)
     return () => window.clearInterval(timer)
   }, [menu?.id])
@@ -58,7 +69,8 @@ export function OverlayMenuRoot() {
         '--nola-menu-trigger-height': `${menu.anchor.height}px`,
         '--nola-menu-trigger-x': `${menu.triggerX}px`,
       } as CSSProperties}>
-      <OverlayControls key={menu.id} active={false} locked={false} />
+      {menu.kind === 'display' && <OverlayDisplayMenu key={menu.id} />}
+      {menu.kind === 'layout' && <OverlayLayoutMenu key={menu.id} />}
     </main>
   )
 }

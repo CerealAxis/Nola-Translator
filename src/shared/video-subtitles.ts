@@ -71,17 +71,18 @@ function detect(raw: string): SubtitleFormat {
 export function parseSubtitles(input: string | Uint8Array, encoding?: string): SubtitleDocument {
   const decoded = typeof input === 'string' ? { raw: input, encoding: encoding ?? 'utf-8' } : decodeSubtitle(input, encoding)
   const { raw } = decoded
-  const format = detect(raw)
-  const lines = raw.replace(/^\ufeff/, '').split(/\r\n?|\n/)
+  const content = raw.replace(/^\ufeff/, '')
+  const format = detect(content)
+  const lines = content.split(/\r\n?|\n/)
   const issues: number[] = []
   const blocks: Block[] = []
   const cues: VideoCue[] = []
-  function add(block: Block, start: number, end: number, protectedLine = false) {
+  function add(block: Block, start: number, end: number, protectedLine = false, suffix = '') {
     if (!(end > start && start >= 0 && Number.isFinite(end))) {
-      issues.push(block.first + 1)
+      if (issues.at(-1) !== block.first + 1) issues.push(block.first + 1)
       return
     }
-    const id = 'line-' + block.first
+    const id = 'line-' + block.first + suffix
     const source = protectedLine && /\\p[1-9]/i.test(block.text) ? '' : plain(block.text)
     cues.push({ id, start, end, source, target: '', line: block.body + 1, protected: protectedLine || undefined })
     blocks.push(block)
@@ -105,10 +106,13 @@ export function parseSubtitles(input: string | Uint8Array, encoding?: string): S
     if (format === 'lrc') {
       const prefix = line.match(lrcTags)?.[0]
       if (!prefix) { if (!/^\[[a-z]+:/i.test(line)) issues.push(i + 1); continue }
-      const start = parseTime(prefix.slice(1, prefix.indexOf(']')).replace(/^(\d+:\d+):/, '$1.'))
-      const prev = cues.at(-1)
-      if (prev && start > prev.start) prev.end = start
-      add({ first: i, last: i, body: i, prefix, text: line.slice(prefix.length), timing: prefix }, start, start + 3)
+      const text = line.slice(prefix.length)
+      const timings = prefix.match(/\[[^\]]+\]/g) ?? []
+      for (const [index, timing] of timings.entries()) {
+        const start = parseTime(timing.slice(1, -1).replace(/^(\d+:\d+):/, '$1.'))
+        add({ first: i, last: i, body: i, prefix: timing, text, timing }, start, start + 3,
+          false, timings.length > 1 ? '-' + index : '')
+      }
       continue
     }
     const first = i
@@ -121,7 +125,40 @@ export function parseSubtitles(input: string | Uint8Array, encoding?: string): S
     add({ first, last: i, body: at + 1, prefix: '', text: lines.slice(at + 1, i + 1).join('\n'), timing },
       parseTime(parts[0]), parseTime(parts[1].split(/\s/)[0]))
   }
+  if (format === 'lrc') {
+    const timeline = cues.map((cue, i) => ({ cue, block: blocks[i] })).sort((a, b) => a.cue.start - b.cue.start)
+    let nextStart: number | undefined
+    for (let i = timeline.length - 2; i >= 0; i--) {
+      const { cue } = timeline[i]
+      const next = timeline[i + 1].cue.start
+      if (next > cue.start) nextStart = next
+      if (nextStart !== undefined) cue.end = nextStart
+    }
+    return { ...decoded, format, cues: timeline.map(row => row.cue), issues, blocks: timeline.map(row => row.block) }
+  }
   return { ...decoded, format, cues, issues, blocks }
+}
+
+export function restoreLrcRepeats(doc: SubtitleDocument, cues: VideoCue[]) {
+  if (doc.format !== 'lrc') return cues
+  const repeats = new Map<string, VideoCue[]>()
+  for (const cue of doc.cues) {
+    const legacyId = /^line-\d+(?=-\d+$)/.exec(cue.id ?? '')?.[0]
+    if (!legacyId) continue
+    const group = repeats.get(legacyId) ?? []
+    group.push(cue)
+    repeats.set(legacyId, group)
+  }
+  if (!cues.some(cue => cue.id && repeats.has(cue.id))) return cues
+  return cues.flatMap(cue => {
+    if (!cue.id) return cue
+    const group = repeats.get(cue.id)
+    const first = group?.find(row => row.id === cue.id + '-0')
+    if (!group || !first) return cue
+    return group.map(row => row === first ? {
+      ...cue, id: row.id, end: cue.start === first.start ? Math.min(cue.end, first.end) : cue.end,
+    } : { ...cue, id: row.id, start: row.start, end: row.end })
+  }).sort((a, b) => a.start - b.start)
 }
 
 export function captionText(cue: VideoCue, display: Display, targetFirst = false) {
@@ -161,6 +198,7 @@ function styledText(value: string, original: string, format: string) {
 
 export function writeSubtitles(doc: SubtitleDocument | undefined, cues: VideoCue[], display: Display, format: string = doc?.format ?? 'srt',
   targetFirst = false) {
+  if (doc?.format === 'lrc') cues = restoreLrcRepeats(doc, cues)
   const ass = format === 'ass' || format === 'ssa'
   const textFor = (cue: VideoCue) => captionText(cue, display, targetFirst)
   if (format === 'txt') return cues.map(textFor).filter(s => s.trim()).join('\n')
@@ -172,12 +210,44 @@ export function writeSubtitles(doc: SubtitleDocument | undefined, cues: VideoCue
     if (format === 'sbv') return start + ',' + end + '\n' + text
     return (format === 'srt' ? (index + 1) + '\n' : '') + start + ' --> ' + end + '\n' + text
   }
+  if (doc?.format === 'lrc' && format === 'lrc') {
+    const lines = doc.raw.replace(/^\ufeff/, '').split(/(\r\n?|\n)/)
+    const eol = lines[1] ?? '\n'
+    const originals = new Map(doc.cues.map((cue, i) => [cue.id, { cue, block: doc.blocks[i] }]))
+    const lyricLines = [...new Set(doc.blocks.map(block => block.first))].sort((a, b) => a - b)
+    const rendered: string[] = []
+    for (const cue of [...cues].sort((a, b) => a.start - b.start)) {
+      const original = originals.get(cue.id)
+      if (!original) {
+        if (textFor(cue).trim()) rendered.push(make(cue, 0))
+        continue
+      }
+      const { block } = original
+      const prefix = cue.start === original.cue.start ? block.prefix : '[' + timestamp(cue.start, format) + ']'
+      if (cue.source === original.cue.source && (display === 'source' || display === 'both' && !cue.target)) {
+        rendered.push(prefix + block.text)
+        continue
+      }
+      if (!textFor(cue).trim()) continue
+      const src = cue.source === original.cue.source ? block.text : styledText(cue.source, block.text, format)
+      const tgt = cue.target.trim() ? styledText(captionText(cue, 'target'), block.text, format) : ''
+      const texts = display === 'both' ? (targetFirst ? [tgt, src] : [src, tgt]) : [display === 'source' ? src : tgt]
+      rendered.push(prefix + texts.filter(value => plain(value).trim()).join(' / '))
+    }
+    for (const [index, line] of lyricLines.entries()) {
+      lines[line * 2] = index === lyricLines.length - 1 ? rendered.slice(index).join(eol) : rendered[index] ?? ''
+    }
+    const content = lines.join('')
+    const output = (doc.raw.startsWith('\ufeff') ? '\ufeff' : '') + content
+    if (lyricLines.length || !rendered.length) return output
+    return output + (content && !content.endsWith(eol) ? eol : '') + rendered.join(eol)
+  }
   if (doc && format === doc.format) {
     const lines = doc.raw.replace(/^\ufeff/, '').split(/(\r\n?|\n)/)
     const lookup = new Map(doc.cues.map((cue, index) => [cue.id, index]))
     const result: string[] = [doc.raw.startsWith('\ufeff') ? '\ufeff' : '']
     const eol = lines[1] ?? '\n'
-    const sep = ass || format === 'lrc' ? eol : eol.repeat(2)
+    const sep = ass ? eol : eol.repeat(2)
     const existing = new Set(cues.map(row => row.id))
     for (const [index, row] of doc.cues.entries()) {
       if (existing.has(row.id)) continue
@@ -185,11 +255,12 @@ export function writeSubtitles(doc: SubtitleDocument | undefined, cues: VideoCue
       lines.fill('', block.first * 2, block.last * 2 + 1)
     }
     let cursor = 0
+    let written = 0
     let newRows: string[] = []
-    for (const [n, cue] of cues.entries()) {
+    for (const cue of cues) {
       const idx = lookup.get(cue.id)
       if (idx === undefined) {
-        if (textFor(cue).trim()) newRows.push(make(cue, n).replaceAll('\n', eol))
+        if (textFor(cue).trim()) newRows.push(make(cue, written++).replaceAll('\n', eol))
         continue
       }
       const block = doc.blocks[idx], original = doc.cues[idx]
@@ -197,29 +268,29 @@ export function writeSubtitles(doc: SubtitleDocument | undefined, cues: VideoCue
       result.push(lines.slice(cursor, from).join(''))
       if (newRows.length) { result.push(newRows.join(sep) + sep); newRows = [] }
       cursor = to
-      if (cue.protected && cue.source === original.source) { result.push(lines.slice(from, to).join('')); continue }
       const unchanged = cue.start === original.start && cue.end === original.end
-      if (unchanged && cue.source === original.source && (display === 'source' || display === 'both' && !cue.target)) {
-        result.push(lines.slice(from, to).join(''))
+      const preserve = cue.source === original.source &&
+        (cue.protected || unchanged && (display === 'source' || display === 'both' && !cue.target))
+      if (!(preserve || textFor(cue).trim())) continue
+      const bodyStart = format === 'srt' ? 2 * (block.body - 1) : from
+      if (format === 'srt') result.push(String(++written) + eol)
+      if (preserve) {
+        result.push(lines.slice(bodyStart, to).join(''))
         continue
       }
-      if (!textFor(cue).trim()) continue
-      let header = lines.slice(from, block.body * 2).join('') + block.prefix
+      let header = lines.slice(bodyStart, block.body * 2).join('') + block.prefix
       if (!unchanged) {
-        if (format === 'lrc') header = header.replace(/^\[[^\]]+\]/, '[' + timestamp(cue.start, format) + ']')
-        else {
-          let count = 0
-          const next = block.timing.replace(/\d+(?::\d+){0,2}(?:[.,]\d{1,3})?/g, value => {
-            if (ass && !value.includes(':') || count > 1) return value
-            return timestamp(count++ ? cue.end : cue.start, format)
-          })
-          header = header.replace(block.timing, next)
-        }
+        let count = 0
+        const next = block.timing.replace(/\d+(?::\d+){0,2}(?:[.,]\d{1,3})?/g, value => {
+          if (ass && !value.includes(':') || count > 1) return value
+          return timestamp(count++ ? cue.end : cue.start, format)
+        })
+        header = header.replace(block.timing, next)
       }
       const src = original.source === cue.source ? block.text : styledText(cue.source, block.text, format)
       const tgt = styledText(captionText(cue, 'target'), block.text, format)
       const texts = display === 'both' ? (targetFirst ? [tgt, src] : [src, tgt]) : [display === 'source' ? src : tgt]
-      result.push(header + texts.filter(value => plain(value).trim()).join(ass ? '\\N' : format === 'lrc' ? ' / ' : '\n').replaceAll('\n', eol))
+      result.push(header + texts.filter(value => plain(value).trim()).join(ass ? '\\N' : '\n').replaceAll('\n', eol))
     }
     if (newRows.length) result.push(sep + newRows.join(sep))
     result.push(lines.slice(cursor).join(''))

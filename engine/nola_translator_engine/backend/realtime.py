@@ -103,7 +103,7 @@ class RealtimePipelines:
 
     def _prepare_recording(self, session):
         path = session.config.recording_path
-        if path and session.session_id not in self.recorders:
+        if session.config.save_record and path and session.session_id not in self.recorders:
             target = Path(path)
             if not target.is_absolute() or target.name != "audio.mp3":
                 raise ValueError("Invalid meeting audio destination")
@@ -276,7 +276,8 @@ class RealtimePipelines:
                         raise ValueError("Speech provider credential is missing")
                     playback = TtsPipeline(
                         self.gateway, PlaybackQueue(
-                            self.playback_db, f"{session.pipeline_id}:{session.epoch}",
+                            self.playback_db if session.config.save_record else ":memory:",
+                            f"{session.pipeline_id}:{session.epoch}",
                             initial_generation=session.playback_generation,
                         ),
                         pipeline_id=str(session.pipeline_id), epoch=session.epoch,

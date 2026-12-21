@@ -503,7 +503,7 @@ pub async fn handle(app: &AppHandle, ch: &str, args: &[Value]) -> Reply {
                     return Err("invalidConfiguration".into());
                 }
                 crate::auth::apply_credentials(app, &mut config)?;
-                meeting = Some(crate::stores::begin_session(root, &mut config)?);
+                meeting = crate::stores::begin_realtime_session(root, &mut config)?;
                 (
                     "startSession",
                     json!({"config":config,"meetingId":meeting}),

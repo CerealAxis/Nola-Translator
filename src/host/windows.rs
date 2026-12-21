@@ -634,7 +634,17 @@ pub async fn handle(w: &WebviewWindow, ch: &str, args: &[Value]) -> Option<Reply
             } else {
                 app.state::<MenuState>().0.lock().unwrap().take();
                 app.get_webview_window("overlay-menu")
-                    .map_or(Ok(()), |menu| menu.hide())
+                    .map_or(Ok(()), |menu| {
+                        let return_focus = menu.is_focused().unwrap_or(false);
+                        menu.hide()?;
+                        if return_focus {
+                            if let Some(owner) = over.filter(|win| win.is_visible().unwrap_or(false))
+                            {
+                                owner.set_focus()?;
+                            }
+                        }
+                        Ok(())
+                    })
             }
         }
         "model-gateway:open-performance-monitor" => {

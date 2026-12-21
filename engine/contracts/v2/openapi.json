@@ -3598,6 +3598,11 @@
             "title": "Audio Route Id",
             "default": ""
           },
+          "save_record": {
+            "type": "boolean",
+            "title": "Save Record",
+            "default": true
+          },
           "recording_path": {
             "anyOf": [
               {

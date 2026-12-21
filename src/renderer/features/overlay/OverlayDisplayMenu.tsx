@@ -77,10 +77,12 @@ export function OverlayLayoutMenu({ isDisabled = false }: { isDisabled?: boolean
 function OverlayPill({ kind, label, value, options, isDisabled = false }: { kind: 'display' | 'layout'; label: string; value: string; options: readonly OptionSpec[]; isDisabled?: boolean }) {
   const { t, language } = useI18n()
   const maxHeight = useMenuMaxHeight()
+  const nativeMenu = useStore(stores.settings, state => state.overlayMenu?.kind === kind)
   return (
     <OverlayDropdown kind={kind}>
       <TooltipHint content={liveText(language, kind === 'layout' ? 'layoutHint' : 'displayHint')}>
-        <Menu.Trigger disabled={isDisabled} className="nola-caption-pill" aria-label={label}>
+        <Menu.Trigger disabled={isDisabled} tabIndex={nativeMenu ? -1 : undefined}
+          className="nola-caption-pill" aria-label={label}>
           {/* The pill shows the active option, not a group heading: a heading
               reads as navigation, and then pressing it appears to do nothing. */}
           <span className="max-w-24 truncate">{value}</span>
@@ -89,26 +91,23 @@ function OverlayPill({ kind, label, value, options, isDisabled = false }: { kind
       </TooltipHint>
       <Menu.Portal>
         <Menu.Positioner className="z-dropdown" style={{ maxHeight }}>
-          <Menu.Popup className="nola-caption-menu">
-            <Menu.List className="nola-caption-menu-list" style={{ maxHeight }}>
-              {options.map(option => (
-                <Menu.Item
-                  key={option.id}
-                  id={option.id}
-                  label={option.label}
-                  className="nola-menu-item"
-                  aria-checked={option.active}
-                  data-selected={option.active ? 'true' : undefined}
-                  onClick={() => {
-                    void actions.settings.updateSettings(option.patch).catch((error: unknown) => {
-                      notifyError(t('errors.settingsSaveFailed'), { cause: error })
-                    })
-                  }}
-                >
-                  {option.label}
-                  {option.active ? <Check aria-hidden="true" /> : null}
-                </Menu.Item>
-              ))}
+          <Menu.Popup className="nola-popup-surface nola-caption-menu" finalFocus={nativeMenu ? false : undefined}>
+            <Menu.List className="nola-caption-menu-list" aria-label={label} style={{ maxHeight }}>
+              <Menu.RadioGroup value={options.find(option => option.active)?.id} onValueChange={id => {
+                const option = options.find(option => option.id === id)
+                if (!option) return
+                void actions.settings.updateSettings(option.patch).catch((error: unknown) => {
+                  notifyError(t('errors.settingsSaveFailed'), { cause: error })
+                })
+              }}>
+                {options.map(option => (
+                  <Menu.RadioItem key={option.id} value={option.id} label={option.label} closeOnClick
+                    className="nola-menu-item">
+                    {option.label}
+                    <Menu.RadioItemIndicator><Check aria-hidden="true" /></Menu.RadioItemIndicator>
+                  </Menu.RadioItem>
+                ))}
+              </Menu.RadioGroup>
             </Menu.List>
           </Menu.Popup>
         </Menu.Positioner>

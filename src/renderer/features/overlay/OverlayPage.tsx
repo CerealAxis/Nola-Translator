@@ -177,9 +177,9 @@ export function OverlayPage() {
               </div>
             </>}
             <div className="nola-settings-field">
-              <ChoiceLabel label={t('session.keepAudio')} hint={t('session.keepAudioHint')} />
-              <SettingSwitch ariaLabel={t('session.keepAudio')} isSelected={settings.recording.keepAudio} isDisabled={switching}
-                onChange={keepAudio => patch({ recording: { keepAudio } })} />
+              <ChoiceLabel label={t('session.saveRecord')} hint={t('session.saveRecordHint')} />
+              <SettingSwitch ariaLabel={t('session.saveRecord')} isSelected={settings.recording.keepAudio} isDisabled={switching}
+                onChange={saveRecord => patch({ recording: { keepAudio: saveRecord } })} />
             </div>
             {speechEnabled && targets.length > 1 && <div className="nola-settings-field">
               <ChoiceLabel label={liveText(language, 'speak')} />

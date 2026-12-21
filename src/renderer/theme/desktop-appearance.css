@@ -131,7 +131,7 @@ html[data-bottom-bar="floating"] .nola-workbench-dock {
     html:is([data-glass="standard"], [data-glass="ultra"]) :is(
       [data-slot="select-content"], [data-slot="combobox-content"], [data-slot="popover-content"],
       [data-slot="dropdown-menu-content"], [data-slot="context-menu-content"],
-      .nola-caption-menu, .nola-color-picker:not(.nola-color-picker--inline)
+      .nola-color-picker:not(.nola-color-picker--inline)
     ) {
       background-color: color-mix(in oklab, var(--overlay) var(--nola-control-glass-popup-opacity), transparent);
       backdrop-filter: var(--nola-control-glass-blur);

@@ -4,6 +4,7 @@ import { gameProfileSchema, type GameSnapshot } from '../../../src/shared/game-t
 import { screenConfigSchema, screenTranslationModel } from '../../../src/shared/screen-translation'
 import { emptyWordRules } from '../../../src/shared/word-rules'
 import { emptyGlossary } from '../../../src/shared/glossary'
+import { emptySceneRules } from '../../../src/shared/text-processing'
 
 type Callback = (event: { payload: unknown }) => Promise<void> | void
 const { native, handlers, store, prepare } = vi.hoisted(() => ({
@@ -22,11 +23,16 @@ const profile = gameProfileSchema.parse({ id: 'e6150071-1c14-4920-9419-79aff63a6
 const local = 'resource:hy-mt2-1.8b-q4-k-m'
 const ocr = 'resource:pp-ocrv5-mobile-onnx'
 const event = (channel: string, payload: unknown) => handlers.get(channel)!({ payload })
-beforeEach(() => {
+let gatewayInvoke: typeof import('../../../src/bridge/gateway').gatewayInvoke
+beforeEach(async () => {
   vi.resetModules()
+  gatewayInvoke = (await import('../../../src/bridge/gateway')).gatewayInvoke
   vi.useFakeTimers()
   handlers.clear()
-  prepare.mockImplementation(async (_scene, { text }) => ({ text, finish: async (value: string) => value }))
+  prepare.mockImplementation(async (_scene, { text }) => ({
+    text, glossary: { mode: 'selected', libraryIds: [] }, wordRules: emptySceneRules,
+    finish: async (value: string) => value,
+  }))
 })
 afterEach(() => { vi.useRealTimers(); vi.clearAllMocks() })
 
@@ -44,7 +50,6 @@ async function create(loadMode: 'on-demand' | 'direct' = 'on-demand', source: 'c
       case 'game:clipboard': return 'A game line'
       case 'screen:target': return { id: 'screen:1:0', identity: '', x: 0, y: 0, width: 1200, height: 800, display: { width: 1200, height: 800, scale: 1 }, cursor: { x: 250, y: 250 } }
       case 'screen:capture': return [{ id: args[0].regions[0].id, image: 'frame' }]
-      case 'screen:ocr': return { width: 1, height: 1, blocks: [] }
     }
   })
   store.mockImplementation(async channel => ({
@@ -55,7 +60,11 @@ async function create(loadMode: 'on-demand' | 'direct' = 'on-demand', source: 'c
   } as Record<string, unknown>)[channel])
   const invoke = async (channel: string, args: unknown[]) => {
     if (channel === 'model-gateway:status') return { state: 'stopped', availableModels: { mt: [{ binding: model }], ocr: [{ binding: ocr }] } }
-    if (channel === 'app:direct-model') return infer(args[0])
+    calls.push(channel)
+    if (channel === 'model-gateway:infer') {
+      if ((args[0] as { kind: string }).kind === 'ocr') return { width: 1, height: 1, blocks: [] }
+      return infer(args[0])
+    }
   }
   const call = (channel: string, ...args: unknown[]) => gameInvoke(channel, args, invoke)
   const command = (cmd: unknown) => call('game:command', cmd) as Promise<GameSnapshot>
@@ -85,21 +94,20 @@ it.each(['on-demand', 'direct'] as const)('validates clipboard translation at th
   else await connect()
   await vi.advanceTimersByTimeAsync(200)
   expect(infer).toHaveBeenCalledTimes(mode === 'direct' ? 0 : 1)
-  expect(calls).not.toContain('screen:release')
+  expect(calls).not.toContain('model-gateway:ocr-release')
 })
 
 it('retains on-demand OCR during public gateway shutdown', async () => {
   const { command, calls, invoke } = await create()
-  const { gatewayInvoke } = await import('../../../src/bridge/gateway')
   await command({ action: 'startOcr', config: { intervalMs: 100 } })
   await vi.advanceTimersByTimeAsync(50)
   await gatewayInvoke('model-gateway:stop', [], invoke)
   await vi.advanceTimersByTimeAsync(150)
-  expect(calls.filter(c => c === 'screen:load')).toHaveLength(1)
-  expect(calls.lastIndexOf('screen:ocr')).toBeGreaterThan(calls.indexOf('model-gateway:stop'))
-  expect(calls).not.toContain('screen:release')
+  expect(calls.filter(c => c === 'model-gateway:ocr-load')).toHaveLength(1)
+  expect(calls.lastIndexOf('model-gateway:infer')).toBeGreaterThan(calls.indexOf('model-gateway:stop'))
+  expect(calls).not.toContain('model-gateway:ocr-release')
   await command({ action: 'stop' })
-  expect(calls.filter(c => c === 'screen:release')).toHaveLength(1)
+  expect(calls.filter(c => c === 'model-gateway:ocr-release')).toHaveLength(1)
 })
 
 async function unity() {

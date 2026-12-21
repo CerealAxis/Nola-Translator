@@ -52,7 +52,7 @@ interface SessionErrorNoticeProps {
   onReset: () => void
   onRetry: () => void
   onStop: () => void
-  onViewRecord: () => void
+  onViewRecord?: () => void
 }
 
 /**
@@ -77,13 +77,13 @@ export function SessionErrorNotice({ state, attempt, onCopyDiagnostics, onReset,
         label: t('errors.copyDiagnosticsAction'),
         onPress: () => onCopyDiagnostics({ supportCode, correlationId: errorRequestId ?? undefined }),
       },
-      action: {
+      action: target.kind === 'record' && !onViewRecord ? undefined : {
         label: t(action),
         onPress: () => {
           active = false
           dismissNotice(id)
           if (target.kind === 'stop') { onStop(); return }
-          if (target.kind === 'record') { onViewRecord(); return }
+          if (target.kind === 'record') { onViewRecord?.(); return }
           onReset()
           if (target.kind === 'reset' && action === 'errors.startFailedAction') onRetry()
           if (target.kind === 'settings') navigate(settingsPath(target.tab))

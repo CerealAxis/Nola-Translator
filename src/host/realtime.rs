@@ -244,7 +244,9 @@ async fn create(app: &AppHandle, lease: &str, mut body: Value, config: &Value) -
     }
     let request = engine::backend(app, Method::POST, "sessions").await?;
     let cfg = &mut body["config"];
-    cfg.as_object_mut().ok_or(INVALID)?.remove("recording_path");
+    let fields = cfg.as_object_mut().ok_or(INVALID)?;
+    fields.remove("recording_path");
+    fields.remove("save_record");
     if cfg["input"]["capture_backend"] == "windows_process_exclude" {
         cfg["input"]["excluded_process_tree"] = json!([std::process::id()]);
     }
@@ -259,12 +261,15 @@ async fn create(app: &AppHandle, lease: &str, mut body: Value, config: &Value) -
         None
     } else {
         let mut input = json!({"sourceLanguage":config["sourceLanguage"],"targetLanguages":config["targetLanguages"]});
-        let id = stores::begin_session(root, &mut input)?;
+        let id = stores::begin_realtime_session(root, &mut input)?;
         if let Some(path) = input.get("recordingPath") {
             cfg["recording_path"] = path.clone()
         }
-        Some(id)
+        id
     };
+    if !browser && meeting.is_none() {
+        cfg["save_record"] = json!(false);
+    }
     let result = http_response(request.json(&body)).await;
     let created = result
         .as_ref()

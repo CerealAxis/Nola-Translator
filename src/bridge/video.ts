@@ -15,7 +15,7 @@ import { textProcessing } from './text-prepare'
 import { gatewayRequest } from './gateway'
 import { followGatewayBinding } from '../shared/model-policy'
 import { synthesisVoiceRef } from '../shared/tts/settings-migration'
-import { missing, parseSubtitles, writeSubtitles } from '../shared/video-subtitles'
+import { missing, parseSubtitles, restoreLrcRepeats, writeSubtitles } from '../shared/video-subtitles'
 import { maskVideoCue, type VideoCue, type VideoRequest } from '../shared/video-translation'
 import {
   outputName, summarize, switchTrack, videoCommandSchema, videoProjectSchema,
@@ -136,7 +136,22 @@ export async function importRecording(invoke: Invoke, file: File, options: Recor
 async function load(invoke: Invoke) {
   const list = await invoke('video:list', []) as Entry[]
   for (const entry of list) {
-    entry.project = videoProjectSchema.parse(entry.project)
+    const project = videoProjectSchema.parse(entry.project)
+    if (project.raw?.includes('][')) {
+      const doc = parseSubtitles(project.raw, project.encoding)
+      if (doc.format === 'lrc') {
+        const restored = restoreLrcRepeats(doc, project.cues)
+        if (restored !== project.cues) {
+          project.cues = restored
+          const { state, languages, outputs, failed } = entry.summary
+          entry.summary = { ...entry.summary, ...summarize(project, state, languages, outputs, failed) }
+        }
+        for (const tracks of [project.tracks, project.previous, project.hiddenRows ?? {}]) {
+          for (const language of Object.keys(tracks)) tracks[language] = restoreLrcRepeats(doc, tracks[language])
+        }
+      }
+    }
+    entry.project = project
     if (entry.summary.state === 'running') {
       entry.summary.state = 'paused'
       entry.summary.pending = true

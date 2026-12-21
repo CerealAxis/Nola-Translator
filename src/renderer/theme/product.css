@@ -1320,17 +1320,6 @@ html.is-overlay #root {
   height: 100%;
 }
 
-.nola-overlay-menu-surface .nola-caption-controls {
-  position: static;
-  opacity: 1;
-  transform: none;
-  pointer-events: auto;
-}
-
-.nola-overlay-menu-surface .nola-caption-mic {
-  display: none;
-}
-
 .nola-overlay-confirm-surface {
   -webkit-app-region: no-drag;
   /* The positioned popup must paint above Base UI's fixed pointer-dismissal layer. */
@@ -1857,18 +1846,15 @@ html[data-reduce-motion="true"] .nola-caption-track-sentence .nola-caption-entry
   -webkit-app-region: no-drag;
   min-width: 168px;
   max-width: 260px;
-  border: 1px solid var(--border);
-  border-radius: var(--radius-lg);
-  background: var(--overlay);
-  color: var(--overlay-foreground);
-  box-shadow: var(--overlay-shadow);
+}
+
+.nola-caption-menu:focus-visible,
+.nola-caption-menu-list:focus-visible {
   outline: none;
 }
 
 .nola-caption-menu-list {
   -webkit-app-region: no-drag;
-  /* Base UI focuses the list itself; item highlights carry keyboard navigation. */
-  outline: none;
   overflow-y: auto;
   overscroll-behavior: contain;
   scrollbar-width: thin;

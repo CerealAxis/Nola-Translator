@@ -1,6 +1,7 @@
 mod meetings;
 pub use meetings::{
-    abandon, begin_session, finish, record, recording_path, save_imported_recording, waveform,
+    abandon, begin_realtime_session, begin_session, finish, record, recording_path,
+    save_imported_recording, waveform,
 };
 
 use serde_json::{json, Value};

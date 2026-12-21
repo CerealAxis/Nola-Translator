@@ -790,6 +790,14 @@ pub(super) fn handle(app: &AppHandle, data: &Path, channel: &str, args: &[Value]
     Ok(meta)
 }
 
+pub fn begin_realtime_session(data: &Path, config: &mut Value) -> Result<Option<String>, String> {
+    let settings = read(&data.join("settings.json"), LARGE)?;
+    if settings["recording"]["keepAudio"] != true {
+        return Ok(None);
+    }
+    begin_session(data, config).map(Some)
+}
+
 pub fn begin_session(data: &Path, config: &mut Value) -> Result<String, String> {
     let _guard = WRITER.lock().map_err(message)?;
     let root = data.join("meetings");
@@ -798,9 +806,6 @@ pub fn begin_session(data: &Path, config: &mut Value) -> Result<String, String> 
     }
     let source = string(&config["sourceLanguage"])?;
     let target = config["targetLanguages"][0].as_str().unwrap_or("none");
-    let keep_audio = read(&data.join("settings.json"), LARGE)?["recording"]["keepAudio"]
-        .as_bool()
-        .unwrap_or(true);
     let now = Local::now();
     let id = format!(
         "{}-{}",
@@ -830,7 +835,7 @@ pub fn begin_session(data: &Path, config: &mut Value) -> Result<String, String> 
         Some("conversation" | "browser")
     ) {
         meta["sourceKind"] = config["sourceKind"].clone();
-    } else if config["recordAudio"].as_bool().unwrap_or(keep_audio) {
+    } else {
         meta["audioClock"] = "capture".into();
         meta["audioFile"] = "audio.mp3".into();
         config["recordingPath"] = json!(dir.join("audio.mp3"));
