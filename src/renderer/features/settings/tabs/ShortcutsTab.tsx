@@ -18,10 +18,10 @@ import { DEFAULT_MEETING_MODE } from '../../../../shared/meeting-mode'
 import { EDITOR_SHORTCUT_DEFAULTS, normalizeShortcut, shortcutFromEvent, type EditorShortcut } from '../../../../shared/keyboard-shortcuts'
 import { VIDEO_SHORTCUT_COMMANDS, COMIC_SHORTCUT_COMMANDS, DEFAULT_SETTINGS, type ComicShortcutCommand } from '../../../../shared/settings'
 import { screenConfigSchema, type ScreenShortcuts, type ScreenSnapshot } from '../../../../shared/screen-translation'
-import type { SettingsPanelProps } from '../SettingsPage'
+import type { SettingsPanelProps } from '../SettingsControls'
 import { actions as assistantActions, DEFAULT_ASSISTANT, type Action } from '../../../../shared/voice-assistant'
 import { assistantLabels } from '../../voice-assistant/SettingsCopy'
-import { saveBinding, suspendShortcuts } from '../../voice-assistant/SettingsBinding'
+import { saveAssistantSettings, saveBinding, suspendShortcuts } from '../../voice-assistant/SettingsBinding'
 
 type Row = { id: string; label: string; scope: 'global' | 'meeting' | 'editor' | 'comic' | 'video'; value: string; defaultValue: string }
 const DEFAULTS = screenConfigSchema.parse({})
@@ -162,8 +162,7 @@ export function ShortcutsTab({ settings, headingActionTarget }: SettingsPanelPro
       await stopRecording()
       await meetingIdle()
       if (assistantActions.some(action => assistant.bindings[action].key || assistant.bindings[action].mode !== 'toggle')) {
-        const { saveAssistant } = await import('../../../../bridge/voice-assistant')
-        await saveAssistant({ ...assistant, bindings: DEFAULT_ASSISTANT.bindings })
+        await saveAssistantSettings({ ...assistant, bindings: DEFAULT_ASSISTANT.bindings })
         cleared = true
       }
       const result = await api.command({ action: 'shortcuts', shortcuts: { toggleShortcut: DEFAULTS.toggleShortcut, editShortcut: DEFAULTS.editShortcut, stopShortcut: DEFAULTS.stopShortcut, showRegionsShortcut: DEFAULTS.showRegionsShortcut, editorShortcuts: { ...EDITOR_SHORTCUT_DEFAULTS } } })
@@ -174,8 +173,7 @@ export function ShortcutsTab({ settings, headingActionTarget }: SettingsPanelPro
     } catch (cause) {
       if (applied) { try { accept(await api.command({ action: 'shortcuts', shortcuts: previous })) } catch {} }
       if (cleared) {
-        const { saveAssistant } = await import('../../../../bridge/voice-assistant')
-        await saveAssistant(assistant).catch(reportFailure)
+        await saveAssistantSettings(assistant).catch(reportFailure)
       }
       reportFailure(cause)
     } finally { saving.current = false; setBusy(false) }

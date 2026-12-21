@@ -4,7 +4,7 @@ import { ShortcutKeys } from '@/components/primitives/ShortcutKeys'
 import { useI18n } from '@/i18n'
 import { settingsPath, useRoute } from '@/routes'
 import type { Action, AssistantSettings } from '../../../shared/voice-assistant'
-import { SettingTabs } from '../settings/SettingsPage'
+import { SettingTabs } from '../settings/SettingsControls'
 import { SettingsField, type Change } from './SettingsFields'
 import { assistantLabels } from './SettingsCopy'
 

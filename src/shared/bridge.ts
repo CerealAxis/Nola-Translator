@@ -100,21 +100,14 @@ export type NolaTranslatorApi = {
   requestQuit?(): Promise<void>
   confirmQuit?(): Promise<void>
   onQuitRequested?(callback: () => void): () => void
-  cancelLanguageModel?(id: string): Promise<void>
-  releaseDirectModel?(): Promise<void>
   agentWorkspace?(action: import('./agent-workspace').WorkspaceAction): Promise<import('./agent-workspace').AgentWorkspaceSnapshot>
   printDocumentText?: import('./document-pdf').PrintDocumentText
   onBrowserSubtitles?: (cb: (input: import('./meeting-record').RecordInput) => void) => () => void
   shareCaptions?: import('./caption-sharing').CaptionSharing
   onShareChanged?: (cb: () => void) => () => void
   configureObs?: import('./obs-captions').ConfigureObs
-  directModel?(request: import('./agent-workspace').DirectModelRequest, inspect?: boolean): Promise<import('./agent-workspace').DirectModelResult>
   listCloudModels?(request: import('./cloud-model-tools').CloudModelListRequest): Promise<import('./cloud-model-tools').RemoteChatModel[]>
-  probeCloudModel?(request: import('./cloud-model-tools').CloudModelProbeRequest): Promise<{ audio?: string }>
   chatGptPlan?(request: import('./chatgpt-plan').ChatGptPlanRequest): Promise<import('./chatgpt-plan').ChatGptPlanResult>
-  streamLanguageModel?(request: import('./language-model').LanguageModelStreamRequest): Promise<void>
-  resolveLanguageModelAudio?(result: import('./language-model').LanguageModelAudioResult): Promise<void>
-  onLanguageModelStream?(callback: (event: import('./language-model').LanguageModelStreamEvent) => void): () => void
   offline?: import('./offline').OfflineApi
   openOverlayMenu(request: import('./overlay-menu').OverlayMenuRequest): Promise<void>
   presentOverlayMenu(id: number): Promise<void>

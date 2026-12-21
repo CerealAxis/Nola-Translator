@@ -7,7 +7,7 @@ import { useI18n } from '@/i18n'
 import type { TranslationKey } from '@/i18n'
 import { openLogs, stores, useStore } from '@/store'
 import type { EngineStatus } from '@/store'
-import { SettingGroup } from '../SettingsPage'
+import { SettingGroup } from '../SettingsControls'
 
 /**
  * Engine state, keyed exhaustively: a new `EngineStatus` fails to compile here instead of

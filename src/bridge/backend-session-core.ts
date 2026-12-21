@@ -1,7 +1,7 @@
 import type { SessionSocket } from './realtime'
 import { z } from 'zod'
 
-import type { PlaybackAck, PlaybackChunk } from '../renderer/bridge/realtime-playback'
+import type { PlaybackAck, PlaybackChunk } from './realtime-playback'
 import type { CaptionSegment, EngineEvent, SessionConfig, Translation } from '../shared/contracts'
 import { LiveTiming } from './live-timing'
 import { BackendPlayback } from './backend-playback'

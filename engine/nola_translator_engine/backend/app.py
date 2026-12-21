@@ -191,6 +191,15 @@ def create_app(
 
     from . import api
 
+    default_openapi = app.openapi
+
+    def openapi() -> dict:
+        spec = default_openapi()
+        api.describe_direct_inference(spec)
+        return spec
+
+    app.openapi = openapi
+
     # Auth lives on the REST router (Request-scoped); the WS endpoints verify
     # the same token during their handshake because a WebSocket scope has no
     # injectable Request.

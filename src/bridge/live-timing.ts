@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import type { PlaybackAck } from '../renderer/bridge/realtime-playback'
+import type { PlaybackAck } from './realtime-playback'
 import type { LiveMeasure } from '../shared/gateway-performance'
 
 const observation = z.object({

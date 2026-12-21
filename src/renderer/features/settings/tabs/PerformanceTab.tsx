@@ -6,7 +6,7 @@ import { useI18n } from '@/i18n'
 import { updateSettings, stores, useStore } from '@/store'
 import { DEFAULT_COMPUTE_SETTINGS, translationLimits, type ComputeSettings } from '../../../../shared/compute'
 import { SettingsRow } from '../SettingsRow'
-import { SettingGroup, SettingSelect, type SettingsPanelProps } from '../SettingsPage'
+import { SettingGroup, SettingSelect, type SettingsPanelProps } from '../SettingsControls'
 import { TooltipHint } from '@/components/ui/tooltip'
 
 export function PerformanceTab({ settings }: SettingsPanelProps) {

@@ -1,7 +1,7 @@
 import { useI18n } from '@/i18n'
 import { notifyWarning } from '@/components/primitives/notify'
 import { OPENAI_TRANSLATE, GEMINI_TRANSLATE, DOUBAO_TRANSLATE, AZURE_TRANSLATE, type DesktopS2sModel } from '../../../shared/live-translation'
-import { SettingSelect } from '../settings/SettingsPage'
+import { SettingSelect } from '../settings/SettingsControls'
 import { ModelAvailabilityLabel } from './ModelAvailabilityLabel'
 
 const realtimeS2sNames: Record<DesktopS2sModel, string> = {

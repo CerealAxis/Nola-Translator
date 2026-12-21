@@ -1,13 +1,91 @@
-use super::*;
+use super::{auth, inference, json, settings, AppHandle, Reply, Uuid, Value};
+use crate::voices::decode_asset;
 use base64::{engine::general_purpose::STANDARD as BASE64, Engine};
 use futures_util::{SinkExt, StreamExt};
 use reqwest::{Client, Method, Url};
 use sha2::{Digest, Sha256};
-use std::time::Duration;
+use std::{
+    collections::HashMap,
+    sync::{LazyLock, Mutex},
+    time::Duration,
+};
+use tokio::sync::watch;
 use tokio_tungstenite::{
     connect_async,
     tungstenite::{client::IntoClientRequest, Message},
 };
+
+type SpeechGrants = HashMap<String, (String, watch::Receiver<()>)>;
+static GRANTS: LazyLock<Mutex<SpeechGrants>> = LazyLock::new(Default::default);
+
+pub(crate) struct SpeechGrant {
+    id: String,
+    _lifetime: watch::Sender<()>,
+}
+
+impl SpeechGrant {
+    pub(crate) fn new(binding: &str) -> Result<Self, String> {
+        let id = Uuid::new_v4().to_string();
+        let (lifetime, receiver) = watch::channel(());
+        GRANTS
+            .lock()
+            .map_err(|_| "ttsUnavailable")?
+            .insert(id.clone(), (binding.to_owned(), receiver));
+        Ok(Self {
+            id,
+            _lifetime: lifetime,
+        })
+    }
+
+    pub(crate) fn id(&self) -> &str {
+        &self.id
+    }
+}
+
+impl Drop for SpeechGrant {
+    fn drop(&mut self) {
+        if let Ok(mut grants) = GRANTS.lock() {
+            grants.remove(&self.id);
+        }
+    }
+}
+
+fn authorized(id: &Value) -> Result<(String, watch::Receiver<()>), String> {
+    let id = id.as_str().ok_or("ttsUnavailable")?;
+    GRANTS
+        .lock()
+        .map_err(|_| "ttsUnavailable")?
+        .get(id)
+        .cloned()
+        .ok_or_else(|| "ttsUnavailable".into())
+}
+
+pub(super) async fn execute<T>(
+    permit: &Value,
+    binding: &str,
+    operation: impl std::future::Future<Output = Result<T, String>>,
+) -> Result<T, String> {
+    let (approved, lifetime) = authorized(permit)?;
+    if binding != approved {
+        return Err("voiceModelMissing".into());
+    }
+    while_authorized(lifetime, operation).await
+}
+
+async fn while_authorized<T>(
+    mut lifetime: watch::Receiver<()>,
+    operation: impl std::future::Future<Output = Result<T, String>>,
+) -> Result<T, String> {
+    tokio::select! {
+        biased;
+        _ = lifetime.changed() => Err("Cancelled".into()),
+        result = operation => result,
+    }
+}
+
+fn err(error: impl std::fmt::Display) -> String {
+    error.to_string()
+}
 
 fn field<'a>(v: &'a Value, name: &str) -> &'a str {
     v[name].as_str().unwrap_or("")
@@ -68,7 +146,7 @@ fn multipart(values: &Value) -> Result<reqwest::multipart::Form, String> {
     for row in values.as_array().ok_or("invalidFile")? {
         let name = field(row, "name").to_owned();
         form = if let Some(file) = row["file"].as_str() {
-            let part = Part::bytes(assets::decode(file)?)
+            let part = Part::bytes(decode_asset(file)?)
                 .file_name(field(row, "filename").to_owned())
                 .mime_str(field(row, "mime"))
                 .map_err(err)?;
@@ -129,7 +207,7 @@ async fn http(service: &str, connection: &Value, key: &str, request: &Value) -> 
     } else if !request["form"].is_null() {
         post = post.multipart(multipart(&request["form"])?)
     } else if let Some(binary) = request["binary"].as_str() {
-        post = post.body(assets::decode(binary)?)
+        post = post.body(decode_asset(binary)?)
     }
     let mut res = post.send().await.map_err(|_| "provider_failed")?;
     let status = res.status();
@@ -255,42 +333,122 @@ async fn socket(service: &str, connection: &Value, key: &str, input: &Value) -> 
     Err("ttsNoAudio".into())
 }
 
-pub(super) async fn handle(app: &AppHandle, a: &Value, b: &Value) -> Reply {
-    let settings = crate::settings(app);
+pub(super) enum Action<'a> {
+    Scope,
+    Library(&'a Value),
+    Synthesize(&'a Value, &'a Value),
+}
+
+fn library_request(service: &str, request: &Value) -> Result<(), String> {
+    let url = Url::parse(field(request, "url")).map_err(err)?;
+    let allowed = match (service, field(request, "method"), url.path()) {
+        ("azure-tts", "GET", "/cognitiveservices/voices/list")
+        | ("edge-tts", "GET", "/consumer/speech/synthesize/readaloud/voices/list")
+        | (
+            "minimax-tts",
+            "POST",
+            "/v1/get_voice" | "/v1/voice_design" | "/v1/files/upload" | "/v1/voice_clone"
+            | "/v1/delete_voice",
+        )
+        | ("dashscope-tts", "POST", "/api/v1/services/audio/tts/customization")
+        | (
+            "elevenlabs-tts",
+            "POST",
+            "/v1/voices/add" | "/v1/text-to-voice" | "/v1/text-to-voice/design",
+        )
+        | ("fishaudio-tts", "POST", "/model" | "/v1/voice-design") => true,
+        ("elevenlabs-tts", "GET", path) => {
+            path.ends_with("/models")
+                || path.ends_with("/v2/voices")
+                || path.starts_with("/v1/voices/")
+        }
+        ("elevenlabs-tts", "DELETE", path) => path.starts_with("/v1/voices/"),
+        ("fishaudio-tts", "GET" | "DELETE", path) => path.starts_with("/model/"),
+        _ => false,
+    };
+    if !allowed || request["socket"] == true {
+        return Err("voiceEndpointInvalid".into());
+    }
+    Ok(())
+}
+
+fn model_matches(connection: &Value, binding: &str) -> bool {
+    let Some(binding) = binding.strip_prefix("cloud:") else {
+        return false;
+    };
+    let (service, profile) = binding
+        .split_once(':')
+        .map_or((binding, None), |(service, profile)| {
+            (service, Some(profile))
+        });
+    let service = if service == "mimo-v2.5-tts" {
+        "mimo"
+    } else {
+        service
+    };
+    connection["service"] == service
+        && connection["models"].as_array().is_some_and(|models| {
+            models
+                .iter()
+                .any(|model| model["enabled"] == true && model["profileId"].as_str() == profile)
+        })
+}
+
+pub(super) async fn handle(app: &AppHandle, connection_id: &Value, action: Action<'_>) -> Reply {
+    let settings = settings(app);
     let connection = settings["modelWorkspace"]["connections"]
         .as_array()
         .and_then(|rows| {
             rows.iter()
-                .find(|row| row["id"] == *a && row["capability"] == "TTS")
+                .find(|row| row["id"] == *connection_id && row["capability"] == "TTS")
         })
         .ok_or("voiceModelMissing")?;
     let service = field(connection, "service");
-    let key = match service {
-        "edge-tts" => String::new(),
-        "mimo" => crate::auth::get(app, "mimo-tts")?,
-        _ => crate::auth::get(app, &format!("cloud-model:{}", field(connection, "id")))?,
+    let read_key = || match service {
+        "edge-tts" => Ok(String::new()),
+        "mimo" => auth::get(app, "mimo-tts"),
+        _ => auth::get(app, &format!("cloud-model:{}", field(connection, "id"))),
     };
-    if b.is_null() {
-        let scope = json!([
-            a,
-            connection["endpoint"],
-            connection["options"]
-                .get("region")
-                .unwrap_or(&connection["region"]),
-            connection["workspace"],
-            connection["options"]["groupId"],
-            connection["options"]["appId"],
-            format!("{:x}", Sha256::digest(key.as_bytes()))
-        ]);
-        return Ok(json!(scope.to_string()));
+    match action {
+        Action::Scope => {
+            let key = read_key()?;
+            let scope = json!([
+                connection_id,
+                connection["endpoint"],
+                connection["options"]
+                    .get("region")
+                    .unwrap_or(&connection["region"]),
+                connection["workspace"],
+                connection["options"]["groupId"],
+                connection["options"]["appId"],
+                format!("{:x}", Sha256::digest(key.as_bytes()))
+            ]);
+            Ok(json!(scope.to_string()))
+        }
+        Action::Library(request) => {
+            library_request(service, request)?;
+            http(service, connection, &read_key()?, request).await
+        }
+        Action::Synthesize(permit, request) => {
+            let (binding, lifetime) = authorized(permit)?;
+            if !model_matches(connection, &binding) {
+                return Err("voiceModelMissing".into());
+            }
+            inference::check_enabled(app, "tts", &binding)?;
+            let key = read_key()?;
+            while_authorized(lifetime, async {
+                if request["socket"] == true {
+                    tokio::time::timeout(
+                        Duration::from_secs(30),
+                        socket(service, connection, &key, request),
+                    )
+                    .await
+                    .map_err(err)?
+                } else {
+                    http(service, connection, &key, request).await
+                }
+            })
+            .await
+        }
     }
-    if b["socket"] == true {
-        return tokio::time::timeout(
-            Duration::from_secs(30),
-            socket(service, connection, &key, b),
-        )
-        .await
-        .map_err(err)?;
-    }
-    http(service, connection, &key, b).await
 }

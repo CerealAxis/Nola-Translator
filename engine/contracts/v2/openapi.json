@@ -5,6 +5,58 @@
     "version": "2"
   },
   "paths": {
+    "/api/v2/text-processing/apply": {
+      "post": {
+        "summary": "Apply Text Processing",
+        "operationId": "apply_text_processing_api_v2_text_processing_apply_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TextProcessingInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v2/text-processing/issues": {
+      "get": {
+        "summary": "Text Processing Issues",
+        "operationId": "text_processing_issues_api_v2_text_processing_issues_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v2/health/live": {
       "get": {
         "summary": "Health Live",
@@ -253,6 +305,26 @@
               "format": "uuid",
               "title": "Meeting Id"
             }
+          },
+          {
+            "name": "uplink_ack",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "default": 0,
+              "title": "Uplink Ack"
+            }
+          },
+          {
+            "name": "downlink_ack",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "default": 0,
+              "title": "Downlink Ack"
+            }
           }
         ],
         "responses": {
@@ -335,10 +407,78 @@
               "format": "uuid",
               "title": "Meeting Id"
             }
+          },
+          {
+            "name": "uplink_ack",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "default": 0,
+              "title": "Uplink Ack"
+            }
+          },
+          {
+            "name": "downlink_ack",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "default": 0,
+              "title": "Downlink Ack"
+            }
           }
         ],
         "responses": {
           "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v2/sessions/{session_id}/speech": {
+      "post": {
+        "summary": "Control Speech",
+        "operationId": "control_speech_api_v2_sessions__session_id__speech_post",
+        "parameters": [
+          {
+            "name": "session_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Session Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SpeechControl"
+              }
+            }
+          }
+        },
+        "responses": {
+          "202": {
             "description": "Successful Response",
             "content": {
               "application/json": {
@@ -562,6 +702,55 @@
         }
       }
     },
+    "/api/v2/gateway/compute": {
+      "put": {
+        "summary": "Configure Gateway Compute",
+        "operationId": "configure_gateway_compute_api_v2_gateway_compute_put",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ComputeOptions"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v2/gateway/performance": {
+      "get": {
+        "summary": "Gateway Performance",
+        "operationId": "gateway_performance_api_v2_gateway_performance_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PerformanceSnapshot"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v2/gateway/infer": {
       "post": {
         "summary": "Gateway Infer",
@@ -573,6 +762,69 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/DirectInferenceResult"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "discriminator": {
+                  "mapping": {
+                    "asr": "#/components/schemas/DirectInference_DirectAsrRequest",
+                    "mt": "#/components/schemas/DirectInference_DirectMtRequest",
+                    "tts": "#/components/schemas/DirectInference_DirectTtsRequest",
+                    "tts-voices": "#/components/schemas/DirectInference_DirectTtsVoicesRequest"
+                  },
+                  "propertyName": "kind"
+                },
+                "oneOf": [
+                  {
+                    "$ref": "#/components/schemas/DirectInference_DirectAsrRequest"
+                  },
+                  {
+                    "$ref": "#/components/schemas/DirectInference_DirectMtRequest"
+                  },
+                  {
+                    "$ref": "#/components/schemas/DirectInference_DirectTtsRequest"
+                  },
+                  {
+                    "$ref": "#/components/schemas/DirectInference_DirectTtsVoicesRequest"
+                  }
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v2/gateway/s2s-probe": {
+      "post": {
+        "summary": "Gateway S2S Probe",
+        "operationId": "gateway_s2s_probe_api_v2_gateway_s2s_probe_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/GatewayS2sProbe"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
                 }
               }
             }
@@ -616,6 +868,44 @@
         }
       }
     },
+    "/api/v2/gateway/language-models/{lease_id}/chat/completions": {
+      "post": {
+        "summary": "Language Model Chat",
+        "operationId": "language_model_chat_api_v2_gateway_language_models__lease_id__chat_completions_post",
+        "parameters": [
+          {
+            "name": "lease_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Lease Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v2/gateway/language-models/{lease_id}": {
       "delete": {
         "summary": "Close Language Model",
@@ -632,6 +922,78 @@
             }
           }
         ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v2/gateway/loading-policy": {
+      "put": {
+        "summary": "Gateway Loading Policy",
+        "operationId": "gateway_loading_policy_api_v2_gateway_loading_policy_put",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/GatewayLoadingPolicy"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v2/gateway/load": {
+      "post": {
+        "summary": "Gateway Load",
+        "operationId": "gateway_load_api_v2_gateway_load_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/GatewayModelLoad"
+              }
+            }
+          },
+          "required": true
+        },
         "responses": {
           "200": {
             "description": "Successful Response",
@@ -1513,6 +1875,75 @@
         }
       }
     },
+    "/api/v2/screen/capture": {
+      "post": {
+        "summary": "Sample",
+        "operationId": "sample_api_v2_screen_capture_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CaptureRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v2/screen/capture/{session_id}": {
+      "delete": {
+        "summary": "Release",
+        "operationId": "release_api_v2_screen_capture__session_id__delete",
+        "parameters": [
+          {
+            "name": "session_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Session Id"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v2/screen/ocr": {
       "get": {
         "summary": "Status",
@@ -1799,97 +2230,31 @@
           }
         }
       }
-    },
-    "/api/v2/gateway/compute": {
-      "put": {
-        "summary": "Configure Gateway Compute",
-        "operationId": "configure_gateway_compute_api_v2_gateway_compute_put",
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/ComputeOptions"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "204": {
-            "description": "Successful Response"
-          },
-          "422": {
-            "description": "Validation Error",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/api/v2/gateway/performance": {
-      "get": {
-        "summary": "Gateway Performance",
-        "operationId": "gateway_performance_api_v2_gateway_performance_get",
-        "responses": {
-          "200": {
-            "description": "Successful Response",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/PerformanceSnapshot"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/api/v2/gateway/language-models/{lease_id}/chat/completions": {
-      "post": {
-        "summary": "Language Model Chat",
-        "operationId": "language_model_chat_api_v2_gateway_language_models__lease_id__chat_completions_post",
-        "parameters": [
-          {
-            "name": "lease_id",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "format": "uuid",
-              "title": "Lease Id"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Successful Response",
-            "content": {
-              "application/json": {
-                "schema": {}
-              }
-            }
-          },
-          "422": {
-            "description": "Validation Error",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            }
-          }
-        }
-      }
     }
   },
   "components": {
     "schemas": {
+      "AllocationReading": {
+        "properties": {
+          "models": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Models"
+          },
+          "used": {
+            "type": "number",
+            "title": "Used"
+          }
+        },
+        "type": "object",
+        "required": [
+          "models",
+          "used"
+        ],
+        "title": "AllocationReading"
+      },
       "ApplyProofCommand": {
         "properties": {
           "action": {
@@ -2087,6 +2452,156 @@
         "type": "object",
         "title": "AutoSelection"
       },
+      "CallReading": {
+        "properties": {
+          "at": {
+            "type": "number",
+            "title": "At"
+          },
+          "model": {
+            "type": "string",
+            "title": "Model"
+          },
+          "duration": {
+            "type": "number",
+            "title": "Duration"
+          },
+          "queue": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Queue"
+          },
+          "total": {
+            "type": "number",
+            "title": "Total"
+          },
+          "taskId": {
+            "type": "string",
+            "title": "Taskid"
+          }
+        },
+        "type": "object",
+        "required": [
+          "at"
+        ],
+        "title": "CallReading"
+      },
+      "CaptureRegion": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "x": {
+            "type": "integer",
+            "maximum": 65536.0,
+            "minimum": -65536.0,
+            "title": "X"
+          },
+          "y": {
+            "type": "integer",
+            "maximum": 65536.0,
+            "minimum": -65536.0,
+            "title": "Y"
+          },
+          "width": {
+            "type": "integer",
+            "maximum": 16384.0,
+            "exclusiveMinimum": 0.0,
+            "title": "Width"
+          },
+          "height": {
+            "type": "integer",
+            "maximum": 16384.0,
+            "exclusiveMinimum": 0.0,
+            "title": "Height"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "x",
+          "y",
+          "width",
+          "height"
+        ],
+        "title": "CaptureRegion"
+      },
+      "CaptureRequest": {
+        "properties": {
+          "session_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Session Id"
+          },
+          "epoch": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Epoch"
+          },
+          "mode": {
+            "type": "string",
+            "enum": [
+              "period",
+              "analysis",
+              "trigger"
+            ],
+            "title": "Mode"
+          },
+          "manual": {
+            "type": "boolean",
+            "title": "Manual",
+            "default": false
+          },
+          "target": {
+            "type": "string",
+            "pattern": "^\\d{0,19}$",
+            "title": "Target",
+            "default": ""
+          },
+          "overlay": {
+            "type": "string",
+            "pattern": "^\\d{0,19}$",
+            "title": "Overlay",
+            "default": ""
+          },
+          "composition_changed": {
+            "type": "boolean",
+            "title": "Composition Changed",
+            "default": false
+          },
+          "owner_pid": {
+            "type": "integer",
+            "maximum": 4294967295.0,
+            "exclusiveMinimum": 0.0,
+            "title": "Owner Pid"
+          },
+          "regions": {
+            "items": {
+              "$ref": "#/components/schemas/CaptureRegion"
+            },
+            "type": "array",
+            "maxItems": 64,
+            "title": "Regions"
+          }
+        },
+        "type": "object",
+        "required": [
+          "session_id",
+          "epoch",
+          "mode",
+          "owner_pid",
+          "regions"
+        ],
+        "title": "CaptureRequest"
+      },
       "CascadePipelineConfig": {
         "properties": {
           "kind": {
@@ -2147,6 +2662,18 @@
               }
             ],
             "title": "Tts Voice"
+          },
+          "tts_snapshot": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tts Snapshot"
           }
         },
         "additionalProperties": false,
@@ -2198,6 +2725,128 @@
           "pageId"
         ],
         "title": "Completion"
+      },
+      "ComputeOptions": {
+        "properties": {
+          "recognitionEngine": {
+            "type": "string",
+            "enum": [
+              "pytorch",
+              "llama",
+              "crisp",
+              "onnx"
+            ],
+            "title": "Recognitionengine",
+            "default": "pytorch"
+          },
+          "translationEngine": {
+            "type": "string",
+            "enum": [
+              "auto",
+              "pytorch",
+              "llama",
+              "crisp",
+              "onnx"
+            ],
+            "title": "Translationengine",
+            "default": "auto"
+          },
+          "recognitionDevice": {
+            "type": "string",
+            "maxLength": 512,
+            "minLength": 1,
+            "title": "Recognitiondevice",
+            "default": "auto"
+          },
+          "translationDevice": {
+            "type": "string",
+            "maxLength": 512,
+            "minLength": 1,
+            "title": "Translationdevice",
+            "default": "auto"
+          },
+          "allowCpuFallback": {
+            "type": "boolean",
+            "title": "Allowcpufallback",
+            "default": true
+          },
+          "precision": {
+            "type": "string",
+            "enum": [
+              "auto",
+              "fp32",
+              "fp16",
+              "bf16"
+            ],
+            "title": "Precision",
+            "default": "auto"
+          },
+          "quantization": {
+            "type": "string",
+            "enum": [
+              "auto",
+              "none",
+              "nf4",
+              "8bit"
+            ],
+            "title": "Quantization",
+            "default": "auto"
+          },
+          "reservedVramMb": {
+            "type": "integer",
+            "maximum": 65536.0,
+            "minimum": 256.0,
+            "title": "Reservedvrammb",
+            "default": 1024
+          },
+          "cpuThreads": {
+            "type": "integer",
+            "maximum": 256.0,
+            "minimum": 0.0,
+            "title": "Cputhreads",
+            "default": 0
+          },
+          "gpuLayers": {
+            "type": "integer",
+            "maximum": 1000.0,
+            "minimum": -1.0,
+            "title": "Gpulayers",
+            "default": -1
+          },
+          "contextSize": {
+            "type": "integer",
+            "exclusiveMinimum": 0.0,
+            "title": "Contextsize",
+            "default": 8192
+          },
+          "translationLimits": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/TranslationLimits"
+            },
+            "propertyNames": {
+              "enum": [
+                "llama",
+                "pytorch",
+                "onnx",
+                "crisp"
+              ]
+            },
+            "type": "object",
+            "title": "Translationlimits"
+          },
+          "flashAttention": {
+            "type": "string",
+            "enum": [
+              "auto",
+              "on",
+              "off"
+            ],
+            "title": "Flashattention",
+            "default": "auto"
+          }
+        },
+        "type": "object",
+        "title": "ComputeOptions"
       },
       "Config": {
         "properties": {
@@ -2422,6 +3071,20 @@
               }
             ],
             "title": "Voices"
+          },
+          "voice_inventory": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/VoiceDescriptor"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Voice Inventory"
           }
         },
         "type": "object",
@@ -2480,6 +3143,117 @@
         ],
         "title": "ExportRequest"
       },
+      "GatewayLoadingPolicy": {
+        "properties": {
+          "mode": {
+            "type": "string",
+            "enum": [
+              "on-demand",
+              "direct"
+            ],
+            "title": "Mode"
+          },
+          "models": {
+            "items": {
+              "type": "string",
+              "maxLength": 256,
+              "minLength": 1
+            },
+            "type": "array",
+            "maxItems": 5,
+            "title": "Models"
+          }
+        },
+        "type": "object",
+        "required": [
+          "mode"
+        ],
+        "title": "GatewayLoadingPolicy"
+      },
+      "GatewayModelLoad": {
+        "properties": {
+          "model": {
+            "type": "string",
+            "maxLength": 256,
+            "minLength": 1,
+            "title": "Model"
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "asr",
+              "mt",
+              "tts"
+            ],
+            "title": "Kind"
+          }
+        },
+        "type": "object",
+        "required": [
+          "model",
+          "kind"
+        ],
+        "title": "GatewayModelLoad"
+      },
+      "GatewayS2sProbe": {
+        "properties": {
+          "model": {
+            "type": "string",
+            "maxLength": 256,
+            "minLength": 1,
+            "title": "Model"
+          }
+        },
+        "type": "object",
+        "required": [
+          "model"
+        ],
+        "title": "GatewayS2sProbe"
+      },
+      "GpuReading": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "used": {
+            "type": "number",
+            "title": "Used"
+          },
+          "sharedUsed": {
+            "type": "number",
+            "title": "Sharedused"
+          },
+          "integrated": {
+            "type": "boolean",
+            "title": "Integrated"
+          },
+          "capacity": {
+            "type": "number",
+            "title": "Capacity"
+          },
+          "load": {
+            "type": "number",
+            "title": "Load"
+          },
+          "allocations": {
+            "items": {
+              "$ref": "#/components/schemas/AllocationReading"
+            },
+            "type": "array",
+            "title": "Allocations"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id"
+        ],
+        "title": "GpuReading"
+      },
       "HTTPValidationError": {
         "properties": {
           "detail": {
@@ -2492,6 +3266,39 @@
         },
         "type": "object",
         "title": "HTTPValidationError"
+      },
+      "HardwareReading": {
+        "properties": {
+          "at": {
+            "type": "number",
+            "title": "At"
+          },
+          "cpu": {
+            "type": "number",
+            "title": "Cpu"
+          },
+          "ram": {
+            "type": "number",
+            "title": "Ram"
+          },
+          "ramCapacity": {
+            "type": "number",
+            "title": "Ramcapacity"
+          },
+          "gpus": {
+            "items": {
+              "$ref": "#/components/schemas/GpuReading"
+            },
+            "type": "array",
+            "title": "Gpus"
+          }
+        },
+        "type": "object",
+        "required": [
+          "at",
+          "gpus"
+        ],
+        "title": "HardwareReading"
       },
       "Ids": {
         "properties": {
@@ -2744,6 +3551,18 @@
             "type": "object",
             "title": "Wordrulesdocument"
           },
+          "textProcessingDocument": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Textprocessingdocument"
+          },
           "modelConfigSignature": {
             "type": "string",
             "maxLength": 128,
@@ -2779,6 +3598,19 @@
             "minimum": 1.0,
             "title": "Max Concurrency",
             "default": 1
+          },
+          "context_window": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 32768.0,
+                "minimum": 512.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Context Window"
           }
         },
         "type": "object",
@@ -2807,6 +3639,28 @@
             "type": "string",
             "format": "uuid",
             "title": "Command Id"
+          },
+          "offline": {
+            "type": "boolean",
+            "title": "Offline",
+            "default": false
+          },
+          "paused": {
+            "type": "boolean",
+            "title": "Paused",
+            "default": false
+          },
+          "started_at_ms": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Started At Ms"
           },
           "uplink": {
             "anyOf": [
@@ -2905,6 +3759,137 @@
         ],
         "title": "Mutation"
       },
+      "NetworkSettings": {
+        "properties": {
+          "useHuggingFaceMirror": {
+            "type": "boolean",
+            "title": "Usehuggingfacemirror",
+            "default": false
+          },
+          "usePypiMirror": {
+            "type": "boolean",
+            "title": "Usepypimirror",
+            "default": false
+          },
+          "pypiMirrorUrl": {
+            "type": "string",
+            "title": "Pypimirrorurl",
+            "default": "https://mirrors.aliyun.com/pypi/simple/"
+          },
+          "useGithubAccelerate": {
+            "type": "boolean",
+            "title": "Usegithubaccelerate",
+            "default": false
+          },
+          "githubAccelerateUrl": {
+            "type": "string",
+            "maxLength": 2048,
+            "title": "Githubaccelerateurl",
+            "default": ""
+          },
+          "proxyUrl": {
+            "type": "string",
+            "maxLength": 2048,
+            "title": "Proxyurl",
+            "default": ""
+          },
+          "proxyForPip": {
+            "type": "boolean",
+            "title": "Proxyforpip",
+            "default": false
+          },
+          "proxyForModelDownload": {
+            "type": "boolean",
+            "title": "Proxyformodeldownload",
+            "default": false
+          },
+          "proxyForRuntimeDownload": {
+            "type": "boolean",
+            "title": "Proxyforruntimedownload",
+            "default": false
+          }
+        },
+        "type": "object",
+        "title": "NetworkSettings",
+        "description": "Where outbound downloads are fetched from, and whether they go through a proxy.\n\nA copy rides along with each command that reaches the network instead of being fixed once at\nstartup, so a settings change applies to the next download without an engine restart."
+      },
+      "OcrInstallRequest": {
+        "properties": {
+          "network": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/NetworkSettings"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "source": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "huggingface",
+                  "hf-mirror",
+                  "modelscope"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Source"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "title": "OcrInstallRequest"
+      },
+      "OcrRequest": {
+        "properties": {
+          "image": {
+            "type": "string",
+            "maxLength": 16777280,
+            "minLength": 24,
+            "title": "Image"
+          },
+          "overlay": {
+            "type": "boolean",
+            "title": "Overlay",
+            "default": false
+          },
+          "task_mode": {
+            "type": "string",
+            "enum": [
+              "realtime",
+              "offline"
+            ],
+            "title": "Task Mode",
+            "default": "realtime"
+          },
+          "max_concurrency": {
+            "type": "integer",
+            "minimum": 1.0,
+            "title": "Max Concurrency",
+            "default": 1
+          },
+          "language": {
+            "type": "string",
+            "maxLength": 32,
+            "minLength": 1,
+            "pattern": "^[a-zA-Z][a-zA-Z0-9-]*$",
+            "title": "Language",
+            "default": "auto"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "image"
+        ],
+        "title": "OcrRequest"
+      },
       "OffSelection": {
         "properties": {
           "mode": {
@@ -2956,6 +3941,50 @@
           "regions"
         ],
         "title": "PageEdit"
+      },
+      "PerformanceSnapshot": {
+        "properties": {
+          "end": {
+            "type": "number",
+            "title": "End"
+          },
+          "calls": {
+            "items": {
+              "$ref": "#/components/schemas/CallReading"
+            },
+            "type": "array",
+            "title": "Calls"
+          },
+          "tasks": {
+            "items": {
+              "$ref": "#/components/schemas/TaskReading"
+            },
+            "type": "array",
+            "title": "Tasks"
+          },
+          "hardware": {
+            "items": {
+              "$ref": "#/components/schemas/HardwareReading"
+            },
+            "type": "array",
+            "title": "Hardware"
+          },
+          "loadedModels": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "type": "object",
+            "title": "Loadedmodels"
+          }
+        },
+        "type": "object",
+        "required": [
+          "end",
+          "calls",
+          "tasks",
+          "hardware"
+        ],
+        "title": "PerformanceSnapshot"
       },
       "PlaybackResolution": {
         "properties": {
@@ -3012,6 +4041,18 @@
             "maxLength": 200,
             "title": "Target"
           },
+          "note": {
+            "type": "string",
+            "maxLength": 300,
+            "title": "Note",
+            "default": ""
+          },
+          "nearMatch": {
+            "type": "string",
+            "maxLength": 200,
+            "title": "Nearmatch",
+            "default": ""
+          },
           "caseSensitive": {
             "type": "boolean",
             "title": "Casesensitive"
@@ -3023,6 +4064,23 @@
               "keep"
             ],
             "title": "Mode"
+          },
+          "libraryId": {
+            "type": "string",
+            "maxLength": 128,
+            "title": "Libraryid",
+            "default": ""
+          },
+          "entryId": {
+            "type": "string",
+            "maxLength": 128,
+            "title": "Entryid",
+            "default": ""
+          },
+          "enabled": {
+            "type": "boolean",
+            "title": "Enabled",
+            "default": true
           },
           "targetLanguage": {
             "type": "string",
@@ -3669,6 +4727,43 @@
         "type": "object",
         "title": "SpeakerDetectionConfig"
       },
+      "SpeechControl": {
+        "properties": {
+          "owner_id": {
+            "type": "string",
+            "maxLength": 128,
+            "minLength": 1,
+            "title": "Owner Id"
+          },
+          "action": {
+            "type": "string",
+            "enum": [
+              "live",
+              "language",
+              "mute"
+            ],
+            "title": "Action"
+          },
+          "language": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 32
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Language"
+          }
+        },
+        "type": "object",
+        "required": [
+          "owner_id",
+          "action"
+        ],
+        "title": "SpeechControl"
+      },
       "Stroke": {
         "properties": {
           "id": {
@@ -3912,6 +5007,136 @@
         ],
         "title": "SwitchPipelineParams"
       },
+      "TaskReading": {
+        "properties": {
+          "at": {
+            "type": "number",
+            "title": "At"
+          },
+          "active": {
+            "type": "integer",
+            "title": "Active"
+          },
+          "queued": {
+            "type": "integer",
+            "title": "Queued"
+          }
+        },
+        "type": "object",
+        "required": [
+          "at",
+          "active",
+          "queued"
+        ],
+        "title": "TaskReading"
+      },
+      "TextProcessingInput": {
+        "properties": {
+          "document": {
+            "additionalProperties": true,
+            "type": "object",
+            "title": "Document"
+          },
+          "phase": {
+            "type": "string",
+            "enum": [
+              "input",
+              "output",
+              "preview"
+            ],
+            "title": "Phase"
+          },
+          "text": {
+            "type": "string",
+            "maxLength": 64000,
+            "title": "Text"
+          },
+          "source": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 32
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Source"
+          },
+          "target": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 32
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Target"
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "text",
+              "hook",
+              "embedded",
+              "preview"
+            ],
+            "title": "Kind",
+            "default": "text"
+          },
+          "context": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Context"
+          }
+        },
+        "type": "object",
+        "required": [
+          "document",
+          "phase",
+          "text"
+        ],
+        "title": "TextProcessingInput"
+      },
+      "TranslationLimits": {
+        "properties": {
+          "contextSize": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "exclusiveMinimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Contextsize"
+          },
+          "maxOutputTokens": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "exclusiveMinimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Maxoutputtokens"
+          }
+        },
+        "type": "object",
+        "title": "TranslationLimits"
+      },
       "UndoCommand": {
         "properties": {
           "action": {
@@ -3967,304 +5192,7 @@
         ],
         "title": "ValidationError"
       },
-      "NetworkSettings": {
-        "properties": {
-          "useHuggingFaceMirror": {
-            "type": "boolean",
-            "title": "Usehuggingfacemirror",
-            "default": false
-          },
-          "usePypiMirror": {
-            "type": "boolean",
-            "title": "Usepypimirror",
-            "default": false
-          },
-          "pypiMirrorUrl": {
-            "type": "string",
-            "title": "Pypimirrorurl",
-            "default": "https://mirrors.aliyun.com/pypi/simple/"
-          },
-          "useGithubAccelerate": {
-            "type": "boolean",
-            "title": "Usegithubaccelerate",
-            "default": false
-          },
-          "githubAccelerateUrl": {
-            "type": "string",
-            "maxLength": 2048,
-            "title": "Githubaccelerateurl",
-            "default": ""
-          },
-          "proxyUrl": {
-            "type": "string",
-            "maxLength": 2048,
-            "title": "Proxyurl",
-            "default": ""
-          },
-          "proxyForPip": {
-            "type": "boolean",
-            "title": "Proxyforpip",
-            "default": false
-          },
-          "proxyForModelDownload": {
-            "type": "boolean",
-            "title": "Proxyformodeldownload",
-            "default": false
-          },
-          "proxyForRuntimeDownload": {
-            "type": "boolean",
-            "title": "Proxyforruntimedownload",
-            "default": false
-          }
-        },
-        "type": "object",
-        "title": "NetworkSettings",
-        "description": "Where outbound downloads are fetched from, and whether they go through a proxy.\n\nA copy rides along with each command that reaches the network instead of being fixed once at\nstartup, so a settings change applies to the next download without an engine restart."
-      },
-      "OcrInstallRequest": {
-        "properties": {
-          "network": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/NetworkSettings"
-              },
-              {
-                "type": "null"
-              }
-            ]
-          },
-          "source": {
-            "anyOf": [
-              {
-                "enum": [
-                  "huggingface",
-                  "hf-mirror",
-                  "modelscope"
-                ],
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Source"
-          }
-        },
-        "additionalProperties": false,
-        "type": "object",
-        "title": "OcrInstallRequest"
-      },
-      "OcrRequest": {
-        "properties": {
-          "image": {
-            "type": "string",
-            "maxLength": 16777280,
-            "minLength": 24,
-            "title": "Image"
-          },
-          "appearance": {
-            "type": "boolean",
-            "title": "Appearance",
-            "default": false
-          },
-          "task_mode": {
-            "type": "string",
-            "enum": [
-              "realtime",
-              "offline"
-            ],
-            "title": "Task Mode",
-            "default": "realtime"
-          },
-          "max_concurrency": {
-            "type": "integer",
-            "minimum": 1.0,
-            "title": "Max Concurrency",
-            "default": 1
-          },
-          "language": {
-            "type": "string",
-            "maxLength": 32,
-            "minLength": 1,
-            "pattern": "^[a-zA-Z][a-zA-Z0-9-]*$",
-            "title": "Language",
-            "default": "auto"
-          }
-        },
-        "additionalProperties": false,
-        "type": "object",
-        "required": [
-          "image"
-        ],
-        "title": "OcrRequest"
-      },
-      "ComputeOptions": {
-        "properties": {
-          "recognitionEngine": {
-            "type": "string",
-            "enum": [
-              "pytorch",
-              "llama",
-              "crisp"
-            ],
-            "title": "Recognitionengine",
-            "default": "pytorch"
-          },
-          "translationEngine": {
-            "type": "string",
-            "enum": [
-              "auto",
-              "pytorch",
-              "llama"
-            ],
-            "title": "Translationengine",
-            "default": "auto"
-          },
-          "recognitionDevice": {
-            "type": "string",
-            "maxLength": 512,
-            "minLength": 1,
-            "title": "Recognitiondevice",
-            "default": "auto"
-          },
-          "translationDevice": {
-            "type": "string",
-            "maxLength": 512,
-            "minLength": 1,
-            "title": "Translationdevice",
-            "default": "auto"
-          },
-          "allowCpuFallback": {
-            "type": "boolean",
-            "title": "Allowcpufallback",
-            "default": true
-          },
-          "precision": {
-            "type": "string",
-            "enum": [
-              "auto",
-              "fp32",
-              "fp16",
-              "bf16"
-            ],
-            "title": "Precision",
-            "default": "auto"
-          },
-          "quantization": {
-            "type": "string",
-            "enum": [
-              "auto",
-              "none",
-              "nf4",
-              "8bit"
-            ],
-            "title": "Quantization",
-            "default": "auto"
-          },
-          "reservedVramMb": {
-            "type": "integer",
-            "maximum": 65536.0,
-            "minimum": 256.0,
-            "title": "Reservedvrammb",
-            "default": 1024
-          },
-          "cpuThreads": {
-            "type": "integer",
-            "maximum": 256.0,
-            "minimum": 0.0,
-            "title": "Cputhreads",
-            "default": 0
-          },
-          "gpuLayers": {
-            "type": "integer",
-            "maximum": 1000.0,
-            "minimum": -1.0,
-            "title": "Gpulayers",
-            "default": -1
-          },
-          "contextSize": {
-            "type": "integer",
-            "maximum": 32768.0,
-            "minimum": 512.0,
-            "title": "Contextsize",
-            "default": 2048
-          },
-          "flashAttention": {
-            "type": "string",
-            "enum": [
-              "auto",
-              "on",
-              "off"
-            ],
-            "title": "Flashattention",
-            "default": "auto"
-          }
-        },
-        "type": "object",
-        "title": "ComputeOptions"
-      },
-      "AllocationReading": {
-        "properties": {
-          "models": {
-            "items": {
-              "type": "string"
-            },
-            "type": "array",
-            "title": "Models"
-          },
-          "used": {
-            "type": "number",
-            "title": "Used"
-          }
-        },
-        "type": "object",
-        "required": [
-          "models",
-          "used"
-        ],
-        "title": "AllocationReading"
-      },
-      "CallReading": {
-        "properties": {
-          "at": {
-            "type": "number",
-            "title": "At"
-          },
-          "model": {
-            "type": "string",
-            "title": "Model"
-          },
-          "duration": {
-            "type": "number",
-            "title": "Duration"
-          },
-          "queue": {
-            "anyOf": [
-              {
-                "type": "number"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Queue"
-          },
-          "total": {
-            "type": "number",
-            "title": "Total"
-          },
-          "taskId": {
-            "type": "string",
-            "title": "Taskid"
-          }
-        },
-        "type": "object",
-        "required": [
-          "at"
-        ],
-        "title": "CallReading"
-      },
-      "GpuReading": {
+      "VoiceDescriptor": {
         "properties": {
           "id": {
             "type": "string",
@@ -4274,139 +5202,803 @@
             "type": "string",
             "title": "Name"
           },
-          "used": {
-            "type": "number",
-            "title": "Used"
-          },
-          "sharedUsed": {
-            "type": "number",
-            "title": "Sharedused"
-          },
-          "integrated": {
-            "type": "boolean",
-            "title": "Integrated"
-          },
-          "capacity": {
-            "type": "number",
-            "title": "Capacity"
-          },
-          "load": {
-            "type": "number",
-            "title": "Load"
-          },
-          "allocations": {
+          "languages": {
             "items": {
-              "$ref": "#/components/schemas/AllocationReading"
-            },
-            "type": "array",
-            "title": "Allocations"
-          }
-        },
-        "type": "object",
-        "required": [
-          "id"
-        ],
-        "title": "GpuReading"
-      },
-      "HardwareReading": {
-        "properties": {
-          "at": {
-            "type": "number",
-            "title": "At"
-          },
-          "cpu": {
-            "type": "number",
-            "title": "Cpu"
-          },
-          "ram": {
-            "type": "number",
-            "title": "Ram"
-          },
-          "ramCapacity": {
-            "type": "number",
-            "title": "Ramcapacity"
-          },
-          "gpus": {
-            "items": {
-              "$ref": "#/components/schemas/GpuReading"
-            },
-            "type": "array",
-            "title": "Gpus"
-          }
-        },
-        "type": "object",
-        "required": [
-          "at",
-          "gpus"
-        ],
-        "title": "HardwareReading"
-      },
-      "PerformanceSnapshot": {
-        "properties": {
-          "end": {
-            "type": "number",
-            "title": "End"
-          },
-          "calls": {
-            "items": {
-              "$ref": "#/components/schemas/CallReading"
-            },
-            "type": "array",
-            "title": "Calls"
-          },
-          "tasks": {
-            "items": {
-              "$ref": "#/components/schemas/TaskReading"
-            },
-            "type": "array",
-            "title": "Tasks"
-          },
-          "hardware": {
-            "items": {
-              "$ref": "#/components/schemas/HardwareReading"
-            },
-            "type": "array",
-            "title": "Hardware"
-          },
-          "loadedModels": {
-            "additionalProperties": {
               "type": "string"
             },
-            "type": "object",
-            "title": "Loadedmodels"
+            "type": "array",
+            "title": "Languages"
+          },
+          "locale": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Locale"
+          },
+          "styles": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Styles"
           }
         },
+        "additionalProperties": false,
         "type": "object",
         "required": [
-          "end",
-          "calls",
-          "tasks",
-          "hardware"
+          "id",
+          "name"
         ],
-        "title": "PerformanceSnapshot"
+        "title": "VoiceDescriptor"
       },
-      "TaskReading": {
+      "DirectInference_DefaultVoice": {
+        "additionalProperties": false,
         "properties": {
-          "at": {
-            "type": "number",
-            "title": "At"
-          },
-          "active": {
-            "type": "integer",
-            "title": "Active"
-          },
-          "queued": {
-            "type": "integer",
-            "title": "Queued"
+          "kind": {
+            "const": "engine-default",
+            "default": "engine-default",
+            "title": "Kind",
+            "type": "string"
           }
         },
-        "type": "object",
+        "title": "DefaultVoice",
+        "type": "object"
+      },
+      "DirectInference_DesignVoice": {
+        "additionalProperties": false,
+        "properties": {
+          "kind": {
+            "const": "design",
+            "title": "Kind",
+            "type": "string"
+          },
+          "description": {
+            "maxLength": 8000,
+            "minLength": 1,
+            "title": "Description",
+            "type": "string"
+          },
+          "recipe": {
+            "additionalProperties": true,
+            "title": "Recipe",
+            "type": "object"
+          },
+          "recipeSchema": {
+            "title": "Recipeschema",
+            "type": "string"
+          },
+          "authoringModelBinding": {
+            "title": "Authoringmodelbinding",
+            "type": "string"
+          },
+          "seed": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Seed"
+          }
+        },
         "required": [
-          "at",
-          "active",
-          "queued"
+          "kind",
+          "description",
+          "recipe",
+          "recipeSchema",
+          "authoringModelBinding"
         ],
-        "title": "TaskReading"
+        "title": "DesignVoice",
+        "type": "object"
+      },
+      "DirectInference_DirectAsrRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "model": {
+            "maxLength": 512,
+            "minLength": 1,
+            "title": "Model",
+            "type": "string"
+          },
+          "task_mode": {
+            "default": "offline",
+            "enum": [
+              "realtime",
+              "offline"
+            ],
+            "title": "Task Mode",
+            "type": "string"
+          },
+          "max_concurrency": {
+            "default": 1,
+            "minimum": 1,
+            "title": "Max Concurrency",
+            "type": "integer"
+          },
+          "kind": {
+            "const": "asr",
+            "title": "Kind",
+            "type": "string"
+          },
+          "audio": {
+            "maxLength": 33554496,
+            "title": "Audio",
+            "type": "string"
+          },
+          "source": {
+            "default": "auto",
+            "maxLength": 32,
+            "minLength": 1,
+            "title": "Source",
+            "type": "string"
+          },
+          "batch": {
+            "default": false,
+            "title": "Batch",
+            "type": "boolean"
+          },
+          "scene": {
+            "anyOf": [
+              {
+                "enum": [
+                  "video",
+                  "meeting",
+                  "recording",
+                  "tool",
+                  "voice-input",
+                  "voice-translate",
+                  "none"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Scene"
+          }
+        },
+        "required": [
+          "id",
+          "model",
+          "kind",
+          "audio"
+        ],
+        "title": "DirectAsrRequest",
+        "type": "object"
+      },
+      "DirectInference_DirectMtRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "model": {
+            "maxLength": 512,
+            "minLength": 1,
+            "title": "Model",
+            "type": "string"
+          },
+          "task_mode": {
+            "default": "offline",
+            "enum": [
+              "realtime",
+              "offline"
+            ],
+            "title": "Task Mode",
+            "type": "string"
+          },
+          "max_concurrency": {
+            "default": 1,
+            "minimum": 1,
+            "title": "Max Concurrency",
+            "type": "integer"
+          },
+          "kind": {
+            "const": "mt",
+            "title": "Kind",
+            "type": "string"
+          },
+          "scene": {
+            "anyOf": [
+              {
+                "enum": [
+                  "general",
+                  "quick-interpret",
+                  "video",
+                  "meeting",
+                  "recording",
+                  "document",
+                  "game:text",
+                  "screen",
+                  "comic:text",
+                  "voice-input"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Scene"
+          },
+          "text": {
+            "maxLength": 64000,
+            "title": "Text",
+            "type": "string"
+          },
+          "image": {
+            "anyOf": [
+              {
+                "maxLength": 16000000,
+                "pattern": "^data:image/[a-z0-9.+-]+;base64,[A-Za-z0-9+/]+={0,2}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Image"
+          },
+          "source": {
+            "default": "auto",
+            "maxLength": 32,
+            "minLength": 1,
+            "title": "Source",
+            "type": "string"
+          },
+          "target": {
+            "maxLength": 32,
+            "minLength": 1,
+            "title": "Target",
+            "type": "string"
+          },
+          "glossary": {
+            "items": {
+              "$ref": "#/components/schemas/DirectInference_GlossaryTerm"
+            },
+            "maxItems": 256,
+            "title": "Glossary",
+            "type": "array"
+          },
+          "skip_unsupported_glossary": {
+            "default": false,
+            "title": "Skip Unsupported Glossary",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "id",
+          "model",
+          "kind",
+          "text",
+          "target"
+        ],
+        "title": "DirectMtRequest",
+        "type": "object"
+      },
+      "DirectInference_DirectTtsRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "model": {
+            "maxLength": 512,
+            "minLength": 1,
+            "title": "Model",
+            "type": "string"
+          },
+          "task_mode": {
+            "default": "offline",
+            "enum": [
+              "realtime",
+              "offline"
+            ],
+            "title": "Task Mode",
+            "type": "string"
+          },
+          "max_concurrency": {
+            "default": 1,
+            "minimum": 1,
+            "title": "Max Concurrency",
+            "type": "integer"
+          },
+          "schema_version": {
+            "const": 1,
+            "default": 1,
+            "title": "Schema Version",
+            "type": "integer"
+          },
+          "kind": {
+            "const": "tts",
+            "title": "Kind",
+            "type": "string"
+          },
+          "text": {
+            "maxLength": 64000,
+            "minLength": 1,
+            "title": "Text",
+            "type": "string"
+          },
+          "voice": {
+            "anyOf": [
+              {
+                "maxLength": 256,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Voice"
+          },
+          "target": {
+            "anyOf": [
+              {
+                "maxLength": 32,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Target"
+          },
+          "response_format": {
+            "default": "wav",
+            "enum": [
+              "wav",
+              "mp3"
+            ],
+            "title": "Response Format",
+            "type": "string"
+          },
+          "conditioning": {
+            "anyOf": [
+              {
+                "discriminator": {
+                  "mapping": {
+                    "design": "#/components/schemas/DirectInference_DesignVoice",
+                    "engine-default": "#/components/schemas/DirectInference_DefaultVoice",
+                    "preset": "#/components/schemas/DirectInference_PresetVoice",
+                    "provider-voice": "#/components/schemas/DirectInference_ProviderVoice",
+                    "reference-audio": "#/components/schemas/DirectInference_ReferenceVoice"
+                  },
+                  "propertyName": "kind"
+                },
+                "oneOf": [
+                  {
+                    "$ref": "#/components/schemas/DirectInference_DefaultVoice"
+                  },
+                  {
+                    "$ref": "#/components/schemas/DirectInference_PresetVoice"
+                  },
+                  {
+                    "$ref": "#/components/schemas/DirectInference_ReferenceVoice"
+                  },
+                  {
+                    "$ref": "#/components/schemas/DirectInference_DesignVoice"
+                  },
+                  {
+                    "$ref": "#/components/schemas/DirectInference_ProviderVoice"
+                  }
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Conditioning"
+          },
+          "controls": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/DirectInference_TtsControls"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          },
+          "output": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/DirectInference_TtsOutput"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          },
+          "reference_audio": {
+            "anyOf": [
+              {
+                "maxLength": 33554496,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Reference Audio"
+          }
+        },
+        "required": [
+          "id",
+          "model",
+          "kind",
+          "text"
+        ],
+        "title": "DirectTtsRequest",
+        "type": "object"
+      },
+      "DirectInference_DirectTtsVoicesRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "model": {
+            "maxLength": 512,
+            "minLength": 1,
+            "title": "Model",
+            "type": "string"
+          },
+          "task_mode": {
+            "default": "offline",
+            "enum": [
+              "realtime",
+              "offline"
+            ],
+            "title": "Task Mode",
+            "type": "string"
+          },
+          "max_concurrency": {
+            "default": 1,
+            "minimum": 1,
+            "title": "Max Concurrency",
+            "type": "integer"
+          },
+          "kind": {
+            "const": "tts-voices",
+            "title": "Kind",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "model",
+          "kind"
+        ],
+        "title": "DirectTtsVoicesRequest",
+        "type": "object"
+      },
+      "DirectInference_GlossaryTerm": {
+        "additionalProperties": false,
+        "properties": {
+          "source": {
+            "maxLength": 200,
+            "minLength": 1,
+            "title": "Source",
+            "type": "string"
+          },
+          "target": {
+            "maxLength": 200,
+            "title": "Target",
+            "type": "string"
+          },
+          "note": {
+            "default": "",
+            "maxLength": 300,
+            "title": "Note",
+            "type": "string"
+          },
+          "nearMatch": {
+            "default": "",
+            "maxLength": 200,
+            "title": "Nearmatch",
+            "type": "string"
+          },
+          "caseSensitive": {
+            "title": "Casesensitive",
+            "type": "boolean"
+          },
+          "mode": {
+            "enum": [
+              "fixed",
+              "keep"
+            ],
+            "title": "Mode",
+            "type": "string"
+          }
+        },
+        "required": [
+          "source",
+          "target",
+          "caseSensitive",
+          "mode"
+        ],
+        "title": "GlossaryTerm",
+        "type": "object"
+      },
+      "DirectInference_PresetVoice": {
+        "additionalProperties": false,
+        "properties": {
+          "kind": {
+            "const": "preset",
+            "title": "Kind",
+            "type": "string"
+          },
+          "voiceId": {
+            "maxLength": 512,
+            "minLength": 1,
+            "title": "Voiceid",
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind",
+          "voiceId"
+        ],
+        "title": "PresetVoice",
+        "type": "object"
+      },
+      "DirectInference_ProviderVoice": {
+        "additionalProperties": false,
+        "properties": {
+          "kind": {
+            "const": "provider-voice",
+            "title": "Kind",
+            "type": "string"
+          },
+          "bindingId": {
+            "title": "Bindingid",
+            "type": "string"
+          },
+          "bindingRevision": {
+            "minimum": 1,
+            "title": "Bindingrevision",
+            "type": "integer"
+          },
+          "voiceId": {
+            "maxLength": 512,
+            "minLength": 1,
+            "title": "Voiceid",
+            "type": "string"
+          },
+          "scopeId": {
+            "title": "Scopeid",
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind",
+          "bindingId",
+          "bindingRevision",
+          "voiceId",
+          "scopeId"
+        ],
+        "title": "ProviderVoice",
+        "type": "object"
+      },
+      "DirectInference_ReferenceVoice": {
+        "additionalProperties": false,
+        "properties": {
+          "kind": {
+            "const": "reference-audio",
+            "title": "Kind",
+            "type": "string"
+          },
+          "assetId": {
+            "pattern": "^[a-zA-Z0-9_-]{1,128}$",
+            "title": "Assetid",
+            "type": "string"
+          },
+          "sha256": {
+            "pattern": "^[a-f0-9]{64}$",
+            "title": "Sha256",
+            "type": "string"
+          },
+          "transcript": {
+            "anyOf": [
+              {
+                "maxLength": 64000,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Transcript"
+          },
+          "recordedLanguage": {
+            "anyOf": [
+              {
+                "maxLength": 32,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Recordedlanguage"
+          },
+          "purpose": {
+            "enum": [
+              "human-reference",
+              "designed-sample"
+            ],
+            "title": "Purpose",
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind",
+          "assetId",
+          "sha256",
+          "purpose"
+        ],
+        "title": "ReferenceVoice",
+        "type": "object"
+      },
+      "DirectInference_TtsControls": {
+        "additionalProperties": false,
+        "properties": {
+          "speed": {
+            "anyOf": [
+              {
+                "exclusiveMinimum": 0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Speed"
+          },
+          "pitch": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Pitch"
+          },
+          "volume": {
+            "anyOf": [
+              {
+                "minimum": 0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Volume"
+          },
+          "emotion": {
+            "anyOf": [
+              {
+                "maxLength": 128,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Emotion"
+          },
+          "emotionStrength": {
+            "anyOf": [
+              {
+                "maximum": 1,
+                "minimum": 0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Emotionstrength"
+          },
+          "instruct": {
+            "anyOf": [
+              {
+                "maxLength": 8000,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Instruct"
+          },
+          "seed": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Seed"
+          }
+        },
+        "title": "TtsControls",
+        "type": "object"
+      },
+      "DirectInference_TtsOutput": {
+        "additionalProperties": false,
+        "properties": {
+          "format": {
+            "default": "wav",
+            "enum": [
+              "wav",
+              "mp3",
+              "pcm"
+            ],
+            "title": "Format",
+            "type": "string"
+          },
+          "sampleRate": {
+            "anyOf": [
+              {
+                "exclusiveMinimum": 0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Samplerate"
+          }
+        },
+        "title": "TtsOutput",
+        "type": "object"
       }
     }
   }

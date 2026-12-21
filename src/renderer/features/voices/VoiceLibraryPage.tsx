@@ -26,7 +26,7 @@ import type { TtsVoiceBinding } from '../../../shared/tts/voice-binding'
 import { AudioPlayer } from '@/components/assistant-ui/native/media-player'
 import { AlertDialog, AlertDialogContent, AlertDialogHeader, AlertDialogTitle, AlertDialogDescription,
   AlertDialogFooter, AlertDialogAction, AlertDialogCancel } from '@/components/ui/alert-dialog'
-import { SettingSelect } from '../settings/SettingsPage'
+import { SettingSelect } from '../settings/SettingsControls'
 import type { TtsVoiceProfile } from '../../../shared/tts/voice-profile'
 import type { TtsModelCapabilities } from '../../../shared/tts/capabilities'
 import { voiceRefKey, type TtsVoiceRef } from '../../../shared/tts/voice-ref'

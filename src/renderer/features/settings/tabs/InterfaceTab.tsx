@@ -18,8 +18,8 @@ import {
   mergeAppearance, PALETTE_COLORS, TYPOGRAPHY_SIZE, TYPOGRAPHY_STYLES,
   type AppearancePrefs, type ImportedDesktopTheme, type PaletteColor, type TypographyStyle, type UiFont,
 } from '../../../../shared/settings'
-import { SettingGroup, SettingSelect, SettingTabs } from '../SettingsPage'
-import type { SettingsPanelProps } from '../SettingsPage'
+import { SettingGroup, SettingSelect, SettingTabs } from '../SettingsControls'
+import type { SettingsPanelProps } from '../SettingsControls'
 import { SettingsRow } from '../SettingsRow'
 import { AppearanceMiniature } from './AppearanceMiniature'
 import { StyleNumberField } from './BrowserTab'

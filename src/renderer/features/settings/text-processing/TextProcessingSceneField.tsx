@@ -4,7 +4,7 @@ import { Dialog, DialogTrigger } from '@/components/ui/dialog'
 import { Button } from '@/components/ui/button'
 import { useI18n } from '@/i18n'
 import { emptySceneRules, supportsTranslationOptimization, type SceneRules } from '../../../../shared/text-processing'
-import { SettingSwitch } from '../SettingsPage'
+import { SettingSwitch } from '../SettingsControls'
 import { usePreviewSetting, useTextProcessingReady } from './text-processing-preview'
 
 const LocalRulesDialog = lazy(() => import('./LocalRulesDialog'))

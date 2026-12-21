@@ -7,7 +7,7 @@ import type { AvailableModels } from '@/available-models'
 
 const state = vi.hoisted(() => ({ catalog: { asr: [], mt: [], tts: [], ocr: [], llm: [] } as AvailableModels }))
 vi.mock('@/available-models', async importOriginal => ({ ...await importOriginal<typeof import('@/available-models')>(), useAvailableModels: () => state.catalog }))
-vi.mock('../settings/SettingsPage', () => ({
+vi.mock('../settings/SettingsControls', () => ({
   SettingSwitch: ({ ariaLabel, isSelected, onChange }: { ariaLabel: string; isSelected: boolean; onChange(value: boolean): void }) =>
     <button role="switch" aria-label={ariaLabel} aria-checked={isSelected} onClick={() => onChange(!isSelected)} />,
 }))

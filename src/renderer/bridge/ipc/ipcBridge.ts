@@ -274,37 +274,14 @@ export function createIpcBridge(): NolaBridge {
           if (!injected.configureObs) throw new MissingIpcApiError('configureObs')
           return injected.configureObs(options)
         }),
-        directModel: (request, inspect) => call('directModel', injected => {
-          if (!injected.directModel) throw new Error('Direct model runtime unavailable')
-          return injected.directModel(request, inspect)
-        }),
       listCloudModels: request => call('listCloudModels', injected => {
         if (!injected.listCloudModels) throw new MissingIpcApiError('listCloudModels')
         return injected.listCloudModels(request)
-      }),
-      probeCloudModel: request => call('probeCloudModel', injected => {
-        if (!injected.probeCloudModel) throw new MissingIpcApiError('probeCloudModel')
-        return injected.probeCloudModel(request)
       }),
       chatGptPlan: request => call('chatGptPlan', injected => {
         if (!injected.chatGptPlan) throw new MissingIpcApiError('chatGptPlan')
         return injected.chatGptPlan(request)
       }),
-      cancelLanguageModel: id => call('cancelLanguageModel', injected => injected.cancelLanguageModel?.(id) ?? Promise.resolve()),
-      releaseDirectModel: () => call('releaseDirectModel', injected => injected.releaseDirectModel?.() ?? Promise.resolve()),
-      resolveLanguageModelAudio: result => call('resolveLanguageModelAudio', injected => {
-        if (!injected.resolveLanguageModelAudio) throw new Error('Audio preparation unavailable')
-        return injected.resolveLanguageModelAudio(result)
-      }),
-      streamLanguageModel: request => call('streamLanguageModel', injected => {
-        if (!injected.streamLanguageModel) throw new Error('Language model streaming unavailable')
-        return injected.streamLanguageModel(request)
-      }),
-      onLanguageModelStream: callback => {
-        const api = injectedApi()
-        if (!api?.onLanguageModelStream) throw new Error('Language model streaming unavailable')
-        return api.onLanguageModelStream(callback)
-      },
       openMainPage: path => call('openMainPage', injected => injected.openMainPage(path)),
       isMainlandChina: () => call('isMainlandChina', injected => injected.isMainlandChina?.() ?? Promise.resolve(false)),
       // No payload and no translation: the main process resolves the user's default browser

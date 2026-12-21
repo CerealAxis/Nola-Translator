@@ -12,7 +12,7 @@ import { Input } from '@/components/ui/input'
 import { languageOptionLabel } from '@/components/primitives/LanguageDirectionSelect'
 import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { CaptionOutputCard } from './CaptionOutputCard'
-import { SettingSelect } from '../settings/SettingsPage'
+import { SettingSelect } from '../settings/SettingsControls'
 import { CaptionField } from '../settings/ObsStyleFields'
 import { InputGroup, InputGroupAddon, InputGroupInput } from '@/components/ui/input-group'
 

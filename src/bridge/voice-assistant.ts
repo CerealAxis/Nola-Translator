@@ -11,7 +11,7 @@ import type { VoiceCommand } from '../shared/voice-surface'
 import { desktop, type Invoke } from './screen'
 import { storeInvoke } from './stores/adapter'
 import { answer, transform, type Job } from './voice-models'
-import { VoiceSession } from './voice-session'
+import { VoiceSession, type VoiceSessionActions } from './voice-session'
 
 let session: VoiceSession | undefined
 let registered: Record<string, Action> = {}
@@ -21,6 +21,13 @@ let invoke: Invoke
 let saves = Promise.resolve()
 const current = () => settings?.voiceAssistant ?? DEFAULT_ASSISTANT
 const locale = () => resolveUiLanguage(settings?.uiLanguage ?? 'auto', navigator.language)
+
+type PersistAssistant = (patch: { voiceAssistant: AssistantSettings }) => Promise<void>
+
+export interface AssistantHost {
+  persist: PersistAssistant
+  prepareVoiceHandoff: VoiceSessionActions['prepareVoiceHandoff']
+}
 
 async function register(config: AssistantSettings) {
   registered = await desktop<Record<string, Action>>('assistant:bindings', config.bindings)
@@ -73,12 +80,11 @@ function mergeEdits(previous: AssistantSettings, base: AssistantSettings, value:
   return next
 }
 
-export function saveAssistant(value: AssistantSettings, base?: AssistantSettings): Promise<void> {
+export function saveAssistant(value: AssistantSettings, persist: PersistAssistant, base?: AssistantSettings): Promise<void> {
   const pending = saves.then(async () => {
-    const { updateSettings } = await import('../renderer/store/settingsStore')
     const previous = current()
     const next = assistantSchema.parse(base && isTauri() ? mergeEdits(previous, base, value) : value)
-    if (!isTauri()) return updateSettings({ voiceAssistant: next })
+    if (!isTauri()) return persist({ voiceAssistant: next })
     const changed = JSON.stringify(next.bindings) !== JSON.stringify(previous.bindings)
     if (changed) {
       if (session?.recording) throw new Error(voiceLabels(locale()).busy)
@@ -86,7 +92,7 @@ export function saveAssistant(value: AssistantSettings, base?: AssistantSettings
       catch { throw new Error(voiceLabels(locale()).conflict) }
     }
     try {
-      await updateSettings({ voiceAssistant: next })
+      await persist({ voiceAssistant: next })
       settings = { ...settings, voiceAssistant: next }
     } catch (error) {
       if (changed) await register(previous)
@@ -120,10 +126,13 @@ export async function previewAssistant(action: Task, spoken: string, selected: s
   }
 }
 
-export async function bootAssistant(call: Invoke) {
+export async function bootAssistant(call: Invoke, host: AssistantHost) {
   invoke = call
   settings = await storeInvoke('app:get-settings', [], call) as AppSettings
-  const controller = session = new VoiceSession(call, settings)
+  const controller = session = new VoiceSession(call, settings, {
+    prepareVoiceHandoff: host.prepareVoiceHandoff,
+    saveSettings: value => saveAssistant(value, host.persist),
+  })
   await Promise.all([
     listen<[AppSettings]>('settings:changed', ({ payload: [value] }) => {
       settings = value

@@ -19,7 +19,7 @@ import { actions, getBridge, stores, useStore } from '@/store'
 import { languageName, type ExportFormat, type CaptionSegment } from '@/bridge'
 import { projectExport, type RecordExport } from '../../../shared/meeting-record'
 import { useMeetingCopy } from '../meeting/meeting-copy'
-import { SettingSelect } from '../settings/SettingsPage'
+import { SettingSelect } from '../settings/SettingsControls'
 import { Field, FieldLabel } from '@/components/ui/field'
 import { Checkbox } from '@/components/ui/checkbox'
 

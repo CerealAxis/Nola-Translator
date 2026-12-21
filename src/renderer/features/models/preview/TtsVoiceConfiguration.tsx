@@ -3,7 +3,7 @@ import { mergeTtsCapabilities } from '../../../../shared/tts/capability-override
 import { useEffect, useId, useState } from 'react'
 import { Ellipsis, Plus, X } from 'lucide-react'
 import { Button } from '@/components/ui/button'
-import { SettingSelect } from '../../settings/SettingsPage'
+import { SettingSelect } from '../../settings/SettingsControls'
 import { voiceRefKey, parseVoiceRefKey } from '../../../../shared/tts/voice-ref'
 import { Field, FieldLabel } from '@/components/ui/field'
 import { Input } from '@/components/ui/input'

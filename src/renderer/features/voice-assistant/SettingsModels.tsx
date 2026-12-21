@@ -1,7 +1,7 @@
 import { createContext, useContext } from 'react'
 import { usePendingModelOptions } from '@/available-models'
 import { useI18n } from '@/i18n'
-import { SettingSelect, type PickerOption } from '../settings/SettingsPage'
+import { SettingSelect, type PickerOption } from '../settings/SettingsControls'
 import type { PlaygroundModel } from '../workbench/installed-models'
 import { ModelAvailabilityLabel } from '../workspace/ModelAvailabilityLabel'
 import { assistantLabels } from './SettingsCopy'

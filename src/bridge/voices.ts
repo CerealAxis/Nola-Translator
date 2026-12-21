@@ -53,7 +53,7 @@ export async function voiceRuntime(invoke: Invoke) {
   const settings = await storeInvoke('app:get-settings', [], invoke) as AppSettings
   const library = libraryFor(invoke)
   const registry = inventory ??= capabilityRegistry(invoke)
-  const scopeFor = (connection: WorkspaceConnection) => invoke('voices:scope', [connection.id]) as Promise<string>
+  const scopeFor = (connection: WorkspaceConnection) => invoke('model-gateway:voice-scope', [connection.id]) as Promise<string>
   const provider = (connection: WorkspaceConnection, timeout = 30000) =>
     new ProviderVoiceAdapter(connection, AbortSignal.timeout(timeout), transport(invoke, connection))
   const capabilities = async (binding: string, refresh = false, modelId?: string, cachedOnly = false, catalog = false): Promise<TtsModelCapabilities> => {
@@ -217,7 +217,9 @@ export async function voiceRuntime(invoke: Invoke) {
         endpoint: connection.endpoint, apiFamily: `${connection.service}:voice-v1`, voiceId, modelIds: [model.id],
         status: status === 'ready' ? 'ready' : 'processing', sourceAssetHashes: [], createdAt: now, lastVerifiedAt: now })
   }
-  const infer = async (input: DirectModelRequest, { inspect = false, save = true, external = false } = {}) => {
+  const infer = async (input: DirectModelRequest, { inspect = false, save = true, externalPermit }: {
+    inspect?: boolean; save?: boolean; externalPermit?: string
+  } = {}) => {
     const binding = normalizeModelBinding('tts', input.model) || followGatewayBinding(settings, 'tts')
     const connection = workspaceSpeechConnection(settings.modelWorkspace, 'tts', binding)
     const model = connection && workspaceSpeechModel(connection, binding)
@@ -245,7 +247,8 @@ export async function voiceRuntime(invoke: Invoke) {
         audio: conditioning.kind === 'reference-audio' ? await library.audio(conditioning.assetId) : undefined,
       }
       const { gatewaySpeech } = await import('./gateway')
-      const result = await gatewaySpeech(invoke, settings, request, external ? 'external' : 'desktop')
+      const result = await gatewaySpeech(invoke, settings, request,
+        externalPermit ? { kind: 'external', permit: externalPermit } : { kind: 'desktop' })
       if (!result.audio) throw new Error('ttsNoAudio')
       if (save) await invoke('voices:finish', [generation, result.audio])
       return { text: resolved.text, audio: result.audio }
@@ -263,8 +266,6 @@ export async function voiceInvoke(channel: string, args: unknown[], invoke: Invo
   switch (channel) {
     case 'voices:profile':
     case 'voices:asset':
-    case 'voices:scope':
-    case 'voices:provider':
       return invoke(channel, args)
     case 'voices:list': return library.list()
     case 'voices:save': return library.save(ttsVoiceProfileSchema.parse(a), revisionSchema.optional().parse(b))
@@ -285,7 +286,7 @@ export async function voiceInvoke(channel: string, args: unknown[], invoke: Invo
         }
         if (!input.voice && !input.voiceRef) input.voiceRef = { kind: 'engine-default' }
       }
-      return runtime.infer(input, { inspect: b === true, external: true })
+      return runtime.infer(input, { inspect: b === true, externalPermit: z.string().uuid().parse(c) })
     }
     case 'voices:read': return runtime.infer(directModelRequestSchema.parse(a), { save: false })
     case 'model-gateway:infer': return runtime.infer(directModelRequestSchema.parse(a), { inspect: b === true })

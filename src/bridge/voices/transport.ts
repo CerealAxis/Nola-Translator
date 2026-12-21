@@ -33,14 +33,17 @@ async function payload(body: BodyInit | null | undefined) {
 }
 
 // The Rust transport selects the endpoint's saved account and supplies authorization.
-export function transport(invoke: Invoke, connection: WorkspaceConnection): typeof fetch {
+export function transport(invoke: Invoke, connection: WorkspaceConnection, permit?: string): typeof fetch {
   return async (input, init = {}) => {
     const url = String(input)
     const headers = new Headers(init.headers)
     init.signal?.throwIfAborted()
     const request = { url, method: init.method ?? 'GET', ...await payload(init.body),
       headers: Object.fromEntries([...headers].filter(([key]) => ['content-type', 'model', 'x-microsoft-outputformat'].includes(key))) }
-    const { status, data } = await invoke('voices:provider', [connection.id, request]) as { status: number; data: string }
+    const response = permit
+      ? await invoke('model-gateway:speech-provider', [connection.id, request, permit])
+      : await invoke('model-gateway:voice-library', [connection.id, request])
+    const { status, data } = response as { status: number; data: string }
     init.signal?.throwIfAborted()
     return new Response(data ? new Uint8Array(byteBuffer.from(data, 'base64')) : null, { status })
   }
@@ -58,7 +61,7 @@ export function capabilityRegistry(invoke: Invoke) {
 }
 
 export async function synthesize(invoke: Invoke, connection: WorkspaceConnection, model: WorkspaceConnection['models'][number],
-  request: DirectModelRequest) {
+  request: DirectModelRequest, permit: string) {
   const preset = astrBotSpeechPreset(connection.service)
   if (!preset || !model.enabled) throw new Error('voiceModelMissing')
   const base = (connection.endpoint || preset.endpoint || preset.fallback || '').replace(/\/+$/, '')
@@ -67,7 +70,8 @@ export async function synthesize(invoke: Invoke, connection: WorkspaceConnection
   const voice = request.voice ?? ''
   const condition = request.conditioning
   const signal = AbortSignal.timeout(20000)
-  const socket = (data: object) => invoke('voices:provider', [connection.id, { ...data, socket: true }]) as Promise<string>
+  const socket = (data: object) => invoke('model-gateway:speech-provider',
+    [connection.id, { ...data, socket: true }, permit]) as Promise<string>
   if (connection.service === 'edge-tts') {
     const ticks = Math.floor(Date.now() / 1000) + 11644473600
     const signature = await hashSecMsGecV2(String((ticks - ticks % 300) * 10000000) + client)
@@ -82,7 +86,7 @@ export async function synthesize(invoke: Invoke, connection: WorkspaceConnection
   }
   const adapter = adapters[connection.service as keyof typeof adapters]
   if (!adapter) throw new Error('ttsAdapterMissing')
-  const send = transport(invoke, connection)
+  const send = transport(invoke, connection, permit)
   const http = async (url: string, init: RequestInit) => {
     const result = await send(url, { ...init, signal })
     if (!result.ok) throw new Error('Provider returned HTTP ' + result.status)

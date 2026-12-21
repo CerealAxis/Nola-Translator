@@ -11,7 +11,7 @@ import { useI18n } from '@/i18n'
 import { actions, stores, useStore } from '@/store'
 import { CRISP_RUNTIME_VERSIONS, DEFAULT_ONNX_RUNTIME_ID, isRuntimeKind, ONNX_RUNTIME_BACKENDS, ONNX_RUNTIME_VERSIONS, supportedRuntimeKinds as KINDS, type LocalRuntime, type OnnxBackend, type RuntimeKind, type RuntimeSnapshot } from '../../../../shared/compute'
 import { SettingsRow } from '../SettingsRow'
-import { SettingGroup, SettingSelect, SettingSwitch } from '../SettingsPage'
+import { SettingGroup, SettingSelect, SettingSwitch } from '../SettingsControls'
 
 const BRANDS: Record<RuntimeKind, string> = { engine: 'PyTorch', llama: 'llama.cpp', crisp: 'CrispASR', onnx: 'ONNX Runtime' }
 const ONNX_INSTALL_CHOICES = ONNX_RUNTIME_VERSIONS.filter(item => !item.legacy)

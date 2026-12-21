@@ -18,8 +18,14 @@ use tauri_plugin_dialog::DialogExt;
 use uuid::Uuid;
 
 type Result<T> = std::result::Result<T, String>;
+type DataFile = (String, PathBuf, u64);
 const INVALID: &str = "DATA_BACKUP_INVALID";
 const STATE: &str = "desktop-data-state.json";
+const LOCATION: &str = "data-location.json";
+const ELECTRON_MOVE: &str = "data-migration-pending.json";
+const LOCATION_VERSION: u64 = 2;
+const ROOT_UNAVAILABLE: &str =
+    "The selected Nola data folder is unavailable. Reconnect its drive before starting Nola.";
 const ENTRIES: &[(&str, &str)] = &[
     ("settings.json", "configuration"),
     ("screen-translation.json", "configuration"),
@@ -36,6 +42,7 @@ const ENTRIES: &[(&str, &str)] = &[
     ("voices.sqlite3", "content"),
     ("voices", "audio"),
     ("credentials.json", "credentials"),
+    ("chatgpt-plan.json", "credentials"),
     ("session-journal", "runtime"),
     ("models", "models"),
     ("runtimes", "models"),
@@ -45,6 +52,193 @@ const ENTRIES: &[(&str, &str)] = &[
 static DATA_ACCESS: tokio::sync::RwLock<()> = tokio::sync::RwLock::const_new(());
 // A mutation can wait for readers while still rejecting a second mutation.
 static DATA_MUTATION: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
+
+fn installed_data(executable_directory: &Path) -> PathBuf {
+    if executable_directory
+        .file_name()
+        .is_some_and(|name| name.eq_ignore_ascii_case("App"))
+    {
+        if let Some(parent) = executable_directory.parent() {
+            return parent.join("Data");
+        }
+    }
+    executable_directory.join("Data")
+}
+
+fn default_root(app: &AppHandle) -> Result<PathBuf> {
+    if cfg!(debug_assertions) {
+        return Ok(std::env::var_os("NOLA_DEV_DATA_ROOT")
+            .map(PathBuf::from)
+            .filter(|path| path.is_absolute())
+            .unwrap_or_else(|| PathBuf::from(env!("CARGO_MANIFEST_DIR"))));
+    }
+    if cfg!(windows) {
+        let exe = std::env::current_exe().map_err(err)?;
+        return Ok(installed_data(
+            exe.parent().ok_or("No application directory")?,
+        ));
+    }
+    app.path().app_data_dir().map_err(err)
+}
+
+fn absolute_path(value: &Value) -> Option<PathBuf> {
+    value
+        .as_str()
+        .map(PathBuf::from)
+        .filter(|path| path.is_absolute())
+}
+
+fn location(root: &Path) -> (Option<PathBuf>, bool) {
+    let saved = read_json(&root.join(LOCATION));
+    (
+        absolute_path(&saved["dataRoot"]),
+        saved["version"].as_u64() == Some(LOCATION_VERSION),
+    )
+}
+
+fn contains_desktop_data(root: &Path) -> bool {
+    ENTRIES.iter().any(|(name, kind)| {
+        if matches!(*kind, "cache" | "logs") {
+            return false;
+        }
+        let entry = root.join(name);
+        entry.is_file() || fs::read_dir(entry).is_ok_and(|mut entries| entries.next().is_some())
+    })
+}
+
+pub(crate) struct DataRoot {
+    pub path: PathBuf,
+    pub legacy_model_root: Option<PathBuf>,
+}
+
+fn existing_root(path: PathBuf) -> Result<DataRoot> {
+    if !path.is_dir() {
+        return Err(ROOT_UNAVAILABLE.into());
+    }
+    Ok(DataRoot {
+        path,
+        legacy_model_root: None,
+    })
+}
+
+fn select_root(
+    base: PathBuf,
+    profile: Option<&Path>,
+    legacy_installs: &[PathBuf],
+) -> Result<DataRoot> {
+    let (mut configured, tauri_selected) = location(&base);
+    if tauri_selected {
+        if let Some(root) = configured {
+            return existing_root(root);
+        }
+    }
+    if configured.is_none() {
+        configured = legacy_installs.iter().find_map(|root| location(root).0);
+    }
+
+    // Electron does not remove anything from the source before committing every copy.
+    // Keep the complete tree in use after an interruption, without replaying its removals.
+    for root in std::iter::once(&base).chain(legacy_installs) {
+        let pending = read_json(&root.join(ELECTRON_MOVE));
+        let Some(source) = absolute_path(&pending["from"]) else {
+            continue;
+        };
+        if pending["copied"] == true {
+            return existing_root(configured.unwrap_or_else(|| root.clone()));
+        }
+        let mut selected = existing_root(source)?;
+        selected.legacy_model_root = pending["extra"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter_map(absolute_path)
+            .find(|path| path.join("models").is_dir() || path.join("runtimes").is_dir());
+        return Ok(selected);
+    }
+    if let Some(root) = configured {
+        return existing_root(root);
+    }
+    let path = profile
+        .filter(|root| contains_desktop_data(root))
+        .map(Path::to_owned)
+        .or_else(|| {
+            std::iter::once(&base)
+                .chain(legacy_installs)
+                .find(|root| contains_desktop_data(root))
+                .cloned()
+        })
+        .unwrap_or(base);
+    Ok(DataRoot {
+        path,
+        legacy_model_root: None,
+    })
+}
+
+#[cfg(windows)]
+fn legacy_install_roots(_: &AppHandle) -> Vec<PathBuf> {
+    use winreg::{
+        enums::{HKEY_CURRENT_USER, KEY_READ, KEY_WOW64_32KEY, KEY_WOW64_64KEY},
+        RegKey,
+    };
+
+    // Electron Builder 26 derived this install key from com.nola-translator.app.
+    const ELECTRON_INSTALL: &str = r"Software\ad5cce62-08fa-5b89-b5d5-2203d6c1751b";
+    let user = RegKey::predef(HKEY_CURRENT_USER);
+    let mut roots = Vec::new();
+    for registry_view in [KEY_WOW64_64KEY, KEY_WOW64_32KEY] {
+        let directory = user
+            .open_subkey_with_flags(ELECTRON_INSTALL, KEY_READ | registry_view)
+            .and_then(|key| key.get_value::<String, _>("InstallLocation"))
+            .ok()
+            .map(PathBuf::from)
+            .filter(|path| path.is_absolute());
+        if let Some(directory) = directory {
+            let root = installed_data(&directory);
+            if !roots.contains(&root) {
+                roots.push(root);
+            }
+        }
+    }
+    if let Some(local) = std::env::var_os("LOCALAPPDATA") {
+        let fixed = PathBuf::from(local).join("Programs/Nola Translator");
+        if fixed.is_absolute() {
+            roots.extend([fixed.join("Data"), fixed]);
+        }
+    }
+    roots
+}
+
+#[cfg(not(windows))]
+fn legacy_install_roots(app: &AppHandle) -> Vec<PathBuf> {
+    let mut roots: Vec<_> = std::env::current_exe()
+        .ok()
+        .and_then(|path| path.parent().map(installed_data))
+        .into_iter()
+        .collect();
+    if cfg!(target_os = "macos") {
+        let bundled = Path::new("Nola Translator.app/Contents/MacOS/Data");
+        if let Ok(home) = app.path().home_dir() {
+            roots.push(home.join("Applications").join(bundled));
+        }
+        roots.push(Path::new("/Applications").join(bundled));
+    } else {
+        roots.push(PathBuf::from("/opt/Nola Translator/Data"));
+    }
+    roots
+}
+
+pub(crate) fn resolve_root(app: &AppHandle) -> Result<DataRoot> {
+    let base = default_root(app)?;
+    if cfg!(debug_assertions) {
+        return select_root(base, None, &[]);
+    }
+    let profile = app
+        .path()
+        .config_dir()
+        .map_err(err)?
+        .join("Nola Translator");
+    select_root(base, Some(&profile), &legacy_install_roots(app))
+}
 fn err(e: impl std::fmt::Display) -> String {
     e.to_string()
 }
@@ -101,12 +295,7 @@ fn safe(root: &Path, relative: &str) -> Result<PathBuf> {
     }
     Ok(file)
 }
-fn collect(
-    base: &Path,
-    rel: &str,
-    strict: bool,
-    items: &mut Vec<(String, PathBuf, u64)>,
-) -> Result<()> {
+fn collect(base: &Path, rel: &str, strict: bool, items: &mut Vec<DataFile>) -> Result<()> {
     let path = base.join(rel);
     let info = match fs::symlink_metadata(&path) {
         Ok(m) => m,
@@ -200,6 +389,150 @@ fn unseal(password: &str, v: &Value) -> Result<BTreeMap<String, String>> {
     data
 }
 
+#[derive(Default)]
+struct TransferPlan {
+    entries: Vec<DataFile>,
+    hashes: BTreeMap<String, String>,
+    secrets: Option<BTreeMap<String, String>>,
+}
+
+fn restore_plan(
+    folder: &Path,
+    version: &semver::Version,
+    password: Option<&str>,
+) -> Result<TransferPlan> {
+    let path = folder.join("manifest.json");
+    let meta = fs::symlink_metadata(&path).map_err(err)?;
+    if !meta.is_file() || linked(&meta) || meta.len() > 40 * 1024 * 1024 {
+        return Err(INVALID.into());
+    }
+    let manifest = read_json(&path);
+    if manifest["version"] != 1
+        || semver::Version::parse(manifest["applicationVersion"].as_str().ok_or(INVALID)?)
+            .map_err(err)?
+            > *version
+    {
+        return Err(INVALID.into());
+    }
+    let mut names = HashSet::new();
+    let mut plan = TransferPlan::default();
+    for item in manifest["files"]
+        .as_array()
+        .filter(|a| a.len() <= 200000)
+        .ok_or(INVALID)?
+    {
+        let rel = item["path"].as_str().ok_or(INVALID)?;
+        let source = safe(folder, rel)?;
+        let size = item["size"].as_u64().ok_or(INVALID)?;
+        if !source.is_file()
+            || source.metadata().map_err(err)?.len() != size
+            || !names.insert(rel.to_lowercase())
+        {
+            return Err(INVALID.into());
+        }
+        let hash = item["hash"].as_str().ok_or(INVALID)?;
+        if rel == "vault.json" {
+            if size > 5000000 || checksum(&source)? != hash {
+                return Err(INVALID.into());
+            }
+            plan.secrets = Some(unseal(
+                password.ok_or("DATA_PASSWORD_REQUIRED")?,
+                &read_json(&source),
+            )?);
+        } else {
+            plan.entries.push((rel.to_owned(), source, size));
+            plan.hashes.insert(rel.to_owned(), hash.to_owned());
+        }
+    }
+    if manifest["credentials"] != plan.secrets.is_some() {
+        return Err(INVALID.into());
+    }
+    Ok(plan)
+}
+
+fn local_files(
+    root: &Path,
+    models: &Path,
+    relocate: bool,
+    options: &Value,
+) -> Result<Vec<DataFile>> {
+    let mut entries = vec![];
+    for &(name, kind) in ENTRIES {
+        if matches!(kind, "cache" | "logs" | "runtime")
+            || kind == "credentials" && !relocate
+            || kind == "models" && !relocate && options["models"] != true
+        {
+            continue;
+        }
+        collect(
+            if kind == "models" { models } else { root },
+            name,
+            true,
+            &mut entries,
+        )?;
+    }
+    // The SQLite backup already includes committed WAL data.
+    entries.retain(|(rel, _, _)| {
+        !(rel.ends_with(".sqlite3-wal")
+            || rel.ends_with(".sqlite3-shm")
+            || !relocate
+                && options["audio"] != true
+                && rel.starts_with("meetings/")
+                && [".wav", ".mp3"]
+                    .iter()
+                    .any(|ext| rel.to_lowercase().ends_with(ext)))
+    });
+    if entries.len() > 200000 {
+        return Err(INVALID.into());
+    }
+    Ok(entries)
+}
+
+fn require_absent(path: &Path) -> Result<()> {
+    match fs::symlink_metadata(path) {
+        Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(()),
+        Ok(_) => Err("DATA_BACKUP_LOCATION".into()),
+        Err(error) => Err(err(error)),
+    }
+}
+
+fn publish_relocation(
+    stage: &Path,
+    target: &Path,
+    commit: impl FnOnce() -> Result<()>,
+) -> Result<()> {
+    for entry in fs::read_dir(target).map_err(err)? {
+        if entry.map_err(err)?.path() != stage {
+            return Err("DATA_BACKUP_LOCATION".into());
+        }
+    }
+    let moves = fs::read_dir(stage)
+        .map_err(err)?
+        .map(|entry| entry.map(|entry| (entry.path(), target.join(entry.file_name()))))
+        .collect::<io::Result<Vec<_>>>()
+        .map_err(err)?;
+    let mut published = 0;
+    let result = (|| {
+        for (staged, final_path) in &moves {
+            require_absent(final_path)?;
+            fs::rename(staged, final_path).map_err(|_| "DATA_BACKUP_LOCATION")?;
+            published += 1;
+        }
+        commit()
+    })();
+    if let Err(mut error) = result {
+        for (staged, final_path) in moves[..published].iter().rev() {
+            if let Err(rollback) =
+                require_absent(staged).and_then(|_| fs::rename(final_path, staged).map_err(err))
+            {
+                error.push_str(&format!(". Could not roll back staged data: {rollback}"));
+            }
+        }
+        return Err(error);
+    }
+    Ok(())
+}
+
 fn transfer(app: &AppHandle, folder: &Path, action: &str, options: &Value) -> Reply {
     let ctx = app.state::<Desktop>();
     let (root, models) = (&ctx.root, &ctx.storage);
@@ -225,86 +558,18 @@ fn transfer(app: &AppHandle, folder: &Path, action: &str, options: &Value) -> Re
         .prefix(".nola-transfer-")
         .tempdir_in(parent)
         .map_err(err)?;
-    let mut entries = vec![];
-    let mut expected = BTreeMap::new();
-    let mut files = vec![];
-    let mut secrets = None;
-    let mut names = HashSet::new();
-    if restore {
-        let path = folder.join("manifest.json");
-        let meta = fs::symlink_metadata(&path).map_err(err)?;
-        if !meta.is_file() || linked(&meta) || meta.len() > 40 * 1024 * 1024 {
-            return Err(INVALID.into());
-        }
-        let manifest = read_json(&path);
-        if manifest["version"] != 1
-            || semver::Version::parse(manifest["applicationVersion"].as_str().ok_or(INVALID)?)
-                .map_err(err)?
-                > *version
-        {
-            return Err(INVALID.into());
-        }
-        for item in manifest["files"]
-            .as_array()
-            .filter(|a| a.len() <= 200000)
-            .ok_or(INVALID)?
-        {
-            let rel = item["path"].as_str().ok_or(INVALID)?;
-            let source = safe(folder, rel)?;
-            let size = item["size"].as_u64().ok_or(INVALID)?;
-            if !source.is_file()
-                || source.metadata().map_err(err)?.len() != size
-                || !names.insert(rel.to_lowercase())
-            {
-                return Err(INVALID.into());
-            }
-            let hash = item["hash"].as_str().ok_or(INVALID)?.to_owned();
-            if rel == "vault.json" {
-                if size > 5000000 || checksum(&source)? != hash {
-                    return Err(INVALID.into());
-                }
-                secrets = Some(unseal(
-                    options.as_str().ok_or("DATA_PASSWORD_REQUIRED")?,
-                    &read_json(&source),
-                )?);
-            } else {
-                entries.push((rel.to_owned(), source, size));
-                expected.insert(rel.to_owned(), hash);
-            }
-        }
-        if manifest["credentials"] != secrets.is_some() {
-            return Err(INVALID.into());
-        }
+    let TransferPlan {
+        entries,
+        hashes,
+        secrets,
+    } = if restore {
+        restore_plan(folder, version, options.as_str())?
     } else {
-        for &(name, kind) in ENTRIES {
-            if matches!(kind, "cache" | "logs" | "runtime")
-                || kind == "credentials" && !relocate
-                || kind == "models" && !relocate && options["models"] != true
-            {
-                continue;
-            }
-            collect(
-                if kind == "models" { models } else { root },
-                name,
-                true,
-                &mut entries,
-            )?;
+        TransferPlan {
+            entries: local_files(root, models, relocate, options)?,
+            ..TransferPlan::default()
         }
-        if !relocate {
-            entries.retain(|(rel, _, _)| {
-                !(rel.ends_with(".sqlite3-wal")
-                    || rel.ends_with(".sqlite3-shm")
-                    || options["audio"] != true
-                        && rel.starts_with("meetings/")
-                        && [".wav", ".mp3"]
-                            .iter()
-                            .any(|ext| rel.to_lowercase().ends_with(ext)))
-            });
-        }
-        if entries.len() > 200000 {
-            return Err(INVALID.into());
-        }
-    }
+    };
     let total = entries
         .iter()
         .try_fold(0u64, |n, (_, _, size)| n.checked_add(*size))
@@ -312,6 +577,7 @@ fn transfer(app: &AppHandle, folder: &Path, action: &str, options: &Value) -> Re
     if fs2::available_space(parent).map_err(err)? < total.saturating_add(16 * 1024 * 1024) {
         return Err("DISK_SPACE_INSUFFICIENT".into());
     }
+    let mut files = vec![];
     let mut done = 0u64;
     for (rel, path, size) in entries {
         let to = stage.path().join(&rel);
@@ -324,7 +590,7 @@ fn transfer(app: &AppHandle, folder: &Path, action: &str, options: &Value) -> Re
         }
         let hash = checksum(&to)?;
         if restore {
-            if expected.get(&rel) != Some(&hash) {
+            if hashes.get(&rel) != Some(&hash) {
                 return Err(INVALID.into());
             }
             if db {
@@ -372,20 +638,13 @@ fn transfer(app: &AppHandle, folder: &Path, action: &str, options: &Value) -> Re
             Uuid::new_v4().simple()
         ))
     } else {
+        #[cfg(windows)]
         if let Some(values) = secrets {
-            #[cfg(windows)]
-            {
-                let mut data = json!({});
-                for (k, v) in values {
-                    data[k] = json!(STANDARD.encode(crate::auth::protect(v.as_bytes(), true)?))
-                }
-                durable(&stage.path().join("credentials.json"), &data)?;
+            let mut data = json!({});
+            for (k, v) in values {
+                data[k] = json!(STANDARD.encode(crate::auth::protect(v.as_bytes(), true)?))
             }
-            #[cfg(not(windows))]
-            {
-                drop(values);
-                return Err("CREDENTIAL_ENCRYPTION_UNAVAILABLE".into());
-            }
+            durable(&stage.path().join("credentials.json"), &data)?;
         }
         let path = stage.path().join("settings.json");
         if path.exists() {
@@ -398,50 +657,42 @@ fn transfer(app: &AppHandle, folder: &Path, action: &str, options: &Value) -> Re
         }
         if restore {
             parent.join(format!("Nola-Restored-{}", Uuid::new_v4()))
-        } else if fs::read_dir(folder)
-            .map_err(err)?
-            .filter_map(|v| v.ok())
-            .any(|v| v.path() != stage.path())
-        {
-            return Err("DATA_BACKUP_LOCATION".into());
         } else {
             folder.to_path_buf()
         }
     };
+    let record_success = || {
+        let folder = if restore { &target } else { root };
+        durable(
+            &folder.join(STATE),
+            &json!({"state":"completed","action":action,"at":chrono::Utc::now().to_rfc3339(),"path":target}),
+        )
+    };
+    let commit_location = || {
+        if restore {
+            record_success()?;
+        }
+        durable(
+            &default_root(app)?.join(LOCATION),
+            &json!({"version":LOCATION_VERSION,"dataRoot":target}),
+        )
+    };
     if relocate {
-        let mut moved = Vec::new();
-        for child in fs::read_dir(stage.path()).map_err(err)? {
-            let path = child.map_err(err)?.path();
-            let dst = target.join(path.file_name().ok_or(INVALID)?);
-            if dst.exists() || fs::rename(&path, &dst).is_err() {
-                for (old, new) in moved {
-                    let _ = fs::rename(new, old);
-                }
-                return Err("DATA_BACKUP_LOCATION".into());
-            }
-            moved.push((path, dst));
+        publish_relocation(stage.path(), &target, commit_location)?;
+        return Ok(json!(true));
+    }
+    fs::rename(stage.path(), &target).map_err(err)?;
+    if restore {
+        #[cfg(windows)]
+        commit_location()?;
+        #[cfg(not(windows))]
+        if let Some(values) = secrets {
+            crate::auth::restore_credentials(&target, &values, commit_location)?;
+        } else {
+            commit_location()?;
         }
     } else {
-        fs::rename(stage.path(), &target).map_err(err)?;
-    }
-    if restore || relocate {
-        durable(
-            &crate::default_root(app)
-                .map_err(err)?
-                .join("data-location.json"),
-            &json!({"version":1,"dataRoot":target}),
-        )?;
-    }
-    if !relocate {
-        durable(
-            &if restore {
-                target.clone()
-            } else {
-                root.clone()
-            }
-            .join(STATE),
-            &json!({"state":"completed","action":action,"at":chrono::Utc::now().to_rfc3339(),"path":target}),
-        )?;
+        record_success()?;
     }
     Ok(json!(true))
 }
@@ -455,7 +706,7 @@ fn storage(app: &AppHandle, location: Option<PathBuf>) -> Reply {
                 .map(PathBuf::from)
                 .filter(|p| p.is_absolute())
         })
-        .unwrap_or_else(|| ctx.root.clone());
+        .unwrap_or_else(|| ctx.storage.clone());
     let bytes = crate::services::size(&path);
     Ok(
         json!({"activePath":ctx.storage,"configuredPath":path,"restartRequired":ctx.storage!=path,"usedBytes":bytes}),
@@ -531,18 +782,14 @@ pub async fn handle(app: &AppHandle, ch: &str, args: &[Value]) -> Reply {
     };
     let app = app.clone();
     let channel = ch.to_owned();
-    if !read_only
-        && (!crate::services::activity()["owner"].is_null()
-            || crate::meeting::active().await
-            || !app
-                .state::<engine::Workers>()
-                .session
-                .lock()
-                .await
-                .is_null())
-    {
-        return Err("DATA_OPERATION_BUSY".into());
-    }
+    let _reservation = if read_only {
+        None
+    } else {
+        if !crate::services::activity()["owner"].is_null() {
+            return Err("DATA_OPERATION_BUSY".into());
+        }
+        Some(crate::realtime::reserve_maintenance().ok_or("DATA_OPERATION_BUSY")?)
+    };
     let input = args.first().cloned().unwrap_or_default();
     if ch == "desktop-data:backup"
         && input["password"]
@@ -591,17 +838,10 @@ pub async fn handle(app: &AppHandle, ch: &str, args: &[Value]) -> Reply {
             };
             inventory(&context, Some((kind, cutoff)))
         }
-        "storage:get" => storage(
-            &context,
-            read_json(
-                &crate::default_root(&context)
-                    .map_err(err)?
-                    .join("data-location.json"),
-            )["dataRoot"]
-                .as_str()
-                .map(PathBuf::from)
-                .filter(|p| p.is_absolute() && *p != context.state::<Desktop>().root),
-        ),
+        "storage:get" => storage(&context, {
+            let (root, tauri_selected) = location(&default_root(&context)?);
+            root.filter(|path| tauri_selected && *path != context.state::<Desktop>().root)
+        }),
         _ => {
             let path = folder.ok_or(INVALID)?;
             let action = channel.split_once(':').ok_or(INVALID)?.1;
@@ -624,6 +864,183 @@ pub async fn handle(app: &AppHandle, ch: &str, args: &[Value]) -> Reply {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn relocation_snapshots_uncheckpointed_comic_data_without_source_sidecars() {
+        let root = tempfile::tempdir().unwrap();
+        let comics = root.path().join("comics");
+        fs::create_dir(&comics).unwrap();
+        let source_path = comics.join("library-v2.sqlite3");
+        let source = rusqlite::Connection::open(&source_path).unwrap();
+        source
+            .execute_batch(
+                "PRAGMA journal_mode=WAL;
+                 PRAGMA wal_autocheckpoint=0;
+                 CREATE TABLE projects (name TEXT NOT NULL);
+                 INSERT INTO projects VALUES ('saved in WAL');",
+            )
+            .unwrap();
+        let wal = comics.join("library-v2.sqlite3-wal");
+        assert!(fs::metadata(&wal).unwrap().len() > 32);
+
+        let entries = local_files(root.path(), root.path(), true, &Value::Null).unwrap();
+        assert_eq!(entries.len(), 1);
+        assert_eq!(entries[0].0, "comics/library-v2.sqlite3");
+        let output = tempfile::tempdir().unwrap();
+        let snapshot = output.path().join("library-v2.sqlite3");
+        sqlite(&entries[0].1, Some(&snapshot)).unwrap();
+        let restored = rusqlite::Connection::open(&snapshot).unwrap();
+        let name: String = restored
+            .query_row("SELECT name FROM projects", [], |row| row.get(0))
+            .unwrap();
+        assert_eq!(name, "saved in WAL");
+        assert!(wal.is_file());
+    }
+
+    #[test]
+    fn a_failed_relocation_pointer_commit_can_be_retried() {
+        let root = tempfile::tempdir().unwrap();
+        let original = root.path().join("original");
+        let target = root.path().join("target");
+        let base = root.path().join("base");
+        fs::create_dir(&original).unwrap();
+        fs::create_dir(&target).unwrap();
+        fs::write(original.join("settings.json"), b"original").unwrap();
+        durable(&base.join(LOCATION), &json!({"dataRoot":original})).unwrap();
+        let blocked = root.path().join("blocked");
+        fs::write(&blocked, b"this path is a file").unwrap();
+        let stage = tempfile::tempdir_in(&target).unwrap();
+        fs::write(stage.path().join("settings.json"), b"copied").unwrap();
+        fs::create_dir(stage.path().join("models")).unwrap();
+        fs::write(stage.path().join("models/sample"), b"model").unwrap();
+
+        assert!(publish_relocation(stage.path(), &target, || {
+            durable(&blocked.join(LOCATION), &json!({"dataRoot":target}))
+        })
+        .is_err());
+        assert_eq!(fs::read_dir(&target).unwrap().count(), 1);
+        assert_eq!(
+            fs::read(stage.path().join("settings.json")).unwrap(),
+            b"copied"
+        );
+        assert_eq!(
+            fs::read(stage.path().join("models/sample")).unwrap(),
+            b"model"
+        );
+        assert_eq!(location(&base).0.as_deref(), Some(original.as_path()));
+
+        publish_relocation(stage.path(), &target, || {
+            durable(&base.join(LOCATION), &json!({"dataRoot":target}))
+        })
+        .unwrap();
+        assert_eq!(location(&base).0.as_deref(), Some(target.as_path()));
+        assert_eq!(fs::read(target.join("settings.json")).unwrap(), b"copied");
+        assert_eq!(
+            fs::read(original.join("settings.json")).unwrap(),
+            b"original"
+        );
+    }
+
+    #[test]
+    fn relocation_leaves_an_occupied_folder_untouched() {
+        let target = tempfile::tempdir().unwrap();
+        let stage = tempfile::tempdir_in(target.path()).unwrap();
+        let occupied = target.path().join("user-file");
+        fs::write(&occupied, b"user content").unwrap();
+        fs::write(stage.path().join("settings.json"), b"staged settings").unwrap();
+
+        assert!(publish_relocation(stage.path(), target.path(), || panic!(
+            "commit must not run"
+        ))
+        .is_err());
+        assert_eq!(fs::read(occupied).unwrap(), b"user content");
+        assert!(!target.path().join("settings.json").exists());
+    }
+
+    #[test]
+    fn upgrade_uses_the_complete_data_root_without_moving_files() {
+        let fixture = tempfile::tempdir().unwrap();
+        let base = fixture.path().join("Data");
+        let profile = fixture.path().join("Nola Translator");
+        let old_install = fixture.path().join("old-install/Data");
+        let target = fixture.path().join("custom-data");
+        let source = fixture.path().join("previous-data");
+        let model_store = fixture.path().join("previous-models");
+        fs::create_dir_all(&old_install).unwrap();
+        fs::create_dir_all(&profile).unwrap();
+        fs::create_dir_all(&source).unwrap();
+        fs::create_dir_all(model_store.join("models")).unwrap();
+        fs::write(old_install.join("voices.sqlite3"), b"legacy voices").unwrap();
+        fs::write(profile.join("history.jsonl"), b"legacy history").unwrap();
+        fs::write(source.join("history.jsonl"), b"complete history").unwrap();
+        let installs = [old_install.clone()];
+
+        assert_eq!(
+            select_root(base.clone(), None, &installs).unwrap().path,
+            old_install
+        );
+        assert_eq!(
+            select_root(base.clone(), Some(&profile), &installs)
+                .unwrap()
+                .path,
+            profile
+        );
+        durable(
+            &old_install.join(LOCATION),
+            &json!({"version":1,"dataRoot":target}),
+        )
+        .unwrap();
+        assert!(select_root(base.clone(), Some(&profile), &installs).is_err());
+        durable(
+            &old_install.join(ELECTRON_MOVE),
+            &json!({"from":source,"copied":false,"extra":[model_store]}),
+        )
+        .unwrap();
+        for _ in 0..2 {
+            let selected = select_root(base.clone(), Some(&profile), &installs).unwrap();
+            assert_eq!(selected.path, source);
+            assert_eq!(
+                selected.legacy_model_root.as_deref(),
+                Some(model_store.as_path())
+            );
+        }
+        assert!(!target.exists());
+        assert_eq!(
+            fs::read(source.join("history.jsonl")).unwrap(),
+            b"complete history"
+        );
+
+        durable(
+            &old_install.join(ELECTRON_MOVE),
+            &json!({"version":1,"from":source,"copied":true}),
+        )
+        .unwrap();
+        assert!(select_root(base.clone(), Some(&profile), &installs).is_err());
+        fs::create_dir(&target).unwrap();
+        fs::write(target.join("history.jsonl"), b"copied history").unwrap();
+        assert_eq!(
+            select_root(base.clone(), Some(&profile), &installs)
+                .unwrap()
+                .path,
+            target
+        );
+        durable(
+            &base.join(LOCATION),
+            &json!({"version":LOCATION_VERSION,"dataRoot":base}),
+        )
+        .unwrap();
+        assert_eq!(
+            select_root(base.clone(), Some(&profile), &installs)
+                .unwrap()
+                .path,
+            base
+        );
+        assert_eq!(
+            fs::read(target.join("history.jsonl")).unwrap(),
+            b"copied history"
+        );
+    }
+
     #[test]
     fn vault_round_trip() {
         let legacy = json!({"salt":"01010101010101010101010101010101","iv":"020202020202020202020202","data":"UgvaIf1zmdjZ3GLyx0/pHSEJY0tA5hg=","tag":"85983d07bd34c10ac202e1c8a8bbce10"});

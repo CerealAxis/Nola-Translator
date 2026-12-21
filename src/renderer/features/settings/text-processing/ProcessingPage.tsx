@@ -12,7 +12,7 @@ import { useI18n } from '@/i18n'
 import { notifyError } from '@/components/primitives/notify'
 import { hotwordsFit, type SceneRules, type HotwordLibrary } from '../../../../shared/text-processing'
 import { readPreviewSetting } from './text-processing-preview'
-import { SettingSwitch } from '../SettingsPage'
+import { SettingSwitch } from '../SettingsControls'
 
 export const textProcessingPath = '#/settings/text-processing'
 

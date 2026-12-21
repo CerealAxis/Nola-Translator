@@ -19,7 +19,12 @@ import numpy as np
 
 from ..audio.resample import AudioFrame
 from ..protocol import ModelSelection
-from .base import ModelUnavailable, NativeTranslation, RecognitionUpdate
+from .contracts import (
+    CloudRecognitionError as CloudRecognitionError,
+    ModelUnavailable as ModelUnavailable,
+    NativeTranslation,
+    RecognitionUpdate,
+)
 
 
 MODELS = ("qwen3.8-livetranslate-flash-realtime", "qwen3.5-livetranslate-flash-realtime")
@@ -36,14 +41,6 @@ REGIONS = ("cn-beijing", "ap-southeast-1")
 ALIYUN_LANGUAGES = frozenset("zh en ar de fr es pt id it ko ru th vi ja tr hi ms nl ur nb sv da he fi pl is cs fil fa yue el af ast be bg bn bs ca ceb et gl gu hr hu jv kk kn ky lv mk ml mr pa ro sk sl sw tg az uk".split())
 MAX_ITEMS = 128
 MAX_TEXT = 16_384
-
-
-class CloudRecognitionError(ModelUnavailable):
-    """Only a fixed reason crosses the engine boundary; vendor messages can echo secrets."""
-
-    def __init__(self, reason: str) -> None:
-        super().__init__(reason)
-        self.reason = reason
 
 
 class WebSocketTransport(Protocol):

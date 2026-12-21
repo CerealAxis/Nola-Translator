@@ -143,7 +143,6 @@ pub async fn handle(app: &AppHandle, ch: &str, args: &[Value]) -> Reply {
     let a = args.first().unwrap_or(&Value::Null);
     let b = args.get(1).unwrap_or(&Value::Null);
     match ch {
-        "app:direct-model:release" => Ok(Value::Null),
         "audio:preview-input" => preview(app, a, b).await,
         "audio:stop-input-preview" => {
             let mut slot = workers.preview.lock().await;

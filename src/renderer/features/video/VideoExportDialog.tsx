@@ -8,7 +8,7 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter, DialogC
 import { InputGroup, InputGroupAddon, InputGroupInput } from '@/components/ui/input-group'
 import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { notifyWarning } from '@/components/primitives/notify'
-import { SettingSelect, SettingSwitch } from '../settings/SettingsPage'
+import { SettingSelect, SettingSwitch } from '../settings/SettingsControls'
 import { SettingsRow } from '../settings/SettingsRow'
 import { outputName, type VideoCommand } from '../../../shared/video-jobs'
 import type { VideoCue } from '../../../shared/video-translation'

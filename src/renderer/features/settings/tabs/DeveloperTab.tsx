@@ -58,7 +58,7 @@ import {
   DEMO_TITLE,
 } from '../developer-demo-data'
 import { SettingsRow } from '../SettingsRow'
-import { SettingGroup, SettingSwitch } from '../SettingsPage'
+import { SettingGroup, SettingSwitch } from '../SettingsControls'
 
 /** Delay between the two states of the in-place toast rewrite. */
 const TOAST_UPDATE_MS = 1200

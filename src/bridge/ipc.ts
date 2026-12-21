@@ -1,4 +1,4 @@
-import { convertFileSrc, invoke } from '@tauri-apps/api/core'
+import { convertFileSrc, invoke, isTauri } from '@tauri-apps/api/core'
 import { listen, type UnlistenFn } from '@tauri-apps/api/event'
 import { getCurrentWindow } from '@tauri-apps/api/window'
 import { feedbackUpload, feedbackMediaType, feedbackMediaLimit, feedbackPost } from '../shared/nola-account'
@@ -10,13 +10,14 @@ import { importRecording, recognizeRecording, videoInvoke } from './video'
 import { bootCaptions, prepareCaptions, broadcastInvoke } from './broadcast'
 import { gameInvoke } from './game'
 import { bootBrowser, browserInvoke } from './browser'
-import { realtimeInvoke, onPlayback } from './realtime'
+import { bootRealtime, realtimeInvoke, onPlayback } from './realtime'
 import { meetingInvoke } from './meeting'
 import { comicInvoke } from './comic'
 import { gatewayInvoke, gatewayRequest } from './gateway'
 import { workbenchInvoke } from './workbench'
 import { desktopAppearanceData, desktopAppearanceVariables, type DesktopAppearanceBoot } from '../shared/desktop-appearance'
 import { normalizeSettings } from '../shared/settings-normalization'
+import type { AssistantHost } from './voice-assistant'
 
 declare global {
   interface Window {
@@ -143,12 +144,18 @@ export async function request(channel: string, ...args: unknown[]) {
   return storeInvoke(channel, args, call)
 }
 
+export async function bootAssistantForMain(host: AssistantHost) {
+  if (!isTauri() || getCurrentWindow().label !== 'main') return
+  const { bootAssistant } = await import('./voice-assistant')
+  await bootAssistant(call, host)
+}
+
 if (getCurrentWindow().label === 'main') {
+  void bootRealtime(call, config => request('engine:start-session', config)).catch(console.error)
   void bootActivity(request).catch(console.error)
   void request('model-gateway:sync').catch(console.error)
   void bootCaptions(call).catch(console.error)
   void bootBrowser(call).catch(console.error)
-  void import('./voice-assistant').then(module => module.bootAssistant(call)).catch(console.error)
 }
 
 document.addEventListener('mousedown', event => {

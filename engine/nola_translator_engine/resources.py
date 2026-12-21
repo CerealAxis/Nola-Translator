@@ -109,6 +109,7 @@ from .models.speech_vision_expansion_catalog import (
     VIBEVOICE_ASR_PYTORCH,
 )
 from .models.registry import CustomFile, CustomModelEntry, CustomModelRegistry
+from .models.ocr_state import read_ocr_state
 from .local_models import declared_languages_from_snapshot
 from .protocol import (
     ModelConfiguration,
@@ -130,7 +131,7 @@ from .model_capabilities import (
     supports_translation,
 )
 from .hub import HYMT2_LANGUAGES
-from .translation.index_translate import LANGUAGE_NAMES as INDEX_TRANSLATE_LANGUAGE_NAMES
+from .translation.index_translate_languages import LANGUAGE_NAMES as INDEX_TRANSLATE_LANGUAGE_NAMES
 
 INDEX_TRANSLATE_SPECS = (INDEX_TRANSLATE_2B_Q4_K_M, INDEX_TRANSLATE_9B_Q4_K_M, INDEX_TRANSLATE_35B_A3B_Q4_K_M)
 INDEX_TRANSLATE_RESOURCE_IDS = tuple(
@@ -846,8 +847,6 @@ class ResourceManager:
         )
         if resource_id in OCR_SPECS or resource_id in COMIC_DETECTOR_IDS or resource_id in RFDETR_SEG_IDS or resource_id in (INPAINT_RESOURCE_ID,
                 LAMA_ONNX_ID, LAMA_MANGA_ONNX_ID, ANGLENET_ID, COMIC_FONT_CLASSIFIER_ID, COMIC_YUZU_FONT_ID):
-            from .backend.screen_ocr import read_ocr_state
-
             state = read_ocr_state(self.model_root, resource_id)
             if state:
                 record = record.model_copy(update={

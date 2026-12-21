@@ -1,16 +1,65 @@
+import { useLayoutEffect, useState } from 'react'
 import { TooltipHint } from '@/components/ui/tooltip'
 import { Menu } from '@base-ui/react/menu'
 import { Check, ChevronDown } from 'lucide-react'
 
 import type { AppSettingsPatch, OverlaySettings } from '@/bridge'
 
-import { useMenuMaxHeight } from './OverlayControls'
 import { OverlayDropdown } from './OverlayDropdown'
 import { actions, stores, useStore } from '@/store'
 import { liveText } from '@/i18n/live-translation'
 import { useI18n } from '@/i18n'
 import type { TranslationKey } from '@/i18n'
 import { notifyError } from '@/components/primitives/notify'
+
+import { LANGUAGE_MENU_MAX_HEIGHT, LANGUAGE_MENU_SCREEN_FRACTION } from '../../../shared/overlay-menu'
+
+/**
+ * Measured room above and below the trigger, minus one row.
+ *
+ * react-aria writes its own collision-detected `max-height` as an inline style,
+ * which no stylesheet can override. A `maxHeight` prop is merged as a cap that
+ * can only lower that value, never raise it, so the cap has to be measured here
+ * rather than fixed. The floor keeps one row visible: a sliver too short to
+ * scroll is worse than a short menu. See `useMenuMaxHeight`.
+ */
+const MENU_ROW_MIN = 30
+/** Popover corner radius plus the gap to the trigger, deducted from the measured room. */
+const MENU_CHROME = 12
+
+/**
+ * Usable height near the trigger.
+ *
+ * With no trigger to measure (SSR, jsdom), fall back to half the viewport, which
+ * tracks window height instead of overflowing a short caption window.
+ */
+function fallbackMaxHeight(): number {
+  if (typeof document === 'undefined') return MENU_ROW_MIN
+  const trigger = document.querySelector<HTMLElement>('.nola-caption-pill')
+  const viewportHeight = window.innerHeight
+  if (!trigger) {
+    return Math.min(LANGUAGE_MENU_MAX_HEIGHT, Math.max(MENU_ROW_MIN, Math.floor(viewportHeight / 2) - MENU_CHROME))
+  }
+  const box = trigger.getBoundingClientRect()
+  const roomUp = box.bottom
+  const roomDown = viewportHeight - box.top
+  // The larger side: react-aria flips to whichever side has room.
+  const room = Math.max(roomUp, roomDown)
+  return Math.max(MENU_ROW_MIN, Math.min(LANGUAGE_MENU_MAX_HEIGHT, Math.floor(viewportHeight * LANGUAGE_MENU_SCREEN_FRACTION), Math.floor(room) - MENU_CHROME))
+}
+
+/** Cap both the positioning surface and its scrolling list, using the shared language-menu limit. */
+function useMenuMaxHeight(): number {
+  const nativeLimit = useStore(stores.settings, state => state.overlayMenu?.maxHeight)
+  const [maxHeight, setMaxHeight] = useState<number>(fallbackMaxHeight)
+  useLayoutEffect(() => {
+    const measure = (): void => setMaxHeight(fallbackMaxHeight())
+    measure()
+    window.addEventListener('resize', measure)
+    return () => window.removeEventListener('resize', measure)
+  }, [])
+  return nativeLimit ?? maxHeight
+}
 
 type DisplayKey = 'both' | 'source' | 'translation'
 type LayoutKey = 'rolling' | 'sentence'

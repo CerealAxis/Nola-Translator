@@ -27,7 +27,7 @@ from .capabilities import (
     OperationProfile,
     VoiceDescriptor,
 )
-from .definitions import ModelDefinition, ModelInstance, ProviderConfiguration
+from .definitions import InstanceState, ModelDefinition, ModelInstance, ProviderConfiguration
 from .lifecycle import InstanceManager, Lease
 from .operations import (
     AsrObservation,
@@ -221,21 +221,29 @@ class ModelGateway:
 
     @asynccontextmanager
     async def _execution(self, request: MatchRequest, ctx: CallContext | None = None, *, stream=False):
-        lease = None
-        try:
-            with self.performance.waiting():
-                instance, lease, adapter, _ = await self.acquire(request)
-                if stream:
-                    queue_ms = await self.concurrency.acquire(instance.instance_id, instance.definition.capabilities.concurrency.max_streams)
-                else:
-                    queue_ms = await self._enter(instance, ctx)
+        for attempt in range(2):
+            lease = None
             try:
-                yield instance, adapter, queue_ms
+                with self.performance.waiting():
+                    instance, lease, adapter, _ = await self.acquire(request)
+                    if stream:
+                        queue_ms = await self.concurrency.acquire(instance.instance_id, instance.definition.capabilities.concurrency.max_streams)
+                    else:
+                        queue_ms = await self._enter(instance, ctx)
+                try:
+                    # An earlier caller can stop this worker while our lease is queued.
+                    if instance.state not in (InstanceState.READY, InstanceState.BUSY, InstanceState.RETIRING):
+                        if attempt == 0:
+                            continue
+                        raise GatewayError(GatewayErrorCode.WORKER_EXITED, stage="lifecycle",
+                                           message="Model instance exited before execution", fatal_scope="instance")
+                    yield instance, adapter, queue_ms
+                    return
+                finally:
+                    self._exit(instance)
             finally:
-                self._exit(instance)
-        finally:
-            if lease is not None:
-                await self.release(instance, lease)
+                if lease is not None:
+                    await self.release(instance, lease)
 
     async def transcribe(
         self, ctx: CallContext, *, audio: bytes, language: str | None, request: MatchRequest | None = None

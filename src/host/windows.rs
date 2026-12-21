@@ -67,7 +67,7 @@ pub fn allowed(label: &str, ch: &str) -> bool {
     }
     match label {
         "overlay" | "overlay-menu" => {
-            ch.starts_with("overlay:")
+            (ch.starts_with("overlay:") && (ch != "overlay:start-session" || label == "overlay"))
                 || matches!(
                     ch,
                     "engine:get-state"
@@ -165,12 +165,7 @@ pub fn request_quit(app: &AppHandle) {
     let app = app.clone();
     tauri::async_runtime::spawn(async move {
         if !crate::services::activity()["owner"].is_null()
-            || !app
-                .state::<crate::engine::Workers>()
-                .session
-                .lock()
-                .await
-                .is_null()
+            || crate::realtime::reserve_maintenance().is_none()
         {
             let _ = show(&app, "main");
             let _ = app.emit_to("main", "app:quit-requested", Vec::<Value>::new());
@@ -572,6 +567,9 @@ pub async fn handle(w: &WebviewWindow, ch: &str, args: &[Value]) -> Option<Reply
                     |o| o.is_visible().unwrap_or(false) && !o.is_minimized().unwrap_or(false)
                 ))))
         }
+        "overlay:start-session" if w.label() == "overlay" => {
+            return Some(crate::realtime::start_from_overlay(app, a).await);
+        }
         "overlay:show" => {
             ctx.overlay_owns_session
                 .store(a != "workspace", Ordering::SeqCst);
@@ -584,8 +582,7 @@ pub async fn handle(w: &WebviewWindow, ch: &str, args: &[Value]) -> Option<Reply
         }
         "overlay:hide" | "overlay:close" | "overlay:minimize" => {
             if ch == "overlay:close" && ctx.overlay_owns_session.swap(false, Ordering::SeqCst) {
-                let id =
-                    app.state::<crate::engine::Workers>().session.lock().await["sessionId"].clone();
+                let id = crate::realtime::snapshot().await["sessionId"].take();
                 if !id.is_null() {
                     if let Err(e) = crate::engine::handle(app, "engine:stop-session", &[id]).await {
                         return Some(Err(e));

@@ -30,7 +30,7 @@ import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip
 import { useI18n, type TranslationKey } from '@/i18n'
 import { MEETING_READER_PATH, pathOf, useRoute } from '@/routes'
 import { actions, getBridge, stores, useStore } from '@/store'
-import { SettingSelect, type PickerOption } from '../settings/SettingsPage'
+import { SettingSelect, type PickerOption } from '../settings/SettingsControls'
 import { TextProcessingSceneField } from '../settings/text-processing/TextProcessingSceneField'
 import { useVirtualCableInstaller } from '@/use-virtual-cable-installer'
 import { MeetingReader } from './MeetingReader'

@@ -173,21 +173,14 @@ export interface NolaBridge {
   app: {
     isMainlandChina?(): Promise<boolean>
     listComics?(): Promise<import('../../shared/comic').ComicProjectSummary[]>
-    cancelLanguageModel?(id: string): Promise<void>
-    releaseDirectModel?(): Promise<void>
     agentWorkspace?(action: import('../../shared/agent-workspace').WorkspaceAction): Promise<import('../../shared/agent-workspace').AgentWorkspaceSnapshot>
     printDocumentText?: import('../../shared/document-pdf').PrintDocumentText
     onBrowserSubtitles?: (cb: (input: import('../../shared/meeting-record').RecordInput) => void) => () => void
     shareCaptions?: import('../../shared/caption-sharing').CaptionSharing
     onShareChanged?: (cb: () => void) => () => void
     configureObs?: import('../../shared/obs-captions').ConfigureObs
-    directModel?(request: import('../../shared/agent-workspace').DirectModelRequest, inspect?: boolean): Promise<import('../../shared/agent-workspace').DirectModelResult>
     listCloudModels?(request: import('../../shared/cloud-model-tools').CloudModelListRequest): Promise<import('../../shared/cloud-model-tools').RemoteChatModel[]>
-    probeCloudModel?(request: import('../../shared/cloud-model-tools').CloudModelProbeRequest): Promise<{ audio?: string }>
     chatGptPlan?(request: import('../../shared/chatgpt-plan').ChatGptPlanRequest): Promise<import('../../shared/chatgpt-plan').ChatGptPlanResult>
-    streamLanguageModel?(request: import('../../shared/language-model').LanguageModelStreamRequest): Promise<void>
-    resolveLanguageModelAudio?(result: import('../../shared/language-model').LanguageModelAudioResult): Promise<void>
-    onLanguageModelStream?(callback: (event: import('../../shared/language-model').LanguageModelStreamEvent) => void): () => void
     openMainPage?(path: string): Promise<void>
     openDefaultBrowser(): Promise<void>
     removeVirtualCable?(): Promise<void>
@@ -258,18 +251,18 @@ export const BRIDGE_TIERS: Record<string, 'ipc' | 'ipc-new'> = {
   'nolaAccount.command': 'ipc',
   'nolaAccount.onChanged': 'ipc',
   'nolaAccount.listSubscriberAvatars': 'ipc',
-  'app.cancelLanguageModel': 'ipc',
-  'app.releaseDirectModel': 'ipc',
+  'gateway.cancel': 'ipc',
     'app.agentWorkspace': 'ipc',
     'app.printDocumentText': 'ipc',
     'app.onBrowserSubtitles': 'ipc',
     'app.shareCaptions': 'ipc',
     'app.onShareChanged': 'ipc',
     'app.configureObs': 'ipc',
-    'app.directModel': 'ipc',
-  'app.streamLanguageModel': 'ipc',
-  'app.resolveLanguageModelAudio': 'ipc',
-  'app.onLanguageModelStream': 'ipc',
+  'gateway.infer': 'ipc',
+  'gateway.probe': 'ipc',
+  'gateway.stream': 'ipc',
+  'gateway.resolveAudio': 'ipc',
+  'gateway.onStream': 'ipc',
   'engine.listDevices': 'ipc',
   'engine.previewAudioInput': 'ipc',
   'engine.listResources': 'ipc',

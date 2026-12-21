@@ -2,7 +2,7 @@ import { byteBuffer } from './tts/adapters/sound'
 import type { SessionSocket } from './realtime'
 import { z } from 'zod'
 
-import type { PlaybackAck, PlaybackChunk } from '../renderer/bridge/realtime-playback'
+import type { PlaybackAck, PlaybackChunk } from './realtime-playback'
 import type { BackendConnection } from './backend-session-core'
 
 const HEADER_BYTES = 40

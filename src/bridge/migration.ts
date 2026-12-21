@@ -1,6 +1,6 @@
 import { invoke } from '@tauri-apps/api/core'
 import { getCurrentWindow } from '@tauri-apps/api/window'
-import type { DocumentEntry } from '../renderer/features/document/document-session'
+import type { DocumentEntry } from '../shared/document-draft'
 
 type LegacyFile = Pick<File, 'name' | 'size' | 'type' | 'lastModified'>
 type LegacySession = { files: (Omit<DocumentEntry, 'file'> & { file: LegacyFile })[] }

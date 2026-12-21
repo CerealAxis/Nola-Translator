@@ -14,7 +14,6 @@ export type {
   AudioPreviewSource,
   AudioSource,
   CaptionSegment,
-  EngineCommand,
   EngineErrorCode,
   EngineEvent,
   EngineProcessState,

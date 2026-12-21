@@ -8,7 +8,7 @@ import { encodeHardwarePreference, preferredHardwareId } from '../../../../share
 import { DEFAULT_COMPUTE_SETTINGS, ONNX_RUNTIME_PROVIDERS } from '../../../../shared/compute'
 import type { AppSettingsPatch } from '../../../../shared/settings'
 import { SettingsRow } from '../SettingsRow'
-import { SettingGroup, SettingSelect, SettingSwitch, type SettingsPanelProps } from '../SettingsPage'
+import { SettingGroup, SettingSelect, SettingSwitch, type SettingsPanelProps } from '../SettingsControls'
 import { RuntimeComponents } from './RuntimeComponents'
 
 export function ComputeTab({ settings }: SettingsPanelProps) {

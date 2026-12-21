@@ -29,7 +29,7 @@ import { SUPPORT_ERROR_CATALOG, supportErrorCodeForCause } from '../../../shared
 import { gatewayModelBinding, modelEnablePatch } from '../../../shared/model-policy'
 import { defaultDesktopS2s, desktopS2sChoices, isDirectTranslator, type DesktopS2sModel } from '../../../shared/live-translation'
 import { synthesisVoiceRef } from '../../../shared/tts/settings-migration'
-import { SettingSelect } from '../settings/SettingsPage'
+import { SettingSelect } from '../settings/SettingsControls'
 import { reportSettingsFailure } from '../settings/settingsErrorChannel'
 import { RealtimePipelineLabel, realtimeS2sName } from '../workspace/RealtimePipelineSelect'
 import { ModelAvailabilityLabel } from '../workspace/ModelAvailabilityLabel'

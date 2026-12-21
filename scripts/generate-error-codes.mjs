@@ -1,14 +1,4 @@
-/**
- * The engine protocol owns the list of error codes the wire can carry, and the TypeScript copies
- * of that list used to be maintained by hand. A hand copy drifts silently: an engine code that
- * missed `src/shared/schemas.ts` was rejected by the runtime gate, and the engine was killed for
- * emitting a code it had just been taught. Both copies are therefore generated from
- * `engine/nola_translator_engine/protocol.py`, which is the only place the list is written.
- *
- * Usage:
- *   node scripts/generate-error-codes.mjs          # rewrite both TypeScript copies
- *   node scripts/generate-error-codes.mjs --check  # verify the copies match the engine table
- */
+/** Generate ProtocolErrorCode from protocol.py. Desktop v2 mappings live separately. */
 import { readFileSync, writeFileSync } from 'node:fs'
 import { dirname, join, relative, resolve, sep } from 'node:path'
 import process from 'node:process'
@@ -17,11 +7,9 @@ import { fileURLToPath } from 'node:url'
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..')
 const SOURCE = join(ROOT, 'engine/nola_translator_engine/protocol.py')
 const CONTRACTS = join(ROOT, 'src/shared/contracts.ts')
-const SCHEMAS = join(ROOT, 'src/shared/schemas.ts')
 const CHECK_ONLY = process.argv.includes('--check')
 
-const CONTRACTS_PATTERN = /export type EngineErrorCode =\r?\n(?:  \| '[^']+'\r?\n)+/
-const SCHEMAS_PATTERN = /const errorCodes = \[\r?\n(?:  '[^']+',\r?\n)+\] as const/
+const CONTRACTS_PATTERN = /type ProtocolErrorCode =\r?\n(?:  \| '[^']+'\r?\n)+/
 
 /** Repository paths are written with forward slashes, whatever the host platform uses. */
 function displayPath(path) {
@@ -57,11 +45,7 @@ function readEngineErrorCodes() {
 }
 
 function contractsBlock(codes, eol) {
-  return `export type EngineErrorCode =${eol}${codes.map(code => `  | '${code}'`).join(eol)}${eol}`
-}
-
-function schemasBlock(codes, eol) {
-  return `const errorCodes = [${eol}${codes.map(code => `  '${code}',`).join(eol)}${eol}] as const`
+  return `type ProtocolErrorCode =${eol}${codes.map(code => `  | '${code}'`).join(eol)}${eol}`
 }
 
 /** The generated block keeps the line ending of the file it is written into. */
@@ -77,37 +61,24 @@ function readCodes(content, pattern) {
 
 function main() {
   const codes = readEngineErrorCodes()
-  const targets = [
-    { path: CONTRACTS, pattern: CONTRACTS_PATTERN, build: contractsBlock },
-    { path: SCHEMAS, pattern: SCHEMAS_PATTERN, build: schemasBlock },
-  ]
-  const drifted = []
-  for (const target of targets) {
-    const name = displayPath(target.path)
-    const content = readFileSync(target.path, 'utf8')
-    if (!target.pattern.test(content)) fail(`${name} has no generated error code block to update`)
-    const expected = content.replace(target.pattern, () => target.build(codes, detectEol(content)))
-    if (expected === content) continue
+  const name = displayPath(CONTRACTS)
+  const content = readFileSync(CONTRACTS, 'utf8')
+  if (!CONTRACTS_PATTERN.test(content)) fail(`${name} has no generated error code block to update`)
+  const expected = content.replace(CONTRACTS_PATTERN, () => contractsBlock(codes, detectEol(content)))
+  if (expected !== content) {
     if (CHECK_ONLY) {
-      drifted.push({
-        name,
-        missing: codes.filter(code => !readCodes(content, target.pattern).includes(code)),
-        unexpected: readCodes(content, target.pattern).filter(code => !codes.includes(code)),
-      })
-      continue
+      const current = readCodes(content, CONTRACTS_PATTERN)
+      const missing = codes.filter(code => !current.includes(code))
+      const unexpected = current.filter(code => !codes.includes(code))
+      console.error(`${name} does not match the engine error code table`)
+      if (missing.length) console.error(`  missing: ${missing.join(', ')}`)
+      if (unexpected.length) console.error(`  unexpected: ${unexpected.join(', ')}`)
+      process.exit(1)
     }
-    writeFileSync(target.path, expected)
+    writeFileSync(CONTRACTS, expected)
   }
-  if (drifted.length > 0) {
-    for (const entry of drifted) {
-      console.error(`${entry.name} does not match the engine error code table`)
-      if (entry.missing.length > 0) console.error(`  missing: ${entry.missing.join(', ')}`)
-      if (entry.unexpected.length > 0) console.error(`  unexpected: ${entry.unexpected.join(', ')}`)
-    }
-    process.exit(1)
-  }
-  const action = CHECK_ONLY ? 'verified' : 'wrote'
-  console.log(`error codes: ${codes.length} from ${displayPath(SOURCE)} → ${action} ${targets.map(target => displayPath(target.path)).join(', ')}`)
+  const action = expected === content ? 'verified' : 'wrote'
+  console.log(`error codes: ${codes.length} from ${displayPath(SOURCE)} → ${action} ${name}`)
 }
 
 main()

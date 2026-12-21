@@ -16,7 +16,7 @@ import { Textarea } from '@/components/ui/textarea'
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { notifyError, notifySuccess } from '@/components/primitives/notify'
 import { useMeetingCopy } from '../meeting/meeting-copy'
-import { SettingSelect } from '../settings/SettingsPage'
+import { SettingSelect } from '../settings/SettingsControls'
 import { formatClock } from './recordLogic'
 import './record-notes.css'
 

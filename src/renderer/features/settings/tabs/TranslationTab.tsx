@@ -9,8 +9,8 @@ import { SettingsRow } from '../SettingsRow'
 import { notifyError, notifySuccess } from '@/components/primitives/notify'
 import { useI18n } from '@/i18n'
 import { actions, updateSettings } from '@/store'
-import { SettingGroup, SettingSwitch } from '../SettingsPage'
-import type { SettingsPanelProps } from '../SettingsPage'
+import { SettingGroup, SettingSwitch } from '../SettingsControls'
+import type { SettingsPanelProps } from '../SettingsControls'
 
 export function TranslationTab({ settings }: SettingsPanelProps) {
   const { t } = useI18n()

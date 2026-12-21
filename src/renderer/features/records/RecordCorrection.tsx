@@ -11,7 +11,7 @@ import { Checkbox } from '@/components/ui/checkbox'
 import { Textarea } from '@/components/ui/textarea'
 import { notifyError, notifySuccess } from '@/components/primitives/notify'
 import { useMeetingCopy } from '../meeting/meeting-copy'
-import { SettingSelect } from '../settings/SettingsPage'
+import { SettingSelect } from '../settings/SettingsControls'
 
 type Action = 'one' | 'rename' | 'merge' | 'scope' | 'glossary'
 const speakerKey = (row: CaptionSegment) => row.speakerId || (row.speakerNumber ? '#' + row.speakerNumber : row.speakerName)

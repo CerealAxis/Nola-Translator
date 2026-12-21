@@ -56,67 +56,6 @@ fn valid_id(s: &str) -> bool {
             .all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_')
 }
 
-fn default_root(app: &AppHandle) -> Result<PathBuf, Box<dyn std::error::Error>> {
-    if cfg!(debug_assertions) {
-        if let Some(path) = std::env::var_os("NOLA_DEV_DATA_ROOT")
-            .map(PathBuf::from)
-            .filter(|p| p.is_absolute())
-        {
-            return Ok(path);
-        }
-        return Ok(Path::new(env!("CARGO_MANIFEST_DIR")).to_owned());
-    }
-    let base = if cfg!(windows) {
-        let exe = std::env::current_exe()?;
-        let dir = exe.parent().ok_or("No application directory")?;
-        if dir
-            .file_name()
-            .is_some_and(|s| s.eq_ignore_ascii_case("App"))
-        {
-            dir.parent().ok_or("Missing install root")?.join("Data")
-        } else {
-            dir.join("Data")
-        }
-    } else {
-        app.path().app_data_dir()?
-    };
-    Ok(base)
-}
-
-fn data_root(app: &AppHandle) -> Result<PathBuf, Box<dyn std::error::Error>> {
-    let base = default_root(app)?;
-    let mut pointer = read_json(&base.join("data-location.json"));
-    if !cfg!(debug_assertions) {
-        if pointer.is_null() {
-            if let Some(old) = std::env::var_os("LOCALAPPDATA") {
-                pointer = read_json(
-                    &PathBuf::from(old).join("Programs/Nola Translator/data-location.json"),
-                );
-            }
-        }
-        if pointer.is_null() {
-            let old = app.path().data_dir()?.join("Nola Translator");
-            if [
-                "settings.json",
-                "credentials.json",
-                "meetings",
-                "models",
-                "runtimes",
-            ]
-            .iter()
-            .any(|name| old.join(name).exists())
-            {
-                return Ok(old);
-            }
-        }
-    }
-    Ok(pointer["dataRoot"]
-        .as_str()
-        .map(PathBuf::from)
-        .filter(|p| p.is_absolute())
-        .unwrap_or(base))
-}
-
 fn settings(app: &AppHandle) -> Value {
     read_json(&app.state::<Desktop>().root.join("settings.json"))
 }
@@ -177,18 +116,26 @@ async fn desktop(window: WebviewWindow, channel: String, args: Vec<Value>) -> Re
     if name.starts_with("voices:") {
         return voices::handle(app, &ctx.root, name, &args).await;
     }
-    if matches!(
-        name,
-        "engine:start-session"
-            | "runtime:install"
-            | "runtime:uninstall"
-            | "runtime:import"
-            | "offline:install"
-            | "engine:manage-resource"
-    ) && meeting::active().await
-    {
-        return Err("FEATURE_CONFLICT:meeting".into());
-    }
+    let change_resource = name == "model:configure"
+        || (name == "engine:manage-resource"
+            && matches!(
+                args.get(1).and_then(Value::as_str),
+                Some("install" | "remove")
+            ));
+    let _reservation = if change_resource
+        || matches!(
+            name,
+            "runtime:prepare" | "runtime:install" | "runtime:uninstall" | "offline:install"
+        ) {
+        match realtime::reserve_maintenance() {
+            Some(guard) => Some(guard),
+            None if meeting::active() => return Err("FEATURE_CONFLICT:meeting".into()),
+            None if change_resource => return Err("resourceInUse".into()),
+            None => return Err("sessionAlreadyRunning".into()),
+        }
+    } else {
+        None
+    };
     if name == "text-processing:vndb" {
         return stores::vndb(a.as_str().ok_or("INVALID_ARGUMENT")?).await;
     }
@@ -200,20 +147,6 @@ async fn desktop(window: WebviewWindow, channel: String, args: Vec<Value>) -> Re
         )
         .await;
     }
-    if name == "engine:manage-resource"
-        && matches!(
-            args.get(1).and_then(Value::as_str),
-            Some("install" | "remove")
-        )
-        && !app
-            .state::<engine::Workers>()
-            .session
-            .lock()
-            .await
-            .is_null()
-    {
-        return Err("resourceInUse".into());
-    }
     if name.starts_with("engine:")
         || matches!(
             name,
@@ -224,18 +157,6 @@ async fn desktop(window: WebviewWindow, channel: String, args: Vec<Value>) -> Re
     }
     if (name.starts_with("runtime:") && name != "runtime:settings") || name.starts_with("offline:")
     {
-        if matches!(
-            name,
-            "runtime:install" | "runtime:uninstall" | "runtime:import" | "offline:install"
-        ) && !app
-            .state::<engine::Workers>()
-            .session
-            .lock()
-            .await
-            .is_null()
-        {
-            return Err("sessionAlreadyRunning".into());
-        }
         return runtimes::handle(app, &ctx.storage, name, &args).await;
     }
     if name.starts_with("translation:") || name.starts_with("nola-account:") {
@@ -339,7 +260,8 @@ fn main() {
             auth::feedback_upload
         ])
         .setup(|app| {
-            let root = data_root(app.handle())?;
+            let data::DataRoot { path: root, legacy_model_root } =
+                data::resolve_root(app.handle())?;
             std::fs::create_dir_all(&root)?;
             let startup = stores::startup_settings(&root).unwrap_or_else(|error| {
                 eprintln!("Could not migrate context settings: {error}");
@@ -349,6 +271,7 @@ fn main() {
                 .as_str()
                 .map(PathBuf::from)
                 .filter(|p| p.is_absolute())
+                .or(legacy_model_root)
                 .unwrap_or_else(|| root.clone());
             let client = reqwest::Client::builder()
                 .no_proxy()

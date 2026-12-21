@@ -4,7 +4,7 @@ import { SYSTEM_TEXT_SCALE_CHANGED } from '../shared/bridge'
 
 import type { NolaTranslatorApi, EngineChannelEvent, OverlayTargetPage } from '../shared/bridge'
 import type { EngineProcessState, HubInspectResult, HubSearchResult, PrewarmResult, ResourceRecord, SessionConfig } from '../shared/contracts'
-import { RealtimePlaybackOwner, type PlaybackChunk } from '../renderer/bridge/realtime-playback'
+import { RealtimePlaybackOwner, type PlaybackChunk } from './realtime-playback'
 import { vbCablePair } from '../shared/virtual-audio'
 import type { OfflineGame } from '../shared/game-translation'
 
@@ -394,21 +394,14 @@ const api: NolaTranslatorApi = {
     setPaused: (paused, id) => invoke('meeting-mode:set-paused', paused, id),
     onChanged: callback => subscribe('meeting-mode:changed', callback),
   },
-  cancelLanguageModel: id => invoke('app:language-model:cancel', id),
-  releaseDirectModel: () => invoke('app:direct-model:release'),
   agentWorkspace: action => invoke('app:agent-workspace', action),
   printDocumentText: pages => invoke('document:print-text', pages),
   onBrowserSubtitles: cb => subscribe('browser:subtitles', cb),
   shareCaptions: request => invoke('share:command', request),
   onShareChanged: cb => subscribe('share:changed', cb),
   configureObs: options => invoke('obs:configure', options),
-  directModel: (request, inspect) => invoke('model-gateway:request', request, inspect),
   listCloudModels: request => invoke('cloud-model:list', request),
-  probeCloudModel: request => invoke('model-gateway:probe', request),
   chatGptPlan: request => invoke('cloud-model:chatgpt-plan', request),
-  streamLanguageModel: request => invoke('model-gateway:stream', request),
-  resolveLanguageModelAudio: result => invoke('app:language-model:audio-result', result),
-  onLanguageModelStream: callback => subscribe('app:language-model:chunk', callback),
   offline: {
     selectModel: (kind, repo, path) => invoke('offline:select-model', kind, repo, path),
     selectDestination: path => invoke('offline:select-destination', path),

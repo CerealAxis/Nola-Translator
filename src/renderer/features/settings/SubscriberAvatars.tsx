@@ -8,7 +8,7 @@ import { Button } from '@/components/ui/button'
 import { useI18n } from '@/i18n'
 import { getBridge } from '@/store'
 import type { SubscriberAvatarPage } from '../../../shared/nola-account'
-import { SettingGroup } from './SettingsPage'
+import { SettingGroup } from './SettingsControls'
 
 export function SubscriberAvatars({ subscribeAction }: { subscribeAction: ReactNode }) {
   const { t } = useI18n()

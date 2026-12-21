@@ -27,8 +27,7 @@ from numpy.typing import NDArray
 
 from ..audio.resample import AudioFrame, TARGET_SAMPLE_RATE
 from ..protocol import ModelSelection
-from .aliyun import CloudRecognitionError
-from .base import RecognitionUpdate
+from .contracts import CloudRecognitionError, RecognitionUpdate
 from .volume_gate import VolumeGateSegment, SileroVadSegmenter
 
 

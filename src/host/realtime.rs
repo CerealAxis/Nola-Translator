@@ -2,10 +2,7 @@ mod input;
 pub(crate) mod relay;
 mod socket;
 
-use crate::{
-    engine::{self, Workers},
-    meeting, stores, Desktop, Reply,
-};
+use crate::{engine, meeting, stores, Desktop, Reply};
 use reqwest::Method;
 use serde_json::{json, Value};
 use std::{
@@ -18,7 +15,7 @@ use std::{
 };
 use tauri::{AppHandle, Emitter, Manager};
 use tokio::{
-    sync::{oneshot, Mutex},
+    sync::{oneshot, Mutex, RwLock, RwLockReadGuard, RwLockWriteGuard},
     time::timeout,
 };
 use uuid::Uuid;
@@ -28,7 +25,18 @@ fn err(e: impl std::fmt::Display) -> String {
 }
 const INVALID: &str = "invalidConfiguration";
 const STALE: &str = "sessionNotRunning";
+
+// Match the engine's single capture slot, including preparation and archive finalization.
+static CAPTURE: RwLock<()> = RwLock::const_new(());
+pub(crate) fn reserve_maintenance() -> Option<RwLockReadGuard<'static, ()>> {
+    CAPTURE.try_read().ok()
+}
+pub(crate) fn reserve_capture() -> Option<RwLockWriteGuard<'static, ()>> {
+    CAPTURE.try_write().ok()
+}
+
 struct Session {
+    _capture: RwLockWriteGuard<'static, ()>,
     id: String,
     browser: bool,
     meeting: Option<String>,
@@ -37,16 +45,41 @@ struct Session {
     translation_binding: Option<String>,
     relay: Option<relay::Relay>,
     active: bool,
+    snapshot: Value,
     sockets: HashMap<String, socket::Socket>,
     input: Option<input::Channel>,
 }
 static SESSIONS: LazyLock<Mutex<HashMap<String, Session>>> = LazyLock::new(Default::default);
-static PENDING: LazyLock<Mutex<HashMap<String, oneshot::Sender<Reply>>>> =
+static PENDING: LazyLock<std::sync::Mutex<HashMap<String, oneshot::Sender<Reply>>>> =
     LazyLock::new(Default::default);
 static REVISION: AtomicU64 = AtomicU64::new(1);
 
-pub(crate) async fn active() -> bool {
-    SESSIONS.lock().await.values().any(|s| !s.browser)
+struct Pending(String);
+impl Drop for Pending {
+    fn drop(&mut self) {
+        if let Ok(mut calls) = PENDING.lock() {
+            calls.remove(&self.0);
+        }
+    }
+}
+
+pub(crate) async fn snapshot() -> Value {
+    let sessions = SESSIONS.lock().await;
+    let Some(session) = sessions.values().find(|s| s.active && !s.browser) else {
+        return Value::Null;
+    };
+    let mut value = session.snapshot.clone();
+    if let Some(start) = value["startedAtMs"].as_i64() {
+        let at = value["pausedAt"]
+            .as_i64()
+            .unwrap_or_else(|| chrono::Utc::now().timestamp_millis());
+        value["elapsedMs"] = json!((at - start - value["pausedMs"].as_i64().unwrap_or(0)).max(0));
+        if let Some(object) = value.as_object_mut() {
+            object.remove("pausedMs");
+            object.remove("pausedAt");
+        }
+    }
+    value
 }
 fn publish(app: &AppHandle, data: &Value) -> Result<(), String> {
     app.emit("engine:event", json!([data])).map_err(err)
@@ -55,37 +88,51 @@ fn publish(app: &AppHandle, data: &Value) -> Result<(), String> {
 pub(crate) fn warn_archive(app: &AppHandle, reported: &mut bool) {
     if !*reported {
         *reported = true;
-        let _ = app.emit_to("main", "engine:event", json!([{"type":"transcriptSaveFailed"}]));
+        let _ = app.emit_to(
+            "main",
+            "engine:event",
+            json!([{"type":"transcriptSaveFailed"}]),
+        );
     }
 }
 async fn request(app: &AppHandle, lease: &str, channel: &str, args: &[Value]) -> Reply {
-    let id = Uuid::new_v4().to_string();
+    let call = Pending(Uuid::new_v4().to_string());
     let (tx, rx) = oneshot::channel();
-    PENDING.lock().await.insert(id.clone(), tx);
-    let reply = match app.emit_to(
+    PENDING.lock().map_err(err)?.insert(call.0.clone(), tx);
+    app.emit_to(
         "main",
         "realtime:request",
-        json!([id, lease, channel, args]),
-    ) {
-        Ok(_) => timeout(Duration::from_secs(120), rx)
-            .await
-            .map_err(err)
-            .and_then(|r| r.map_err(err))
-            .and_then(|r| r),
-        Err(error) => Err(err(error)),
-    };
-    PENDING.lock().await.remove(&id);
-    reply
+        json!([call.0, lease, channel, args]),
+    )
+    .map_err(err)?;
+    timeout(Duration::from_secs(120), rx)
+        .await
+        .map_err(err)?
+        .map_err(err)?
 }
-pub async fn control(app: &AppHandle, channel: &str, args: &[Value]) -> Option<Reply> {
-    let id = args.first()?.as_str()?;
+pub(crate) async fn start_from_overlay(app: &AppHandle, config: &Value) -> Reply {
+    if !config.is_object() {
+        return Err(INVALID.into());
+    }
+    request(
+        app,
+        "",
+        "overlay:start-session",
+        std::slice::from_ref(config),
+    )
+    .await
+}
+
+pub async fn control(app: &AppHandle, channel: &str, args: &[Value]) -> Reply {
+    let id = args.first().and_then(Value::as_str).ok_or(STALE)?;
     let lease = SESSIONS
         .lock()
         .await
         .iter()
-        .find(|(_, s)| s.id == id && !s.browser)
-        .map(|(k, _)| k.clone())?;
-    Some(request(app, &lease, channel, args).await)
+        .find(|(_, s)| s.active && s.id == id && !s.browser)
+        .map(|(k, _)| k.clone())
+        .ok_or(STALE)?;
+    request(app, &lease, channel, args).await
 }
 pub async fn stop(app: &AppHandle) {
     let leases = SESSIONS.lock().await.keys().cloned().collect::<Vec<_>>();
@@ -100,11 +147,6 @@ async fn close(app: &AppHandle, lease: &str, force: bool) -> Reply {
     };
     let mut result = Ok(());
     if !session.browser {
-        let workers = app.state::<Workers>();
-        let mut data = workers.session.lock().await;
-        if data["sessionId"] == session.id {
-            *data = Value::Null
-        }
         if let Some(id) = &session.meeting {
             let root = &app.state::<Desktop>().root;
             result = if session.active {
@@ -150,8 +192,7 @@ async fn activate(app: &AppHandle, lease: &str) -> Reply {
     }
     session.active = true;
     if !session.browser {
-        let workers = app.state::<Workers>();
-        *workers.session.lock().await = json!({"sessionId":session.id,"meetingId":session.meeting,"status":"running","startedAtMs":chrono::Utc::now().timestamp_millis(),"segments":[],"elapsedMs":0});
+        session.snapshot = json!({"sessionId":session.id,"meetingId":session.meeting,"status":"running","startedAtMs":chrono::Utc::now().timestamp_millis(),"segments":[],"elapsedMs":0});
         publish(
             app,
             &json!({"protocolVersion":1,"type":"sessionStarted","requestId":"backend-started","sessionId":session.id,"meetingId":session.meeting}),
@@ -160,39 +201,52 @@ async fn activate(app: &AppHandle, lease: &str) -> Reply {
     Ok(json!({"sessionId":session.id,"meetingId":session.meeting}))
 }
 
+fn merge_caption(snapshot: &mut Value, event: &Value) -> Result<bool, String> {
+    if event["sessionId"] != snapshot["sessionId"] {
+        return Err(STALE.into());
+    }
+    let segment = &event["segment"];
+    let id = segment["segmentId"]
+        .as_str()
+        .filter(|id| !id.is_empty())
+        .ok_or(INVALID)?;
+    let revision = segment["revision"].as_u64().ok_or(INVALID)?;
+    let rows = snapshot["segments"].as_array_mut().ok_or(STALE)?;
+    if let Some(row) = rows.iter_mut().find(|v| v["segmentId"] == id) {
+        if revision <= row["revision"].as_u64().ok_or(INVALID)? {
+            return Ok(false);
+        }
+        *row = segment.clone();
+    } else {
+        rows.push(segment.clone())
+    }
+    rows.sort_by(|a, b| {
+        let start = |row: &Value| row["startedAtMs"].as_f64().unwrap_or_default();
+        start(a).total_cmp(&start(b))
+    });
+    if rows.len() > 2048 {
+        rows.drain(..rows.len() - 2048);
+    }
+    Ok(true)
+}
+
 async fn event(app: &AppHandle, lease: &str, event: &Value) -> Reply {
     let mut sessions = SESSIONS.lock().await;
     let session = sessions
         .get_mut(lease)
         .filter(|s| s.active && !s.browser)
         .ok_or(STALE)?;
-    if let Some(id) = event["sessionId"].as_str() {
-        if id != session.id {
-            return Err(STALE.into());
-        }
+    if event["type"] != "caption" && event.get("sessionId").is_some_and(|id| *id != session.id) {
+        return Err(STALE.into());
     }
-    let workers = app.state::<Workers>();
-    let mut data = workers.session.lock().await;
+    let data = &mut session.snapshot;
     let now = chrono::Utc::now().timestamp_millis();
     match event["type"].as_str().ok_or(INVALID)? {
         "caption" => {
+            if !merge_caption(data, event)? {
+                return Ok(Value::Null);
+            }
             let segment = &event["segment"];
-            let rows = data["segments"].as_array_mut().ok_or(STALE)?;
-            let previous = rows
-                .iter_mut()
-                .find(|v| v["segmentId"] == segment["segmentId"]);
-            if let Some(row) = previous {
-                if segment["revision"].as_u64() <= row["revision"].as_u64() {
-                    return Ok(Value::Null);
-                }
-                *row = segment.clone();
-            } else {
-                rows.push(segment.clone())
-            }
-            rows.sort_by_key(|s| s["startedAtMs"].as_i64().unwrap_or_default());
-            if rows.len() > 2048 {
-                rows.drain(..rows.len() - 2048);
-            }
             if let Some(id) = &session.meeting {
                 if let Err(error) = stores::record(&app.state::<Desktop>().root, id, segment) {
                     eprintln!("realtime archive: {error}");
@@ -232,16 +286,11 @@ async fn create(app: &AppHandle, lease: &str, mut body: Value, config: &Value) -
     if !browser && body["owner"] != "quick_interpret" {
         return Err(INVALID.into());
     }
-    if meeting::active().await {
-        return Err("FEATURE_CONFLICT:meeting".into());
-    }
-    let mut sessions = SESSIONS.lock().await;
-    if sessions.contains_key(lease)
-        || sessions.values().any(|s| s.browser == browser)
-        || (!browser && !app.state::<Workers>().session.lock().await.is_null())
-    {
-        return Err("sessionAlreadyRunning".into());
-    }
+    let capture = match reserve_capture() {
+        Some(capture) => capture,
+        None if meeting::active() => return Err("FEATURE_CONFLICT:meeting".into()),
+        None => return Err("sessionAlreadyRunning".into()),
+    };
     let request = engine::backend(app, Method::POST, "sessions").await?;
     let cfg = &mut body["config"];
     let fields = cfg.as_object_mut().ok_or(INVALID)?;
@@ -252,7 +301,7 @@ async fn create(app: &AppHandle, lease: &str, mut body: Value, config: &Value) -
     }
     let pipeline = cfg["pipeline"].clone();
     let relay = if pipeline["tts_model"] == "nola-provider-tts" {
-        Some(relay::open(app.clone(), lease.to_owned()).await?)
+        Some(relay::open(app.clone(), lease.to_owned(), &[cfg]).await?)
     } else {
         None
     };
@@ -274,12 +323,14 @@ async fn create(app: &AppHandle, lease: &str, mut body: Value, config: &Value) -
     let created = result
         .as_ref()
         .ok()
+        .filter(|r| r["status"] == 201)
         .and_then(|r| r["data"]["session_id"].as_str())
         .filter(|s| Uuid::parse_str(s).is_ok());
     if let Some(id) = created {
-        sessions.insert(
+        SESSIONS.lock().await.insert(
             lease.into(),
             Session {
+                _capture: capture,
                 id: id.into(),
                 meeting,
                 archive_failed: false,
@@ -288,6 +339,7 @@ async fn create(app: &AppHandle, lease: &str, mut body: Value, config: &Value) -
                 relay,
                 browser,
                 active: false,
+                snapshot: Value::Null,
                 sockets: HashMap::new(),
                 input: (browser && body["config"]["input"]["kind"] == "browser_tab")
                     .then(Default::default),
@@ -388,7 +440,7 @@ pub async fn handle(app: &AppHandle, channel: &str, args: &[Value]) -> Reply {
             socket::handle(app, channel, id, get(1), get(2)).await
         }
         "realtime:reply" => {
-            if let Some(tx) = PENDING.lock().await.remove(id) {
+            if let Some(tx) = PENDING.lock().map_err(err)?.remove(id) {
                 let result = if let Some(error) = get(2).as_str() {
                     Err(error.into())
                 } else {
@@ -399,5 +451,65 @@ pub async fn handle(app: &AppHandle, channel: &str, args: &[Value]) -> Reply {
             Ok(Value::Null)
         }
         _ => Err(INVALID.into()),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn capture_excludes_maintenance_until_drop() {
+        let first = reserve_maintenance().unwrap();
+        let second = reserve_maintenance().unwrap();
+        assert!(reserve_capture().is_none());
+        drop(first);
+        assert!(reserve_capture().is_none());
+        drop(second);
+        let capture = reserve_capture().unwrap();
+        assert!(reserve_capture().is_none());
+        assert!(reserve_maintenance().is_none());
+        drop(capture);
+        assert!(reserve_maintenance().is_some());
+        assert!(reserve_capture().is_some());
+    }
+
+    #[test]
+    fn captions_accept_only_newer_revisions_for_the_active_session() {
+        let mut snapshot = json!({"sessionId":"current","segments":[]});
+        let caption = |session, segment, revision, start| {
+            json!({
+                "sessionId":session,
+                "segment":{"segmentId":segment,"revision":revision,"startedAtMs":start}
+            })
+        };
+        let mut merge = |session, segment, revision, start| {
+            merge_caption(&mut snapshot, &caption(session, segment, revision, start))
+        };
+        assert_eq!(merge("old", "a", 1, 0.5), Err(STALE.into()));
+        assert_eq!(merge("current", "", 1, 1.0), Err(INVALID.into()));
+        assert_eq!(merge("current", "a", 2, 0.9), Ok(true));
+        assert_eq!(merge("current", "a", 2, 0.1), Ok(false));
+        assert_eq!(merge("current", "a", 1, 0.1), Ok(false));
+        assert_eq!(merge("current", "a", 3, 0.8), Ok(true));
+        assert_eq!(merge("current", "b", 1, 0.7), Ok(true));
+        assert_eq!(snapshot["segments"].as_array().unwrap().len(), 2);
+        assert_eq!(snapshot["segments"][0]["segmentId"], "b");
+        assert_eq!(snapshot["segments"][1]["revision"], 3);
+    }
+
+    #[test]
+    fn overlay_can_request_start_but_cannot_drive_private_transport() {
+        use crate::windows::allowed;
+        assert!(allowed("overlay", "overlay:start-session"));
+        assert!(!allowed("overlay-menu", "overlay:start-session"));
+        for channel in [
+            "engine:start-session",
+            "realtime:http",
+            "realtime:reply",
+            "model-gateway:speech-provider",
+        ] {
+            assert!(!allowed("overlay", channel));
+        }
     }
 }

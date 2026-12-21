@@ -1,5 +1,6 @@
 import '../bridge/index'
 import { publishCaptions } from '../bridge/broadcast'
+import { bootAssistantForMain } from '../bridge/ipc'
 import { MeetingSubtitles, WorkspaceSubtitles, useLiveSubtitles } from './features/settings/word-rules/useSubtitleSegments'
 import { ModelCapabilityNotices } from './features/models/ModelCapabilityNotices'
 import { ModelDownloadNotice } from './features/models/ModelDownloadNotice'
@@ -55,6 +56,10 @@ const onOverlayToastEmpty = isOverlayToastDocument ? () => bridge.app.dismissOve
 // Migration owns the data files before stores or engine IPC can safely start.
 if (!isMigrationDocument && !isOverlayToastDocument) initStores(bridge, { engineConnected: isIpcBridgeAvailable(), backgroundChecks: !isOverlayDocument, overlayMenu: isOverlayMenuDocument, offline: !isOverlayDocument })
 if (!isMigrationDocument && !isOverlayToastDocument && !isOverlayDocument && !isOverlayMenuDocument) initTextProcessing()
+void bootAssistantForMain({
+  persist: actions.settings.updateSettings,
+  prepareVoiceHandoff: async () => (await import('./features/workbench/voice-handoff')).openVoiceThread,
+}).catch(console.error)
 
 function OverlayToastWindow() {
   useEffect(() => bridge.events.onMainErrorNotification?.(notification => {

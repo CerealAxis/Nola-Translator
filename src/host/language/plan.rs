@@ -77,6 +77,12 @@ impl Session {
             .ok()
             .filter(|session| valid_client(&session.client_id)))
     }
+    fn load_for_sign_in(app: &AppHandle, id: &str) -> Result<Option<Self>, String> {
+        match Self::load(app, id) {
+            Err(error) if error == "CREDENTIAL_DECRYPT_FAILED" => Ok(None),
+            result => result,
+        }
+    }
     fn save(&self, app: &AppHandle, id: &str) -> Result<(), String> {
         let value = serde_json::to_string(self).map_err(|_| FAILED)?;
         auth::access(app, &format!("plan:account:{id}"), Some(&value))?;
@@ -256,12 +262,15 @@ async fn callback(listener: TcpListener, host: &str, state: &str) -> Result<Fiel
 async fn authorize(app: &AppHandle, id: &str) -> Reply {
     let (old, host) = {
         let _guard = UPDATES.lock().await;
-        let mut host = auth::get(app, "plan:host-id")?;
+        let mut host = match auth::get(app, "plan:host-id") {
+            Err(error) if error == "CREDENTIAL_DECRYPT_FAILED" => String::new(),
+            result => result?,
+        };
         if host.is_empty() {
             host = format!("urn:uuid:{}", Uuid::new_v4());
             auth::access(app, "plan:host-id", Some(&host))?;
         }
-        (Session::load(app, id)?, host)
+        (Session::load_for_sign_in(app, id)?, host)
     };
     let listener = TcpListener::bind("127.0.0.1:0").await.map_err(|_| FAILED)?;
     let addr = listener.local_addr().map_err(|_| FAILED)?.to_string();
@@ -454,7 +463,7 @@ pub(super) async fn handle(app: &AppHandle, input: &Value) -> Reply {
         .ok_or("invalidConfiguration")?;
     let action = input["action"].as_str().ok_or("invalidConfiguration")?;
     match action {
-        "status" => Ok(Session::load(app, id)?
+        "status" => Ok(Session::load_for_sign_in(app, id)?
             .map(|s| s.account())
             .unwrap_or(json!({}))),
         "sign-in" => {

@@ -1,10 +1,13 @@
-//! Public API lifecycle and model inventory. Python owns inference and live performance counters.
+//! Admission, model routing and desktop/external inference adapters.
+//! Python owns model instances, leases and performance counters.
 mod asr;
 mod http;
 mod inference;
 mod ocr;
 mod realtime;
+mod speech_provider;
 pub(crate) use realtime::{asr_headers, open as open_asr};
+pub(crate) use speech_provider::SpeechGrant;
 
 use crate::{
     auth,
@@ -12,10 +15,12 @@ use crate::{
     settings, Reply,
 };
 use base64::{engine::general_purpose::URL_SAFE_NO_PAD, Engine};
+use inference::Inference;
 use reqwest::Method;
 use serde_json::{json, Value};
 use std::{
     collections::HashMap,
+    future::Future,
     sync::{LazyLock, Mutex, MutexGuard},
     time::Duration,
 };
@@ -131,7 +136,8 @@ impl Drop for SpeechCall {
     }
 }
 async fn speech(app: &AppHandle, input: &Value, inspect: bool) -> Reply {
-    let key = SpeechCall(Uuid::new_v4().to_string());
+    let grant = SpeechGrant::new(input["model"].as_str().ok_or("modelNotReady")?)?;
+    let key = SpeechCall(grant.id().to_owned());
     let (tx, rx) = tokio::sync::oneshot::channel();
     SPEECH
         .lock()
@@ -339,6 +345,31 @@ type PendingRequests = HashMap<String, Option<tokio::sync::oneshot::Sender<()>>>
 static PENDING: LazyLock<Mutex<PendingRequests>> = LazyLock::new(Default::default);
 
 struct PendingRequest<'a>(&'a str);
+impl PendingRequest<'_> {
+    async fn run<T>(
+        id: Option<&str>,
+        operation: impl Future<Output = Result<T, String>>,
+    ) -> Result<T, String> {
+        let Some(id) = id else {
+            return operation.await;
+        };
+        let (tx, rx) = tokio::sync::oneshot::channel();
+        {
+            let mut pending = PENDING.lock().map_err(|_| "modelNotReady")?;
+            if pending.contains_key(id) {
+                return Err("Duplicate model request".into());
+            }
+            pending.insert(id.to_owned(), Some(tx));
+        }
+        let _pending = PendingRequest(id);
+        tokio::select! {
+            biased;
+            _ = rx => Err("Cancelled".into()),
+            result = operation => result,
+        }
+    }
+}
+
 impl Drop for PendingRequest<'_> {
     fn drop(&mut self) {
         if let Ok(mut pending) = PENDING.lock() {
@@ -346,7 +377,14 @@ impl Drop for PendingRequest<'_> {
         }
     }
 }
-static VOICE_REQUESTS: LazyLock<Mutex<HashMap<String, Request>>> = LazyLock::new(Default::default);
+struct VoiceRequest {
+    request: Request,
+    caller_id: Option<String>,
+    _grant: SpeechGrant,
+}
+
+type VoiceRequests = HashMap<String, VoiceRequest>;
+static VOICE_REQUESTS: LazyLock<Mutex<VoiceRequests>> = LazyLock::new(Default::default);
 
 impl Request {
     async fn acquire(app: &AppHandle, kind: &str, binding: &str) -> Result<Self, String> {
@@ -367,31 +405,8 @@ impl Request {
         .map_err(|_| "REQUEST_TIMEOUT".into())
     }
 
-    async fn admit(
-        app: &AppHandle,
-        kind: &str,
-        binding: &str,
-        input: &Value,
-    ) -> Result<Self, String> {
-        let acquire = Self::acquire(app, kind, binding);
-        let mut entry = if let Some(id) = input["id"].as_str() {
-            let (tx, rx) = tokio::sync::oneshot::channel();
-            {
-                let mut pending = PENDING.lock().map_err(|_| "modelNotReady")?;
-                if pending.contains_key(id) {
-                    return Err("Duplicate model request".into());
-                }
-                pending.insert(id.to_owned(), Some(tx));
-            }
-            let _pending = PendingRequest(id);
-            tokio::select! {
-                biased;
-                _ = rx => return Err("Cancelled".into()),
-                result = acquire => result?,
-            }
-        } else {
-            acquire.await?
-        };
+    async fn admit(app: &AppHandle, kind: &str, binding: &str) -> Result<Self, String> {
+        let mut entry = Self::acquire(app, kind, binding).await?;
         if let Err(reason) = inference::check_enabled(app, kind, binding) {
             entry.status = "failed";
             return Err(reason);
@@ -765,21 +780,24 @@ pub async fn configure(app: &AppHandle) {
 
 // HTTP speech needs the voice resolver in the main window. Desktop speech has already resolved it.
 pub(crate) async fn dispatch(app: &AppHandle, request: &Value, inspect: bool) -> Reply {
-    if request["kind"] == "tts" {
+    let inference = Inference::parse(request)?;
+    if inference.kind() == "tts" {
         speech(app, request, inspect).await
     } else {
-        inference::execute(app, request, inspect).await
+        inference::execute(app, &inference, inspect).await
     }
 }
 
 pub(crate) async fn infer(app: &AppHandle, input: &Value, inspect: bool) -> Reply {
-    let kind = input["kind"].as_str().ok_or("invalidConfiguration")?;
-    let model = input["model"].as_str().ok_or("modelNotReady")?;
-    if inspect && kind == "tts" {
-        return inference::execute(app, input, true).await;
-    }
-    let entry = Request::admit(app, kind, model, input).await?;
-    entry.finish(inference::execute(app, input, false).await)
+    let request = Inference::parse(input)?;
+    PendingRequest::run(request.id, async {
+        if inspect && request.kind() == "tts" {
+            return inference::execute(app, &request, true).await;
+        }
+        let entry = Request::admit(app, request.kind(), request.model).await?;
+        entry.finish(inference::execute(app, &request, false).await)
+    })
+    .await
 }
 
 pub async fn handle(app: &AppHandle, ch: &str, args: &[Value]) -> Reply {
@@ -809,18 +827,26 @@ pub async fn handle(app: &AppHandle, ch: &str, args: &[Value]) -> Reply {
         }
         "model-gateway:chat" => {
             let model = input["model"].as_str().ok_or("modelNotReady")?;
-            let entry = Request::admit(app, "llm", model, input).await?;
+            let entry =
+                PendingRequest::run(input["id"].as_str(), Request::admit(app, "llm", model))
+                    .await?;
             entry.finish(crate::language::handle(app, ch, input).await)
         }
         "model-gateway:cancel" => {
             if let Some(id) = input.as_str() {
-                if let Some(tx) = PENDING
-                    .lock()
-                    .map_err(|_| "modelNotReady")?
-                    .get_mut(id)
-                    .and_then(Option::take)
-                {
-                    let _ = tx.send(());
+                if let Some(sender) = PENDING.lock().map_err(|_| "modelNotReady")?.get_mut(id) {
+                    if let Some(tx) = sender.take() {
+                        let _ = tx.send(());
+                    }
+                    return Ok(Value::Null);
+                }
+                let mut voices = VOICE_REQUESTS.lock().map_err(|_| "ttsUnavailable")?;
+                let grant = voices
+                    .iter()
+                    .find(|(_, voice)| voice.caller_id.as_deref() == Some(id))
+                    .map(|(permit, _)| permit.clone());
+                if let Some(grant) = grant {
+                    voices.remove(&grant);
                     return Ok(Value::Null);
                 }
             }
@@ -853,19 +879,49 @@ pub async fn handle(app: &AppHandle, ch: &str, args: &[Value]) -> Reply {
                     .as_str()
                     .is_some_and(|s| s.starts_with("resource:") || s == "cloud:mimo-v2.5-tts") =>
         {
-            inference::execute(app, input, false).await
+            let request = Inference::parse(input)?;
+            let grant = args.get(1).unwrap_or(&Value::Null);
+            speech_provider::execute(
+                grant,
+                request.model,
+                inference::execute(app, &request, false),
+            )
+            .await
+        }
+        "model-gateway:voice-scope" => {
+            speech_provider::handle(app, input, speech_provider::Action::Scope).await
+        }
+        "model-gateway:voice-library" => {
+            let request = args.get(1).ok_or("invalidConfiguration")?;
+            speech_provider::handle(app, input, speech_provider::Action::Library(request)).await
+        }
+        "model-gateway:speech-provider" => {
+            let request = args.get(1).ok_or("invalidConfiguration")?;
+            let permit = args.get(2).ok_or("ttsUnavailable")?;
+            speech_provider::handle(
+                app,
+                input,
+                speech_provider::Action::Synthesize(permit, request),
+            )
+            .await
         }
         "model-gateway:speech-begin" => {
             let model = input["model"]
                 .as_str()
                 .filter(|s| s.starts_with("cloud:"))
                 .ok_or("modelNotReady")?;
-            let entry = Request::admit(app, "tts", model, input).await?;
-            let id = entry.id.clone();
-            VOICE_REQUESTS
-                .lock()
-                .map_err(|_| "ttsUnavailable")?
-                .insert(id.clone(), entry);
+            let caller_id = input["id"].as_str();
+            let entry = PendingRequest::run(caller_id, Request::admit(app, "tts", model)).await?;
+            let grant = SpeechGrant::new(model)?;
+            let id = grant.id().to_owned();
+            VOICE_REQUESTS.lock().map_err(|_| "ttsUnavailable")?.insert(
+                id.clone(),
+                VoiceRequest {
+                    request: entry,
+                    caller_id: caller_id.map(str::to_owned),
+                    _grant: grant,
+                },
+            );
             let lease = id.clone();
             tauri::async_runtime::spawn(async move {
                 tokio::time::sleep(Duration::from_secs(300)).await;
@@ -877,12 +933,12 @@ pub async fn handle(app: &AppHandle, ch: &str, args: &[Value]) -> Reply {
         }
         "model-gateway:speech-end" => {
             let id = input.as_str().ok_or("invalidConfiguration")?;
-            if let Some(mut entry) = VOICE_REQUESTS
+            if let Some(mut voice) = VOICE_REQUESTS
                 .lock()
                 .map_err(|_| "ttsUnavailable")?
                 .remove(id)
             {
-                entry.status = if args.get(1).is_some_and(|v| *v == true) {
+                voice.request.status = if args.get(1).is_some_and(|v| *v == true) {
                     "completed"
                 } else {
                     "failed"

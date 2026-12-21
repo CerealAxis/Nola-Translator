@@ -4,20 +4,21 @@ from __future__ import annotations
 
 import asyncio
 from collections.abc import Callable, Iterable
-from dataclasses import dataclass
 from hashlib import blake2s
 import re
 import sys
 import unicodedata
-from typing import Any, Literal, Protocol
+from typing import Any, Protocol
 
 if sys.platform == "win32":
     import pyaudiowpatch as pyaudio
 
 from ..debug_log import exception_fields, write as write_debug
-
-
-DeviceKind = Literal["systemOutput", "microphone"]
+from .device_types import (
+    AudioDeviceRecord as AudioDeviceRecord,
+    AudioDeviceUnavailableError as AudioDeviceUnavailableError,
+    DeviceKind as DeviceKind,
+)
 
 
 class PyAudioBackend(Protocol):
@@ -26,22 +27,6 @@ class PyAudioBackend(Protocol):
     def get_loopback_device_info_generator(self) -> Iterable[dict[str, Any]]: ...
     def get_default_wasapi_loopback(self) -> dict[str, Any]: ...
     def terminate(self) -> None: ...
-
-
-@dataclass(frozen=True, slots=True)
-class AudioDeviceRecord:
-    device_id: str
-    backend_index: int
-    name: str
-    kind: DeviceKind
-    is_default: bool
-    sample_rate: int
-    channels: int
-    endpoint: str = ""
-
-
-class AudioDeviceUnavailableError(RuntimeError):
-    """The user's selected device doesn't exist right now."""
 
 
 def enumerate_audio_devices() -> list[AudioDeviceRecord]:

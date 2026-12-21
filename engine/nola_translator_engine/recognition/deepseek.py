@@ -1,7 +1,7 @@
 """DeepSeek accepts a complete WAV per VAD segment and returns one final transcript."""
 
 from ..protocol import ModelSelection
-from .aliyun import CloudRecognitionError
+from .contracts import CloudRecognitionError
 from .minimax import MiniMaxRecognizer, _Segment, _wav
 
 

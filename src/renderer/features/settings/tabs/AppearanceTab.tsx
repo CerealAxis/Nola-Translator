@@ -13,8 +13,8 @@ import { useI18n } from '@/i18n'
 import { sessionStore, stores, updateSettings, useStore } from '@/store'
 import { reportSettingsFailure } from '../settingsErrorChannel'
 import { SettingsRow } from '../SettingsRow'
-import { SettingGroup, SettingSwitch, SettingTabs } from '../SettingsPage'
-import type { SettingsPanelProps } from '../SettingsPage'
+import { SettingGroup, SettingSwitch, SettingTabs } from '../SettingsControls'
+import type { SettingsPanelProps } from '../SettingsControls'
 
 export function ResetCaptionAppearanceButton() {
   const { t } = useI18n()

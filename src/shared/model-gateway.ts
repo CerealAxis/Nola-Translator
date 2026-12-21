@@ -187,15 +187,14 @@ export function gatewayStartupHint(code?: string) {
   if (code === 'EADDRINUSE') return 'gateway.startupPortHint' as const
   return 'gateway.startupRetryHint' as const
 }
-type DesktopApi = import('./bridge').NolaTranslatorApi
 
 export interface ModelGatewayApi {
-  infer?: DesktopApi['directModel']
-  stream?: DesktopApi['streamLanguageModel']
-  cancel?: DesktopApi['cancelLanguageModel']
-  probe?: DesktopApi['probeCloudModel']
-  resolveAudio?: DesktopApi['resolveLanguageModelAudio']
-  onStream?: DesktopApi['onLanguageModelStream']
+  infer?(request: import('./agent-workspace').DirectModelRequest, inspect?: boolean): Promise<import('./agent-workspace').DirectModelResult>
+  stream?(request: import('./language-model').LanguageModelStreamRequest): Promise<void>
+  cancel?(id: string): Promise<void>
+  probe?(request: import('./cloud-model-tools').CloudModelProbeRequest): Promise<{ audio?: string }>
+  resolveAudio?(result: import('./language-model').LanguageModelAudioResult): Promise<void>
+  onStream?(callback: (event: import('./language-model').LanguageModelStreamEvent) => void): () => void
   snapshot(): Promise<ModelGatewaySnapshot>
   start(): Promise<ModelGatewaySnapshot>
   stop(): Promise<ModelGatewaySnapshot>

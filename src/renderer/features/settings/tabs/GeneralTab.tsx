@@ -14,8 +14,8 @@ import type { UiLanguagePreference } from '@/i18n'
 import { updateSettings } from '@/store'
 import { GITHUB_PROXY_AUTO, GITHUB_PROXY_DEFAULT, GITHUB_PROXY_NODES, GITHUB_PROXY_OFF, findGithubProxyNode } from '../../../../shared/github-proxies'
 import { findPypiMirrorNode, findPytorchWheelMirrorNode, PYPI_MIRROR_AUTO, PYPI_MIRROR_NODES, PYPI_MIRROR_OFF, PYTORCH_WHEEL_MIRROR_AUTO, PYTORCH_WHEEL_MIRROR_OFF, PYTORCH_WHEEL_MIRRORS } from '../../../../shared/pypi-mirrors'
-import { SettingGroup, SettingSelect, SettingSwitch } from '../SettingsPage'
-import type { PickerOption, SettingsPanelProps } from '../SettingsPage'
+import { SettingGroup, SettingSelect, SettingSwitch } from '../SettingsControls'
+import type { PickerOption, SettingsPanelProps } from '../SettingsControls'
 
 export function GeneralTab({ settings }: SettingsPanelProps) {
   const { t, uiLanguage, setLanguage } = useI18n()

@@ -117,15 +117,22 @@ mod vault {
         let bytes = STANDARD
             .decode(raw)
             .map_err(|_| "CREDENTIAL_DECRYPT_FAILED")?;
-        String::from_utf8(protect(&bytes, false)?).map_err(|_| "CREDENTIAL_DECRYPT_FAILED".into())
+        let decrypted = protect(&bytes, false).map_err(|_| "CREDENTIAL_DECRYPT_FAILED")?;
+        String::from_utf8(decrypted).map_err(|_| "CREDENTIAL_DECRYPT_FAILED".into())
     }
 }
 
 #[cfg(not(windows))]
 mod vault {
     use super::*;
+    use std::{collections::BTreeMap, path::Path};
+
     pub fn access(app: &AppHandle, key: &str, write: Option<&str>) -> Result<String, String> {
-        let name = format!("{}:{}", app.state::<Desktop>().root.display(), key);
+        access_root(&app.state::<Desktop>().root, key, write)
+    }
+
+    fn access_root(root: &Path, key: &str, write: Option<&str>) -> Result<String, String> {
+        let name = format!("{}:{}", root.display(), key);
         let entry =
             keyring::Entry::new("com.nola-translator.app", &name).map_err(|e| e.to_string())?;
         let result = match write {
@@ -138,11 +145,45 @@ mod vault {
             other => other.map_err(|e| e.to_string()),
         }
     }
+
+    pub(crate) fn restore(
+        root: &Path,
+        credentials: &BTreeMap<String, String>,
+        commit_location: impl FnOnce() -> Result<(), String>,
+    ) -> Result<(), String> {
+        let mut imported = Vec::new();
+        let result = (|| {
+            for (key, value) in credentials.iter().filter(|(_, value)| !value.is_empty()) {
+                let key = if key == "openai" {
+                    if credentials.contains_key("cloud") {
+                        continue;
+                    }
+                    "cloud"
+                } else {
+                    key.as_str()
+                };
+                if !access_root(root, key, None)?.is_empty() {
+                    return Err("DATA_BACKUP_LOCATION".into());
+                }
+                access_root(root, key, Some(value))?;
+                imported.push(key);
+            }
+            commit_location()
+        })();
+        if result.is_err() {
+            for key in imported {
+                let _ = access_root(root, key, Some(""));
+            }
+        }
+        result
+    }
 }
 
 pub use vault::access;
 #[cfg(windows)]
 pub use vault::protect;
+#[cfg(not(windows))]
+pub(crate) use vault::restore as restore_credentials;
 pub fn get(app: &AppHandle, key: &str) -> Result<String, String> {
     vault::access(app, key, None)
 }
@@ -250,61 +291,6 @@ pub fn profile(app: &AppHandle, id: &str) -> Result<(Value, String), String> {
         json!({"endpoint":mt["cloudEndpoint"],"model":mt["cloudModel"],"apiFormat":mt["cloudApiFormat"]}),
         get(app, &key)?,
     ))
-}
-
-pub fn apply_credentials(app: &AppHandle, config: &mut Value) -> Result<(), String> {
-    let saved = settings(app);
-    if let Some(key) = match config["recognitionProvider"].as_str() {
-        Some("aliyun") => Some("aliyun-asr"),
-        Some("minimax") => Some("minimax-asr"),
-        Some("deepseek") => Some("deepseek-asr"),
-        _ => None,
-    } {
-        let token = get(app, key)?;
-        if token.is_empty() {
-            return Err("CLOUD_RECOGNITION_CREDENTIAL_MISSING".into());
-        }
-        let opts = &mut config["recognitionOptions"];
-        if !opts.is_null() && !opts.is_object() {
-            return Err("INVALID_ARGUMENT".into());
-        }
-        if let Some(map) = opts.as_object_mut() {
-            map.remove("endpoint");
-            let field = match key {
-                "aliyun-asr" => "aliyunAsrEndpoint",
-                "minimax-asr" => "minimaxEndpoint",
-                _ => "",
-            };
-            if let Some(endpoint) = saved["recognition"][field]
-                .as_str()
-                .filter(|s| !s.is_empty())
-            {
-                map.insert("endpoint".into(), json!(endpoint));
-            }
-        }
-        opts["apiKey"] = json!(token);
-    }
-    if config["translationProvider"] == "cloud" {
-        let id = config["translationBinding"]
-            .as_str()
-            .and_then(|b| b.strip_prefix("mt-custom:"))
-            .unwrap_or("");
-        let (mut opts, key) = profile(app, id)?;
-        opts["apiKey"] = json!(key);
-        config["translationOptions"] = opts;
-    }
-    if config["fallbackTranslationProvider"] == "cloud" {
-        let fallback = &saved["translation"]["fallback"];
-        if fallback["provider"] != "cloud" {
-            return Err("invalidConfiguration".into());
-        }
-        config["fallbackTranslationOptions"] = json!({
-            "endpoint": fallback["cloudEndpoint"], "model": fallback["cloudModel"],
-            "apiFormat": fallback["cloudApiFormat"], "contextWindow": fallback["cloudContextWindow"],
-            "maxOutputTokens": fallback["cloudMaxOutputTokens"], "apiKey": get(app, "fallback-cloud")?,
-        });
-    }
-    Ok(())
 }
 
 fn request(app: &AppHandle, path: &str, post: bool) -> reqwest::RequestBuilder {
@@ -452,7 +438,11 @@ pub async fn handle(app: &AppHandle, ch: &str, args: &[Value]) -> Reply {
             .collect();
         return Ok(json!({"items":items,"nextCursor":page["next_cursor"]}));
     }
-    let session = serde_json::from_str::<Value>(&get(app, "session")?).unwrap_or_default();
+    let session = match get(app, "session") {
+        Ok(raw) => serde_json::from_str::<Value>(&raw).unwrap_or_default(),
+        Err(error) if error == "CREDENTIAL_DECRYPT_FAILED" => Value::Null,
+        Err(error) => return Err(error),
+    };
     let refresh = session["refreshToken"].as_str();
     if ch.starts_with("nola-account:feedback-") {
         let token = access_token(app, refresh.ok_or("FEEDBACK_SIGN_IN_REQUIRED")?).await?;

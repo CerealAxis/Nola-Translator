@@ -9,7 +9,7 @@ const INVALID: &str = "ASSET_INVALID";
 fn sha(data: &[u8]) -> String {
     format!("{:x}", Sha256::digest(data))
 }
-pub(super) fn decode(s: &str) -> Result<Vec<u8>, String> {
+pub(crate) fn decode(s: &str) -> Result<Vec<u8>, String> {
     let data = s.split_once(',').map(|(_, body)| body).unwrap_or(s);
     if data.len() > MAX * 4 / 3 + 4 {
         return Err(INVALID.into());

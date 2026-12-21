@@ -6,7 +6,7 @@ import { getBridge } from '@/store'
 import { obsDefaults, type ObsStyle } from '../../../shared/obs-captions'
 import { sharingLabels } from '../../../shared/sharing-labels'
 import { SettingsRow } from './SettingsRow'
-import { SettingSelect, SettingSwitch, SettingTabs } from './SettingsPage'
+import { SettingSelect, SettingSwitch, SettingTabs } from './SettingsControls'
 import { StyleSliderRow } from './tabs/BrowserTab'
 
 const PRESET_COLORS = ['#F7F7F7', '#D7DEE8', '#87D5FF', '#0D0E10', '#FFFFFF', '#4C9AFF']

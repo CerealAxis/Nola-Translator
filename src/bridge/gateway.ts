@@ -1,6 +1,7 @@
 import { invoke as native } from '@tauri-apps/api/core'
 import { listen } from '@tauri-apps/api/event'
 import { getCurrentWindow } from '@tauri-apps/api/window'
+import { z } from 'zod'
 import { customCredentialSlot, customModelsOf } from '../shared/custom-models'
 import type { ResourceRecord } from '../shared/contracts'
 import { buildConfiguredCloudModels, onDemandLocalModels } from '../shared/model-availability'
@@ -24,13 +25,14 @@ import { voiceInvoke } from './voices'
 
 type Invoke = (channel: string, args: unknown[]) => Promise<unknown>
 const kinds: GatewayCapability[] = ['asr', 'mt', 'tts', 'llm', 'ocr']
+const speechPermitSchema = z.string().uuid()
 let speechListener: Promise<unknown> | undefined
 
 function attachSpeech(invoke: Invoke) {
   if (getCurrentWindow().label !== 'main') return
   return speechListener ??= listen<{ id: string; input: unknown; inspect: boolean }>('model-gateway:speech', async ({ payload }) => {
     const { id, input, inspect } = payload
-    const result = await voiceInvoke('model-gateway:speech', [input, inspect], invoke).catch(() => null)
+    const result = await voiceInvoke('model-gateway:speech', [input, inspect, id], invoke).catch(() => null)
     await native('desktop', { channel: 'model-gateway:speech-result', args: [id, result] })
   })
 }
@@ -173,19 +175,22 @@ export async function gatewayCompletion(...args: Parameters<Stream['assistantCom
 
 // Realtime and external requests already hold a gateway slot when they reach the speech adapter.
 export async function gatewaySpeech(invoke: Invoke, settings: AppSettings, request: DirectModelRequest,
-  route: 'desktop' | 'external' | 'realtime'): Promise<DirectModelResult> {
+  source: { kind: 'desktop' } | { kind: 'external' | 'realtime'; permit: string }): Promise<DirectModelResult> {
   const binding = request.model
   const connection = workspaceSpeechConnection(settings.modelWorkspace, 'tts', binding)
   const model = connection && workspaceSpeechModel(connection, binding)
   if (!connection || !model) {
-    if (route === 'realtime') throw new Error('voiceModelMissing')
-    return invoke(route === 'external' ? 'model-gateway:speech-local' : 'model-gateway:infer', [request, false]) as Promise<DirectModelResult>
+    if (source.kind === 'realtime') throw new Error('voiceModelMissing')
+    if (source.kind === 'external') {
+      return invoke('model-gateway:speech-local', [request, source.permit]) as Promise<DirectModelResult>
+    }
+    return invoke('model-gateway:infer', [request, false]) as Promise<DirectModelResult>
   }
-  if (route !== 'desktop') return synthesize(invoke, connection, model, request)
-  const id = await invoke('model-gateway:speech-begin', [{ model: binding, id: request.id }])
+  if (source.kind !== 'desktop') return synthesize(invoke, connection, model, request, source.permit)
+  const id = speechPermitSchema.parse(await invoke('model-gateway:speech-begin', [{ model: binding, id: request.id }]))
   let completed = false
   try {
-    const result = await synthesize(invoke, connection, model, request)
+    const result = await synthesize(invoke, connection, model, request, id)
     completed = true
     return result
   } finally {

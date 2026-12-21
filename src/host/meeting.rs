@@ -1,6 +1,6 @@
 use crate::{
     auth,
-    engine::{backend, response, Workers},
+    engine::{backend, response},
     realtime::relay,
     settings, stores, Desktop, Reply,
 };
@@ -13,6 +13,7 @@ use uuid::Uuid;
 
 #[derive(Default)]
 struct Meeting {
+    capture: Option<tokio::sync::RwLockWriteGuard<'static, ()>>,
     id: String,
     surface: String,
     mode: Value,
@@ -25,8 +26,10 @@ struct Meeting {
 }
 static CURRENT: LazyLock<Mutex<Meeting>> = LazyLock::new(Default::default);
 
-pub async fn active() -> bool {
-    !CURRENT.lock().await.id.is_empty()
+pub fn active() -> bool {
+    CURRENT
+        .try_lock()
+        .map_or(true, |state| state.capture.is_some())
 }
 
 pub(crate) fn headers(
@@ -36,7 +39,9 @@ pub(crate) fn headers(
     translation_binding: Option<&str>,
 ) -> Result<reqwest::RequestBuilder, String> {
     if pipeline["kind"] == "s2s" {
-        let model = pipeline["s2s_model"].as_str().ok_or("invalidConfiguration")?;
+        let model = pipeline["s2s_model"]
+            .as_str()
+            .ok_or("invalidConfiguration")?;
         return crate::gateway::s2s_headers(app, req, model);
     }
     let saved = settings(app);
@@ -140,6 +145,7 @@ impl Meeting {
             }
         }
         self.id.clear();
+        self.capture.take();
     }
     fn apply(&mut self, app: &AppHandle, result: Value) -> Reply {
         if result["meeting_id"] != self.id {
@@ -154,7 +160,9 @@ impl Meeting {
                     for row in rows {
                         let seq = row["seq"].as_u64().ok_or("invalidArchive")?;
                         if seq > self.ack[index] {
-                            if let Err(error) = stores::record(&app.state::<Desktop>().root, id, &row["row"]) {
+                            if let Err(error) =
+                                stores::record(&app.state::<Desktop>().root, id, &row["row"])
+                            {
                                 eprintln!("meeting archive: {error}");
                                 write_failed = true;
                                 break;
@@ -281,9 +289,7 @@ pub async fn handle(app: &AppHandle, ch: &str, args: &[Value]) -> Reply {
         "meeting-mode:start" => (),
         _ => return Err("INVALID_ARGUMENT".into()),
     }
-    if !current.id.is_empty() || !app.state::<Workers>().session.lock().await.is_null() {
-        return Err("meeting.busy".into());
-    }
+    let capture = crate::realtime::reserve_capture().ok_or("meeting.busy")?;
     let surface = b
         .as_str()
         .filter(|v| matches!(*v, "meeting" | "game"))
@@ -333,6 +339,7 @@ pub async fn handle(app: &AppHandle, ch: &str, args: &[Value]) -> Reply {
         .timeout(Duration::from_secs(180));
     let mut req = headers(app, req, &first["pipeline"], None)?;
     let mut state = Meeting {
+        capture: Some(capture),
         id: id.clone(),
         surface: surface.to_owned(),
         mode: a.clone(),
@@ -348,7 +355,7 @@ pub async fn handle(app: &AppHandle, ch: &str, args: &[Value]) -> Reply {
             .and_then(|id| Uuid::parse_str(id).ok())
             .ok_or("meeting.modelConfiguration")?
             .to_string();
-        let relay = relay::open(app.clone(), lease.clone()).await?;
+        let relay = relay::open(app.clone(), lease.clone(), &[up, down]).await?;
         req = relay.attach(req);
         state.speech = Some((lease, relay));
     }

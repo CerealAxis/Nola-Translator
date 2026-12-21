@@ -1,5 +1,5 @@
 import { useId, type ReactNode } from 'react'
-import { SettingSelect, type PickerOption } from '../settings/SettingsPage'
+import { SettingSelect, type PickerOption } from '../settings/SettingsControls'
 import { Switch, SwitchThumb } from '@/components/ui/switch'
 import { ChoiceLabel } from '@/components/primitives/ChoiceField'
 import { Card, CardContent } from '@/components/ui/card'

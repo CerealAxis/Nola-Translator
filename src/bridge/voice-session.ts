@@ -2,7 +2,7 @@ import { desktop, type Invoke } from './screen'
 import { track } from './activity'
 import { AssistantRecording } from './voice-recording'
 import { answer, binding, recognize, synthesize, transform, type Job, type Target, type Turn } from './voice-models'
-import { actions, DEFAULT_ASSISTANT, type Action } from '../shared/voice-assistant'
+import { actions, DEFAULT_ASSISTANT, type Action, type AssistantSettings } from '../shared/voice-assistant'
 import type { AppSettings } from '../shared/settings'
 import { resolveUiLanguage, languageName } from '../shared/languages'
 import { voiceError } from '../shared/voice-labels'
@@ -18,6 +18,12 @@ interface Run extends Job {
   spoken: string
   key?: number
 }
+
+export interface VoiceSessionActions {
+  prepareVoiceHandoff: () => Promise<(turns: Turn[]) => void>
+  saveSettings: (settings: AssistantSettings) => Promise<void>
+}
+
 const historyKey = 'nola.voice-assistant.history.v1'
 const noTarget: Target = { window: '', editable: null, truncated: false }
 const sizes = {
@@ -51,7 +57,7 @@ export class VoiceSession {
   private focused = false
   private temporary = false
 
-  constructor(private invoke: Invoke, private settings: AppSettings) {
+  constructor(private invoke: Invoke, private settings: AppSettings, private host: VoiceSessionActions) {
     this.view = {
       seq: Date.now() * 1000, shape: 'hidden', phase: 'preparing', locale: this.locale, theme: settings.theme,
       action: 'input', size: 48, opacity: 100, levels: [], result: '', question: '', target: '',
@@ -496,7 +502,7 @@ export class VoiceSession {
       }
       case 'workbench':
         if (this.chat?.answer) {
-          const { openVoiceThread } = await import('../renderer/features/workbench/voice-handoff')
+          const openVoiceThread = await this.host.prepareVoiceHandoff()
           await desktop('assistant:show-main')
           openVoiceThread([...this.turns, this.chat].map(({ question, answer }) => ({ question, answer })))
           this.idle()
@@ -508,9 +514,8 @@ export class VoiceSession {
         location.hash = '#/voice-input/orb'
         break
       case 'hide': {
-        const { saveAssistant } = await import('./voice-assistant')
         this.temporary = false
-        await saveAssistant({ ...this.config, orb: { ...this.config.orb, enabled: false } })
+        await this.host.saveSettings({ ...this.config, orb: { ...this.config.orb, enabled: false } })
         this.idle()
         break
       }

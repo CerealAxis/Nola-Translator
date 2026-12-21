@@ -39,11 +39,13 @@ fn endpoint(service: &str, configured: &str) -> Result<Url, String> {
     Ok(url)
 }
 
-pub(super) async fn transcribe(app: &AppHandle, input: &Value) -> Reply {
-    let binding = input["model"]
-        .as_str()
-        .and_then(|s| s.strip_prefix("cloud:"))
-        .ok_or("modelNotReady")?;
+pub(super) async fn transcribe(
+    app: &AppHandle,
+    binding: &str,
+    audio: &str,
+    source: Option<&str>,
+) -> Reply {
+    let binding = binding.strip_prefix("cloud:").ok_or("modelNotReady")?;
     let (service, profile) = binding
         .split_once(':')
         .map_or((binding, None), |(id, profile)| (id, Some(profile)));
@@ -70,12 +72,11 @@ pub(super) async fn transcribe(app: &AppHandle, input: &Value) -> Reply {
         return Err("CLOUD_MODEL_KEY_REQUIRED".into());
     }
     let model_id = model["id"].as_str().ok_or("modelNotReady")?;
-    let audio = input["audio"]
-        .as_str()
-        .and_then(|s| s.strip_prefix("data:audio/wav;base64,"))
+    let audio = audio
+        .strip_prefix("data:audio/wav;base64,")
         .filter(|s| !s.is_empty() && s.len() <= 32 * 1024 * 1024)
         .ok_or("invalidAudio")?;
-    let language = input["source"].as_str().unwrap_or("auto");
+    let language = source.unwrap_or("auto");
     let url = endpoint(service, connection["endpoint"].as_str().unwrap_or_default())?;
     let post = Client::builder()
         .redirect(reqwest::redirect::Policy::none())

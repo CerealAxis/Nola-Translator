@@ -1,6 +1,6 @@
 mod assets;
-mod provider;
 use crate::Reply;
+pub(crate) use assets::decode as decode_asset;
 use rusqlite::{params, Connection, OptionalExtension};
 use serde_json::{json, Value};
 use std::{fs, path::Path};
@@ -260,9 +260,6 @@ fn finish(
 pub async fn handle(app: &AppHandle, root: &Path, channel: &str, args: &[Value]) -> Reply {
     let get = |i: usize| args.get(i).unwrap_or(&Value::Null);
     let (a, b, c) = (get(0), get(1), get(2));
-    if matches!(channel, "voices:scope" | "voices:provider") {
-        return provider::handle(app, a, b).await;
-    }
     let mut db = open(root)?;
     let root = &root.join("voices");
     match channel {

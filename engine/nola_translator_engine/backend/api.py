@@ -84,6 +84,21 @@ from .meeting import Meeting, MeetingRequest, MeetingPauseRequest, _error as mee
 _CLIENT_FRAME = TypeAdapter(WsClientFrame)
 _DIRECT_REQUEST = TypeAdapter(DirectInferenceRequest)
 
+
+def describe_direct_inference(spec: dict) -> None:
+    """Publish the schema used by the bounded request-stream reader."""
+    operation = spec["paths"][API_PREFIX + "/gateway/infer"]["post"]
+    if "requestBody" in operation:
+        return
+    schema = _DIRECT_REQUEST.json_schema(ref_template="#/components/schemas/DirectInference_{model}")
+    spec["components"]["schemas"].update({
+        f"DirectInference_{name}": definition for name, definition in schema.pop("$defs").items()
+    })
+    operation["requestBody"] = {
+        "required": True,
+        "content": {"application/json": {"schema": schema}},
+    }
+
 API_PREFIX = "/api/v2"
 
 

@@ -1,4 +1,4 @@
-import { pcmWavData } from '../renderer/features/workbench/audio-attachment'
+import { pcmWavData } from '../shared/pcm-wav'
 
 /** A release while WebView is still asking for microphone access must not leave a live stream. */
 export class AssistantRecording {

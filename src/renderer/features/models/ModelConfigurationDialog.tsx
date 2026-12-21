@@ -1,6 +1,6 @@
 import { Spinner } from '@/components/ui/spinner'
 import { Combobox } from '@base-ui/react/combobox'
-import { SettingSwitch } from '../settings/SettingsPage'
+import { SettingSwitch } from '../settings/SettingsControls'
 import { ChevronDown, Check, Trash2 } from 'lucide-react'
 import { Dialog, DialogCloseButton, DialogContent, DialogHeader, DialogTitle, DialogFooter } from '@/components/ui/dialog'
 

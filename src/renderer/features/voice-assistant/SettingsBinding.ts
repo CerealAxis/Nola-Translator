@@ -1,22 +1,26 @@
-import { getBridge, stores } from '@/store'
+import { actions, getBridge, stores } from '@/store'
 import { useI18n } from '@/i18n'
 import { reportSettingsFailure } from '../settings/settingsErrorChannel'
 import type { Change } from './SettingsFields'
-import { DEFAULT_ASSISTANT, type Action, type Binding } from '../../../shared/voice-assistant'
+import { DEFAULT_ASSISTANT, type Action, type AssistantSettings, type Binding } from '../../../shared/voice-assistant'
+
+export async function saveAssistantSettings(value: AssistantSettings, base?: AssistantSettings) {
+  const { saveAssistant } = await import('../../../bridge/voice-assistant')
+  await saveAssistant(value, actions.settings.updateSettings, base)
+}
 
 export function useAssistantChange(settings = DEFAULT_ASSISTANT): Change {
   const { t } = useI18n()
   return (patch, onSaved) => {
-    void import('../../../bridge/voice-assistant').then(({ saveAssistant }) =>
-      saveAssistant({ ...settings, ...patch }, settings)
-    ).then(onSaved).catch(cause => reportSettingsFailure(t('suite.actionFailed'), cause))
+    void saveAssistantSettings({ ...settings, ...patch }, settings)
+      .then(onSaved).catch(cause => reportSettingsFailure(t('suite.actionFailed'), cause))
   }
 }
 
 export async function saveBinding(action: Action, binding: Binding) {
   const { saveAssistant } = await import('../../../bridge/voice-assistant')
   const current = stores.settings.getState().settings?.voiceAssistant ?? DEFAULT_ASSISTANT
-  await saveAssistant({ ...current, bindings: { ...current.bindings, [action]: binding } }, current)
+  await saveAssistant({ ...current, bindings: { ...current.bindings, [action]: binding } }, actions.settings.updateSettings, current)
 }
 
 let transitions = Promise.resolve()

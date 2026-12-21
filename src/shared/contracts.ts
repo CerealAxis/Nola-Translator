@@ -1,17 +1,10 @@
 import type { ModelConfiguration } from './model-capabilities'
-import type { CloudApiFormat, FallbackTranslationProvider, NetworkSettings, RecognitionProvider, TranslationProvider } from './settings'
+import type { CloudApiFormat, FallbackTranslationProvider, RecognitionProvider, TranslationProvider } from './settings'
 import type { ComputeSettings, ComputeSnapshot } from './compute'
 
 export const PROTOCOL_VERSION = 1 as const
 
-/**
- * Engine *subprocess* liveness, known only to the main process and never on the wire: the
- * `status` event reports what the engine says about a session, and an engine that is not up has
- * no such language. Lives in `shared/` because the renderer maps it one-to-one; `engine-process.ts`
- * re-exports it rather than redeclaring. `recovering` means a retry is still scheduled, `failed`
- * that the backoff table is exhausted — only `EngineProcess` can tell those apart, and forwarding
- * `state` alone covers `crash` and `fatalError`, which each follow a setState.
- */
+/** Host-owned status of the device and resource worker. */
 export type EngineProcessState = 'stopped' | 'starting' | 'ready' | 'stopping' | 'recovering' | 'failed'
 
 export type AudioSource =
@@ -40,7 +33,7 @@ export type SessionConfig = {
    * takes `workspaceId`/`region`/`model`, MiniMax takes `endpoint`/`model`. The shape matches the
    * engine's `RecognitionOptions`, so a field no provider reads is never written here.
    */
-  recognitionOptions?: { endpoint?: string; workspaceId?: string; region?: string; model?: string; apiKey?: string }
+  recognitionOptions?: { endpoint?: string; workspaceId?: string; region?: string; model?: string }
   compute?: ComputeSettings
   audioSource: AudioSource
   recognitionMode: 'realtime' | 'accurate'
@@ -71,7 +64,6 @@ export type SessionConfig = {
     reasoningEffort?: string
     contextWindow?: number
     maxOutputTokens?: number
-    apiKey?: string
     email?: string
   }
   /** Used only for a failed final caption; credentials are injected by the main process. */
@@ -84,8 +76,6 @@ export type SessionConfig = {
    */
   recognitionBinding?: string
   translationBinding?: string
-  /** Absolute path the engine records this meeting's audio to. Omitted means no audio file. */
-  recordingPath?: string
   browserTimeline?: { epoch: number; videoTimeMs: number; playbackRate: number }
 }
 
@@ -246,35 +236,6 @@ type Envelope<TType extends string> = {
   requestId: string
 }
 
-export type EngineCommand =
-  | (Envelope<'hello'> & { clientVersion: string })
-  | Envelope<'listDevices'>
-  | Envelope<'listComputeDevices'>
-  | Envelope<'listResources'>
-  | (Envelope<'manageResource'> & {
-      resourceId: string
-      action: 'install' | 'remove' | 'cancel' | 'pause' | 'resume'
-      downloadSource?: ModelDownloadSource
-      // Every command that reaches the network carries its own copy, so a settings change
-      // applies to the next request instead of needing an engine restart.
-      network?: NetworkSettings
-    })
-  | (Envelope<'startSession'> & { config: SessionConfig })
-  | (Envelope<'prewarmModels'> & { config: PrewarmConfig })
-  | Envelope<'releaseModels'>
-  | (Envelope<'stopSession'> & { sessionId: string })
-  | (Envelope<'setSessionPaused'> & { sessionId: string; paused: boolean })
-  | (Envelope<'pushAudio'> & { sessionId: string; streamId: string; epoch: number; sequence: number; sampleRate: number; capturedAtMs: number; pcmBase64: string })
-  | (Envelope<'resetStream'> & { sessionId: string; epoch: number; videoTimeMs: number; playbackRate: number })
-  | (Envelope<'finishStream'> & { sessionId: string; epoch: number })
-  /** One diagnostic line for the shared pipeline log; the engine writes it and answers with `debugLogged`. */
-  | (Envelope<'debugLog'> & { layer: string; event: string; data: Record<string, unknown> })
-  | Envelope<'shutdown'>
-  | (Envelope<'searchHubModels'> & { query: string; slot?: 'recognition' | 'translation'; limit?: number; weightFormat?: 'gguf'; cursor?: string; network?: NetworkSettings })
-  | (Envelope<'inspectHubRepo'> & { repo: string; network?: NetworkSettings })
-  | (Envelope<'installHubRepo'> & { repo: string; slot?: 'recognition' | 'translation'; downloadSource?: Exclude<ModelDownloadSource, 'modelscope'>; network?: NetworkSettings })
-  | (Envelope<'configureModel'> & { resourceId: string; configuration: ModelConfiguration })
-
 export type AudioDevice = {
   deviceId: string
   name: string
@@ -372,12 +333,11 @@ export type ResourceSnapshot = {
   resources: ResourceRecord[]
 }
 
-export type EngineErrorCode =
+// Generated from protocol.py by scripts/generate-error-codes.mjs.
+type ProtocolErrorCode =
   | 'invalidMessage'
-  | 'sessionError'
   | 'unsupportedProtocol'
   | 'invalidConfiguration'
-  | 'invalidCredential'
   | 'protocolValidationFailed'
   | 'sessionNotRunning'
   | 'sessionAlreadyRunning'
@@ -387,13 +347,12 @@ export type EngineErrorCode =
   | 'audioDeviceEnumerationFailed'
   | 'audioDeviceUnavailable'
   | 'audioDeviceDisconnected'
-  | 'audioCaptureStartFailed'
   | 'audioBufferOverflow'
-  | 'audioPlaybackUnavailable'
-  | 'gatewayNotRunning'
-  | 'modelNotLoaded'
-  | 'modelMissing'
   | 'modelUnavailable'
+  | 'modelDisabled'
+  | 'modelNotLoaded'
+  | 'gatewayNotRunning'
+  | 'invalidCredential'
   | 'modelLoadFailed'
   | 'modelDependencyMissing'
   | 'modelWeightsInvalid'
@@ -408,15 +367,9 @@ export type EngineErrorCode =
   | 'recognitionOutputLimit'
   | 'recognitionFailed'
   | 'recognitionBufferOverflow'
-  | 'vadUnavailable'
   | 'translationProviderUnavailable'
-  | 'translationFailed'
-  | 'translationRateLimited'
-  | 'translationNetworkUnavailable'
-  | 'translationTimeout'
   | 'translationOutputTooLong'
-  | 'glossaryUnsupported'
-  | 'glossaryBudgetExceeded'
+  | 'translationNetworkUnavailable'
   | 'translationInvalidResponse'
   | 'translationUnsupportedLanguagePair'
   | 'resourceVerificationFailed'
@@ -431,11 +384,25 @@ export type EngineErrorCode =
   | 'integrityCheckFailed'
   | 'installFailed'
   | 'lineTooLarge'
+  | 'internalError'
+
+// The desktop also translates v2 backend events in bridge/backend-error.ts.
+export type EngineErrorCode =
+  | ProtocolErrorCode
+  | 'sessionError'
+  | 'audioCaptureStartFailed'
+  | 'audioPlaybackUnavailable'
+  | 'modelMissing'
+  | 'vadUnavailable'
+  | 'translationFailed'
+  | 'translationRateLimited'
+  | 'translationTimeout'
+  | 'glossaryUnsupported'
+  | 'glossaryBudgetExceeded'
   | 's2sConfigurationMissing'
   | 's2sConnectionLost'
   | 'synthesisFailed'
   | 'playbackUnconfirmed'
-  | 'internalError'
 
 export type EngineEvent =
   | (Envelope<'ready'> & { engineVersion: string; capabilities: string[] })

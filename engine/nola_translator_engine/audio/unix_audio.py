@@ -12,7 +12,7 @@ from pathlib import Path
 from threading import Thread
 from typing import Callable
 
-from .devices import AudioDeviceRecord, AudioDeviceUnavailableError, DeviceKind
+from .device_types import AudioDeviceRecord, AudioDeviceUnavailableError, DeviceKind
 
 
 def _identifier(kind: DeviceKind, endpoint: str) -> str:

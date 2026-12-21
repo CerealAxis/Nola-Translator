@@ -30,6 +30,7 @@ from ..models.ocr_catalog import (COMIC_DETECTOR_IDS, COMIC_DETECTOR_SPECS_BY_ID
                                   PPOCRV6_IDS, PPOCRV6_DETECTORS, PPOCRV6_SMALL_DETECTOR_ID,
                                   LAMA_ONNX_ID, LAMA_MANGA_ONNX_ID, ANGLENET_ID,
                                   COMIC_FONT_CLASSIFIER_ID, COMIC_YUZU_FONT_ID)
+from ..models.ocr_state import STATE_FILE as STATE_FILE, ocr_state_path, read_ocr_state as read_ocr_state
 from ..protocol import NetworkSettings, ResourceRecord
 from ..translation.onnx_causal import open_onnx_session
 from ..debug_log import exception_fields, write as write_diagnostic
@@ -40,7 +41,6 @@ from .gateway.vision import VisionAdapter
 MAX_IMAGE_BYTES = 12 * 1024 * 1024
 MAX_IMAGE_PIXELS = 12_000_000
 MAX_BLOCKS = 256
-STATE_FILE = ".screen-ocr-state.json"
 _nvml_lock = threading.Lock()
 _nvml_state: dict = {"initialized": False, "library": None, "device": None}
 
@@ -110,46 +110,6 @@ class OcrInstallRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
     network: NetworkSettings | None = None
     source: Literal["huggingface", "hf-mirror", "modelscope"] | None = None
-
-
-def _process_running(pid: int) -> bool:
-    if pid <= 0:
-        return False
-    if os.name != "nt":
-        os.kill(pid, 0)
-        return True
-    # os.kill(pid, 0) generates a console event on Windows; query the process instead.
-    import ctypes
-    from ctypes import wintypes
-
-    kernel = ctypes.WinDLL("kernel32", use_last_error=True)
-    kernel.OpenProcess.argtypes = [wintypes.DWORD, wintypes.BOOL, wintypes.DWORD]
-    kernel.OpenProcess.restype = wintypes.HANDLE
-    kernel.GetExitCodeProcess.argtypes = [wintypes.HANDLE, ctypes.POINTER(wintypes.DWORD)]
-    kernel.CloseHandle.argtypes = [wintypes.HANDLE]
-    handle = kernel.OpenProcess(0x1000, False, pid)
-    if not handle:
-        return False
-    try:
-        code = wintypes.DWORD()
-        return bool(kernel.GetExitCodeProcess(handle, ctypes.byref(code))) and code.value == 259
-    finally:
-        kernel.CloseHandle(handle)
-
-
-def read_ocr_state(model_root: Path, resource_id: str = OCR_RESOURCE_ID) -> dict:
-    """Share operation progress with the existing model-resource process."""
-    try:
-        state_file = STATE_FILE if resource_id == OCR_RESOURCE_ID else f".screen-ocr-{resource_id}-state.json"
-        state = json.loads((model_root / state_file).read_text(encoding="utf-8"))
-        if not isinstance(state, dict):
-            return {}
-        pid = int(state.pop("pid"))
-        if pid != os.getpid() and not _process_running(pid):
-            return {}
-        return state
-    except (OSError, ValueError, KeyError, TypeError):
-        return {}
 
 
 def decode_image(data_url: str):
@@ -390,7 +350,7 @@ class ScreenOcr:
 
     def _publish(self, **state) -> None:
         self._state = state
-        target = self.root / (STATE_FILE if self.spec.model_id == OCR_RESOURCE_ID else f".screen-ocr-{self.spec.model_id}-state.json")
+        target = ocr_state_path(self.root, self.spec.model_id)
         staging = None
         try:
             self.root.mkdir(parents=True, exist_ok=True)

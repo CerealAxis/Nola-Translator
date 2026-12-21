@@ -4,14 +4,16 @@ import { getCurrentWindow } from '@tauri-apps/api/window'
 import { z } from 'zod'
 import { BackendSession, type BackendConnection } from './backend-session-core'
 import { byteBuffer } from './tts/adapters/sound'
-import type { PlaybackAck } from '../renderer/bridge/realtime-playback'
+import type { PlaybackAck } from './realtime-playback'
 import type { EngineEvent, SessionConfig } from '../shared/contracts'
+import { sessionConfigSchema } from '../shared/schemas'
+import { isModelEnabled, quickGatewayBinding, sceneModelBinding } from '../shared/model-policy'
 import type { GlossaryDocument } from '../shared/glossary'
 import { activeRules, type TextProcessingConfig } from '../shared/text-processing'
 import { realtimeGlossarySnapshot } from '../shared/realtime-glossary'
 import { realtimeWordRulesSnapshot, type WordRulesDocument } from '../shared/word-rules'
 import { mapSessionConfig, mapBrowserSessionConfig, type BackendSessionConfig } from '../shared/session-mapping'
-import { REALTIME_S2S_MODELS, type AppSettings } from '../shared/settings'
+import { NO_TRANSLATION_LANGUAGE, REALTIME_S2S_MODELS, type AppSettings } from '../shared/settings'
 import { defaultDesktopS2s } from '../shared/live-translation'
 import { resolveSessionModelBindings, normalizeModelBinding } from '../shared/model-gateway'
 import { translationOptionsFor, fallbackTranslationFieldsOf } from '../shared/cloud-config'
@@ -123,7 +125,7 @@ export async function prepareSpeech(config: BackendSessionConfig, settings: AppS
 }
 
 export async function meetingRelay(invoke: Invoke, settings: AppSettings, routes: BackendSessionConfig[]) {
-  await setup(invoke)
+  await bootRealtime(invoke)
   const lease = crypto.randomUUID()
   const voices = new Map<string, SpeechSession>()
   for (const config of routes) {
@@ -137,7 +139,9 @@ export async function meetingRelay(invoke: Invoke, settings: AppSettings, routes
 }
 
 async function relay(invoke: Invoke, session: SpeechSession | Map<string, SpeechSession>, payload: unknown) {
-  const { language, text } = z.object({ language: z.string().min(1).max(32), text: z.string().min(1).max(64000) }).parse(payload)
+  const { language, text, permit } = z.object({
+    language: z.string().min(1).max(32), text: z.string().min(1).max(64000), permit: z.string().uuid(),
+  }).parse(payload)
   const route = session instanceof Map ? session.get(language) : session
   if (!route) throw new Error('ttsRelayScopeMismatch')
   const { config, settings } = route
@@ -150,11 +154,44 @@ async function relay(invoke: Invoke, session: SpeechSession | Map<string, Speech
     id: crypto.randomUUID(), kind: 'tts', model: voice.modelBinding, text, target: language,
     voice: conditioning.kind === 'preset' || conditioning.kind === 'provider-voice' ? conditioning.voiceId : '',
     voiceRef: voice.voiceRef, conditioning, controls: voice.controls, output: voice.output, audio,
-  }, 'realtime')
+  }, { kind: 'realtime', permit })
   return result.audio
 }
 
-function setup(invoke: Invoke) {
+const overlayIntent = sessionConfigSchema.pick({
+  audioSource: true, sourceLanguage: true, targetLanguages: true,
+  recognitionBinding: true, translationBinding: true, speechModelId: true,
+  allowIntermediateTranslation: true, intermediateTranslationIntervalMs: true,
+})
+
+async function overlayConfig(invoke: Invoke, input: unknown): Promise<SessionConfig> {
+  const intent = overlayIntent.parse(input)
+  const settings = await storeInvoke('app:get-settings', [], invoke) as AppSettings
+  const outputMode = settings.translation.targetLanguage === NO_TRANSLATION_LANGUAGE
+    ? 'source' : settings.realtime?.outputMode === 'speech' ? 'speech' : 'translation'
+  const s2sModel = outputMode === 'source' ? null : settings.realtime?.quickS2sModel === undefined
+    ? defaultDesktopS2s(settings) : settings.realtime.quickS2sModel
+  const binding = (kind: 'asr' | 'mt' | 'tts', requested?: string) => {
+    const selected = normalizeModelBinding(kind, requested)
+    const inherited = quickGatewayBinding(settings, kind)
+    const localFallback = inherited === undefined && selected.startsWith('resource:') && isModelEnabled(settings, kind, selected)
+    if (!selected || (selected !== (inherited ?? sceneModelBinding(settings, kind)) && !localFallback)) throw new Error('modelNotReady')
+    return selected
+  }
+  const speech = outputMode === 'speech'
+  const voice = speech && !s2sModel ? binding('tts', intent.speechModelId) : undefined
+  return {
+    ...intent, outputMode, s2sModel, recognitionMode: 'realtime',
+    recognitionBinding: s2sModel ? undefined : binding('asr', intent.recognitionBinding),
+    translationBinding: s2sModel || outputMode === 'source' ? undefined : binding('mt', intent.translationBinding),
+    speechModelId: voice, speechVoiceRef: voice ? synthesisVoiceRef(settings, voice) : undefined,
+    speechOutputDeviceId: speech ? settings.realtime?.speechOutputDeviceId : undefined,
+    speechTargetLanguage: speech && intent.targetLanguages.includes(settings.realtime?.speechTargetLanguage ?? '')
+      ? settings.realtime?.speechTargetLanguage : undefined,
+  }
+}
+
+export function bootRealtime(invoke: Invoke, startOverlay?: (config: SessionConfig) => Promise<unknown>) {
   const refresh = () => {
     if (desktop || browser || meetingVoices.size) void syncGlossary(invoke).catch(console.error)
   }
@@ -163,6 +200,11 @@ function setup(invoke: Invoke) {
     listen<string>('realtime:meeting-release', ({ payload }) => { meetingVoices.delete(payload) }),
     listen<[string, string, string, unknown[]]>('realtime:request', async ({ payload: [id, lease, channel, args] }) => {
       try {
+        if (channel === 'overlay:start-session' && startOverlay) {
+          const config = await overlayConfig(invoke, args[0])
+          await invoke('realtime:reply', [id, await startOverlay(config)])
+          return
+        }
         const current = [desktop, browser].find(s => s?.lease === lease)
           ?? (channel === 'synthesize' ? meetingVoices.get(lease) : undefined)
         if (!current) throw new Error('sessionNotRunning')
@@ -204,7 +246,7 @@ async function mapping(client: BackendSession, config: BackendSessionConfig, set
 
 async function start(invoke: Invoke, config: BackendSessionConfig, isBrowser: boolean) {
   if (isBrowser ? browser : desktop) throw new Error('sessionAlreadyRunning')
-  await setup(invoke)
+  await bootRealtime(invoke)
   const settings = await storeInvoke('app:get-settings', [], invoke) as AppSettings
   const lease = crypto.randomUUID()
   const instance = await invoke('realtime:instance', []) as { pid: number; instanceId: string }
@@ -285,7 +327,9 @@ async function start(invoke: Invoke, config: BackendSessionConfig, isBrowser: bo
 }
 
 export async function realtimeInvoke(channel: string, args: unknown[], invoke: Invoke): Promise<unknown> {
-  if (getCurrentWindow().label !== 'main') return invoke(channel, args)
+  const label = getCurrentWindow().label
+  if (label === 'overlay' && channel === 'engine:start-session') return invoke('overlay:start-session', [overlayIntent.parse(args[0])])
+  if (label !== 'main') return invoke(channel, args)
   const [a, b, c] = args
   if (channel === 'engine:start-session') {
     const config = await storeInvoke(channel, args, async (name, data) => name === channel ? data[0] : invoke(name, data))
