@@ -29,7 +29,7 @@ import { DownloadSourceTabs } from '../DownloadSourceTabs'
 import { ModelConfigurationDialog, ModelLanguageSelect } from '../ModelConfigurationDialog'
 import { SettingsRow } from '../../settings/SettingsRow'
 import { descriptionKeyOf, paramsOf } from '../ModelCard'
-import { visualModelName, visualModelDescription, visualSeriesOf } from '../visual-model-display'
+import { visualModelName, visualSeriesOf } from '../visual-model-display'
 import { ModelMark } from '../modelBrand'
 import { familyOf } from '../modelFamily'
 import { FamilyModelSelect } from '../FamilyModelSelect'
@@ -186,9 +186,9 @@ export function LocalDownloadDialog({ family, installed, onClose, onInstall, bus
   const variants = family.records.filter(option => (showAllVariants || installed.has(option.resourceId) || canInstall(option, busyIds)) && previewEngine(option) === engine
     && (!showScales || paramsOf(option) === scale))
   const engines = family.engines.filter(option => choices.some(record => previewEngine(record) === option))
-  const familyId = familyOf(record)
+  const familyId = visualSeriesOf(record)?.key ?? familyOf(record)
   const descriptionKey = familyId === 'other' ? descriptionKeyOf(record) : `models.familyDescriptions.${familyId}` as const
-  const description = visualModelDescription(record, language) ?? (descriptionKey ? t(descriptionKey) : undefined)
+  const description = descriptionKey ? t(descriptionKey) : undefined
   const entry = modelImportEntry(record.resourceId)
   const sources = entry ? downloadSourcesFor(record.resourceId) : []
   const activeSource = downloadSourceFor(record.resourceId, source) ?? DEFAULT_MODEL_DOWNLOAD_SOURCE

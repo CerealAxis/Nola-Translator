@@ -99,7 +99,7 @@ export function TtsVoiceConfiguration({ rows, onChange, selected, onSelect, capa
     }}>
       <Field><FieldLabel htmlFor={uid + '-id'}>Voice ID</FieldLabel><Input id={uid + '-id'} value={editing.voice.id} maxLength={512} onValueChange={id => setEditing({ ...editing, voice: editId(editing.voice, id) })} /></Field>
       <Field><FieldLabel htmlFor={uid + '-name'}>{text('name')}</FieldLabel><Input id={uid + '-name'} value={editing.voice.name} maxLength={256} onValueChange={name => setEditing({ ...editing, voice: { ...editing.voice, name } })} /></Field>
-      <ModelLanguageSelect compact hideArrow genericChinese label={text('supportedLanguages')} value={editing.voice.languages ?? []} codes={codes} onChange={languages => setEditing({ ...editing, voice: { ...editing.voice, languages: languages.length ? languages : undefined, languageConfigured: languages.length > 0 } })} />
+      <ModelLanguageSelect hideArrow genericChinese label={text('supportedLanguages')} value={editing.voice.languages ?? []} codes={codes} onChange={languages => setEditing({ ...editing, voice: { ...editing.voice, languages: languages.length ? languages : undefined, languageConfigured: languages.length > 0 } })} />
 
     </ModelEditorDialog>}
   </>

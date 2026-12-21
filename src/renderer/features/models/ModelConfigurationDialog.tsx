@@ -36,20 +36,19 @@ export interface ModelLanguageSelectProps {
   codes: readonly string[]
   onChange: (value: string[]) => void
   multiple?: boolean
-  compact?: boolean
   hideArrow?: boolean
   genericChinese?: boolean
   /** Allow browsing supported languages without changing them. */
   readOnly?: boolean
 }
 
-export function ModelLanguageSelect({ label, value, codes, onChange, multiple = true, readOnly = false, genericChinese = false, compact = false, hideArrow = false }: ModelLanguageSelectProps) {
+export function ModelLanguageSelect({ label, value, codes, onChange, multiple = true, readOnly = false, genericChinese = false, hideArrow = false }: ModelLanguageSelectProps) {
   const { language, t } = useI18n()
   const name = (code: string) => modelLanguageName(code, language, genericChinese)
   const ariaLabel = typeof label === 'string' ? label : undefined
   const labels = value.map(name)
   const options = <>
-    <Combobox.Trigger className="select__trigger" data-size={compact ? 'sm' : 'default'} aria-label={ariaLabel}>
+    <Combobox.Trigger className="select__trigger" data-size="default" aria-label={ariaLabel}>
       <span className="select__value">{selectionSummary(t, labels, 'languages') ?? t('modelConfig.selectLanguages')}</span>
       {!hideArrow && <ChevronDown aria-hidden="true" />}
     </Combobox.Trigger>

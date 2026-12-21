@@ -3,13 +3,11 @@ import type { ResourceRecord } from '../../../shared/contracts'
 import type { InferenceEngine } from '../../../shared/model-engines'
 import { isEngineAvailable } from './engine-availability'
 
-export type ModelFit = 'recommended' | 'tryable' | 'notRecommended' | 'backendUnavailable'
+export type ModelFit = 'recommended' | 'backendUnavailable'
 export type ModelFitEngine = InferenceEngine | 'opencv'
 
 const MB = 1024 * 1024
 const EXTRA_HEADROOM_MB = 1024
-const MAX_TRYABLE_SHORTFALL_MB = 2048
-const MIN_TRYABLE_MEMORY_RATIO = 0.8
 
 type FitRecord = Pick<ResourceRecord, 'provider' | 'downloadBytes' | 'installedBytes'>
   & Partial<Pick<ResourceRecord, 'resourceId' | 'kind'>>
@@ -62,32 +60,24 @@ function cpuCapacity(snapshot: ComputeSnapshot): Capacity {
   return deviceCapacity(snapshot.devices.find(device => device.id === 'cpu'))
 }
 
-function minimumTryableMemoryMb(estimate: number): number {
-  return Math.max(estimate * MIN_TRYABLE_MEMORY_RATIO, estimate - MAX_TRYABLE_SHORTFALL_MB)
-}
-
-function memoryFit(capacity: Capacity, estimate: number, required: number): ModelFit {
-  if (capacity.state === 'unknown') return 'tryable'
-  if (capacity.state === 'unavailable' || capacity.mb < minimumTryableMemoryMb(estimate)) return 'notRecommended'
-  return capacity.mb < required + EXTRA_HEADROOM_MB ? 'tryable' : 'recommended'
+function meetsRecommendedMemory(capacity: Capacity, required: number): boolean {
+  return capacity.state === 'known' && capacity.mb >= required + EXTRA_HEADROOM_MB
 }
 
 function automaticCapacity(gpus: readonly ComputeSnapshot['devices'][number][], snapshot: ComputeSnapshot,
-  estimate: number, required: number, allowCpuFallback: boolean): Capacity {
+  required: number, allowCpuFallback: boolean): Capacity {
   const capacities = gpus.map(deviceCapacity)
   const known = capacities.filter((capacity): capacity is Extract<Capacity, { state: 'known' }> =>
     capacity.state === 'known')
   const best = known.length ? known.reduce((highest, item) => item.mb > highest.mb ? item : highest) : undefined
   if (best && best.mb >= required) return best
   if (capacities.some(capacity => capacity.state === 'unknown')) return { state: 'unknown' }
-  if (best && best.mb >= minimumTryableMemoryMb(estimate)) return best
-  return allowCpuFallback ? cpuCapacity(snapshot) : best ?? { state: 'unavailable' }
+  return allowCpuFallback ? cpuCapacity(snapshot) : { state: 'unavailable' }
 }
 
 function acceleratorCapacity(record: FitRecord, snapshot: ComputeSnapshot, engine: InferenceEngine,
-  compute: ComputeSettings, estimate: number, runtimeBackend?: string): Capacity {
+  compute: ComputeSettings, required: number, runtimeBackend?: string): Capacity {
   if (engine === 'llama' && compute.gpuLayers === 0) return cpuCapacity(snapshot)
-  const required = estimate + compute.reservedVramMb
   const translation = record.kind === 'translationModel'
   const preferred = translation ? compute.translationDevice : compute.recognitionDevice
   const gpus = snapshot.devices.filter(device => supportsGpu(device, engine, translation, runtimeBackend))
@@ -100,7 +90,7 @@ function acceleratorCapacity(record: FitRecord, snapshot: ComputeSnapshot, engin
       if (capacity.state !== 'known' || capacity.mb >= required) return capacity
     }
   }
-  return automaticCapacity(gpus, snapshot, estimate, required, compute.allowCpuFallback)
+  return automaticCapacity(gpus, snapshot, required, compute.allowCpuFallback)
 }
 
 function isQwen3TtsPyTorch(record: FitRecord, engine: ModelFitEngine): boolean {
@@ -232,7 +222,7 @@ export function runtimeReady(record: FitRecord, engine: ModelFitEngine,
 }
 
 function availableCapacity(record: FitRecord, snapshot: ComputeSnapshot, engine: ModelFitEngine,
-  compute: ComputeSettings, local: RuntimeSnapshot['local'] | null | undefined, estimate: number): Capacity {
+  compute: ComputeSettings, local: RuntimeSnapshot['local'] | null | undefined, required: number): Capacity {
   if (engine === 'opencv') return cpuCapacity(snapshot)
   if (engine === 'pytorch' && (record.provider === 'pp-ocrv6-pytorch'
     || record.provider === 'manga-ocr-pytorch' || record.provider === 'lama')) {
@@ -242,67 +232,53 @@ function availableCapacity(record: FitRecord, snapshot: ComputeSnapshot, engine:
     const runtime = local?.crisp
     const usesAccelerator = runtime?.status === 'ready' && runtime.gpuAvailable && runtime.backend !== 'cpu'
     return usesAccelerator
-      ? acceleratorCapacity(record, snapshot, engine, compute, estimate, runtime.backend)
+      ? acceleratorCapacity(record, snapshot, engine, compute, required, runtime.backend)
       : cpuCapacity(snapshot)
   }
-  return acceleratorCapacity(record, snapshot, engine, compute, estimate)
+  return acceleratorCapacity(record, snapshot, engine, compute, required)
 }
 
 function onnxModelFit(record: FitRecord, compute: ComputeSettings, snapshot: ComputeSnapshot | null | undefined,
-  providers: readonly string[] | undefined): ModelFit {
-  if (!providers) return 'tryable'
+  providers: readonly string[] | undefined): ModelFit | null {
+  if (!providers) return null
   const cpuOnly = record.provider === 'haas-onnx' || record.provider === 'whisper-onnx' || record.provider === 'moss-asr-onnx' || record.provider === 'moss-tts-onnx'
     || (record.kind === 'translationModel' && compute.translationDevice === 'cpu')
     || (record.kind === 'ttsModel' && compute.recognitionDevice === 'cpu')
   // Match execution_provider_candidates in the engine. TensorRT and CUDA use the same memory.
-  const backends = ([
+  const primaryBackend = ([
     ['cuda', 'CUDAExecutionProvider'],
     ['coreml', 'CoreMLExecutionProvider'],
     ['webgpu', 'WebGpuExecutionProvider', 'WebGPUExecutionProvider'],
     ['directml', 'DmlExecutionProvider'],
     ['openvino', 'OpenVINOExecutionProvider'],
     ['qnn', 'QNNExecutionProvider'],
-  ] as const).filter(([, ...aliases]) => !cpuOnly && aliases.some(provider => providers.includes(provider)))
-    .map(([backend]) => backend)
-  const cpuFallback = cpuOnly || !backends.length || (record.kind !== 'translationModel' && record.kind !== 'ttsModel')
-    || compute.allowCpuFallback
-  const usesCpu = cpuFallback && providers.includes('CPUExecutionProvider')
-  if (!backends.length && !usesCpu) return 'backendUnavailable'
+  ] as const).find(([, ...aliases]) => !cpuOnly && aliases.some(provider => providers.includes(provider)))?.[0]
+  if (!primaryBackend && !providers.includes('CPUExecutionProvider')) return 'backendUnavailable'
+  if (!snapshot) return null
   const estimate = estimatedVramMb(record, 'onnx', compute)
-  if (!snapshot || estimate === null) return 'tryable'
-  const candidates = backends.map(backend => {
-    const devices = snapshot.devices.filter(device => device.backend === backend)
-    // The execution provider does not expose its chosen adapter through compute inventory.
-    return { capacity: devices.length === 1 ? deviceCapacity(devices[0]) : { state: 'unknown' } as const,
-      required: estimate + compute.reservedVramMb }
-  })
-  if (usesCpu) {
-    candidates.push({ capacity: cpuCapacity(snapshot), required: estimate })
-  }
-  for (const [index, { capacity, required }] of candidates.entries()) {
-    const fit = memoryFit(capacity, estimate, required)
-    if (fit !== 'notRecommended') return index === 0 ? fit : 'tryable'
-  }
-  return 'notRecommended'
+  if (estimate === null) return null
+  if (!primaryBackend) return meetsRecommendedMemory(cpuCapacity(snapshot), estimate) ? 'recommended' : null
+  // The execution provider does not expose its chosen adapter through compute inventory.
+  const devices = snapshot.devices.filter(device => device.backend === primaryBackend)
+  if (devices.length !== 1) return null
+  return meetsRecommendedMemory(deviceCapacity(devices[0]), estimate + compute.reservedVramMb) ? 'recommended' : null
 }
 
-/** Unknown inventory stays neutral; confirmed missing runtimes and insufficient memory do not. */
 export function modelFit(record: FitRecord,
   engine: ModelFitEngine, compute: ComputeSettings, snapshot?: ComputeSnapshot | null,
-  local?: RuntimeSnapshot['local'] | null): ModelFit {
+  local?: RuntimeSnapshot['local'] | null): ModelFit | null {
   const ready = runtimeReady(record, engine, local)
   if (ready === false) return 'backendUnavailable'
   if (engine === 'onnx') return onnxModelFit(record, compute, snapshot, local?.onnx?.executionProviders)
-  if (!snapshot || (ready === null && !local)) return 'tryable'
+  if (!snapshot || !local || (ready === null && engine !== 'opencv')) return null
   const qwenAsrCuda = qwen3AsrUsesCuda(record, engine, compute, snapshot)
   if (isQwen3AsrPyTorch(record, engine) && compute.quantization !== 'auto'
-    && compute.quantization !== 'none' && !qwenAsrCuda) return 'notRecommended'
-  if (qwenAsrCuda && local?.engine.bitsAndBytesCompatible !== true) return 'notRecommended'
+    && compute.quantization !== 'none' && !qwenAsrCuda) return null
+  if (qwenAsrCuda && local?.engine.bitsAndBytesCompatible !== true) return null
   const estimate = estimatedVramMb(record, engine,
     isQwen3AsrPyTorch(record, engine) && !qwenAsrCuda ? { ...compute, quantization: 'none' } : compute)
-  if (estimate === null) return 'tryable'
+  if (estimate === null) return null
   const required = estimate + compute.reservedVramMb
-  const available = availableCapacity(record, snapshot, engine, compute, local, estimate)
-  const fit = memoryFit(available, estimate, required)
-  return fit === 'recommended' && ready === null && engine !== 'opencv' ? 'tryable' : fit
+  const available = availableCapacity(record, snapshot, engine, compute, local, required)
+  return meetsRecommendedMemory(available, required) ? 'recommended' : null
 }

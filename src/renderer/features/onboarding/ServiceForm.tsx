@@ -37,23 +37,23 @@ export interface ServiceProps {
 }
 
 const providers = {
-  aliyun: { Logo: Bailian, hint: 'aliyunHint', tag: 'streaming', url: 'https://bailian.console.aliyun.com/cn-beijing?tab=globalset#/efm/api_key' },
-  minimax: { Logo: MiniMax, hint: 'minimaxHint', tag: 'segmented', url: 'https://platform.minimaxi.com/console/access?tab=api-keys' },
-  'edge-tts': { Logo: Microsoft, hint: 'edgeHint', tag: 'noKey' },
-  'openai-tts-api': { Logo: OpenAI, hint: 'openaiSpeechHint', tag: 'api', url: 'https://platform.openai.com/api-keys' },
-  'minimax-tts': { Logo: MiniMax, hint: 'minimaxSpeechHint', tag: 'api', url: 'https://platform.minimaxi.com/console/access?tab=api-keys' },
-  'gemini-tts': { Logo: Gemini, hint: 'geminiSpeechHint', tag: 'api', url: 'https://aistudio.google.com/app/apikey' },
-  mimo: { Logo: XiaomiMiMo, hint: 'mimoTtsHint', tag: 'api' },
-  'deepseek-tts': { Logo: DeepSeek, hint: 'deepseekSpeechHint', tag: 'api', url: 'https://platform.deepseek.com/api_keys' },
-  mymemory: { Logo: () => <img src={myMemoryIcon} alt="" className="size-5 shrink-0" />, hint: 'memoryHint', tag: 'noKey' },
-  microsoft: { Logo: Microsoft, hint: 'microsoftHint', tag: 'noKey' },
-  google: { Logo: Google, hint: 'googleHint', tag: 'noKey' },
-  'index-translate': { Logo: Bilibili, hint: 'indexHint', tag: 'noKey' },
-  openai: { Logo: OpenAI, hint: 'openaiHint', tag: 'api', url: 'https://platform.openai.com/api-keys' },
-  deepseek: { Logo: DeepSeek, hint: 'deepseekHint', tag: 'api', url: 'https://platform.deepseek.com/api_keys' },
-  'deepseek-ocr': { Logo: DeepSeek, hint: 'screenOcrHint', tag: 'api', url: 'https://platform.deepseek.com/api_keys' },
-  moonshot: { Logo: Kimi, hint: 'kimiHint', tag: 'api', url: 'https://platform.kimi.com/console/api-keys' },
-  gemini: { Logo: Gemini, hint: 'geminiHint', tag: 'api', url: 'https://aistudio.google.com/app/apikey' },
+  aliyun: { Logo: Bailian, hint: 'cloudAsr', tag: 'streaming', url: 'https://bailian.console.aliyun.com/cn-beijing?tab=globalset#/efm/api_key' },
+  minimax: { Logo: MiniMax, hint: 'cloudAsr', tag: 'segmented', url: 'https://platform.minimaxi.com/console/access?tab=api-keys' },
+  'edge-tts': { Logo: Microsoft, hint: 'cantoneseTts', tag: 'noKey' },
+  'openai-tts-api': { Logo: OpenAI, hint: 'cloudTts', tag: 'api', url: 'https://platform.openai.com/api-keys' },
+  'minimax-tts': { Logo: MiniMax, hint: 'cantoneseTts', tag: 'api', url: 'https://platform.minimaxi.com/console/access?tab=api-keys' },
+  'gemini-tts': { Logo: Gemini, hint: 'cloudTts', tag: 'api', url: 'https://aistudio.google.com/app/apikey' },
+  mimo: { Logo: XiaomiMiMo, hint: 'mimoTts', tag: 'api' },
+  'deepseek-tts': { Logo: DeepSeek, hint: 'cantoneseTts', tag: 'api', url: 'https://platform.deepseek.com/api_keys' },
+  mymemory: { Logo: () => <img src={myMemoryIcon} alt="" className="size-5 shrink-0" />, hint: 'memory', tag: 'noKey' },
+  microsoft: { Logo: Microsoft, hint: 'cloudTranslation', tag: 'noKey' },
+  google: { Logo: Google, hint: 'cloudTranslation', tag: 'noKey' },
+  'index-translate': { Logo: Bilibili, hint: 'indexTranslation', tag: 'noKey' },
+  openai: { Logo: OpenAI, hint: 'multilingualChat', tag: 'api', url: 'https://platform.openai.com/api-keys' },
+  deepseek: { Logo: DeepSeek, hint: 'chineseEnglishChat', tag: 'api', url: 'https://platform.deepseek.com/api_keys' },
+  'deepseek-ocr': { Logo: DeepSeek, hint: 'unspecified', tag: 'api', url: 'https://platform.deepseek.com/api_keys' },
+  moonshot: { Logo: Kimi, hint: 'chineseEnglishChat', tag: 'api', url: 'https://platform.kimi.com/console/api-keys' },
+  gemini: { Logo: Gemini, hint: 'multilingualChat', tag: 'api', url: 'https://aistudio.google.com/app/apikey' },
 } as const
 
 function providerId(id: string) {
@@ -126,12 +126,10 @@ function ServiceCards({ slot, plan, configuration, change, resources, drafts, ch
         const tag = disabled ? t('onboarding.unsupportedLanguage') : configured ? t('gateway.cloudConfigured')
           : id === recommended ? t('onboarding.recommended') : info && t(`onboarding.${info.tag}`)
         const title = online ? name : localModelTitle(name)
-        const engine = !online && name.includes(' · ') ? name.split(' · ')[1] : undefined
-        const hint = online ? slot === 'mt' && providerId(id) === 'deepseek' ? 'deepseekTranslationHint'
-          : slot === 'asr' && providerId(id) === 'deepseek' ? 'deepseekAsrHint' : info?.hint
+        const provider = providerId(id)
+        const hint = online ? slot === 'mt' && (provider === 'deepseek' || provider === 'openai') ? 'cloudTranslation'
+          : slot === 'asr' && provider === 'deepseek' ? 'cloudAsr' : info?.hint
           : localModelHints[id as keyof typeof localModelHints]
-        const detail = hint === 'mimoTtsHint' ? t('models.mimoTtsHint') : configured && preset && slot !== 'asr' ? options[id]
-          : hint ? t(`onboarding.${hint}`) : label
         return <Fragment key={id}>
           <ToggleGroupItem value={id} disabled={disabled}>
             <span className="flex items-center gap-2">
@@ -140,7 +138,7 @@ function ServiceCards({ slot, plan, configuration, change, resources, drafts, ch
               <span className="type-body font-semibold truncate">{title}</span>
               {tag && <Badge className="ml-auto" variant="secondary" data-recommended={id === recommended}>{tag}</Badge>}
             </span>
-            <span className="type-muted text-muted-foreground">{engine && `${engine} · `}{detail}</span>
+            <span className="type-muted text-muted-foreground">{t(`onboarding.cardLanguages.${hint ?? 'unspecified'}`)}</span>
           </ToggleGroupItem>
           {id === current && setupProvider(id) &&
             <Credentials id={id} draft={drafts[id] ?? {}} change={patch => changeDraft(id, patch)} />}
