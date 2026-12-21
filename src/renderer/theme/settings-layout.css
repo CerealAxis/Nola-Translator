@@ -114,6 +114,10 @@
   gap: var(--description-gap);
 }
 
+.settings-row__label:only-child {
+  grid-column: 1 / -1;
+}
+
 .settings-row__control {
   display: flex;
   justify-content: flex-end;

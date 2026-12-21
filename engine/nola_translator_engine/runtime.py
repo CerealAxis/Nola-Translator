@@ -1003,8 +1003,7 @@ class EngineRuntime:
             if self._loaded_model_key is not None:
                 await self._unload_session_models()
             await self._configure_device_plan(command)
-        # Free VRAM already excludes resident models; keep their placement instead of
-        # charging the same weights against the remaining budget a second time.
+        # Keep the existing placement while both resident devices remain present.
         if config.targetLanguages and (local_translation or isinstance(command, StartSessionCommand)):
             if config.translationProvider == "recognition":
                 self.fallback_translation_provider = None

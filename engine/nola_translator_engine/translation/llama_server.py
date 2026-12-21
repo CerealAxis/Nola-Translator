@@ -4,7 +4,7 @@ from __future__ import annotations
 from collections import deque
 import re
 import threading
-from ..compute import LLAMA_EXECUTABLE, ComputeDevice, ComputeOptions, cpu_threads
+from ..compute import LLAMA_EXECUTABLE, ComputeDevice, ComputeOptions, cpu_threads, model_memory_mb, probe_devices
 from ..debug_log import log_exception, write as write_debug
 
 import asyncio
@@ -229,13 +229,33 @@ class LlamaServerManager:
             self._ready = False
 
     def configure_compute(self, device: ComputeDevice, options: ComputeOptions) -> None:
-        # Free VRAM and probe scores change while weights are resident; only launch arguments
-        # can invalidate the server, not a fresh inventory of the same physical device.
-        identity = lambda item: None if item is None else (item.id, item.backend, item.llamaDevice, item.llamaDeviceNative)
+        identity = lambda item: None if item is None else (item.id, item.backend, item.llamaDevice, item.llamaDeviceNative, item.totalMemoryMb)
         if identity(self._selected_device) != identity(device) or self._compute != options:
             self._ready = False
         self._selected_device = device
         self._compute = options.model_copy(deep=True)
+
+    def _planned_gpu_layers(self, gguf: Path, device: ComputeDevice) -> int | str:
+        if device.totalMemoryMb <= 0:
+            return 1
+        from ..local_models import _gguf_metadata
+
+        context = self._compute.contextSize * self.parallel_requests
+        options = self._compute.model_copy(update={"contextSize": context})
+        workspace_mb = 512 + context / 4
+        projector_mb = self.mmproj_path.stat().st_size / 2**20 if self.mmproj_path else 0
+        budget_mb = device.totalMemoryMb - options.reservedVramMb - workspace_mb - projector_mb
+        if budget_mb <= 0:
+            return 0
+        weights_mb = model_memory_mb(gguf, "llama.cpp", options) - workspace_mb
+        if budget_mb >= weights_mb:
+            return "all"
+        metadata = _gguf_metadata(gguf)
+        blocks = metadata.get(f"{metadata.get('general.architecture')}.block_count")
+        if not isinstance(blocks, int) or blocks < 1:
+            return 1
+        # Use the average weight per transformer block for partial offload.
+        return math.floor(blocks * budget_mb / weights_mb)
 
     @property
     def offloaded_layers(self) -> int | None:
@@ -320,11 +340,20 @@ class LlamaServerManager:
         self.fallback_reason = None
         thread_count = cpu_threads(self._compute.cpuThreads)
         failures: list[str] = []
-        # llama.cpp picks the GPU layer count from the available device and VRAM; a failed start falls back to CPU.
-        selected_cpu = self._selected_device is not None and self._selected_device.id == "cpu"
-        gpu_layers = "auto" if self._compute.gpuLayers == -1 else self._compute.gpuLayers
-        attempts = [(0 if selected_cpu else gpu_layers, timeout_s)]
-        if not selected_cpu and gpu_layers != 0 and self._compute.allowCpuFallback:
+        device = self._selected_device
+        gpu_layers = 0 if device is not None and device.id == "cpu" else self._compute.gpuLayers
+        if self.mmproj_path is not None and not self.mmproj_path.is_file():
+            raise LlamaServerError("缺少配套 mmproj 多模态投影器")
+        if gpu_layers == -1:
+            if device is None:
+                devices, _, _ = await asyncio.to_thread(probe_devices, llama_dir)
+                device = max((item for item in devices if item.llamaDevice is not None),
+                             key=lambda item: (item.score, item.totalMemoryMb), default=None)
+            gpu_layers = await asyncio.to_thread(self._planned_gpu_layers, gguf, device) if device else 0
+            if device and gpu_layers == 0 and not self._compute.allowCpuFallback:
+                raise LlamaServerError("设备显存总容量不足，无法卸载模型层")
+        attempts = [(gpu_layers, timeout_s)]
+        if gpu_layers != 0 and self._compute.allowCpuFallback:
             attempts.append((0, None if timeout_s is None else timeout_s * 2))
         for ngl, attempt_timeout in attempts:
             self._logs.clear()
@@ -344,8 +373,7 @@ class LlamaServerManager:
                 "-tb", str(thread_count),
                 "--split-mode", "none",
                 "--main-gpu", "0",
-                "--fit", "on",
-                "--fit-target", str(self._compute.reservedVramMb),
+                "--fit", "off",
                 "--flash-attn", self._compute.flashAttention,
                 "--jinja",
                 # llama.cpp server README: skip its default empty inference run.
@@ -353,12 +381,10 @@ class LlamaServerManager:
             ]
             if ngl == 0:
                 args.extend(["--device", "none"])
-            elif self._selected_device and self._selected_device.llamaDevice:
-                args.extend(["--device", self._selected_device.llamaDevice])
+            elif device and device.llamaDevice:
+                args.extend(["--device", device.llamaDevice])
             child_env = dict(os.environ)
             if self.mmproj_path is not None:
-                if not self.mmproj_path.is_file():
-                    raise LlamaServerError("缺少配套 mmproj 音频编码器")
                 args.extend(["--mmproj", str(self.mmproj_path)])
                 if ngl == 0:
                     args.append("--no-mmproj-offload")
@@ -368,10 +394,10 @@ class LlamaServerManager:
                 args.extend(["--override-kv", f"tokenizer.ggml.eos_token_id=int:{self._eos_token_id}"])
             if self.model_alias is not None:
                 args.extend(["--alias", self.model_alias])
-            if ngl != 0 and self._selected_device and self._selected_device.backend == "openvino":
+            if ngl != 0 and device and device.backend == "openvino":
                 # b11532 chooses its native OpenVINO device via this variable, not --device.
                 # Source: ggml/src/ggml-openvino/ggml-openvino.cpp device descriptions.
-                native = self._selected_device.llamaDeviceNative
+                native = device.llamaDeviceNative
                 if not native:
                     raise LlamaServerError("OpenVINO 设备缺少原生标识，请重新检查计算设备")
                 child_env["GGML_OPENVINO_DEVICE"] = native

@@ -1,3 +1,4 @@
+import { useDeferredDelete } from '@/components/primitives/deferred-delete'
 import { EmptyState } from '@/components/ui/empty'
 import { getBridge } from '@/store'
 import { llmPreviewCopy } from './llm-preview-copy'
@@ -61,6 +62,7 @@ export interface CloudDetailsProps {
   connection: Connection
   creating: boolean
   onSave: (connection: Connection, edit?: 'connection' | 'models') => void | Promise<void>
+  onRemoveModel: (id: string) => Promise<void>
   onCancel: () => void
   saving?: boolean
   storedKey?: boolean
@@ -112,7 +114,7 @@ export function CloudSourceHeader({ connection, onIdentityChange, disabled, chil
   </header>
 }
 
-export function CloudDetails({ connection, creating, onSave, onCancel, saving, storedKey, production }: CloudDetailsProps) {
+export function CloudDetails({ connection, creating, onSave, onRemoveModel, onCancel, saving, storedKey, production }: CloudDetailsProps) {
   const { language, t } = useI18n()
   const copy = useCloudPreviewCopy()
   const notifyModelFailure = useCloudModelFailure()
@@ -146,7 +148,8 @@ export function CloudDetails({ connection, creating, onSave, onCancel, saving, s
   const [fetchingModels, setFetchingModels] = useState(false)
   const listRequest = useRef<AbortController | null>(null)
   useEffect(() => () => listRequest.current?.abort(), [])
-  const [removal, setRemoval] = useState('')
+  const { pendingIds, deferDelete } = useDeferredDelete('cloudModels:' + connection.id, t)
+  const visibleModels = draft.models.filter(model => !pendingIds.has(model.id))
   const llm = connection.capability === 'LLM'
   const speechAccount = connection.service === 'aliyun' && !llm
   const live = liveService(connection.service)
@@ -287,7 +290,7 @@ export function CloudDetails({ connection, creating, onSave, onCancel, saving, s
         <div className="cpv-actions">
           {llm && <Button variant="secondary" size="sm" disabled={saving || fetchingModels} aria-busy={fetchingModels}
             onClick={() => void fetchModels()}><Download data-icon="inline-start" />{fetchingModels ? copy('fetchingModels') : copy('fetchModels')}</Button>}
-          {canAddModel && <Button variant="secondary" size="sm" disabled={saving || fetchingModels} onClick={() => { setEditor({}); setRemoval('') }}><Plus />{copy('addModel')}</Button>}
+          {canAddModel && <Button variant="secondary" size="sm" disabled={saving || fetchingModels} onClick={() => setEditor({})}><Plus />{copy('addModel')}</Button>}
         </div>
       </div>
       {modelList && <CloudModelListDialog connection={draft} models={modelList} creating={creating} onClose={() => setModelList(null)}
@@ -301,7 +304,7 @@ export function CloudDetails({ connection, creating, onSave, onCancel, saving, s
         onSave={model => void saveModel({ id: model.id, name: model.name, llm: model, profileId: activeModel?.profileId, enabled: activeModel?.enabled ?? true }, editor.modelId)} />}
       {editor && !llm && <PresetModelEditor key={editor.modelId ?? 'new'} connection={draft} model={activeModel}
         onSave={model => saveModel(model, editor.modelId)} onCancel={() => setEditor(null)} />}
-      {draft.models.length ? <ul>{draft.models.map(model => <li key={model.id}>
+      {visibleModels.length ? <ul>{visibleModels.map(model => <li key={model.id}>
         <div className="cpv-model-info">
           <Tooltip><TooltipTrigger render={<span className="type-body" />}>{model.name || model.id}</TooltipTrigger><TooltipContent>{model.id}</TooltipContent></Tooltip>
           {presetVoiceId(model.tts?.defaultVoiceRef) && <span className="cpv-model-tags"><TooltipHint content={t('workbench.voice')}><Badge variant="outline">{presetVoiceId(model.tts?.defaultVoiceRef)}</Badge></TooltipHint></span>}
@@ -313,22 +316,17 @@ export function CloudDetails({ connection, creating, onSave, onCancel, saving, s
           </span>}
         </div>
         <div className="cpv-actions">
-          {removal === model.id ? <>
-            <span className="type-small">{copy('confirmRemoval')}</span>
-            <Button variant="secondary" size="sm" onClick={() => setRemoval('')}>{t('common.cancel')}</Button>
-            <Button variant="danger" size="sm" disabled={saving} onClick={async () => {
-              try {
-                if (!await updateModels(draft.models.filter(row => row.id !== model.id))) return
-                setRemoval('')
-              } catch { /* The parent displays the save error. */ }
-            }}>{t('common.confirm')}</Button>
-          </> : <>
             <CloudModelTest key={JSON.stringify([model.id, model.profileId, model.tts?.defaultVoiceRef, connection.endpoint, connection.protocol, connection.workspace, connection.region])}
               connection={connection} model={model} disabled={Boolean(creating || saving)} />
             <Button variant="bare" size="icon-sm" disabled={fetchingModels} tooltip={copy('editModel')} aria-label={copy('editModel') + ' ' + model.id} onClick={() => setEditor({ modelId: model.id })}><Pencil /></Button>
-            <Button variant="bare" size="icon-sm" tooltip={t('modelsSettingsUi.deleteModel')} aria-label={t('modelsSettingsUi.deleteModel') + ' ' + model.id} onClick={() => setRemoval(model.id)}><Trash2 /></Button>
+            <Button variant="bare" size="icon-sm" tooltip={t('modelsSettingsUi.deleteModel')} aria-label={t('modelsSettingsUi.deleteModel') + ' ' + model.id} onClick={() => {
+              if (creating) {
+                void updateModels(draftRef.current.models.filter(item => item.id !== model.id))
+                return
+              }
+              void deferDelete([model.id], () => onRemoveModel(model.id), model.name || model.id)
+            }}><Trash2 /></Button>
             <Switch checked={model.enabled} disabled={saving} aria-label={t('workbench.enable') + ' ' + model.id} onCheckedChange={enabled => void saveModel({ ...model, enabled }, model.id)}><SwitchThumb /></Switch>
-          </>}
         </div>
       </li>)}</ul> : <EmptyState icon={Box} label={copy('noModels')} />}
     </section>

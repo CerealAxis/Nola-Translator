@@ -11,6 +11,7 @@ use std::{
     fs,
     io::{self, Write},
     path::{Path, PathBuf},
+    time::{Duration, SystemTime},
 };
 use tauri::{AppHandle, Emitter, Manager};
 use tauri_plugin_dialog::DialogExt;
@@ -460,13 +461,13 @@ fn storage(app: &AppHandle, location: Option<PathBuf>) -> Reply {
         json!({"activePath":ctx.storage,"configuredPath":path,"restartRequired":ctx.storage!=path,"usedBytes":bytes}),
     )
 }
-fn inventory(app: &AppHandle, clean: Option<&str>) -> Reply {
+fn inventory(app: &AppHandle, clean: Option<(&str, SystemTime)>) -> Reply {
     let ctx = app.state::<Desktop>();
     let mut usage = json!({});
     let mut clearable = json!({"logs":0,"cache":0});
     let mut freed = 0;
     for &(name, kind) in ENTRIES {
-        if clean.is_some_and(|k| kind != k) {
+        if clean.is_some_and(|(k, _)| kind != k) {
             continue;
         }
         let base = if kind == "models" {
@@ -491,12 +492,22 @@ fn inventory(app: &AppHandle, clean: Option<&str>) -> Reply {
             if (category == "logs" && path != system::log_path(app) && relative.ends_with(".jsonl"))
                 || (category == "cache"
                     && !relative.starts_with("cache/tmp/")
-                    && !relative.starts_with("cache/session-journal/"))
+                    && !relative.starts_with("cache/session-journal/")
+                    && !relative.starts_with("cache/.downloads/"))
             {
                 clearable[category] =
                     json!(clearable[category].as_u64().unwrap_or_default() + bytes);
-                if clean == Some(category) && fs::remove_file(path).is_ok() {
-                    freed += bytes
+                if let Some((kind, cutoff)) = clean {
+                    let unchanged = fs::symlink_metadata(&path).is_ok_and(|meta| {
+                        meta.is_file()
+                            && !linked(&meta)
+                            && meta.len() == bytes
+                            && meta.modified().is_ok_and(|time| time < cutoff)
+                            && meta.created().is_ok_and(|time| time < cutoff)
+                    });
+                    if kind == category && unchanged && fs::remove_file(&path).is_ok() {
+                        freed += bytes;
+                    }
                 }
             }
         }
@@ -567,8 +578,19 @@ pub async fn handle(app: &AppHandle, ch: &str, args: &[Value]) -> Reply {
     let context = app.clone();
     let result = tokio::task::spawn_blocking(move || match channel.as_str() {
         "desktop-data:snapshot" => inventory(&context, None),
-        "desktop-data:clear-cache" => inventory(&context, Some("cache")),
-        "desktop-data:clear-logs" => inventory(&context, Some("logs")),
+        "desktop-data:clear-cache" | "desktop-data:clear-logs" => {
+            let cutoff = input
+                .as_u64()
+                .and_then(|ms| SystemTime::UNIX_EPOCH.checked_add(Duration::from_millis(ms)))
+                .filter(|time| *time <= SystemTime::now())
+                .ok_or("DATA_BACKUP_INVALID")?;
+            let kind = if channel.ends_with("cache") {
+                "cache"
+            } else {
+                "logs"
+            };
+            inventory(&context, Some((kind, cutoff)))
+        }
         "storage:get" => storage(
             &context,
             read_json(

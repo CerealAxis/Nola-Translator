@@ -1,3 +1,4 @@
+import { waitForDeleteUndo } from '@/components/primitives/deferred-delete'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
 import { Button } from '@/components/ui/button'
@@ -10,7 +11,7 @@ import { PageLoading } from '@/components/primitives/PageLoading'
 import type { RecordSelection } from './RecordsTable'
 import { History, SearchX, Search } from 'lucide-react'
 import { ErrorBoundary, PageHeader } from '@/components/primitives'
-import { dismissNotice, notifyError, notifySuccess, notifyWarning } from '@/components/primitives/notify'
+import { dismissNotice, notifyError, notifyWarning } from '@/components/primitives/notify'
 import { useI18n } from '@/i18n'
 import { pathOf, recordPath, useRoute } from '@/routes'
 import { actions, getBridge, isEngineConnected, stores, useStore } from '@/store'
@@ -116,23 +117,10 @@ export function RecordsPage(): ReactNode {
       for (const id of targets) next.delete(id)
       return next
     })
-    const waitForUndo = () => new Promise<boolean>(resolve => {
-      const message = targets.length === 1
-        ? t('records.deletedOne')
-        : t('records.deletedMany', { count: targets.length })
-      const notice = notifySuccess(message, {
-        duration: 10000,
-        action: {
-          label: t('records.undoDelete'),
-          onPress: () => {
-            resolve(false)
-            dismissNotice(notice)
-          },
-        },
-        onRemove: () => resolve(true),
-      })
-    })
-    void actions.meetings.removeMeetings(targets, waitForUndo).then(({ removed, failed }) => {
+    const message = targets.length === 1
+      ? t('records.deletedOne')
+      : t('records.deletedMany', { count: targets.length })
+    void actions.meetings.removeMeetings(targets, () => waitForDeleteUndo(t, message, targets.length)).then(({ removed, failed }) => {
       if (!failed.length) return
       const failedIds = failed.map(({ id }) => id)
       setSelection(current => current === 'all' ? current : new Set([...current, ...failedIds]))

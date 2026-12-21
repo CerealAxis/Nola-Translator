@@ -1,4 +1,6 @@
+import { useDeferredDelete } from '@/components/primitives/deferred-delete'
 import { EmptyState } from '@/components/ui/empty'
+import { notifyError, notifyInfo, notifyWarning } from '@/components/primitives/notify'
 import { useEffect, useRef, useState } from 'react'
 import { Box, Plus, Trash2 } from 'lucide-react'
 import { useI18n } from '@/i18n'
@@ -21,9 +23,10 @@ export function requestChatGptPlan(sourceId: string, action: ChatGptPlanRequest[
   return request({ sourceId, action })
 }
 
-export function ChatGptPlanDetails({ connection, creating, saving, onSave, onCancel }: {
+export function ChatGptPlanDetails({ connection, creating, saving, onSave, onRemoveModel, onCancel }: {
   connection: Connection; creating: boolean; saving: boolean
   onSave: (value: Connection, edit?: 'connection' | 'models') => Promise<void>
+  onRemoveModel: (id: string) => Promise<void>
   onCancel: () => void
 }) {
   const { t } = useI18n()
@@ -44,21 +47,20 @@ export function ChatGptPlanDetails({ connection, creating, saving, onSave, onCan
   const [account, setAccount] = useState<ChatGptPlanResult['account']>()
   const [models, setModels] = useState<ChatGptPlanResult['models']>()
   const [busy, setBusy] = useState<ChatGptPlanRequest['action']>()
-  const [notice, setNotice] = useState('')
   const [needsSignIn, setNeedsSignIn] = useState(false)
-  const [removal, setRemoval] = useState('')
+  const { pendingIds, deferDelete } = useDeferredDelete('cloudModels:' + connection.id, t)
+  const visibleModels = connection.models.filter(model => !pendingIds.has(model.id))
   const id = connection.id
 
   useEffect(() => {
     let active = true
     void requestChatGptPlan(id, 'status').then(result => { if (active) setAccount(result.account) },
-      () => { if (active) setNotice(failed) })
+      cause => { if (active) notifyError(failed, { cause }) })
     return () => { active = false; void requestChatGptPlan(id, 'cancel').catch(() => undefined) }
   }, [id, failed])
 
   const run = async (action: 'sign-in' | 'disconnect' | 'models') => {
     setBusy(action)
-    setNotice('')
     try {
       const result = await requestChatGptPlan(id, action)
       if (action === 'sign-in') {
@@ -69,14 +71,14 @@ export function ChatGptPlanDetails({ connection, creating, saving, onSave, onCan
       } else if (action === 'disconnect') {
         setAccount(undefined)
         setNeedsSignIn(false)
-        if (!result.revocationConfirmed) setNotice(localOnly)
+        if (!result.revocationConfirmed) notifyWarning(localOnly)
         await checkCredential(customCredentialSlot(id))
       } else if (result.models?.length) setModels(result.models)
-      else setNotice(noModels)
+      else notifyInfo(noModels)
     } catch (error) {
       const { code } = normalizeThrownError(error)
       if (code === 'CHATGPT_SIGN_IN_REQUIRED') setNeedsSignIn(true)
-      if (code !== 'CHATGPT_SIGN_IN_CANCELLED') setNotice(code === 'CHATGPT_SIGN_IN_DENIED' ? declined : failed)
+      if (code !== 'CHATGPT_SIGN_IN_CANCELLED') notifyError(code === 'CHATGPT_SIGN_IN_DENIED' ? declined : failed, { cause: error })
     } finally { setBusy(undefined) }
   }
 
@@ -110,7 +112,6 @@ export function ChatGptPlanDetails({ connection, creating, saving, onSave, onCan
         </div>
       </SettingsRow>
       {busy === 'sign-in' && <p role="status" className="type-muted">{waiting}</p>}
-      {notice && <p role="status" className="type-muted">{notice}</p>}
     </div>
     <section className="cpv-models">
       <div className="model-settings__heading">
@@ -119,24 +120,15 @@ export function ChatGptPlanDetails({ connection, creating, saving, onSave, onCan
           <Plus data-icon="inline-start" />{copy('addModel')}
         </Button>
       </div>
-      {connection.models.length ? <ul>{connection.models.map(model => <li key={model.id}>
+      {visibleModels.length ? <ul>{visibleModels.map(model => <li key={model.id}>
         <span className="cpv-model-info type-body">{model.name}</span>
         <div className="cpv-actions">
-          {removal === model.id ? <>
-            <span className="type-small">{copy('confirmRemoval')}</span>
-            <Button variant="secondary" size="sm" onClick={() => setRemoval('')}>{t('common.cancel')}</Button>
-            <Button variant="danger" size="sm" disabled={saving} onClick={() => {
-              void onSave({ ...connection, models: connection.models.filter(item => item.id !== model.id) }, 'models')
-                .then(() => setRemoval('')).catch(() => undefined)
-            }}>{t('common.confirm')}</Button>
-          </> : <>
             <CloudModelTest connection={connection} model={model} disabled={creating || saving || !account?.authorized || needsSignIn || !!busy} />
-            <Button variant="bare" size="icon-sm" disabled={saving} tooltip={t('modelsSettingsUi.deleteModel')} aria-label={t('modelsSettingsUi.deleteModel') + ' ' + model.id} onClick={() => setRemoval(model.id)}><Trash2 /></Button>
+            <Button variant="bare" size="icon-sm" disabled={saving} tooltip={t('modelsSettingsUi.deleteModel')} aria-label={t('modelsSettingsUi.deleteModel') + ' ' + model.id} onClick={() => void deferDelete([model.id], () => onRemoveModel(model.id), model.name)}><Trash2 /></Button>
             <Switch checked={model.enabled} disabled={saving} aria-label={t('workbench.enable') + ' ' + model.id}
               onCheckedChange={enabled => void onSave({ ...connection,
                 models: connection.models.map(item => item.id === model.id ? { ...item, enabled } : item),
               }, 'models').catch(() => undefined)}><SwitchThumb /></Switch>
-          </>}
         </div>
       </li>)}</ul> : <EmptyState icon={Box} label={copy('noModels')} />}
     </section>

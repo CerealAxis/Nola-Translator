@@ -40,10 +40,12 @@ export function DialogDescription(props: DialogDescriptionProps) {
   return <BaseDialog.Description data-slot="dialog-description" {...props} />
 }
 
-export interface DialogContentProps extends Omit<ComponentProps<typeof BaseDialog.Popup>, 'render'> {}
+export interface DialogContentProps extends Omit<ComponentProps<typeof BaseDialog.Popup>, 'render'> {
+  size?: 'default' | 'wide'
+}
 
-export function DialogContent({ className, hidden, style, ...props }: DialogContentProps) {
-  return <BaseDialog.Portal><BaseDialog.Backdrop data-slot="dialog-backdrop" className="fixed inset-0 z-overlay bg-nola-ui-backdrop" /><BaseDialog.Popup hidden={hidden} style={hidden ? { ...style, display: 'none' } : style} className={cn('nola-dialog-content z-overlay', className)} render={<Card data-slot="dialog-content" />} {...props} /></BaseDialog.Portal>
+export function DialogContent({ className, hidden, size = 'default', style, ...props }: DialogContentProps) {
+  return <BaseDialog.Portal><BaseDialog.Backdrop data-slot="dialog-backdrop" className="fixed inset-0 z-overlay bg-nola-ui-backdrop" /><BaseDialog.Popup hidden={hidden} data-dialog-size={size} style={hidden ? { ...style, display: 'none' } : style} className={cn('nola-dialog-content z-overlay', className)} render={<Card data-slot="dialog-content" />} {...props} /></BaseDialog.Portal>
 }
 
 export interface AlertDialogContentProps extends Omit<ComponentProps<typeof BaseAlertDialog.Popup>, 'render'> {}

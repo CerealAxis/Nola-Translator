@@ -8,6 +8,7 @@ import { supportsSelectedEngine } from '../../../shared/model-engines'
 import { languageName } from '@/bridge'
 import type { ResourceRecord } from '@/bridge'
 import { Button } from '@/components/ui/button'
+import { HelpTooltip } from '@/components/primitives/HelpTooltip'
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { useI18n } from '@/i18n'
 
@@ -32,7 +33,7 @@ export function TranslationCompatibilityDialog(props: TranslationCompatibilityDi
   const translationModels = props.resources.filter(model => model.kind === 'translationModel' && model.installed)
   return (
     <Dialog open={props.isOpen} onOpenChange={open => { if (!open) props.onClose() }}>
-      <DialogContent className="max-w-lg">
+      <DialogContent>
         <DialogHeader>
           <DialogTitle data-slot="dialog-title">{t('modelConfig.incompatibleTitle')}</DialogTitle>
         </DialogHeader>
@@ -41,7 +42,10 @@ export function TranslationCompatibilityDialog(props: TranslationCompatibilityDi
           {choosingModel ? (
             <Select value={props.translation?.resourceId ?? null} onValueChange={key => { if (typeof key === 'string') { props.onChangeModel(key); props.onClose() } }}>
               <div className="flex flex-col gap-[var(--label-gap)]">
-                <SelectFieldLabel className="w-fit type-body font-medium text-foreground">{t('session.translationModel')}</SelectFieldLabel>
+                <div className="flex items-center gap-1">
+                  <SelectFieldLabel className="type-body font-medium text-foreground">{t('session.translationModel')}</SelectFieldLabel>
+                  <HelpTooltip label={t('session.translationModel')}>{t('gateway.mtHint')}</HelpTooltip>
+                </div>
                 <SelectTrigger className="select__trigger w-full">
                   <SelectValue className="select__value">{value => translationModels.find(model => model.resourceId === value)?.name ?? ''}</SelectValue>
                 </SelectTrigger>

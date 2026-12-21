@@ -1,3 +1,4 @@
+import { useDeferredDelete } from '@/components/primitives/deferred-delete'
 import { EmptyState } from '@/components/ui/empty'
 import { Field, FieldLabel } from '@/components/ui/field'
 import { Input } from '@/components/ui/input'
@@ -48,14 +49,15 @@ export function LocalDetails({ family, installed, onAdd, onRemove, busyIds = [] 
   family: PreviewFamily
   installed: ReadonlySet<string>
   onAdd: () => void
-  onRemove: (record: ResourceRecord) => void
+  onRemove: (record: ResourceRecord) => Promise<void>
   busyIds?: readonly string[]
 }) {
   const { t, language } = useI18n()
   const copy = useCloudPreviewCopy()
   const [editingId, setEditingId] = useState('')
-  const [removingId, setRemovingId] = useState('')
-  const records = family.records.filter(record => installed.has(record.resourceId) || isLocalDownloadActive(record))
+  const { pendingIds, deferDelete } = useDeferredDelete('localModels', t)
+  const records = family.records.filter(record => !pendingIds.has(record.resourceId) &&
+    (installed.has(record.resourceId) || isLocalDownloadActive(record)))
   const editing = records.find(record => record.resourceId === editingId && installed.has(record.resourceId))
   const hasDownloads = records.some(isLocalDownloadActive)
   const canAdd = family.category === 'inpaint'
@@ -84,23 +86,14 @@ export function LocalDetails({ family, installed, onAdd, onRemove, busyIds = [] 
           {isLocalDownloadActive(record) ? <div className="flex min-h-8 items-center">
             <Badge variant="secondary">{t(record.state === 'paused' ? 'models.paused' : record.state === 'cancelling' ? 'models.cancelling' : 'status.downloading')}</Badge>
           </div> : <div className="cpv-actions">
-            {removingId === record.resourceId ? <>
-              <span className="type-small">{copy('confirmRemoval')}</span>
-              <Button variant="secondary" size="sm" onClick={() => setRemovingId('')}>{t('common.cancel')}</Button>
-              <Button variant="danger" size="sm" disabled={busyIds.includes(record.resourceId) || record.state === 'running'} onClick={() => {
-                setRemovingId('')
-                onRemove(record)
-              }}>{t('common.confirm')}</Button>
-            </> : <>
               <Button variant="bare" size="icon-sm" disabled={busyIds.includes(record.resourceId) || record.state === 'running'}
                 aria-label={`${copy('editModel')} ${name}`} tooltip={copy('editModel')} onClick={() => setEditingId(record.resourceId)}>
                 <Pencil aria-hidden="true" />
               </Button>
               <Button variant="bare" size="icon-sm" disabled={busyIds.includes(record.resourceId) || record.state === 'running'}
-                aria-label={`${t('modelsSettingsUi.deleteModel')} ${name}`} tooltip={t('modelsSettingsUi.deleteModel')} onClick={() => setRemovingId(record.resourceId)}>
+                aria-label={`${t('modelsSettingsUi.deleteModel')} ${name}`} tooltip={t('modelsSettingsUi.deleteModel')} onClick={() => void deferDelete([record.resourceId], () => onRemove(record), name)}>
                 <Trash2 aria-hidden="true" />
               </Button>
-            </>}
           </div>}
         </li>
       })}</ul> : <EmptyState icon={Box} label={modelWorkspaceText(language, 'noInstalledModels')} />}
@@ -199,7 +192,7 @@ export function LocalDownloadDialog({ family, installed, onClose, onInstall, bus
     : isLocalDownloadActive(record) ? 'status.downloading' : 'models.install'
 
   return <Dialog open onOpenChange={open => { if (!open) onClose() }}>
-    <DialogContent className="models-family-dialog modal__dialog local-model-download">
+    <DialogContent size="wide" className="models-family-dialog modal__dialog local-model-download">
       <DialogCloseButton aria-label={t('common.close')} />
       <DialogHeader>
         <DialogTitle>{copy('addModel')}</DialogTitle>

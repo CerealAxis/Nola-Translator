@@ -54,7 +54,7 @@ function HomeReleaseRow({ release }: { release: ReleaseAnnouncement }) {
           </DialogTrigger>
         }
       />
-      <DialogContent className="app-update-dialog modal__dialog--lg">
+      <DialogContent size="wide" className="app-update-dialog modal__dialog--lg">
         <DialogHeader className="app-update-dialog-header">
           <DialogTitle>{title}</DialogTitle>
           <DialogDescription>{published}</DialogDescription>

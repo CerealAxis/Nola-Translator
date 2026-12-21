@@ -1,7 +1,8 @@
+import { useDeferredDelete } from '@/components/primitives/deferred-delete'
 import { inferenceGateway } from '@/bridge/model-gateway'
 import { ContentProgress, EmptyState } from '@/components/ui/empty'
 import { useEffect, useRef, useState } from 'react'
-import { CircleHelp, FileText, FileUp, Languages, Square, X } from 'lucide-react'
+import { FileText, FileUp, Languages, Square, X } from 'lucide-react'
 import { TextProcessingSceneField } from '../settings/text-processing/TextProcessingSceneField'
 import { useAvailableModels, usePendingModelOptions } from '@/available-models'
 import { PageHeader } from '@/components/primitives'
@@ -15,7 +16,7 @@ import { Field, FieldGroup, FieldLabel } from '@/components/ui/field'
 import { Input } from '@/components/ui/input'
 import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Switch, SwitchThumb } from '@/components/ui/switch'
-import { TooltipHint } from '@/components/ui/tooltip'
+import { HelpTooltip } from '@/components/primitives/HelpTooltip'
 import { useI18n } from '@/i18n'
 import { DocumentReader } from './DocumentReader'
 import { followGatewayBinding } from '../../../shared/model-policy'
@@ -26,7 +27,7 @@ import { editorLabels } from '../../../shared/editor-labels'
 import { subtitleFormats } from '../../../shared/video-subtitles'
 import { openVideoDraft } from '../video/video-handoff'
 import { videoText } from '../video/video-text'
-import { documentQueue, patchDocument, publishDocument, restoreSession, updateDocument, useDocumentSession, type DocumentEntry } from './document-session'
+import { documentEntryKey, documentQueue, patchDocument, publishDocument, removeDocument, restoreSession, updateDocument, useDocumentSession, type DocumentEntry } from './document-session'
 import { isSubtitleFile, parseDocument, splitText } from './document-text'
 import type { ParsedDocument } from './document-units'
 import { pdfText, type PdfSource } from './document-pdf'
@@ -54,7 +55,10 @@ export default function DocumentTranslationPage() {
   const settings = useStore(stores.settings, state => state.settings) ?? DEFAULT_SETTINGS
   const { state, busy, paused, job } = useDocumentSession(settings.translation.targetLanguage)
   const hint = videoText(language)
-  const { files, selected, source, target, model, output } = state
+  const { files: storedFiles, selected: storedSelected, source, target, model, output } = state
+  const { pendingIds, deferDelete } = useDeferredDelete('documentFiles', t)
+  const files = storedFiles.filter(entry => !pendingIds.has(documentEntryKey(entry.file)))
+  const selected = Math.max(0, files.indexOf(storedFiles[storedSelected]))
   const mtBinding = model || followGatewayBinding(settings, 'mt')
   const active = files[selected]
   const input = useRef<HTMLInputElement>(null)
@@ -64,7 +68,6 @@ export default function DocumentTranslationPage() {
   const [exporting, setExporting] = useState(false)
   const [replace, setReplace] = useState(false)
   useEffect(() => { void restoreSession().catch(() => notifyError(t('documents.read'))) }, [t])
-  const [removing, setRemoving] = useState<number | null>(null)
   const page = active?.page ?? 0
   const edited = (entry: DocumentEntry) => Object.values(entry.translations).some(value => value.trim())
   const hasDraft = (entry: DocumentEntry) => edited(entry) || Object.values(entry.drafts ?? {}).some(
@@ -89,12 +92,12 @@ export default function DocumentTranslationPage() {
           notifyWarning(t('documents.noPdfText'), {
             action: { label: t('suite.comicTitle'), onPress: () => { window.location.hash = '/comic-translation' } },
           })
-          if (!hasDraft(active)) remove(selected)
+          if (!hasDraft(active)) removeDocument(active.file, saveError)
           return
         }
         if (!isSubtitleFile(format) && !result.chunks.some(chunk => chunk.trim())) {
           notifyWarning(t('documents.noText'))
-          if (!hasDraft(active)) remove(selected)
+          if (!hasDraft(active)) removeDocument(active.file, saveError)
           return
         }
         setLoaded({ file, ...result })
@@ -102,7 +105,7 @@ export default function DocumentTranslationPage() {
         if (signal.aborted) return
         const compound = cause instanceof Error && cause.message === 'OFFICE_COMPOUND_FILE'
         notifyWarning(compound ? t('documents.officeProtected', { format: format.toUpperCase() }) : t('documents.read'))
-        if (!isSubtitleFile(format) && !hasDraft(active)) remove(selected)
+        if (!isSubtitleFile(format) && !hasDraft(active)) removeDocument(active.file, saveError)
       }).finally(() => { if (!signal.aborted) setReading(false) })
     }
     return () => controller.abort()
@@ -189,9 +192,6 @@ export default function DocumentTranslationPage() {
     if (incoming.length !== list.length) notifyError(t('documents.invalid'))
     if (incoming.length) patch({ files: [...files, ...incoming.map(file => ({ file, range: '', page: 0, translations: {} }))], selected: files.length })
   }
-  function remove(index: number) {
-    patch({ files: files.filter((_, i) => i !== index), selected: Math.max(0, selected - Number(index < selected || selected === files.length - 1)) })
-  }
   async function download(all = false) {
     if (exporting) return
     setExporting(true)
@@ -257,7 +257,7 @@ export default function DocumentTranslationPage() {
           <FileUp />{t('documents.import')}
         </Button> : <>
         {files.length > 1 && <Select disabled={exporting} value={selected} onValueChange={index => {
-          if (index !== null) patch({ selected: index })
+          if (index !== null) patch({ selected: storedFiles.indexOf(files[index]) })
         }}>
           <SelectTrigger className="max-w-48" aria-label={t('documents.files')}><SelectValue>{file.name}</SelectValue></SelectTrigger>
           <SelectContent><SelectGroup>
@@ -268,7 +268,7 @@ export default function DocumentTranslationPage() {
           <Button variant="secondary" onClick={documentQueue.pause}>{t(paused ? 'workspace.resume' : 'workspace.pause')}</Button>
           <Button onClick={documentQueue.cancel}><Square />{t('common.cancel')}</Button>
         </> : <>
-          <Button variant="secondary" disabled={exporting} onClick={() => hasDraft(active) ? setRemoving(selected) : remove(selected)}>
+          <Button variant="secondary" disabled={exporting} onClick={() => void deferDelete([documentEntryKey(file)], async () => removeDocument(file, saveError), file.name)}>
             <X />{t('common.cancel')}
           </Button>
           {subtitle ? <Button disabled={exporting} onClick={() => openVideoDraft(file)}>{copy.review}</Button> :
@@ -300,9 +300,10 @@ export default function DocumentTranslationPage() {
         <CardContent className="nola-settings-content">
           <FieldGroup className="nola-settings-fields">
             <h4 className="nola-settings-heading flex items-center gap-1">{t('videoTranslation.settings')}
-              {job && <TooltipHint content={hint('nextJob')}><span tabIndex={0} className="inline-flex items-center gap-1 type-muted">
-                {languageName(job.source, language)} → {languageName(job.target, language)} <CircleHelp className="size-4" />
-              </span></TooltipHint>}
+              <HelpTooltip label={t('videoTranslation.settings')}>{hint('nextJob')}</HelpTooltip>
+              {job && <span className="type-muted">
+                {languageName(job.source, language)} → {languageName(job.target, language)}
+              </span>}
             </h4>
             {!!loaded?.protectedCount && <span className="type-muted">{copy.preserve} · {loaded.protectedCount}</span>}
             {!busy && files.length === 1 && !subtitle && !active.complete && edited(active) &&
@@ -319,7 +320,7 @@ export default function DocumentTranslationPage() {
                 onSourceChange={source => patch({ source })} onTargetChange={target => patch({ target })}
                 onSwap={source === 'auto' ? undefined : () => patch({ source: target, target: source })} />
             </div>
-            <ChoiceField id="document-model" label={t('videoTranslation.model')} hint={t('gateway.mtHint')} value={model} onChange={model => patch({ model })}
+            <ChoiceField id="document-model" label={t('session.translationModel')} hint={t('gateway.mtHint')} value={model} onChange={model => patch({ model })}
               items={[{ value: '', label: t('session.followDefault') }, ...models.mt.map(item => ({ value: item.binding, label: item.name })), ...pendingModels.mt]} />
             <ChoiceField id="document-output" label={t('documents.output')} value={output} onChange={output => patch({ output })}
               items={[{ value: 'target', label: t('videoTranslation.target') }, { value: 'bilingual', label: t('documents.bilingual') }]} />
@@ -341,19 +342,6 @@ export default function DocumentTranslationPage() {
         <DialogFooter>
           <Button variant="secondary" onClick={() => setReplace(false)}>{t('common.cancel')}</Button>
           <Button variant="danger" onClick={() => { setReplace(false); void translate() }}>{t('suite.discard')}</Button>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
-    <Dialog open={removing !== null} onOpenChange={open => { if (!open) setRemoving(null) }}>
-      <DialogContent>
-        <DialogHeader><DialogTitle>{t('suite.unsaved')}</DialogTitle></DialogHeader>
-        <CardContent className="truncate">{removing !== null && files[removing]?.file.name}</CardContent>
-        <DialogFooter>
-          <Button variant="secondary" onClick={() => setRemoving(null)}>{t('common.cancel')}</Button>
-          <Button variant="danger" onClick={() => {
-            if (removing !== null) remove(removing)
-            setRemoving(null)
-          }}>{t('suite.discard')}</Button>
         </DialogFooter>
       </DialogContent>
     </Dialog>

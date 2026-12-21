@@ -34,8 +34,8 @@ export interface DesktopDataSnapshot {
 }
 export interface DesktopDataApi {
   snapshot(): Promise<DesktopDataSnapshot>
-  clearCache(): Promise<number>
-  clearLogs(): Promise<number>
+  clearCache(before: number): Promise<number>
+  clearLogs(before: number): Promise<number>
   backup(options: DesktopBackupOptions): Promise<boolean>
   restore(password?: string): Promise<boolean>
 }

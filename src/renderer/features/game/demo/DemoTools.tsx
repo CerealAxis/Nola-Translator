@@ -499,7 +499,7 @@ function ToolWorkspace(props: ToolProps) {
           onOpenChange(next)
         }}
       >
-        <DialogContent className="gt-tool-dialog" aria-describedby={undefined}>
+        <DialogContent size="wide" className="gt-tool-dialog" aria-describedby={undefined}>
           <DialogHeader>
             <DialogTitle>{label('tools')}</DialogTitle>
             <DialogCloseButton />

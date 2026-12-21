@@ -228,8 +228,8 @@ export function AliyunConnection({ recognition, stored, nativeTranslationSelecte
   const models = ALIYUN_ASR_MODELS.map(value => ({ value, label: value }))
   const options = models.some(option => option.value === model) ? models : [...models, { value: model, label: model, isDisabled: true }]
   return <>
-    {showModel ? <SettingsRow label={t('settings.recognitionModel')} desc={t('settings.aliyunHint')} descriptionTooltip>
-      <SettingSelect value={model} ariaLabel={t('settings.recognitionModel')} options={options} onChange={value => {
+    {showModel ? <SettingsRow label={t('session.recognitionModel')} desc={t('settings.aliyunHint')} descriptionTooltip>
+      <SettingSelect value={model} ariaLabel={t('session.recognitionModel')} options={options} onChange={value => {
         const aliyunModel = ALIYUN_ASR_MODELS.find(model => model === value)
         if (!aliyunModel) return
         void onUpdate({ recognition: { aliyunModel, sourceLanguage: 'auto' },
@@ -257,8 +257,8 @@ export function AliyunConnection({ recognition, stored, nativeTranslationSelecte
 export function MiniMaxConnection({ recognition, stored, onUpdate = updateSettings, credentialField, showNotice = true }: CloudConnectionProps) {
   const { t } = useI18n()
   return <>
-    <SettingsRow label={t('settings.recognitionModel')} desc={t('gateway.asrHint')} descriptionTooltip>
-      <SettingSelect value={recognition.minimaxModel ?? MINIMAX_RECOGNITION_MODELS[0]} ariaLabel={t('settings.recognitionModel')} options={MINIMAX_RECOGNITION_MODELS.map(value => ({ value, label: value }))} onChange={value => {
+    <SettingsRow label={t('session.recognitionModel')} desc={t('gateway.asrHint')} descriptionTooltip>
+      <SettingSelect value={recognition.minimaxModel ?? MINIMAX_RECOGNITION_MODELS[0]} ariaLabel={t('session.recognitionModel')} options={MINIMAX_RECOGNITION_MODELS.map(value => ({ value, label: value }))} onChange={value => {
         void onUpdate({ recognition: { minimaxModel: value as MinimaxRecognitionModel } }).catch(() => undefined)
       }} />
     </SettingsRow>

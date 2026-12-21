@@ -2231,7 +2231,7 @@ export const en = {
     "noCompatibleModel": "No installed {task} model supports {engine}. The engine was not changed.",
     "reasonPreferredUnavailable": "The preferred {task} device was unavailable. Allocation switched to automatic.",
     "reasonPreferredVramAuto": "The preferred device ran low on VRAM. Allocation switched to automatic.",
-    "reasonComboVramCpuFallback": "The selected device combination lacked free VRAM. Processing fell back to CPU.",
+    "reasonComboVramCpuFallback": "The selected device combination exceeded the hardware VRAM capacity. Processing fell back to CPU.",
     "reasonLayersZeroCpu": "Translation GPU layers are set to 0, so translation runs on CPU.",
     "reasonLlamaGpuFallback": "GPU loading failed, so processing fell back to CPU as configured."
   },
@@ -2749,6 +2749,8 @@ export const en = {
     "deleteSelected": "Delete {count}",
     "deleteManyTitle": "Delete these {count} records?",
     "deleteManyBody": "Their captions, translations and audio are removed for good.",
+    "itemDeleted": "Deleted",
+    "itemsDeleted": "{count} items deleted",
     "undoDelete": "Undo",
     "deletedOne": "Record deleted",
     "deletedMany": "{count} records deleted",

@@ -3,7 +3,7 @@ import { Eye, EyeOff, Trash2 } from 'lucide-react'
 import { Input } from '@/components/ui/input'
 import { Button } from '@/components/ui/button'
 import { Switch, SwitchThumb } from '@/components/ui/switch'
-import { Dialog, DialogCloseButton, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
+import { Dialog, DialogCloseButton, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { notifySuccess } from '@/components/primitives/notify'
 import { liveText } from '@/i18n/live-translation'
 import { useI18n } from '@/i18n'
@@ -76,9 +76,12 @@ export function CustomModelDialog({ modelId, onClose }: CustomModelDialogProps) 
     anthropic: t('settings.apiFormatAnthropic'), ollama: t('settings.apiFormatOllama'),
   }
   return <Dialog open onOpenChange={open => { if (!open && !saving) onClose() }}>
-    <DialogContent className="model-configuration-dialog model-provider-dialog modal__dialog modal__dialog--lg">
+    <DialogContent size="wide" className="model-configuration-dialog model-provider-dialog modal__dialog modal__dialog--lg">
       <DialogCloseButton disabled={saving} aria-label={t('common.close')} />
-      <DialogHeader><DialogTitle>{modelId ? draft.name : t('modelsSettingsUi.cloudService')}</DialogTitle><p className="models-family-dialog__intro">{t('modelsSettingsUi.cloudDescription')}</p></DialogHeader>
+      <DialogHeader>
+        <DialogTitle>{t('modelsSettingsUi.cloudService')}</DialogTitle>
+        <DialogDescription>{t('modelsSettingsUi.cloudDescription')}</DialogDescription>
+      </DialogHeader>
       <div className="model-configuration-dialog__body models-family-dialog__body">
         <SettingsRow label={t('settings.apiName')}><Input aria-label={t('settings.apiName')} className="settings-control-field" maxLength={64} value={draft.name} onValueChange={name => patch({ name })} /></SettingsRow>
         <SettingsRow label={t('settings.endpoint')}><Input aria-label={t('settings.endpoint')} className="settings-control-field" value={draft.endpoint} onValueChange={endpoint => patch({ endpoint })} /></SettingsRow>

@@ -219,8 +219,6 @@
     z-index: var(--z-overlay);
     display: flex;
     flex-direction: column;
-    width: min(560px, calc(100vw - var(--space-4)));
-    max-height: min(82dvh, 760px);
     overflow-x: hidden;
     overflow-y: auto;
     scrollbar-width: none;
@@ -276,6 +274,17 @@
     list-style: none;
     outline: none;
     pointer-events: none;
+  }
+  .nola-toast-viewport[data-undo] {
+    inset: auto auto var(--space-2) var(--space-2);
+  }
+  @media (max-width: 900px) {
+    .nola-toast-viewport[data-undo] {
+      inset: var(--space-2) var(--space-2) auto auto;
+    }
+    .nola-toast-viewport[data-undo] .nola-toast {
+      inset: 0 0 auto auto;
+    }
   }
   .nola-toast {
     --nola-toast-gap: 12px;
@@ -440,6 +449,17 @@
   border-radius: var(--nola-ui-radius-xl);
 }
 
+:is(.nola-dialog-content:not(.model-detail-drawer), [data-slot="alert-dialog-content"]) {
+  --dialog-inline-size: 35rem;
+  box-sizing: border-box;
+  width: min(var(--dialog-inline-size), calc(100vw - var(--space-4)));
+  max-height: min(80dvh, calc(100dvh - var(--space-4)));
+}
+
+.nola-dialog-content[data-dialog-size="wide"] {
+  --dialog-inline-size: 48rem;
+}
+
 .nola-dialog-content.card[data-slot="dialog-content"] {
   --card-spacing: var(--panel-padding);
   gap: var(--panel-gap);
@@ -475,9 +495,10 @@
   color: var(--nola-ui-muted-foreground);
 }
 
-.nola-dialog-content :is([data-slot="dialog-title"], [data-slot="alert-dialog-title"]) {
+:is(.nola-dialog-content, [data-slot="alert-dialog-content"]) :is([data-slot="dialog-title"], [data-slot="alert-dialog-title"]) {
   margin: 0;
   color: var(--nola-ui-card-foreground);
+  overflow-wrap: anywhere;
 }
 
 .nola-dialog-content [data-slot="dialog-description"] {
@@ -503,7 +524,7 @@
   box-shadow: none;
 }
 
-.nola-dialog-content .button {
+.nola-dialog-content .button:not([data-size^="icon"], [data-size="xs"], [data-size="sm"]) {
   box-sizing: border-box;
   height: var(--field-control-height);
   min-height: var(--field-control-height);

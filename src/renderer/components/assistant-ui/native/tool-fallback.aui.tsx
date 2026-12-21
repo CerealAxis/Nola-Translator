@@ -31,6 +31,8 @@ import {
   type ToolCallMessagePartComponent,
 } from "@assistant-ui/react";
 import { cn } from "@/lib/utils";
+import { notifyError } from "@/components/primitives/notify";
+import { useI18n } from "@/i18n";
 import {
   CollapsibleRoot as Collapsible,
   CollapsibleContent,
@@ -740,13 +742,13 @@ function ToolFallbackApprovalImpl({
   forwardedRef: React.ForwardedRef<HTMLDivElement>;
   carryFocusRef: React.MutableRefObject<boolean>;
 }) {
+  const { t } = useI18n();
   const [submitted, setSubmitted] = useState(false);
   const voiceActive = useAuiState((s) => s.thread.voice !== undefined);
   const canAnswer = useAuiState((s) => s.thread.capabilities.answerToolCall);
   const locked = submitted || voiceActive;
   const [confirmingId, setConfirmingId] = useState<string | null>(null);
   const [answer, setAnswer] = useState("");
-  const [error, setError] = useState<string | null>(null);
   const isRequiresAction = status?.type === "requires-action";
   const [prevRequiresAction, setPrevRequiresAction] =
     useState(isRequiresAction);
@@ -761,7 +763,6 @@ function ToolFallbackApprovalImpl({
       setSubmitted(false);
       setConfirmingId(null);
       setAnswer("");
-      setError(null);
       setAttempt(attempt + 1);
     }
   }
@@ -866,16 +867,13 @@ function ToolFallbackApprovalImpl({
     focusPendingGroup();
     setSubmitted(true);
     setConfirmingId(null);
-    setError(null);
     void (async () => {
       try {
         await send();
       } catch (sendError) {
         if (attemptRef.current !== attempt) return;
         setSubmitted(false);
-        setError(
-          sendError instanceof Error ? sendError.message : String(sendError),
-        );
+        notifyError(t("workbench.actionFailed"), { cause: sendError });
       }
     })();
   };
@@ -959,15 +957,6 @@ function ToolFallbackApprovalImpl({
     </Button>
   ) : null;
 
-  const errorText = error ? (
-    <p
-      role="alert"
-      className="aui-tool-fallback-approval-error text-danger-soft-foreground type-body whitespace-pre-line"
-    >
-      {error}
-    </p>
-  ) : null;
-
   const answerField = acceptsText ? (
     <div className="aui-tool-fallback-approval-answer flex flex-col items-start gap-2">
       <Textarea
@@ -1015,7 +1004,6 @@ function ToolFallbackApprovalImpl({
           onSend={(answers) => submit(() => respondToApproval({ answers }))}
           onDismiss={dismiss}
         />
-        {errorText}
       </div>
     );
   }
@@ -1128,7 +1116,6 @@ function ToolFallbackApprovalImpl({
           {!acceptsText && dismissButton}
         </div>
         {answerField}
-        {errorText}
       </div>
     );
   }
@@ -1152,7 +1139,6 @@ function ToolFallbackApprovalImpl({
         {!acceptsText && dismissButton && (
           <div className="flex items-center gap-2">{dismissButton}</div>
         )}
-        {errorText}
       </div>
     );
   }
@@ -1189,7 +1175,6 @@ function ToolFallbackApprovalImpl({
         </Button>
       </div>
       {answerField}
-      {errorText}
     </div>
   );
 }

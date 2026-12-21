@@ -72,7 +72,8 @@ export function validSetupEndpoint(value: string) {
   return ['http:', 'https:'].includes(url.protocol) && !url.username && !url.password
 }
 
-const OCR_DETECTOR = 'pp-ocrv6-tiny-det-onnx'
+const OCR_TINY_DETECTOR = 'pp-ocrv6-tiny-det-onnx'
+const OCR_SMALL_DETECTOR = 'pp-ocrv6-small-det-onnx'
 const OCR_V6_TINY = 'pp-ocrv6-tiny-onnx'
 const OCR_V6_SMALL = 'pp-ocrv6-small-onnx'
 const OCR_V6_MEDIUM = 'pp-ocrv6-medium-onnx'
@@ -145,7 +146,10 @@ export const MODEL_OPTIONS: Record<ModelSlot, Record<string, string>> = {
   s2s: {},
   llm: { [QWEN_LLM_SMALL]: 'Qwen3.5 0.8B Q4_K_M', [QWEN_LLM]: 'Qwen3.5 2B Q4_K_M' },
   ocr: { ...PPOCR_V6, ...PPOCR_V5, [BABERU]: 'Baberu OCR INT4', [MANGA_OCR]: 'Manga OCR' },
-  textDetection: { [OCR_DETECTOR]: 'PP-OCRv6 Text Detector' },
+  textDetection: {
+    [OCR_TINY_DETECTOR]: 'PP-OCRv6 Tiny Text Detector',
+    [OCR_SMALL_DETECTOR]: 'PP-OCRv6 Small Text Detector',
+  },
   comicDetection: { [RT_DETR]: 'RT-DETR v2', [KOHARU_LAYOUT]: 'Koharu Layout' },
   fontRecognition: { [YUZU_FONT]: 'YuzuMarker Font', [STORIA_FONT]: 'Storia Font' },
 }
@@ -210,7 +214,8 @@ export function resolveSetupConfiguration(plan: SetupPlan, selections: ModelSele
         ? selected : plan.comicOcr
       models.ocr = [...new Set([selected, ...(comic ? [comic] : [])])]
       if (selections.textDetection === undefined) {
-        models.textDetection = setupOcrDetectors(selected, comic, models.comicDetection.length > 0)
+        const detector = plan.defaults.textDetection ?? Object.keys(plan.options.textDetection)[0]
+        models.textDetection = setupOcrDetectors(selected, comic, models.comicDetection.length > 0, detector)
       }
     } else {
       models.ocr = plan.models.ocr
@@ -231,10 +236,10 @@ function ocrLanguage(code: string): string {
   return language === 'kk-cyrl' || language === 'mn-cyrl' ? language.slice(0, 2) : language
 }
 
-function setupOcrDetectors(screen: string | undefined, comic: string | undefined, hasComicDetector: boolean) {
+function setupOcrDetectors(screen: string | undefined, comic: string | undefined, hasComicDetector: boolean, detector?: string) {
   const screenNeedsDetector = screen !== undefined && Object.hasOwn(PPOCR_V6, screen)
   const comicNeedsDetector = !hasComicDetector && comic !== undefined && !Object.hasOwn(PPOCR_V5, comic)
-  return screenNeedsDetector || comicNeedsDetector ? [OCR_DETECTOR] : []
+  return detector && (screenNeedsDetector || comicNeedsDetector) ? [detector] : []
 }
 
 interface SetupDevice {
@@ -445,13 +450,18 @@ export function recommendSetup(
   const comicLanguages = selectedLanguages.length ? selectedLanguages : ['ja']
   const detector = needsComic ? pickLocal([RT_DETR, KOHARU_LAYOUT]) : undefined
   if (detector) add('comicDetection', [detector])
-  const comicDetector = detector ?? (options.textDetection[OCR_DETECTOR] ? OCR_DETECTOR : undefined)
+  const availableTextDetectors = Object.keys(options.textDetection)
+  const installedTextDetectors = [OCR_SMALL_DETECTOR, OCR_TINY_DETECTOR].filter(id =>
+    Object.hasOwn(options.textDetection, id) && records.get(id)?.installed)
+  const textDetectors = [...new Set([...installedTextDetectors, ...availableTextDetectors])]
+  options.textDetection = Object.fromEntries(textDetectors.map(id => [id, MODEL_OPTIONS.textDetection[id]]))
+  const pickTextDetector = (alongside: string[]) => textDetectors.find(id => fitsModels(records, device, [...alongside, id]))
   const baberuLanguages = ['zh', 'zh-Hant', 'ja', 'en']
-  const specializedComicOcr = needsComic && comicDetector
+  const specializedComicOcr = needsComic
     ? [BABERU, MANGA_OCR].find(id => {
       const languages = id === BABERU ? baberuLanguages : ['ja']
       return comicLanguages.every(code => languages.includes(ocrLanguage(code)))
-        && fitsModels(records, device, [comicDetector, id])
+        && (detector ? fitsModels(records, device, [detector, id]) : !!pickTextDetector([id]))
     }) : undefined
   const ocrChoices = (languages: readonly string[], needsDetector: boolean, alongside: string[] = []) => {
     const matches = (record: ResourceRecord) => languages.every(code =>
@@ -461,8 +471,7 @@ export function recommendSetup(
       const v6 = Object.hasOwn(PPOCR_V6, id)
       if (!v6 && !Object.hasOwn(PPOCR_V5, id)) return false
       const needsWeights = needsDetector && v6
-      return (!needsWeights || Object.hasOwn(options.textDetection, OCR_DETECTOR)) &&
-        fitsModels(records, device, [...alongside, id, ...(needsWeights ? [OCR_DETECTOR] : [])])
+      return needsWeights ? !!pickTextDetector([...alongside, id]) : fitsModels(records, device, [...alongside, id])
     })
     const choices = available.filter(id => Object.hasOwn(PPOCR_V6, id))
     const compatible = choices.filter(id => matchingV6.has(id))
@@ -491,7 +500,8 @@ export function recommendSetup(
     : undefined
   const comicAlongside = [...models.comicDetection, ...(comicOcr ? [comicOcr] : [])]
   add('ocr', [...(screenModel ? [screenModel] : []), ...(comicOcr ? [comicOcr] : [])])
-  add('textDetection', setupOcrDetectors(screenModel, comicOcr, !!detector))
+  const textDetector = pickTextDetector(models.ocr) ?? textDetectors[0]
+  add('textDetection', setupOcrDetectors(screenModel, comicOcr, !!detector, textDetector))
   if (needsComic) {
     const fonts = [...new Set(comicLanguages.flatMap(code =>
       code === 'ja' ? [YUZU_FONT] : new Intl.Locale(code).maximize().script === 'Latn' ? [STORIA_FONT] : []))]

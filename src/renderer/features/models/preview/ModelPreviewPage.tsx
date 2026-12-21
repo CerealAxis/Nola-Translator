@@ -1,8 +1,8 @@
+import { useDeferredDelete } from '@/components/primitives/deferred-delete'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { AudioLines, AudioWaveform, Box, Brush, Languages, MessagesSquare, Mic, Plus, ScanLine, ScanText, Trash2 } from 'lucide-react'
 import type { ModelDownloadSource } from '@/bridge'
 import { notifyError, notifySuccess } from '@/components/primitives/notify'
-import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from '@/components/ui/alert-dialog'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { EmptyState } from '@/components/ui/empty'
@@ -152,7 +152,7 @@ function ModelSources({ type, saving, setSaving }: { type: ModelType; saving: bo
     catch (cause) { reportSettingsFailure(modelWorkspaceText(language, added ? 'sourceAddFailed' : 'sourceRemoveFailed'), cause) }
   })
 
-  const saveConnection: CategoryProps['onSave'] = (connection, removing = false, edit) => enqueueModelWorkspaceSave(async () => {
+  const saveConnection: CategoryProps['onSave'] = (connection, removing = false, edit, removeModelId) => enqueueModelWorkspaceSave(async () => {
     const interactive = edit !== 'connection'
     let removingModel = false
     if (interactive) setSaving(true)
@@ -161,15 +161,16 @@ function ModelSources({ type, saving, setSaving }: { type: ModelType; saving: bo
       const currentConnections = currentSettings ? configuredConnections(currentSettings, stores.models.getState().credentials) : []
       const previous = currentConnections.find(entry => entry.id === connection.id)
       if (edit && !previous) return
-      removingModel = edit === 'models' && !!previous && connection.models.length < previous.models.length
+      removingModel = !!removeModelId || edit === 'models' && !!previous && connection.models.length < previous.models.length
       const next = removing ? { ...connection, models: [] }
+        : removeModelId && previous ? { ...previous, models: previous.models.filter(model => model.id !== removeModelId) }
         : edit === 'connection' && previous ? { ...connection, models: previous.models }
           : edit === 'models' && previous ? { ...previous, models: connection.models } : connection
       const slot = credentialSlot(connection)
       const keepCredential = currentConnections.some(entry => entry.id !== connection.id && credentialSlot(entry) === slot)
       await saveWorkspaceConnection(next, previous, removing, keepCredential)
       if (removing && connection.service === CHATGPT_PLAN_SERVICE) await requestChatGptPlan(connection.id, 'disconnect')
-      notifySuccess(t(removing ? 'common.done' : 'modelConfig.saved'))
+      if (!removing && !removeModelId) notifySuccess(t('modelConfig.saved'))
     } catch (cause) {
       const title = removing ? modelWorkspaceText(language, 'sourceRemoveFailed')
         : !edit ? modelWorkspaceText(language, 'sourceAddFailed')
@@ -193,6 +194,13 @@ function ModelSources({ type, saving, setSaving }: { type: ModelType; saving: bo
         localSources={preferences.localSources} onSave={saveConnection}
         onSetLocalSource={setLocalSource} onInstall={install}
         onRemoveModel={async id => {
+          const current = stores.models.getState()
+          const model = current.resources.find(item => item.resourceId === id)
+          if (!model?.installed) return
+          if (model.state === 'running' || isLocalDownloadActive(model) || current.busyIds.includes(id)) {
+            notifyError(t('modelsPolicy.busy'))
+            return
+          }
           try { await actions.models.manageResource(id, 'remove') }
           catch (cause) { notifyError(t('modelsSettingsUi.removeFailed'), { cause }) }
         }} />
@@ -211,7 +219,7 @@ interface CategoryProps {
   credentials: Readonly<Record<CredentialProvider, boolean>>
   busyIds: readonly string[]
   onSetLocalSource: (key: string, added: boolean) => Promise<void>
-  onSave: (connection: Connection, removing?: boolean, edit?: 'connection' | 'models') => Promise<void>
+  onSave: (connection: Connection, removing?: boolean, edit?: 'connection' | 'models', removeModelId?: string) => Promise<void>
   onInstall: (id: string, source?: ModelDownloadSource) => void
   onRemoveModel: (id: string) => Promise<void>
 }
@@ -228,7 +236,7 @@ function CategoryWorkspace({ type, connections, families, installed, localSource
   const [selected, setSelected] = useState('')
   const [draft, setDraft] = useState<CloudSource | null>(null)
   const [downloadKey, setDownloadKey] = useState<string | null>(null)
-  const [removing, setRemoving] = useState<{ name: string; confirm: () => void | Promise<void> } | null>(null)
+  const { pendingIds, deferDelete } = useDeferredDelete('modelSources', t)
   const categoryFamilies = families.filter(item => item.category === type)
   const downloadFamily = categoryFamilies.find(family => family.key === downloadKey)
   const entries: Source[] = connections.filter(item => item.capability === type).map(connection => ({ kind: 'cloud', connection }))
@@ -237,8 +245,9 @@ function CategoryWorkspace({ type, connections, families, installed, localSource
       localSources[record.resourceId] ?? (record.installed || isLocalDownloadActive(record)))
     if (localSources[family.key] ?? legacyVisible) entries.push({ kind: 'local', family })
   }
-  const current = draft ?? entries.find(item => sourceId(item) === selected) ?? entries[0]
-  const shown = draft ? [...entries.filter(item => sourceId(item) !== sourceId(draft)), draft] : entries
+  const visible = entries.filter(item => !pendingIds.has(sourceId(item)))
+  const current = draft ?? visible.find(item => sourceId(item) === selected) ?? visible[0]
+  const shown = draft ? [...visible.filter(item => sourceId(item) !== sourceId(draft)), draft] : visible
   const sourceName = (item: Source) => item.kind === 'cloud' ? nameOf(item.connection) : localSeriesName(language, item.family.name)
   function select(source: Source) {
     setDraft(null)
@@ -277,10 +286,9 @@ function CategoryWorkspace({ type, connections, families, installed, localSource
             </Button>
             {item !== draft && <Button variant="bare" size="icon-sm" disabled={saving} className="model-workspace__remove"
               tooltip={modelWorkspaceText(language, 'remove') + ' ' + sourceName(item)} aria-label={modelWorkspaceText(language, 'remove') + ' ' + sourceName(item)}
-              onClick={() => setRemoving({
-                name: sourceName(item),
-                confirm: () => item.kind === 'cloud' ? onSave(item.connection, true).catch(() => undefined) : onSetLocalSource(item.family.key, false),
-              })}>
+              onClick={() => void deferDelete([id], () => item.kind === 'cloud'
+                ? onSave(item.connection, true).catch(() => undefined)
+                : onSetLocalSource(item.family.key, false), name)}>
               <Trash2 aria-hidden="true" />
             </Button>}
           </li>
@@ -292,20 +300,22 @@ function CategoryWorkspace({ type, connections, families, installed, localSource
     <section id="model-source-details" data-slot="source-details" className="model-workspace__details" aria-label={current ? sourceName(current) : modelWorkspaceText(language, 'title')}>
       {current?.kind === 'cloud' && current.connection.service === CHATGPT_PLAN_SERVICE
         ? <ChatGptPlanDetails key={current.connection.id} connection={current.connection} creating={!!draft} saving={saving}
+          onRemoveModel={id => onSave(current.connection, false, 'models', id).catch(() => undefined)}
           onSave={async (value, edit) => {
             await onSave(value, false, edit)
             if (!edit) select({ kind: 'cloud', connection: value })
           }} onCancel={() => setDraft(null)} />
         : current?.kind === 'cloud' ? <CloudDetails key={current.connection.id} connection={current.connection} creating={!!draft}
         production saving={saving} storedKey={!!credentials[credentialSlot(current.connection)!]}
-        onSave={async (value, edit) => {
+        onRemoveModel={id => onSave(current.connection, false, 'models', id).catch(() => undefined)}
+          onSave={async (value, edit) => {
           await onSave(value, false, edit)
           if (!edit) select({ kind: 'cloud', connection: value })
         }} onCancel={() => setDraft(null)} />
         : current?.kind === 'local' ? <LocalDetails key={sourceId(current)} family={current.family} installed={installed}
           busyIds={busyIds}
           onAdd={() => setDownloadKey(current.family.key)}
-          onRemove={record => void onRemoveModel(record.resourceId)} />
+          onRemove={record => onRemoveModel(record.resourceId)} />
         : <SourceEmpty />}
     </section>
   )
@@ -329,14 +339,5 @@ function CategoryWorkspace({ type, connections, families, installed, localSource
         select({ kind: 'local', family: downloadFamily })
         setDownloadKey(null)
       }} />}
-    {removing && <AlertDialog open onOpenChange={open => { if (!open) setRemoving(null) }}>
-      <AlertDialogContent>
-        <AlertDialogHeader><AlertDialogTitle>{modelWorkspaceText(language, 'removeSource').replace('{name}', removing.name)}</AlertDialogTitle></AlertDialogHeader>
-        <AlertDialogFooter>
-          <AlertDialogCancel>{t('common.cancel')}</AlertDialogCancel>
-          <AlertDialogAction variant="danger" onClick={() => { void removing.confirm(); setRemoving(null) }}>{modelWorkspaceText(language, 'remove')}</AlertDialogAction>
-        </AlertDialogFooter>
-      </AlertDialogContent>
-    </AlertDialog>}
   </>
 }

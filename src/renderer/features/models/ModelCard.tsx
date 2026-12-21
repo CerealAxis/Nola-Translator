@@ -77,6 +77,7 @@ const PARAMETER_COUNTS = [
   ['whisper-small', '244M'],
   ['whisper-medium', '769M'],
   ['whisper-large-v3-turbo', '809M'],
+  ['whisper-large-v3', '1.55B'],
   ['hunyuan-ocr-', '1B'],
   ['hy-mt3-30b-a3b-', '30B'],
   ['sensevoice-small', '234M'],

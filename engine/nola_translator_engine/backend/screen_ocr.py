@@ -27,7 +27,8 @@ from ..models.ocr_catalog import (COMIC_DETECTOR_IDS, COMIC_DETECTOR_SPECS_BY_ID
                                   OCR_DETECTOR, OCR_RECOGNIZERS,
                                   PP_OCRV5_MOBILE, OCR_SPECS, OCR_LANGUAGES, OCR_RESOURCE_ID,
                                   RFDETR_SEG_IDS, RFDETR_SEG_SPECS_BY_ID, BABERU_OCR_IDS,
-                                  PPOCRV6_IDS, PPOCRV6_DETECTOR, LAMA_ONNX_ID, LAMA_MANGA_ONNX_ID, ANGLENET_ID,
+                                  PPOCRV6_IDS, PPOCRV6_DETECTORS, PPOCRV6_SMALL_DETECTOR_ID,
+                                  LAMA_ONNX_ID, LAMA_MANGA_ONNX_ID, ANGLENET_ID,
                                   COMIC_FONT_CLASSIFIER_ID, COMIC_YUZU_FONT_ID)
 from ..protocol import NetworkSettings, ResourceRecord
 from ..translation.onnx_causal import open_onnx_session
@@ -600,12 +601,13 @@ class ScreenOcr:
         tensor = cv2.resize(image, size).astype(np.float32) / 255
         tensor = ((tensor - np.array([0.485, 0.456, 0.406], dtype=np.float32)) /
                   np.array([0.229, 0.224, 0.225], dtype=np.float32)).transpose(2, 0, 1)[None]
-        v6 = self.spec is PPOCRV6_DETECTOR
-        detector = self._session(directory / (PPOCRV6_DETECTOR.files[0].path if v6 else OCR_DETECTOR))
+        v6 = self.spec in PPOCRV6_DETECTORS
+        detector = self._session(directory / (self.spec.files[0].path if v6 else OCR_DETECTOR))
         prediction = detector.run(None, {detector.get_inputs()[0].name: tensor})[0]
         if v6:
+            box_threshold = 0.45 if self.spec.model_id == PPOCRV6_SMALL_DETECTOR_ID else 0.4
             return detected_quads(prediction, width, height, perspective=perspective,
-                                  threshold=0.2, box_threshold=0.4, unclip_ratio=1.4)
+                                  threshold=0.2, box_threshold=box_threshold, unclip_ratio=1.4)
         return detected_quads(prediction, width, height, perspective=perspective)
 
     def _recognize_quads(self, image, quads, directory, language, batch_size, *, rotate_tall=True):
@@ -655,7 +657,7 @@ class ScreenOcr:
         return {"blocks": blocks, "width": width, "height": height}
 
     async def infer(self, request: OcrRequest) -> dict:
-        if self.spec is PPOCRV6_DETECTOR:
+        if self.spec in PPOCRV6_DETECTORS:
             raise ValueError("unsupportedModel")
         return await self._run_inference(request.language, request.max_concurrency,
                                          request.task_mode == "realtime", self._infer, request)
@@ -770,7 +772,7 @@ class ScreenOcr:
 
                 cv2.setNumThreads(1)
                 directory = self._verify()
-                detector = (self.spec.files[0].path if self.spec is PPOCRV6_DETECTOR
+                detector = (self.spec.files[0].path if self.spec in PPOCRV6_DETECTORS
                             or self.spec.model_id in COMIC_DETECTOR_IDS else OCR_DETECTOR)
                 self._session(directory / detector)
                 for entry in self.spec.files:
@@ -889,9 +891,10 @@ class ComicTextRecognizer(ScreenOcr):
         return selected.torchDevice or "cpu"
 
     async def detect_comic(self, image):
-        if self.available(PPOCRV6_DETECTOR):
-            async with self.vision.resource(PPOCRV6_DETECTOR.model_id) as detector:
-                return await detector.detect_comic(image)
+        for spec in PPOCRV6_DETECTORS:
+            if self.available(spec):
+                async with self.vision.resource(spec.model_id) as detector:
+                    return await detector.detect_comic(image)
         for spec in (PP_OCRV5_MOBILE, *OCR_SPECS.values()):
             if spec.model_id.startswith('pp-ocrv5-') and self.available(spec):
                 async with self.vision.resource(spec.model_id) as detector:

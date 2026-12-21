@@ -3,7 +3,7 @@ export const COMIC_VISUAL_RESOURCE_IDS = [
   'comic-rtdetr-onnx', 'comic-rfdetr-seg-onnx', 'manga-ocr-onnx',
   'baberu-ocr-onnx',
   'pp-ocrv6-tiny-onnx', 'pp-ocrv6-small-onnx', 'pp-ocrv6-medium-onnx',
-  'pp-ocrv6-tiny-det-onnx',
+  'pp-ocrv6-tiny-det-onnx', 'pp-ocrv6-small-det-onnx',
   'pp-ocrv6-tiny-pytorch', 'pp-ocrv6-small-pytorch', 'pp-ocrv6-medium-pytorch',
   'paddleocr-vl-1.6-onnx',
   'comic-font-classifier-onnx',

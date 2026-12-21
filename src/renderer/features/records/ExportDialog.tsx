@@ -99,7 +99,7 @@ export function ExportDialog({
 
   return (
     <Dialog open={isOpen} onOpenChange={onOpenChange}>
-      <DialogContent className="max-w-lg">
+      <DialogContent>
         <DialogHeader>
           <DialogTitle data-slot="dialog-title">
             {t('records.exportTitle')}

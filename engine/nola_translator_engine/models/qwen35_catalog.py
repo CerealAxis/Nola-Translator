@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 from .manager import FileEntry, ModelSpec
+from .modelscope_mirrors import with_modelscope_mirror
 
 
 def _qwen35(
@@ -15,7 +16,7 @@ def _qwen35(
     model_id = f"qwen35-{size.lower()}-{quantization.lower().replace('_', '-')}"
     entries = tuple(FileEntry(*entry) for entry in files)
     repo = f"unsloth/Qwen3.5-{size}-GGUF"
-    return ModelSpec(
+    return with_modelscope_mirror(ModelSpec(
         model_id,
         model_id,
         repo,
@@ -24,7 +25,7 @@ def _qwen35(
         modelscope_repo=repo if modelscope_revision else None,
         modelscope_revision=modelscope_revision,
         modelscope_files=entries if modelscope_revision else (),
-    )
+    ))
 
 
 QWEN35_SPECS = (

@@ -4,6 +4,7 @@ import { Check, FileWarning, RotateCw } from 'lucide-react'
 
 import { Button } from '../ui/button'
 import { Empty } from '../ui/empty'
+import { notifyError } from './notify'
 import { useI18n } from '@/i18n'
 import { getBridge } from '@/store'
 
@@ -49,11 +50,14 @@ export class ErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundarySt
 /** Separate component: a class cannot call hooks, and the copy must go through `useI18n`. */
 function CrashFallback({ fullWindow }: { fullWindow?: boolean }): ReactNode {
   const { t } = useI18n()
+  useEffect(() => {
+    notifyError(t('errors.pageCrashed'), { supportCode: 'UIP-010' })
+  }, [t])
 
   return (
     <Empty data-page-crash="" className={fullWindow ? 'min-h-dvh' : 'min-h-[calc(var(--space-8)*3)]'}>
       <FileWarning className="size-[var(--space-4)] text-muted-foreground" aria-hidden="true" />
-      <h4 role="alert">{t('errors.pageCrashed')}</h4>
+      <h4>{t('errors.pageCrashed')}</h4>
       <div className="flex flex-wrap items-center justify-center gap-[var(--label-gap)]">
         <Button variant="default" size="sm" onClick={() => window.location.reload()}>
           <RotateCw aria-hidden="true" />{t('errors.pageCrashedAction')}
@@ -92,8 +96,9 @@ function CopyDiagnosticsButton(): ReactNode {
       try {
         await navigator.clipboard.writeText(JSON.stringify({ supportCode: 'UIP-010', diagnostics: 'unavailable' }, null, 2))
         setCopied(true)
-      } catch {
+      } catch (cause) {
         setCopied(false)
+        notifyError(t('errors.copyDiagnosticsFailed'), { cause })
       }
     })()
   }

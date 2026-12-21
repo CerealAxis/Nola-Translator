@@ -2231,7 +2231,7 @@ export const ko = {
     "noCompatibleModel": "{engine} 을 지원하는 설치된 {task} 모델이 없어 엔진을 변경하지 않았습니다.",
     "reasonPreferredUnavailable": "지정한 {task} 장치를 사용할 수 없어 자동 할당으로 전환했습니다.",
     "reasonPreferredVramAuto": "지정한 장치의 VRAM이 부족하여 자동 할당으로 전환했습니다.",
-    "reasonComboVramCpuFallback": "선택한 조합의 사용 가능한 VRAM이 부족하여 CPU로 전환했습니다.",
+    "reasonComboVramCpuFallback": "선택한 구성에 필요한 VRAM이 하드웨어의 총 용량을 초과해 CPU로 전환했습니다.",
     "reasonLayersZeroCpu": "번역 GPU 오프로드 레이어가 0이므로 CPU를 사용합니다.",
     "reasonLlamaGpuFallback": "GPU 로드 실패로 설정에 따라 CPU로 전환했습니다."
   },
@@ -2749,6 +2749,8 @@ export const ko = {
     "deleteSelected": "{count}개 삭제",
     "deleteManyTitle": "기록 {count} 개를 삭제할까요?",
     "deleteManyBody": "선택한 기록의 자막, 번역문 및 녹음이 함께 영구 삭제됩니다.",
+    "itemDeleted": "삭제했습니다",
+    "itemsDeleted": "항목 {count}개를 삭제했습니다",
     "undoDelete": "실행 취소",
     "deletedOne": "기록 1개를 삭제했습니다",
     "deletedMany": "기록 {count} 개를 삭제했습니다",

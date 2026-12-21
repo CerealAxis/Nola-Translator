@@ -2231,7 +2231,7 @@ export const ja = {
     "noCompatibleModel": "{engine} に対応するインストール済みの {task} モデルがないため、エンジンは変更されませんでした。",
     "reasonPreferredUnavailable": "{task}用の優先デバイスを使用できないため、自動割り当てに切り替えました。",
     "reasonPreferredVramAuto": "優先デバイスの VRAM が不足しているため、自動割り当てに切り替えました。",
-    "reasonComboVramCpuFallback": "選択した組み合わせで空き VRAM が不足しているため、CPU に切り替えました。",
+    "reasonComboVramCpuFallback": "選択した構成に必要な VRAM がハードウェアの総容量を超えたため、CPU に切り替えました。",
     "reasonLayersZeroCpu": "翻訳の GPU オフロード層数が 0 のため、CPU を使用します。",
     "reasonLlamaGpuFallback": "GPU の読み込みに失敗したため、設定に従って CPU に切り替えました。"
   },
@@ -2749,6 +2749,8 @@ export const ja = {
     "deleteSelected": "{count} 件を削除",
     "deleteManyTitle": "{count} 件の記録を削除しますか？",
     "deleteManyBody": "選択した記録の字幕、翻訳、録音がすべて完全に削除されます。",
+    "itemDeleted": "削除しました",
+    "itemsDeleted": "{count} 件削除しました",
     "undoDelete": "元に戻す",
     "deletedOne": "1 件の記録を削除しました",
     "deletedMany": "{count} 件の記録を削除しました",

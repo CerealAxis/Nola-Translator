@@ -35,15 +35,14 @@ import { ModelConfigurationDialog } from '../../models/ModelConfigurationDialog'
 import { DetailDrawer } from '../../models/HubSearchTab'
 import { TranslationCompatibilityDialog } from '../../models/TranslationCompatibilityDialog'
 import { ExportDialog } from '../../records/ExportDialog'
-import { RecordDeleteDialog } from '../../records/RecordDeleteDialog'
 import { RenameDialog } from '../../records/RenameDialog'
 import { SessionSetupDialog } from '../../workspace/SessionSetupDialog'
 import type { SetupDraft } from '../../workspace/SessionSetupDialog'
-import { SessionErrorDialog, StopSessionDialog } from '../../workspace/WorkspaceDialogs'
+import { SessionErrorNotice, StopSessionDialog } from '../../workspace/WorkspaceDialogs'
 import { DEFAULT_COMPUTE_SETTINGS } from '../../../../shared/compute'
 import { ThirdPartyNotices } from '../ThirdPartyNotices'
 import { AppUpdateDialog } from '../AppUpdateNotice'
-import { StartupFailureDialog } from '../StartupFailureDialog'
+import { notifyStartupFailure } from '../StartupFailureNotice'
 import { DataMigrationDialog } from '../DataMigrationDialog'
 import { DownloadSourceDialog } from '../../models/DownloadSourceDialog'
 import { SKIP_ONBOARDING_DOWNLOADS_KEY } from '../../onboarding/onboarding.store'
@@ -387,7 +386,7 @@ function DialogTrigger({ label, desc, tone, pending, open, onOpenChange, title, 
       <AlertDialog.Root open={open} onOpenChange={onOpenChange}>
         <AlertDialog.Portal>
           <AlertDialog.Backdrop className="fixed inset-0 z-overlay bg-nola-ui-backdrop" />
-          <AlertDialogContent className="max-w-md">
+          <AlertDialogContent>
             <DialogHeader>
               <AlertDialogTitle className="text-foreground">{title}</AlertDialogTitle>
             </DialogHeader>
@@ -504,7 +503,7 @@ function DialogGroup() {
       </SettingGroup>
 
       <Dialog open={modalOpen} onOpenChange={setModalOpen}>
-        <DialogContent className="max-w-md">
+        <DialogContent>
           <DialogHeader>
             <DialogTitle className="text-foreground">{t('dev.dialogModalTitle')}</DialogTitle>
           </DialogHeader>
@@ -531,10 +530,8 @@ type GalleryDialog =
   | 'compat'
   | 'stopSession'
   | 'sessionError'
-  | 'bulkDelete'
   | 'appUpdate'
   | 'modelDetail'
-  | 'startupFailure'
   | 'dataMigration'
 
 const ALL_CLOSED: Record<GalleryDialog, boolean> = {
@@ -545,10 +542,8 @@ const ALL_CLOSED: Record<GalleryDialog, boolean> = {
   compat: false,
   stopSession: false,
   sessionError: false,
-  bulkDelete: false,
   appUpdate: false,
   modelDetail: false,
-  startupFailure: false,
   dataMigration: false,
 }
 
@@ -576,11 +571,6 @@ function RunButton({ onClick, isPending = false }: { onClick: () => void; isPend
 /**
  * The dialogs the app really ships, mostly driven by fabricated data.
  *
- * They stay mounted while closed so the first open costs the same as a page mount. The two that
- * open on mount instead (the model configuration dialog, and the session error dialog whose open
- * state comes from its status) render only while a run wants them; the error dialog holds its state
- * here because every one of its dismissals routes through `onReset`, which is the only handle this
- * gallery has on it.
  */
 function DialogGalleryGroup() {
   const { t, language } = useI18n()
@@ -588,6 +578,7 @@ function DialogGalleryGroup() {
   const [draft, setDraft] = useState<SetupDraft>(DEMO_DRAFT)
   const [renameId, setRenameId] = useState<string | null>(null)
   const [errorSession, setErrorSession] = useState<SessionState | null>(null)
+  const resetErrorSession = useCallback(() => setErrorSession(null), [])
   const [appUpdateResult, setAppUpdateResult] = useState<AppUpdateCheckResult | null>(null)
   const [appUpdateChecking, setAppUpdateChecking] = useState(false)
   const [appUpdateOpening, setAppUpdateOpening] = useState(false)
@@ -650,11 +641,16 @@ function DialogGalleryGroup() {
         <GalleryRow label={t('dev.dialogStopSession')} desc={t('dev.dialogStopSessionDesc')}>
           <RunButton onClick={() => show('stopSession')} />
         </GalleryRow>
-        <GalleryRow label={t('dev.dialogSessionError')} desc={t('dev.dialogSessionErrorDesc')}>
+        <GalleryRow label={t('errors.startFailedTitle')} desc={t('dev.dialogSessionErrorDesc')}>
           <RunButton onClick={() => setErrorSession(DEMO_ERROR_SESSION)} />
         </GalleryRow>
-        <GalleryRow label={t('dev.dialogBulkDelete')} desc={t('dev.dialogBulkDeleteDesc')}>
-          <RunButton onClick={() => show('bulkDelete')} />
+        <GalleryRow label={t('records.itemDeleted')} desc={t('records.undoDelete')}>
+          <RunButton onClick={() => {
+            const notice = showToast({
+              type: 'success', description: t('records.deletedMany', { count: DEMO_BULK_COUNT }), duration: 10000,
+              actionProps: { children: t('records.undoDelete'), onClick: () => closeToast(notice) },
+            })
+          }} />
         </GalleryRow>
         <GalleryRow label={t('dev.dialogAppUpdate')} desc={t('dev.dialogAppUpdateDesc')}>
           <RunButton onClick={() => { void showLatestRelease() }} isPending={appUpdateChecking} />
@@ -662,8 +658,8 @@ function DialogGalleryGroup() {
         <GalleryRow label={t('dev.dialogModelDetail')} desc={t('dev.dialogModelDetailDesc')}>
           <RunButton onClick={() => show('modelDetail')} />
         </GalleryRow>
-        <GalleryRow label={t('dev.dialogStartupFailure')} desc={t('dev.dialogStartupFailureDesc')}>
-          <RunButton onClick={() => show('startupFailure')} />
+        <GalleryRow label={t('startup.failedTitle')} desc={t('dev.dialogStartupFailureDesc')}>
+          <RunButton onClick={() => notifyStartupFailure(t, true)} />
         </GalleryRow>
         <GalleryRow label={t('startup.migratingData')} desc={t('startup.migrationPreview')}>
           <RunButton onClick={() => show('dataMigration')} />
@@ -700,21 +696,15 @@ function DialogGalleryGroup() {
         onEnd={inert}
       />
       {errorSession ? (
-        <SessionErrorDialog
+        <SessionErrorNotice
           state={errorSession}
           onCopyDiagnostics={inert}
-          onReset={() => setErrorSession(null)}
+          onReset={resetErrorSession}
+          onRetry={inert}
+          onStop={resetErrorSession}
           onViewRecord={inert}
         />
       ) : null}
-      <RecordDeleteDialog
-        isOpen={open.bulkDelete}
-        onOpenChange={track('bulkDelete')}
-        bulk
-        selectedCount={DEMO_BULK_COUNT}
-        isPending={false}
-        onConfirm={inert}
-      />
       {appUpdateResult ? (
         <AppUpdateDialog
           result={appUpdateResult}
@@ -731,7 +721,6 @@ function DialogGalleryGroup() {
         onClose={() => hide('modelDetail')}
         onInstall={inert}
       />
-      <StartupFailureDialog isOpen={open.startupFailure} onOpenChange={track('startupFailure')} timedOut />
       <DataMigrationDialog isOpen={open.dataMigration} onOpenChange={track('dataMigration')} percent={42} />
     </>
   )

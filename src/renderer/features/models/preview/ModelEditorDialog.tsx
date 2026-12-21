@@ -29,7 +29,7 @@ export function ModelEditorDialog({ editing, title, saveLabel, canSave, initialF
   }, [parent])
 
   return <ParentEditorContext.Provider value={setChildOpen}><Dialog open onOpenChange={open => { if (!open) onCancel() }}>
-    <DialogContent className="model-editor" hidden={childOpen} initialFocus={initialFocus}>
+    <DialogContent size="wide" className="model-editor" hidden={childOpen} initialFocus={initialFocus}>
       <DialogHeader><DialogTitle>{title ?? (editing ? copy.edit : copy.add)}</DialogTitle></DialogHeader>
       <DialogCloseButton />
       <form id={formId} className="model-editor__body" onSubmit={event => {

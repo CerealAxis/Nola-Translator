@@ -26,7 +26,7 @@ import { RuntimeOperationNotice } from './features/settings/RuntimeOperationNoti
 import { isSettingsErrorClaimed } from './features/settings/settingsErrorChannel'
 import { SETTINGS_WRITE_FAILURE_KEYS, settingsWriteFailure } from './features/settings/settingsWriteError'
 import { flushPendingSettings } from './store/settingsStore'
-import { StartupFailureDialog } from './features/settings/StartupFailureDialog'
+import { StartupFailureNotice } from './features/settings/StartupFailureNotice'
 import { AppUpdateNotice } from './features/settings/AppUpdateNotice'
 import { DataMigrationDialog } from './features/settings/DataMigrationDialog'
 import { initTextProcessing } from './features/settings/text-processing/text-processing-preview'
@@ -273,8 +273,8 @@ function Root() {
   const { route } = useRoute()
   const engineStatus = useStore(stores.session, state => state.engineStatus)
   const [startupTimedOut, setStartupTimedOut] = useState(false)
-  const [startupDialogDismissed, setStartupDialogDismissed] = useState(false)
   const engineSettled = engineStatus === 'ready' || engineStatus === 'failed'
+  const startupFailed = route !== 'onboarding' && (engineStatus === 'failed' || (startupTimedOut && engineStatus !== 'ready'))
   useEffect(() => {
     if (engineSettled || isOverlayDocument || !isIpcBridgeAvailable()) return
     const timer = window.setTimeout(() => setStartupTimedOut(true), 45_000)
@@ -310,11 +310,7 @@ function Root() {
       <ModelCapabilityNotices />
       <RuntimeOperationNotice />
       <AppUpdateNotice isAppReady={!isIpcBridgeAvailable() || engineSettled || startupTimedOut} />
-      <StartupFailureDialog
-        isOpen={route !== 'onboarding' && !startupDialogDismissed && (engineStatus === 'failed' || (startupTimedOut && engineStatus !== 'ready'))}
-        onOpenChange={open => { if (!open) setStartupDialogDismissed(true) }}
-        timedOut={engineStatus !== 'failed'}
-      />
+      {startupFailed && <StartupFailureNotice timedOut={engineStatus !== 'failed'} />}
     </ErrorBoundary>
   )
 }

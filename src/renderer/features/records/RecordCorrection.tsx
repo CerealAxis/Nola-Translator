@@ -91,7 +91,7 @@ export function RecordCorrection({ row, rows, speaker, target, term, onSave, clo
   }
 
   return <Dialog open onOpenChange={open => { if (!open && !busy) close() }}>
-    <DialogContent className="max-w-lg">
+    <DialogContent>
       <DialogHeader><DialogTitle>{speaker ? copy('speaker') : copy('correct')}</DialogTitle></DialogHeader>
       <div className="flex max-h-[60vh] flex-col gap-3 overflow-y-auto">
         <Field><FieldLabel htmlFor="record-scope">{copy('editMode')}</FieldLabel>

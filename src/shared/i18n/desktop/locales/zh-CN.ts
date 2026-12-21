@@ -2229,7 +2229,7 @@ export const zhCN = {
     "noCompatibleModel": "没有已安装且兼容 {engine} 的 {task} 模型，未更改引擎。",
     "reasonPreferredUnavailable": "{task}优先设备不可用，已改为自动分配。",
     "reasonPreferredVramAuto": "优先设备显存不足，已改为自动分配。",
-    "reasonComboVramCpuFallback": "所选组合的可用显存不足，已回退 CPU。",
+    "reasonComboVramCpuFallback": "所选组合需要的显存超过硬件总容量，已回退 CPU。",
     "reasonLayersZeroCpu": "翻译 GPU 卸载层数为 0，使用 CPU。",
     "reasonLlamaGpuFallback": "GPU 加载失败，已按设置回退 CPU。"
   },
@@ -2747,6 +2747,8 @@ export const zhCN = {
     "deleteSelected": "删除 {count} 条",
     "deleteManyTitle": "删除这 {count} 条记录？",
     "deleteManyBody": "这些记录的字幕、译文和录音会一起删除，不能恢复。",
+    "itemDeleted": "已删除",
+    "itemsDeleted": "已删除 {count} 项",
     "undoDelete": "撤回",
     "deletedOne": "已删除 1 条记录",
     "deletedMany": "已删除 {count} 条记录",

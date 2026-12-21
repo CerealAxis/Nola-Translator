@@ -14,11 +14,12 @@ export interface ToastPayload {
   description: string
   title?: string
   actionProps?: ToastAction
+  secondaryAction?: ToastAction
   onRemove?: () => void
   duration?: number
 }
 
-export interface ToastData {}
+export interface ToastData { secondaryAction?: ToastAction }
 
 const DEFAULT_DURATION: Record<ToastType, number> = {
   success: 4000,
@@ -29,6 +30,14 @@ const DEFAULT_DURATION: Record<ToastType, number> = {
 }
 
 const manager = BaseToast.createToastManager<ToastData>()
+const undoManager = BaseToast.createToastManager<ToastData>()
+const undoToastId = 'deferred-delete'
+
+export function showUndoToast(description: string, actionProps: ToastAction) {
+  undoManager.add({ id: undoToastId, type: 'success', description, actionProps, timeout: 0 })
+}
+
+export function closeUndoToast() { undoManager.close(undoToastId) }
 
 export function toastTimeoutFor(payload: ToastPayload): number {
   const duration = payload.duration
@@ -37,7 +46,8 @@ export function toastTimeoutFor(payload: ToastPayload): number {
     : DEFAULT_DURATION[payload.type]
 }
 
-function toastContent({ duration: _duration, title, description, ...props }: ToastPayload) {
+function toastContent({ duration: _duration, title, description, secondaryAction, ...payload }: ToastPayload) {
+  const props = { ...payload, data: { secondaryAction } }
   const heading = title?.trim()
   const body = description.trim()
   if (!heading || heading === body) return { ...props, title: undefined, description: body }
@@ -55,12 +65,12 @@ function toastContent({ duration: _duration, title, description, ...props }: Toa
 
 export function showToast(payload: ToastPayload): string {
   const content = toastContent(payload)
-  return manager.add({ ...content, timeout: toastTimeoutFor(payload), data: {}, priority: payload.type === 'error' ? 'high' : 'low' })
+  return manager.add({ ...content, timeout: toastTimeoutFor(payload), priority: payload.type === 'error' ? 'high' : 'low' })
 }
 
 export function updateToast(id: string, payload: ToastPayload): string {
   const content = toastContent(payload)
-  manager.update(id, { ...content, actionProps: payload.actionProps, timeout: toastTimeoutFor(payload), data: {}, priority: payload.type === 'error' ? 'high' : 'low' })
+  manager.update(id, { ...content, actionProps: payload.actionProps, timeout: toastTimeoutFor(payload), priority: payload.type === 'error' ? 'high' : 'low' })
   return id
 }
 
@@ -72,7 +82,7 @@ interface ToastProviderProps {
   closeLabel?: string
 }
 
-function ToastViewport({ onEmpty, container, closeLabel }: ToastProviderProps) {
+function ToastViewport({ onEmpty, container, closeLabel, undo }: ToastProviderProps & { undo?: boolean }) {
   const { t } = useI18n()
   const { toasts } = BaseToast.useToastManager<ToastData>()
   const [focusedToast, setFocusedToast] = useState<string>()
@@ -82,8 +92,9 @@ function ToastViewport({ onEmpty, container, closeLabel }: ToastProviderProps) {
     previousCount.current = toasts.length
   }, [onEmpty, toasts.length])
   return <BaseToast.Portal container={container}>
-    <BaseToast.Viewport className="nola-toast-viewport z-toast" data-slot="toast-viewport">
+    <BaseToast.Viewport className="nola-toast-viewport z-toast" data-slot="toast-viewport" data-undo={undo || undefined}>
       {toasts.map(toast => <BaseToast.Root key={toast.id} toast={toast} render={<Card size="sm" data-slot="toast" />} className="nola-toast" data-slot="toast" data-type={toast.type ?? 'info'}
+        swipeDirection={undo ? [] : undefined}
         {...(focusedToast === toast.id ? { 'aria-hidden': false } : {})}
         onFocus={() => setFocusedToast(toast.id)}
         onBlur={event => {
@@ -100,10 +111,14 @@ function ToastViewport({ onEmpty, container, closeLabel }: ToastProviderProps) {
           <div className="nola-toast-copy">
             {toast.title ? <BaseToast.Title render={<p />} className="nola-toast-title" /> : null}
             {toast.description ? <BaseToast.Description className="nola-toast-description whitespace-pre-line" /> : null}
+            {toast.data?.secondaryAction && <Button type="button" size="sm" variant="bare" className="mt-1 h-auto whitespace-normal"
+              onMouseDown={event => event.preventDefault()} onClick={toast.data.secondaryAction.onClick}>
+              {toast.data.secondaryAction.children}
+            </Button>}
           </div>
           {/* Base UI can hide a high-priority toast from assistive technology during pointer interaction. */}
           {toast.actionProps ? <BaseToast.Action className="nola-toast-action" onMouseDown={event => event.preventDefault()} render={<Button variant="secondary" />} /> : null}
-          <BaseToast.Close onMouseDown={event => event.preventDefault()} render={<Button size="icon" variant="secondary" className="nola-toast-close border-transparent bg-transparent hover:bg-transparent aria-expanded:bg-transparent text-nola-ui-muted-foreground!" aria-label={closeLabel ?? t('common.close')}><X aria-hidden="true" /></Button>} />
+          {!undo && <BaseToast.Close onMouseDown={event => event.preventDefault()} render={<Button size="icon" variant="secondary" className="nola-toast-close border-transparent bg-transparent hover:bg-transparent aria-expanded:bg-transparent text-nola-ui-muted-foreground!" aria-label={closeLabel ?? t('common.close')}><X aria-hidden="true" /></Button>} />}
         </BaseToast.Content>
       </BaseToast.Root>)}
     </BaseToast.Viewport>
@@ -111,5 +126,8 @@ function ToastViewport({ onEmpty, container, closeLabel }: ToastProviderProps) {
 }
 
 export function ToastProvider(props: ToastProviderProps = {}) {
-  return <BaseToast.Provider toastManager={manager}><ToastViewport {...props} /></BaseToast.Provider>
+  return <>
+    <BaseToast.Provider toastManager={manager}><ToastViewport {...props} /></BaseToast.Provider>
+    <BaseToast.Provider toastManager={undoManager} limit={1}><ToastViewport container={props.container} undo /></BaseToast.Provider>
+  </>
 }

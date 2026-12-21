@@ -56,6 +56,7 @@ export const RECOMMENDED_CONFIGURATIONS: Record<string, ModelConfiguration> = {
   ...Object.fromEntries(['int4', 'int8', 'fp32'].map(variant => [`haas-ja-v1.0-onnx-${variant}`, { ...recognition(['ja'], 'onnx'), supportsAutoDetection: false }])),
   ...Object.fromEntries(['q3-mixed', 'q4-k', 'q8-0', 'f16'].map(variant => [`haas-ja-v1.0-crisp-${variant}`, { ...recognition(['ja'], 'crisp'), supportsAutoDetection: false }])),
   'moss-transcribe-diarize-0.9b-crisp-q4-k': recognition(MOSS_ASR_LANGUAGES, 'crisp'),
+  'moss-transcribe-diarize-0.9b-crisp-q8-0': recognition(MOSS_ASR_LANGUAGES, 'crisp'),
   'moss-transcribe-diarize-0.9b-pytorch-bf16': recognition(MOSS_ASR_LANGUAGES),
   'moss-transcribe-diarize-0.9b-onnx-int4': recognition(MOSS_ASR_LANGUAGES, 'onnx'),
   'vibevoice-asr-8b-pytorch-bf16': recognition(VIBEVOICE_ASR_LANGUAGES),

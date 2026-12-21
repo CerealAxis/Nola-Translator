@@ -13,7 +13,8 @@ import { notifyError, notifyInfo } from '@/components/primitives/notify'
 import { PageLoading } from '@/components/primitives/PageLoading'
 import { AudioRecordingDictationAdapter } from './audio-dictation'
 import type { PlaygroundConfig } from './demo-runtime'
-import { createPlaygroundFetch } from './language-model-transport'
+import { createPlaygroundFetch, playgroundErrorKey } from './language-model-transport'
+import { supportErrorCodeForCause } from '../../../shared/error-catalog'
 import { callableModels, installedPlaygroundModels } from './installed-models'
 import { resolveModelBinding, savedBindingOf, selectModelBinding, useAvailableModels, useGatewaySnapshot } from '@/available-models'
 import { AudioAttachmentAdapter, VideoAttachmentAdapter } from './audio-attachment'
@@ -283,6 +284,26 @@ function WorkbenchChat({ snapshot, onAction, busy, ...page }: WorkbenchChatProps
     adapter: threadAdapter,
     runtimeHook: () => useChatRuntime({
       transport,
+      onError: cause => {
+        if (cause.name === 'AbortError') return
+        const config = configRef.current
+        const message = cause.message
+        if (message === 'NOLA_IMAGE_PROJECTOR_DOWNLOAD_STARTED') {
+          notifyInfo(t('workbench.imageProjectorDownloadTitle'), { description: t('workbench.imageProjectorDownloadStarted') })
+          return
+        }
+        if (message === 'NOLA_IMAGE_PROJECTOR_DOWNLOAD_FAILED' || /mmproj|vision projector|视觉投影文件/i.test(message)) {
+          notifyError(t('workbench.imageProjectorMissingTitle'), { description: t('workbench.imageProjectorMissingDetail') })
+          return
+        }
+        const detailKey = (['noModels', 'runtimeUnavailable', 'asrNeedsAudio', 'imageUnsupported', 'noAudioResult',
+          'configureFirst', 'mediaPreparationError', 'videoUnsupported', 'videoExtractFailed'] as const)
+          .find(key => message === t(`workbench.${key}`))
+        const detail = detailKey ? t(`workbench.${detailKey}`)
+          : config.kind === 'tts' && /returned no audio/i.test(message) ? t('workbench.localTtsNoAudio')
+            : supportErrorCodeForCause(message) === 'ERR-999' ? t(playgroundErrorKey(config)) : undefined
+        notifyError(t('workbench.actionFailed'), { cause, description: detail })
+      },
       sendAutomaticallyWhen: state => configRef.current.kind === 'llm' && (lastAssistantMessageIsCompleteWithToolCalls(state) || lastAssistantMessageIsCompleteWithApprovalResponses(state)),
       adapters: { attachments: config.kind === 'asr' ? audioAttachments : config.images || config.kind === 'llm' ? attachments : undefined, feedback, speech,
         dictation: audioDictation },

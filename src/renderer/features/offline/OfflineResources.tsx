@@ -144,7 +144,7 @@ export function OfflineDialog({ scope }: OfflineDialogProps) {
     {state.preview.items.some(item => { const record = resources.find(resource => resource.resourceId === item.id); return record && modelEngines(record).some(engine => runtimes?.local[engine === 'pytorch' ? 'engine' : engine === 'crisp' ? 'crisp' : engine === 'onnx' ? 'onnx' : 'llama']?.status !== 'ready') }) ? <p role="status">{t('offline.missingRuntime')}</p> : null}
   </section> : null
   return <Dialog open={visible} onOpenChange={open => { if (!open) offlineActions.close() }}>
-    <DialogContent ref={popupRef} initialFocus={popupRef} className={state.mode === 'model' ? 'model-import-dialog max-w-lg' : 'offline-dialog max-w-lg'}>
+    <DialogContent ref={popupRef} initialFocus={popupRef} className={state.mode === 'model' ? 'model-import-dialog' : 'offline-dialog'}>
     <DialogCloseButton aria-label={t('offline.close')} />
       <DialogHeader>
         <div className="model-import-heading"><DialogTitle>{t(`offline.${title}`)}</DialogTitle>{state.mode !== 'model' ? <ImportHelp label={t('offline.importInfo')}>{t(state.mode === 'prepare' ? 'offline.packageHelp' : 'offline.readyHelp')}</ImportHelp> : null}</div>

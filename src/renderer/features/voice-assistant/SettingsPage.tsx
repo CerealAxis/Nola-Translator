@@ -1,6 +1,7 @@
 import { useMemo } from 'react'
 import { Mic, RotateCcw, ShieldCheck } from 'lucide-react'
 import { useAvailableModels } from '@/available-models'
+import { liveText } from '@/i18n/live-translation'
 import { migrateLegacyVoice } from '../../../shared/tts/migration'
 import { PageHeader } from '@/components/primitives/PageHeader'
 import { PageLoading } from '@/components/primitives/PageLoading'
@@ -154,7 +155,7 @@ export default function SettingsPage() {
           <SettingsCard legend={l.readSettings}>
             {switchRow(l.speak, ask.speak, speak => updateAsk({ speak }))}
             <VoiceModelField kind="tts" value={ask.tts} onChange={tts => updateAsk({ tts, voice: '', voiceRef: undefined })} />
-            {tts && <SettingsField label={t('tts.voice')}>
+            {tts && <SettingsField label={t('tts.voice')} desc={liveText(language, 'voiceHint')}>
               <TtsVoiceSelector modelBinding={tts} targetLanguage={app.translation.targetLanguage}
                 value={ask.voiceRef ?? migrateLegacyVoice(ask.voice, tts).voiceRef}
                 onChange={voiceRef => updateAsk({ voiceRef, voice: '' })} />

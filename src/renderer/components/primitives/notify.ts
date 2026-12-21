@@ -28,6 +28,7 @@ export type NotifyOptions = {
   duration?: number
   onRemove?: () => void
   supportCode?: string
+  secondaryAction?: NotifyAction
 } & (
   | { description?: string; action?: never }
   | { description?: string; action: NotifyAction }
@@ -75,6 +76,7 @@ function payload(message: string, variant: NotifyVariant, options: NotifyOptions
     description: appendSupportCode(body, options.supportCode),
     ...(options.onRemove ? { onRemove: options.onRemove } : {}),
     ...(options.action ? { actionProps: { children: options.action.label, onClick: options.action.onPress } } : {}),
+    ...(options.secondaryAction ? { secondaryAction: { children: options.secondaryAction.label, onClick: options.secondaryAction.onPress } } : {}),
   }
 }
 
@@ -98,7 +100,7 @@ export function notifyError(message: string, options: NotifyOptions = {}): strin
   const duration = options.duration ?? NOTIFY_DURATION.error
   if (overlayDocument()) return overlayFailure(message, options, duration)
   const content = payload(message, 'error', { ...options, duration })
-  if (options.action || options.onRemove) return showToast(content)
+  if (options.action || options.secondaryAction || options.onRemove) return showToast(content)
   const key = JSON.stringify([content.title, content.description])
   const existing = visibleErrors.get(key)
   if (existing) return existing

@@ -23,12 +23,14 @@ AUTOMATIC_COMIC_DETECTORS = (
 
 
 def ppocr_model(owner, language, detector=False):
-  from ...models.ocr_catalog import OCR_SPECS, OCR_LANGUAGES, PPOCRV6_DETECTOR, PPOCRV6_ONNX_SPECS
+  from ...models.ocr_catalog import OCR_SPECS, OCR_LANGUAGES, PPOCRV6_DETECTORS, PPOCRV6_ONNX_SPECS
   if owner is None:
     raise ValueError('ocrUnavailable')
-  if detector and owner.available(PPOCRV6_DETECTOR):
-    return PPOCRV6_DETECTOR.model_id
-  if not detector:
+  if detector:
+    for spec in PPOCRV6_DETECTORS:
+      if owner.available(spec):
+        return spec.model_id
+  else:
     tiny, small, medium = PPOCRV6_ONNX_SPECS
     for spec in (small, tiny, medium):
       if owner.available(spec) and (language == 'auto' or language in OCR_LANGUAGES[spec.model_id]):

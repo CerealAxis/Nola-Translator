@@ -4,7 +4,7 @@ import { notifyError, notifySuccess } from '@/components/primitives/notify'
 import { Button } from '@/components/ui/button'
 import { useI18n } from '@/i18n'
 import { actions, stores, updateSettings, useStore } from '@/store'
-import { encodeHardwarePreference, preferredHardwareId, sameAdapterName } from '../../../../shared/device-selection'
+import { encodeHardwarePreference, preferredHardwareId } from '../../../../shared/device-selection'
 import { DEFAULT_COMPUTE_SETTINGS, ONNX_RUNTIME_PROVIDERS } from '../../../../shared/compute'
 import type { AppSettingsPatch } from '../../../../shared/settings'
 import { SettingsRow } from '../SettingsRow'
@@ -27,7 +27,7 @@ export function ComputeTab({ settings }: SettingsPanelProps) {
   const onnxProviders = onnx?.executionProviders?.map(provider => ONNX_RUNTIME_PROVIDERS[provider] ?? provider) ?? []
   const hardwareLabel = (adapter: (typeof hardware)[number]) =>
     hardware.filter(item => item.name === adapter.name).length > 1
-      ? adapter.name + ' · ' + adapter.hardwareId.slice(-8) : adapter.name
+      ? `${adapter.name} (${adapter.hardwareId.slice(-8)})` : adapter.name
   const refresh = useCallback(async () => {
     setRefreshing(true)
     try {
@@ -69,7 +69,8 @@ export function ComputeTab({ settings }: SettingsPanelProps) {
     })
     switch (reason) {
       case '优先设备显存不足，改为自动分配': return t('compute.reasonPreferredVramAuto')
-      case '所选组合的可用显存不足，回退 CPU': return t('compute.reasonComboVramCpuFallback')
+      case '所选组合的可用显存不足，回退 CPU':
+      case '所选组合的显存总容量不足，回退 CPU': return t('compute.reasonComboVramCpuFallback')
       case '翻译 GPU 卸载层数为 0，使用 CPU': return t('compute.reasonLayersZeroCpu')
       case 'GPU 加载失败，已按设置回退 CPU': return t('compute.reasonLlamaGpuFallback')
       default: return null
@@ -98,17 +99,10 @@ export function ComputeTab({ settings }: SettingsPanelProps) {
       <SettingsRow label={t('compute.fallback')} descriptionTooltip desc={t('compute.fallbackHint')}><SettingSwitch isSelected={compute.allowCpuFallback} ariaLabel={t('compute.fallback')} onChange={allowCpuFallback => save({ compute: { allowCpuFallback } })} /></SettingsRow>
     </SettingGroup>
     <SettingGroup legend={t('compute.detected')}>
-      <SettingsRow label={t('compute.cpu')}><span>CPU</span></SettingsRow>
-      {hardware.map(adapter => {
-        const matching = snapshot?.devices.filter(device => sameAdapterName(device.name, adapter.name) && device.id !== 'cpu') ?? []
-        const backends = [...new Set(matching.map(device => device.backend.toUpperCase()))]
-        const memory = matching.find(device => device.totalMemoryMb > 0)
-        return <SettingsRow key={adapter.hardwareId} label={hardwareLabel(adapter)} descriptionTooltip desc={adapter.vendor.toUpperCase() + ' · ' + adapter.driver}>
-          <span className="compute-device-info">{backends.join(' / ') || t('compute.unavailable')}{memory ? ' · ' + t('compute.free') + ' ' + Math.round(memory.freeMemoryMb) + ' / ' + Math.round(memory.totalMemoryMb) + ' MiB' : ''}</span>
-        </SettingsRow>
-      })}
-      {snapshot?.torchVersion && snapshot.torchVersion !== 'unavailable' ? <SettingsRow label={t('runtime.pytorch')}><span>{snapshot.torchVersion}</span></SettingsRow> : null}
-      {onnx ? <SettingsRow label="ONNX Runtime"><span>{onnxProviders.join(' / ') || t('compute.unavailable')}</span></SettingsRow> : null}
+      <SettingsRow label={t('compute.cpu')} />
+      {hardware.map(adapter => <SettingsRow key={adapter.hardwareId} label={adapter.name} />)}
+      {snapshot?.torchVersion && snapshot.torchVersion !== 'unavailable' ? <SettingsRow label={t('runtime.pytorch')}><code className="type-code">{snapshot.torchVersion}</code></SettingsRow> : null}
+      {onnx ? <SettingsRow label="ONNX Runtime"><span className="type-body">{onnxProviders.join(', ') || t('compute.unavailable')}</span></SettingsRow> : null}
       {loading && (!runtimes || !snapshot) ? <p className="compute-hint" role="status"><LoaderCircle className="inline-block size-4 animate-spin" aria-hidden="true" /> {t('compute.checkingDevices')}</p> : null}
     </SettingGroup>
     {plan ? <SettingGroup legend={t('compute.actual')}>

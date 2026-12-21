@@ -1,3 +1,4 @@
+import { useDeferredDelete } from '@/components/primitives/deferred-delete'
 import { TextProcessingSceneField } from '../settings/text-processing/TextProcessingSceneField'
 import { useEffect, useRef, useState } from 'react'
 import { Captions, ArrowLeft, Gamepad2, Pause, Play, Plus, Save, Square, Trash2 } from 'lucide-react'
@@ -5,6 +6,7 @@ import { useI18n, type TranslationKey } from '@/i18n'
 import { gameComponentIssue } from './GameTranslationNotice'
 import { getBridge } from '@/store'
 import { PageHeader } from '@/components/primitives'
+import { ChoiceLabel } from '@/components/primitives/ChoiceField'
 import { LanguageDirectionSelect } from '@/components/primitives/LanguageDirectionSelect'
 import { DualColumnView } from '@/components/reading/DualColumnView'
 import { notifyError, notifySuccess } from '@/components/primitives/notify'
@@ -62,7 +64,7 @@ export function GameTranslationPage({ gameId }: { gameId?: string }) {
   const [sourceId, setSourceId] = useState('')
   const [busy, setBusy] = useState(false)
   const [failed, setFailed] = useState(false)
-  const [deleting, setDeleting] = useState(false)
+  const { pendingIds, deferDelete } = useDeferredDelete('gameProfiles', t)
   const [threadPage, setThreadPage] = useState(1)
   const [recordPage, setRecordPage] = useState(1)
   useEffect(() => { setThreadPage(1); setRecordPage(1) }, [gameId, snapshot?.sessionId])
@@ -108,7 +110,8 @@ export function GameTranslationPage({ gameId }: { gameId?: string }) {
     void load()
     return api?.onChanged(accept)
   }, [api])
-  const profile = snapshot?.profiles.find(item => item.id === gameId)
+  const profiles = snapshot?.profiles.filter(item => !pendingIds.has(item.id))
+  const profile = profiles?.find(item => item.id === gameId)
   useEffect(() => {
     if (draftChanged.current && draftBase.current?.id === profile?.id) {
       if (JSON.stringify(profile) === JSON.stringify(draftBase.current)) setDraftRevision(snapshot?.revision ?? 0)
@@ -145,8 +148,8 @@ export function GameTranslationPage({ gameId }: { gameId?: string }) {
   </div>
   if (!snapshot) return failed ? <PageHeader title={t('suite.gameTitle')} subtitle={t('suite.gamePageDescription')} /> : <PageLoading />
   if (!gameId) return <div className="game-page"><PageHeader title={t('suite.gameTitle')} subtitle={t('suite.gamePageDescription')} actions={<Button disabled={busy || !api} onClick={() => void run({ action: 'add' })}><Plus data-icon="inline-start" />{t('suite.addGame')}</Button>} />
-    {!snapshot.profiles.length && <EmptyState icon={Gamepad2} label={t('suite.libraryEmpty')} />}
-    <div className="game-library">{snapshot.profiles.map(item => <Card key={item.id}><CardHeader><CardTitle>{item.name}</CardTitle></CardHeader><CardContent className="flex flex-col items-start gap-3"><Gamepad2 aria-hidden="true" /><Button nativeButton={false} variant="secondary" render={<a href={`#/game-translation/${encodeURIComponent(item.id)}`} />}>{t('suite.connect')}</Button></CardContent></Card>)}</div>
+    {!profiles?.length && <EmptyState icon={Gamepad2} label={t('suite.libraryEmpty')} />}
+    <div className="game-library">{profiles?.map(item => <Card key={item.id}><CardHeader><CardTitle>{item.name}</CardTitle></CardHeader><CardContent className="flex flex-col items-start gap-3"><Gamepad2 aria-hidden="true" /><Button nativeButton={false} variant="secondary" render={<a href={`#/game-translation/${encodeURIComponent(item.id)}`} />}>{t('suite.connect')}</Button></CardContent></Card>)}</div>
   </div>
   if (!profile || !draft) return <Card><CardContent className="flex flex-col items-start gap-3"><p>{t('suite.notFound')}</p><Button nativeButton={false} variant="secondary" render={<a href="#/game-translation" />}>{t('suite.gameLibrary')}</Button></CardContent></Card>
   const threadPages = Math.max(1, Math.ceil((snapshot.threads?.length ?? 0) / 12)), visibleThreadPage = Math.min(threadPage, threadPages)
@@ -163,7 +166,7 @@ export function GameTranslationPage({ gameId }: { gameId?: string }) {
       <Field className="nola-settings-field"><FieldLabel htmlFor="game-source">{t('suite.textSource')}</FieldLabel><Select value={draft.source} disabled={active || busy} onValueChange={value => { if (value) patch({ source: value as GameProfile['source'] }) }}><SelectTrigger id="game-source"><SelectValue>{draft.source === 'ocr' ? 'OCR' : t(`suite.${draft.source}`)}</SelectValue></SelectTrigger><SelectContent><SelectGroup>{(['auto', 'ocr', 'clipboard', 'hook'] as const).map(source => <SelectItem key={source} value={source} disabled={source === 'hook' && !snapshot.hookAvailable}>{source === 'ocr' ? 'OCR' : t(`suite.${source}`)}</SelectItem>)}</SelectGroup></SelectContent></Select></Field>
       {draft.source !== 'clipboard' && <Field className="nola-settings-field"><FieldLabel htmlFor="game-window">{t('suite.selectWindow')}</FieldLabel><Select value={sourceId || null} disabled={active || busy || !sources.length} onValueChange={value => { if (value) setSourceId(value) }}><SelectTrigger id="game-window"><SelectValue placeholder={t('suite.selectWindow')}>{sources.find(source => source.id === sourceId)?.name}</SelectValue></SelectTrigger><SelectContent><SelectGroup>{sources.map(source => <SelectItem key={source.id} value={source.id}>{source.name}</SelectItem>)}</SelectGroup></SelectContent></Select></Field>}
       <Field className="nola-settings-field"><FieldLabel htmlFor="game-strategy">{t('suite.strategy')}</FieldLabel><Select value={draft.strategy} disabled={active || busy} onValueChange={value => { if (value) patch({ strategy: value as GameProfile['strategy'] }) }}><SelectTrigger id="game-strategy"><SelectValue>{t(`suite.${draft.strategy}`)}</SelectValue></SelectTrigger><SelectContent><SelectGroup>{(['auto', 'speed', 'quality'] as const).map(strategy => <SelectItem key={strategy} value={strategy}>{t(`suite.${strategy}`)}</SelectItem>)}</SelectGroup></SelectContent></Select></Field>
-      <Field className="nola-settings-field"><FieldLabel>{t('shellUi.languageDirection')}</FieldLabel><LanguageDirectionSelect source={draft.sourceLanguage} target={draft.targetLanguage} sourceCodes={languages.sourceLanguages} targetCodes={languages.targetLanguages} unavailable={languages.unavailable} requiredModels={languages.requiredModels} sourceLabel={t('screen.sourceLanguage')} targetLabel={t('screen.targetLanguage')} disabled={active || busy} onSourceChange={sourceLanguage => {
+      <Field className="nola-settings-field"><ChoiceLabel label={t('shellUi.languageDirection')} hint={t('shellUi.languageDirectionHint')} /><LanguageDirectionSelect source={draft.sourceLanguage} target={draft.targetLanguage} sourceCodes={languages.sourceLanguages} targetCodes={languages.targetLanguages} unavailable={languages.unavailable} requiredModels={languages.requiredModels} sourceLabel={t('screen.sourceLanguage')} targetLabel={t('screen.targetLanguage')} disabled={active || busy} onSourceChange={sourceLanguage => {
         const targets = languages.targetsFor(sourceLanguage)
         patch({ sourceLanguage, targetLanguage: targets.includes(draft.targetLanguage) ? draft.targetLanguage : targets[0] ?? draft.targetLanguage })
       }} onTargetChange={targetLanguage => patch({ targetLanguage })} /></Field>
@@ -178,7 +181,14 @@ export function GameTranslationPage({ gameId }: { gameId?: string }) {
       </FieldGroup></details>}
       {!!draft.hookCodes?.length && <Field><FieldLabel>{t('suite.hookCode')}</FieldLabel>{draft.hookCodes.map(code => <div key={code} className="flex items-center justify-between gap-2"><code className="break-all">{code}</code><Button variant="secondary" disabled={busy || active} onClick={() => patch({ hookCodes: draft.hookCodes?.filter(item => item !== code) })}>{t('suite.delete')}</Button></div>)}</Field>}
       <TextProcessingSceneField key={draft.id} model={languages.mtBinding} scene={`game:${draft.id}`} disabled={active || busy} />
-      </FieldGroup></section><div className="screen-settings__footer flex flex-wrap justify-end gap-2"><Button variant="secondary" disabled={active || busy} onClick={() => setDeleting(true)}><Trash2 data-icon="inline-start" />{t('suite.delete')}</Button><Button disabled={active || busy || !draft.name.trim()} onClick={() => void save()}><Save data-icon="inline-start" />{t('suite.save')}</Button></div></CardContent></Card>
+      </FieldGroup></section><div className="screen-settings__footer flex flex-wrap justify-end gap-2"><Button variant="secondary" disabled={active || busy} onClick={() => {
+        location.hash = '/game-translation'
+        void deferDelete([profile.id], async () => {
+          try {
+            accept(await api.command({ action: 'deleteProfile', id: profile.id, expectedRevision: (await api.snapshot()).revision }))
+          } catch (cause) { notifyError(t(gameIssueKey(cause)), { cause }) }
+        }, profile.name)
+      }}><Trash2 data-icon="inline-start" />{t('suite.delete')}</Button><Button disabled={active || busy || !draft.name.trim()} onClick={() => void save()}><Save data-icon="inline-start" />{t('suite.save')}</Button></div></CardContent></Card>
     {snapshot.activeGameId === gameId && snapshot.source === 'hook' && snapshot.sessionId && <Card><CardHeader><CardTitle>{t('suite.hookThreads')}</CardTitle></CardHeader><CardContent className="flex flex-col gap-4">
       {!snapshot.threads?.length && <p role="status">{t('suite.hookWaiting')}</p>}
       {snapshot.threads?.slice((visibleThreadPage - 1) * 12, visibleThreadPage * 12).map(thread => <section key={thread.id} className="flex min-w-0 flex-col gap-2"><div className="flex items-center justify-between gap-3"><span className="type-body font-semibold">{thread.name}</span><Switch aria-label={`${t('suite.active')} ${thread.name}`} checked={thread.selected} disabled={busy || !thread.selected && (snapshot.threads?.filter(item => item.selected).length ?? 0) >= 8} onCheckedChange={selected => { const ids = snapshot.threads!.filter(item => item.id === thread.id ? selected : item.selected).map(item => item.id); void run({ action: 'selectThreads', sessionId: snapshot.sessionId!, ids }) }}><SwitchThumb /></Switch></div>{thread.embedSupported && <label className="flex items-center gap-2"><Switch checked={snapshot.embedThreadId === thread.id} disabled={busy || snapshot.status !== 'running'} onCheckedChange={on => { if (on) setEmbedId(thread.id); else void run({ action: 'embedHook', sessionId: snapshot.sessionId!, id: '' }) }}><SwitchThumb /></Switch>{t('suite.embedText')}</label>}<code className="break-all text-muted">{thread.code}</code><p className="whitespace-pre-wrap break-words">{thread.preview}</p></section>)}
@@ -193,6 +203,5 @@ export function GameTranslationPage({ gameId }: { gameId?: string }) {
       <Dialog open={!!embedId} onOpenChange={open => { if (!open) setEmbedId('') }}><DialogContent><DialogHeader><DialogTitle>{t('suite.embedText')}</DialogTitle><DialogDescription>{t('suite.embedRisk')}</DialogDescription><DialogCloseButton /></DialogHeader><Button onClick={() => { void run({ action: 'embedHook', sessionId: snapshot.sessionId!, id: embedId }); setEmbedId('') }}>{t('suite.embedText')}</Button></DialogContent></Dialog>
     </CardContent></Card>}
     <Card><CardHeader><CardTitle>{t('suite.readingLog')}</CardTitle><span role="status">{active ? t(snapshot.status === 'paused' ? 'screen.states.paused' : 'screen.states.running') : t('suite.disconnected')}</span></CardHeader><CardContent>{records.slice((visibleRecordPage - 1) * 10, visibleRecordPage * 10).map(record => <Button key={record.meetingId} nativeButton={false} variant="secondary" render={<a href={recordPath(record.meetingId)} />}>{new Date(record.startedAtMs).toLocaleString()}</Button>)}<GamePages current={visibleRecordPage} total={recordPages} setPage={setRecordPage} label={t('suite.readingLog')} /><DualColumnView sourceLabel={t('suite.source')} targetLabel={t('suite.translation')} segments={snapshot.activeGameId === gameId ? snapshot.lines.map(line => ({ id: line.id, source: line.text, target: line.translation ?? '', interim: line.status !== 'ready' })) : []} empty={<EmptyState icon={Captions} label={t('suite.resultEmpty')} />} /></CardContent></Card>
-    <Dialog open={deleting} onOpenChange={open => { if (!busy) setDeleting(open) }}><DialogContent><DialogHeader><DialogTitle>{t('suite.deleteConfirm', { name: profile.name })}</DialogTitle><DialogDescription>{t('suite.deleteHint')}</DialogDescription><DialogCloseButton disabled={busy} /></DialogHeader><CardContent><Button variant="danger" disabled={busy} onClick={() => void run({ action: 'deleteProfile', id: profile.id, expectedRevision: snapshot.revision }).then(ok => { if (ok) location.hash = '/game-translation' })}>{t('suite.delete')}</Button></CardContent></DialogContent></Dialog>
   </div>
 }

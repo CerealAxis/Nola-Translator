@@ -25,7 +25,7 @@ export default function LocalRulesDialog({ support, rules, update, enabled, disa
   const route = parseRoute(path)
   useLayoutEffect(() => { scroll.current?.scrollTo(0, 0) }, [path])
 
-  return <DialogContent className="local-rules-dialog nola-settings-main">
+  return <DialogContent size="wide" className="local-rules-dialog nola-settings-main">
     <DialogHeader>
       <DialogTitle>{title}</DialogTitle>
       <DialogCloseButton />

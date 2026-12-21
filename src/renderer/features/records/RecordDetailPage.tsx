@@ -377,7 +377,7 @@ export function RecordDetailPage(): ReactNode {
           )}
 
         {editing && <Dialog open onOpenChange={open => { if (!open && !saving) setEditing(undefined) }}>
-          <DialogContent className="max-w-sm">
+          <DialogContent>
             <DialogHeader><DialogTitle>{copy('name')}</DialogTitle></DialogHeader>
             {speakerKey(editing) && <p className="type-muted">{copy('speakerHintRename')}</p>}
             <Input autoFocus aria-label={copy('name')} value={name} maxLength={100} disabled={saving}

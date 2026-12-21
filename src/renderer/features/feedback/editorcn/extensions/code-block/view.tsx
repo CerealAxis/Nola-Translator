@@ -1,5 +1,7 @@
 "use client";
 
+import { notifyError } from "@/components/primitives/notify";
+
 import { NoMatches } from "@/components/ui/empty";
 import type { ReactNodeViewProps } from "@tiptap/react";
 import { NodeViewContent, NodeViewWrapper } from "@tiptap/react";
@@ -329,7 +331,7 @@ const MermaidPreview = ({ code }: { code: string }) => {
   const { labels } = useToolbar();
   const id = `ext-mermaid-${useId().replaceAll(/[^a-zA-Z0-9]/g, "")}`;
   const [svg, setSvg] = useState("");
-  const [error, setError] = useState<string | null>(null);
+  const [failed, setFailed] = useState(false);
 
   useEffect(() => {
     if (!code.trim()) {
@@ -350,13 +352,12 @@ const MermaidPreview = ({ code }: { code: string }) => {
         const result = await mermaid.render(id, code);
         if (!cancelled) {
           setSvg(result.svg);
-          setError(null);
+          setFailed(false);
         }
-      } catch (error_) {
+      } catch (cause) {
         if (!cancelled) {
-          setError(
-            error_ instanceof Error ? error_.message : labels.diagramError
-          );
+          notifyError(labels.diagramError, { cause });
+          setFailed(true);
         }
       }
     }, 300);
@@ -372,14 +373,13 @@ const MermaidPreview = ({ code }: { code: string }) => {
 
   return (
     <div className="ext-code-block-mermaid" contentEditable={false}>
-      {error && <div className="ext-code-block-mermaid-error">{error}</div>}
-      {!error && svg && (
+      {!failed && svg && (
         <div
           className="ext-code-block-mermaid-svg"
           dangerouslySetInnerHTML={{ __html: svg }}
         />
       )}
-      {!error && !svg && (
+      {!failed && !svg && (
         <div className="ext-code-block-mermaid-status">
           {labels.renderingDiagram}
         </div>

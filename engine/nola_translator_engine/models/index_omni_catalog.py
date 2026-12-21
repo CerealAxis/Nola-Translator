@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from .manager import FileEntry, ModelSpec
+from .modelscope_mirrors import with_modelscope_mirror
 
 
 def _file(path: str, size: int, digest: str) -> FileEntry:
@@ -106,7 +107,7 @@ _NAILONG_ROWS = (
 )
 
 
-INDEX_NAILONG_9B_BF16 = ModelSpec(
+INDEX_NAILONG_9B_BF16 = with_modelscope_mirror(ModelSpec(
     model_id="index-nailong-9b-bf16",
     directory="index-nailong-9b-bf16",
     repo="IndexTeam/Index-Nailong-9B",
@@ -122,9 +123,9 @@ INDEX_NAILONG_9B_BF16 = ModelSpec(
         ("tokenizer_config.json", 1_126, "d6b53ef32096233f2f5f60477e1fb1eea02897d1"),
         ("tokenizer.json", 19_989_325, "06b9509352d2af50381ab2247e083b80d32d5c0aba91c272ca9ff729b6a0e523"),
     )),
-)
+))
 
-INDEX_NAILONG_9B_FP8 = ModelSpec(
+INDEX_NAILONG_9B_FP8 = with_modelscope_mirror(ModelSpec(
     model_id="index-nailong-9b-fp8",
     directory="index-nailong-9b-fp8",
     repo="IndexTeam/Index-Nailong-9B-FP8",
@@ -140,9 +141,9 @@ INDEX_NAILONG_9B_FP8 = ModelSpec(
         ("tokenizer_config.json", 1_126, "d6b53ef32096233f2f5f60477e1fb1eea02897d1"),
         ("tokenizer.json", 19_989_325, "06b9509352d2af50381ab2247e083b80d32d5c0aba91c272ca9ff729b6a0e523"),
     )),
-)
+))
 
-INDEX_NAILONG_9B_FP4 = ModelSpec(
+INDEX_NAILONG_9B_FP4 = with_modelscope_mirror(ModelSpec(
     model_id="index-nailong-9b-fp4",
     directory="index-nailong-9b-fp4",
     repo="IndexTeam/Index-Nailong-9B-FP4",
@@ -158,7 +159,7 @@ INDEX_NAILONG_9B_FP4 = ModelSpec(
         ("tokenizer_config.json", 1_126, "d6b53ef32096233f2f5f60477e1fb1eea02897d1"),
         ("tokenizer.json", 19_989_325, "06b9509352d2af50381ab2247e083b80d32d5c0aba91c272ca9ff729b6a0e523"),
     )),
-)
+))
 
 INDEX_NAILONG_PYTORCH_SPECS = (
     INDEX_NAILONG_9B_BF16,
@@ -183,13 +184,13 @@ def _build_omni_catalog() -> tuple[tuple[ModelSpec, ...], dict[str, str]]:
         for quantization, main_files in quantizations:
             model_id = f"index-translate-omni-{size_id}-{_quant_id(quantization)}"
             files = tuple(FileEntry(path, size, digest) for path, size, digest in (*main_files, projector))
-            specs.append(ModelSpec(
+            specs.append(with_modelscope_mirror(ModelSpec(
                 model_id=model_id,
                 directory=model_id,
                 repo=repo,
                 revision=revision,
                 files=files,
-            ))
+            )))
             names[model_id] = f"Index-Translate Omni {size_name} {quantization.upper()}"
     return tuple(specs), names
 
@@ -201,13 +202,13 @@ def _build_nailong_catalog() -> tuple[tuple[ModelSpec, ...], dict[str, str]]:
     names: dict[str, str] = {}
     for quantization, path, size, digest in _NAILONG_ROWS:
         model_id = f"index-nailong-9b-{_quant_id(quantization)}"
-        specs.append(ModelSpec(
+        specs.append(with_modelscope_mirror(ModelSpec(
             model_id=model_id,
             directory=model_id,
             repo=repo,
             revision=revision,
             files=(FileEntry(path, size, digest),),
-        ))
+        )))
         names[model_id] = f"Index-Nailong 9B {quantization.upper()}"
     return tuple(specs), names
 

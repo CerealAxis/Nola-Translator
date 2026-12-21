@@ -29,6 +29,13 @@ let saving: Promise<void> = Promise.resolve()
 let initialized = false
 let pause = false
 let persistenceError = false
+const fileKeys = new WeakMap<File, string>()
+
+export function documentEntryKey(file: File) {
+  const key = fileKeys.get(file) ?? crypto.randomUUID()
+  fileKeys.set(file, key)
+  return key
+}
 const refresh = () => listeners.forEach(listener => listener())
 const subscribe = (listener: () => void) => {
   listeners.add(listener)
@@ -92,6 +99,32 @@ export function patchDocument(change: Partial<Session>, onError: () => void) {
 
 export function updateDocument(file: File, change: Partial<DocumentEntry>, onError: () => void) {
   patchDocument({ files: current.files.map(item => item.file === file ? { ...item, ...change } : item) }, onError)
+}
+
+export function removeDocument(file: File, onError: () => void) {
+  const withoutFile = (session: Session) => {
+    const index = session.files.findIndex(entry => entry.file === file)
+    if (index < 0) return session
+    const files = session.files.filter(entry => entry.file !== file)
+    const selected = Math.min(session.selected - Number(index < session.selected), Math.max(0, files.length - 1))
+    return { ...session, files, selected }
+  }
+  const operation = saving.then(async () => {
+    if (job?.files.includes(file)) throw new Error('Document translation is active')
+    const before = current
+    const removed = withoutFile(before)
+    if (before === removed) return
+    await localSession(removed)
+    if (current !== before) {
+      patchDocument(withoutFile(current), onError)
+      return
+    }
+    current = removed
+    persistenceError = false
+    refresh()
+  })
+  saving = operation.catch(onError)
+  return saving
 }
 
 // A language change opens another draft while the original translation keeps running.

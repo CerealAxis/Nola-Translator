@@ -56,7 +56,7 @@ export function RuntimeOperationNotice() {
         notifyError(t('runtime.operationFailed', { action: t('runtime.recheck') }), {
           cause,
           description: isSessionConflictFailure(cause) ? sessionConflictMessage(t, cause)
-            : pythonFailed ? [t('runtime.builtInPython'), t('compute.notReady')].join(' · ') : undefined,
+            : pythonFailed ? [t('runtime.builtInPython'), t('compute.notReady')].join(', ') : undefined,
         })
       }
     })

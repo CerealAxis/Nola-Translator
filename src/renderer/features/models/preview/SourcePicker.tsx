@@ -38,7 +38,7 @@ export function SourcePicker({ type, families, onCloud, onLocal, onClose }: Sour
       .some(value => value.toLowerCase().includes(query)))
 
   return <Dialog open onOpenChange={open => { if (!open) onClose() }}>
-    <DialogContent className="model-source-picker" initialFocus={false}>
+    <DialogContent size="wide" className="model-source-picker" initialFocus={false}>
       <DialogHeader><DialogTitle>{modelWorkspaceText(language, 'addSource')}</DialogTitle></DialogHeader>
       <DialogCloseButton />
       <InputGroup>

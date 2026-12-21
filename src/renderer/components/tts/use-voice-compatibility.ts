@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useState } from 'react'
 import { getBridge } from '@/store'
 import { notifyError } from '@/components/primitives/notify'
 import { ttsCompatibilityReason } from './tts-error-copy'
@@ -23,7 +23,6 @@ export async function canSpeak(language: UiLanguage, binding: string, target: st
 
 export function useVoiceCompatibility(binding: string, languages: Array<string | null>, refs: TtsVoiceRef[], refreshKey = '', usage: TtsUsage = 'synthesis') {
   const { language: uiLanguage } = useI18n()
-  const failureReported = useRef(false)
   const identity = JSON.stringify([binding, [...new Set(languages)], refs, refreshKey, usage])
   const [state, setState] = useState<{ identity: string; results: Map<string, TtsVoiceCompatibility>; failed?: boolean }>({ identity: '', results: new Map() })
   useEffect(() => {
@@ -41,11 +40,11 @@ export function useVoiceCompatibility(binding: string, languages: Array<string |
         const key = voiceRefKey(item.ref)
         if (!results.has(key) || !item.compatible) results.set(key, item)
       }
-      if (active) { failureReported.current = false; setState({ identity, results }) }
+      if (active) setState({ identity, results })
     }).catch(cause => {
       if (active) {
         setState({ identity, results: new Map(), failed: true })
-        if (!failureReported.current) { failureReported.current = true; notifyError(ttsText(uiLanguage, 'compatibilityFailed'), { cause }) }
+        notifyError(ttsText(uiLanguage, 'compatibilityFailed'), { cause })
       }
     })
     return () => { active = false }

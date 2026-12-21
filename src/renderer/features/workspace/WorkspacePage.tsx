@@ -27,7 +27,7 @@ import { SessionSetupDialog } from './SessionSetupDialog'
 import type { SetupDraft } from './SessionSetupDialog'
 import { errorCopyOf } from './error-copy'
 import { isSessionAlreadyRunningError } from '../../../shared/ipc-error'
-import { SessionErrorDialog, StopSessionDialog } from './WorkspaceDialogs'
+import { SessionErrorNotice, StopSessionDialog } from './WorkspaceDialogs'
 import { WorkspaceToolbar, useWorkspaceOverlay } from './WorkspaceToolbar'
 
 export { errorCopyOf } from './error-copy'
@@ -59,6 +59,7 @@ export function WorkspacePage() {
   const [pendingConfig, setPendingConfig] = useState<Parameters<typeof actions.session.startSession>[0] | null>(null)
   const [setupOpen, setSetupOpen] = useState(false)
   const [stopConfirmOpen, setStopConfirmOpen] = useState(false)
+  const [failedStopAttempts, setFailedStopAttempts] = useState(0)
   const targetLanguage = !['idle', 'error'].includes(session.status) && session.liveConfig
     ? session.liveConfig.targetLanguages[0] ?? NO_TRANSLATION_LANGUAGE
     : settings?.translation.targetLanguage ?? 'zh'
@@ -142,17 +143,12 @@ export function WorkspacePage() {
       }
     } catch (error) {
       // SessionController is the final cross-client mutex. Turn its conflict into a
-      // named toast instead of also opening the generic start-failure dialog.
+      // named toast. Failures recorded by the store are handled by SessionErrorNotice.
       if (isSessionAlreadyRunningError(error)) {
         notifyWarning(sessionConflictMessage(t, error))
       } else if (unsupportedRecognitionLanguageOf(error)) {
         notifyError(t('errors.unsupportedRecognitionLanguage', { language: unsupportedRecognitionLanguageOf(error) ?? '' }))
       } else if (sessionStore.getState().status !== 'error') {
-        /*
-         * The store leaves the status at 'idle' for the failures it does not own,
-         * a missing model or a session that has not wound down, so the error
-         * dialog never opens and nothing else says the session did not start.
-         */
         notifyError(t('errors.startFailedTitle'), {
           cause: error,
           description: t('errors.startFailedDescription'),
@@ -176,12 +172,13 @@ export function WorkspacePage() {
     try {
       await actions.session.stopSession()
       if (meetingId) navigate(recordPath(meetingId))
-    } catch {
-      // SessionErrorDialog owns this failure and keeps the session available for another stop attempt.
+    } catch (cause) {
+      if (sessionStore.getState().status === 'error') setFailedStopAttempts(count => count + 1)
+      else notifyError(t('notice.stop'), { cause })
     } finally {
       if (sessionStore.getState().sessionId === null) setPendingConfig(null)
     }
-  }, [navigate])
+  }, [navigate, t])
 
   const copyDiagnostics = useCallback(async (context?: DiagnosticCopyContext) => {
     try {
@@ -195,6 +192,10 @@ export function WorkspacePage() {
   const resetError = useCallback(() => {
     actions.session.resetSessionError()
   }, [])
+  const retryStart = useCallback(() => {
+    if (configRef.current) void start()
+    else openSetup()
+  }, [openSetup, start])
 
   /*
    * The most recent meeting id this window held.
@@ -213,7 +214,7 @@ export function WorkspacePage() {
   const viewRecord = useCallback(() => {
     const meetingId = lastMeetingIdRef.current
     // Reset before navigating: without it, returning here from the record page
-    // reopens the same dialog (`status` is still `error`) on a screen with no
+    // repeats the same notice (`status` is still `error`) on a screen with no
     // session and no engine to report.
     actions.session.resetSessionError()
     if (meetingId) navigate(recordPath(meetingId))
@@ -270,7 +271,9 @@ export function WorkspacePage() {
       {active ? timer : !starting && !recovering && (
         <footer className="nola-workspace-session-bar justify-end">
           <WorkspaceToolbar settingsPath={pathOf('overlay')} />
+          {interrupted && lastMeetingIdRef.current && <Button variant="secondary" onClick={viewRecord}>{t('errors.engineLostAction')}</Button>}
           {interrupted ? <Button disabled={status !== 'idle'} onClick={() => void recover()}>{t('workspace.resume')}</Button>
+            : status === 'error' && session.sessionId ? <Button onClick={() => void stop()}>{t('workspace.end')}</Button>
             : <Button onClick={openSetup}><RunActionLabel /></Button>}
         </footer>
       )}
@@ -286,8 +289,8 @@ export function WorkspacePage() {
       />
       <StopSessionDialog isOpen={stopConfirmOpen} onOpenChange={setStopConfirmOpen} onEnd={() => void stop()} />
 
-      {/* Session failure: copy comes from the errorCode table; the diagnostic reason remains visible alongside the translated action. */}
-      <SessionErrorDialog state={session} onCopyDiagnostics={(context) => void copyDiagnostics(context)} onReset={resetError} onViewRecord={viewRecord} />
+      <SessionErrorNotice state={session} attempt={failedStopAttempts} onCopyDiagnostics={copyDiagnostics}
+        onReset={resetError} onRetry={retryStart} onStop={stop} onViewRecord={viewRecord} />
     </div>
   )
 }

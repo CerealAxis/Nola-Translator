@@ -1,3 +1,4 @@
+import { useDeferredDelete } from '@/components/primitives/deferred-delete'
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react'
 import { createLucideIcon, LoaderCircle, RefreshCw } from 'lucide-react'
 import { getBridge, updateSettings } from '@/store'
@@ -9,10 +10,6 @@ import {
   type DesktopDataKind, type DesktopDataSnapshot, type StoragePolicy,
 } from '../../../shared/desktop-data'
 import { Button } from '@/components/ui/button'
-import {
-  AlertDialog, AlertDialogCancel, AlertDialogContent, AlertDialogDescription,
-  AlertDialogFooter, AlertDialogHeader, AlertDialogTitle,
-} from '@/components/ui/alert-dialog'
 import { Input } from '@/components/ui/input'
 import { CardContent } from '@/components/ui/card'
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogCloseButton } from '@/components/ui/dialog'
@@ -50,7 +47,7 @@ export function DesktopDataGroup({ settings, location, migrationPending }: Setti
   const [busy, setBusy] = useState(false)
   const [refreshing, setRefreshing] = useState(true)
   const [showDetails, setShowDetails] = useState(false)
-  const [cleanup, setCleanup] = useState<'cache' | 'logs'>()
+  const { pendingIds, deferDelete } = useDeferredDelete('desktopDataCleanup', t)
   const [draftPolicy, setDraftPolicy] = useState<StoragePolicy>()
   const notifiedResult = useRef<string | undefined>(undefined)
   const legendId = useId()
@@ -104,12 +101,11 @@ export function DesktopDataGroup({ settings, location, migrationPending }: Setti
   const total = categories.reduce((sum, item) => sum + item.bytes, 0)
   const visible = categories.filter(item => showDetails || item.bytes > 0 && !detailKinds.has(item.kind))
   const policy = draftPolicy ?? settings.storagePolicy
-  const clear = async () => {
-    if (!cleanup || busy || migrationPending) return
+  const clear = async (cleanup: 'cache' | 'logs', before: number) => {
+    if (busy || migrationPending) return
     setBusy(true)
     try {
-      const bytes = cleanup === 'cache' ? await api.clearCache() : await api.clearLogs()
-      setCleanup(undefined)
+      const bytes = cleanup === 'cache' ? await api.clearCache(before) : await api.clearLogs(before)
       notifySuccess(t(bytes > 0 ? 'desktopData.cleanupDone' : 'desktopData.nothingCleared', {
         size: formatBytes(bytes),
       }))
@@ -190,11 +186,14 @@ export function DesktopDataGroup({ settings, location, migrationPending }: Setti
         return <SettingsRow key={kind}
           label={t(kind === 'cache' ? 'desktopData.cache' : 'desktopData.historyLogs')}>
           <span className="type-body tabular-nums">
-            {snapshot?.clearable ? formatBytes(snapshot.clearable[kind]) : '—'}
+            {snapshot?.clearable ? formatBytes(pendingIds.has(kind) ? 0 : snapshot.clearable[kind]) : '—'}
           </span>
-          <Button variant="bare" size="icon-sm" aria-label={label} tooltip={label} aria-haspopup="dialog"
-            disabled={busy || refreshing || migrationPending || !snapshot?.clearable?.[kind]}
-            onClick={() => setCleanup(kind)}>
+          <Button variant="bare" size="icon-sm" aria-label={label} tooltip={label}
+            disabled={busy || refreshing || migrationPending || pendingIds.has(kind) || !snapshot?.clearable?.[kind]}
+            onClick={() => {
+              const before = Date.now()
+              void deferDelete([kind], () => clear(kind, before), label)
+            }}>
             <Broom aria-hidden="true" />
           </Button>
         </SettingsRow>
@@ -229,23 +228,6 @@ export function DesktopDataGroup({ settings, location, migrationPending }: Setti
         <Button size="sm" disabled={busy} onClick={() => void savePolicy()}>{t('desktopData.savePolicy')}</Button>
       </div>}
     </SettingGroup>
-    <AlertDialog open={!!cleanup} onOpenChange={open => { if (!open && !busy) setCleanup(undefined) }}>
-      <AlertDialogContent>
-        <AlertDialogHeader>
-          <AlertDialogTitle>{t(cleanup === 'logs' ? 'desktopData.clearLogs' : 'desktopData.clearCache')}</AlertDialogTitle>
-          <AlertDialogDescription>{t(cleanup === 'logs' ? 'desktopData.clearLogsHint' : 'desktopData.clearCacheHint', {
-            size: formatBytes(cleanup ? snapshot?.clearable?.[cleanup] ?? 0 : 0),
-          })}</AlertDialogDescription>
-        </AlertDialogHeader>
-        <AlertDialogFooter>
-          <AlertDialogCancel disabled={busy}>{t('common.cancel')}</AlertDialogCancel>
-          <Button variant="danger" disabled={busy} onClick={() => void clear()}>
-            {busy && <LoaderCircle aria-hidden="true" className="motion-safe:animate-spin" />}
-            {t(cleanup === 'cache' ? 'desktopData.clearCache' : 'desktopData.clearLogs')}
-          </Button>
-        </AlertDialogFooter>
-      </AlertDialogContent>
-    </AlertDialog>
     <SettingGroup id="desktop-data-backup" legend={t('desktopData.title')}>
       <SettingsRow label={t('desktopData.backup')}><Button variant="secondary" size="sm" disabled={busy} onClick={() => open('backup')}>{t('desktopData.backup')}</Button></SettingsRow>
       <SettingsRow label={t('desktopData.restore')}><Button variant="secondary" size="sm" disabled={busy} onClick={() => open('restore')}>{t('desktopData.restore')}</Button></SettingsRow>

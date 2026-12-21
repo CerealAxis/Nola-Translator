@@ -2,11 +2,10 @@ import { Spinner } from '@/components/ui/spinner'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Select, SelectTrigger, SelectValue, SelectContent, SelectGroup, SelectItem } from '@/components/ui/select'
-import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
+import { HelpTooltip } from '@/components/primitives/HelpTooltip'
 import { Button } from '@/components/ui/button'
 import { useEffect, useState } from 'react'
 import type { ReactNode } from 'react'
-import { CircleHelp } from 'lucide-react'
 import { useI18n } from '@/i18n'
 import { offlineActions, offlineStore } from '@/store/offlineStore'
 import { useStore } from '@/store'
@@ -16,10 +15,7 @@ import type { ModelDownloadSource } from '../../../shared/contracts'
 
 export interface ImportHelpProps { label: string; children: ReactNode }
 export function ImportHelp({ label, children }: ImportHelpProps) {
-  return <Tooltip>
-    <TooltipTrigger delay={250} render={<Button variant="secondary" size="icon" aria-label={label} className="model-import-help settings-row__help"><CircleHelp aria-hidden="true" /></Button>} />
-    <TooltipContent  role="tooltip" className="z-popup model-import-tooltip settings-row__tooltip">{children}</TooltipContent>
-  </Tooltip>
+  return <HelpTooltip label={label}>{children}</HelpTooltip>
 }
 
 export function ModelImportPanel() {

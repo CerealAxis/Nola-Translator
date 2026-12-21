@@ -246,8 +246,6 @@
 }
 
 .model-source-picker.nola-dialog-content.card[data-slot="dialog-content"] {
-  width: min(50rem, calc(100vw - var(--panel-gap) * 2));
-  max-width: none;
   gap: var(--section-heading-gap);
   padding: var(--panel-padding);
   overflow: hidden;

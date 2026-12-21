@@ -818,10 +818,10 @@ export default function GameOfflinePage() {
           </Field>
           {manual && (
             <Field className="nola-settings-field">
-              <ChoiceLabel id="game-offline-model" label={t('screen.model')} hint={t('gateway.mtHint')} />
+              <ChoiceLabel id="game-offline-model" label={t('session.translationModel')} hint={t('gateway.mtHint')} />
               <SettingSelect
                 id="game-offline-model"
-                ariaLabel={t('screen.model')}
+                ariaLabel={t('session.translationModel')}
                 isDisabled={locked}
                 value={selection}
                 options={[
@@ -1066,7 +1066,7 @@ export default function GameOfflinePage() {
         open={busy === 'read' || busy === 'restore'}
         onOpenChange={next => { if (!next) job.current?.abort() }}
       >
-        <DialogContent className="max-w-sm">
+        <DialogContent>
           <CardContent className="flex flex-col gap-3">
             <DialogTitle className="text-center type-body tabular-nums">
               {busy === 'restore' ? l('restore') : l('reading') + ' ' + readPercent + '%'}

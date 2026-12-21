@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from .manager import FileEntry, ModelSpec
+from .modelscope_mirrors import with_modelscope_mirror
 
 # ModelScope metadata source: https://www.modelscope.cn/api/v1/models/{repo}/repo/files
 # Each manifest below was read again with Revision=<full commit>&Recursive=true;
@@ -407,7 +408,7 @@ HYMT2_1_8B_Q3_K_M = ModelSpec(
     ),
 )
 
-HYMT2_1_8B_IQ2_M = ModelSpec(
+HYMT2_1_8B_IQ2_M = with_modelscope_mirror(ModelSpec(
     model_id="hy-mt2-1.8b-iq2-m",
     directory="hy-mt2-1.8b-iq2-m",
     repo=_UNSLOTH_HYMT2_REPO,
@@ -419,7 +420,7 @@ HYMT2_1_8B_IQ2_M = ModelSpec(
             "9936b5ba66523f100f18604232d88acb4b44f3c9e26eab3f0f9113d44514d0f0",
         ),
     ),
-)
+))
 
 
 # Additional official Index-Translate Transformers snapshots, pinned by Hugging Face revision.

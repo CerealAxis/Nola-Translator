@@ -2,10 +2,10 @@ import { useEffect, useState } from 'react'
 import { AlertDialog } from '@base-ui/react/alert-dialog'
 import { AlertDialogTitle } from '@/components/ui/alert-dialog'
 import { TabsRoot, TabsList, TabsTrigger } from '@/components/ui'
-import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
+import { HelpTooltip } from '@/components/primitives/HelpTooltip'
 import { Button } from '@/components/ui/button'
 import { AlertDialogContent, DialogHeader, DialogFooter } from '@/components/ui/dialog'
-import { Check, CircleHelp } from 'lucide-react'
+import { Check } from 'lucide-react'
 import { notifySuccess } from '@/components/primitives/notify'
 import { useI18n } from '@/i18n'
 import { actions, stores, useStore } from '@/store'
@@ -135,13 +135,14 @@ export function RuntimeComponents() {
       <SettingsRow label={t('runtime.python')}><span>{t('runtime.builtInPython')}</span></SettingsRow>
       {versions.map(({ kind, version }) => <SettingsRow key={kind}
         label={BRANDS[kind]}
-        desc={sourceHint(local?.[kind])} descriptionTooltip={!!sourceHint(local?.[kind])}><span>{kind === 'onnx' && local?.onnx ? description(kind, local.onnx) : version}</span></SettingsRow>)}
+        desc={sourceHint(local?.[kind])} descriptionTooltip={!!sourceHint(local?.[kind])}>
+        {kind === 'onnx' && local?.onnx ? <span className="type-body">{description(kind, local.onnx)}</span> : <code className="type-code">{version}</code>}
+      </SettingsRow>)}
       {local?.onnx && local.onnx.status !== 'ready' ? <SettingsRow label={BRANDS.onnx}><span>{status(local.onnx)}</span></SettingsRow> : null}
     </SettingGroup>
-    <SettingGroup id="runtime-engines-section" legend={t('runtime.engines')} legendHint={<Tooltip>
-      <TooltipTrigger render={<Button variant="secondary" size="icon" />} aria-label={t('runtime.enginesHint')} className="settings-row__help"><CircleHelp aria-hidden="true" /></TooltipTrigger>
-      <TooltipContent side="top" className="settings-row__tooltip z-popup">{t('runtime.enginesHint')}</TooltipContent>
-    </Tooltip>}>
+    <SettingGroup id="runtime-engines-section" legend={t('runtime.engines')} legendHint={
+      <HelpTooltip label={t('runtime.engines')}>{t('runtime.enginesHint')}</HelpTooltip>
+    }>
       <div className="runtime-picker">
         <TabsRoot value={active} onValueChange={next => { if (isRuntimeKind(next)) setActive(next) }}>
           <TabsList className="nola-segmented runtime-picker__group" aria-label={t('runtime.engines')}>
@@ -174,7 +175,10 @@ export function RuntimeComponents() {
           setForce(previous => ({ ...previous, [kind]: false }))
         }
         return <div key={kind} role="region" aria-label={BRANDS[kind]} id={kind === active ? `runtime-${kind}` : undefined} hidden={kind !== active} className="runtime-panel-body">
-          <SettingsRow label={t('runtime.current')} desc={sourceHint(component)} descriptionTooltip={!!sourceHint(component)}><span className="runtime-component-status">{component ? description(kind, component) : t('runtime.missing')}</span></SettingsRow>
+          <SettingsRow label={t('runtime.current')} desc={sourceHint(component)} descriptionTooltip={!!sourceHint(component)}>
+            {component?.status === 'ready' && kind !== 'onnx' ? <code className="runtime-component-status type-code">{description(kind, component)}</code>
+              : <span className="runtime-component-status type-body">{component ? description(kind, component) : t('runtime.missing')}</span>}
+          </SettingsRow>
           <SettingsRow label={t('runtime.runtimeBackend')}><SettingSelect value={backend} options={backendChoices}
             ariaLabel={t('runtime.runtimeBackend')} isDisabled={busy || !backendChoices.length} onChange={value => {
               const release = releases.find(item => item.backend === value && item.id === component?.id)
@@ -194,7 +198,7 @@ export function RuntimeComponents() {
     <AlertDialog.Root open={confirmKind !== null} onOpenChange={open => { if (!open) setConfirmKind(null) }}>
       <AlertDialog.Portal>
         <AlertDialog.Backdrop className="fixed inset-0 z-overlay bg-nola-ui-backdrop" />
-          <AlertDialogContent className="max-w-md">
+          <AlertDialogContent>
             <DialogHeader>
               <AlertDialogTitle className="text-foreground">{t('runtime.uninstallTitle')}</AlertDialogTitle>
             </DialogHeader>

@@ -1,7 +1,8 @@
 """Pinned OCR and comic detector artifacts; each model's license is independent of Lumina MIT."""
 
 from .manager import FileEntry, ModelSpec
-from .workspace_catalog import HUNYUAN_OCR, HUNYUAN_OCR_PYTORCH, PRESET_NAMES
+from .modelscope_mirrors import with_modelscope_mirror
+from .workspace_catalog import HUNYUAN_OCR_GGUF_SPECS, HUNYUAN_OCR_PYTORCH, PRESET_NAMES
 
 
 HF_OCR_REPO = "pitapo/rapidocr"
@@ -42,12 +43,24 @@ BABERU_OCR_ID = "baberu-ocr-onnx"
 BABERU_OCR_FP16_ID = "baberu-ocr-onnx-fp16"
 PPOCRV6_ID = "pp-ocrv6-medium-onnx"
 PPOCRV6_DETECTOR_ID = "pp-ocrv6-tiny-det-onnx"
-PPOCRV6_DETECTOR = ModelSpec(
+PPOCRV6_TINY_DETECTOR = with_modelscope_mirror(ModelSpec(
     model_id=PPOCRV6_DETECTOR_ID, directory=PPOCRV6_DETECTOR_ID,
     repo="PaddlePaddle/PP-OCRv6_tiny_det_onnx", revision="2ba1506c0380b8f0b03dd142459aac66d4421f6c",
     files=(FileEntry("inference.onnx", 1_780_590,
                      "193bab7a04fca699a6c82e6abb5b81bdb28177f0abd4062552b04908dafb19f8"),),
+))
+PPOCRV6_SMALL_DETECTOR_ID = "pp-ocrv6-small-det-onnx"
+_PPOCRV6_SMALL_DETECTOR_FILES = (FileEntry("inference.onnx", 9_880_512,
+                                        "d73e0058b7a8086bbd57f3d10b8bcd4ff95363f67e06e2762b5e814fe9c9410e"),)
+PPOCRV6_SMALL_DETECTOR = ModelSpec(
+    model_id=PPOCRV6_SMALL_DETECTOR_ID, directory=PPOCRV6_SMALL_DETECTOR_ID,
+    repo="PaddlePaddle/PP-OCRv6_small_det_onnx", revision="28fe5895c24fd108c19eb3e8479f4ab385fbfc62",
+    files=_PPOCRV6_SMALL_DETECTOR_FILES,
+    modelscope_repo="PaddlePaddle/PP-OCRv6_small_det_onnx",
+    modelscope_revision="956a0b620a4017cc04056c692be1703b0025d028",
+    modelscope_files=_PPOCRV6_SMALL_DETECTOR_FILES,
 )
+PPOCRV6_DETECTORS = (PPOCRV6_SMALL_DETECTOR, PPOCRV6_TINY_DETECTOR)
 PADDLEOCR_VL_ID = "paddleocr-vl-1.6-onnx"
 PADDLEOCR_VL_GENERATION_CONFIG = (
     b'{\n'
@@ -111,33 +124,33 @@ BABERU_OCR_NAMES = {
     BABERU_OCR_FP16_ID: "Baberu OCR FP16",
 }
 PPOCRV6_ONNX_SPECS = (
-    ModelSpec(
+    with_modelscope_mirror(ModelSpec(
         model_id="pp-ocrv6-tiny-onnx", directory="pp-ocrv6-tiny-onnx",
         repo="PaddlePaddle/PP-OCRv6_tiny_rec_onnx", revision="2612ab37152ae0a677521bae4e1e3d4fb4cf7c30",
         files=(
             FileEntry("inference.onnx", 4_462_639, "9ef676d6ed3c88256a2d92c640c44f25b0c40947e111b14b8be8f594091563e6"),
             FileEntry("inference.yml", 55_571, "66170210bad538e83fff3c4a3867e547d6bf20b50d64b20347c4b913f3034ea1"),
         ),
-    ),
-    ModelSpec(
+    )),
+    with_modelscope_mirror(ModelSpec(
         model_id="pp-ocrv6-small-onnx", directory="pp-ocrv6-small-onnx",
         repo="PaddlePaddle/PP-OCRv6_small_rec_onnx", revision="b8f84f0b80c529de40b4fbb3544b84fa7233a513",
         files=(
             FileEntry("inference.onnx", 21_159_378, "5435fd747c9e0efe15a96d0b378d5bd157e9492ed8fd80edf08f30d02fa24634"),
             FileEntry("inference.yml", 150_579, "ab078671bb49f06228eadccd34f1bb501e157f7a047095ffb943ba81512c77d1"),
         ),
-    ),
-    ModelSpec(
+    )),
+    with_modelscope_mirror(ModelSpec(
         model_id=PPOCRV6_ID, directory=PPOCRV6_ID,
         repo="PaddlePaddle/PP-OCRv6_medium_rec_onnx", revision="50c7eacafc52fa7bcf4194e8cd08e46f8558504b",
         files=(
             FileEntry("inference.onnx", 76_554_979, "9c09abf0957f7968c7586464b7397b84ad2387a0497a351af40e9acc71b673ba"),
             FileEntry("inference.yml", 150_580, blob_sha1="c53a96fcd315a86cb4748d2746f3d90941e1c6d8"),
         ),
-    ),
+    )),
 )
 PPOCRV6_TRANSFORMERS_SPECS = (
-    ModelSpec(
+    with_modelscope_mirror(ModelSpec(
         model_id="pp-ocrv6-tiny-pytorch", directory="pp-ocrv6-tiny-pytorch",
         repo="PaddlePaddle/PP-OCRv6_tiny_rec_safetensors", revision="6f2d2d51b4b4226d7a2329a02f416f4994106f3a",
         files=(
@@ -145,8 +158,8 @@ PPOCRV6_TRANSFORMERS_SPECS = (
             FileEntry("inference.yml", 55_571, "66170210bad538e83fff3c4a3867e547d6bf20b50d64b20347c4b913f3034ea1"),
             FileEntry("model.safetensors", 4_474_264, "cc3892aba0fbd89afbf6a76d8b7817bb58802668be7a1384ca761ce65612f3f7"),
         ),
-    ),
-    ModelSpec(
+    )),
+    with_modelscope_mirror(ModelSpec(
         model_id="pp-ocrv6-small-pytorch", directory="pp-ocrv6-small-pytorch",
         repo="PaddlePaddle/PP-OCRv6_small_rec_safetensors", revision="fe049fb103f57443fe8840c54ed06b702f3c1de5",
         files=(
@@ -154,8 +167,8 @@ PPOCRV6_TRANSFORMERS_SPECS = (
             FileEntry("inference.yml", 150_579, "ab078671bb49f06228eadccd34f1bb501e157f7a047095ffb943ba81512c77d1"),
             FileEntry("model.safetensors", 21_204_736, "f65a332afe5aa663f0b9d5706f4ae8457b5b4058a842d5c1eb22df505c27d642"),
         ),
-    ),
-    ModelSpec(
+    )),
+    with_modelscope_mirror(ModelSpec(
         model_id="pp-ocrv6-medium-pytorch", directory="pp-ocrv6-medium-pytorch",
         repo="PaddlePaddle/PP-OCRv6_medium_rec_safetensors", revision="024cad6a831de75c2c3c26e711ba8c4a82ccd24b",
         files=(
@@ -163,7 +176,7 @@ PPOCRV6_TRANSFORMERS_SPECS = (
             FileEntry("inference.yml", 150_580, "991b700facf5b50a7de193468207d5f4255b538dde0d312ae3b7c7a9b6873129"),
             FileEntry("model.safetensors", 76_741_720, "5f43c16f2a684b1d2284662178bdb604febd3d6bfdb5ca73828d08d0f7c0c3e9"),
         ),
-    ),
+    )),
 )
 PPOCRV6_SPECS = PPOCRV6_ONNX_SPECS + PPOCRV6_TRANSFORMERS_SPECS
 PPOCRV6_IDS = frozenset(spec.model_id for spec in PPOCRV6_SPECS)
@@ -419,8 +432,8 @@ OCR_VARIANTS = tuple(
     ) for group, (size, digest) in OCR_VARIANT_FILES.items()
 )
 OCR_SPECS = {spec.model_id: spec for spec in (
-    PP_OCRV5_MOBILE, *OCR_VARIANTS, MANGA_OCR, *BABERU_OCR_SPECS, *PPOCRV6_SPECS, PPOCRV6_DETECTOR,
-    PADDLEOCR_VL, HUNYUAN_OCR, HUNYUAN_OCR_PYTORCH
+    PP_OCRV5_MOBILE, *OCR_VARIANTS, MANGA_OCR, *BABERU_OCR_SPECS, *PPOCRV6_SPECS, *PPOCRV6_DETECTORS,
+    PADDLEOCR_VL, *HUNYUAN_OCR_GGUF_SPECS, HUNYUAN_OCR_PYTORCH
 )}
 OCR_LANGUAGES = {OCR_RESOURCE_ID: ("zh", "zh-Hant", "en", "ja", "ko"), **{
     spec.model_id: OCR_GROUP_LANGUAGES[group] for spec, group in zip(OCR_VARIANTS, OCR_VARIANT_FILES)
@@ -429,8 +442,8 @@ OCR_LANGUAGES[MANGA_OCR_ID] = ("ja",)
 PPOCRV6_TINY_LANGUAGES = ("zh", "zh-Hant", "en", *OCR_GROUP_LANGUAGES["latin"])
 PPOCRV6_MULTILINGUAL_LANGUAGES = (*PPOCRV6_TINY_LANGUAGES, "ja")
 OCR_LANGUAGES.update({
-    PPOCRV6_DETECTOR_ID: (),
-    HUNYUAN_OCR.model_id: ("zh", "en"),
+    **{spec.model_id: () for spec in PPOCRV6_DETECTORS},
+    **{spec.model_id: ("zh", "en") for spec in HUNYUAN_OCR_GGUF_SPECS},
     HUNYUAN_OCR_PYTORCH.model_id: ("zh", "en"),
     **{model_id: ("ja", "zh", "zh-Hant", "ko", "en") for model_id in BABERU_OCR_IDS},
     **{spec.model_id: (PPOCRV6_TINY_LANGUAGES if "-tiny-" in spec.model_id else PPOCRV6_MULTILINGUAL_LANGUAGES)
@@ -442,9 +455,10 @@ OCR_NAMES = {OCR_RESOURCE_ID: "PP-OCRv5 mobile (CJK)", **{
 }}
 OCR_NAMES[MANGA_OCR_ID] = "Manga OCR (Japanese)"
 OCR_NAMES.update({
-    PPOCRV6_DETECTOR_ID: "PP-OCRv6 Text Detector",
+    PPOCRV6_DETECTOR_ID: "PP-OCRv6 Tiny Text Detector",
+    PPOCRV6_SMALL_DETECTOR_ID: "PP-OCRv6 Small Text Detector",
     HUNYUAN_OCR_PYTORCH.model_id: PRESET_NAMES[HUNYUAN_OCR_PYTORCH.model_id],
-    HUNYUAN_OCR.model_id: PRESET_NAMES[HUNYUAN_OCR.model_id],
+    **{spec.model_id: PRESET_NAMES[spec.model_id] for spec in HUNYUAN_OCR_GGUF_SPECS},
     **BABERU_OCR_NAMES,
     **{spec.model_id: f"PP-OCRv6 {spec.model_id.split('-')[2].title()}" for spec in PPOCRV6_SPECS},
     PADDLEOCR_VL_ID: "PaddleOCR-VL 1.6",

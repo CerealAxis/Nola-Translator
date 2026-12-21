@@ -62,9 +62,6 @@
   outline-offset: -2px;
 }
 
-.interface-appearance__theme-dialog {
-  width: min(var(--dialog-wide-width, 36rem), calc(100vw - var(--space-4) * 2));
-}
 
 .interface-appearance__theme-code {
   max-height: 35vh;

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from .manager import FileEntry, ModelSpec
+from .modelscope_mirrors import with_modelscope_mirror
 
 
 def _file(path: str, size: int, digest: str) -> FileEntry:
@@ -265,13 +266,13 @@ def _build_hymt_catalog(
                 else f"{family_id}-{size_id}-{quant_id}"
             )
             filename = f"{prefix}-{quant}.gguf" if repo.startswith("unsloth/") else f"{prefix}.{quant}.gguf"
-            specs.append(ModelSpec(
+            specs.append(with_modelscope_mirror(ModelSpec(
                 model_id=model_id,
                 directory=model_id,
                 repo=repo,
                 revision=revision,
                 files=(FileEntry(filename, size, digest),),
-            ))
+            )))
             names[model_id] = f"{family_name} {size_name} {quant.upper()}"
     return tuple(specs), names
 

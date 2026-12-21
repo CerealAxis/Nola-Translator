@@ -1,17 +1,8 @@
+import { useDeferredDelete } from '@/components/primitives/deferred-delete'
 import { ExportTable, ImportTable, TableVersion } from '../text-processing/TableTransfer'
 import { useContext, useEffect, useMemo, useState } from 'react'
 import { BookOpen, SearchX, Braces, Check, Download, FlaskConical, Pencil, Plus, Search, Trash2, Upload, X } from 'lucide-react'
 import { useI18n } from '@/i18n'
-import { Alert, AlertDescription } from '@/components/ui/alert'
-import {
-  AlertDialog,
-  AlertDialogAction,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle,
-} from '@/components/ui/alert-dialog'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent } from '@/components/ui/card'
 import { Checkbox } from '@/components/ui/checkbox'
@@ -46,6 +37,7 @@ import {
 import { Textarea } from '@/components/ui/textarea'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { notifyError } from '@/components/primitives/notify'
+import { Alert, AlertDescription } from '@/components/ui/alert'
 import { ProcessingBackButton, ProcessingIconButton, ProcessingPageHeading, ProcessingRowLink, RuleSelection, RuleSwitch, textProcessingPath, useProcessingNavigate, type BreadcrumbEntry } from '../text-processing/ProcessingPage'
 import { LANGUAGE_CODES, LANGUAGE_LABELS } from '../../../../shared/languages'
 import {
@@ -76,7 +68,7 @@ export function WordRulesTab({ kind, libraryId }: { kind: WordRuleKind; libraryI
   const [addingEntry, setAddingEntry] = useState<WordRuleEntry>()
   const [editingTexts, setEditingTexts] = useState<Record<string, string>>({})
   const [baseRevision, setBaseRevision] = useState(0)
-  const [deleting, setDeleting] = useState<{ name: string; command: WordRuleCommand }>()
+  const { pendingIds, deferDelete } = useDeferredDelete('wordRules', t)
   const [csv, setCsv] = useState<ReturnType<typeof parseWordRulesCsv>>()
   const [csvOpen, setCsvOpen] = useState(false)
   const [policy, setPolicy] = useState<'skip' | 'replace'>('skip')
@@ -94,7 +86,7 @@ export function WordRulesTab({ kind, libraryId }: { kind: WordRuleKind; libraryI
     setEditingTexts({})
   }, [libraryId])
 
-  const library = document.libraries.find((item) => item.id === libraryId && item.kind === kind)
+  const library = document.libraries.find((item) => item.id === libraryId && item.kind === kind && !pendingIds.has(item.id))
   const librarySelected = !!library && selection?.rules[kind === 'mask' ? 'mask' : 'protect'].includes(library.id)
   function setTerms(ids: string[], enabled: boolean) {
     if (!selection || !librarySelected) return
@@ -104,13 +96,13 @@ export function WordRulesTab({ kind, libraryId }: { kind: WordRuleKind; libraryI
   }
   const base = textProcessingPath + (kind === 'preserve' ? '/preserve-words' : '/subtitle-words')
   const overview = textProcessingPath + '/optimization'
-  const libraries = document.libraries.filter((item) => item.kind === kind)
+  const libraries = document.libraries.filter((item) => item.kind === kind && !pendingIds.has(item.id))
   const shownEntries = useMemo(
     () =>
       (library?.entries ?? []).filter((entry) =>
-        entry.text.toLocaleLowerCase().includes(query.toLocaleLowerCase()),
+        !pendingIds.has(entry.id) && entry.text.toLocaleLowerCase().includes(query.toLocaleLowerCase()),
       ),
-    [library, query],
+    [library, query, pendingIds],
   )
   const visible = shownEntries.slice(page * 50, (page + 1) * 50)
   const languageLabel = (code: string) =>
@@ -153,6 +145,20 @@ export function WordRulesTab({ kind, libraryId }: { kind: WordRuleKind; libraryI
       setBusy(false)
     }
   }
+  const removeTerms = (ids: string[], library: WordRuleLibrary, description = library.name) => {
+    const targets = ids.filter(id => !pendingIds.has(id))
+    setSelected(current => current.filter(id => !targets.includes(id)))
+    return deferDelete(targets, async () => {
+      if (api) await mutate({ action: 'deleteTerms', libraryId: library.id, entryIds: targets }, (await api.snapshot()).revision)
+    }, description)
+  }
+  const removeLibrary = (library: WordRuleLibrary) => {
+    navigate(base)
+    return deferDelete([library.id], async () => {
+      if (api) await mutate({ action: 'deleteLibrary', libraryId: library.id }, (await api.snapshot()).revision)
+    }, library.name)
+  }
+
   const editLibrary = (value?: WordRuleLibrary) => {
     setBaseRevision(document.revision)
     setLibraryDraft(
@@ -309,9 +315,7 @@ export function WordRulesTab({ kind, libraryId }: { kind: WordRuleKind; libraryI
                 </Tooltip>
                 <Tooltip>
                   <TooltipTrigger render={
-                    <ProcessingIconButton label={t('suite.delete')} disabled={busy} onClick={() => setDeleting({
-                      name: library.name, command: { action: 'deleteLibrary', libraryId: library.id },
-                    })}><Trash2 /></ProcessingIconButton>
+                    <ProcessingIconButton label={t('suite.delete')} disabled={busy} onClick={() => void removeLibrary(library)}><Trash2 /></ProcessingIconButton>
                   } />
                   <TooltipContent>{t('suite.delete')}</TooltipContent>
                 </Tooltip>
@@ -377,16 +381,8 @@ export function WordRulesTab({ kind, libraryId }: { kind: WordRuleKind; libraryI
               <Button
                 variant="danger"
                 size="sm"
-                onClick={() =>
-                  setDeleting({
-                    name: `${selected.length}`,
-                    command: {
-                      action: 'deleteTerms',
-                      libraryId: library.id,
-                      entryIds: selected,
-                    },
-                  })
-                }
+                disabled={busy}
+                onClick={() => void removeTerms(selected, library)}
               >
                 {t('suite.delete')}
               </Button>
@@ -536,10 +532,7 @@ export function WordRulesTab({ kind, libraryId }: { kind: WordRuleKind; libraryI
                                   <ProcessingIconButton
                                     label={`${t('suite.delete')} ${entry.text}`}
                                     disabled={busy}
-                                    onClick={() => setDeleting({
-                                      name: entry.text,
-                                      command: { action: 'deleteTerms', libraryId: library.id, entryIds: [entry.id] },
-                                    })}
+                                    onClick={() => void removeTerms([entry.id], library, entry.text)}
                                   >
                                     <Trash2 />
                                   </ProcessingIconButton>
@@ -581,7 +574,7 @@ export function WordRulesTab({ kind, libraryId }: { kind: WordRuleKind; libraryI
       <Dialog open={Boolean(libraryDraft)} onOpenChange={open => { if (!open && !busy) setLibraryDraft(undefined) }}>
         <DialogContent>
           <DialogHeader>
-            <DialogTitle>{libraryDraft?.id === library?.id ? t('suite.edit') + ' ' + library?.name : p('newLibrary')}</DialogTitle>
+            <DialogTitle>{libraryDraft?.id === library?.id ? t('suite.edit') : p('newLibrary')}</DialogTitle>
             <DialogCloseButton disabled={busy} />
           </DialogHeader>
           {libraryDraft && (
@@ -623,32 +616,6 @@ export function WordRulesTab({ kind, libraryId }: { kind: WordRuleKind; libraryI
         </DialogContent>
       </Dialog>
 
-      <AlertDialog open={Boolean(deleting)} onOpenChange={open => { if (!open && !busy) setDeleting(undefined) }}>
-        <AlertDialogContent>
-          <AlertDialogHeader>
-            <AlertDialogTitle>{deleting ? t('suite.deleteConfirm', { name: deleting.name }) : ''}</AlertDialogTitle>
-          </AlertDialogHeader>
-          <AlertDialogFooter>
-            <AlertDialogCancel disabled={busy}>{t('common.cancel')}</AlertDialogCancel>
-            <AlertDialogAction
-              variant="danger"
-              disabled={busy}
-              onClick={() => {
-                if (deleting)
-                  void mutate(deleting.command).then((ok) => {
-                    if (ok) {
-                      if (deleting.command.action === 'deleteLibrary') navigate(base)
-                      setDeleting(undefined)
-                      setSelected([])
-                    }
-                  })
-              }}
-            >
-              {t('suite.delete')}
-            </AlertDialogAction>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
 
       <Dialog open={csvOpen} onOpenChange={open => { if (!open && !busy) setCsvOpen(false) }}>
         <DialogContent>
@@ -665,7 +632,8 @@ export function WordRulesTab({ kind, libraryId }: { kind: WordRuleKind; libraryI
                   type="file"
                   accept=".csv,text/csv"
                   onChange={(event) => {
-                    const file = event.target.files?.[0]
+                    const input = event.currentTarget
+                    const file = input.files?.[0]
                     if (!file) return
                     setCsv(undefined)
                     if (file.size > 40 * 1024 * 1024) {
@@ -675,9 +643,16 @@ export function WordRulesTab({ kind, libraryId }: { kind: WordRuleKind; libraryI
                     void file
                       .text()
                       .then(content => {
-                        try { setCsv(parseWordRulesCsv(content)) }
+                        if (!input.isConnected || input.files?.[0] !== file) return
+                        try {
+                          const parsed = parseWordRulesCsv(content)
+                          setCsv(parsed)
+                          if (parsed.errors.length) notifyError(t('suite.csvErrors', { count: parsed.errors.length }))
+                        }
                         catch (error) { notifyError(t('suite.csvInvalid'), { cause: error }) }
-                      }, error => notifyError(t('notice.load'), { cause: error }))
+                      }, cause => {
+                        if (input.isConnected && input.files?.[0] === file) notifyError(t('notice.load'), { cause })
+                      })
                   }}
                 />
               </Field>
@@ -705,9 +680,6 @@ export function WordRulesTab({ kind, libraryId }: { kind: WordRuleKind; libraryI
               {csv && (
                 <>
                   <p>{p('entries') + ' · ' + csv.entries.length}</p>
-                  {csv.errors.length > 0 && (
-                    <Alert variant="danger"><AlertDescription>{t('suite.csvErrors', { count: csv.errors.length })}</AlertDescription></Alert>
-                  )}
                   <ul className="list-disc ps-5 type-body">
                     {csv.entries.slice(0, 5).map((entry) => (
                       <li key={entry.id}>{entry.text}</li>

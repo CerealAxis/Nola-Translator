@@ -295,7 +295,7 @@
 
   :is([data-slot="dialog-backdrop"], [data-slot="alert-dialog-overlay"]) {
     animation: none;
-    transition: opacity 230ms var(--prism-enter);
+    transition: opacity var(--dur-enter) var(--prism-enter);
   }
 
   :is([data-slot="dialog-backdrop"], [data-slot="alert-dialog-overlay"]):is([data-starting-style], [data-ending-style]) {
@@ -304,7 +304,7 @@
 
   :is(.nola-dialog-content:not(.model-detail-drawer), [data-slot="alert-dialog-content"]) {
     animation: none;
-    transition: opacity 200ms var(--prism-enter), scale 280ms var(--prism-enter);
+    transition: opacity var(--dur-enter) var(--prism-enter), scale var(--dur-enter) var(--prism-enter);
   }
 
   :is(.nola-dialog-content:not(.model-detail-drawer), [data-slot="alert-dialog-content"]):is([data-starting-style], [data-ending-style]) {
@@ -314,7 +314,7 @@
 
   :is(.nola-dialog-content:not(.model-detail-drawer), [data-slot="alert-dialog-content"])[data-ending-style] {
     pointer-events: none;
-    transition-duration: 130ms;
+    transition-duration: var(--dur-exit);
     transition-timing-function: var(--prism-exit);
   }
 
@@ -346,7 +346,8 @@
   .nola-toast[data-slot="toast"][data-swiping] { transition: none; }
 }
 
-html[data-reduce-motion="true"] :is([data-slot="select-content"], [data-slot="combobox-content"], [data-slot="dropdown-menu-content"]) {
+html[data-reduce-motion="true"] :is([data-slot="select-content"], [data-slot="combobox-content"],
+  [data-slot="dropdown-menu-content"], [data-slot="tooltip-content"], [data-slot="popover-content"]) {
   transition: none;
   animation: none;
 }

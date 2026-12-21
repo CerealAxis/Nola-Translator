@@ -9,6 +9,8 @@ import {
 } from "react";
 import { PauseIcon, PlayIcon } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { notifyError } from "@/components/primitives/notify";
+import { useI18n } from "@/i18n";
 import { field, inkButton, mono, paper } from "./surfaces";
 
 export interface MediaPlayerLabels {
@@ -97,6 +99,7 @@ export function AudioPlayer({
   className,
   ...props
 }: AudioPlayerProps) {
+  const { t } = useI18n();
   const audioRef = useRef<HTMLAudioElement>(null);
   const [playback, setPlayback] = useState({
     src,
@@ -125,12 +128,14 @@ export function AudioPlayer({
   const playbackLabel = title ? ` ${title}` : ` ${labels?.audio ?? "audio"}`;
   const durationLabel =
     duration === undefined ? "--:--" : formatDuration(duration);
+  const failureMessage = labels?.error ?? t("workbench.audioError");
 
   useEffect(() => {
     if (audioRef.current?.error) {
       setPlayback({ src, currentTime: 0, playing: false, hasError: true });
+      notifyError(failureMessage);
     }
-  }, [src]);
+  }, [src, failureMessage]);
 
   useEffect(() => {
     const audio = audioRef.current;
@@ -139,7 +144,7 @@ export function AudioPlayer({
 
   const togglePlayback = () => {
     const audio = audioRef.current;
-    if (!audio || hasError) return;
+    if (!audio) return;
 
     if (playing) {
       audio.pause();
@@ -147,12 +152,14 @@ export function AudioPlayer({
       return;
     }
 
+    if (hasError) audio.load();
     void audio.play().then(
-      () => update({ playing: true }),
-      () =>
-        update(
-          audio.error ? { hasError: true, playing: false } : { playing: false },
-        ),
+      () => update({ hasError: false, playing: true }),
+      (cause: unknown) => {
+        if (audioRef.current !== audio || (cause instanceof DOMException && cause.name === "AbortError")) return;
+        update({ hasError: Boolean(audio.error), playing: false });
+        notifyError(failureMessage);
+      },
     );
   };
 
@@ -175,8 +182,7 @@ export function AudioPlayer({
       ) : null}
       <button
         type="button"
-        aria-label={`${playing ? (labels?.pause ?? "Pause") : (labels?.play ?? "Play")}${playbackLabel}`}
-        disabled={hasError}
+        aria-label={`${hasError ? t("common.retry") : playing ? (labels?.pause ?? "Pause") : (labels?.play ?? "Play")}${playbackLabel}`}
         onClick={togglePlayback}
         className={cn(
           inkButton,
@@ -230,13 +236,11 @@ export function AudioPlayer({
         }}
         onPlay={() => update({ playing: true })}
         onPause={() => update({ playing: false })}
-        onError={() => update({ hasError: true, playing: false })}
+        onError={() => {
+          update({ hasError: true, playing: false });
+          notifyError(failureMessage);
+        }}
       />
-      {hasError ? (
-        <span role="alert" className="text-muted-foreground type-muted">
-          {labels?.error ?? "Can't play this audio"}
-        </span>
-      ) : null}
     </div>
   );
 }

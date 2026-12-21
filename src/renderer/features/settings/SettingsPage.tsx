@@ -44,7 +44,7 @@ export function SettingsPage() {
   const error = useStore(stores.settings, (state) => state.error)
   const active = tab ?? DEFAULT_SETTINGS_TAB
   const processingSubpage = settings && (route.textProcessingFeature || route.textProcessingLibrary || route.textProcessingSection === 'hotwords')
-  const showSkeleton = !settings && !loadError && isEngineConnected()
+  const showSkeleton = active !== 'engine' && !settings && !loadError && isEngineConnected()
   const page = useRef<HTMLElement>(null)
   const [headingActionTarget, setHeadingActionTarget] = useState<HTMLDivElement | null>(null)
   let headingAction: ReactNode
@@ -105,7 +105,7 @@ export function SettingsPage() {
         />
       )}
       <div className="settings-panels">
-        {panels?.[active]}
+        {panels ? panels[active] : active === 'engine' ? <EngineDiagnostics /> : null}
       </div>
     </section>
   )

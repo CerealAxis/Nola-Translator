@@ -10,10 +10,9 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from '@/components/ui/dialog'
-import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
+import { HelpTooltip } from '@/components/primitives/HelpTooltip'
 import { liveText } from '@/i18n/live-translation'
 import { defaultDesktopS2s, desktopS2sChoices, quickTargets, directSources, directTargets, isDirectTranslator } from '../../../shared/live-translation'
-import { CircleHelp } from 'lucide-react'
 
 import { DEFAULT_SETTINGS, NO_TRANSLATION_LANGUAGE } from '@/bridge'
 import type { AudioDevice, AudioSourceOption, SessionConfig } from '@/bridge'
@@ -164,7 +163,7 @@ export function SessionSetupDialog({
           <div className="flex flex-col gap-2">
             <div className="flex items-center gap-1">
               <Label htmlFor="session-name">{t('session.name')}</Label>
-              <Tooltip><TooltipTrigger render={<Button variant="secondary" size="icon-xs" aria-label={t('session.nameHelpAria')} className="-ms-1.5 min-h-6 shrink-0 border-transparent bg-transparent text-muted hover:bg-surface-secondary" />}><CircleHelp aria-hidden="true" /></TooltipTrigger><TooltipContent className="max-w-96 whitespace-normal">{t('session.nameHint')}</TooltipContent></Tooltip>
+              <HelpTooltip label={t('session.name')}>{t('session.nameHint')}</HelpTooltip>
             </div>
             <Input id="session-name" maxLength={120} placeholder={previewName} value={draft.title} onChange={event => onDraftChange({ ...draft, title: event.target.value })} />
           </div>

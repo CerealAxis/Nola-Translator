@@ -1,4 +1,6 @@
+import { useDeferredDelete } from '@/components/primitives/deferred-delete'
 import { RunActionLabel } from '@/components/primitives/RunActionLabel'
+import { HelpTooltip } from '@/components/primitives/HelpTooltip'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { CircleHelp, Crop, MoreHorizontal, Pause, Play } from 'lucide-react'
 import { PageHeader } from '@/components/primitives'
@@ -11,7 +13,6 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { Menu } from '@base-ui/react/menu'
 import { z } from 'zod'
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle, DialogCloseButton } from '@/components/ui/dialog'
-import { AlertDialog, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from '@/components/ui/alert-dialog'
 import { Card, CardContent } from '@/components/ui/card'
 import { Checkbox } from '@/components/ui/checkbox'
 import { Field, FieldGroup, FieldLabel } from '@/components/ui/field'
@@ -106,15 +107,10 @@ function Group({ title, actions, children }: { title: string; actions: ReactNode
 }
 
 function FieldHeading({ id, title, hint }: { id?: string; title: string; hint?: string }) {
-  const { t } = useI18n()
   if (!hint) return <FieldLabel htmlFor={id}>{title}</FieldLabel>
   return <div className="settings-row__title">
     {id ? <FieldLabel htmlFor={id}>{title}</FieldLabel> : <span id="game-source-label">{title}</span>}
-    <Tooltip>
-      <TooltipTrigger delay={300} render={<Button variant="secondary" size="icon" className="settings-row__help min-h-6"
-        aria-label={`${title} ${t('common.info')}`}><CircleHelp aria-hidden="true" /></Button>} />
-      <TooltipContent sideOffset={3} className="settings-row__tooltip">{hint}</TooltipContent>
-    </Tooltip>
+    <HelpTooltip label={title}>{hint}</HelpTooltip>
   </div>
 }
 
@@ -282,31 +278,37 @@ export default function GameTranslationDemoPage({ capability = 'ready' }: { capa
   const textPickerTrigger = useRef<HTMLButtonElement>(null)
   const regionTrigger = useRef<HTMLButtonElement>(null)
   const startTrigger = useRef<HTMLButtonElement>(null)
-  const [presets, setPresets] = useState(loadPresets)
+  const [storedPresets, setPresets] = useState(loadPresets)
+  const { pendingIds, deferDelete } = useDeferredDelete('gameAreaPresets', t)
+  useEffect(() => {
+    const update = (event: StorageEvent) => { if (event.key === presetKey) setPresets(loadPresets()) }
+    window.addEventListener('storage', update)
+    return () => window.removeEventListener('storage', update)
+  }, [])
+  const presets = storedPresets.filter(item => !pendingIds.has(item.id))
   const presetId = presets.some(item => item.id === settings.presetId) ? settings.presetId : 'draft'
   const [regions, setRegions] = useState<Region[]>(() => presets.find(item => item.id === presetId)?.regions ?? [])
-  const [presetDialog, setPresetDialog] = useState<'save' | 'rename' | 'delete'>()
+  const [presetDialog, setPresetDialog] = useState<'save' | 'rename'>()
   const [presetName, setPresetName] = useState('')
   const selectedPreset = presets.find(item => item.id === presetId)
   const dirty = !!selectedPreset && JSON.stringify(selectedPreset.regions) !== JSON.stringify(regions)
-  function openPreset(action: 'save' | 'rename' | 'delete') {
+  function openPreset(action: 'save' | 'rename') {
     setPresetName(selectedPreset?.name ?? '')
     setPresetDialog(action)
   }
   function commitPreset(copy = false) {
     const name = presetName.trim()
     const id = copy ? crypto.randomUUID() : selectedPreset?.id ?? crypto.randomUUID()
-    if (presetDialog !== 'delete' && presets.some(item => item.id !== id && item.name === name)) {
+    if (storedPresets.some(item => item.id !== id && item.name === name)) {
       notifyError(t('screen.presetNameExists')); return
     }
-    const next = presetDialog === 'delete' ? presets.filter(item => item.id !== presetId)
-      : [...presets.filter(item => item.id !== id), { id, name, regions: presetDialog === 'rename' ? selectedPreset!.regions : regions }]
+    const next = [...storedPresets.filter(item => item.id !== id), { id, name, regions: presetDialog === 'rename' ? selectedPreset!.regions : regions }]
     try { localStorage.setItem(presetKey, JSON.stringify(presetSchema.parse(next))) }
     catch { notifyError(t('screen.presetFailed')); return }
     setPresets(next)
-    changeSettings({ presetId: presetDialog === 'delete' ? 'draft' : id })
+    changeSettings({ presetId: id })
     setPresetDialog(undefined)
-    notifySuccess(t(presetDialog === 'delete' ? 'common.done' : 'suite.saved'))
+    notifySuccess(t('suite.saved'))
   }
   const [capture, setCapture] = useState<{ id: number; kind: 'ocr'; startAfterConfirm: boolean } | null>(null)
   const captureId = useRef(0)
@@ -663,7 +665,12 @@ export default function GameTranslationDemoPage({ capability = 'ready' }: { capa
                       <Menu.Popup data-slot="dropdown-menu-content" className="min-w-40 rounded-nola-ui-xl bg-overlay p-1 text-overlay-foreground shadow-overlay">
                         <Menu.Item className="nola-menu-item" disabled={!regions.length} onClick={() => openPreset('save')}>{t('screen.presetSave')}</Menu.Item>
                         {selectedPreset && <><Menu.Item className="nola-menu-item" onClick={() => openPreset('rename')}>{t('screen.presetRename')}</Menu.Item>
-                          <Menu.Item className="nola-menu-item" onClick={() => openPreset('delete')}>{t('screen.presetDelete')}</Menu.Item></>}
+                          <Menu.Item className="nola-menu-item" onClick={() => void deferDelete([selectedPreset.id], async () => {
+                            const next = loadPresets().filter(item => item.id !== selectedPreset.id)
+                            const value = JSON.stringify(presetSchema.parse(next))
+                            localStorage.setItem(presetKey, value)
+                            window.dispatchEvent(new StorageEvent('storage', { key: presetKey, newValue: value }))
+                          }, selectedPreset.name)}>{t('screen.presetDelete')}</Menu.Item></>}
                       </Menu.Popup>
                     </Menu.Positioner></Menu.Portal>
                   </Menu.Root>
@@ -735,17 +742,5 @@ export default function GameTranslationDemoPage({ capability = 'ready' }: { capa
         </DialogFooter>
       </DialogContent>
     </Dialog>
-    <AlertDialog open={presetDialog === 'delete'} onOpenChange={open => { if (!open) setPresetDialog(undefined) }}>
-      <AlertDialogContent>
-        <AlertDialogHeader>
-          <AlertDialogTitle>{t('screen.presetDelete')}</AlertDialogTitle>
-          <AlertDialogDescription className="wrap-anywhere">{selectedPreset?.name}</AlertDialogDescription>
-        </AlertDialogHeader>
-        <AlertDialogFooter>
-          <AlertDialogCancel>{t('screen.cancel')}</AlertDialogCancel>
-          <Button variant="danger" onClick={() => commitPreset()}>{t('screen.presetDelete')}</Button>
-        </AlertDialogFooter>
-      </AlertDialogContent>
-    </AlertDialog>
   </div>
 }

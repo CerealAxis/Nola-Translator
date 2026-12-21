@@ -75,7 +75,7 @@ from .models.ocr_catalog import (BABERU_OCR_IDS, COMIC_DETECTOR_IDS,
                                 LAMA_ONNX, LAMA_ONNX_ID, LAMA_MANGA_ONNX, LAMA_MANGA_ONNX_ID,
                                 ANGLENET, ANGLENET_ID, COMIC_FONT_CLASSIFIER, COMIC_FONT_CLASSIFIER_ID, COMIC_YUZU_FONT, COMIC_YUZU_FONT_ID)
 from .models.inpaint_catalog import INPAINT_RESOURCE_ID, LAMA_MANGA
-from .models.ocr_catalog import (OCR_RESOURCE_ID, PP_OCRV5_MOBILE, PPOCRV6_IDS, PPOCRV6_DETECTOR,
+from .models.ocr_catalog import (OCR_RESOURCE_ID, PP_OCRV5_MOBILE, PPOCRV6_IDS, PPOCRV6_DETECTORS,
                                  PADDLEOCR_VL, PADDLEOCR_VL_GENERATION_CONFIG,
                                  PADDLEOCR_VL_GENERATION_ENTRY,
                                  OCR_SPECS, OCR_LANGUAGES, OCR_NAMES)
@@ -89,7 +89,7 @@ from .models.asr_expansion_catalog import (
 from .models.qwen35_catalog import QWEN35_NAMES, QWEN35_SPECS
 from .models.qwen_gguf_catalog import QWEN3_ASR_GGUF_NAMES, QWEN3_ASR_GGUF_SPECS
 from .models.workspace_catalog import (
-    HUNYUAN_OCR, HUNYUAN_OCR_PYTORCH, MOSS_TTS, PRESET_NAMES,
+    HUNYUAN_OCR_GGUF_SPECS, HUNYUAN_OCR_PYTORCH, MOSS_TTS, PRESET_NAMES,
     TRANSLATEGEMMA_LANGUAGES, TRANSLATEGEMMA_ALL, TRANSLATEGEMMA_PYTORCH_SPECS, TRANSLATEGEMMA_ONNX_SPECS,
     HAAS_SPECS, HAAS_TORCH, HAAS_ONNX,
     MOSS_ASR_SPECS, MOSS_ASR_PYTORCH, MOSS_ASR_ONNX, MOSS_ASR_LANGUAGES,
@@ -493,23 +493,23 @@ RESOURCE_DEFINITIONS = _definitions() + tuple(
         tuple(sorted(LANGUAGE_CODES)), spec.total_bytes,
     ) for spec in QWEN35_SPECS
 ) + tuple(ResourceDefinition(
-    spec.model_id, "detectModel" if spec is PPOCRV6_DETECTOR else "ocrModel",
+    spec.model_id, "detectModel" if spec in PPOCRV6_DETECTORS else "ocrModel",
     ("hunyuan-ocr-pytorch" if spec == HUNYUAN_OCR_PYTORCH else
-     "hunyuan-ocr" if spec == HUNYUAN_OCR else
+     "hunyuan-ocr" if spec in HUNYUAN_OCR_GGUF_SPECS else
      "manga-ocr" if spec.model_id == "manga-ocr-onnx" else
      "baberu" if spec.model_id in BABERU_OCR_IDS else
      "pp-ocrv6-pytorch" if spec.model_id in PPOCRV6_IDS and spec.model_id.endswith("-pytorch") else
-     "pp-ocrv6" if spec.model_id in PPOCRV6_IDS or spec is PPOCRV6_DETECTOR else
+     "pp-ocrv6" if spec.model_id in PPOCRV6_IDS or spec in PPOCRV6_DETECTORS else
      "paddleocr-vl" if spec.model_id == "paddleocr-vl-1.6-onnx" else "pp-ocrv5"),
     OCR_NAMES[spec.model_id],
     ("HunyuanOCR 1B PyTorch." if spec == HUNYUAN_OCR_PYTORCH else
-     "HunyuanOCR Q8_0 GGUF with vision projector." if spec == HUNYUAN_OCR else
+     "HunyuanOCR GGUF with vision projector." if spec in HUNYUAN_OCR_GGUF_SPECS else
      "Japanese manga text recognition. Model weights: Apache-2.0." if spec.model_id == "manga-ocr-onnx" else
      "Baberu OCR multilingual manga recognition. Model weights: Apache-2.0." if spec.model_id in BABERU_OCR_IDS else
      ("PP-OCRv6 text recognition via PyTorch Transformers. Model weights: Apache-2.0."
       if spec.model_id.endswith("-pytorch") else
      "PP-OCRv6 text recognition via ONNX Runtime. Model weights: Apache-2.0.") if spec.model_id in PPOCRV6_IDS else
-     "PP-OCRv6 text detection via ONNX Runtime. Model weights: Apache-2.0." if spec is PPOCRV6_DETECTOR else
+     "PP-OCRv6 text detection via ONNX Runtime. Model weights: Apache-2.0." if spec in PPOCRV6_DETECTORS else
      "Experimental PaddleOCR-VL 1.6 ONNX vision-language recognition. Model weights: Apache-2.0." if spec.model_id == "paddleocr-vl-1.6-onnx" else
      "PP-OCRv5 mobile multilingual OCR model. Model weights: Apache-2.0."),
     OCR_LANGUAGES[spec.model_id], spec.total_bytes,

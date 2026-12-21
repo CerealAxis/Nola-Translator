@@ -2,13 +2,14 @@
 from __future__ import annotations
 
 from .manager import FileEntry, ModelSpec
+from .modelscope_mirrors import with_modelscope_mirror
 
 
 def _single(repo: str, revision: str, family: str, variant: str,
             filename: str, size: int, digest: str) -> ModelSpec:
     model_id = f"{family}-{variant}"
-    return ModelSpec(model_id=model_id, directory=model_id, repo=repo, revision=revision,
-                     files=(FileEntry(filename, size, digest),))
+    return with_modelscope_mirror(ModelSpec(model_id=model_id, directory=model_id, repo=repo, revision=revision,
+                     files=(FileEntry(filename, size, digest),)))
 
 
 FUN_ASR_GGUF_SPECS = (
@@ -77,12 +78,12 @@ _MIMO_TOKENIZER = FileEntry(
     revision="fa380f4c49a8e8c62c02c00d0da5e263fc5b0dcf",
 )
 MIMO_ASR_GGUF_SPECS = (
-    ModelSpec("mimo-v2.5-asr-q4-k", "mimo-v2.5-asr-q4-k", _MIMO_REPO,
+    with_modelscope_mirror(ModelSpec("mimo-v2.5-asr-q4-k", "mimo-v2.5-asr-q4-k", _MIMO_REPO,
               _MIMO_REVISION, (FileEntry("mimo-asr-q4_k.gguf", 4_517_988_832,
-              "12dbc7cc7a20c7add6ff00bf8b12bca1c46304e0100a5c5a6e74bdecfc57a306"), _MIMO_TOKENIZER)),
-    ModelSpec("mimo-v2.5-asr-f16", "mimo-v2.5-asr-f16", _MIMO_REPO,
+              "12dbc7cc7a20c7add6ff00bf8b12bca1c46304e0100a5c5a6e74bdecfc57a306"), _MIMO_TOKENIZER))),
+    with_modelscope_mirror(ModelSpec("mimo-v2.5-asr-f16", "mimo-v2.5-asr-f16", _MIMO_REPO,
               _MIMO_REVISION, (FileEntry("mimo-asr-f16.gguf", 16_043_804_896,
-              "619172cd385561c95f2bc2c5cdcb20ef9bbc25bb542bc41ba528182e8804c0f2"), _MIMO_TOKENIZER)),
+              "619172cd385561c95f2bc2c5cdcb20ef9bbc25bb542bc41ba528182e8804c0f2"), _MIMO_TOKENIZER))),
 )
 
 CRISP_ASR_SPECS = (FUN_ASR_GGUF_SPECS + VIBEVOICE_GGUF_SPECS + MIMO_ASR_GGUF_SPECS
@@ -107,7 +108,7 @@ def _crisp_tts(model_id: str, repo: str, revision: str, filename: str,
     files = (FileEntry(filename, size, digest), _QWEN3_TTS_CODEC)
     if default_voice:
         files += (_QWEN3_TTS_DEFAULT_VOICE,)
-    return ModelSpec(model_id, model_id, repo, revision, files)
+    return with_modelscope_mirror(ModelSpec(model_id, model_id, repo, revision, files))
 
 
 CRISP_TTS_SPECS = (
@@ -144,24 +145,24 @@ CRISP_TTS_SPECS = (
 )
 
 _QWEN3_LLAMA_TTS_SPECS = (
-    ModelSpec("tts-qwen3-tts-llama-1.7b-base-q4-k-m", "tts-qwen3-tts-llama-1.7b-base-q4-k-m",
+    with_modelscope_mirror(ModelSpec("tts-qwen3-tts-llama-1.7b-base-q4-k-m", "tts-qwen3-tts-llama-1.7b-base-q4-k-m",
         "ggml-org/Qwen3-TTS-12Hz-1.7B-Base-GGUF", "ca27d74bc954b73dadab5b71ca265d87fc861a7c",
         (FileEntry("Qwen3-TTS-12Hz-1.7B-Base-Q4_K_M.gguf", 1_035_965_280,
                    "8d18c94acb2addd042f97da63c98be144eafa76d0d9495177eab65130cf85129"),
          FileEntry("mmproj-Qwen3-TTS-12Hz-1.7B-Base-Q8_0.gguf", 446_422_912,
-                   "6fd65188839bcd6ecc91b277ad471e22a0edfada4699a0fe82f1165c18cfcce2"))),
-    ModelSpec("tts-qwen3-tts-llama-1.7b-base-q8-0", "tts-qwen3-tts-llama-1.7b-base-q8-0",
+                   "6fd65188839bcd6ecc91b277ad471e22a0edfada4699a0fe82f1165c18cfcce2")))),
+    with_modelscope_mirror(ModelSpec("tts-qwen3-tts-llama-1.7b-base-q8-0", "tts-qwen3-tts-llama-1.7b-base-q8-0",
         "ggml-org/Qwen3-TTS-12Hz-1.7B-Base-GGUF", "ca27d74bc954b73dadab5b71ca265d87fc861a7c",
         (FileEntry("Qwen3-TTS-12Hz-1.7B-Base-Q8_0.gguf", 1_847_874_400,
                    "ac7931aeb2e7aad1a6ed6602d353a5679c9d096b18ce8204ac730a8408d572e1"),
          FileEntry("mmproj-Qwen3-TTS-12Hz-1.7B-Base-Q8_0.gguf", 446_422_912,
-                   "6fd65188839bcd6ecc91b277ad471e22a0edfada4699a0fe82f1165c18cfcce2"))),
-    ModelSpec("tts-qwen3-tts-llama-1.7b-base-bf16", "tts-qwen3-tts-llama-1.7b-base-bf16",
+                   "6fd65188839bcd6ecc91b277ad471e22a0edfada4699a0fe82f1165c18cfcce2")))),
+    with_modelscope_mirror(ModelSpec("tts-qwen3-tts-llama-1.7b-base-bf16", "tts-qwen3-tts-llama-1.7b-base-bf16",
         "ggml-org/Qwen3-TTS-12Hz-1.7B-Base-GGUF", "ca27d74bc954b73dadab5b71ca265d87fc861a7c",
         (FileEntry("Qwen3-TTS-12Hz-1.7B-Base-bf16.gguf", 3_472_593_760,
                    "0322c634ad5d3282524bc45bff030ab3f6f2a32ba14d5e7dace7eed75ecede46"),
          FileEntry("mmproj-Qwen3-TTS-12Hz-1.7B-Base-bf16.gguf", 669_081_472,
-                   "b9503e95e44705739cf82c15ce909b040b96a31ad79d02cf4dc5e1484399265d"))),
+                   "b9503e95e44705739cf82c15ce909b040b96a31ad79d02cf4dc5e1484399265d")))),
 )
 
 
@@ -257,7 +258,7 @@ KOKORO_TTS = ModelSpec(
     ),
 )
 
-KOKORO_F16_TTS = ModelSpec(
+KOKORO_F16_TTS = with_modelscope_mirror(ModelSpec(
     "tts-kokoro-crisp-f16", "tts-kokoro-crisp-f16",
     "cstr/kokoro-82m-GGUF", "ab19534a3b5cc12bc2741478e9790eadb328654a",
     (
@@ -268,9 +269,9 @@ KOKORO_F16_TTS = ModelSpec(
                   repo="cstr/kokoro-voices-GGUF",
                   revision="1c98db113c69e3feef9644cf0aaec5c0bea02a8e"),
     ),
-)
+))
 
-KOKORO_LLAMA_TTS = ModelSpec(
+KOKORO_LLAMA_TTS = with_modelscope_mirror(ModelSpec(
     "tts-kokoro-llama-f32", "tts-kokoro-llama-f32",
     "ggml-org/Kokoro-82M-GGUF", "ed4a98eab16351c7d803ff011e88267a5b036666",
     (
@@ -279,7 +280,7 @@ KOKORO_LLAMA_TTS = ModelSpec(
         FileEntry("mmproj-Kokoro-82M-F16.gguf", 208_456_512,
                   "071d20f53b7c5d64b08a24bff5dfb77c2ea0df843a7c6c2356998a735ec6929d"),
     ),
-)
+))
 
 KOKORO_TTS_SPECS = (KOKORO_TTS, KOKORO_F16_TTS, KOKORO_LLAMA_TTS)
 LLAMA_TTS_SPECS = _QWEN3_LLAMA_TTS_SPECS + (KOKORO_LLAMA_TTS,)
@@ -373,12 +374,12 @@ def _cosyvoice3(model_id: str, llm: FileEntry, flow: FileEntry) -> ModelSpec:
 
 
 COSYVOICE3_ADDITIONAL_TTS_SPECS = (
-    _cosyvoice3(
+    with_modelscope_mirror(_cosyvoice3(
         "tts-cosyvoice3-crisp-0.5b-f16",
         FileEntry("cosyvoice3-llm-f16.gguf", 1_289_653_952,
                   "f13149e1f695d79dcc707de45b3df58ccaf2ab7eba1dad4168ae2c778efe4e67"),
         _COSYVOICE3_FLOW_F16,
-    ),
+    )),
     _cosyvoice3(
         "tts-cosyvoice3-crisp-0.5b-rl-q4-k",
         FileEntry("cosyvoice3-llm-rl-q4_k.gguf", 383_891_200,

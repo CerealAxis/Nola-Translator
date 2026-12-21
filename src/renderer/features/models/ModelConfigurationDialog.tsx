@@ -4,7 +4,7 @@ import { SettingSwitch } from '../settings/SettingsPage'
 import { ChevronDown, Check, Trash2 } from 'lucide-react'
 import { Dialog, DialogCloseButton, DialogContent, DialogHeader, DialogTitle, DialogFooter } from '@/components/ui/dialog'
 
-import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
+import { HelpTooltip } from '@/components/primitives/HelpTooltip'
 import { Button } from '@/components/ui/button'
 import { useState } from 'react'
 import type { ReactNode } from 'react'
@@ -12,7 +12,6 @@ import type { ResourceRecord } from '@/bridge'
 import { actions } from '@/store'
 import { notifyError, notifySuccess } from '@/components/primitives/notify'
 import { SettingsRow } from '../settings/SettingsRow'
-import { CircleHelp } from 'lucide-react'
 import { selectionSummary, useI18n } from '@/i18n'
 import { modelLanguageName, normalizeLanguage } from '../../../shared/languages'
 import { SOURCE_LANGUAGE_OPTIONS } from '../../../shared/settings'
@@ -132,7 +131,12 @@ export function ModelConfigurationDialog({ record, onClose, readOnly = false, hi
   return <Dialog open onOpenChange={open => { if (!open && !saving && !removing) onClose() }}>
     <DialogContent className={`model-configuration-dialog ${className}`}>
       <DialogCloseButton disabled={saving || removing} />
-      <DialogHeader><div className="settings-row__title"><DialogTitle>{t(readOnly ? 'modelConfig.viewTitle' : 'modelConfig.title')}</DialogTitle><Tooltip><TooltipTrigger delay={300} render={<Button variant="secondary" size="sm" className="settings-row__help" aria-label={t(readOnly ? 'modelConfig.viewTitle' : 'modelConfig.title')}><CircleHelp aria-hidden="true" /></Button>} /><TooltipContent  role="tooltip" className="settings-row__tooltip z-popup">{t(readOnly ? 'modelConfig.viewDescription' : 'modelConfig.description')}</TooltipContent></Tooltip></div></DialogHeader>
+      <DialogHeader><div className="settings-row__title">
+        <DialogTitle>{t(readOnly ? 'modelConfig.viewTitle' : 'modelConfig.title')}</DialogTitle>
+        <HelpTooltip label={t(readOnly ? 'modelConfig.viewTitle' : 'modelConfig.title')}>
+          {t(readOnly ? 'modelConfig.viewDescription' : 'modelConfig.description')}
+        </HelpTooltip>
+      </div></DialogHeader>
       {record.kind === 'ttsModel' || record.kind === 'inpaintModel' || record.kind === 'detectModel' ? null : <div className="model-configuration-dialog__body flex flex-col gap-[var(--field-gap)]">
         {readOnly ? <p className="type-muted text-muted">{t('modelConfig.viewDescription')}</p> : null}
         {draft.slot === 'recognition' ? <ModelLanguageSelect

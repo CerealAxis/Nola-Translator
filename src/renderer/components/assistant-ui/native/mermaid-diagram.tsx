@@ -18,6 +18,7 @@ import {
 import { createPortal } from "react-dom";
 import { cn } from "@/lib/utils";
 import { GlassBackdrop } from "@/components/primitives/GlassBackdrop";
+import { notifyError } from "@/components/primitives/notify";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 
@@ -441,6 +442,10 @@ const MermaidDiagramImpl: FC<MermaidDiagramProps> = ({
     }
   }, [streaming, code]);
 
+  useEffect(() => {
+    if (result?.error) notifyError(labels.error, { cause: result.error });
+  }, [result, labels.error]);
+
   if (!result) {
     return (
       <div
@@ -470,9 +475,6 @@ const MermaidDiagramImpl: FC<MermaidDiagramProps> = ({
         )}
       >
         <pre className="overflow-x-auto p-4 type-code">{code.trim()}</pre>
-        <p className="text-muted-foreground border-border border-t px-4 py-1.5 type-muted">
-          {labels.error}
-        </p>
       </div>
     );
   }

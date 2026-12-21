@@ -30,7 +30,7 @@ export function DownloadSourceDialog({ record, onClose, onSelect }: DownloadSour
         <DialogContent
           ref={popupRef}
           initialFocus={popupRef}
-          className="nola-dialog-content models-source-dialog modal__dialog"
+          className="models-source-dialog modal__dialog"
         >
           <DialogCloseButton aria-label={t('common.close')} />
           <DialogHeader className="models-source-dialog__header">

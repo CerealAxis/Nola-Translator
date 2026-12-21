@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 from .manager import FileEntry, ModelSpec
+from .modelscope_mirrors import with_modelscope_mirror
 
 
 _VIBEVOICE_GGUF_REPO = "ggml-org/VibeVoice-ASR-GGUF"
@@ -11,7 +12,7 @@ _VIBEVOICE_PROJECTOR_Q8 = FileEntry(
     840_093_952,
     "407164bebeda21fb6fc574ffcde3802dd58699819a47337b1ec6428f356861d6",
 )
-VIBEVOICE_ASR_Q4_K_M = ModelSpec(
+VIBEVOICE_ASR_Q4_K_M = with_modelscope_mirror(ModelSpec(
     model_id="vibevoice-asr-8b-llama-q4-k-m",
     directory="vibevoice-asr-8b-llama-q4-k-m",
     repo=_VIBEVOICE_GGUF_REPO,
@@ -24,8 +25,8 @@ VIBEVOICE_ASR_Q4_K_M = ModelSpec(
         ),
         _VIBEVOICE_PROJECTOR_Q8,
     ),
-)
-VIBEVOICE_ASR_Q8_0 = ModelSpec(
+))
+VIBEVOICE_ASR_Q8_0 = with_modelscope_mirror(ModelSpec(
     model_id="vibevoice-asr-8b-llama-q8-0",
     directory="vibevoice-asr-8b-llama-q8-0",
     repo=_VIBEVOICE_GGUF_REPO,
@@ -38,8 +39,8 @@ VIBEVOICE_ASR_Q8_0 = ModelSpec(
         ),
         _VIBEVOICE_PROJECTOR_Q8,
     ),
-)
-VIBEVOICE_ASR_BF16 = ModelSpec(
+))
+VIBEVOICE_ASR_BF16 = with_modelscope_mirror(ModelSpec(
     model_id="vibevoice-asr-8b-llama-bf16",
     directory="vibevoice-asr-8b-llama-bf16",
     repo=_VIBEVOICE_GGUF_REPO,
@@ -56,7 +57,7 @@ VIBEVOICE_ASR_BF16 = ModelSpec(
             "a071ff1724fe58105d1b656703b1fdce138ed90d05c69d646c0796db2894f31f",
         ),
     ),
-)
+))
 VIBEVOICE_ASR_GGUF_SPECS = (
     VIBEVOICE_ASR_Q4_K_M,
     VIBEVOICE_ASR_Q8_0,
@@ -64,7 +65,7 @@ VIBEVOICE_ASR_GGUF_SPECS = (
 )
 
 
-VIBEVOICE_ASR_PYTORCH = ModelSpec(
+VIBEVOICE_ASR_PYTORCH = with_modelscope_mirror(ModelSpec(
     model_id="vibevoice-asr-8b-pytorch-bf16",
     directory="vibevoice-asr-8b-pytorch-bf16",
     repo="microsoft/VibeVoice-ASR-HF",
@@ -116,7 +117,7 @@ VIBEVOICE_ASR_PYTORCH = ModelSpec(
         ),
         FileEntry("tokenizer_config.json", 714, blob_sha1="6dd91914eff1204550a117eec5479027e50a8ff9"),
     ),
-)
+))
 
 
 MANGA_OCR_PYTORCH = ModelSpec(
@@ -188,13 +189,13 @@ def _piper_catalog() -> tuple[tuple[ModelSpec, ...], dict[str, str], dict[str, t
         )
         if language == "zh":
             files += (PIPER_G2PW_ARCHIVE, *PIPER_G2PW_TOKENIZER_FILES)
-        specs.append(ModelSpec(
+        specs.append(with_modelscope_mirror(ModelSpec(
             model_id=model_id,
             directory=model_id,
             repo=_PIPER_REPO,
             revision=_PIPER_REVISION,
             files=files,
-        ))
+        )))
         names[model_id] = f"Piper {name} · ONNX Runtime"
         languages[model_id] = (language,)
     return tuple(specs), names, languages

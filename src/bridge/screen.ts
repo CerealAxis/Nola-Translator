@@ -145,8 +145,8 @@ class Controller {
     this.state.shortcutError = !ok
     this.state.shortcutErrorId = ok ? undefined : this.state.shortcutErrorId ?? uuid()
   }
-  private save() {
-    return desktop('screen:write', { version: 2, config: this.saved ?? this.state.config, presets: this.state.presets,
+  private save(config = this.saved ?? this.state.config, presets = this.state.presets) {
+    return desktop('screen:write', { version: 2, config, presets,
       draft: this.draft, fixedArea: this.fixedArea })
   }
   private async publish() {
@@ -402,6 +402,16 @@ class Controller {
     const cmd = screenCommandSchema.parse(raw)
     const s = this.state, c = s.config
     const active = ['running', 'waiting'].includes(s.status)
+    if (cmd.action === 'deletePreset') {
+      const presets = s.presets?.filter(preset => preset.id !== cmd.id)
+      const previous = this.saved ?? c
+      const config = previous.presetId === cmd.id ? { ...previous, presetId: '' } : previous
+      await this.save(config, presets)
+      if (this.saved) this.saved = config
+      s.presets = presets
+      if (c.presetId === cmd.id) c.presetId = ''
+      return this.publish()
+    }
     try {
       switch (cmd.action) {
         case 'configure':
@@ -457,11 +467,6 @@ class Controller {
         }
         case 'renamePreset':
           s.presets = s.presets?.map(p => p.id === cmd.id ? { ...p, name: cmd.name } : p)
-          await this.save()
-          break
-        case 'deletePreset':
-          s.presets = s.presets?.filter(p => p.id !== cmd.id)
-          if (c.presetId === cmd.id) c.presetId = ''
           await this.save()
           break
         case 'loadPreset': {

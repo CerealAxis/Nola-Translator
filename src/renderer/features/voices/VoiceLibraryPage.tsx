@@ -1,4 +1,5 @@
-import { useEffect, useRef, useState } from 'react'
+import { useDeferredDelete } from '@/components/primitives/deferred-delete'
+import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { AudioLines, Play, Pencil, Trash2, Plus, Search, Ellipsis, RefreshCw, Upload } from 'lucide-react'
 import { useI18n } from '@/i18n'
 import { getBridge, stores, useStore } from '@/store'
@@ -37,6 +38,20 @@ import { ProviderVoicesDialog } from './ProviderVoicesDialog'
 
 type VoiceTile = { name: string; ref: TtsVoiceRef; profile?: TtsVoiceProfile }
 
+let profileList: { profiles: TtsVoiceProfile[]; revision: number } = { profiles: [], revision: 0 }
+let listRequest = 0
+const profileListeners = new Set<() => void>()
+
+function subscribeProfiles(listener: () => void) {
+  profileListeners.add(listener)
+  return () => { profileListeners.delete(listener) }
+}
+
+function publishProfiles(profiles: TtsVoiceProfile[]) {
+  profileList = { profiles, revision: profileList.revision + 1 }
+  profileListeners.forEach(listener => listener())
+}
+
 function canDesignVoice(profile: TtsVoiceProfile, capability: TtsModelCapabilities) {
   return profile.kind === 'design' && capability.supports.voiceDesign === true
     && profile.representations.some(item => item.kind === 'design-recipe' && item.authoringModelBinding === capability.modelBinding)
@@ -61,9 +76,7 @@ export function VoiceLibraryPage() {
         capabilities: mergeTtsCapabilities(ttsCatalogCapabilities(connection.service, model.id, binding), model.tts?.capabilityOverride, model.tts?.presetVoiceIds) }
     }))
   const catalog = { tts: [...new Map([...available.tts, ...configured].map(model => [model.binding, model])).values()] }
-  const [{ profiles, revision: profileListRevision }, setProfileList] = useState<{ profiles: TtsVoiceProfile[]; revision: number }>({
-    profiles: [], revision: 0,
-  })
+  const { profiles, revision: profileListRevision } = useSyncExternalStore(subscribeProfiles, () => profileList)
   const [inventory, setInventory] = useState<Record<string, TtsModelCapabilities>>({})
   const [profilesSettled, setProfilesSettled] = useState(false)
   const [inventoryKey, setInventoryKey] = useState<string>()
@@ -77,11 +90,10 @@ export function VoiceLibraryPage() {
   const [draft, setDraft] = useState<TtsVoiceProfile>()
   const [selected, setSelected] = useState<VoiceTile>()
   const [originalRevision, setOriginalRevision] = useState<number>()
-  const [deleting, setDeleting] = useState<TtsVoiceProfile>()
+  const { pendingIds, deferDelete } = useDeferredDelete('voices', t)
   const [fileName, setFileName] = useState('')
   const [providerDialog, setProviderDialog] = useState(false)
   const [bindings, setBindings] = useState<TtsVoiceBinding[]>([])
-  const [remoteDeleting, setRemoteDeleting] = useState<TtsVoiceBinding>()
   const [preparing, setPreparing] = useState<{ profile: TtsVoiceProfile; binding: string; text: string; language: string }>()
   const [busy, setBusy] = useState(false)
   const [generating, setGenerating] = useState(false)
@@ -93,8 +105,9 @@ export function VoiceLibraryPage() {
   const refresh = async () => {
     try {
       if (api) {
+        const request = ++listRequest
         const items = await api.list()
-        setProfileList(current => ({ profiles: items, revision: current.revision + 1 }))
+        if (request === listRequest) publishProfiles(items)
       }
     }
     catch (cause) { notifyError(text('inventoryFailed'), { cause }) }
@@ -159,7 +172,7 @@ export function VoiceLibraryPage() {
   }
   const candidates: VoiceTile[] = [
     ...(capability?.presetVoices.map(voice => ({ name: voice.name, ref: { kind: 'preset' as const, modelBinding: binding, voiceId: voice.id } })) ?? []),
-    ...profiles.filter(profile => !profile.deletedAt).map(profile => ({ name: profile.name, profile,
+    ...profiles.filter(profile => !profile.deletedAt && !pendingIds.has(profile.id)).map(profile => ({ name: profile.name, profile,
       ref: { kind: 'profile' as const, profileId: profile.id, revision: profile.revision } })),
   ]
   const compatibility = useVoiceCompatibility(binding, capability ? [null] : [], candidates.map(tile => tile.ref),
@@ -217,31 +230,51 @@ export function VoiceLibraryPage() {
               onClick={event => openTile(tile, false, event.currentTarget)}><Play aria-hidden="true" /></Button>
             {tile.profile && <><Button variant="bare" size="icon-sm" tooltip={text('edit')} aria-label={`${text('edit')} ${tile.name}`} disabled={busy}
               onClick={event => openTile(tile, true, event.currentTarget)}><Pencil aria-hidden="true" /></Button>
-            <Button variant="bare" size="icon-sm" tooltip={text('delete')} aria-label={`${text('delete')} ${tile.name}`} disabled={busy} onClick={() => setDeleting(tile.profile)}><Trash2 aria-hidden="true" /></Button></>}
+            <Button variant="bare" size="icon-sm" tooltip={text('delete')} aria-label={`${text('delete')} ${tile.name}`} disabled={busy} onClick={() => {
+              const profile = tile.profile
+              if (!api || !profile) return
+              if (selected?.profile?.id === profile.id || draft?.id === profile.id) close()
+              void deferDelete([profile.id], () => run(async () => {
+                const removed = await api.delete(profile.id, profile.revision)
+                listRequest++
+                publishProfiles(profileList.profiles.map(item => item.id === removed.id ? removed : item))
+              }), profile.name)
+            }}><Trash2 aria-hidden="true" /></Button></>}
           </div>
         </Card>)}
-      </div> : <EmptyState icon={AudioLines} label={text(compatibility.failed ? 'compatibilityFailed' : binding ? 'noResults' : 'empty')} />}
+      </div> : compatibility.failed ? <div>
+        <Button variant="secondary" onClick={() => void refresh()}>{t('common.retry')}</Button>
+      </div> : <EmptyState icon={AudioLines} label={text(binding ? 'noResults' : 'empty')} />}
     </div>
     <Dialog open={panelOpen} onOpenChange={open => { if (!open && !busy) close() }}>
       <DialogContent finalFocus={opener} className="overflow-hidden">
         <DialogHeader className="flex flex-row items-center justify-between gap-[var(--label-gap)]">
-          <DialogTitle>{draft ? text(originalRevision ? 'edit' : 'designVoice') : selected?.name}</DialogTitle>
+          <DialogTitle>{draft ? text(originalRevision ? 'edit' : 'designVoice') : text('details')}</DialogTitle>
           {selected?.profile && <Popover><PopoverTrigger render={<Button variant="bare" size="icon-sm" />} aria-label={text('details')}><Ellipsis aria-hidden="true" /></PopoverTrigger>
             <PopoverContent align="end">
               {bindings.length === 0 && <span className="type-muted">{text('pending')}</span>}
-              {bindings.map(item => <div key={item.id} className="flex min-w-0 items-center gap-[var(--label-gap)]">
+              {bindings.filter(item => !pendingIds.has(item.id)).map(item => <div key={item.id} className="flex min-w-0 items-center gap-[var(--label-gap)]">
                 <TooltipHint content={text(item.status === 'ready' ? 'ready' : item.status === 'processing' || item.status === 'creating' ? 'processing' : 'expired')}><span className="min-w-0 flex-1 truncate type-small">{item.voiceId ?? item.providerId}</span></TooltipHint>
                 {capability?.voiceRegistration?.inspect && <Button variant="bare" size="icon-sm" tooltip={text('refresh')} aria-label={text('refresh')} disabled={busy} onClick={() => void run(async () => {
                   await api?.refreshBinding(item.profileId, item.profileRevision, item.id)
                   setBindings(await api!.bindings(item.profileId, item.profileRevision)); await refresh()
                 })}><RefreshCw aria-hidden="true" /></Button>}
-                {capability?.voiceRegistration?.delete && item.status !== 'deleted' && <Button variant="bare" size="icon-sm" tooltip={text('remoteDelete')} aria-label={text('remoteDelete')} disabled={busy} onClick={() => setRemoteDeleting(item)}><Trash2 aria-hidden="true" /></Button>}
+                {capability?.voiceRegistration?.delete && item.status !== 'deleted' && <Button variant="bare" size="icon-sm" tooltip={text('remoteDelete')} aria-label={text('remoteDelete')} disabled={busy} onClick={() => {
+                  if (!api) return
+                  close()
+                  void deferDelete([item.id], () => run(async () => {
+                    const removed = await api.refreshBinding(item.profileId, item.profileRevision, item.id, true)
+                    setBindings(current => current.map(binding => binding.id === removed.id ? removed : binding))
+                    await refresh()
+                  }), item.voiceId)
+                }}><Trash2 aria-hidden="true" /></Button>}
               </div>)}
             </PopoverContent>
           </Popover>}
         </DialogHeader>
         <DialogCloseButton disabled={busy} />
         <div className="-m-[var(--space-1)] flex min-h-0 min-w-0 flex-col gap-[var(--field-gap)] overflow-y-auto p-[var(--space-1)]">
+        {!draft && selected && <p className="type-muted wrap-anywhere">{selected.name}</p>}
         {draft && <FieldGroup>
           {!originalRevision && capability?.supports.cloning === true && capability.supports.voiceDesign === true &&
             <Field><FieldLabel htmlFor="voice-method">{text('voiceMethod')}</FieldLabel><SettingSelect id="voice-method" ariaLabel={text('voiceMethod')}
@@ -329,20 +362,6 @@ export function VoiceLibraryPage() {
         else notifyError(text('failed'))
         await refresh()
       })}>{text('prepare')}</AlertDialogAction></AlertDialogFooter>
-    </AlertDialogContent></AlertDialog>
-    <AlertDialog open={!!remoteDeleting} onOpenChange={open => { if (!open) setRemoteDeleting(undefined) }}><AlertDialogContent>
-      <AlertDialogHeader><AlertDialogTitle>{text('remoteDelete')}</AlertDialogTitle><AlertDialogDescription>{remoteDeleting?.voiceId}</AlertDialogDescription></AlertDialogHeader>
-      <AlertDialogFooter><AlertDialogCancel>{text('cancel')}</AlertDialogCancel><AlertDialogAction onClick={() => void run(async () => {
-        if (!remoteDeleting || !api) return
-        await api.refreshBinding(remoteDeleting.profileId, remoteDeleting.profileRevision, remoteDeleting.id, true)
-        setBindings(await api.bindings(remoteDeleting.profileId, remoteDeleting.profileRevision)); setRemoteDeleting(undefined); await refresh()
-      })}>{text('remoteDelete')}</AlertDialogAction></AlertDialogFooter>
-    </AlertDialogContent></AlertDialog>
-    <AlertDialog open={!!deleting} onOpenChange={open => { if (!open) setDeleting(undefined) }}><AlertDialogContent>
-      <AlertDialogHeader><AlertDialogTitle>{text('delete')}</AlertDialogTitle><AlertDialogDescription>{deleting?.name}</AlertDialogDescription></AlertDialogHeader>
-      <AlertDialogFooter><AlertDialogCancel>{text('cancel')}</AlertDialogCancel><AlertDialogAction onClick={() => void run(async () => {
-        if (deleting && api) { await api.delete(deleting.id, deleting.revision); setDeleting(undefined); if (selected?.profile?.id === deleting.id || draft?.id === deleting.id) close(); await refresh() }
-      })}>{text('delete')}</AlertDialogAction></AlertDialogFooter>
     </AlertDialogContent></AlertDialog>
   </section>
 }

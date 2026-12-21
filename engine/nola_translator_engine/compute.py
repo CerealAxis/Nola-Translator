@@ -119,7 +119,8 @@ def probe_devices(llama_dir: Path | None) -> tuple[list[ComputeDevice], list[str
         if torch.cuda.is_available():
             for index in range(torch.cuda.device_count()):
                 props = torch.cuda.get_device_properties(index)
-                free, total = torch.cuda.mem_get_info(index)
+                free, reported_total = torch.cuda.mem_get_info(index)
+                total = getattr(props, "total_memory", 0) or reported_total
                 uuid = str(getattr(props, "uuid", "") or "")
                 backend = "rocm" if torch.version.hip else "cuda"
                 enabled = backend == "cuda" or sys.platform == "linux" or backend in os.environ.get("NOLA_TRANSLATOR_COMPUTE_BACKENDS", "").split(",")
@@ -315,13 +316,13 @@ def choose_devices(devices: list[ComputeDevice], options: ComputeOptions,
             ambiguous_shared = a.id != b.id and a.id != "cpu" and b.id != "cpu" and a.name == b.name and a.backend != b.backend
             if ambiguous_shared:
                 # Treat an unidentifiable cross-backend pair conservatively as sharing memory.
-                if any(d.totalMemoryMb > 0 and not d.integrated and d.freeMemoryMb < recognition_mb + translation_mb + options.reservedVramMb for d in (a, b)):
+                if any(d.totalMemoryMb > 0 and not d.integrated and d.totalMemoryMb < recognition_mb + translation_mb + options.reservedVramMb for d in (a, b)):
                     continue
             budgets: dict[str, float] = {}
             if a.id != "cpu": budgets[a.id] = recognition_mb
             if b.id != "cpu": budgets[b.id] = budgets.get(b.id, 0) + translation_mb
             # DirectML/OpenVINO/SYCL can report no memory budget. Actual allocation at model load decides availability.
-            if any(by_id[k].totalMemoryMb > 0 and not by_id[k].integrated and by_id[k].freeMemoryMb < need + options.reservedVramMb for k, need in budgets.items()):
+            if any(by_id[k].totalMemoryMb > 0 and not by_id[k].integrated and by_id[k].totalMemoryMb < need + options.reservedVramMb for k, need in budgets.items()):
                 continue
             # Preference only: prioritize ASR headroom and usable discrete GPUs. The score is
             # an inventory heuristic; a second very weak GPU is not required to be used.
@@ -339,9 +340,9 @@ def choose_devices(devices: list[ComputeDevice], options: ComputeOptions,
                 devices, retry, recognition_mb, translation_mb, translation_adapter, recognition_adapter)
             return chosen_recognition, chosen_translation, reasons + ["优先设备显存不足，改为自动分配"] + retry_reasons
         if options.allowCpuFallback:
-            reasons.append("所选组合的可用显存不足，回退 CPU")
+            reasons.append("所选组合的显存总容量不足，回退 CPU")
             return by_id["cpu"], by_id["cpu"], reasons
-        raise ValueError("所选设备的可用显存不足，请调整显存预留、模型或设备")
+        raise ValueError("所选设备的显存总容量不足，请调整显存预留、模型或设备")
     _, a, b = max(plans, key=lambda p: p[0])
     return a, b, reasons
 

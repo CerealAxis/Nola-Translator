@@ -1,3 +1,4 @@
+import { useDeferredDelete } from '@/components/primitives/deferred-delete'
 import { EmptyState } from '@/components/ui/empty'
 import { useMemo, useRef, useState } from 'react'
 import { useI18n } from '@/i18n'
@@ -18,9 +19,11 @@ import { DEFAULT_SETTINGS } from '../../../shared/settings'
 import { stores, useStore } from '@/store'
 import { parseSubtitles, timestamp, writeSubtitles, missing } from '../../../shared/video-subtitles'
 import type { VideoCue } from '../../../shared/video-translation'
-import type { VideoReply } from '../../../shared/video-jobs'
+import type { VideoMemory, VideoReply } from '../../../shared/video-jobs'
 import type { ProjectControls } from './useVideoProject'
 import { videoText } from './video-text'
+
+function memoryKey(row: VideoMemory) { return JSON.stringify([row.project, row.source, row.target, row.original]) }
 
 export type ReviewTool = 'lookup' | 'revision' | 'trial' | 'pair' | 'terms' | 'replace' | 'clean' | 'extract' | 'memory' | 'preview' | 'shift'
 
@@ -47,7 +50,8 @@ export function VideoReview({ controls, tool, selected, close, time, masked, sel
   const [active, setActive] = useState<string[]>([])
   const pairFile = useRef<HTMLInputElement>(null)
   const [pairName, setPairName] = useState('')
-  const saved = memory.filter(row => row.source === source && row.target === target)
+  const { pendingIds, deferDelete } = useDeferredDelete('videoMemory', t)
+  const saved = memory.filter(row => row.source === source && row.target === target && !pendingIds.has(memoryKey(row)))
   const [busy, setBusy] = useState(false)
   const [count, setCount] = useState(0)
   const [out, setOut] = useState<'source' | 'target'>('source')
@@ -162,10 +166,10 @@ export function VideoReview({ controls, tool, selected, close, time, masked, sel
     close()
   }
   return <Dialog open onOpenChange={value => { if (!value) close() }}>
-    <DialogContent className="video-job-dialog">
+    <DialogContent size="wide" className="video-job-dialog">
       <DialogHeader><DialogTitle>{l(tool)}</DialogTitle><DialogCloseButton /></DialogHeader>
       <CardContent className="flex min-h-0 flex-col gap-3 overflow-auto">
-        {tool === 'trial' && <ChoiceField id="video-compare" value={model} label={t('videoTranslation.model')} hint={t('gateway.mtHint')}
+        {tool === 'trial' && <ChoiceField id="video-compare" value={model} label={t('session.translationModel')} hint={t('gateway.mtHint')}
           items={[{ value: '', label: t('session.followDefault') },
             ...models.mt.filter(item => item.binding !== 'cloud:recognition').map(item => ({ value: item.binding, label: item.name })),
             ...models.llm.map(item => ({ value: 'structured:' + item.binding, label: l('structured') + ' · ' + item.name })), ...pendingModels.mt]}
@@ -231,13 +235,11 @@ export function VideoReview({ controls, tool, selected, close, time, masked, sel
         </div>)}
         {tool === 'memory' && !saved.length && <EmptyState icon={BookOpen} label={l('noMemory')} />}
         {tool === 'memory' && saved.map(row =>
-          <div key={row.project + row.original} className="flex min-w-0 items-center gap-2">
+          <div key={memoryKey(row)} className="flex min-w-0 items-center gap-2">
             <span className="min-w-0 flex-1 whitespace-pre-wrap">{row.original} → {row.translation}</span>
-            <Button variant="bare" size="icon-sm" tooltip={t('videoTranslation.delete')} aria-label={t('videoTranslation.delete')} onClick={async () => {
-              const action = t('videoTranslation.delete')
-              if (await controls.confirm({ title: l('memory'), detail: row.original + ' → ' + row.translation, action, danger: true })) {
-                await command({ action: 'forget', memory: row }).catch(report)
-              }
+            <Button variant="bare" size="icon-sm" tooltip={t('videoTranslation.delete')} aria-label={t('videoTranslation.delete')} onClick={() => {
+              close()
+              void deferDelete([memoryKey(row)], () => controls.forgetMemory(row), row.original.slice(0, 160))
             }}><Trash2 /></Button>
           </div>)}
         {result?.image && <><img src={result.image} alt={l('preview')} /><span className="type-muted">{result.fonts?.join(' · ')}</span></>}

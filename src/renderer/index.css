@@ -3487,14 +3487,7 @@ html[data-reduce-motion="true"] .image-generation__grid::after { animation: none
 
 .model-configuration-dialog.modal__dialog--lg {
   --settings-control-radius: var(--radius-lg);
-  box-sizing: border-box;
-  width: min(calc(100vw - var(--space-4)), calc(var(--space-8) * 11));
-  max-width: calc(var(--space-8) * 11);
-  max-height: 80dvh;
   overflow: hidden;
-  padding-block-start: var(--space-3);
-  padding-inline: var(--space-3);
-  border-radius: var(--radius-xl);
 }
 
 .model-configuration-dialog .nola-dialog-header {
@@ -3577,16 +3570,6 @@ html[data-reduce-motion="true"] .image-generation__grid::after { animation: none
   display: block;
 }
 
-.models-source-dialog.modal__dialog {
-  width: min(calc(100vw - var(--space-4)), calc(var(--space-8) * 8));
-  max-width: calc(var(--space-8) * 8);
-  gap: var(--space-2);
-  padding-block-start: var(--space-3);
-  padding-inline: var(--space-3);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-xl);
-}
-
 .models-source-dialog .modal__header + .modal__body {
   margin-top: 0;
 }
@@ -3644,12 +3627,6 @@ html[data-reduce-motion="true"] .image-generation__grid::after { animation: none
   grid-template-columns: repeat(3,minmax(0,1fr));
   gap: var(--space-2);
   min-width: 0;
-}
-
-.models-family-dialog.modal__dialog {
-  width: min(calc(100vw - var(--space-4)), 780px);
-  max-width: 780px;
-  border-radius: var(--radius-xl);
 }
 
 .models-family-dialog .modal__header {
@@ -4847,12 +4824,7 @@ html[data-screen-window="true"]:has([data-slot="screen-region-editor"]) .nola-to
 /* AppUpdateNotice */
 
 .app-update-dialog.modal__dialog--lg {
-  width: min(48rem, calc(100vw - var(--space-3) - var(--space-3)));
-  max-width: none;
-  max-height: calc(100dvh - var(--space-3) - var(--space-3));
   overflow: hidden;
-  background: var(--surface);
-  color: var(--foreground);
 }
 
 .app-update-dialog .app-update-dialog-header {
@@ -4901,12 +4873,6 @@ html[data-screen-window="true"]:has([data-slot="screen-region-editor"]) .nola-to
   margin: 0;
   color: var(--nola-ui-muted-foreground);
   overflow-wrap: anywhere;
-  @apply type-muted;
-}
-
-.compute-device-info {
-  overflow-wrap: anywhere;
-  text-align: end;
   @apply type-muted;
 }
 
@@ -4975,8 +4941,6 @@ html[data-screen-window="true"]:has([data-slot="screen-region-editor"]) .nola-to
 }
 
 .local-rules-dialog.nola-dialog-content {
-  width: min(calc(var(--space-8) * 10), calc(100vw - var(--space-4)));
-  height: 82dvh;
   overflow: hidden;
 }
 
@@ -5593,12 +5557,7 @@ td .text-processing-actions {
 }
 
 .settings-notices-dialog {
-  max-width: none;
-  padding: var(--space-3);
-  border-radius: var(--radius-xl);
-  background: var(--overlay);
-  color: var(--foreground);
-  text-align: left;
+  text-align: start;
 }
 
 .settings-notices-heading {
@@ -6723,7 +6682,6 @@ html[data-reduce-motion="true"] .dev-motion-dot[data-running="true"] {
 .comic-workflow__view-controls { margin-inline-start: auto; }
 .comic-workflow__view-menu > [data-slot="toggle-group"] { width: 100%; }
 .comic-workflow__view-menu > [data-slot="toggle-group"] > [data-slot="toggle-group-item"] { flex: 1; }
-.shortcut-overview.nola-dialog-content { width: min(calc(var(--space-8) * 8), calc(100vw - var(--space-4))); max-height: min(80dvh, calc(var(--space-8) * 8)); }
 .shortcut-overview__list { display: flex; min-height: 0; flex-direction: column; gap: var(--space-2); overflow-y: auto; }
 .shortcut-overview__section { display: flex; flex-direction: column; }
 .shortcut-overview__section > p { margin: 0 0 var(--space-1); color: var(--nola-ui-muted-foreground); @apply type-body font-semibold; }
@@ -6796,7 +6754,6 @@ html[data-reduce-motion="true"] .dev-motion-dot[data-running="true"] {
 .comic-workflow__export-summary { display: flex; align-items: center; gap: var(--space-2); }
 .comic-workflow__export-summary .comic-image { flex: none; width: min(35%, calc(var(--space-8) + var(--space-4))); border-radius: var(--radius-md); }
 .comic-workflow__task-list { display: flex; flex-direction: column; gap: var(--space-3); }
-.comic-workflow__queue-dialog.nola-dialog-content { width: min(calc(var(--space-8) * 6), calc(100vw - var(--space-4))); }
 .comic-workflow__queue { display: flex; margin: 0; padding: 0; flex-direction: column; gap: var(--space-1); list-style: none; }
 .comic-workflow__queue-item { min-width: 0; }
 .comic-workflow__queue-card.card { gap: var(--space-2); padding: var(--space-2); border: 1px solid var(--border); border-radius: var(--radius-md); box-shadow: none; }
@@ -6819,7 +6776,6 @@ html[data-reduce-motion="true"] .dev-motion-dot[data-running="true"] {
 .comic-workflow__bubble-list > li { display: flex; min-width: 0; gap: var(--space-1); }
 .comic-workflow__bubble-list > li > button:first-child { min-width: 0; flex: 1; justify-content: flex-start; overflow: hidden; text-overflow: ellipsis; }
 .comic-workflow__kana { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: calc(var(--space-1) / 2); }
-.comic-quick-dialog.nola-dialog-content { width: min(calc(var(--space-8) * 5), calc(100vw - var(--space-4))); }
 .comic-quick-upload { display: flex; width: 100%; min-height: calc(var(--space-8) * 2); flex-direction: column; align-items: center; justify-content: center; gap: var(--space-2); padding: var(--panel-padding); border: 1px dashed var(--nola-ui-border); border-radius: var(--radius-lg); background: var(--nola-ui-muted); color: var(--nola-ui-foreground); @apply type-body; }
 .comic-quick-upload[data-dragging="true"], .comic-quick-upload:hover { border-color: var(--nola-ui-primary); background: var(--nola-ui-accent); }
 .comic-quick-upload:focus-visible { outline: 2px solid var(--nola-ui-ring); outline-offset: 2px; }

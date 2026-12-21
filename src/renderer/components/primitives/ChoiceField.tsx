@@ -1,6 +1,5 @@
-import { CircleHelp } from 'lucide-react'
 import { Field, FieldLabel } from '@/components/ui/field'
-import { TooltipHint } from '@/components/ui/tooltip'
+import { HelpTooltip } from './HelpTooltip'
 import {
   Select,
   SelectContent,
@@ -14,11 +13,7 @@ export function ChoiceLabel({ id, label, hint }: { id?: string; label: string; h
   const text = id ? <FieldLabel htmlFor={id}>{label}</FieldLabel> : <span>{label}</span>
   return hint ? <span className="inline-flex items-center gap-1">
     {text}
-    <TooltipHint content={hint}>
-      <button type="button" className="inline-flex shrink-0 text-muted" aria-label={label}>
-        <CircleHelp className="size-3.5" aria-hidden="true" />
-      </button>
-    </TooltipHint>
+    <HelpTooltip label={label}>{hint}</HelpTooltip>
   </span> : text
 }
 

@@ -134,6 +134,7 @@ const visualMarks: Readonly<Record<string, string>> = {
   'comic-rfdetr-seg-onnx': koharu,
   // Avatars published by the respective providers on Hugging Face.
   'moss-transcribe-diarize-0.9b-crisp-q4-k': openmoss,
+  'moss-transcribe-diarize-0.9b-crisp-q8-0': openmoss,
   'moss-transcribe-diarize-0.9b-pytorch-bf16': openmoss,
   'moss-transcribe-diarize-0.9b-onnx-int4': openmoss,
   'comic-anglenet-onnx': kellenok,

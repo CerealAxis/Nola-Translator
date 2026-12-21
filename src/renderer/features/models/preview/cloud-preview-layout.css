@@ -148,7 +148,6 @@
 }
 
 .model-editor.nola-dialog-content.card[data-slot="dialog-content"] {
-  width: min(38rem, calc(100vw - var(--panel-gap) * 2));
   overflow: hidden;
 }
 

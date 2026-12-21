@@ -67,7 +67,7 @@ export function RenameDialog({ meetingId, initialTitle = '', onClose }: RenameDi
     >
       <AlertDialog.Portal>
         <AlertDialog.Backdrop className="fixed inset-0 z-overlay bg-nola-ui-backdrop" />
-        <AlertDialogContent className="max-w-md">
+        <AlertDialogContent>
           <DialogHeader>
             <AlertDialogTitle className="text-foreground">
               {t('records.renameTitle')}

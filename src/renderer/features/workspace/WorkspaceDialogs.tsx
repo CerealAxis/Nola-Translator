@@ -1,19 +1,19 @@
 /** Session dialogs owned by the workspace page. */
 
-import { useMemo } from 'react'
+import { useEffect } from 'react'
 
 import { AlertDialog } from '@base-ui/react/alert-dialog'
 import { AlertDialogTitle } from '@/components/ui/alert-dialog'
 import { Button } from '@/components/ui/button'
-import { AlertDialogContent, Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
+import { AlertDialogContent, DialogFooter, DialogHeader } from '@/components/ui/dialog'
 
 import { actions } from '@/store'
 import type { SessionState } from '@/store'
 import type { DiagnosticCopyContext } from '@/bridge'
 import { useI18n } from '@/i18n'
 import { pathOf, settingsPath, useRoute } from '@/routes'
-import { notifyError } from '@/components/primitives/notify'
-import { appendSupportCode, supportErrorCodeForCause, supportErrorCodeForMessage } from '../../../shared/error-catalog'
+import { dismissNotice, notifyError } from '@/components/primitives/notify'
+import { supportErrorCodeForCause, supportErrorCodeForMessage } from '../../../shared/error-catalog'
 
 import { errorCopyOf } from './error-copy'
 
@@ -30,7 +30,7 @@ export function StopSessionDialog({ isOpen, onOpenChange, onEnd }: StopSessionDi
     <AlertDialog.Root open={isOpen} onOpenChange={open => { if (!open) onOpenChange(false) }}>
       <AlertDialog.Portal>
         <AlertDialog.Backdrop className="fixed inset-0 z-overlay bg-nola-ui-backdrop" />
-        <AlertDialogContent className="max-w-sm">
+        <AlertDialogContent>
           <DialogHeader>
             <AlertDialogTitle data-slot="dialog-title">{t('workspace.endConfirmTitle')}</AlertDialogTitle>
             <AlertDialog.Description data-slot="dialog-description">{t('workspace.endConfirmBody')}</AlertDialog.Description>
@@ -45,86 +45,58 @@ export function StopSessionDialog({ isOpen, onOpenChange, onEnd }: StopSessionDi
   )
 }
 
-export interface SessionErrorDialogProps {
-  /**
-   * Visibility follows the session: the dialog opens itself for an `error`
-   * state, so a caller outside a live session passes one to show it.
-   */
+interface SessionErrorNoticeProps {
   state: SessionState
+  attempt?: number
   onCopyDiagnostics: (context: DiagnosticCopyContext) => void
   onReset: () => void
+  onRetry: () => void
+  onStop: () => void
   onViewRecord: () => void
 }
 
 /**
- * Session failure dialog.
- *
- * The primary button does what its own label says: the copy carries the target
- * next to the label, and this dialog dispatches on the target alone. Deciding
- * the behaviour from the error code instead would let the two drift apart, and
- * a button that says "install the model" and then restarts the session leaves
- * the user believing something happened that did not.
- *
  * Raw error details stay out of the UI because provider errors can contain private request data.
  */
-export function SessionErrorDialog({ state, onCopyDiagnostics, onReset, onViewRecord }: SessionErrorDialogProps) {
+export function SessionErrorNotice({ state, attempt, onCopyDiagnostics, onReset, onRetry, onStop, onViewRecord }: SessionErrorNoticeProps) {
   const { t } = useI18n()
   const { navigate } = useRoute()
-  const isOpen = state.status === 'error'
   const alive = state.sessionId !== null
+  const { status, errorCode, errorRequestId } = state
 
-  const handle = useMemo(() => errorCopyOf(state.errorCode, alive ? 'stop' : 'start'), [state.errorCode, alive])
-  // The code the user copies is the code of what happened, not the code of the sentence on
-  // screen: the sentence is chosen from the cause anyway, and a cause nobody claims has no
-  // message to look up.
-  const supportCode = state.errorCode
-    ? supportErrorCodeForCause(state.errorCode)
-    : supportErrorCodeForMessage(handle.message) ?? 'ERR-999'
-
-  return (
-    <Dialog open={isOpen} onOpenChange={open => { if (!open) onReset() }}>
-      <DialogContent className="max-w-md">
-        <DialogHeader>
-          <DialogTitle>{appendSupportCode(t(handle.message), supportCode)}</DialogTitle>
-        </DialogHeader>
-        {handle.detail ? <p className="type-body mb-4 text-muted">{t(handle.detail)}</p> : null}
-        <DialogFooter>
-          <Button variant="secondary" size="sm" className="rounded-xl" onClick={() => onCopyDiagnostics({
-            supportCode,
-            correlationId: state.errorRequestId ?? undefined,
-          })}>
-            {t('errors.copyDiagnosticsAction')}
-          </Button>
-          <Button
-            variant={alive ? 'danger' : 'default'}
-            size="sm"
-            className="rounded-xl"
-            onClick={() => {
-              const target = handle.target
-              if (target.kind === 'runtime') {
-                onReset()
-                void actions.settings.openRuntimeSettings(target.component).catch((error: unknown) => {
-                  notifyError(t('errors.runtimeSettingsFailed'), { cause: error })
-                })
-              } else if (target.kind === 'record') onViewRecord()
-              else if (target.kind === 'settings') {
-                onReset()
-                navigate(settingsPath(target.tab))
-              } else if (target.kind === 'models') {
-                onReset()
-                navigate(pathOf('models'))
-              } else if (target.kind === 'gateway') {
-                onReset()
-                navigate(pathOf('model-gateway'))
-              } else if (target.kind === 'stop') {
-                void actions.session.stopSession().catch(() => undefined)
-              } else onReset()
-            }}
-          >
-            {t(handle.action)}
-          </Button>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
-  )
+  useEffect(() => {
+    if (status !== 'error') return
+    const { message, detail, action, target } = errorCopyOf(errorCode, alive ? 'stop' : 'start')
+    const supportCode = errorCode ? supportErrorCodeForCause(errorCode) : supportErrorCodeForMessage(message) ?? 'ERR-999'
+    let active = true
+    const id = notifyError(t(message), {
+      description: detail ? t(detail) : undefined,
+      supportCode,
+      onRemove: () => { if (active) onReset() },
+      secondaryAction: {
+        label: t('errors.copyDiagnosticsAction'),
+        onPress: () => onCopyDiagnostics({ supportCode, correlationId: errorRequestId ?? undefined }),
+      },
+      action: {
+        label: t(action),
+        onPress: () => {
+          active = false
+          dismissNotice(id)
+          if (target.kind === 'stop') { onStop(); return }
+          if (target.kind === 'record') { onViewRecord(); return }
+          onReset()
+          if (target.kind === 'reset' && action === 'errors.startFailedAction') onRetry()
+          if (target.kind === 'settings') navigate(settingsPath(target.tab))
+          if (target.kind === 'models') navigate(pathOf('models'))
+          if (target.kind === 'gateway') navigate(pathOf('model-gateway'))
+          if (target.kind === 'runtime') {
+            void actions.settings.openRuntimeSettings(target.component)
+              .catch(cause => notifyError(t('errors.runtimeSettingsFailed'), { cause }))
+          }
+        },
+      },
+    })
+    return () => { active = false; dismissNotice(id) }
+  }, [status, errorCode, errorRequestId, attempt, alive, t, navigate, onCopyDiagnostics, onReset, onRetry, onStop, onViewRecord])
+  return null
 }

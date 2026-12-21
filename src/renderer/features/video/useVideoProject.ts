@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { getBridge, stores, useStore } from '@/store'
 import { useI18n } from '@/i18n'
 import { dismissNotice, notifyError, notifyRetryableFailure, notifySuccess, notifyWarning } from '@/components/primitives/notify'
@@ -15,6 +15,29 @@ import { videoText } from './video-text'
 type SubtitleImport = { name: string; bytes: Uint8Array; doc?: SubtitleDocument }
 let currentId = ''
 let outstanding: Promise<void> = Promise.resolve()
+let liveProject: { current: () => VideoProject; accept: (project: VideoProject) => void; flush: () => Promise<void> } | undefined
+let memoryEntries: VideoMemory[] = []
+const memoryListeners = new Set<() => void>()
+
+function subscribeMemory(listener: () => void) {
+  memoryListeners.add(listener)
+  return () => { memoryListeners.delete(listener) }
+}
+
+function setMemory(entries: VideoMemory[]) {
+  memoryEntries = entries
+  memoryListeners.forEach(listener => listener())
+}
+
+function replaceRows(draft: VideoProject, cues: VideoCue[], keep = true) {
+  const retained = new Set(cues.map(row => row.id))
+  const hiddenRows = { ...draft.hiddenRows }
+  for (const [key, track] of Object.entries(draft.tracks)) {
+    const removed = track.filter(row => !retained.has(row.id))
+    if (removed.length) hiddenRows[key] = removed
+  }
+  return { cues, hiddenRows, previous: keep ? retainRevision(draft) : draft.previous }
+}
 
 export function useVideoProject() {
   const { language, t } = useI18n()
@@ -32,7 +55,7 @@ export function useVideoProject() {
   const [cancelling, setCancelling] = useState(false)
   const dismissing = useRef(false)
   const [subtitleImport, setSubtitleImport] = useState<SubtitleImport>()
-  const [memory, setMemory] = useState<VideoMemory[]>([])
+  const memory = useSyncExternalStore(subscribeMemory, () => memoryEntries)
   const [url, setUrl] = useState<string>()
   const [last, setLast] = useState<string>()
   const dirty = useRef(false)
@@ -128,14 +151,39 @@ export function useVideoProject() {
     timer.current = setTimeout(autosave, 200)
   }
   function replace(cues: VideoCue[], keep = true) {
-    const draft = latest.current
-    const retained = new Set(cues.map(row => row.id))
-    const hiddenRows = { ...draft.hiddenRows }
-    for (const [key, track] of Object.entries(draft.tracks)) {
-      const removed = track.filter(row => !retained.has(row.id))
-      if (removed.length) hiddenRows[key] = removed
-    }
-    patch({ cues, hiddenRows, previous: keep ? retainRevision(draft) : draft.previous })
+    patch(replaceRows(latest.current, cues, keep))
+  }
+
+  async function deleteCue(projectId: string, target: string, cueId: string) {
+    try {
+      await liveProject?.flush()
+      const request = outstanding.then(async () => {
+        const live = liveProject?.current().id === projectId ? liveProject : undefined
+        const draft = live?.current() ?? (await job({ action: 'current', id: projectId })).project
+        if (!draft) return
+        const original = switchTrack(draft, target)
+        if (!original.cues.some(cue => cue.id === cueId)) return
+        if (original.cues.some(cue => cue.id === cueId && cue.protected)) throw new Error('VIDEO_CONFLICT')
+        const change = switchTrack({ ...original, ...replaceRows(original, original.cues.filter(cue => cue.id !== cueId)) }, draft.target)
+        const result = await job({ action: 'save', project: change, redo: true })
+        if (!result.project || !live || liveProject !== live || live.current().id !== projectId) return
+        const current = live.current()
+        if (current === draft) live.accept(result.project)
+        else {
+          const latestTrack = switchTrack(current, target)
+          const next = { ...latestTrack, ...replaceRows(latestTrack, latestTrack.cues.filter(cue => cue.id !== cueId)) }
+          live.accept({ ...switchTrack(next, current.target), version: result.project.version })
+        }
+      })
+      outstanding = request.catch(() => {})
+      await request
+    } catch (cause) { report(cause) }
+  }
+  async function forgetMemory(entry: VideoMemory) {
+    try {
+      const reply = await job({ action: 'forget', memory: entry })
+      if (reply.memory) setMemory(reply.memory)
+    } catch (cause) { report(cause) }
   }
   function edit(row: VideoCue, change: Partial<VideoCue>) {
     const rows = latest.current.cues.map(cue => cue.id === row.id
@@ -236,6 +284,8 @@ export function useVideoProject() {
   }
   useEffect(() => {
     mounted.current = true
+    const live = { current: () => latest.current, accept: display, flush }
+    liveProject = live
     const unsubscribe = api?.onJobs?.(({ summary: update, changes, language: lang, replace: full, previous }) => {
       const draft = latest.current
       if (draft.id !== update.id) return
@@ -268,6 +318,7 @@ export function useVideoProject() {
     return () => {
       disposed = true
       mounted.current = false
+      if (liveProject === live) liveProject = undefined
       stop()
       unsubscribe?.()
       clearSaveNotice()
@@ -275,6 +326,6 @@ export function useVideoProject() {
     }
   }, [])
   return { confirm, confirmation, current: () => latest.current, project, cancel, cancelling, subtitleImport, setSubtitleImport, inspectSubtitle, acceptSubtitle, memory, url, last, summary, running,
-    report, patch, replace, edit, create, attach, load, command }
+    report, patch, replace, edit, create, attach, load, command, deleteCue, forgetMemory }
 }
 export type ProjectControls = ReturnType<typeof useVideoProject>

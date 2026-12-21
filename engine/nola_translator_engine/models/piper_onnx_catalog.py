@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 from .manager import FileEntry, ModelSpec
+from .modelscope_mirrors import with_modelscope_mirror
 
 
 PIPER_ONNX_REPO = "rhasspy/piper-voices"
@@ -57,7 +58,7 @@ def _catalog() -> tuple[tuple[ModelSpec, ...], dict[str, str], dict[str, tuple[s
     languages: dict[str, tuple[str, ...]] = {}
     for suffix, name, language, stem, model_size, model_sha, config_size, config_blob in _ROWS:
         model_id = f"tts-piper-onnx-{suffix}"
-        specs.append(ModelSpec(
+        specs.append(with_modelscope_mirror(ModelSpec(
             model_id=model_id,
             directory=model_id,
             repo=PIPER_ONNX_REPO,
@@ -66,7 +67,7 @@ def _catalog() -> tuple[tuple[ModelSpec, ...], dict[str, str], dict[str, tuple[s
                 FileEntry(f"{stem}.onnx", model_size, model_sha),
                 FileEntry(f"{stem}.onnx.json", config_size, blob_sha1=config_blob),
             ),
-        ))
+        )))
         names[model_id] = f"Piper {name} · ONNX Runtime"
         languages[model_id] = (language,)
     return tuple(specs), names, languages

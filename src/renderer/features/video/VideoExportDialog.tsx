@@ -87,7 +87,7 @@ export function VideoExportDialog({ controls, mode, close, inspect, masked }: {
     finally { setSending(false) }
   }
   return <Dialog open onOpenChange={value => { if (!value) close() }}>
-    <DialogContent className="video-job-dialog">
+    <DialogContent size="wide" className="video-job-dialog">
       <DialogHeader><DialogTitle>{render ? l('video') : t('videoTranslation.save')}</DialogTitle><DialogCloseButton /></DialogHeader>
       <CardContent className="video-export-content flex min-h-0 flex-col overflow-x-hidden overflow-y-auto">
         <div>

@@ -16,7 +16,7 @@ export function VideoImports({ controls }: { controls: ProjectControls }) {
   const locked = doc?.cues.filter(row => row.protected).length
   const close = () => setSubtitleImport(undefined)
   return <Dialog open onOpenChange={value => { if (!value) close() }}>
-    <DialogContent className="video-job-dialog">
+    <DialogContent size="wide" className="video-job-dialog">
       <DialogHeader><DialogTitle>{l('inspect')}</DialogTitle><DialogCloseButton /></DialogHeader>
       <CardContent className="flex min-h-0 flex-col gap-3 overflow-auto">
         <span className="truncate" title={name}>{name}</span>

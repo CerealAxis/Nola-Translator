@@ -1,5 +1,5 @@
 import { useEffect, useState, type ReactNode } from 'react'
-import { AudioLines, Captions, ChevronDown, CircleHelp, Clapperboard, Languages, Mic, PanelRightClose, RotateCcw, SlidersHorizontal, Timer } from 'lucide-react'
+import { AudioLines, Captions, ChevronDown, Clapperboard, Languages, Mic, PanelRightClose, RotateCcw, SlidersHorizontal, Timer } from 'lucide-react'
 import { TextProcessingSceneField } from '../settings/text-processing/TextProcessingSceneField'
 import { useAvailableModels, usePendingModelOptions } from '@/available-models'
 import { TtsVoiceSelector } from '@/components/tts/TtsVoiceSelector'
@@ -7,6 +7,7 @@ import type { TtsVoiceRef } from '../../../shared/tts/voice-ref'
 import { getBridge } from '@/store'
 import { videoText } from './video-text'
 import { ChoiceField, ChoiceLabel } from '@/components/primitives/ChoiceField'
+import { HelpTooltip } from '@/components/primitives/HelpTooltip'
 import { liveText } from '@/i18n/live-translation'
 import { ColorPicker } from '@/components/ui/color-picker'
 import { TooltipHint } from '@/components/ui/tooltip'
@@ -97,7 +98,9 @@ export function VideoSettings({ speakers, asrBinding, busy, mtBinding, value, on
   }
 
   function choice(key: 'align' | 'font' | 'punct' | 'splitModel' | 'asr' | 'mt' | 'tts' | 'display' | 'position' | 'container' | 'embed', options: Record<string, string>) {
-    const label = key === 'asr' || key === 'mt' || key === 'tts' ? t('videoTranslation.model') : t(`videoTranslation.${key}`)
+    const label = key === 'asr' ? t('session.recognitionModel')
+      : key === 'mt' ? t('session.translationModel')
+        : key === 'tts' ? t('session.speechModel') : t(`videoTranslation.${key}`)
     return <Field>
       <ChoiceLabel id={`video-${key}`} label={label} hint={key === 'asr' || key === 'mt' || key === 'tts'
         ? t(`gateway.${key}Hint`) : key === 'splitModel' ? t('gateway.llmHint') : undefined} />
@@ -186,11 +189,11 @@ export function VideoSettings({ speakers, asrBinding, busy, mtBinding, value, on
 
   return <Card className="video-settings" inert={collapsed} id="video-settings">
     <CardHeader>
-      <CardTitle compact>{t('videoTranslation.settings')}</CardTitle>
+      <CardTitle className="flex items-center gap-1">
+        {t('videoTranslation.settings')}
+        <HelpTooltip label={t('videoTranslation.settings')}>{label('nextJob')}</HelpTooltip>
+      </CardTitle>
       <CardAction className="flex gap-1">
-        {busy && <TooltipHint content={label('nextJob')}><span className="inline-flex items-center" tabIndex={0}>
-          <CircleHelp className="size-4 text-muted-foreground" aria-label={label('nextJob')} />
-        </span></TooltipHint>}
         <Button size="icon-sm" variant="bare" aria-label={t('videoTranslation.reset')} tooltip={t('videoTranslation.reset')} onClick={() => { setPreset('original'); onChange(defaults) }}><RotateCcw /></Button>
         <Button size="icon-sm" variant="bare" aria-label={t('videoTranslation.collapseSettings')} tooltip={t('videoTranslation.collapseSettings')} onClick={onCollapse}><PanelRightClose /></Button>
       </CardAction>

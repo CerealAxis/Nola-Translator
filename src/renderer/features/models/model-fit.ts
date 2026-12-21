@@ -53,7 +53,7 @@ function supportsGpu(device: ComputeSnapshot['devices'][number], engine: ModelFi
 function deviceCapacity(device: ComputeSnapshot['devices'][number] | undefined): Capacity {
   if (!device) return { state: 'unavailable' }
   if (device.totalMemoryMb <= 0 || device.integrated) return { state: 'unknown' }
-  return { state: 'known', mb: Math.max(0, device.freeMemoryMb) }
+  return { state: 'known', mb: device.totalMemoryMb }
 }
 
 function cpuCapacity(snapshot: ComputeSnapshot): Capacity {

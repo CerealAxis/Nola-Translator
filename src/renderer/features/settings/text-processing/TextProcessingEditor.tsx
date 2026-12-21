@@ -1,18 +1,9 @@
+import { useDeferredDelete } from '@/components/primitives/deferred-delete'
 import { ruleTableSchema } from '../../../../shared/text-processing'
 import { ExportTable, ImportTable, TableVersion } from './TableTransfer'
 import { lazy, Suspense, useId, useState } from 'react'
 import { Table2, ListFilter, CircleHelp, ClipboardPaste, Copy, Download, GripVertical, Pencil, Plus, Search, Trash2, Upload } from 'lucide-react'
 import { notifyError } from '@/components/primitives/notify'
-import {
-  AlertDialog,
-  AlertDialogAction,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle,
-} from '@/components/ui/alert-dialog'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent } from '@/components/ui/card'
@@ -34,7 +25,7 @@ import { useI18n } from '@/i18n'
 import { ProcessingBackButton, ProcessingIconButton, ProcessingNotFound, ProcessingPageHeading, ProcessingRowLink, textProcessingPath, useProcessingNavigate, type BreadcrumbEntry } from './ProcessingPage'
 import { parseInlineRegex } from './text-processing-engine'
 import type { ProcessingFeature } from './text-processing-features'
-import { usePreviewSetting, type Rule, type RuleTable } from './text-processing-preview'
+import { readPreviewSetting, usePreviewSetting, type Rule, type RuleTable } from './text-processing-preview'
 
 function blankRule(): Rule {
   return {
@@ -120,10 +111,12 @@ function RuleTables({
   const { t } = useI18n()
   const navigate = useProcessingNavigate()
   const base = textProcessingPath + '/config/' + feature.id
-  const [tables, save] = usePreviewSetting<RuleTable[]>('tables:' + feature.id, [])
+  const setting = 'tables:' + feature.id
+  const [tables, save] = usePreviewSetting<RuleTable[]>(setting, [])
+  const { pendingIds, deferDelete } = useDeferredDelete(setting, t)
+  const visibleTables = tables.filter(item => !pendingIds.has(item.id))
   const [nameDraft, setNameDraft] = useState<{ id?: string; name: string; version?: string; rules?: Rule[] }>()
-  const [deleting, setDeleting] = useState<RuleTable>()
-  const table = tables.find(item => item.id === tableId)
+  const table = visibleTables.find(item => item.id === tableId)
 
   const breadcrumbs: BreadcrumbEntry[] = [
     { label: t('modelsSettingsUi.textRules'), href: textProcessingPath },
@@ -139,6 +132,8 @@ function RuleTables({
         back={base}
         breadcrumbs={[...breadcrumbs, { label: table.name }]}
         onChange={rules => save(tables.map(item => item.id === table.id ? { ...item, rules } : item))}
+        onRemove={ids => save(readPreviewSetting<RuleTable[]>(setting, []).map(item =>
+          item.id === table.id ? { ...item, rules: item.rules.filter(rule => !ids.includes(rule.id)) } : item))}
       />
     ) : <ProcessingNotFound back={base} />
   }
@@ -177,7 +172,7 @@ function RuleTables({
       />
       <Card>
         <CardContent>
-          {tables.length ? (
+          {visibleTables.length ? (
             <Table aria-label={t('suite.textTables')}>
               <TableHeader>
                 <TableRow>
@@ -188,7 +183,7 @@ function RuleTables({
                 </TableRow>
               </TableHeader>
               <TableBody>
-                {tables.map(item => (
+                {visibleTables.map(item => (
                   <TableRow key={item.id} className="relative">
                     <TableCell className="processing-text-cell">
                       <ProcessingRowLink href={base + '/' + encodeURIComponent(item.id)}>{item.name}</ProcessingRowLink>
@@ -212,7 +207,8 @@ function RuleTables({
                         <Tooltip>
                           <TooltipTrigger render={
                             <ProcessingIconButton className="relative z-10" label={t('suite.delete') + ' ' + item.name}
-                              onClick={() => setDeleting(item)}>
+                              onClick={() => void deferDelete([item.id], () =>
+                                save(readPreviewSetting<RuleTable[]>(setting, []).filter(table => table.id !== item.id)), item.name)}>
                               <Trash2 />
                             </ProcessingIconButton>
                           } />
@@ -263,25 +259,6 @@ function RuleTables({
         </DialogContent>
       </Dialog>
 
-      <AlertDialog open={Boolean(deleting)} onOpenChange={open => { if (!open) setDeleting(undefined) }}>
-        <AlertDialogContent>
-          <AlertDialogHeader>
-            <AlertDialogTitle>{t('suite.delete')}</AlertDialogTitle>
-            <AlertDialogDescription>
-              {deleting ? t('suite.textDeleteTableConfirm', { name: deleting.name }) : ''}
-            </AlertDialogDescription>
-          </AlertDialogHeader>
-          <AlertDialogFooter>
-            <AlertDialogCancel>{t('common.cancel')}</AlertDialogCancel>
-            <AlertDialogAction variant="danger" onClick={() => {
-              if (deleting) save(tables.filter(item => item.id !== deleting.id))
-              setDeleting(undefined)
-            }}>
-              {t('suite.delete')}
-            </AlertDialogAction>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
     </div>
   )
 }
@@ -291,17 +268,19 @@ function RuleEntries({
   back,
   breadcrumbs,
   onChange,
+  onRemove,
 }: {
   table: RuleTable
   back: string
   breadcrumbs: readonly BreadcrumbEntry[]
   onChange: (rules: Rule[]) => void
+  onRemove: (ids: string[]) => Promise<boolean>
 }) {
   const { t } = useI18n()
   const fileId = useId()
   const [query, setQuery] = useState('')
   const [focusId, setFocusId] = useState<string | null>(null)
-  const [confirmClear, setConfirmClear] = useState(false)
+  const { pendingIds, deferDelete } = useDeferredDelete('ruleEntries:' + table.id, t)
   const [importing, setImporting] = useState(false)
   const [draggingId, setDraggingId] = useState<string | null>(null)
   const [dropTarget, setDropTarget] = useState<{ id: string; position: 'before' | 'after' } | null>(null)
@@ -309,7 +288,7 @@ function RuleEntries({
 
   const rules = table.rules
   const search = query.trim().toLocaleLowerCase()
-  const shown = rules.filter(rule => (rule.pattern + '\n' + rule.replacement)
+  const shown = rules.filter(rule => !pendingIds.has(rule.id) && (rule.pattern + '\n' + rule.replacement)
     .toLocaleLowerCase().includes(search))
   const copy = () => encodeRules(rules)
   const canDrag = !search && !importing
@@ -429,8 +408,11 @@ function RuleEntries({
           </Tooltip>
           <Tooltip>
             <TooltipTrigger render={
-              <ProcessingIconButton label={t('suite.textClearRules')} disabled={!rules.length || importing}
-                onClick={() => setConfirmClear(true)}>
+              <ProcessingIconButton label={t('suite.textClearRules')} disabled={pendingIds.size > 0 || !rules.length || importing}
+                onClick={() => {
+                  const ids = rules.map(rule => rule.id)
+                  void deferDelete(ids, () => onRemove(ids), table.name)
+                }}>
                 <Trash2 />
               </ProcessingIconButton>
             } />
@@ -583,23 +565,6 @@ function RuleEntries({
         </CardContent>
       </Card>
 
-      <AlertDialog open={confirmClear} onOpenChange={setConfirmClear}>
-        <AlertDialogContent>
-          <AlertDialogHeader>
-            <AlertDialogTitle>{t('suite.textClearRules')}</AlertDialogTitle>
-            <AlertDialogDescription>{t('suite.textClearConfirm')}</AlertDialogDescription>
-          </AlertDialogHeader>
-          <AlertDialogFooter>
-            <AlertDialogCancel>{t('common.cancel')}</AlertDialogCancel>
-            <AlertDialogAction variant="danger" onClick={() => {
-              onChange([])
-              setConfirmClear(false)
-            }}>
-              {t('suite.textClearRules')}
-            </AlertDialogAction>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
     </div>
   )
 }

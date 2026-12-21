@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 from .manager import FileEntry, ModelSpec
+from .modelscope_mirrors import with_modelscope_mirror
 
 
 KOKORO_PYTORCH_REPO = "hexgrad/Kokoro-82M"
@@ -84,10 +85,10 @@ _ONNX_COMMON_FILES = (
     *(FileEntry(f"voices/{name}.bin", 522_240, digest) for name, digest in _ONNX_VOICES),
 )
 
-KOKORO_PYTORCH_SPEC = ModelSpec(
+KOKORO_PYTORCH_SPEC = with_modelscope_mirror(ModelSpec(
     model_id="tts-kokoro-pytorch-fp32", directory="tts-kokoro-pytorch-fp32",
     repo=KOKORO_PYTORCH_REPO, revision=KOKORO_PYTORCH_REVISION, files=_PYTORCH_FILES,
-)
+))
 
 _ONNX_MODELS = (
     ("fp32", "model.onnx", 325_532_232, "8fbea51ea711f2af382e88c833d9e288c6dc82ce5e98421ea61c058ce21a34cb"),
@@ -101,11 +102,11 @@ _ONNX_MODELS = (
 )
 
 KOKORO_ONNX_SPECS = tuple(
-    ModelSpec(
+    with_modelscope_mirror(ModelSpec(
         model_id=f"tts-kokoro-onnx-{suffix}", directory=f"tts-kokoro-onnx-{suffix}",
         repo=KOKORO_ONNX_REPO, revision=KOKORO_ONNX_REVISION,
         files=(FileEntry(f"onnx/{filename}", size, digest), *_ONNX_COMMON_FILES),
-    )
+    ))
     for suffix, filename, size, digest in _ONNX_MODELS
 )
 KOKORO_SPECS = (KOKORO_PYTORCH_SPEC, *KOKORO_ONNX_SPECS)

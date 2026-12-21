@@ -67,7 +67,7 @@ def register_device_budgets(admission: ResourceAdmission) -> list[ComputeDevice]
     for device in devices:
         if device.id != "cpu" and not device.integrated and device.totalMemoryMb > 0:
             admission.register_device(
-                device.id, total_mb=min(device.totalMemoryMb, device.freeMemoryMb),
+                device.id, total_mb=device.totalMemoryMb,
                 reserve_mb=DEFAULT_VRAM_RESERVE_MB,
             )
     return devices
@@ -268,7 +268,7 @@ def register_local_asr(registry: ModelRegistry, root: Path | None = None, *, loa
     """Refresh installed built-in ASR entries without replacing unchanged registrations."""
     from ...models.catalog import QWEN3_ASR_0_6B_HF, QWEN3_ASR_1_7B_HF, SENSEVOICE_SMALL
     from ...models.asr_expansion_catalog import FUN_ASR_PYTORCH_SPECS
-    from ...models.workspace_catalog import HAAS_CRISP, HAAS_ONNX, HAAS_TORCH, MOSS_ASR_CRISP, MOSS_ASR_ONNX, MOSS_ASR_PYTORCH
+    from ...models.workspace_catalog import HAAS_CRISP, HAAS_ONNX, HAAS_TORCH, MOSS_ASR_CRISP_SPECS, MOSS_ASR_ONNX, MOSS_ASR_PYTORCH
     from ...models.workspace_catalog import WHISPER_SPECS, WHISPER_PYTORCH_SPECS, WHISPER_ONNX_SPECS
     from ...models.crisp_catalog import CRISP_ASR_SPECS
     from ...models.manager import ModelManager
@@ -282,7 +282,7 @@ def register_local_asr(registry: ModelRegistry, root: Path | None = None, *, loa
     root = root or _model_dir()
     manager = ModelManager(root) if root is not None else None
     for engine, specs in (
-        ("crisp", CRISP_ASR_SPECS + WHISPER_SPECS + HAAS_CRISP + (MOSS_ASR_CRISP,)),
+        ("crisp", CRISP_ASR_SPECS + WHISPER_SPECS + HAAS_CRISP + MOSS_ASR_CRISP_SPECS),
         ("onnx", (*WHISPER_ONNX_SPECS, *HAAS_ONNX, MOSS_ASR_ONNX)),
         ("pytorch", (*WHISPER_PYTORCH_SPECS, HAAS_TORCH, MOSS_ASR_PYTORCH, QWEN3_ASR_0_6B_HF, QWEN3_ASR_1_7B_HF, SENSEVOICE_SMALL, *FUN_ASR_PYTORCH_SPECS, VIBEVOICE_ASR_PYTORCH)),
         ("llama", (*QWEN3_ASR_GGUF_SPECS, *VIBEVOICE_ASR_GGUF_SPECS)),

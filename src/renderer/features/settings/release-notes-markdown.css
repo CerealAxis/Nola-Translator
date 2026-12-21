@@ -17,17 +17,13 @@
 .app-update-markdown {
   min-width: 0;
   color: var(--foreground);
-  font: calc(var(--text-content) * 8 / 7) / 1.5 var(--font-content);
-  letter-spacing: normal;
+  font: var(--text-content) / var(--leading-content) var(--font-content);
   overflow-wrap: anywhere;
 }
 
 .app-update-markdown :is(h1, h2, h3, h4, h5, h6) {
-  margin-block: 1.5rem 1rem;
-  font-family: inherit;
-  font-weight: 600;
-  line-height: 1.25;
-  letter-spacing: inherit;
+  margin-block: var(--panel-gap) var(--paragraph-gap);
+  font-weight: var(--font-weight-semibold);
 }
 
 .app-update-markdown :is(h1, h2) {
@@ -35,18 +31,18 @@
   border-block-end: 1px solid var(--separator);
 }
 
-.app-update-markdown h1 { font-size: 2em; }
-.app-update-markdown h2 { font-size: 1.5em; }
-.app-update-markdown h3 { font-size: 1.25em; }
-.app-update-markdown h4 { font-size: 1em; }
-.app-update-markdown h5 { font-size: 0.875em; }
+.app-update-markdown h1 { font: var(--font-weight-extrabold) var(--text-h1) / var(--leading-h1) var(--font-h1); }
+.app-update-markdown h2 { font: var(--font-weight-semibold) var(--text-h2) / var(--leading-h2) var(--font-h2); }
+.app-update-markdown h3 { font: var(--font-weight-semibold) var(--text-h3) / var(--leading-h3) var(--font-h3); }
+.app-update-markdown h4 { font: var(--font-weight-semibold) var(--text-h4) / var(--leading-h4) var(--font-h4); }
+.app-update-markdown h5 { font: var(--font-weight-semibold) var(--text-body) / var(--leading-body) var(--font-ui); }
 .app-update-markdown h6 {
   color: var(--muted-foreground);
-  font-size: 0.85em;
+  font: var(--font-weight-medium) var(--text-small) / var(--leading-small) var(--font-small);
 }
 
 .app-update-markdown :is(p, ul, ol, blockquote, details, dl, pre, table) {
-  margin-block: 0 1rem;
+  margin-block: 0 var(--reading-paragraph-gap);
 }
 
 .app-update-markdown :is(ul, ol) { padding-inline-start: 2em; }

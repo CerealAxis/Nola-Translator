@@ -405,9 +405,6 @@
   inset-block: auto 0;
 }
 
-.video-job-dialog.nola-dialog-content {
-  width: min(calc(100vw - var(--space-4)), var(--container-2xl));
-}
 
 .video-job-dialog > .card__content {
   min-width: 0;

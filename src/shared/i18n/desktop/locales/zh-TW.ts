@@ -2231,7 +2231,7 @@ export const zhTW = {
     "noCompatibleModel": "沒有已安裝且相容 {engine} 的 {task} 模型，未更改引擎。",
     "reasonPreferredUnavailable": "{task}優先裝置不可用，已改為自動分配。",
     "reasonPreferredVramAuto": "優先裝置顯示記憶體不足，已改為自動分配。",
-    "reasonComboVramCpuFallback": "所選組合的可用顯示記憶體不足，已回退 CPU。",
+    "reasonComboVramCpuFallback": "所選組合需要的顯示記憶體超過硬體總容量，已回退 CPU。",
     "reasonLayersZeroCpu": "翻譯 GPU 卸載層數為 0，使用 CPU。",
     "reasonLlamaGpuFallback": "GPU 載入失敗，已依設定回退 CPU。"
   },
@@ -2749,6 +2749,8 @@ export const zhTW = {
     "deleteSelected": "刪除 {count} 筆",
     "deleteManyTitle": "刪除這 {count} 條記錄？",
     "deleteManyBody": "這些記錄的字幕、譯文和錄音會一起刪除，不能恢復。",
+    "itemDeleted": "已刪除",
+    "itemsDeleted": "已刪除 {count} 項",
     "undoDelete": "復原",
     "deletedOne": "已刪除 1 條記錄",
     "deletedMany": "已刪除 {count} 條記錄",

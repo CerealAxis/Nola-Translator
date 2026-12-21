@@ -112,7 +112,7 @@ export function AppUpdateDialog({ result, isOpen, onOpenChange, onOpenRelease, i
   const releaseUrl = result.releaseUrl ?? ''
   return (
     <Dialog open={isOpen} onOpenChange={onOpenChange}>
-      <DialogContent className="app-update-dialog modal__dialog--lg rounded-2xl border border-border">
+      <DialogContent size="wide" className="app-update-dialog modal__dialog--lg rounded-2xl border border-border">
         <DialogHeader className="app-update-dialog-header mb-0">
           <DialogTitle data-slot="dialog-title">{t(isCurrentVersion ? 'appUpdate.currentReleaseTitle' : 'appUpdate.title')}</DialogTitle>
           <div className="app-update-dialog-meta">

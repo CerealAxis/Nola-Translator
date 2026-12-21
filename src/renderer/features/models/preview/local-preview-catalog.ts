@@ -51,13 +51,14 @@ export function localModelFamilies(resources: readonly ResourceRecord[]): Previe
     if (!record.installed && !isLocalDownloadActive(record)
       && (id.startsWith('hub:') || id === 'pp-ocrv5-mobile-onnx')) continue
     const visual = visualSeriesOf(record)
-    const key = visual?.key ?? (family === 'other' ? id : family)
+    const ppocrDetector = record.kind === 'detectModel' && record.provider === 'pp-ocrv6'
+    const key = ppocrDetector ? 'pp-ocrv6-detector' : visual?.key ?? (family === 'other' ? id : family)
     const existing = families.get(key)
     if (existing) {
       existing.records.push(record)
       if (!existing.engines.includes(engine)) existing.engines.push(engine)
     } else {
-      const name = visual?.name ?? (family === 'other' ? visualModelName(record)
+      const name = ppocrDetector ? 'PP-OCRv6' : visual?.name ?? (family === 'other' ? visualModelName(record)
         : family === 'qwen35' ? 'Qwen 3.5' : family === 'hymt2' ? 'HY-MT2' : FAMILY_NAMES[family])
       const category = family === 'qwen35' ? 'LLM' : categories[record.kind]
       families.set(key, { key, name, category, records: [record], engines: [engine] })

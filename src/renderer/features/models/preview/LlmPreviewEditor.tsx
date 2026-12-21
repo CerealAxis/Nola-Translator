@@ -1,9 +1,9 @@
 import { useEffect, useId, useRef, useState } from 'react'
 import { Plus, X } from 'lucide-react'
-import { notifySuccess } from '@/components/primitives/notify'
+import { notifyError, notifySuccess } from '@/components/primitives/notify'
 import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
-import { Field, FieldDescription, FieldError, FieldLabel } from '@/components/ui/field'
+import { Field, FieldDescription, FieldLabel } from '@/components/ui/field'
 import { Input } from '@/components/ui/input'
 import { InputGroup, InputGroupAddon, InputGroupInput } from '@/components/ui/input-group'
 import { Switch, SwitchThumb } from '@/components/ui/switch'
@@ -66,7 +66,7 @@ export function LlmPreviewEditor({ provider, model, existingIds = [], local = fa
   const [idInput, setIdInput] = useState(model?.id ?? '')
   const [smart, setSmart] = useState(true)
   const [lookupId, setLookupId] = useState(lookupSavedId)
-  const [lookupFailure, setLookupFailure] = useState<{ id: string; status: 'missing' | 'error' }>()
+  const [missingLookupId, setMissingLookupId] = useState<string>()
   const id = idInput.trim()
   const duplicate = id !== model?.id && existingIds.includes(id)
   const context = Number(draft.contextWindow)
@@ -78,7 +78,7 @@ export function LlmPreviewEditor({ provider, model, existingIds = [], local = fa
   const showLimitError = !!draft.contextWindow && !!draft.maxOutputTokens && !validLimits
   const fetching = smart && !!lookupId && lookupId === id && !duplicate
   const valid = !saving && !fetching && !!id && !duplicate && validLimits && (!local || draft.reasoningLevels.length > 0)
-  const lookupStatus = fetching ? 'pending' : smart && !validLimits && lookupFailure?.id === id ? lookupFailure.status : undefined
+  const lookupStatus = fetching ? 'pending' : smart && !validLimits && missingLookupId === id ? 'missing' : undefined
   const reasoningLevels = local || draft.reasoningLevels.length ? draft.reasoningLevels : defaultReasoningLevels
   const missingLocalLevel = LOCAL_REASONING_LEVELS.find(level => !reasoningLevels.includes(level))
 
@@ -91,7 +91,7 @@ export function LlmPreviewEditor({ provider, model, existingIds = [], local = fa
         if (!active) return
         setLookupId('')
         if (!defaults) {
-          setLookupFailure({ id, status: 'missing' })
+          setMissingLookupId(id)
           return
         }
         if (editingSavedModel && !defaults.reasoningLevels.length) return
@@ -99,17 +99,17 @@ export function LlmPreviewEditor({ provider, model, existingIds = [], local = fa
         const protectedFields = new Set(manual.current)
         setDraft(current => withDefaults(current, values, protectedFields))
         notifySuccess(copy.matched)
-      }).catch(() => {
+      }).catch(cause => {
         if (!active) return
         setLookupId('')
-        setLookupFailure({ id, status: 'error' })
+        notifyError(copy.error, { cause })
       })
     }, 350)
     return () => {
       active = false
       window.clearTimeout(timer)
     }
-  }, [fetching, id, model?.id, provider, copy.matched])
+  }, [fetching, id, model?.id, provider, copy.matched, copy.error])
 
   function update<K extends keyof Fields>(key: K, value: Fields[K]) {
     manual.current.add(key)
@@ -123,7 +123,7 @@ export function LlmPreviewEditor({ provider, model, existingIds = [], local = fa
     const restoringSavedId = nextId === model?.id
     manual.current.clear()
     setLookupId(smart ? (restoringSavedId ? lookupSavedId : nextId) : '')
-    setLookupFailure(undefined)
+    setMissingLookupId(undefined)
     if (restoringSavedId) setDraft(fields(model))
     else setDraft(current => ({ ...current, name: '', reasoningLevels: [] }))
   }
@@ -133,7 +133,7 @@ export function LlmPreviewEditor({ provider, model, existingIds = [], local = fa
     setSmart(true)
     setIdInput(model?.id ?? '')
     setDraft(fields(model))
-    setLookupFailure(undefined)
+    setMissingLookupId(undefined)
     setLookupId(lookupSavedId)
   }
 
@@ -156,37 +156,43 @@ export function LlmPreviewEditor({ provider, model, existingIds = [], local = fa
       reasoningLevelsDefault: useDefaultLevels })
   }
 
+  function checkLimits() {
+    if (!showLimitError) return
+    notifyError(copy.limits.replace('{min}', minContext.toLocaleString(language)).replace('{max}', maxContext.toLocaleString(language)))
+  }
+
   return <ModelEditorDialog editing={!!model} canSave={valid} initialFocus={local ? undefined : input}
     onSave={save} onCancel={onCancel} onReset={reset}>
     {!local && <Field className="flex-row items-center justify-between">
       <FieldLabel htmlFor={uid + '-smart'}>{copy.smart}</FieldLabel>
       <Switch id={uid + '-smart'} checked={smart} onCheckedChange={checked => {
         setSmart(checked)
-        setLookupFailure(undefined)
+        setMissingLookupId(undefined)
         setLookupId(checked ? (id === model?.id ? lookupSavedId : id) : '')
       }}><SwitchThumb /></Switch>
     </Field>}
     <Field>
       <FieldLabel htmlFor={uid + '-id'}>{t('settings.modelId')}</FieldLabel>
       <Input ref={input} id={uid + '-id'} value={idInput} onValueChange={updateId} readOnly={local}
+        onBlur={() => { if (duplicate) notifyError(copy.duplicate) }}
         maxLength={256} aria-invalid={duplicate} aria-describedby={uid + '-lookup'} autoComplete="off" spellCheck={false} />
-      <div id={uid + '-lookup'} role="status" hidden={!duplicate && !lookupStatus}>
-        {duplicate ? <FieldError>{copy.duplicate}</FieldError>
-          : lookupStatus ? <FieldDescription>{copy[lookupStatus]}</FieldDescription> : null}
+      <div id={uid + '-lookup'} role="status" hidden={!lookupStatus}>
+        {lookupStatus && <FieldDescription>{copy[lookupStatus]}</FieldDescription>}
       </div>
     </Field>
     <div className="llm-editor__limits">
       <Field>
         <FieldLabel htmlFor={uid + '-context'}>{t('settings.contextWindow')}</FieldLabel>
-        <Input id={uid + '-context'} type="number" min={minContext} max={maxContext} step={1} value={draft.contextWindow} onValueChange={value => update('contextWindow', value)} />
+        <Input id={uid + '-context'} type="number" min={minContext} max={maxContext} step={1} value={draft.contextWindow}
+          aria-invalid={showLimitError || undefined} onBlur={checkLimits} onValueChange={value => update('contextWindow', value)} />
       </Field>
       <Field>
         <FieldLabel htmlFor={uid + '-output'}>{t('settings.maxOutputTokens')}</FieldLabel>
         <Input id={uid + '-output'} type="number" min={1} step={1} max={context || undefined}
-          value={draft.maxOutputTokens} onValueChange={value => update('maxOutputTokens', value)} />
+          value={draft.maxOutputTokens} aria-invalid={showLimitError || undefined} onBlur={checkLimits}
+          onValueChange={value => update('maxOutputTokens', value)} />
       </Field>
     </div>
-    {showLimitError && <FieldError>{copy.limits.replace('{min}', minContext.toLocaleString(language)).replace('{max}', maxContext.toLocaleString(language))}</FieldError>}
     <fieldset className="llm-editor__options">
       <legend className="type-body font-medium">{copy.inputs}</legend>
       <label className="llm-editor__choice"><Checkbox checked disabled /><span>{copy.text}</span></label>

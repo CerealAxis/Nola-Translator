@@ -1,10 +1,11 @@
 import { SettingsRow } from '../SettingsRow'
 import { PROTOCOL_VERSION } from '@/bridge'
 import { StatusPill } from '@/components/primitives'
+import { Button } from '@/components/ui/button'
 import type { StatusPillTone } from '@/components/primitives'
 import { useI18n } from '@/i18n'
 import type { TranslationKey } from '@/i18n'
-import { stores, useStore } from '@/store'
+import { openLogs, stores, useStore } from '@/store'
 import type { EngineStatus } from '@/store'
 import { SettingGroup } from '../SettingsPage'
 
@@ -33,6 +34,10 @@ export function EngineDiagnostics() {
       <SettingGroup legend={t('settings.groupEngine')}>
         <SettingsRow label={t('settings.engineStatus')}>
           <StatusPill label={t(engineRow.label)} tone={engineRow.tone} />
+          {engineStatus !== 'ready' && <>
+            <Button variant="secondary" size="sm" onClick={() => void openLogs().catch(() => undefined)}>{t('startup.logs')}</Button>
+            <Button variant="secondary" size="sm" onClick={() => window.location.reload()}>{t('errors.pageCrashedAction')}</Button>
+          </>}
         </SettingsRow>
         <CodeRow label={t('settings.engineVersion')} value={engineVersion ?? '-'} />
         <CodeRow label={t('settings.enginePath')} value={storage?.activePath ?? '-'} />

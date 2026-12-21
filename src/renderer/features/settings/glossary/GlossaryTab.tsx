@@ -1,3 +1,4 @@
+import { useDeferredDelete } from '@/components/primitives/deferred-delete'
 import { ExportTable, ImportTable, TableVersion } from '../text-processing/TableTransfer'
 import { useContext, useEffect, useMemo, useRef, useState, type PointerEvent } from 'react'
 import { createPortal } from 'react-dom'
@@ -7,16 +8,6 @@ import { useI18n } from '@/i18n'
 import { getBridge } from '@/store'
 import { dismissNotice, notifyError, notifySuccess } from '@/components/primitives/notify'
 import { Alert, AlertDescription } from '@/components/ui/alert'
-import {
-  AlertDialog,
-  AlertDialogAction,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle,
-} from '@/components/ui/alert-dialog'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent } from '@/components/ui/card'
 import {
@@ -279,7 +270,7 @@ export function GlossaryTab({ libraryId }: { libraryId?: string }) {
   const [editingRow, setEditingRow] = useState<TermRow>()
   const [directions, setDirections] = useState<GlossaryEntry[]>()
   const [formRevision, setFormRevision] = useState(0)
-  const [deleting, setDeleting] = useState<{ name: string; command: GlossaryCommand }>()
+  const { pendingIds, deferDelete } = useDeferredDelete('glossary', t)
   const [tsvPreview, setTsvPreview] = useState(false)
   const copy = editorLabels(language)
   const [csv, setCsv] = useState<GlossaryCsvResult>()
@@ -288,7 +279,7 @@ export function GlossaryTab({ libraryId }: { libraryId?: string }) {
   const [testText, setTestText] = useState('')
   const [testLanguage, setTestLanguage] = useState('zh')
   const [testResult, setTestResult] = useState<GlossaryMatch>()
-  const library = document?.libraries.find(item => item.id === libraryId)
+  const library = document?.libraries.find(item => item.id === libraryId && !pendingIds.has(item.id))
   const csvPlan = useMemo(() => csv && library ? planGlossaryImport(library.entries, csv.entries, csvPolicy) : undefined, [csv, library, csvPolicy])
   const csvExisting = useMemo(() => new Map(csv && library ? library.entries.flatMap(entry => glossaryDirections(entry)).map(entry => [glossaryEntryKey(entry), entry]) : []), [csv, library])
   const accept = (value: GlossaryDocument) => {
@@ -352,7 +343,7 @@ export function GlossaryTab({ libraryId }: { libraryId?: string }) {
     setEditingRow(row)
     setConcept({ ...row.entries[0], forms: row.forms })
   }
-  const rows = useMemo(() => glossaryRows(library?.entries ?? []), [library])
+  const rows = useMemo(() => glossaryRows(library?.entries.filter(item => !pendingIds.has(item.id)) ?? []), [library, pendingIds])
   const columns = useMemo(() => [...new Set(rows.flatMap(row => row.forms.map(form => form.language)))], [rows])
   const entries = useMemo(() => !query ? rows : rows.filter(row =>
     row.entries[0].note?.toLocaleLowerCase().includes(query.toLocaleLowerCase()) || row.forms.some(form => glossaryNames(form).some(name => name.toLocaleLowerCase().includes(query.toLocaleLowerCase())))), [rows, query])
@@ -440,7 +431,7 @@ export function GlossaryTab({ libraryId }: { libraryId?: string }) {
                     </TableRow>
                   </TableHeader>
                   <TableBody>
-                    {document.libraries.map(item => (
+                    {document.libraries.filter(item => !pendingIds.has(item.id)).map(item => (
                       <TableRow key={item.id} className="relative">
                         <TableCell className="processing-text-cell">
                           <ProcessingRowLink href={base + '/' + encodeURIComponent(item.id)}>{item.name}</ProcessingRowLink>
@@ -488,9 +479,10 @@ export function GlossaryTab({ libraryId }: { libraryId?: string }) {
                 </Tooltip>
                 <Tooltip>
                   <TooltipTrigger render={
-                    <ProcessingIconButton label={t('suite.delete')} disabled={busy} onClick={() => setDeleting({
-                      name: library.name, command: { action: 'deleteLibrary', libraryId: library.id },
-                    })}><Trash2 /></ProcessingIconButton>
+                    <ProcessingIconButton label={t('suite.delete')} disabled={busy} onClick={() => {
+                      navigate(base)
+                      void deferDelete([library.id], () => mutate({ action: 'deleteLibrary', libraryId: library.id }), library.name)
+                    }}><Trash2 /></ProcessingIconButton>
                   } />
                   <TooltipContent>{t('suite.delete')}</TooltipContent>
                 </Tooltip>
@@ -538,7 +530,7 @@ export function GlossaryTab({ libraryId }: { libraryId?: string }) {
                     setFormRevision(document.revision); setCsvPolicy('skip'); setCsv({ entries: [], errors: [] })
                   }}><Upload /></ProcessingIconButton>
                 } />
-                <TooltipContent>{t('suite.importCsv')} / TSV</TooltipContent>
+                <TooltipContent>{t('suite.importCsv')}</TooltipContent>
               </Tooltip>
               <Button size="sm" disabled={busy} onClick={() => editConcept()}>
                 <Plus data-icon="inline-start" />{t('suite.addTerm')}
@@ -578,9 +570,10 @@ export function GlossaryTab({ libraryId }: { libraryId?: string }) {
                               <ProcessingIconButton label={t('suite.edit') + ' ' + entry.source} disabled={busy}
                                 onClick={() => editRow(row)}><Pencil /></ProcessingIconButton>
                               <ProcessingIconButton label={t('suite.delete') + ' ' + entry.source} disabled={busy}
-                                onClick={() => setDeleting({
-                                  name: entry.source, command: { action: 'deleteTerms', libraryId: library.id, entryIds: group.map(item => item.id) },
-                                })}><Trash2 /></ProcessingIconButton>
+                                onClick={() => {
+                                  const ids = group.map(item => item.id)
+                                  void deferDelete(ids, () => mutate({ action: 'deleteTerms', libraryId: library.id, entryIds: ids }), entry.source)
+                                }}><Trash2 /></ProcessingIconButton>
                             </div>
                           </TableCell>
                         </TableRow>
@@ -645,7 +638,7 @@ export function GlossaryTab({ libraryId }: { libraryId?: string }) {
         </DialogContent>
       </Dialog>
       <Dialog open={!!concept} onOpenChange={open => { if (!open && !busy) setConcept(undefined) }}>
-        <DialogContent className="w-[min(48rem,calc(100vw-var(--space-4)))] overflow-hidden">
+        <DialogContent size="wide" className="overflow-hidden">
           <DialogHeader><DialogTitle>{library?.entries.some(row => row.id === concept?.id) ? t('suite.edit') : t('suite.addTerm')}</DialogTitle><DialogCloseButton /></DialogHeader>
           {concept && library && <form className="flex min-h-0 flex-col gap-4" onSubmit={event => {
             event.preventDefault()
@@ -710,7 +703,7 @@ export function GlossaryTab({ libraryId }: { libraryId?: string }) {
       <Dialog open={Boolean(libraryDraft)} onOpenChange={open => { if (!open && !busy) setLibraryDraft(undefined) }}>
         <DialogContent>
           <DialogHeader>
-            <DialogTitle>{libraryDraft?.id === library?.id ? t('suite.edit') + ' ' + library?.name : t('suite.newLibrary')}</DialogTitle>
+            <DialogTitle>{libraryDraft?.id === library?.id ? t('suite.edit') : t('suite.newLibrary')}</DialogTitle>
             <DialogCloseButton disabled={busy} />
           </DialogHeader>
           {libraryDraft && (
@@ -744,26 +737,6 @@ export function GlossaryTab({ libraryId }: { libraryId?: string }) {
         </DialogContent>
       </Dialog>
 
-      <AlertDialog open={Boolean(deleting)} onOpenChange={open => { if (!open && !busy) setDeleting(undefined) }}>
-        <AlertDialogContent>
-          <AlertDialogHeader>
-            <AlertDialogTitle>{deleting ? t('suite.deleteConfirm', { name: deleting.name }) : ''}</AlertDialogTitle>
-            <AlertDialogDescription>{t('suite.deleteHint')}</AlertDialogDescription>
-          </AlertDialogHeader>
-          <AlertDialogFooter>
-            <AlertDialogCancel disabled={busy}>{t('common.cancel')}</AlertDialogCancel>
-            <AlertDialogAction variant="danger" disabled={busy} onClick={() => {
-              if (!deleting) return
-              void mutate(deleting.command).then(ok => {
-                if (!ok) return
-                setDeleting(undefined)
-                if (deleting.command.action === 'deleteLibrary') navigate(base)
-                else { setConcept(undefined); setDirections(undefined) }
-              })
-            }}>{t('suite.delete')}</AlertDialogAction>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
 
       <Dialog open={tsvPreview} onOpenChange={setTsvPreview}>
         <DialogContent>
@@ -779,22 +752,30 @@ export function GlossaryTab({ libraryId }: { libraryId?: string }) {
       <Dialog open={Boolean(csv)} onOpenChange={open => { if (!open && !busy) setCsv(undefined) }}>
         <DialogContent>
           <DialogHeader>
-            <DialogTitle>{t('suite.importCsv')} / TSV</DialogTitle>
+            <DialogTitle>{t('suite.importCsv')}</DialogTitle>
             <DialogCloseButton disabled={busy} />
           </DialogHeader>
           {csv && (
             <>
               <CardContent className="flex flex-col gap-[var(--field-gap)] px-0 pb-4">
                 <Field>
-                  <FieldLabel htmlFor="glossary-csv">{t('suite.importCsv')} / TSV</FieldLabel>
+                  <FieldLabel htmlFor="glossary-csv">CSV / TSV</FieldLabel>
                   <Input id="glossary-csv" type="file" accept=".csv,.tsv,text/csv,text/tab-separated-values" disabled={busy} onChange={event => {
-                    const file = event.target.files?.[0]; if (!file) return
+                    const input = event.currentTarget
+                    const file = input.files?.[0]
+                    if (!file) return
                     setCsv({ entries: [], errors: [] })
                     if (file.size > 40 * 1024 * 1024) { notifyError(t('notice.csvLimit')); return }
                     void file.text().then(text => {
-                      try { setCsv(parseGlossaryCsv(text)) }
-                      catch { setCsv({ entries: [], errors: [{ line: 0, reason: 'invalidCsv' }] }); notifyError(t('suite.csvInvalid')) }
-                    }).catch(error => notifyError(t('notice.load'), { cause: error }))
+                      if (!input.isConnected || input.files?.[0] !== file) return
+                      try {
+                        const parsed = parseGlossaryCsv(text)
+                        setCsv(parsed)
+                        if (parsed.errors.length) notifyError(t('suite.csvErrors', { count: parsed.errors.length }))
+                      } catch (cause) { notifyError(t('suite.csvInvalid'), { cause }) }
+                    }, cause => {
+                      if (input.isConnected && input.files?.[0] === file) notifyError(t('notice.load'), { cause })
+                    })
                   }} />
                 </Field>
                 <p>{t('suite.terms', { count: csv.entries.length })}</p>
@@ -815,7 +796,6 @@ export function GlossaryTab({ libraryId }: { libraryId?: string }) {
                     </Field>
                   </>
                 )}
-                {!!csv.errors.length && <Alert variant="danger"><AlertDescription>{t('suite.csvErrors', { count: csv.errors.length })}</AlertDescription></Alert>}
                 {csv.entries.length > 0 && (
                   <Table>
                     <TableHeader><TableRow><TableHead>{t('suite.source')}</TableHead><TableHead>{t('suite.translation')}</TableHead><TableHead>{t('suite.currentTranslation')}</TableHead></TableRow></TableHeader>

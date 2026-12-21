@@ -1,6 +1,7 @@
 """Pinned local model sources for the model workspace."""
 
 from .manager import FileEntry, ModelSpec
+from .modelscope_mirrors import with_modelscope_mirror
 
 WHISPER_LANGUAGES = tuple((
     "en zh de es ru ko fr ja pt tr pl ca nl ar sv it id hi fi vi he uk el ms cs ro da hu ta no th ur hr "
@@ -58,6 +59,12 @@ WHISPER_SPECS = (
             FileEntry("ggml-large-v3-turbo-q5_0.bin", 574041195, sha256="394221709cd5ad1f40c46e6031ca61bce88931e6e088c188294c6d5a55ffa7e2"),
         ),
     ),
+    ModelSpec(
+        "whisper-large-v3-q5-0", "whisper-large-v3-q5-0",
+        "ggerganov/whisper.cpp", "5359861c739e955e79d9a303bcbc70fb988958b1",
+        (FileEntry("ggml-large-v3-q5_0.bin", 1_081_140_203,
+                   sha256="d75795ecff3f83b5faa89d1900604ad8c780abd5739fae406de19f23ecd98ad1"),),
+    ),
 )
 
 TRANSLATEGEMMA_SPECS = (
@@ -86,6 +93,16 @@ HUNYUAN_OCR = _shared_snapshot(
         FileEntry("mmproj-HunyuanOCR-Q8_0.gguf", 732938240, sha256="b77913164ff73d4c0dc4d994e236ed72bacbbe5c5db1ec9b2828627b46c32804"),
     ),
 )
+HUNYUAN_OCR_BF16 = _shared_snapshot(
+    "hunyuan-ocr-bf16",
+    "ggml-org/HunyuanOCR-GGUF", "8e070c9ad79e4ca97a9b4daa2f1ce17e8759afb1",
+    "ggml-org/HunyuanOCR-GGUF", "bd1e962bd5f0c7e2ae6c011572dcc6b74248c530",
+    (
+        FileEntry("HunyuanOCR-bf16.gguf", 1_083_218_528, sha256="a160215620dbd0ab43ec6faa28259654fd24c929953aa97c765176f7c0363217"),
+        FileEntry("mmproj-HunyuanOCR-bf16.gguf", 997_235_840, sha256="46401739a91d0778d86369bb952db685b215512d61a941c3b859f337f6014fcd"),
+    ),
+)
+HUNYUAN_OCR_GGUF_SPECS = (HUNYUAN_OCR, HUNYUAN_OCR_BF16)
 
 MOSS_TTS = ModelSpec(
     "tts-moss-tts-nano-100m-onnx", "tts-moss-tts-nano-100m-onnx",
@@ -139,7 +156,7 @@ MOSS_TTS = ModelSpec(
 )
 
 WHISPER_PYTORCH_SPECS = (
-    ModelSpec(
+    with_modelscope_mirror(ModelSpec(
         "whisper-tiny-pytorch", "whisper-tiny-pytorch", "openai/whisper-tiny", "169d4a4341b33bc18d8881c4b69c2e104e1cc0af",
         (
             FileEntry("added_tokens.json", 34604, blob_sha1="e3d256c988462aa153dcabe2aa38b8e9b436c06f"),
@@ -154,8 +171,8 @@ WHISPER_PYTORCH_SPECS = (
             FileEntry("tokenizer_config.json", 282683, blob_sha1="d13b786c04765fb1a06492b53587752cd67665ea"),
             FileEntry("vocab.json", 835550, blob_sha1="d7016e21da8776c8a9d577d0f559600f09a240eb"),
         ),
-    ),
-    ModelSpec(
+    )),
+    with_modelscope_mirror(ModelSpec(
         "whisper-base-pytorch", "whisper-base-pytorch", "openai/whisper-base", "e37978b90ca9030d5170a5c07aadb050351a65bb",
         (
             FileEntry("added_tokens.json", 34604, blob_sha1="e3d256c988462aa153dcabe2aa38b8e9b436c06f"),
@@ -170,8 +187,8 @@ WHISPER_PYTORCH_SPECS = (
             FileEntry("tokenizer_config.json", 282683, blob_sha1="d13b786c04765fb1a06492b53587752cd67665ea"),
             FileEntry("vocab.json", 835550, blob_sha1="d7016e21da8776c8a9d577d0f559600f09a240eb"),
         ),
-    ),
-    ModelSpec(
+    )),
+    with_modelscope_mirror(ModelSpec(
         "whisper-small-pytorch", "whisper-small-pytorch", "openai/whisper-small", "973afd24965f72e36ca33b3055d56a652f456b4d",
         (
             FileEntry("added_tokens.json", 34604, blob_sha1="e3d256c988462aa153dcabe2aa38b8e9b436c06f"),
@@ -186,8 +203,8 @@ WHISPER_PYTORCH_SPECS = (
             FileEntry("tokenizer_config.json", 282683, blob_sha1="d13b786c04765fb1a06492b53587752cd67665ea"),
             FileEntry("vocab.json", 835550, blob_sha1="d7016e21da8776c8a9d577d0f559600f09a240eb"),
         ),
-    ),
-    ModelSpec(
+    )),
+    with_modelscope_mirror(ModelSpec(
         "whisper-medium-pytorch", "whisper-medium-pytorch", "openai/whisper-medium", "abdf7c39ab9d0397620ccaea8974cc764cd0953e",
         (
             FileEntry("added_tokens.json", 34604, blob_sha1="e3d256c988462aa153dcabe2aa38b8e9b436c06f"),
@@ -202,7 +219,7 @@ WHISPER_PYTORCH_SPECS = (
             FileEntry("tokenizer_config.json", 282683, blob_sha1="d13b786c04765fb1a06492b53587752cd67665ea"),
             FileEntry("vocab.json", 835550, blob_sha1="d7016e21da8776c8a9d577d0f559600f09a240eb"),
         ),
-    ),
+    )),
     _shared_snapshot(
         "whisper-large-v3-turbo-pytorch", "openai/whisper-large-v3-turbo", "41f01f3fe87f28c78e2fbf8b568835947dd65ed9",
         "AI-ModelScope/whisper-large-v3-turbo", "5401dbb81e5b4ae81a7045d7b02f022a9288da47",
@@ -283,6 +300,18 @@ WHISPER_ONNX_SPECS = (
             FileEntry("tokenizer.json", 2480617, sha256="6d8cbd7cd0d8d5815e478dac67b85a26bbe77c1f5e0c6d76d1ce2abc0e5f21ca"),
         ),
     ),
+    _shared_snapshot(
+        "whisper-large-v3-onnx-int8", "onnx-community/whisper-large-v3-ONNX", "3b6257ad5e67aa523c7c07f4fea04d445eecc4a6",
+        "onnx-community/whisper-large-v3-ONNX", "8efc40b7810a18dcbe300f1783dbea9db8531b07",
+        (
+            FileEntry("config.json", 1_288, sha256="a306bdf86d5f79595082755649214d8ba2b4e2cb2a7c124c6325c3acb7abf303"),
+            FileEntry("generation_config.json", 3_896, sha256="33ff6901e35fd6ff9d7ac219a7c88118d383dac59f4a48c1bca46b86a11e20c9"),
+            FileEntry("onnx/decoder_model_merged_quantized.onnx", 1_177_130_831, sha256="f0d0fd460448a18ef7835d2ba53fe40aeca244d18715e46fae68f149fb22e2d6"),
+            FileEntry("onnx/encoder_model_quantized.onnx", 644_795_348, sha256="f438cff17ce55089f5046c7392421ec646cdf3081098a6510558578321a15c3f"),
+            FileEntry("preprocessor_config.json", 340, sha256="7ccc62c6f2765af1f3b46c00c9b5894426835a05021c8b9c01eecb6dfb542711"),
+            FileEntry("tokenizer.json", 3_930_645, sha256="5c1bf30c9e716e1477bedef846b01be0013daecb89e9e3ef7ab89b23c178df1b"),
+        ),
+    ),
 )
 
 TRANSLATEGEMMA_PYTORCH_SPECS = (
@@ -345,7 +374,7 @@ HUNYUAN_OCR_PYTORCH = ModelSpec(
 )
 
 TRANSLATEGEMMA_ONNX_SPECS = (
-    ModelSpec(
+    with_modelscope_mirror(ModelSpec(
         "translategemma-4b-onnx-q4f16", "translategemma-4b-onnx-q4f16",
         "onnx-community/translategemma-text-4b-it-ONNX", "f7874a1ac60758872a4f78aac0df95b17b776994",
         (
@@ -358,7 +387,7 @@ TRANSLATEGEMMA_ONNX_SPECS = (
             FileEntry("tokenizer.json", 20323013, sha256="55da1312bdf1d7d8fe8d9d1b3eed04086261149e6034e0ac3f8c633b67f5aac8"),
             FileEntry("tokenizer_config.json", 20771, blob_sha1="7b4bcf415e023887c1e92b15e67044b63427ef6d"),
         ),
-    ),
+    )),
     ModelSpec(
         "translategemma-12b-onnx-int4", "translategemma-12b-onnx-int4",
         "Menterium/translategemma-12b-it-onnx-int4-dml", "1a5c40b7dcba90ce95563907f6da2698c92c7430",
@@ -404,12 +433,19 @@ MOSS_ASR_PYTORCH = _shared_snapshot(
     ),
     directory="moss-td-pt",  # Transformers expands punctuation in its Windows module cache paths.
 )
-MOSS_ASR_CRISP = ModelSpec(
+MOSS_ASR_CRISP = with_modelscope_mirror(ModelSpec(
     "moss-transcribe-diarize-0.9b-crisp-q4-k", "moss-transcribe-diarize-0.9b-crisp-q4-k",
     "cstr/MOSS-Transcribe-Diarize-GGUF", "17b039a39e4cfd4e5f24c26c2a53c4e7ac28f651",
     (FileEntry("moss-transcribe-diarize-0.9b-q4_k.gguf", 1_190_110_816,
                sha256="1801a463daffd3c4f40d7178c75425fc75260362b6f2653815f0a16a508c932e"),),
-)
+))
+MOSS_ASR_CRISP_Q8 = with_modelscope_mirror(ModelSpec(
+    "moss-transcribe-diarize-0.9b-crisp-q8-0", "moss-transcribe-diarize-0.9b-crisp-q8-0",
+    "cstr/MOSS-Transcribe-Diarize-GGUF", "17b039a39e4cfd4e5f24c26c2a53c4e7ac28f651",
+    (FileEntry("moss-transcribe-diarize-0.9b-q8_0.gguf", 1_410_311_776,
+               sha256="80cb31198a07e0c456460658e3264b9a829095c07ad8454bdc9f1f999c277154"),),
+))
+MOSS_ASR_CRISP_SPECS = (MOSS_ASR_CRISP, MOSS_ASR_CRISP_Q8)
 MOSS_ASR_ONNX = ModelSpec(
     "moss-transcribe-diarize-0.9b-onnx-int4", "moss-transcribe-diarize-0.9b-onnx-int4",
     "moonbox-dev/MOSS-Transcribe-Diarize-ONNX", "31cef6bda556ba4b7af6bdec36e04d97dd790211",
@@ -422,16 +458,16 @@ MOSS_ASR_ONNX = ModelSpec(
         FileEntry("int4/tokenizer.json", 11_423_222, sha256="bcf03774334462d6e34b5005cb11120a62275f146ee2953e68731ecdbce84fbb"),
     ),
 )
-MOSS_ASR_SPECS = (MOSS_ASR_CRISP, MOSS_ASR_PYTORCH, MOSS_ASR_ONNX)
+MOSS_ASR_SPECS = (*MOSS_ASR_CRISP_SPECS, MOSS_ASR_PYTORCH, MOSS_ASR_ONNX)
 
 
-HAAS_TORCH = ModelSpec(
+HAAS_TORCH = with_modelscope_mirror(ModelSpec(
     "haas-ja-v1.0-pytorch", "haas-ja-v1.0-pytorch",
     "third-intelligence/Haas-ja-v1.0", "660728d39019e5e065046154beca44ac9a66a540",
     (
         FileEntry("Haas-ja-v1.0.nemo", 1_232_384_000, sha256="c6ed38698300a371a86eadab4b56d5458f47623f7fc4a5f1e938b5adbe8458aa"),
     ),
-)
+))
 HAAS_INT4 = ModelSpec(
     "haas-ja-v1.0-onnx-int4", "haas-ja-v1.0-onnx-int4",
     "kizuna-intelligence/Haas-ja-v1.0-OneCompression-ONNX", "e46a4b107ffba60336eb3de9745da6f628cfae35",
@@ -499,6 +535,7 @@ PRESET_NAMES = {
     HAAS_Q4.model_id: "Haas-ja-v1.0 Q4_K",
     HAAS_F16.model_id: "Haas-ja-v1.0 F16",
     MOSS_ASR_CRISP.model_id: "MOSS-Transcribe-Diarize 0.9B Q4_K",
+    MOSS_ASR_CRISP_Q8.model_id: "MOSS-Transcribe-Diarize 0.9B Q8_0",
     MOSS_ASR_PYTORCH.model_id: "MOSS-Transcribe-Diarize 0.9B BF16 · PyTorch",
     MOSS_ASR_ONNX.model_id: "MOSS-Transcribe-Diarize 0.9B INT4 · ONNX",
     "translategemma-4b-onnx-q4f16": "TranslateGemma 4B Q4F16",
@@ -513,6 +550,7 @@ PRESET_NAMES = {
     "whisper-small-onnx-int8": "Whisper small INT8",
     "whisper-medium-onnx-int8": "Whisper medium INT8",
     "whisper-large-v3-turbo-onnx-int8": "Whisper large-v3-turbo INT8",
+    "whisper-large-v3-onnx-int8": "Whisper large-v3 INT8",
     "translategemma-4b-pytorch": "TranslateGemma 4B · PyTorch",
     "translategemma-12b-pytorch": "TranslateGemma 12B · PyTorch",
     "hunyuan-ocr-pytorch": "HunyuanOCR 1B · PyTorch",
@@ -521,8 +559,10 @@ PRESET_NAMES = {
     "whisper-small": "Whisper small",
     "whisper-medium": "Whisper medium",
     "whisper-large-v3-turbo-q5-0": "Whisper large-v3-turbo Q5_0",
+    "whisper-large-v3-q5-0": "Whisper large-v3 Q5_0",
     "translategemma-4b-q4-k-m": "TranslateGemma 4B Q4_K_M",
     "translategemma-12b-q4-k-m": "TranslateGemma 12B Q4_K_M",
     "hunyuan-ocr-q8-0": "HunyuanOCR Q8_0",
+    "hunyuan-ocr-bf16": "HunyuanOCR BF16",
     "tts-moss-tts-nano-100m-onnx": "MOSS-TTS Nano 100M",
 }

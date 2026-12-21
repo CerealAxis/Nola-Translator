@@ -1,3 +1,4 @@
+import { useDeferredDelete } from '@/components/primitives/deferred-delete'
 import { RunActionLabel } from '@/components/primitives/RunActionLabel'
 import { TextProcessingSceneField } from '../settings/text-processing/TextProcessingSceneField'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
@@ -65,7 +66,8 @@ export function ScreenTranslationPage() {
   const incompatible = unavailable === 'pair' || !unavailable && (!sourceLanguages.includes(normalizeLanguage(config.sourceLanguage))
     || !targetLanguages.includes(normalizeLanguage(config.targetLanguage)))
   const canSwap = config.sourceLanguage !== 'auto' && sourceLanguages.includes(config.targetLanguage) && targetLanguages.includes(config.sourceLanguage)
-  const [presetDialog, setPresetDialog] = useState<'save' | 'rename' | 'delete'>()
+  const [presetDialog, setPresetDialog] = useState<'save' | 'rename'>()
+  const { pendingIds, deferDelete } = useDeferredDelete('screenPresets', t)
   const [presetName, setPresetName] = useState('')
   const [busy, setBusy] = useState(false)
   const [ocrSaving, setOcrSaving] = useState(false)
@@ -216,13 +218,12 @@ export function ScreenTranslationPage() {
     }
     setChoosingWindow(false)
   }
-  const presets = snapshot?.presets ?? []
+  const presets = snapshot?.presets?.filter(item => !pendingIds.has(item.id)) ?? []
   const selectedPreset = presets.find(preset => preset.id === config.presetId)
-  const openPresetDialog = (kind: 'save' | 'rename' | 'delete') => { setPresetName(selectedPreset?.name ?? ''); setPresetDialog(kind) }
+  const openPresetDialog = (kind: 'save' | 'rename') => { setPresetName(selectedPreset?.name ?? ''); setPresetDialog(kind) }
   const confirmPreset = async (copy = false) => {
     if (!presetDialog) return
-    const result = presetDialog === 'delete' ? await run({ action: 'deletePreset', id: selectedPreset!.id })
-      : presetDialog === 'rename' ? await run({ action: 'renamePreset', id: selectedPreset!.id, name: presetName })
+    const result = presetDialog === 'rename' ? await run({ action: 'renamePreset', id: selectedPreset!.id, name: presetName })
         : await run({ action: 'savePreset', name: presetName, id: copy ? undefined : selectedPreset?.id }, !canStop)
     if (result) setPresetDialog(undefined)
   }
@@ -304,7 +305,7 @@ export function ScreenTranslationPage() {
             ...fonts.map(value => ({ value, label: value })),
           ], value => patch('fontFamily', value))}
           {processingMode === 'cascade' && select('screen-ocr-model', t('screen.ocrTitle'), ocrBinding, ocrModels, value => void selectOcr(value))}
-          {processingMode === 'cascade' && select('screen-model', t('screen.model'), config.model || models[0]?.binding || '', [...models.map(model => ({ value: model.binding, label: model.name })), ...pendingModels.mt], value => patch('model', value))}
+          {processingMode === 'cascade' && select('screen-model', t('session.translationModel'), config.model || models[0]?.binding || '', [...models.map(model => ({ value: model.binding, label: model.name })), ...pendingModels.mt], value => patch('model', value))}
         </FieldGroup>
       </CardContent>
     </Card>
@@ -319,7 +320,7 @@ export function ScreenTranslationPage() {
           </>)}
           {captureMode === 'regions' && <Field className="nola-settings-field"><FieldLabel htmlFor="screen-preset">{t('screen.regions')}</FieldLabel>
             <InputGroup className="has-disabled:opacity-100">
-              <Select value={config.presetId || 'draft'} disabled={areaActionsDisabled} onValueChange={id => { if (id) void run({ action: 'loadPreset', id }, !canStop) }}>
+              <Select value={selectedPreset?.id ?? 'draft'} disabled={areaActionsDisabled} onValueChange={id => { if (id) void run({ action: 'loadPreset', id }, !canStop) }}>
                 <SelectTrigger id="screen-preset" className="h-full flex-1 border-0 bg-transparent focus-visible:-outline-offset-2!">
                   <SelectValue>{selectedPreset?.name ?? t('screen.presetDraft')}</SelectValue>
                 </SelectTrigger>
@@ -338,7 +339,11 @@ export function ScreenTranslationPage() {
                         <Menu.Item className={presetMenuItem} disabled={!config.regions.length || config.reviewRequired} onClick={() => openPresetDialog('save')}><Save className="size-4" />{t('screen.presetSave')}</Menu.Item>
                         {selectedPreset && <>
                           <Menu.Item className={presetMenuItem} onClick={() => openPresetDialog('rename')}><Pencil className="size-4" />{t('screen.presetRename')}</Menu.Item>
-                          <Menu.Item className={`${presetMenuItem} text-destructive`} onClick={() => openPresetDialog('delete')}><Trash2 className="size-4" />{t('screen.presetDelete')}</Menu.Item>
+                          <Menu.Item className={`${presetMenuItem} text-destructive`} onClick={() => selectedPreset && api && void deferDelete([selectedPreset.id], async () => {
+                            if (pendingConfig.current && !await configurationWrites) return
+                            try { accept(await api.command({ action: 'deletePreset', id: selectedPreset.id })) }
+                            catch (cause) { reportCommandError(cause, 'deletePreset') }
+                          }, selectedPreset.name)}><Trash2 className="size-4" />{t('screen.presetDelete')}</Menu.Item>
                         </>}
                       </Menu.Popup>
                     </Menu.Positioner>
@@ -375,13 +380,13 @@ export function ScreenTranslationPage() {
       </CardContent>
     </Card>
     <Dialog open={!!presetDialog} onOpenChange={open => { if (!open && !busy) setPresetDialog(undefined) }}>
-      <DialogContent><DialogHeader><DialogTitle>{t(presetDialog === 'rename' ? 'screen.presetRename' : presetDialog === 'delete' ? 'screen.presetDelete' : 'screen.presetSave')}</DialogTitle><DialogCloseButton disabled={busy} />
-        <DialogDescription>{presetDialog === 'delete' ? t('screen.presetDeleteHint') : t('screen.presetSaveHint')}</DialogDescription></DialogHeader>
+      <DialogContent><DialogHeader><DialogTitle>{t(presetDialog === 'rename' ? 'screen.presetRename' : 'screen.presetSave')}</DialogTitle><DialogCloseButton disabled={busy} />
+        <DialogDescription>{t('screen.presetSaveHint')}</DialogDescription></DialogHeader>
         <CardContent className="screen-preset-dialog">
-          {presetDialog === 'delete' ? <p>{selectedPreset?.name}</p> : <Field><FieldLabel htmlFor="screen-preset-name">{t('screen.presetName')}</FieldLabel><Input id="screen-preset-name" value={presetName} maxLength={80} disabled={busy} onChange={event => setPresetName(event.target.value)} onKeyDown={event => { if (event.key === 'Enter' && presetName.trim()) { event.preventDefault(); void confirmPreset() } }} /></Field>}
+          <Field><FieldLabel htmlFor="screen-preset-name">{t('screen.presetName')}</FieldLabel><Input id="screen-preset-name" value={presetName} maxLength={80} disabled={busy} onChange={event => setPresetName(event.target.value)} onKeyDown={event => { if (event.key === 'Enter' && presetName.trim()) { event.preventDefault(); void confirmPreset() } }} /></Field>
           <div className="screen-page__actions">
             {presetDialog === 'save' && selectedPreset && <Button variant="secondary" disabled={busy || !presetName.trim()} onClick={() => void confirmPreset(true)}>{t('screen.presetSaveAs')}</Button>}
-            <Button variant={presetDialog === 'delete' ? 'danger' : 'default'} disabled={busy || (presetDialog !== 'delete' && !presetName.trim())} onClick={() => void confirmPreset()}>{busy && <Spinner data-icon="inline-start" />}{t(presetDialog === 'delete' ? 'screen.presetDelete' : presetDialog === 'rename' ? 'screen.presetRename' : presetDialog === 'save' && selectedPreset ? 'screen.presetUpdate' : 'screen.presetSave')}</Button>
+            <Button disabled={busy || !presetName.trim()} onClick={() => void confirmPreset()}>{busy && <Spinner data-icon="inline-start" />}{t(presetDialog === 'rename' ? 'screen.presetRename' : presetDialog === 'save' && selectedPreset ? 'screen.presetUpdate' : 'screen.presetSave')}</Button>
           </div>
         </CardContent>
       </DialogContent>

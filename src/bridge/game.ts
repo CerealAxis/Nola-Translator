@@ -255,7 +255,7 @@ class Game {
           await this.mutate(doc => { doc.profiles = doc.profiles.map(p => p.id === cmd.profile.id ? cmd.profile : p) })
           break
         case 'deleteProfile':
-          if (s.activeGameId === cmd.id) await this.stop()
+          if (s.activeGameId === cmd.id && s.status !== 'idle' && s.status !== 'error') throw new Error('revisionConflict')
           await this.mutate(doc => { doc.profiles = doc.profiles.filter(p => p.id !== cmd.id) })
           break
         case 'launch': await desktop('game:launch', cmd.id); break

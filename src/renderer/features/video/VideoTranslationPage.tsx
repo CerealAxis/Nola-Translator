@@ -1,3 +1,4 @@
+import { useDeferredDelete } from '@/components/primitives/deferred-delete'
 import { inferenceGateway } from '@/bridge/model-gateway'
 import { ContentProgress, EmptyState } from '@/components/ui/empty'
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
@@ -67,6 +68,7 @@ export default function VideoTranslationPage() {
   const c = useVideoProject()
   const { project, running, command, patch, edit, replace, report } = c
   const { source, target, name, options, cues, media, raw } = project
+  const { pendingIds, deferDelete } = useDeferredDelete('videoCues:' + project.id, t)
   const settings = useStore(stores.settings, state => state.settings) ?? DEFAULT_SETTINGS
   const [output, setOutput] = useState<'export' | 'render'>()
   const [selection, setSelection] = useState<{ id: string; field: 'source' | 'target'; term: string }>()
@@ -103,8 +105,8 @@ export default function VideoTranslationPage() {
     [wordDocument, videoRules, optimize])
   const mask = words.maskEnabled
   const masked = (row: VideoCue) => mask ? maskVideoCue(row, words, source, target) : row
-  const active = cues.find(row => time >= row.start && time < row.end)
-  const row = cues.find(item => item.id === focus) ?? active ?? cues[0]
+  const active = cues.find(row => !pendingIds.has(row.id!) && time >= row.start && time < row.end)
+  const row = cues.find(item => item.id === focus && !pendingIds.has(item.id!)) ?? active ?? cues.find(item => !pendingIds.has(item.id!))
   const current = c.url ? active : row
   const subtitleOnly = !!cues.length && !c.url
   const doc = useMemo(() => raw ? parseSubtitles(raw) : undefined, [raw])
@@ -116,10 +118,11 @@ export default function VideoTranslationPage() {
   const stats = { all: cues.length, edited: edited.length, review: issues.filter(item => item.issues.length).length,
     failed: cues.filter(cue => cue.failed).length, missing: gaps.length }
   const visible = useMemo(() => cues.flatMap((cue, index) => {
+    if (pendingIds.has(cue.id!)) return []
     const match = filter === 'all' || filter === 'edited' && cue.locked || filter === 'review' && issues[index].issues.length ||
       filter === 'failed' && cue.failed || filter === 'missing' && missing(cue)
     return match && (!search || [cue.source, cue.target].some(value => value.toLocaleLowerCase().includes(search.toLocaleLowerCase()))) ? [index] : []
-  }), [cues, filter, search, issues])
+  }), [cues, filter, search, issues, pendingIds])
   const inspect = useMemo(() => {
     const canvas = document.createElement('canvas')
     const context = canvas.getContext('2d')
@@ -334,12 +337,10 @@ export default function VideoTranslationPage() {
           <Button variant="bare" size="icon-sm" tooltip={cue.target.trim() ? t('tts.preview') : l('noTarget')} aria-label={t('tts.preview')}
             disabled={!cue.target.trim()} onClick={() => void listen(cue).catch(report)}><Volume2 /></Button>
           <Button variant="bare" size="icon-sm" aria-label={t('videoTranslation.delete')} tooltip={cue.protected ? l('protect') : t('videoTranslation.delete')}
-            disabled={cue.protected} onClick={async () => {
-              const locked = [cues, ...Object.values(project.tracks)].flatMap(track => track.filter(item => item.id === id && item.locked))
-              if (!await ask(locked, t('videoTranslation.delete'), true)) return
-              replace(c.current().cues.filter(item => item.id !== id))
+            disabled={cue.protected} onClick={() => {
               setSelected(items => items.filter(item => item !== id))
               setSelection(value => value?.id === id ? undefined : value)
+              void deferDelete([id], () => c.deleteCue(project.id, target, id), cue.source.slice(0, 160))
             }}><Trash2 /></Button>
         </div>
       </div>

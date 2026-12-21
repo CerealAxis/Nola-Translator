@@ -1,3 +1,4 @@
+import { useDeferredDelete } from '@/components/primitives/deferred-delete'
 import { useContext, useState, type DragEvent, type ReactNode } from 'react'
 import { FilePenLine, GripVertical, Pencil, Plus, RotateCcw, Trash2 } from 'lucide-react'
 import { notifyError } from '@/components/primitives/notify'
@@ -17,7 +18,7 @@ import { defaultLocalRules, localRulesSchema, type LocalRule } from '../../../..
 import { SettingGroup, SettingSwitch } from '../SettingsPage'
 import { SettingsRow } from '../SettingsRow'
 import { ProcessingIconButton, RuleSelection, RuleSwitch } from './ProcessingPage'
-import { usePreviewSetting, useProcessingPreview } from './text-processing-preview'
+import { readPreviewSetting, usePreviewSetting, useProcessingPreview } from './text-processing-preview'
 import { batchText, builtIn, newRule, parseBatch, phrases } from './LocalRulesBatch'
 import { useLocalRulesCopy } from './LocalRulesCopy'
 
@@ -78,7 +79,8 @@ export function LocalRules({ pythonRule }: { pythonRule: ReactNode }) {
   const [stored, save] = usePreviewSetting<LocalRule[]>('localRules', defaultLocalRules)
   const [busy, setBusy] = useState(false)
   const [draft, setDraft] = useState<Edit>()
-  const [confirm, setConfirm] = useState<'reset' | LocalRule>()
+  const [confirmReset, setConfirmReset] = useState(false)
+  const { pendingIds, deferDelete } = useDeferredDelete('localRules', t)
   const [dragging, setDragging] = useState<LocalRule>()
   const [target, setTarget] = useState<Drop>()
   const [announcement, setAnnouncement] = useState('')
@@ -86,6 +88,7 @@ export function LocalRules({ pythonRule }: { pythonRule: ReactNode }) {
   const selection = useContext(RuleSelection)
   const output = useProcessingPreview(sample, selection?.rules)
   const rules = stored.filter(rule => rule.mode === 'regex')
+  const visibleRules = rules.filter(rule => !pendingIds.has(rule.id))
   const title = t('suite.textRegex')
   const display = (rule: LocalRule) => name(rule) || '/' + rule.pattern + '/' + rule.flags
 
@@ -97,7 +100,7 @@ export function LocalRules({ pythonRule }: { pythonRule: ReactNode }) {
     setBusy(true)
     try {
       if (await save(result.data)) {
-        setConfirm(undefined)
+        setConfirmReset(false)
         setDraft(undefined)
       }
     } finally {
@@ -135,12 +138,12 @@ export function LocalRules({ pythonRule }: { pythonRule: ReactNode }) {
     setAnnouncement(t('suite.textMovedToPosition', { position: to + 1 }))
   }
 
-  const sortable = !busy && rules.length > 1
+  const sortable = !busy && visibleRules.length > 1
   return <div className="settings-panel">
     <div className="sr-only" aria-live="polite">{announcement}</div>
     <SettingGroup legend={title} headingAction={
       <div className="text-processing-actions">
-        <Button variant="bare" size="sm" disabled={busy} onClick={() => setConfirm('reset')}>
+        <Button variant="bare" size="sm" disabled={busy} onClick={() => setConfirmReset(true)}>
           <RotateCcw data-icon="inline-start" />{t('shortcuts.restoreAll')}
         </Button>
         <Button variant="bare" size="sm" aria-label={l('batch') + ' · ' + title} disabled={busy}
@@ -153,8 +156,9 @@ export function LocalRules({ pythonRule }: { pythonRule: ReactNode }) {
         </Button>
       </div>
     }>
-      {!rules.length && <p className="type-muted py-3">{t('suite.textNoRules')}</p>}
-      {rules.map((rule, index) => {
+      {!visibleRules.length && <p className="type-muted py-3">{t('suite.textNoRules')}</p>}
+      {visibleRules.map((rule, visibleIndex) => {
+        const index = rules.indexOf(rule)
         const label = display(rule)
         const custom = !builtIn(rule)
         return <div className="processing-sortable-item" key={rule.id} draggable={sortable}
@@ -189,7 +193,7 @@ export function LocalRules({ pythonRule }: { pythonRule: ReactNode }) {
                 onKeyDown={event => {
                   if (event.key !== 'ArrowUp' && event.key !== 'ArrowDown') return
                   event.preventDefault()
-                  move(rule, index + (event.key === 'ArrowUp' ? -1 : 1))
+                  move(rule, rules.indexOf(visibleRules[visibleIndex + (event.key === 'ArrowUp' ? -1 : 1)]))
                 }}><GripVertical /></ProcessingIconButton>
               <span className="truncate" title={label}>{label}</span>
             </span>
@@ -197,7 +201,8 @@ export function LocalRules({ pythonRule }: { pythonRule: ReactNode }) {
             <ProcessingIconButton label={t('suite.edit') + ' ' + label} disabled={busy}
               onClick={() => edit(rule)}><Pencil /></ProcessingIconButton>
             {custom && <ProcessingIconButton label={t('suite.delete') + ' ' + label} disabled={busy}
-              onClick={() => setConfirm(rule)}><Trash2 /></ProcessingIconButton>}
+              onClick={() => void deferDelete([rule.id], () => save(
+                readPreviewSetting('localRules', defaultLocalRules).filter(item => item.id !== rule.id)), label)}><Trash2 /></ProcessingIconButton>}
             <RuleSwitch group="regex" label={label} ids={[rule.id]} />
           </SettingsRow>
         </div>
@@ -245,19 +250,17 @@ export function LocalRules({ pythonRule }: { pythonRule: ReactNode }) {
         </form>}
       </DialogContent>
     </Dialog>
-    <AlertDialog open={!!confirm} onOpenChange={open => { if (!open && !busy) setConfirm(undefined) }}>
+    <AlertDialog open={confirmReset} onOpenChange={open => { if (!open && !busy) setConfirmReset(false) }}>
       <AlertDialogContent>
         <AlertDialogHeader>
-          <AlertDialogTitle className="wrap-anywhere">{confirm && (confirm === 'reset'
-            ? t('shortcuts.restoreAll') : t('suite.deleteConfirm', { name: display(confirm) }))}</AlertDialogTitle>
-          {confirm === 'reset' && <AlertDialogDescription>{l('reset')}</AlertDialogDescription>}
+          <AlertDialogTitle>{t('shortcuts.restoreAll')}</AlertDialogTitle>
+          <AlertDialogDescription>{l('reset')}</AlertDialogDescription>
         </AlertDialogHeader>
         <AlertDialogFooter>
           <AlertDialogCancel disabled={busy}>{t('common.cancel')}</AlertDialogCancel>
-          <AlertDialogAction variant="danger" disabled={busy} onClick={() => {
-            if (confirm === 'reset') void commit(defaultLocalRules)
-            else if (confirm) void commit(rules.filter(rule => rule.id !== confirm.id))
-          }}>{t(confirm === 'reset' ? 'shortcuts.restoreAll' : 'suite.delete')}</AlertDialogAction>
+          <AlertDialogAction variant="danger" disabled={busy} onClick={() => void commit(defaultLocalRules)}>
+            {t('shortcuts.restoreAll')}
+          </AlertDialogAction>
         </AlertDialogFooter>
       </AlertDialogContent>
     </AlertDialog>

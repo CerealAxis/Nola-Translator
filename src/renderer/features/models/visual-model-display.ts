@@ -38,7 +38,9 @@ export function visualModelName(record: ResourceRecord): string {
   switch (record.resourceId) {
     case 'hunyuan-ocr-pytorch':
     case 'pp-ocrv6-tiny-det-onnx':
-    case 'hunyuan-ocr-q8-0': return record.name
+    case 'pp-ocrv6-small-det-onnx':
+    case 'hunyuan-ocr-q8-0':
+    case 'hunyuan-ocr-bf16': return record.name
     case 'pp-ocrv6-tiny-onnx':
     case 'pp-ocrv6-tiny-pytorch': return 'PP-OCRv6 Tiny'
     case 'pp-ocrv6-small-onnx':
@@ -58,7 +60,7 @@ export function visualModelName(record: ResourceRecord): string {
     case 'comic-lama-onnx': return 'LaMa'
   }
   if (record.provider === 'pp-ocrv5') {
-    if (record.resourceId === 'pp-ocrv5-mobile-ch-onnx') return 'PP-OCRv5 Mobile · ZH / EN / JA'
+    if (record.resourceId === 'pp-ocrv5-mobile-ch-onnx') return 'PP-OCRv5 Mobile (ZH, EN, JA)'
     return record.name.replace('mobile', 'Mobile')
   }
   return family.name

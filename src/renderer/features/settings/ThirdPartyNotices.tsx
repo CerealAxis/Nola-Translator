@@ -28,7 +28,7 @@ export function ThirdPartyNotices() {
       </Button>
 
       <Dialog open={open} onOpenChange={setOpen}>
-          <DialogContent className="settings-notices-dialog w-[calc(var(--space-8)*11-var(--space-3)*2)] max-w-[calc(100vw-var(--space-3)*2)] overflow-hidden outline-none">
+          <DialogContent size="wide" className="settings-notices-dialog overflow-hidden outline-none">
             <DialogCloseButton />
             <DialogHeader className="mb-0">
               <DialogTitle data-slot="dialog-title" className="settings-notices-heading modal__heading">

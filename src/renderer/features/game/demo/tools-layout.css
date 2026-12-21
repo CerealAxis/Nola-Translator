@@ -1,6 +1,3 @@
-.gt-tool-dialog.nola-dialog-content {
-  width: min(calc(var(--space-8) * 10), calc(100vw - var(--space-4)));
-}
 .gt-tool-workspace {
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(0, 3fr);

@@ -12,7 +12,7 @@ export interface DataMigrationDialogProps {
 export function DataMigrationDialog({ isOpen, percent, onOpenChange }: DataMigrationDialogProps) {
   const { t } = useI18n()
   return <Dialog open={isOpen} onOpenChange={onOpenChange ?? (() => undefined)}>
-    <DialogContent className="max-w-md" aria-describedby={undefined}>
+    <DialogContent aria-describedby={undefined}>
       <DialogHeader><DialogTitle>{t('startup.migratingData')}</DialogTitle></DialogHeader>
       <Progress.Root value={percent} aria-label={t('startup.migratingData')}>
         <Progress.Track className="relative h-2 w-full overflow-hidden rounded-sm bg-surface-secondary">

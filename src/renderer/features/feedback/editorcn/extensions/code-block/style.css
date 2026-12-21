@@ -62,16 +62,8 @@
   height: auto;
 }
 
-.ext-code-block-mermaid-error,
 .ext-code-block-mermaid-status {
   font-size: 0.75rem;
-}
-
-.ext-code-block-mermaid-error {
-  color: var(--destructive);
-}
-
-.ext-code-block-mermaid-status {
   padding: 1rem 0;
   color: var(--muted-foreground);
 }

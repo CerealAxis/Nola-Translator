@@ -1,10 +1,7 @@
+import { useDeferredDelete } from '@/components/primitives/deferred-delete'
 import { useContext, useState } from 'react'
 import { BookOpen, Pencil, Plus, Trash2 } from 'lucide-react'
 import { notifyError } from '@/components/primitives/notify'
-import {
-  AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent,
-  AlertDialogFooter, AlertDialogHeader, AlertDialogTitle,
-} from '@/components/ui/alert-dialog'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent } from '@/components/ui/card'
 import {
@@ -20,7 +17,7 @@ import { hotwordLibrariesSchema, hotwordLibrarySchema, type HotwordLibrary } fro
 import { useWordRuleText } from '../word-rules/word-rules-copy'
 import { ProcessingIconButton, ProcessingPageHeading, RuleSelection, RuleSwitch, textProcessingPath } from './ProcessingPage'
 import { ExportTable, ImportTable, TableVersion } from './TableTransfer'
-import { usePreviewSetting } from './text-processing-preview'
+import { readPreviewSetting, usePreviewSetting } from './text-processing-preview'
 
 export function HotwordLibraries() {
   const selection = useContext(RuleSelection)
@@ -29,7 +26,8 @@ export function HotwordLibraries() {
   const title = t('suite.hotwordLibraries')
   const [libraries, save] = usePreviewSetting<HotwordLibrary[]>('hotwordLibraries', [])
   const [draft, setDraft] = useState<HotwordLibrary>()
-  const [deleting, setDeleting] = useState<HotwordLibrary>()
+  const { pendingIds, deferDelete } = useDeferredDelete('hotwordLibraries', t)
+  const visibleLibraries = libraries.filter(item => !pendingIds.has(item.id))
   const [busy, setBusy] = useState(false)
 
   async function commit(next: HotwordLibrary[]) {
@@ -40,7 +38,6 @@ export function HotwordLibraries() {
     try {
       if (await save(parsed.data)) {
         setDraft(undefined)
-        setDeleting(undefined)
       }
     } finally {
       setBusy(false)
@@ -67,7 +64,7 @@ export function HotwordLibraries() {
     </>} />
     <Card>
       <CardContent>
-        {libraries.length ? <Table aria-label={title}>
+        {visibleLibraries.length ? <Table aria-label={title}>
           <TableHeader><TableRow>
             <TableHead scope="col">{t('suite.title')}</TableHead>
             <TableHead scope="col">{t('suite.tableVersion')}</TableHead>
@@ -75,7 +72,7 @@ export function HotwordLibraries() {
             {selection && <TableHead scope="col" className="processing-fit">{t('suite.active')}</TableHead>}
             <TableHead scope="col" className="processing-fit">{t('suite.textActions')}</TableHead>
           </TableRow></TableHeader>
-          <TableBody>{libraries.map(item => <TableRow key={item.id}>
+          <TableBody>{visibleLibraries.map(item => <TableRow key={item.id}>
             <TableCell className="processing-text-cell">
               <button type="button" disabled={busy} onClick={() => setDraft(item)}>{item.name}</button>
             </TableCell>
@@ -89,7 +86,8 @@ export function HotwordLibraries() {
               <ProcessingIconButton label={t('suite.edit') + ' ' + item.name} disabled={busy}
                 onClick={() => setDraft(item)}><Pencil /></ProcessingIconButton>
               <ProcessingIconButton label={t('suite.delete') + ' ' + item.name} disabled={busy}
-                onClick={() => setDeleting(item)}><Trash2 /></ProcessingIconButton>
+                onClick={() => void deferDelete([item.id], () =>
+                  save(readPreviewSetting<HotwordLibrary[]>('hotwordLibraries', []).filter(library => library.id !== item.id)), item.name)}><Trash2 /></ProcessingIconButton>
             </div></TableCell>
           </TableRow>)}</TableBody>
         </Table> : <EmptyState icon={BookOpen} label={p('empty')} />}
@@ -98,7 +96,7 @@ export function HotwordLibraries() {
     <Dialog open={!!draft} onOpenChange={open => { if (!open && !busy) setDraft(undefined) }}>
       <DialogContent>
         <DialogHeader>
-          <DialogTitle>{libraries.some(item => item.id === draft?.id) ? t('suite.edit') + ' ' + title : p('newLibrary')}</DialogTitle>
+          <DialogTitle>{libraries.some(item => item.id === draft?.id) ? t('suite.edit') : p('newLibrary')}</DialogTitle>
           <DialogDescription>{t('suite.hotwordHint')}</DialogDescription>
           <DialogCloseButton disabled={busy} />
         </DialogHeader>
@@ -126,18 +124,5 @@ export function HotwordLibraries() {
         </form>}
       </DialogContent>
     </Dialog>
-    <AlertDialog open={!!deleting} onOpenChange={open => { if (!open && !busy) setDeleting(undefined) }}>
-      <AlertDialogContent>
-        <AlertDialogHeader>
-          <AlertDialogTitle>{deleting && t('suite.deleteConfirm', { name: deleting.name })}</AlertDialogTitle>
-        </AlertDialogHeader>
-        <AlertDialogFooter>
-          <AlertDialogCancel disabled={busy}>{t('common.cancel')}</AlertDialogCancel>
-          <AlertDialogAction variant="danger" disabled={busy} onClick={() => {
-            if (deleting) void commit(libraries.filter(item => item.id !== deleting.id))
-          }}>{t('suite.delete')}</AlertDialogAction>
-        </AlertDialogFooter>
-      </AlertDialogContent>
-    </AlertDialog>
   </div>
 }

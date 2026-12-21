@@ -37,7 +37,6 @@ import { RunActivity } from '@/components/assistant-ui/native/run-activity'
 import { SubagentList } from '@/components/assistant-ui/native/subagent-list'
 import { ToolFallback } from '@/components/assistant-ui/native/tool-fallback.aui'
 import { DraftRestore } from '@/components/assistant-ui/native/draft-restore'
-import { ErrorState } from '@/components/assistant-ui/native/error-state'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { Breadcrumb, BreadcrumbItem, BreadcrumbList, BreadcrumbPage, BreadcrumbSeparator } from '@/components/ui/breadcrumb'
 import { useAttachmentSrc } from '@/hooks/use-attachment-src'
@@ -359,10 +358,14 @@ function NativeComposerAttachment() {
   const { t } = useI18n()
   const attachment = useAuiState(state => state.attachment)
   const src = useAttachmentSrc()
+  const failed = attachment.status.type === 'incomplete' && attachment.status.reason === 'error'
+  useEffect(() => {
+    if (failed) notifyError(t('workbench.actionFailed'))
+  }, [attachment.id, failed, t])
   return <AttachmentPrimitive.Root className="flex min-w-0 max-w-full flex-col gap-1">
     {src && <img src={src} alt={attachment.name} className="max-h-32 max-w-40 rounded-[var(--radius-md)] object-contain" />}
     <File.Root className="max-w-full min-w-0"><File.Icon mimeType={attachment.contentType} /><Tooltip><TooltipTrigger render={<File.Name />}><AttachmentPrimitive.Name /></TooltipTrigger><TooltipContent>{attachment.name}</TooltipContent></Tooltip>{attachment.file && <File.Size bytes={attachment.file.size} />}<AttachmentPrimitive.Remove aria-label={t('workbench.removeAttachment', { name: attachment.name })} className={ghostButton}><X className="size-4" aria-hidden="true" /></AttachmentPrimitive.Remove></File.Root>
-    {attachment.status.type === 'incomplete' && <p role="alert" className="type-body text-destructive">{attachment.status.message || t('workbench.actionFailed')}</p>}
+    {failed && <Badge variant="secondary">{t('workbench.taskFailed')}</Badge>}
   </AttachmentPrimitive.Root>
 }
 
@@ -388,9 +391,12 @@ export function NativeMediaStep({ part, running }: NativeMediaStepProps) {
     const catalog = code && code !== 'ERR-999' ? t(SUPPORT_ERROR_CATALOG[code].messageKey as TranslationKey) : undefined
     const detail = catalog && !/\{\w+\}/.test(catalog) ? catalog : undefined
     return <div className="type-body text-muted-foreground">
-      <p>{label} · {appendSupportCode(t(part.isError ? 'workbench.taskFailed' : 'workbench.cancel'), detail ? undefined : code)}</p>
-      {part.isError && detail && <p role="alert">{appendSupportCode(detail, code)}</p>}
-      {part.isError && raw && <details className="mt-1 max-w-full rounded-xl bg-muted/40 px-2.5 py-1.5 type-small"><summary className="cursor-pointer select-none">{t('common.technicalDetails')}</summary><code className="mt-1 block break-words whitespace-pre-wrap type-code">{raw}</code></details>}
+      <p>{label} · {t(part.isError ? 'workbench.taskFailed' : 'workbench.cancel')}</p>
+      {part.isError && raw && <details className="mt-1 max-w-full rounded-xl bg-muted/40 px-2.5 py-1.5 type-small">
+        <summary className="cursor-pointer select-none">{t('common.technicalDetails')}</summary>
+        {detail && <p>{appendSupportCode(detail, code)}</p>}
+        <code className="mt-1 block break-words whitespace-pre-wrap type-code">{raw}</code>
+      </details>}
     </div>
   }
   return <ToolCall labels={{ request: t('workbench.requestLabel'), result: t('workbench.resultLabel') }} label={label} activeLabel={label} query={query} request={part.argsText} result={typeof part.result === 'string' ? part.result : JSON.stringify(part.result, null, 2) ?? ''}
@@ -441,7 +447,6 @@ function NativeQuestionBranches() {
 
 function NativeAssistantMessage() {
   const { t } = useI18n()
-  const config = useContext(WorkbenchConfigContext)
   const modelReady = useContext(WorkbenchModelReadyContext)
   const { browsing, setBrowsing } = useContext(WorkbenchBranchContext)
   const aui = useAui()
@@ -453,22 +458,7 @@ function NativeAssistantMessage() {
     const user = s.thread.messages.slice(0, s.message.index).reverse().find(message => message.role === 'user')
     return user?.attachments.some(attachment => attachment.contentType?.startsWith('audio/')) ?? false
   })
-  const error = useAuiState(s => s.message.status?.type === 'incomplete' ? s.message.status.error : undefined)
-  const rawError = errorDetail(error)
-  const supportCode = supportErrorCodeForCause(rawError)
-  const localized = supportCode !== 'ERR-999' ? t(SUPPORT_ERROR_CATALOG[supportCode].messageKey) : undefined
-  const errorText = localized && /\{\w+\}/.test(localized) ? t('workbench.taskFailed') : localized ?? rawError
-  const missingProjector = /mmproj|vision projector|视觉投影文件/i.test(errorText)
-  const projectorDownloadStarted = errorText === 'NOLA_IMAGE_PROJECTOR_DOWNLOAD_STARTED'
-  const projectorDownloadFailed = errorText === 'NOLA_IMAGE_PROJECTOR_DOWNLOAD_FAILED'
-  const localTtsNoAudio = config?.kind === 'tts' && /synthesize returned no audio|returned no audio/i.test(errorText)
-  const errorTitle = projectorDownloadStarted ? t('workbench.imageProjectorDownloadTitle')
-    : missingProjector || projectorDownloadFailed ? t('workbench.imageProjectorMissingTitle')
-    : config?.kind === 'tts' ? t('workbench.localTtsError')
-    : config?.kind === 'asr' ? (config.model.startsWith('cloud:') ? t('workbench.serviceError') : t('workbench.localAsrError'))
-    : config?.kind === 'mt' ? (config.model.startsWith('resource:') ? t('workbench.localMtError') : t('workbench.serviceError'))
-    : config?.model.startsWith('resource:') ? t('workbench.localLlmError')
-    : t('workbench.networkError')
+  const failed = useAuiState(s => s.message.status?.type === 'incomplete' && s.message.status.reason === 'error')
   const [copied, setCopied] = useState(false)
   const retry = () => {
     if (!modelReady) { notifyError(t('workbench.noModels')); return }
@@ -478,16 +468,13 @@ function NativeAssistantMessage() {
   return <div className="mb-8"><NativeDaySeparator /><MessagePrimitive.Root data-role="assistant" className="group/message flex w-full flex-col items-start gap-3">
     <NativeMediaWorkflow />
     {running && !hasContent && <ThinkingIndicator role="status" label={t(audioRequest ? 'workbench.transcribingMedia' : 'workbench.thinkingProcess')} />}
-    {!running && !hasContent && (!error || browsing) && <EmptyState icon={MessageSquare} label={t('workbench.emptyResult')} />}
+    {!running && !hasContent && (!failed || browsing) && <EmptyState icon={MessageSquare} label={t('workbench.emptyResult')} />}
     <MessagePrimitive.Parts components={{ Text: NativeMarkdown, Reasoning: NativeReasoning, tools: { Fallback: NativeTool }, File: NativeFile, Image: NativeImage, Source: Sources }} />
     {!hasWorkflow && <NativeMessageTiming />}
-    {error && !browsing && <ErrorState
-      title={projectorDownloadStarted ? errorTitle : t('workbench.actionFailed')}
-      detail={projectorDownloadStarted ? t('workbench.imageProjectorDownloadStarted') : missingProjector || projectorDownloadFailed ? t('workbench.imageProjectorMissingDetail')
-        : errorText === t('workbench.noModels') || errorText === errorTitle ? errorText : localTtsNoAudio ? `${t('workbench.localTtsNoAudio')} ${errorText}` : errorText ? `${errorTitle} ${errorText}` : errorTitle}
-      retryLabel={t('workbench.retry')} retryingLabel={t('workbench.retrying')}
-      retrying={running} onRetry={retry}
-    />}
+    {failed && !browsing && <div className="flex items-center gap-2">
+      {!hasWorkflow && <span className="type-muted">{t('workbench.taskFailed')}</span>}
+      <Button variant="secondary" size="sm" onClick={retry}>{t('workbench.retry')}</Button>
+    </div>}
     {!running && <div data-slot="workbench-message-actions" className="flex items-center gap-1 opacity-0 transition-opacity group-hover/message:opacity-100 group-focus-within/message:opacity-100"><NativeQuestionBranches /><BranchPickerPrimitive.Root hideWhenSingleBranch className="flex items-center gap-1 text-muted-foreground">
       <BranchPickerPrimitive.Previous onClick={() => setBrowsing(true)} aria-label={t('workbench.previous')} className={`${ghostButton} size-7 disabled:opacity-50`}><ChevronLeft aria-hidden="true" className="size-4" /></BranchPickerPrimitive.Previous>
       <span className="type-small tabular-nums"><BranchPickerPrimitive.Number /> / <BranchPickerPrimitive.Count /></span>

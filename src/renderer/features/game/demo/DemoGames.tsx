@@ -1,10 +1,11 @@
+import { useDeferredDelete } from '@/components/primitives/deferred-delete'
 import { useEffect, useRef, useState } from 'react'
 import { Images, SearchX, ArrowLeft, Check, ChevronRight, FolderPlus, Gamepad2, ListFilter, Monitor, MousePointer2, Play, Plus, RefreshCw, Trash2 } from 'lucide-react'
 import { PageHeader } from '@/components/primitives'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Checkbox } from '@/components/ui/checkbox'
-import { Dialog, DialogCloseButton, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
+import { Dialog, DialogCloseButton, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { EmptyState } from '@/components/ui/empty'
 import { Input } from '@/components/ui/input'
 import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
@@ -377,7 +378,12 @@ function Profile({ game, onPlay, onUpdate, onClose }: {
   const x86 = game.architecture === 'x86'
   const method = game.launchMethod ?? (x86 ? 'le' : 'direct')
   return <Dialog open onOpenChange={open => { if (!open) onClose() }}>
-    <DialogContent><DialogHeader><DialogTitle>{game.name}</DialogTitle><DialogCloseButton /></DialogHeader>
+    <DialogContent>
+      <DialogHeader>
+        <DialogTitle>{label('details')}</DialogTitle>
+        <DialogDescription className="wrap-anywhere">{game.name}</DialogDescription>
+        <DialogCloseButton />
+      </DialogHeader>
       <CardContent className={groupClass}>
         <p className="break-all type-muted text-muted">{game.process} · PID {game.pid}</p>
         <Tabs defaultValue="settings">
@@ -435,7 +441,6 @@ export function DemoLibrary({ games, recentIds = [], onAdd, onPlay, onBack, onRe
   const [adding, setAdding] = useState(false)
   const [localProfileId, setLocalProfileId] = useState<string | null>(null)
   const setProfileId = onProfileChange ?? setLocalProfileId
-  const [remove, setRemove] = useState<DemoGame>()
   const [createList, setCreateList] = useState(false)
   const [listName, setListName] = useState('')
   const [members, setMembers] = useState<string[]>([])
@@ -448,8 +453,11 @@ export function DemoLibrary({ games, recentIds = [], onAdd, onPlay, onBack, onRe
   const list = selectedList ? activeList : activeList === 'recent' ? 'recent' : 'all'
   const ordered = list === 'recent' ? recentIds.slice(0, 10).flatMap(id => profiles.filter(game => game.id === id)) : profiles
   const needle = query.trim().toLowerCase()
+  const { pendingIds, deferDelete } = useDeferredDelete('demoGameLibrary', t)
+  const visibilityKey = (id: string, list?: string) => JSON.stringify([id, list])
   const visible = ordered.filter(game =>
-    (!selectedList || game.lists?.includes(selectedList))
+    !pendingIds.has(visibilityKey(game.id)) && (!selectedList || !pendingIds.has(visibilityKey(game.id, selectedList)))
+    && (!selectedList || game.lists?.includes(selectedList))
     && (tag === 'all' || (game.emulator ? 'PSP' : 'PC') === tag)
     && [game.name, game.process, game.id].some(value => value.toLowerCase().includes(needle)))
   const update = (game: DemoGame) => {
@@ -494,23 +502,15 @@ export function DemoLibrary({ games, recentIds = [], onAdd, onPlay, onBack, onRe
           <Button variant="secondary" size="sm" onClick={() => onPlay(game)}><Play />{t('suite.launch')}</Button>
           <Button variant="secondary" size="sm" onClick={() => setProfileId(game.id)}>{label('details')}</Button>
           {list !== 'recent' && <Button size="icon-sm" variant="bare" tooltip={label(selectedList ? 'removeFromList' : 'remove')} aria-label={label(selectedList ? 'removeFromList' : 'remove') + ' · ' + game.name}
-            onClick={() => setRemove(game)}><Trash2 /></Button>}
+            onClick={() => void deferDelete([visibilityKey(game.id, selectedList)], async () => {
+              if (selectedList) update({ ...game, lists: game.lists?.filter(name => name !== selectedList) })
+              else onRemove(game.id)
+            }, game.name)}><Trash2 /></Button>}
         </div>
       </CardContent>
     </Card>)}</div> : <EmptyState icon={Gamepad2} label={label(needle || tag !== 'all' ? 'noResults' : list === 'recent' ? 'noRecent' : 'empty')} />}
     {adding && <AddGames games={profiles} onAdd={onAdd} onClose={() => setAdding(false)} />}
     {profile && <Profile game={profile} onPlay={onPlay} onUpdate={update} onClose={() => setProfileId(null)} />}
-    {remove && <Dialog open onOpenChange={open => { if (!open) setRemove(undefined) }}>
-      <DialogContent><DialogHeader><DialogTitle>{label(selectedList ? 'removeFromList' : 'remove')}</DialogTitle><DialogCloseButton /></DialogHeader>
-        <CardContent>{remove.name}</CardContent>
-        <DialogFooter><Button variant="secondary" onClick={() => setRemove(undefined)}>{t('common.cancel')}</Button>
-          <Button variant="danger" onClick={() => {
-            if (selectedList) update({ ...remove, lists: remove.lists?.filter(name => name !== selectedList) })
-            else onRemove(remove.id)
-            setRemove(undefined)
-          }}>{t('common.confirm')}</Button></DialogFooter>
-      </DialogContent>
-    </Dialog>}
     {createList && <Dialog open onOpenChange={open => { if (!open) setCreateList(false) }}>
       <DialogContent><DialogHeader><DialogTitle>{label('newList')}</DialogTitle><DialogCloseButton /></DialogHeader>
         <CardContent className={groupClass}>

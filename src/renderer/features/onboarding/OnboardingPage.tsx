@@ -43,7 +43,8 @@ export default function OnboardingPage() {
   const [selections, setSelections] = useState<ModelSelections>({})
   const [inventory, setInventory] = useState<SetupInventory>()
   const [scanAttempt, setScanAttempt] = useState(0)
-  const [scanFailed, setScanFailed] = useState(false)
+  const [scanFailure, setScanFailure] = useState<{ cause?: unknown }>()
+  const scanFailed = !!scanFailure
   const [drafts, setDrafts] = useState<ServiceDrafts>({})
   const [confirmed, setConfirmed] = useState<{ estimate: SetupEstimate; configuration: SetupConfiguration }>()
   const [progress, setProgress] = useState<SetupProgress>()
@@ -81,12 +82,16 @@ export default function OnboardingPage() {
   useEffect(() => {
     const bridge = getBridge()
     let active = true
-    if (!bridge) { setScanFailed(true); return }
+    if (!bridge) { setScanFailure({}); return }
     void scanSetup(bridge).then(result => {
       if (active) setInventory(result)
-    }, () => { if (active) setScanFailed(true) })
+    }, cause => { if (active) setScanFailure({ cause }) })
     return () => { active = false }
   }, [scanAttempt])
+
+  useEffect(() => {
+    if (step === 'mode' && scanFailure) notifyError(t('onboarding.setupFailed'), { cause: scanFailure.cause })
+  }, [step, scanFailure, t])
 
   useLayoutEffect(() => {
     const title = heading.current
@@ -276,7 +281,7 @@ export default function OnboardingPage() {
       return
     }
     if (step === 'mode' && scanFailed) {
-      setScanFailed(false)
+      setScanFailure(undefined)
       setScanAttempt(attempt => attempt + 1)
       return
     }
@@ -349,8 +354,8 @@ export default function OnboardingPage() {
         {step === 'mode' && (plans ? <ModeSelection mode={mode} recommended={recommended} reasons={reasons} select={value => {
           if (mode !== value) setSelections({})
           setMode(value)
-        }} /> : <div className="grid justify-items-center gap-3" role="status">
-          {!scanFailed && <Skeleton className="h-2 w-48" />}{t(scanFailed ? 'onboarding.setupFailed' : 'onboarding.task.detectDevice')}
+        }} /> : !scanFailed && <div className="grid justify-items-center gap-3" role="status">
+          <Skeleton className="h-2 w-48" />{t('onboarding.task.detectDevice')}
         </div>)}
         {confirmed && <EnvironmentProgress estimate={confirmed.estimate} progress={progress} phase={phase} />}
         {step === 'environment' && !confirmed && plans && mode && plan && configuration && estimate && inventory &&

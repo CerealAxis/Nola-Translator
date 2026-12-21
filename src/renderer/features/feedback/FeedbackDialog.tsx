@@ -168,7 +168,7 @@ export default function FeedbackDialog({ open, onOpenChange, onPublished, accoun
   }
 
   return <Dialog open={open} disablePointerDismissal onOpenChange={next => { if (!inFlight.current) onOpenChange(next) }}>
-    <DialogContent initialFocus={titleInput} className="nola-feedback-dialog w-[min(var(--container-3xl),calc(100vw_-_var(--space-4)))]">
+    <DialogContent size="wide" initialFocus={titleInput} className="nola-feedback-dialog">
       <DialogHeader>
         <DialogTitle>{t('feedback.title')}</DialogTitle>
         <DialogDescription>{t('feedback.description')}</DialogDescription>

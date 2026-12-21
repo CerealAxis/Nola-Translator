@@ -142,7 +142,7 @@ def _gguf(path: Path, *, tensor_names: set[str] | None = None) -> dict:
         for _ in range(count):
             key = string()
             item = value(number('I'))
-            if (key.startswith(('general.', 'clip.', 'split.', 'piper.')) or key in ('voice.names', 'parakeet.language') or key.endswith('.embedding_length')) and isinstance(item, (str, int, list)):
+            if (key.startswith(('general.', 'clip.', 'split.', 'piper.')) or key in ('voice.names', 'parakeet.language') or key.endswith(('.embedding_length', '.block_count'))) and isinstance(item, (str, int, list)):
                 metadata[key] = item
         offsets = []
         for _ in range(tensors):

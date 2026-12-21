@@ -1,6 +1,7 @@
 "use client";
 
 import { EmptyState } from "@/components/ui/empty";
+import { notifyError } from "@/components/primitives/notify";
 import { Workflow } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 
@@ -11,7 +12,7 @@ import { cache, renderCached, useMermaidTheme } from "./render";
 const RENDER_DELAY = 300;
 
 interface RenderState {
-  error?: string;
+  failed?: boolean;
   key: string;
   svg?: string;
 }
@@ -51,11 +52,8 @@ export const MermaidPreview = ({ className, value }: MermaidPreviewProps) => {
           }
         } catch (error) {
           if (!cancelled) {
-            setState((current) => ({
-              error: error instanceof Error ? error.message : "",
-              key,
-              svg: current.svg,
-            }));
+            notifyError(labels.diagramError, { cause: error });
+            setState((current) => ({ failed: true, key, svg: current.svg }));
           }
         }
       },
@@ -65,7 +63,7 @@ export const MermaidPreview = ({ className, value }: MermaidPreviewProps) => {
       cancelled = true;
       clearTimeout(timer);
     };
-  }, [key, source, theme]);
+  }, [key, source, theme, labels.diagramError]);
 
   if (!source) {
     return (
@@ -73,23 +71,13 @@ export const MermaidPreview = ({ className, value }: MermaidPreviewProps) => {
     );
   }
 
-  const failure = state.key === key ? state.error : undefined;
-  const error = failure === "" ? labels.diagramError : failure;
+  const failed = state.key === key && state.failed;
   const svg = cache.get(key) ?? state.svg;
 
   if (!svg) {
     return (
       <div className={cn("ext-mermaid-fallback", className)}>
-        <output
-          className={cn(
-            "block px-4 pt-3 font-mono text-xs whitespace-pre-wrap",
-            error
-              ? "text-destructive"
-              : "text-muted-foreground"
-          )}
-        >
-          {error ?? labels.renderingDiagram}
-        </output>
+        {!failed && <output className="block px-4 pt-3 type-muted">{labels.renderingDiagram}</output>}
         <pre className="m-0 bg-transparent p-4 font-mono text-xs overflow-x-auto">
           <code>{source}</code>
         </pre>
@@ -99,15 +87,10 @@ export const MermaidPreview = ({ className, value }: MermaidPreviewProps) => {
 
   return (
     <div className={cn("ext-mermaid-preview flex flex-col", className)}>
-      {error && (
-        <output className="ext-mermaid-error block px-4 pt-3 font-mono text-xs text-destructive whitespace-pre-wrap">
-          {error}
-        </output>
-      )}
       <div
         className={cn(
           "ext-mermaid-svg flex justify-center overflow-auto p-4 [&_svg]:h-auto [&_svg]:max-w-full",
-          error && "opacity-50"
+          failed && "opacity-50"
         )}
         dangerouslySetInnerHTML={{ __html: svg }}
       />

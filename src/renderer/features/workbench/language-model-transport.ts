@@ -11,7 +11,7 @@ export function cancelComicReads(): void {
   for (const cancel of [...comicRequests.values()]) cancel()
 }
 
-function fallbackErrorKey(config: PlaygroundConfig): TranslationKey {
+export function playgroundErrorKey(config: PlaygroundConfig): TranslationKey {
   if (config.kind === 'tts') return 'workbench.localTtsError'
   if (config.kind === 'asr') return config.model.startsWith('cloud:') ? 'workbench.serviceError' : 'workbench.localAsrError'
   if (config.kind === 'mt') return config.model.startsWith('resource:') ? 'workbench.localMtError' : 'workbench.serviceError'
@@ -27,7 +27,7 @@ export function createPlaygroundFetch(getConfig: () => PlaygroundConfig, t: (key
     const inferenceError = (error: unknown) => {
       // AI SDK streams preserve only the error text. Localize known codes at display time.
       const { supportCode } = normalizeThrownError(error)
-      return new Error(supportCode && supportCode !== 'ERR-999' ? supportCode : t(fallbackErrorKey(config)))
+      return new Error(supportCode && supportCode !== 'ERR-999' ? supportCode : t(playgroundErrorKey(config)))
     }
     const selected = getModels?.().find(model => model.id === config.model && model.kind === config.kind)
     if (getModels && !selected) {
@@ -93,10 +93,10 @@ export function createPlaygroundFetch(getConfig: () => PlaygroundConfig, t: (key
           writer.write({ type: 'finish', finishReason: 'stop' })
         } catch (error) {
           if (activeStep && !signal?.aborted) writer.write({ type: 'tool-output-error', toolCallId: activeStep,
-            errorText: error instanceof Error ? error.message : t(fallbackErrorKey(config)), providerExecuted: true, dynamic: true })
+            errorText: error instanceof Error ? error.message : t(playgroundErrorKey(config)), providerExecuted: true, dynamic: true })
           throw error
         } finally { signal?.removeEventListener('abort', cancel) }
-      }, onError: error => error instanceof Error ? error.message : t(fallbackErrorKey(config)) }) })
+      }, onError: error => error instanceof Error ? error.message : t(playgroundErrorKey(config)) }) })
     }
     const local = config.model.startsWith('resource:')
     if ((!local && !config.model.startsWith('custom:')) || !gateway?.stream || !gateway.onStream) throw new Error(t('workbench.configureFirst'))
