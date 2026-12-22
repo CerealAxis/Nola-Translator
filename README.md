@@ -241,15 +241,25 @@ Read bilingual web pages, translate selected text, watch videos with bilingual s
 ## How It Works
 
 ```mermaid
-graph LR
-    A["Audio<br/>Microphone · System audio · Recordings"] --> B["Nola Translator"]
-    H["Text and images<br/>Screen · Games · Files"] --> B
-    I["Browser Extension<br/>Pages · Subtitles · Documents"] -->|Via desktop app| B
-    I -->|Direct access| D["Cloud Services"]
-    B --> D
-    B --> E["Local models"]
-    D --> F["Bilingual captions · Translated text · Translated speech"]
-    E --> F
+flowchart LR
+    Config("Settings and credentials")
+    Local("Local models")
+    UI("React frontend") -->|Intent| Host("Tauri host")
+    Host -->|Commands| Core("Rust core")
+    Core -->|By capability| Gateway("Model gateway")
+    Core -.->|Read and write| Config
+    Core -.->|Capture / output| IO("Platform I/O")
+    Gateway -->|On-device| Local
+    Gateway -->|Authorized endpoints| Remote("Remote models")
+
+    classDef frontend fill:#e8f5fa,stroke:#0085a3,color:#153647
+    classDef core fill:#e7f6f1,stroke:#008c79,color:#153b33
+    classDef config fill:#f1edfb,stroke:#7956bb,color:#352458
+    classDef external fill:#fdf1e6,stroke:#b9651e,color:#542a12
+    class UI,Host frontend
+    class Core,Gateway,Local core
+    class Config config
+    class IO,Remote external
 ```
 
 | Category | Support |

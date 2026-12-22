@@ -241,15 +241,25 @@ Web ページの対訳表示、選択した文章の翻訳、動画の二言語�
 ## 仕組み
 
 ```mermaid
-graph LR
-    A["音声<br/>マイク · システム音声 · 録音"] --> B["Nola Translator"]
-    H["テキストと画像<br/>画面 · ゲーム · ファイル"] --> B
-    I["ブラウザー拡張機能<br/>Web ページ · 字幕 · ドキュメント"] -->|デスクトップアプリ経由| B
-    I -->|直接利用| D["クラウドサービス"]
-    B --> D
-    B --> E["ローカルモデル"]
-    D --> F["二言語字幕 · 訳文 · 翻訳音声"]
-    E --> F
+flowchart LR
+    Config("設定と認証情報")
+    Local("ローカルモデル")
+    UI("React フロントエンド") -->|操作| Host("Tauri ホスト")
+    Host -->|コマンド| Core("Rust コア")
+    Core -->|機能別| Gateway("モデルゲートウェイ")
+    Core -.->|読み書き| Config
+    Core -.->|取得 / 出力| IO("プラットフォーム入出力")
+    Gateway -->|端末内| Local
+    Gateway -->|認証済み接続先| Remote("リモートモデル")
+
+    classDef frontend fill:#e8f5fa,stroke:#0085a3,color:#153647
+    classDef core fill:#e7f6f1,stroke:#008c79,color:#153b33
+    classDef config fill:#f1edfb,stroke:#7956bb,color:#352458
+    classDef external fill:#fdf1e6,stroke:#b9651e,color:#542a12
+    class UI,Host frontend
+    class Core,Gateway,Local core
+    class Config config
+    class IO,Remote external
 ```
 
 | 項目 | 対応内容 |

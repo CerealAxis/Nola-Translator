@@ -241,15 +241,25 @@ Nola Translator는 여러 운영체제에서 사용할 수 있는 오픈 소스 
 ## 작동 방식
 
 ```mermaid
-graph LR
-    A["오디오<br/>마이크 · 시스템 소리 · 녹음"] --> B["Nola Translator"]
-    H["텍스트 및 이미지<br/>화면 · 게임 · 파일"] --> B
-    I["브라우저 확장 프로그램<br/>웹페이지 · 자막 · 문서"] -->|데스크톱 앱 연결| B
-    I -->|직접 사용| D["클라우드 서비스"]
-    B --> D
-    B --> E["로컬 모델"]
-    D --> F["이중 자막 · 번역문 · 번역 음성"]
-    E --> F
+flowchart LR
+    Config("설정 및 자격 증명")
+    Local("로컬 모델")
+    UI("React 프런트엔드") -->|의도| Host("Tauri 호스트")
+    Host -->|명령| Core("Rust 코어")
+    Core -->|기능별| Gateway("모델 게이트웨이")
+    Core -.->|읽기 및 쓰기| Config
+    Core -.->|캡처 / 출력| IO("플랫폼 입출력")
+    Gateway -->|기기 내| Local
+    Gateway -->|인증된 엔드포인트| Remote("원격 모델")
+
+    classDef frontend fill:#e8f5fa,stroke:#0085a3,color:#153647
+    classDef core fill:#e7f6f1,stroke:#008c79,color:#153b33
+    classDef config fill:#f1edfb,stroke:#7956bb,color:#352458
+    classDef external fill:#fdf1e6,stroke:#b9651e,color:#542a12
+    class UI,Host frontend
+    class Core,Gateway,Local core
+    class Config config
+    class IO,Remote external
 ```
 
 | 항목 | 지원 범위 |

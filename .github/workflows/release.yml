@@ -35,11 +35,24 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
         run: |
-          assets=(
-            release/Nola-Translator-*-{Windows-x64-Setup.exe,Linux-x64-Setup.deb,Linux-x64-Setup.rpm,macOS-x64-Setup.dmg,macOS-arm64-Setup.dmg,Source.zip}
+          targets=(
+            'Windows-x64-Setup.exe|Windows|x64|0078D4|'
+            'macOS-arm64-Setup.dmg|macOS|Apple Silicon|333333|apple'
+            'macOS-x64-Setup.dmg|macOS|Intel|333333|apple'
+            'Linux-x64-Setup.deb|Linux x64|DEB|A80030|linux'
+            'Linux-x64-Setup.rpm|Linux x64|RPM|294172|linux'
+            'Source.zip|Source|ZIP|57606A|'
           )
-          for file in "${assets[@]}"; do
-            test -s "$file" || { echo "Missing release asset: $file"; exit 1; }
+          shopt -s nullglob
+          assets=()
+          for target in "${targets[@]}"; do
+            suffix="${target%%|*}"
+            matches=(release/Nola-Translator-*-"$suffix")
+            if (( ${#matches[@]} != 1 )) || [[ ! -s "${matches[0]}" ]]; then
+              echo "Expected exactly one non-empty release asset for $suffix" >&2
+              exit 1
+            fi
+            assets+=("${matches[0]}")
           done
           if ! gh release view "$RELEASE_TAG" --json tagName; then
             options=(--generate-notes --verify-tag)
@@ -47,3 +60,18 @@ jobs:
             gh release create "$RELEASE_TAG" "${options[@]}"
           fi
           gh release upload "$RELEASE_TAG" "${assets[@]}" --clobber
+
+          {
+            printf '## Release downloads · %s\n\n' "$RELEASE_TAG"
+            printf '| Target | Installer |\n| --- | --- |\n'
+            for i in "${!assets[@]}"; do
+              IFS='|' read -r _ platform variant color logo <<< "${targets[i]}"
+              original="$GITHUB_SERVER_URL/$GH_REPO/releases/download/$RELEASE_TAG/${assets[i]##*/}"
+              badge="https://img.shields.io/badge/${platform// /%20}-${variant// /%20}-$color?style=flat-square"
+              if [[ -n "$logo" ]]; then
+                badge+="&logo=$logo&logoColor=white"
+              fi
+              printf '| ![%s %s](%s) | [Mirror](https://gh-proxy.org/%s) · [GitHub](%s) |\n' \
+                "$platform" "$variant" "$badge" "$original" "$original"
+            done
+          } >> "$GITHUB_STEP_SUMMARY"

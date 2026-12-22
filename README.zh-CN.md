@@ -241,15 +241,25 @@ Nola Translator 是一款开源的跨平台 AI 翻译工具，支持语音输入
 ## 工作方式
 
 ```mermaid
-graph LR
-    A["声音<br/>麦克风 · 系统音频 · 录音"] --> B["Nola Translator"]
-    H["文字与图像<br/>屏幕 · 游戏 · 文件"] --> B
-    I["浏览器扩展<br/>网页 · 字幕 · 文档"] -->|连接桌面端| B
-    I -->|直接使用| D["云端服务"]
-    B --> D
-    B --> E["本地模型"]
-    D --> F["双语字幕 · 译文 · 译音"]
-    E --> F
+flowchart LR
+    Config("配置与凭据")
+    Local("本地模型")
+    UI("React 前端") -->|意图| Host("Tauri 宿主")
+    Host -->|命令| Core("Rust 业务核心")
+    Core -->|按能力| Gateway("模型网关")
+    Core -.->|读写| Config
+    Core -.->|采集 / 输出| IO("平台输入与输出")
+    Gateway -->|本机| Local
+    Gateway -->|授权端点| Remote("远端模型")
+
+    classDef frontend fill:#e8f5fa,stroke:#0085a3,color:#153647
+    classDef core fill:#e7f6f1,stroke:#008c79,color:#153b33
+    classDef config fill:#f1edfb,stroke:#7956bb,color:#352458
+    classDef external fill:#fdf1e6,stroke:#b9651e,color:#542a12
+    class UI,Host frontend
+    class Core,Gateway,Local core
+    class Config config
+    class IO,Remote external
 ```
 
 | 项目 | 支持范围 |
