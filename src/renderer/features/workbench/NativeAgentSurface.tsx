@@ -28,7 +28,6 @@ import { MarkdownText } from '@/components/assistant-ui/native/markdown-text'
 import { Sources } from '@/components/assistant-ui/native/sources.aui'
 import { File } from '@/components/assistant-ui/native/file'
 import { Image } from '@/components/assistant-ui/native/image'
-import { ThinkingIndicator } from '@/components/assistant-ui/native/thinking-indicator'
 import { MessageActions } from '@/components/assistant-ui/native/message-actions'
 import { ApprovalCard } from '@/components/assistant-ui/native/approval-card'
 import { TerminalBlock } from '@/components/assistant-ui/native/terminal-block'
@@ -427,6 +426,8 @@ function NativeMediaWorkflow() {
 function NativeReasoning() {
   const { t } = useI18n()
   const streaming = useAuiState(s => s.part.status.type === 'running')
+  const hasText = useAuiState(s => s.part.type === 'reasoning' && !!s.part.text.trim())
+  if (!hasText) return null
   return <ReasoningRoot variant="ghost" streaming={streaming}><ReasoningTrigger active={streaming} label={t('workbench.thinkingProcess')} /><ReasoningContent><ReasoningText><NativeMarkdown /></ReasoningText></ReasoningContent></ReasoningRoot>
 }
 
@@ -467,9 +468,10 @@ function NativeAssistantMessage() {
   }
   return <div className="mb-8"><NativeDaySeparator /><MessagePrimitive.Root data-role="assistant" className="group/message flex w-full flex-col items-start gap-3">
     <NativeMediaWorkflow />
-    {running && !hasContent && <ThinkingIndicator role="status" label={t(audioRequest ? 'workbench.transcribingMedia' : 'workbench.thinkingProcess')} />}
+    {running && !hasContent
+      ? <span role="status" aria-label={t(audioRequest ? 'workbench.transcribingMedia' : 'workbench.working')} className="size-3 animate-pulse rounded-full bg-current motion-reduce:animate-none" />
+      : <MessagePrimitive.Parts components={{ Text: NativeMarkdown, Reasoning: NativeReasoning, tools: { Fallback: NativeTool }, File: NativeFile, Image: NativeImage, Source: Sources }} />}
     {!running && !hasContent && (!failed || browsing) && <EmptyState icon={MessageSquare} label={t('workbench.emptyResult')} />}
-    <MessagePrimitive.Parts components={{ Text: NativeMarkdown, Reasoning: NativeReasoning, tools: { Fallback: NativeTool }, File: NativeFile, Image: NativeImage, Source: Sources }} />
     {!hasWorkflow && <NativeMessageTiming />}
     {failed && !browsing && <div className="flex items-center gap-2">
       {!hasWorkflow && <span className="type-muted">{t('workbench.taskFailed')}</span>}

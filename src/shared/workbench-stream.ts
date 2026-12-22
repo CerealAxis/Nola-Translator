@@ -90,8 +90,11 @@ export async function streamGatewayLanguageModel(services: ToolServices, sender:
     if (part.approval!.approved) approvedTerminalCallIds.add(part.toolCallId)
   }
   const providerOptions: Record<string, unknown> = {}
-  if (profile.apiFormat === 'anthropic' && /^MiniMax-M3/i.test(profile.model)) providerOptions.anthropic = { thinking: { type: 'adaptive' } }
   const effort = request.effort ?? 'auto'
+  if (profile.apiFormat === 'anthropic' && /^MiniMax-M3/i.test(profile.model)) {
+    const disabled = /^MiniMax-M3$/i.test(profile.model) && effort === 'disabled'
+    providerOptions.anthropic = { thinking: { type: disabled ? 'disabled' : 'adaptive' } }
+  }
   if (!local && profile.apiFormat === 'anthropic' && ['low', 'medium', 'high', 'xhigh', 'max'].includes(effort)) {
     providerOptions.anthropic = { ...(providerOptions.anthropic as object), effort }
   } else if (!local && (profile.apiFormat === 'chat-responses' || profile.apiFormat === 'chat-completions')) {

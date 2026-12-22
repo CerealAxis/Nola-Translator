@@ -156,7 +156,11 @@ export async function pdfText(file: File, signal: AbortSignal, printText: PrintD
   pdfjs.GlobalWorkerOptions.workerSrc = workerUrl
   const data = await file.arrayBuffer()
   signal.throwIfAborted()
-  const job = pdfjs.getDocument({ data })
+  // The desktop CSP allows PDF.js's JavaScript decoders without enabling WebAssembly.
+  const wasmUrl = import.meta.env.DEV
+    ? new URL('../wasm/', new URL(workerUrl, document.baseURI)).href
+    : new URL('./pdf-decoders/', document.baseURI).href
+  const job = pdfjs.getDocument({ data, wasmUrl, useWasm: false })
   signal.addEventListener('abort', () => void job.destroy(), { once: true })
   try {
     const doc = await job.promise

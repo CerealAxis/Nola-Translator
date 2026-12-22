@@ -32,6 +32,18 @@ function transport(invoke: Invoke, model: string, lifetime: AbortSignal): typeof
     signal.throwIfAborted()
     if (typeof options?.body !== 'string') throw new Error('Invalid model request')
     const body = JSON.parse(options.body)
+    if (model.startsWith('resource:') && Array.isArray(body.tools)) {
+      for (const { function: tool } of body.tools) {
+        if (!tool?.parameters) continue
+        // llama.cpp expands the 2,000-line bound into an oversized grammar. Keep the Zod limit on execution.
+        if (tool.name === 'show_code_diff') delete tool.parameters.properties?.lines?.maxItems
+        if (tool.name === 'present' || tool.name === 'prompt_user') {
+          // The UI schema repeats component documentation at the root and in $defs. Keep all constraints.
+          tool.parameters = JSON.parse(JSON.stringify(tool.parameters, (key, value) =>
+            key === 'description' && typeof value === 'string' ? undefined : value))
+        }
+      }
+    }
     const id = crypto.randomUUID()
     let stop: (() => void) | undefined
     let closed = false

@@ -7,34 +7,35 @@
   <a href="./LICENSE"><img src="https://img.shields.io/badge/License-GPL%20v3-blue.svg?style=flat-square" alt="GPL v3 许可证"></a>
   <a href="https://github.com/CerealAxis/Nola-Translator/releases"><img src="https://img.shields.io/github/v/release/CerealAxis/Nola-Translator?style=flat-square&label=Release" alt="最新 GitHub 版本"></a>
   <a href="https://github.com/CerealAxis/Nola-Translator/releases/latest"><img src="https://img.shields.io/badge/Releases-Download%20Latest-2DA44E?style=flat-square&logo=github&logoColor=white" alt="下载最新版本"></a>
-  <a href="https://www.nolax.org/download/"><img src="https://img.shields.io/github/downloads/CerealAxis/Nola-Translator/total?style=flat-square&amp;logo=github" alt="GitHub 下载次数"></a>
+  <a href="https://www.nolax.org/zh-CN/download/"><img src="https://img.shields.io/github/downloads/CerealAxis/Nola-Translator/total?style=flat-square&amp;logo=github" alt="GitHub 下载次数"></a>
 </p>
 
-Nola Translator 是一款跨平台实时翻译应用，支持 Windows 桌面端和浏览器端；支持本地推理,也可以接入多种云端服务商。提供实时字幕、会议口译、漫画翻译等功能。
+Nola Translator 是一款开源的跨平台 AI 翻译工具，支持语音输入、实时翻译、会议翻译、游戏翻译、文件翻译、屏幕翻译和网页翻译。你可以在自己的设备上运行 AI 模型，也可以接入云端服务或自定义 API。
 
 ## 下载
 
-| 平台 | 下载 |
-| :--- | :--- |
-| Windows x64 | [官网](https://www.nolax.org/download/) · [Releases](https://github.com/CerealAxis/Nola-Translator/releases/latest) |
-| Chrome | [官网](https://nolax.org/zh-CN/download/#addon) |
-| Edge | [Edge 加载项](https://microsoftedge.microsoft.com/addons/detail/lacemoffnafcfdjgjgphilmpfdljldgb) · [官网](https://nolax.org/zh-CN/download/#addon) |
-| Firefox | [官网](https://nolax.org/zh-CN/download/#addon) |
+| 平台 | 架构 | 下载 |
+| :--- | :--- | :--- |
+| Windows | x64 | [官网](https://www.nolax.org/zh-CN/download/#desktop) · [Releases](https://github.com/CerealAxis/Nola-Translator/releases/latest) |
+| macOS | Apple Silicon / Intel | [官网](https://www.nolax.org/zh-CN/download/#desktop) · [Releases](https://github.com/CerealAxis/Nola-Translator/releases/latest) |
+| Linux | x64 | [官网](https://www.nolax.org/zh-CN/download/#desktop) · [Releases](https://github.com/CerealAxis/Nola-Translator/releases/latest) |
+| Chrome | — | [官网](https://www.nolax.org/zh-CN/download/#addon) |
+| Edge | — | [Edge 加载项](https://microsoftedge.microsoft.com/addons/detail/lacemoffnafcfdjgjgphilmpfdljldgb) · [官网](https://www.nolax.org/zh-CN/download/#addon) |
+| Firefox | — | [官网](https://www.nolax.org/zh-CN/download/#addon) |
 
-**网盘**：[百度网盘](https://pan.baidu.com/s/1vq6wMwdJo_0FGo_lu6FfuA?pwd=kna2) · [夸克网盘](https://pan.quark.cn/s/ef1e11262087)
+**网盘下载**：[百度网盘](https://pan.baidu.com/s/1vq6wMwdJo_0FGo_lu6FfuA?pwd=kna2) · [夸克网盘](https://pan.quark.cn/s/ef1e11262087)
 
 **测试版**：[GitHub Actions](https://github.com/CerealAxis/Nola-Translator/actions)
 
 <details>
-<summary>在开发者模式下安装扩展</summary>
+<summary>在 Chrome 或 Edge 中手动安装扩展</summary>
 
-1. 从 Nola 的浏览器设置或项目发布页下载扩展。
+1. 从[官网下载页](https://www.nolax.org/zh-CN/download/#addon)下载对应浏览器的 ZIP 包。
 2. 解压扩展文件。
 3. 在浏览器中打开扩展管理页面，并启用开发者模式。
-4. 选择“加载已解压的扩展程序”，选择解压后的文件夹。
+4. 选择「加载已解压的扩展程序」，选择解压后的文件夹。
 
 </details>
-
 
 ## 社区
 
@@ -52,13 +53,13 @@ Nola Translator 是一款跨平台实时翻译应用，支持 Windows 桌面端�
     <td>到官方社区提交功能建议、反馈问题，或为你想要的功能投票。</td>
   </tr>
   <tr>
-    <td width="190"><a href="https://nolax.org/zh-CN/docs"><img src="https://img.shields.io/badge/NOLA-DOCS-1D72E4?style=for-the-badge&amp;labelColor=000000" alt="Nola 文档站"></a></td>
+    <td width="190"><a href="https://docs.nolax.org/zh-CN/"><img src="https://img.shields.io/badge/NOLA-DOCS-1D72E4?style=for-the-badge&amp;labelColor=000000" alt="Nola 文档站"></a></td>
     <td>查看安装指南、功能教程和常见问题。</td>
   </tr>
 </table>
 
 > [!IMPORTANT]
-> ⭐️ 给我们点个 Star，您将及时收到 GitHub 上的更新通知！
+> ⭐️ 喜欢 Nola Translator？欢迎给项目点个 Star。
 
 <p align="center">
   <a href="https://github.com/CerealAxis/Nola-Translator">
@@ -66,112 +67,242 @@ Nola Translator 是一款跨平台实时翻译应用，支持 Windows 桌面端�
   </a>
 </p>
 
-## 工作方式
+## 功能介绍
 
-```mermaid
-graph LR
-    A["声音<br/>麦克风 · 系统音频"] --> B["Nola Translator"]
-    H["文字与图像<br/>网页 · 屏幕 · 游戏 · 漫画"] --> B
-    B --> C{"选择处理方式"}
-    C -->|"云端"| D["云端识别与翻译服务"]
-    C -->|"本地"| E["本地模型<br/>识别 · 翻译 · 语音合成"]
-    D --> F["字幕 · 译文 · 译音"]
-    E --> F
-    F --> G["浮窗 · 浏览器<br/>会议 · 游戏 · 漫画"]
-```
+### 语音输入
 
-| **服务商** | 阿里云、MiniMax、OpenAI、Gemini、Anthropic、DeepSeek、Google 翻译、Microsoft Translator、OpenAI 兼容接口、Anthropic、Ollama 等|
-|---|---|
-| **本地模型** | 26 个 ASR 模型、17 个翻译模型、16 个 TTS 模型、3 个 LLM 模型、17 个 OCR 模型、5 个漫画检测与分类模型、3 个图像修复模型 |
-| **语言** | 60+（语音识别）· 150+（翻译）· 29+（语音合成） |
-| **平台** | Windows x64 · Chrome · Edge · Firefox |
-| **隐私** | 本地推理 = 100% 设备端运行，使用云端服务时，相关内容会发送给所选服务商 |
-
-> [!TIP]
-> 软件支持的语言由所选择的模型决定，不同模型支持的语言能力可能不同，清单仅供参考
-
-## 功能
-
-### 本地推理
-
-- **语音识别**：使用本地 ASR 模型，将音频转换为文字。
-- **文本翻译**：使用本地翻译模型处理识别结果和其他文本。
-- **语音合成**：使用已配置的语音合成模型生成译音。
-- **模型管理**：按需安装模型，选择计算设备，并在模型网关中管理模型能力和运行状态。
-
-### 云端服务
-
-| 服务或接口 | 主要用途 |
-|---|---|
-| **阿里云 LiveTranslate** | 端到端语音翻译 |
-| **阿里云、MiniMax** | 云端语音识别 |
-| **OpenAI 兼容接口** | 接入兼容的云端语言模型，用于翻译和文本处理 |
-| **Anthropic** | 接入使用 Anthropic Messages 协议的模型 |
-| **Ollama** | 接入 Ollama 模型 |
-| **免费翻译服务** | 使用应用提供的免费翻译接口，如微软翻译、谷歌翻译、Index Translate等 |
-
-### 音频
-
-- **快速同传**：采集麦克风、系统音频或指定应用的声音，生成实时字幕和译文。
-- **会议口译**：翻译会议双方发言，通过配置的音频设备播放或发送译音。
-- **浏览器字幕**：使用标签页音频或系统音频，为网页视频显示字幕。
-- **悬浮字幕**：在独立窗口中显示字幕，调整原文、译文和外观。
-- **记录与导出**：保存同传记录，导出字幕，并按需保存录音。
-
-### 界面
-
-- **多语言界面**：支持简体中文、繁体中文、英语、日语和韩语，也可跟随系统语言。
-- **工作台**：使用已配置的模型进行对话、文本处理和其他模型能力调用。
-- **屏幕翻译**：选择屏幕或窗口中的文字区域，在原位置显示译文。
-- **游戏翻译**：从 OCR、Hook 或剪贴板获取游戏文本，通过浮窗显示译文。
-- **漫画翻译**：导入漫画，在工程中进行识别、翻译、修复、排版和编辑。
-- **术语库**：管理术语，并在支持的翻译场景中选择使用。
-
-### 功能对比
-
-| | 桌面应用 | 浏览器扩展 |
-|---|---|---|
-| **功能** | 模型网关、实时字幕、会议口译、屏幕翻译、游戏翻译、漫画翻译、工作台、术语库 | 网页翻译、视频字幕、文档翻译、服务配置、术语库 |
-| **使用场景** | 电脑音频、会议软件、屏幕内容、游戏和漫画 | 网页及视频 |
-
-## 演示
-
-### 桌面端
+在输入框中直接说话，Nola 会将语音转换为文字，还可以自动纠正口误、去除重复表达并润色文字。
 
 <table width="100%">
   <tr>
-    <td width="50%" align="center" valign="top"><strong>实时字幕</strong><br><img src="assets/readme-demos/desktop-realtime.gif" alt="实时字幕演示"></td>
-    <td width="50%" align="center" valign="top"><strong>双向口译</strong><br><img src="assets/readme-demos/desktop-meeting.gif" alt="双向口译演示"></td>
+    <td width="50%" align="center" valign="top"><strong>▶ 语音输入</strong><br><a href="assets/readme-demos/zh-CN/input.mp4"><img src="assets/readme-demos/zh-CN/input.png" alt="语音输入实录"></a></td>
+    <td width="50%" align="center" valign="top"><strong>▶ 自动润色</strong><br><a href="assets/readme-demos/zh-CN/polish.mp4"><img src="assets/readme-demos/zh-CN/polish.png" alt="自动润色实录"></a></td>
+  </tr>
+</table>
+
+### 智能助手
+
+用语音翻译内容、改写选中的文字或向 AI 提问。你也可以在工作台中使用自己配置的模型进行对话。
+
+<table width="100%">
+  <tr>
+    <td width="50%" align="center" valign="top"><strong>▶ 语音翻译</strong><br><a href="assets/readme-demos/zh-CN/translate.mp4"><img src="assets/readme-demos/zh-CN/translate.png" alt="语音翻译实录"></a></td>
+    <td width="50%" align="center" valign="top"><strong>▶ 选区改写</strong><br><a href="assets/readme-demos/zh-CN/edit.mp4"><img src="assets/readme-demos/zh-CN/edit.png" alt="选区改写实录"></a></td>
   </tr>
   <tr>
-    <td width="50%" align="center" valign="top"><strong>游戏翻译</strong><br><img src="assets/readme-demos/desktop-game.gif" alt="游戏翻译演示"></td>
-    <td width="50%" align="center" valign="top"><strong>漫画翻译</strong><br><img src="assets/readme-demos/desktop-comic.gif" alt="漫画翻译演示"></td>
+    <td width="50%" align="center" valign="top"><strong>▶ 语音问答</strong><br><a href="assets/readme-demos/zh-CN/ask.mp4"><img src="assets/readme-demos/zh-CN/ask.png" alt="语音问答实录"></a></td>
+    <td width="50%" align="center" valign="top"><strong>▶ AI 工作台</strong><br><a href="assets/readme-demos/zh-CN/workbench.mp4"><img src="assets/readme-demos/zh-CN/workbench.png" alt="AI 工作台实录"></a></td>
+  </tr>
+</table>
+
+### 实时翻译
+
+实时翻译麦克风、系统或指定应用的声音。观看外语直播、视频或在线课程时，可以通过悬浮字幕同时查看原文和译文。
+
+<table width="100%">
+  <tr>
+    <td width="50%" align="center" valign="top"><strong>▶ 实时双语字幕</strong><br><a href="assets/readme-demos/zh-CN/realtime.mp4"><img src="assets/readme-demos/zh-CN/realtime.png" alt="实时双语字幕实录"></a></td>
+    <td width="50%" align="center" valign="top"><strong>▶ 字幕显示与排版</strong><br><a href="assets/readme-demos/zh-CN/style.mp4"><img src="assets/readme-demos/zh-CN/style.png" alt="字幕显示与排版实录"></a></td>
+  </tr>
+</table>
+
+### 会议翻译
+
+说自己的母语，让对方听到翻译后的声音。Nola 可以同时翻译双方的发言，适用于跨语言会议、语音通话和在线交流。
+
+<table width="100%">
+  <tr>
+    <td width="50%" align="center" valign="top"><strong>▶ 中文译成英文</strong><br><a href="assets/readme-demos/zh-CN/meeting-out.mp4"><img src="assets/readme-demos/zh-CN/meeting-out.png" alt="中文译成英文实录"></a></td>
+    <td width="50%" align="center" valign="top"><strong>▶ 英文译成中文</strong><br><a href="assets/readme-demos/zh-CN/meeting-in.mp4"><img src="assets/readme-demos/zh-CN/meeting-in.png" alt="英文译成中文实录"></a></td>
+  </tr>
+</table>
+
+### 游戏翻译
+
+支持实时在线翻译和离线翻译。你可以通过 Hook、OCR 或剪贴板实时翻译游戏对白，也可以直接导入游戏文件夹，批量翻译、校对并导出译版游戏。
+
+<table width="100%">
+  <tr>
+    <td width="50%" align="center" valign="top"><strong>▶ 实时在线翻译</strong><br><a href="assets/readme-demos/zh-CN/game-live.mp4"><img src="assets/readme-demos/zh-CN/game-live.png" alt="实时在线翻译实录"></a></td>
+    <td width="50%" align="center" valign="top"><strong>▶ 离线翻译</strong><br><a href="assets/readme-demos/zh-CN/game-offline.mp4"><img src="assets/readme-demos/zh-CN/game-offline.png" alt="离线翻译实录"></a></td>
+  </tr>
+</table>
+
+#### 离线翻译支持的游戏引擎
+
+<table width="100%">
+  <tr>
+    <td width="33%"><img src="assets/readme-demos/engines/unity.svg" width="22" height="22" align="absmiddle" alt="">&nbsp; Unity</td>
+    <td width="34%"><img src="assets/readme-demos/engines/unreal-engine.svg" width="22" height="22" align="absmiddle" alt="">&nbsp; Unreal Engine 4 / 5</td>
+    <td width="33%"><img src="assets/readme-demos/engines/godot.svg" width="22" height="22" align="absmiddle" alt="">&nbsp; Godot 3 / 4</td>
+  </tr>
+  <tr>
+    <td width="33%"><img src="assets/readme-demos/engines/wolf-rpg.png" width="22" height="22" align="absmiddle" alt="">&nbsp; WOLF RPG Editor</td>
+    <td width="34%"><img src="assets/readme-demos/engines/smile-game-builder.jpg" width="22" height="22" align="absmiddle" alt="">&nbsp; SMILE GAME BUILDER</td>
+    <td width="33%"><img src="assets/readme-demos/engines/rpg-developer-bakin.png" width="22" height="22" align="absmiddle" alt="">&nbsp; RPG Developer Bakin</td>
+  </tr>
+  <tr>
+    <td width="33%"><img src="assets/readme-demos/engines/tyrano-builder.png" width="22" height="22" align="absmiddle" alt="">&nbsp; TyranoBuilder</td>
+    <td width="34%"><img src="assets/readme-demos/engines/kirikiri.png" width="22" height="22" align="absmiddle" alt="">&nbsp; Kirikiri（吉里吉里）</td>
+    <td width="33%"><img src="assets/readme-demos/engines/renpy.png" width="22" height="22" align="absmiddle" alt="">&nbsp; Ren'Py</td>
+  </tr>
+  <tr>
+    <td width="33%"><img src="assets/readme-demos/engines/visual-novel-maker.jpg" width="22" height="22" align="absmiddle" alt="">&nbsp; Visual Novel Maker</td>
+    <td width="34%"><img src="assets/readme-demos/engines/choicescript.svg" width="22" height="22" align="absmiddle" alt="">&nbsp; ChoiceScript</td>
+    <td width="33%"><img src="assets/readme-demos/engines/srpg-studio.ico" width="22" height="22" align="absmiddle" alt="">&nbsp; SRPG Studio</td>
+  </tr>
+  <tr>
+    <td width="33%"><img src="assets/readme-demos/engines/rpg-maker-mz.ico" width="22" height="22" align="absmiddle" alt="">&nbsp; RPG Maker</td>
+    <td width="34%"><img src="assets/readme-demos/engines/pixel-game-maker-mv.ico" width="22" height="22" align="absmiddle" alt="">&nbsp; Pixel Game Maker MV</td>
+    <td width="33%"><img src="assets/readme-demos/engines/action-game-maker.svg" width="22" height="22" align="absmiddle" alt="">&nbsp; ACTION GAME MAKER</td>
+  </tr>
+  <tr>
+    <td colspan="3">RPG Maker &emsp;
+      <img src="assets/readme-demos/engines/rpg-maker-2000.png" width="16" height="16" align="absmiddle" alt="">&nbsp;2000&nbsp;/&nbsp;2003&emsp;
+      <img src="assets/readme-demos/engines/rpg-maker-xp.png" width="16" height="16" align="absmiddle" alt="">&nbsp;XP&emsp;
+      <img src="assets/readme-demos/engines/rpg-maker-vx.ico" width="16" height="16" align="absmiddle" alt="">&nbsp;VX&emsp;
+      <img src="assets/readme-demos/engines/rpg-maker-vx-ace.ico" width="16" height="16" align="absmiddle" alt="">&nbsp;VX&nbsp;Ace&emsp;
+      <img src="assets/readme-demos/engines/rpg-maker-mv.ico" width="16" height="16" align="absmiddle" alt="">&nbsp;MV&emsp;
+      <img src="assets/readme-demos/engines/rpg-maker-mz.ico" width="16" height="16" align="absmiddle" alt="">&nbsp;MZ&emsp;
+      <img src="assets/readme-demos/engines/rpg-maker-unite.jpg" width="16" height="16" align="absmiddle" alt="">&nbsp;Unite
+    </td>
+  </tr>
+</table>
+
+> 可翻译的文本范围取决于游戏版本和资源封装方式。
+
+### 文件翻译
+
+拖入视频、录音、文档或漫画，翻译完成后可以直接校对和编辑译文，再导出为需要的格式。
+
+<table width="100%">
+  <tr>
+    <td width="50%" align="center" valign="top"><strong>▶ 视频翻译</strong><br><a href="assets/readme-demos/zh-CN/video.mp4"><img src="assets/readme-demos/zh-CN/video.png" alt="视频翻译实录"></a></td>
+    <td width="50%" align="center" valign="top"><strong>▶ 录音翻译</strong><br><a href="assets/readme-demos/zh-CN/audio.mp4"><img src="assets/readme-demos/zh-CN/audio.png" alt="录音翻译实录"></a></td>
+  </tr>
+  <tr>
+    <td width="50%" align="center" valign="top"><strong>▶ 文档翻译</strong><br><a href="assets/readme-demos/zh-CN/document.mp4"><img src="assets/readme-demos/zh-CN/document.png" alt="文档翻译实录"></a></td>
+    <td width="50%" align="center" valign="top"><strong>▶ 漫画翻译</strong><br><a href="assets/readme-demos/zh-CN/comic.mp4"><img src="assets/readme-demos/zh-CN/comic.png" alt="漫画翻译实录"></a></td>
+  </tr>
+  <tr>
+    <td width="50%" align="center" valign="top"><strong>▶ 字幕翻译与校对</strong><br><a href="assets/readme-demos/zh-CN/subtitle.mp4"><img src="assets/readme-demos/zh-CN/subtitle.png" alt="字幕翻译与校对实录"></a></td>
+    <td width="50%" align="center" valign="top"><strong>▶ 视频配音</strong><br><a href="assets/readme-demos/zh-CN/dub.mp4"><img src="assets/readme-demos/zh-CN/dub.png" alt="视频配音实录"></a></td>
+  </tr>
+</table>
+
+#### 支持的文件格式
+
+| 类型 | 支持导入 | 支持导出 |
+| :--- | :--- | :--- |
+| 视频 | MP4、MKV、MOV、AVI、WebM、FLV、M4V、MPEG、MPG、TS、WMV | MP4、MKV、MOV |
+| 录音 | MP3、WAV、M4A、AAC、FLAC、OGG、Opus、WMA、AIFF、WebM、AMR | TXT、SRT、VTT、Markdown |
+| 字幕 | SRT、VTT、ASS、SSA、SBV、LRC | SRT、VTT、ASS、SSA、SBV、LRC、TXT |
+| 文档 | PDF、DOCX、XLSX、PPTX、ODT、ODS、ODP、EPUB、RTF | 原格式或 TXT |
+| 文本 | TXT、Markdown、CSV、TSV、HTML、XML、JSON、YAML、PO、XLIFF、TeX 等 | 原格式或 TXT |
+| 漫画 | 图片、图片文件夹、PDF、ZIP、CBZ、EPUB、MOBI、AZW、AZW3 | PNG、JPG、ZIP、CBZ、PDF、JSON、LabelPlus |
+
+### 屏幕翻译
+
+框选屏幕上的文字区域，直接在原位置查看译文。开启持续翻译后，画面中的文字发生变化时会自动更新译文。
+
+<table width="100%">
+  <tr>
+    <td width="50%" align="center" valign="top"><strong>▶ 框选翻译</strong><br><a href="assets/readme-demos/zh-CN/screen.mp4"><img src="assets/readme-demos/zh-CN/screen.png" alt="框选翻译实录"></a></td>
+    <td width="50%" align="center" valign="top"><strong>▶ 持续翻译</strong><br><a href="assets/readme-demos/zh-CN/continuous.mp4"><img src="assets/readme-demos/zh-CN/continuous.png" alt="持续翻译实录"></a></td>
+  </tr>
+</table>
+
+### 同传记录
+
+回放录音、查看和编辑双语字幕，使用 AI 整理会议纪要、决定事项和待办事项，或将记录导出为文本和字幕文件。
+
+<table width="100%">
+  <tr>
+    <td width="50%" align="center" valign="top"><strong>▶ 录音回放与字幕编辑</strong><br><a href="assets/readme-demos/zh-CN/records.mp4"><img src="assets/readme-demos/zh-CN/records.png" alt="录音回放与字幕编辑实录"></a></td>
+    <td width="50%" align="center" valign="top"><strong>▶ AI 会议纪要</strong><br><a href="assets/readme-demos/zh-CN/minutes.mp4"><img src="assets/readme-demos/zh-CN/minutes.png" alt="AI 会议纪要实录"></a></td>
   </tr>
 </table>
 
 ### 浏览器扩展
 
+在浏览器中阅读双语网页、翻译选中的文字、观看双语字幕和对照阅读外语文档。扩展可以独立使用在线翻译服务，也可以连接 Nola 桌面端使用本地模型。
+
 <table width="100%">
   <tr>
-    <td colspan="2" align="center" valign="top"><strong>网页翻译</strong><br><img src="assets/readme-demos/browser-webpage.gif" alt="网页翻译演示" width="680"></td>
+    <td width="50%" align="center" valign="top"><strong>▶ 网页翻译</strong><br><a href="assets/readme-demos/zh-CN/web.mp4"><img src="assets/readme-demos/zh-CN/web.png" alt="网页翻译实录"></a></td>
+    <td width="50%" align="center" valign="top"><strong>▶ 划词翻译</strong><br><a href="assets/readme-demos/zh-CN/select.mp4"><img src="assets/readme-demos/zh-CN/select.png" alt="划词翻译实录"></a></td>
   </tr>
   <tr>
-    <td width="50%" align="center" valign="top"><strong>视频字幕</strong><br><img src="assets/readme-demos/browser-video.gif" alt="视频字幕演示"></td>
-    <td width="50%" align="center" valign="top"><strong>文档翻译</strong><br><img src="assets/readme-demos/browser-document.gif" alt="文档翻译演示"></td>
+    <td width="50%" align="center" valign="top"><strong>▶ 视频字幕</strong><br><a href="assets/readme-demos/zh-CN/browser-video.mp4"><img src="assets/readme-demos/zh-CN/browser-video.png" alt="视频字幕实录"></a></td>
+    <td width="50%" align="center" valign="top"><strong>▶ 文档翻译</strong><br><a href="assets/readme-demos/zh-CN/browserpdf.mp4"><img src="assets/readme-demos/zh-CN/browserpdf.png" alt="文档翻译实录"></a></td>
   </tr>
 </table>
 
-### 手动构建
+## 工作方式
 
-开发环境使用 Node.js 24、npm 11 和 Python 3.12。
+```mermaid
+graph LR
+    A["声音<br/>麦克风 · 系统音频 · 录音"] --> B["Nola Translator"]
+    H["文字与图像<br/>屏幕 · 游戏 · 文件"] --> B
+    I["浏览器扩展<br/>网页 · 字幕 · 文档"] -->|连接桌面端| B
+    I -->|直接使用| D["云端服务"]
+    B --> D
+    B --> E["本地模型"]
+    D --> F["双语字幕 · 译文 · 译音"]
+    E --> F
+```
 
-```powershell
+| 项目 | 支持范围 |
+| :--- | :--- |
+| **本地模型** | [375 个可导入的模型资源](src/shared/model-import-catalog.json)，包括语音识别 77 个、翻译 199 个、语音合成 59 个、视觉处理 40 个，支持导入自定义模型 |
+| **云端服务** | 阿里云、OpenAI、Anthropic、Gemini、DeepSeek、MiniMax、小米 MiMo、Microsoft Translator、Google 翻译、Index Translate 等 |
+| **自定义接入** | OpenAI 兼容接口、Anthropic Messages、Ollama 等 |
+| **计算加速** | CPU、CUDA、DirectML、Vulkan 等 |
+| **支持平台** | Windows、macOS、Linux、Chrome、Edge、Firefox |
+| **隐私** | 使用本地模型时，推理在设备上完成。使用云端服务时，相关内容会发送至所选服务商。 |
+
+> 模型资源数量包含不同精度、量化版本和运行格式。支持的语言及硬件加速方式因模型和运行环境而异。
+
+## 功能对比
+
+桌面端提供完整的翻译工具和本地模型管理功能。浏览器扩展可以独立使用，也可以连接桌面端调用本地模型。
+
+| 功能 | 桌面端 | 浏览器扩展 |
+| :--- | :---: | :---: |
+| 语音输入 | ✓ | — |
+| 智能助手 | ✓ | — |
+| 实时翻译 | ✓ | ✓ |
+| 会议翻译 | ✓ | — |
+| 游戏翻译 | ✓ | — |
+| 视频字幕 | ✓ | ✓ |
+| 录音翻译 | ✓ | — |
+| 文档翻译 | ✓ | ✓ |
+| 漫画翻译 | ✓ | — |
+| 屏幕翻译 | ✓ | — |
+| 网页双语翻译 | — | ✓ |
+| 划词翻译 | — | ✓ |
+| 本地模型 | ✓ | 连接桌面端 |
+| 云端服务 | ✓ | ✓ |
+| 自定义 API | ✓ | ✓ |
+| 术语库 | ✓ | ✓ |
+
+> 部分功能受操作系统、浏览器及所选模型限制。例如，游戏 Hook 仅支持 Windows。
+
+## 手动构建
+
+```bash
 git clone https://github.com/CerealAxis/Nola-Translator.git
 cd Nola-Translator
 npm ci
-npm run dev       # 开发
-npm run build     # 构建桌面应用
+npm run dev        # 启动开发环境
+npm run build      # 构建桌面应用
+
+npm run dist:win   # Windows
+npm run dist:mac   # macOS
+npm run dist:linux # Linux
 ```
+
+浏览器扩展由独立仓库维护，构建及开发说明请参阅 [Nola Extension](https://github.com/CerealAxis/Nola-Extension)。
 
 ## 参与贡献
 
@@ -192,7 +323,7 @@ npm run build     # 构建桌面应用
 
 ## 许可证
 
-Nola Translator 的原创软件代码采用 [GPL-3.0](LICENSE)，文档中的原创内容采用 [CC BY-SA 4.0](LICENSE-DOCUMENTATION)。
+Nola Translator 的原创软件代码采用 [GPL-3.0-only](LICENSE)，文档中的原创内容采用 [CC BY-SA 4.0](LICENSE-DOCUMENTATION)。
 
 项目使用的第三方组件、模型、字体、图标及其他资源遵循各自的许可协议。相关版权和许可信息见[第三方组件声明](THIRD_PARTY_NOTICES.md)及对应文件中的说明。
 

@@ -7,28 +7,30 @@
   <a href="./LICENSE"><img src="https://img.shields.io/badge/License-GPL%20v3-blue.svg?style=flat-square" alt="GPL v3 라이선스"></a>
   <a href="https://github.com/CerealAxis/Nola-Translator/releases"><img src="https://img.shields.io/github/v/release/CerealAxis/Nola-Translator?style=flat-square&label=Release" alt="최신 릴리스"></a>
   <a href="https://github.com/CerealAxis/Nola-Translator/releases/latest"><img src="https://img.shields.io/badge/Releases-Download%20Latest-2DA44E?style=flat-square&logo=github&logoColor=white" alt="최신 버전 다운로드"></a>
-  <a href="https://nolax.org/ko/download/"><img src="https://img.shields.io/github/downloads/CerealAxis/Nola-Translator/total?style=flat-square&amp;logo=github" alt="GitHub 다운로드 수"></a>
+  <a href="https://www.nolax.org/ko/download/"><img src="https://img.shields.io/github/downloads/CerealAxis/Nola-Translator/total?style=flat-square&amp;logo=github" alt="GitHub 다운로드 수"></a>
 </p>
 
-Nola Translator는 Windows 데스크톱과 브라우저에서 사용할 수 있는 실시간 번역 앱입니다. 로컬 추론과 여러 클라우드 서비스를 지원하며, 실시간 자막, 회의 통역, 만화 번역 등의 기능을 제공합니다.
+Nola Translator는 여러 운영체제에서 사용할 수 있는 오픈 소스 AI 번역 앱입니다. 음성 입력과 실시간 번역, 회의 통역은 물론 게임, 파일, 화면, 웹페이지 번역도 지원합니다. 기기에서 직접 모델을 실행하거나 클라우드 서비스 또는 사용자 지정 API를 연결할 수 있습니다.
 
 ## 다운로드
 
-| 플랫폼 | 다운로드 |
-| :--- | :--- |
-| Windows x64 | [공식 사이트](https://nolax.org/ko/download/) · [Releases](https://github.com/CerealAxis/Nola-Translator/releases/latest) |
-| Chrome | [공식 사이트](https://nolax.org/ko/download/#addon) |
-| Edge | [Edge 추가 기능](https://microsoftedge.microsoft.com/addons/detail/lacemoffnafcfdjgjgphilmpfdljldgb) · [공식 사이트](https://nolax.org/ko/download/#addon) |
-| Firefox | [공식 사이트](https://nolax.org/ko/download/#addon) |
+| 플랫폼 | 아키텍처 | 다운로드 |
+| :--- | :--- | :--- |
+| Windows | x64 | [공식 사이트](https://www.nolax.org/ko/download/#desktop) · [Releases](https://github.com/CerealAxis/Nola-Translator/releases/latest) |
+| macOS | Apple Silicon / Intel | [공식 사이트](https://www.nolax.org/ko/download/#desktop) · [Releases](https://github.com/CerealAxis/Nola-Translator/releases/latest) |
+| Linux | x64 | [공식 사이트](https://www.nolax.org/ko/download/#desktop) · [Releases](https://github.com/CerealAxis/Nola-Translator/releases/latest) |
+| Chrome | — | [공식 사이트](https://www.nolax.org/ko/download/#addon) |
+| Edge | — | [Edge 추가 기능](https://microsoftedge.microsoft.com/addons/detail/lacemoffnafcfdjgjgphilmpfdljldgb) · [공식 사이트](https://www.nolax.org/ko/download/#addon) |
+| Firefox | — | [공식 사이트](https://www.nolax.org/ko/download/#addon) |
 
 **클라우드 저장소**: [바이두 넷디스크](https://pan.baidu.com/s/1vq6wMwdJo_0FGo_lu6FfuA?pwd=kna2) · [Quark 넷디스크](https://pan.quark.cn/s/ef1e11262087)
 
 **테스트 빌드**: [GitHub Actions](https://github.com/CerealAxis/Nola-Translator/actions)
 
 <details>
-<summary>개발자 모드에서 확장 프로그램 설치</summary>
+<summary>Chrome 또는 Edge에 확장 프로그램 수동 설치</summary>
 
-1. Nola의 브라우저 설정이나 프로젝트 게시 페이지에서 확장 프로그램을 다운로드하세요.
+1. [다운로드 페이지](https://www.nolax.org/ko/download/#addon)에서 브라우저에 맞는 ZIP 파일을 다운로드합니다.
 2. 확장 파일의 압축을 풉니다.
 3. 브라우저에서 확장 프로그램 관리 페이지를 열고 개발자 모드를 활성화하세요.
 4. "압축 해제된 확장 프로그램 로드"를 선택하고 압축 해제된 폴더를 선택합니다.
@@ -51,13 +53,13 @@ Nola Translator는 Windows 데스크톱과 브라우저에서 사용할 수 있�
     <td>공식 커뮤니티에서 기능을 제안하거나 문제를 제보하고, 원하는 기능에 투표하세요.</td>
   </tr>
   <tr>
-    <td width="190"><a href="https://nolax.org/ko/docs"><img src="https://img.shields.io/badge/NOLA-DOCS-1D72E4?style=for-the-badge&amp;labelColor=000000" alt="Nola 문서"></a></td>
+    <td width="190"><a href="https://docs.nolax.org/ko/"><img src="https://img.shields.io/badge/NOLA-DOCS-1D72E4?style=for-the-badge&amp;labelColor=000000" alt="Nola 문서"></a></td>
     <td>설치 가이드, 기능별 사용법, 자주 묻는 질문을 확인하세요.</td>
   </tr>
 </table>
 
 > [!IMPORTANT]
-> ⭐️ GitHub에서 Star를 눌러 프로젝트를 응원하고 최신 소식도 확인하세요!
+> ⭐️ Nola Translator가 마음에 드신다면 GitHub에서 별표를 눌러 주세요.
 
 <p align="center">
   <a href="https://github.com/CerealAxis/Nola-Translator">
@@ -65,112 +67,242 @@ Nola Translator는 Windows 데스크톱과 브라우저에서 사용할 수 있�
   </a>
 </p>
 
-## 작동 방식
-
-```mermaid
-graph LR
-    A["음성<br/>마이크 · 시스템 오디오"] --> B["Nola Translator"]
-    H["텍스트와 이미지<br/>웹 · 화면 · 게임 · 만화"] --> B
-    B --> C{"처리 방식 선택"}
-    C -->|"클라우드"| D["클라우드 인식 및 번역 서비스"]
-    C -->|"로컬"| E["로컬 모델<br/>인식 · 번역 · 음성 합성"]
-    D --> F["자막 · 번역문 · 번역 음성"]
-    E --> F
-    F --> G["플로팅 창 · 브라우저<br/>회의 · 게임 · 만화"]
-```
-
-| **서비스 제공업체** | Alibaba Cloud, MiniMax, OpenAI, Gemini, Anthropic, DeepSeek, Google Translate, Microsoft Translator, OpenAI 호환 인터페이스, Ollama 등 |
-|---|---|
-| **로컬 모델** | ASR 모델 26개, 번역 모델 17개, TTS 모델 16개, LLM 모델 3개, OCR 모델 17개, 만화 탐지 및 분류 모델 5개, 이미지 복원 모델 3개 |
-| **언어** | 60+ (음성 인식) · 150+ (번역) · 29+ (음성 합성) |
-| **플랫폼** | Windows x64 · Chrome · Edge · Firefox |
-| **개인정보 보호** | 로컬 추론 = 기기에서 100% 실행, 클라우드 서비스 사용 시 관련 콘텐츠가 선택한 서비스 제공자에게 전송됩니다. |
-
-> [!TIP]
-> 지원 언어는 선택한 모델에 따라 다릅니다. 위 목록은 참고용입니다.
-
 ## 기능
 
-### 로컬 추론
+### 음성 입력
 
-- **음성 인식**: 로컬 ASR 모델로 음성을 텍스트로 변환합니다.
-- **텍스트 번역**: 로컬 번역 모델로 인식 결과와 텍스트를 번역합니다.
-- **음성 합성**: 설정한 음성 합성 모델로 번역된 음성을 생성합니다.
-- **모델 관리**: 필요에 따라 모델을 설치하고, 컴퓨팅 장치를 선택하고, 모델 게이트웨이에서 모델 기능 및 실행 상태를 관리합니다.
-
-### 클라우드 서비스
-
-| 서비스 또는 인터페이스 | 주요 목적 |
-|---|---|
-| **Alibaba Cloud LiveTranslate** | 엔드투엔드 음성 번역 |
-| **Alibaba Cloud, MiniMax** | 클라우드 음성 인식 |
-| **OpenAI 호환 인터페이스** | 번역 및 텍스트 처리를 위해 호환 가능한 클라우드 언어 모델에 액세스 |
-| **Anthropic** | Anthropic Messages 프로토콜을 사용하여 모델에 액세스 |
-| **Ollama** | Ollama 모델에 액세스 |
-| **무료 번역 서비스** | Microsoft Translator, Google Translate, Index Translate 등 무료 번역 서비스를 사용합니다. |
-
-### 오디오
-
-- **실시간 통역**: 마이크, 시스템 오디오 또는 지정된 애플리케이션에서 소리를 수집하고 실시간 자막 및 번역을 생성합니다.
-- **회의 통역**: 회의에서 양측의 연설을 번역하고, 설정한 오디오 장치를 통해 번역 음성을 재생하거나 전송합니다.
-- **브라우저 자막**: 탭 오디오 또는 시스템 오디오를 사용하여 웹 동영상의 자막을 표시합니다.
-- **플로팅 자막**: 자막을 별도의 창에 표시하고 원문, 번역, 모양을 조정합니다.
-- **기록 및 내보내기**: 실시간 통역 기록 저장, 자막 내보내기, 요청 시 녹음 저장이 가능합니다.
-
-### 인터페이스
-
-- **다국어 인터페이스**: 중국어 간체, 중국어 번체, 영어, 일본어, 한국어를 지원하며, 시스템 언어도 따를 수 있습니다.
-- **워크벤치**: 대화, 텍스트 처리 및 기타 모델 기능 호출을 위해 구성된 모델을 사용합니다.
-- **화면 번역**: 화면이나 창의 텍스트 영역을 선택하면 번역된 내용이 원래 위치에 표시됩니다.
-- **게임 번역**: OCR, Hook 또는 클립보드에서 게임 텍스트를 가져와서 플로팅 창을 통해 번역을 표시합니다.
-- **만화 번역**: 만화를 가져와서 프로젝트에서 인식, 번역, 복원, 조판, 편집을 수행합니다.
-- **용어집**: 용어를 관리하고 지원되는 번역 시나리오에 사용할 용어를 선택합니다.
-
-### 기능 비교
-
-| | 데스크톱 앱 | 브라우저 확장 프로그램 |
-|---|---|---|
-| **기능** | 모델 게이트웨이, 실시간 자막, 회의 통역, 화면 번역, 게임 번역, 만화 번역, 워크벤치, 용어집 | 웹페이지 번역, 동영상 자막, 문서 번역, 서비스 구성, 용어집 |
-| **사용 환경** | 컴퓨터 오디오, 회의 소프트웨어, 화면 콘텐츠, 게임 및 만화 | 웹페이지 및 동영상 |
-
-## 데모
-
-### 데스크톱 앱
+입력란에 커서를 놓고 말하면 음성이 텍스트로 바뀝니다. 말실수나 반복된 표현을 자동으로 고치고 문장을 다듬을 수도 있습니다.
 
 <table width="100%">
   <tr>
-    <td width="50%" align="center" valign="top"><strong>실시간 자막</strong><br><img src="assets/readme-demos/desktop-realtime.gif" alt="실시간 자막 데모"></td>
-    <td width="50%" align="center" valign="top"><strong>양방향 통역</strong><br><img src="assets/readme-demos/desktop-meeting.gif" alt="양방향 통역 데모"></td>
+    <td width="50%" align="center" valign="top"><strong>▶ 음성 입력</strong><br><a href="assets/readme-demos/zh-CN/input.mp4"><img src="assets/readme-demos/zh-CN/input.png" alt="음성 입력 시연"></a></td>
+    <td width="50%" align="center" valign="top"><strong>▶ 자동 문장 다듬기</strong><br><a href="assets/readme-demos/zh-CN/polish.mp4"><img src="assets/readme-demos/zh-CN/polish.png" alt="자동 문장 다듬기 시연"></a></td>
+  </tr>
+</table>
+
+### AI 도우미
+
+말로 번역을 요청하거나 선택한 문장을 고치고 AI에 질문할 수 있습니다. 워크벤치에서는 직접 설정한 모델과 대화할 수 있습니다.
+
+<table width="100%">
+  <tr>
+    <td width="50%" align="center" valign="top"><strong>▶ 음성 번역</strong><br><a href="assets/readme-demos/zh-CN/translate.mp4"><img src="assets/readme-demos/zh-CN/translate.png" alt="음성 번역 시연"></a></td>
+    <td width="50%" align="center" valign="top"><strong>▶ 선택한 문장 고쳐 쓰기</strong><br><a href="assets/readme-demos/zh-CN/edit.mp4"><img src="assets/readme-demos/zh-CN/edit.png" alt="선택한 문장 고쳐 쓰기 시연"></a></td>
   </tr>
   <tr>
-    <td width="50%" align="center" valign="top"><strong>게임 번역</strong><br><img src="assets/readme-demos/desktop-game.gif" alt="게임 번역 데모"></td>
-    <td width="50%" align="center" valign="top"><strong>만화 번역</strong><br><img src="assets/readme-demos/desktop-comic.gif" alt="만화 번역 데모"></td>
+    <td width="50%" align="center" valign="top"><strong>▶ 음성으로 질문하기</strong><br><a href="assets/readme-demos/zh-CN/ask.mp4"><img src="assets/readme-demos/zh-CN/ask.png" alt="음성으로 질문하기 시연"></a></td>
+    <td width="50%" align="center" valign="top"><strong>▶ AI 워크벤치</strong><br><a href="assets/readme-demos/zh-CN/workbench.mp4"><img src="assets/readme-demos/zh-CN/workbench.png" alt="AI 워크벤치 시연"></a></td>
+  </tr>
+</table>
+
+### 실시간 번역
+
+마이크, 시스템 전체 또는 특정 앱의 소리를 실시간으로 번역합니다. 라이브 방송이나 동영상, 온라인 강의를 보면서 화면 위에 뜨는 자막으로 원문과 번역문을 함께 확인하세요.
+
+<table width="100%">
+  <tr>
+    <td width="50%" align="center" valign="top"><strong>▶ 실시간 이중 자막</strong><br><a href="assets/readme-demos/zh-CN/realtime.mp4"><img src="assets/readme-demos/zh-CN/realtime.png" alt="실시간 이중 자막 시연"></a></td>
+    <td width="50%" align="center" valign="top"><strong>▶ 자막 모양과 배치</strong><br><a href="assets/readme-demos/zh-CN/style.mp4"><img src="assets/readme-demos/zh-CN/style.png" alt="자막 모양과 배치 시연"></a></td>
+  </tr>
+</table>
+
+### 회의 통역
+
+모국어로 말하면 상대방에게 번역된 음성이 전달됩니다. 회의나 음성 통화에서 양쪽의 말을 실시간으로 통역합니다.
+
+<table width="100%">
+  <tr>
+    <td width="50%" align="center" valign="top"><strong>▶ 중국어에서 영어로</strong><br><a href="assets/readme-demos/zh-CN/meeting-out.mp4"><img src="assets/readme-demos/zh-CN/meeting-out.png" alt="중국어에서 영어로 시연"></a></td>
+    <td width="50%" align="center" valign="top"><strong>▶ 영어에서 중국어로</strong><br><a href="assets/readme-demos/zh-CN/meeting-in.mp4"><img src="assets/readme-demos/zh-CN/meeting-in.png" alt="영어에서 중국어로 시연"></a></td>
+  </tr>
+</table>
+
+### 게임 번역
+
+실시간 온라인 번역과 오프라인 번역을 지원합니다. 플레이 중에는 Hook, OCR 또는 클립보드로 대사를 번역합니다. 게임 폴더를 불러오면 텍스트를 일괄 번역하고 검토한 뒤 번역된 게임을 내보낼 수 있습니다.
+
+<table width="100%">
+  <tr>
+    <td width="50%" align="center" valign="top"><strong>▶ 실시간 온라인 번역</strong><br><a href="assets/readme-demos/zh-CN/game-live.mp4"><img src="assets/readme-demos/zh-CN/game-live.png" alt="실시간 온라인 번역 시연"></a></td>
+    <td width="50%" align="center" valign="top"><strong>▶ 오프라인 번역</strong><br><a href="assets/readme-demos/zh-CN/game-offline.mp4"><img src="assets/readme-demos/zh-CN/game-offline.png" alt="오프라인 번역 시연"></a></td>
+  </tr>
+</table>
+
+#### 오프라인 번역을 지원하는 게임 엔진
+
+<table width="100%">
+  <tr>
+    <td width="33%"><img src="assets/readme-demos/engines/unity.svg" width="22" height="22" align="absmiddle" alt="">&nbsp; Unity</td>
+    <td width="34%"><img src="assets/readme-demos/engines/unreal-engine.svg" width="22" height="22" align="absmiddle" alt="">&nbsp; Unreal Engine 4 / 5</td>
+    <td width="33%"><img src="assets/readme-demos/engines/godot.svg" width="22" height="22" align="absmiddle" alt="">&nbsp; Godot 3 / 4</td>
+  </tr>
+  <tr>
+    <td width="33%"><img src="assets/readme-demos/engines/wolf-rpg.png" width="22" height="22" align="absmiddle" alt="">&nbsp; WOLF RPG Editor</td>
+    <td width="34%"><img src="assets/readme-demos/engines/smile-game-builder.jpg" width="22" height="22" align="absmiddle" alt="">&nbsp; SMILE GAME BUILDER</td>
+    <td width="33%"><img src="assets/readme-demos/engines/rpg-developer-bakin.png" width="22" height="22" align="absmiddle" alt="">&nbsp; RPG Developer Bakin</td>
+  </tr>
+  <tr>
+    <td width="33%"><img src="assets/readme-demos/engines/tyrano-builder.png" width="22" height="22" align="absmiddle" alt="">&nbsp; TyranoBuilder</td>
+    <td width="34%"><img src="assets/readme-demos/engines/kirikiri.png" width="22" height="22" align="absmiddle" alt="">&nbsp; Kirikiri</td>
+    <td width="33%"><img src="assets/readme-demos/engines/renpy.png" width="22" height="22" align="absmiddle" alt="">&nbsp; Ren'Py</td>
+  </tr>
+  <tr>
+    <td width="33%"><img src="assets/readme-demos/engines/visual-novel-maker.jpg" width="22" height="22" align="absmiddle" alt="">&nbsp; Visual Novel Maker</td>
+    <td width="34%"><img src="assets/readme-demos/engines/choicescript.svg" width="22" height="22" align="absmiddle" alt="">&nbsp; ChoiceScript</td>
+    <td width="33%"><img src="assets/readme-demos/engines/srpg-studio.ico" width="22" height="22" align="absmiddle" alt="">&nbsp; SRPG Studio</td>
+  </tr>
+  <tr>
+    <td width="33%"><img src="assets/readme-demos/engines/rpg-maker-mz.ico" width="22" height="22" align="absmiddle" alt="">&nbsp; RPG Maker</td>
+    <td width="34%"><img src="assets/readme-demos/engines/pixel-game-maker-mv.ico" width="22" height="22" align="absmiddle" alt="">&nbsp; Pixel Game Maker MV</td>
+    <td width="33%"><img src="assets/readme-demos/engines/action-game-maker.svg" width="22" height="22" align="absmiddle" alt="">&nbsp; ACTION GAME MAKER</td>
+  </tr>
+  <tr>
+    <td colspan="3">RPG Maker &emsp;
+      <img src="assets/readme-demos/engines/rpg-maker-2000.png" width="16" height="16" align="absmiddle" alt="">&nbsp;2000&nbsp;/&nbsp;2003&emsp;
+      <img src="assets/readme-demos/engines/rpg-maker-xp.png" width="16" height="16" align="absmiddle" alt="">&nbsp;XP&emsp;
+      <img src="assets/readme-demos/engines/rpg-maker-vx.ico" width="16" height="16" align="absmiddle" alt="">&nbsp;VX&emsp;
+      <img src="assets/readme-demos/engines/rpg-maker-vx-ace.ico" width="16" height="16" align="absmiddle" alt="">&nbsp;VX&nbsp;Ace&emsp;
+      <img src="assets/readme-demos/engines/rpg-maker-mv.ico" width="16" height="16" align="absmiddle" alt="">&nbsp;MV&emsp;
+      <img src="assets/readme-demos/engines/rpg-maker-mz.ico" width="16" height="16" align="absmiddle" alt="">&nbsp;MZ&emsp;
+      <img src="assets/readme-demos/engines/rpg-maker-unite.jpg" width="16" height="16" align="absmiddle" alt="">&nbsp;Unite
+    </td>
+  </tr>
+</table>
+
+> 게임 버전과 리소스 패키징 방식에 따라 번역할 수 있는 텍스트의 범위가 달라집니다.
+
+### 파일 번역
+
+동영상, 녹음 파일, 문서나 만화를 끌어다 놓으면 번역이 시작됩니다. 번역문을 검토하고 수정한 뒤 원하는 형식으로 내보낼 수 있습니다.
+
+<table width="100%">
+  <tr>
+    <td width="50%" align="center" valign="top"><strong>▶ 동영상 번역</strong><br><a href="assets/readme-demos/zh-CN/video.mp4"><img src="assets/readme-demos/zh-CN/video.png" alt="동영상 번역 시연"></a></td>
+    <td width="50%" align="center" valign="top"><strong>▶ 녹음 번역</strong><br><a href="assets/readme-demos/zh-CN/audio.mp4"><img src="assets/readme-demos/zh-CN/audio.png" alt="녹음 번역 시연"></a></td>
+  </tr>
+  <tr>
+    <td width="50%" align="center" valign="top"><strong>▶ 문서 번역</strong><br><a href="assets/readme-demos/zh-CN/document.mp4"><img src="assets/readme-demos/zh-CN/document.png" alt="문서 번역 시연"></a></td>
+    <td width="50%" align="center" valign="top"><strong>▶ 만화 번역</strong><br><a href="assets/readme-demos/zh-CN/comic.mp4"><img src="assets/readme-demos/zh-CN/comic.png" alt="만화 번역 시연"></a></td>
+  </tr>
+  <tr>
+    <td width="50%" align="center" valign="top"><strong>▶ 자막 번역 및 교정</strong><br><a href="assets/readme-demos/zh-CN/subtitle.mp4"><img src="assets/readme-demos/zh-CN/subtitle.png" alt="자막 번역 및 교정 시연"></a></td>
+    <td width="50%" align="center" valign="top"><strong>▶ 동영상 더빙</strong><br><a href="assets/readme-demos/zh-CN/dub.mp4"><img src="assets/readme-demos/zh-CN/dub.png" alt="동영상 더빙 시연"></a></td>
+  </tr>
+</table>
+
+#### 지원 파일 형식
+
+| 유형 | 가져오기 | 내보내기 |
+| :--- | :--- | :--- |
+| 동영상 | MP4, MKV, MOV, AVI, WebM, FLV, M4V, MPEG, MPG, TS, WMV | MP4, MKV, MOV |
+| 녹음 | MP3, WAV, M4A, AAC, FLAC, OGG, Opus, WMA, AIFF, WebM, AMR | TXT, SRT, VTT, Markdown |
+| 자막 | SRT, VTT, ASS, SSA, SBV, LRC | SRT, VTT, ASS, SSA, SBV, LRC, TXT |
+| 문서 | PDF, DOCX, XLSX, PPTX, ODT, ODS, ODP, EPUB, RTF | 원본 형식 또는 TXT |
+| 텍스트 | TXT, Markdown, CSV, TSV, HTML, XML, JSON, YAML, PO, XLIFF, TeX 등 | 원본 형식 또는 TXT |
+| 만화 | 이미지, 이미지 폴더, PDF, ZIP, CBZ, EPUB, MOBI, AZW, AZW3 | PNG, JPG, ZIP, CBZ, PDF, JSON, LabelPlus |
+
+### 화면 번역
+
+화면에서 글자가 있는 영역을 선택하면 그 자리에 번역문이 표시됩니다. 연속 번역을 켜면 화면의 글자가 바뀔 때마다 번역문이 갱신됩니다.
+
+<table width="100%">
+  <tr>
+    <td width="50%" align="center" valign="top"><strong>▶ 영역 선택 번역</strong><br><a href="assets/readme-demos/zh-CN/screen.mp4"><img src="assets/readme-demos/zh-CN/screen.png" alt="영역 선택 번역 시연"></a></td>
+    <td width="50%" align="center" valign="top"><strong>▶ 연속 번역</strong><br><a href="assets/readme-demos/zh-CN/continuous.mp4"><img src="assets/readme-demos/zh-CN/continuous.png" alt="연속 번역 시연"></a></td>
+  </tr>
+</table>
+
+### 통역 기록
+
+녹음을 들으면서 원문과 번역 자막을 편집하세요. AI로 회의 내용과 결정 사항, 할 일을 정리하거나 기록을 텍스트 또는 자막 파일로 내보낼 수 있습니다.
+
+<table width="100%">
+  <tr>
+    <td width="50%" align="center" valign="top"><strong>▶ 녹음 재생 및 자막 편집</strong><br><a href="assets/readme-demos/zh-CN/records.mp4"><img src="assets/readme-demos/zh-CN/records.png" alt="녹음 재생 및 자막 편집 시연"></a></td>
+    <td width="50%" align="center" valign="top"><strong>▶ AI 회의록</strong><br><a href="assets/readme-demos/zh-CN/minutes.mp4"><img src="assets/readme-demos/zh-CN/minutes.png" alt="AI 회의록 시연"></a></td>
   </tr>
 </table>
 
 ### 브라우저 확장 프로그램
 
+웹페이지와 문서의 원문과 번역문을 나란히 읽고, 선택한 문장을 번역하거나 두 언어로 자막을 볼 수 있습니다. 확장 프로그램에서 온라인 번역 서비스를 직접 이용하거나 데스크톱 앱에 연결해 로컬 모델을 사용할 수 있습니다.
+
 <table width="100%">
   <tr>
-    <td colspan="2" align="center" valign="top"><strong>웹페이지 번역</strong><br><img src="assets/readme-demos/browser-webpage.gif" alt="웹페이지 번역 데모" width="680"></td>
+    <td width="50%" align="center" valign="top"><strong>▶ 웹페이지 번역</strong><br><a href="assets/readme-demos/zh-CN/web.mp4"><img src="assets/readme-demos/zh-CN/web.png" alt="웹페이지 번역 시연"></a></td>
+    <td width="50%" align="center" valign="top"><strong>▶ 선택한 텍스트 번역</strong><br><a href="assets/readme-demos/zh-CN/select.mp4"><img src="assets/readme-demos/zh-CN/select.png" alt="선택한 텍스트 번역 시연"></a></td>
   </tr>
   <tr>
-    <td width="50%" align="center" valign="top"><strong>동영상 자막</strong><br><img src="assets/readme-demos/browser-video.gif" alt="동영상 자막 데모"></td>
-    <td width="50%" align="center" valign="top"><strong>문서 번역</strong><br><img src="assets/readme-demos/browser-document.gif" alt="문서 번역 데모"></td>
+    <td width="50%" align="center" valign="top"><strong>▶ 동영상 자막</strong><br><a href="assets/readme-demos/zh-CN/browser-video.mp4"><img src="assets/readme-demos/zh-CN/browser-video.png" alt="동영상 자막 시연"></a></td>
+    <td width="50%" align="center" valign="top"><strong>▶ 문서 번역</strong><br><a href="assets/readme-demos/zh-CN/browserpdf.mp4"><img src="assets/readme-demos/zh-CN/browserpdf.png" alt="문서 번역 시연"></a></td>
   </tr>
 </table>
 
-### 소스에서 빌드
+## 작동 방식
 
-개발 환경은 Node.js 24, npm 11 및 Python 3.12를 사용합니다.
+```mermaid
+graph LR
+    A["오디오<br/>마이크 · 시스템 소리 · 녹음"] --> B["Nola Translator"]
+    H["텍스트 및 이미지<br/>화면 · 게임 · 파일"] --> B
+    I["브라우저 확장 프로그램<br/>웹페이지 · 자막 · 문서"] -->|데스크톱 앱 연결| B
+    I -->|직접 사용| D["클라우드 서비스"]
+    B --> D
+    B --> E["로컬 모델"]
+    D --> F["이중 자막 · 번역문 · 번역 음성"]
+    E --> F
+```
 
-```powershell
+| 항목 | 지원 범위 |
+| :--- | :--- |
+| **로컬 모델** | [가져올 수 있는 모델 리소스 375개](src/shared/model-import-catalog.json) 중 음성 인식 77개, 번역 199개, 음성 합성 59개, 이미지 처리 40개를 지원합니다. 직접 준비한 모델도 가져올 수 있습니다. |
+| **클라우드 서비스** | Alibaba Cloud, OpenAI, Anthropic, Gemini, DeepSeek, MiniMax, Xiaomi MiMo, Microsoft Translator, Google 번역, Index Translate 등 |
+| **사용자 지정 연결** | OpenAI 호환 API, Anthropic Messages, Ollama 등 |
+| **실행 환경** | CPU, CUDA, DirectML, Vulkan 등 |
+| **지원 플랫폼** | Windows, macOS, Linux, Chrome, Edge, Firefox |
+| **개인정보 보호** | 로컬 모델은 기기에서 추론을 실행합니다. 클라우드 서비스를 사용하면 처리할 내용이 선택한 서비스 제공업체로 전송됩니다. |
+
+> 리소스 수에는 정밀도, 양자화 방식, 실행 형식이 다른 버전이 포함됩니다. 지원 언어와 하드웨어 가속 방식은 모델과 실행 환경에 따라 다릅니다.
+
+## 기능 비교
+
+데스크톱 앱에서는 모든 번역 도구와 로컬 모델 관리 기능을 이용할 수 있습니다. 확장 프로그램은 단독으로 사용하거나 데스크톱 앱에 연결해 로컬 모델을 사용할 수 있습니다.
+
+| 기능 | 데스크톱 앱 | 브라우저 확장 프로그램 |
+| :--- | :---: | :---: |
+| 음성 입력 | ✓ | — |
+| AI 도우미 | ✓ | — |
+| 실시간 번역 | ✓ | ✓ |
+| 회의 통역 | ✓ | — |
+| 게임 번역 | ✓ | — |
+| 동영상 자막 | ✓ | ✓ |
+| 녹음 번역 | ✓ | — |
+| 문서 번역 | ✓ | ✓ |
+| 만화 번역 | ✓ | — |
+| 화면 번역 | ✓ | — |
+| 웹페이지 번역 | — | ✓ |
+| 선택한 텍스트 번역 | — | ✓ |
+| 로컬 모델 | ✓ | 데스크톱 앱 연결 |
+| 클라우드 서비스 | ✓ | ✓ |
+| 사용자 지정 API | ✓ | ✓ |
+| 용어집 | ✓ | ✓ |
+
+> 운영체제, 브라우저, 선택한 모델에 따라 일부 기능이 제한됩니다. 게임 Hook은 Windows에서만 지원됩니다.
+
+## 소스에서 빌드
+
+```bash
 git clone https://github.com/CerealAxis/Nola-Translator.git
 cd Nola-Translator
 npm ci
-npm run dev       # 개발
-npm run build     # 데스크톱 앱 빌드
+npm run dev        # 개발 환경 시작
+npm run build      # 데스크톱 앱 빌드
+
+npm run dist:win   # Windows
+npm run dist:mac   # macOS
+npm run dist:linux # Linux
 ```
+
+브라우저 확장 프로그램의 개발 및 빌드 방법은 별도의 [Nola Extension](https://github.com/CerealAxis/Nola-Extension) 저장소를 참고하세요.
 
 ## 기여하기
 
