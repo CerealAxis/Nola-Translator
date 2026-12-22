@@ -1,5 +1,5 @@
 import { spawnSync } from 'node:child_process'
-import { existsSync, statSync, writeFileSync } from 'node:fs'
+import { existsSync, readFileSync, statSync, writeFileSync } from 'node:fs'
 import { delimiter, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { createRequire } from 'node:module'
@@ -32,22 +32,23 @@ const args = process.argv.slice(2)
 if (['build', 'dev'].includes(args[0])) {
   const dev = args[0] === 'dev'
   const modified = path => statSync(resolve(cwd, path), { throwIfNoEntry: false })?.mtimeMs ?? 0
-  function prepare(script, output, ...inputs) {
-    const built = modified('build/' + output)
+  function prepare(script, outputs, ...inputs) {
+    const built = Math.min(...[].concat(outputs).map(output => modified('build/' + output)))
     if (dev && built && [script, ...inputs].every(path => modified(path) <= built)) return
     if (script.endsWith('.ps1')) run('powershell', ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', script])
     else run(process.execPath, [script])
   }
   if (win) {
-    prepare('scripts/build-game-easyrpg.mjs', 'game-easyrpg/Launcher.exe', 'src/host/game/offline_launcher.rs')
-    run(process.execPath, ['scripts/build-game-rgss.mjs'])
+    prepare('scripts/build-game-easyrpg.mjs', ['game-easyrpg/Launcher.exe', 'game-easyrpg/download.json'],
+      'src/host/game/offline_launcher.rs')
+    prepare('scripts/build-game-rgss.mjs', ['game-rgss/mkxp-z.i686.exe', 'game-rgss/download.json'])
     prepare('scripts/build-game-hook.ps1', 'game-hook/manifest.json',
       'native/game-hook/main.cpp', 'native/game-hook/advanced.h', 'native/game-hook/CMakeLists.txt')
   }
   prepare(win ? 'scripts/build-game-unity.ps1' : 'scripts/build-game-unity.mjs',
-    'game-unity/mono-x64/manifest.json', 'native/game-unity/prebuilt/source.git-blob',
+    ['game-unity/mono-x64/manifest.json', 'game-unity/downloads.json'], 'native/game-unity/prebuilt/source.git-blob',
     'native/game-unity/NolaUnityTranslation.cs', 'native/game-unity/libraries.json')
-  run(process.execPath, ['scripts/build-game-component.mjs', ...(dev ? ['--dev'] : [])])
+  run(process.execPath, ['scripts/build-game-component.mjs'])
 }
 if (['audio', 'build', 'dev'].includes(args[0])) {
   run('cargo', ['build', '--locked', '--release', '--manifest-path', 'native/audio-resample/Cargo.toml'])
@@ -56,10 +57,12 @@ if (args[0] === 'build') {
   run(process.execPath, ['scripts/build-python.mjs'])
   run(process.execPath, ['scripts/build-browser-host.mjs'])
   if (!win) run(process.execPath, ['scripts/build-screen-target.mjs'])
+  const game = JSON.parse(readFileSync(resolve(cwd, 'build/game-component.json'), 'utf8'))
   const resources = {
     './artifacts/tauri-base/engine/dist/NolaPythonEngine/': 'engine/',
     './build/tray.png': 'tray.png',
     './build/game-component.json': 'game-component.json',
+    ...Object.fromEntries(game.files.map(({ path }) => ['./build/' + path, path])),
     ...(win ? {
       './artifacts/browser-host/NolaBrowserHost.exe': 'browser/NolaBrowserHost.exe',
       './build/icon.ico': 'icon.ico',

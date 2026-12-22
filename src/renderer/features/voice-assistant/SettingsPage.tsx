@@ -1,5 +1,5 @@
 import { useMemo } from 'react'
-import { Mic, RotateCcw, ShieldCheck } from 'lucide-react'
+import { RotateCcw, ShieldCheck } from 'lucide-react'
 import { useAvailableModels } from '@/available-models'
 import { liveText } from '@/i18n/live-translation'
 import { migrateLegacyVoice } from '../../../shared/tts/migration'
@@ -15,7 +15,7 @@ import { FieldGroup } from '@/components/ui/field'
 import { Textarea } from '@/components/ui/textarea'
 import { TtsVoiceSelector } from '@/components/tts/TtsVoiceSelector'
 import { useI18n } from '@/i18n'
-import { settingsPath, useRoute } from '@/routes'
+import { useRoute } from '@/routes'
 import { stores, useStore } from '@/store'
 import { LANGUAGE_CODES } from '../../../shared/languages'
 import { followGatewayBinding } from '../../../shared/model-policy'
@@ -40,7 +40,7 @@ import './settings.css'
 
 export default function SettingsPage() {
   const { language, t } = useI18n()
-  const { navigate, voicePage = 'input' } = useRoute()
+  const { voicePage = 'input' } = useRoute()
   const l = assistantLabels(language)
   const app = useStore(stores.settings, state => state.settings)
   const resources = useStore(stores.models, state => state.resources)
@@ -79,13 +79,9 @@ export default function SettingsPage() {
   }
   const task = section === 'translate' || section === 'edit' || section === 'ask' ? section : undefined
   const demoAction = task ?? 'input'
-  const shortcut = (action: Action) => <SettingsShortcut action={action} bindings={bindings} change={change} />
+  const shortcut = (action: Action) => <SettingsShortcut key={action} action={action} bindings={bindings} change={change} />
   const title = section === 'input' ? t('workbench.voiceInput') : l[section]
-  const link = section === 'input' ? (
-    <Button variant="secondary" onClick={() => navigate(settingsPath('audio'))}>
-      <Mic data-icon="inline-start" />{t('settings.audioDevicesGroup')}
-    </Button>
-  ) : section === 'edit' || section === 'ask' ? (
+  const link = section === 'edit' || section === 'ask' ? (
     <Dialog>
       <DialogTrigger render={<Button variant="secondary" />}>
         <ShieldCheck data-icon="inline-start" />{l.access}

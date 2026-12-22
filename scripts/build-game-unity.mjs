@@ -38,10 +38,8 @@ async function add(path, bytes) {
   files.push({ path, sha256: sha256(bytes) });
 }
 
-const zip = await download(
-  `https://github.com/BepInEx/BepInEx/releases/download/v5.4.23.3/BepInEx_${os}_x64_5.4.23.3.zip`,
-  digest,
-);
+const url = `https://github.com/BepInEx/BepInEx/releases/download/v5.4.23.3/BepInEx_${os}_x64_5.4.23.3.zip`;
+const zip = await download(url, digest);
 const reader = new ZipReader(new Uint8ArrayReader(zip));
 try {
   for (const entry of await reader.getEntries()) {
@@ -58,3 +56,6 @@ await add('BepInEx/Nola-BepInEx-LICENSE.txt', await download(
 ));
 await add('BepInEx/plugins/Nola.GameUnity.dll', await readFile(join(unity, 'prebuilt/mono-x64/Nola.GameUnity.dll')));
 await writeFile(join(target, 'manifest.json'), JSON.stringify({ version: 1, variant: 'mono-x64', files }, null, 2));
+await writeFile(join(target, '../downloads.json'), JSON.stringify({
+  'mono-x64': { url, bytes: zip.length, sha256: digest },
+}));

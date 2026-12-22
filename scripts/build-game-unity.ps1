@@ -70,16 +70,24 @@ if ($compile) {
 }
 
 try {
+  $downloads = [ordered]@{}
   $libraries = Get-Content -LiteralPath (Join-Path $repo 'native/game-unity/libraries.json') -Raw | ConvertFrom-Json
   $libraryDir = New-Item -ItemType Directory -Path (Join-Path $stage 'unity-libs')
   foreach ($library in $libraries.PSObject.Properties) {
     $name = "$($library.Name).zip"
-    $zip = Get-ReleaseFile "unity-$name" "https://unity.bepinex.dev/libraries/$name" $library.Value
+    $url = "https://unity.bepinex.dev/libraries/$name"
+    $zip = Get-ReleaseFile "unity-$name" $url $library.Value
     Copy-Item -LiteralPath $zip -Destination (Join-Path $libraryDir.FullName $name)
+    $downloads["unity-libs/$name"] = @{
+      url = $url; sha256 = $library.Value.ToLowerInvariant(); bytes = (Get-Item -LiteralPath $zip).Length
+    }
   }
   foreach ($variant in $variants.Keys) {
     $release = $variants[$variant]
     $zip = Get-ReleaseFile $release[0] $release[1] $release[2]
+    $downloads[$variant] = @{
+      url = $release[1]; sha256 = $release[2].ToLowerInvariant(); bytes = (Get-Item -LiteralPath $zip).Length
+    }
     $target = Join-Path $stage $variant
     [IO.Compression.ZipFile]::ExtractToDirectory($zip, $target)
     $releaseNotes = Join-Path $target 'changelog.txt'
@@ -124,6 +132,7 @@ try {
     $manifest = @{ version = 1; variant = $variant; files = $files } | ConvertTo-Json -Depth 4
     [IO.File]::WriteAllText((Join-Path $target 'manifest.json'), $manifest)
   }
+  [IO.File]::WriteAllText((Join-Path $stage 'downloads.json'), ($downloads | ConvertTo-Json -Depth 3))
   if (Test-Path -LiteralPath $output) {
     if ((Resolve-Path -LiteralPath $output).Path -ne $output -or (Get-Item -LiteralPath $output).Attributes -band [IO.FileAttributes]::ReparsePoint) {
       throw 'Unexpected Unity bundle output path'

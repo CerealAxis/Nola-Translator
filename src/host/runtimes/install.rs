@@ -123,18 +123,27 @@ pub(crate) async fn download_component(
     part: &Value,
     mut report: impl FnMut(u64, u64),
 ) -> Result<()> {
-    let client = download_client(&network(app))?;
+    let settings = network(app);
+    let client = download_client(&settings)?;
     let total = part["bytes"].as_u64().ok_or("invalidPackage")?;
-    download(
-        &client,
-        url,
-        path,
-        part,
-        0,
-        total,
-        |_, current, total, _| report(current, total),
-    )
-    .await
+    let mut result = Err("failed".into());
+    for source in urls(url, &settings) {
+        result = download(
+            &client,
+            &source,
+            path,
+            part,
+            0,
+            total,
+            |_, current, total, _| report(current, total),
+        )
+        .await;
+        if result.is_ok() {
+            return result;
+        }
+        let _ = tokio::fs::remove_file(path).await;
+    }
+    result
 }
 
 pub(super) async fn fetch(app: &AppHandle, entry: &Entry, folder: &Path) -> Result<()> {

@@ -1,7 +1,7 @@
-//! The installer supplies the trusted file list. Only download the platform archive on demand.
+//! Installs the platform's game tools from bundled files and pinned upstream downloads.
 use super::*;
 use serde::Deserialize;
-use std::io::{Read, Write};
+use std::{collections::HashSet, io::Read};
 use tokio::sync::Mutex as AsyncMutex;
 
 const INVALID: &str = "gameComponentInvalid";
@@ -10,11 +10,28 @@ static INSTALL: AsyncMutex<()> = AsyncMutex::const_new(());
 
 #[derive(Deserialize)]
 struct Package {
-    version: String,
-    file: String,
+    format: u8,
+    files: Vec<Entry>,
+    downloads: Vec<Download>,
+}
+
+#[derive(Deserialize)]
+struct Download {
+    kind: ArchiveKind,
+    url: String,
     bytes: u64,
     sha256: String,
     files: Vec<Entry>,
+}
+
+#[derive(Deserialize)]
+enum ArchiveKind {
+    #[serde(rename = "file")]
+    File,
+    #[serde(rename = "zip")]
+    Zip,
+    #[serde(rename = "7z")]
+    SevenZip,
 }
 
 #[derive(Deserialize)]
@@ -23,6 +40,21 @@ struct Entry {
     bytes: u64,
     sha256: String,
     executable: bool,
+    member: Option<String>,
+}
+
+enum Source {
+    Installed(PathBuf),
+    Archive(PathBuf),
+    Missing,
+}
+
+impl Package {
+    fn entries(&self) -> impl Iterator<Item = &Entry> {
+        self.files
+            .iter()
+            .chain(self.downloads.iter().flat_map(|download| &download.files))
+    }
 }
 
 fn resources(app: &AppHandle) -> Result<PathBuf, String> {
@@ -33,137 +65,266 @@ fn resources(app: &AppHandle) -> Result<PathBuf, String> {
     }
 }
 
-fn package(app: &AppHandle) -> Result<Package, String> {
-    let path = resources(app)?.join("game-component.json");
-    let pkg: Package =
-        serde_json::from_reader(fs::File::open(path).map_err(|_| INVALID)?).map_err(|_| INVALID)?;
-    let platform = match (std::env::consts::OS, std::env::consts::ARCH) {
-        ("windows", "x86_64") => "Windows-x64",
-        ("linux", "x86_64") => "Linux-x64",
-        ("macos", "x86_64") => "macOS-x64",
-        ("macos", "aarch64") => "macOS-arm64",
-        _ => return Err(INVALID.into()),
-    };
-    let version = app.package_info().version.to_string();
-    if pkg.version != version
-        || pkg.file != format!("Nola-Translator-{version}-{platform}-Game.zip")
-        || pkg.sha256.len() != 64
-        || !pkg.sha256.bytes().all(|b| b.is_ascii_hexdigit())
-        || pkg.bytes == 0
+fn valid_hash(hash: &str) -> bool {
+    hash.len() == 64 && hash.bytes().all(|byte| byte.is_ascii_hexdigit())
+}
+
+fn valid_path(path: &str) -> bool {
+    !path.contains(['\\', ':', '\0'])
+        && path.split('/').all(|part| !matches!(part, "" | "." | ".."))
+}
+
+fn package(app: &AppHandle) -> Result<(Package, PathBuf), String> {
+    let data = fs::read(resources(app)?.join("game-component.json")).map_err(|_| INVALID)?;
+    let pkg: Package = serde_json::from_slice(&data).map_err(|_| INVALID)?;
+    let mut paths = HashSet::new();
+    if pkg.format != 1
         || pkg.files.is_empty()
-        || pkg.files.iter().any(|file| {
+        || pkg.downloads.is_empty()
+        || pkg.downloads.iter().any(|download| {
+            download.bytes == 0
+                || !valid_hash(&download.sha256)
+                || !download.url.starts_with("https://")
+                || download.files.is_empty()
+                || match download.kind {
+                    ArchiveKind::File => {
+                        download.files.len() != 1
+                            || download.files[0].bytes != download.bytes
+                            || download.files[0].sha256 != download.sha256
+                            || download.files[0].member.is_some()
+                    }
+                    ArchiveKind::Zip | ArchiveKind::SevenZip => download
+                        .files
+                        .iter()
+                        .any(|item| !item.member.as_deref().is_some_and(valid_path)),
+                }
+        })
+        || pkg.entries().any(|file| {
             !file.path.starts_with("game-")
-                || file.path.contains(['\\', ':'])
-                || file
-                    .path
-                    .split('/')
-                    .any(|part| matches!(part, "" | "." | ".."))
+                || !valid_path(&file.path)
+                || !valid_hash(&file.sha256)
+                || !paths.insert(&file.path)
         })
     {
         return Err(INVALID.into());
     }
-    Ok(pkg)
+    let root = crate::runtimes::directory(&app.state::<Desktop>().storage)
+        .join("game-components")
+        .join(format!("{:x}", Sha256::digest(data)));
+    Ok((pkg, root))
 }
 
 pub(super) fn file_info(app: &AppHandle, path: &str) -> Result<(u64, String), String> {
-    package(app)?
-        .files
-        .into_iter()
-        .find(|f| f.path == path)
-        .map(|f| (f.bytes, f.sha256))
-        .ok_or_else(|| INVALID.into())
+    let (pkg, _) = package(app)?;
+    let entry = pkg
+        .entries()
+        .find(|entry| entry.path == path)
+        .ok_or(INVALID)?;
+    Ok((entry.bytes, entry.sha256.clone()))
 }
 
 pub(super) fn available(app: &AppHandle, path: &str) -> bool {
     file_info(app, path).is_ok()
 }
 
-fn target(app: &AppHandle, pkg: &Package) -> PathBuf {
-    crate::runtimes::directory(&app.state::<Desktop>().storage)
-        .join("game-components")
-        .join(&pkg.sha256)
-}
-
 pub(super) fn directory(app: &AppHandle) -> Result<PathBuf, String> {
-    Ok(target(app, &package(app)?))
+    package(app).map(|(_, root)| root)
 }
 
-fn verified(root: &Path, pkg: &Package) -> bool {
-    if !root
-        .symlink_metadata()
-        .is_ok_and(|meta| meta.is_dir() && !offline::linked(&meta))
-    {
+fn matches_file(path: &Path, bytes: u64, sha256: &str, executable: bool) -> bool {
+    let Ok(meta) = path.symlink_metadata() else {
         return false;
-    }
-    pkg.files.iter().all(|item| {
-        let path = root.join(&item.path);
-        let Ok(meta) = path.symlink_metadata() else {
-            return false;
-        };
+    };
+    if executable {
         #[cfg(unix)]
-        if item.executable {
+        {
             use std::os::unix::fs::PermissionsExt;
             if meta.permissions().mode() & 0o100 == 0 {
                 return false;
             }
         }
-        meta.is_file()
-            && !offline::linked(&meta)
-            && meta.len() == item.bytes
-            && digest(&path).is_ok_and(|hash| hash == item.sha256)
-    })
+    }
+    meta.is_file()
+        && !offline::linked(&meta)
+        && meta.len() == bytes
+        && digest(path).is_ok_and(|hash| hash == sha256)
+}
+
+fn verified<'a>(root: &Path, entries: impl IntoIterator<Item = &'a Entry>) -> bool {
+    root.symlink_metadata()
+        .is_ok_and(|meta| meta.is_dir() && !offline::linked(&meta))
+        && entries.into_iter().all(|item| {
+            matches_file(
+                &root.join(&item.path),
+                item.bytes,
+                &item.sha256,
+                item.executable,
+            )
+        })
+}
+
+fn available_sources(pkg: &Package, base: &Path) -> Vec<Source> {
+    let installed: Vec<_> = fs::read_dir(base)
+        .into_iter()
+        .flatten()
+        .filter_map(Result::ok)
+        .filter(|entry| entry.file_name().to_str().is_some_and(valid_hash))
+        .map(|entry| entry.path())
+        .collect();
+    let cache = base.join("downloads");
+    pkg.downloads
+        .iter()
+        .map(|download| {
+            if let Some(root) = installed
+                .iter()
+                .find(|root| verified(root, &download.files))
+            {
+                return Source::Installed(root.clone());
+            }
+            let archive = cache.join(&download.sha256);
+            if matches_file(&archive, download.bytes, &download.sha256, false) {
+                return Source::Archive(archive);
+            }
+            Source::Missing
+        })
+        .collect()
+}
+
+fn missing_bytes(pkg: &Package, sources: &[Source]) -> u64 {
+    pkg.downloads
+        .iter()
+        .zip(sources)
+        .filter(|(_, source)| matches!(source, Source::Missing))
+        .fold(0u64, |bytes, (download, _)| {
+            bytes.saturating_add(download.bytes)
+        })
 }
 
 pub(super) async fn status(app: &AppHandle) -> Reply {
-    let pkg = package(app)?;
-    let root = target(app, &pkg);
+    let (pkg, root) = package(app)?;
     tokio::task::spawn_blocking(move || {
-        Ok(json!({"ready":verified(&root, &pkg), "bytes":pkg.bytes}))
+        let ready = verified(&root, pkg.entries());
+        let bytes = if ready {
+            0
+        } else {
+            missing_bytes(
+                &pkg,
+                &available_sources(&pkg, root.parent().ok_or(INVALID)?),
+            )
+        };
+        Ok(json!({"ready":ready, "bytes":bytes}))
     })
     .await
     .map_err(err)?
 }
 
-fn install(archive: &Path, target: &Path, pkg: &Package, staging: &Path) -> Result<(), String> {
-    let archive = fs::File::open(archive).map_err(err)?;
-    let mut zip = zip::ZipArchive::new(archive).map_err(|_| INVALID)?;
-    if zip.len() != pkg.files.len() {
+fn write_file(root: &Path, item: &Entry, input: &mut dyn Read) -> Result<(), String> {
+    let path = root.join(&item.path);
+    fs::create_dir_all(path.parent().ok_or(INVALID)?).map_err(err)?;
+    let mut output = fs::File::create_new(path).map_err(err)?;
+    let bytes =
+        std::io::copy(&mut input.take(item.bytes.saturating_add(1)), &mut output).map_err(err)?;
+    if bytes != item.bytes {
         return Err(INVALID.into());
     }
-    let ready = staging.join("ready");
-    for item in &pkg.files {
-        // Output paths come only from the installed manifest, never from a ZIP entry.
-        let mut input = zip.by_name(&item.path).map_err(|_| INVALID)?;
-        if input.size() != item.bytes || !input.is_file() {
-            return Err(INVALID.into());
-        }
-        let path = ready.join(&item.path);
-        fs::create_dir_all(path.parent().ok_or(INVALID)?).map_err(err)?;
-        let mut output = fs::File::create_new(&path).map_err(err)?;
-        std::io::copy(
-            &mut input.by_ref().take(item.bytes.saturating_add(1)),
-            &mut output,
-        )
-        .map_err(err)?;
-        output.flush().map_err(err)?;
-        if item.executable {
-            #[cfg(unix)]
+    #[cfg(unix)]
+    if item.executable {
+        use std::os::unix::fs::PermissionsExt;
+        output
+            .set_permissions(fs::Permissions::from_mode(0o755))
+            .map_err(err)?;
+    }
+    Ok(())
+}
+
+fn copy_files(from: &Path, to: &Path, entries: &[Entry]) -> Result<(), String> {
+    for item in entries {
+        write_file(
+            to,
+            item,
+            &mut fs::File::open(from.join(&item.path)).map_err(err)?,
+        )?;
+    }
+    Ok(())
+}
+
+#[cfg(windows)]
+fn unpack_7z(archive: &Path, root: &Path, files: &[Entry]) -> Result<(), String> {
+    use sevenz_rust2::{ArchiveReader, Error, Password};
+    let mut archive = ArchiveReader::open(archive, Password::empty()).map_err(err)?;
+    archive
+        .for_each_entries(|entry, input| {
+            if let Some(item) = files
+                .iter()
+                .find(|item| item.member.as_deref() == Some(entry.name()))
             {
-                use std::os::unix::fs::PermissionsExt;
-                output
-                    .set_permissions(fs::Permissions::from_mode(0o755))
-                    .map_err(err)?;
+                if entry.is_directory() || entry.size() != item.bytes {
+                    return Err(Error::Other(INVALID.into()));
+                }
+                write_file(root, item, input).map_err(|error| Error::Other(error.into()))?;
+            } else {
+                // Solid archives share a stream between entries.
+                std::io::copy(input, &mut std::io::sink()).map_err(Error::from)?;
             }
+            Ok(true)
+        })
+        .map_err(err)
+}
+
+fn unpack(archive: &Path, root: &Path, download: &Download) -> Result<(), String> {
+    if !matches_file(archive, download.bytes, &download.sha256, false) {
+        return Err(INVALID.into());
+    }
+    match download.kind {
+        ArchiveKind::File => write_file(
+            root,
+            &download.files[0],
+            &mut fs::File::open(archive).map_err(err)?,
+        ),
+        ArchiveKind::Zip => {
+            let mut zip =
+                zip::ZipArchive::new(fs::File::open(archive).map_err(err)?).map_err(err)?;
+            for item in &download.files {
+                let mut input = zip
+                    .by_name(item.member.as_deref().ok_or(INVALID)?)
+                    .map_err(err)?;
+                if !input.is_file() || input.is_symlink() || input.size() != item.bytes {
+                    return Err(INVALID.into());
+                }
+                write_file(root, item, &mut input)?;
+            }
+            Ok(())
+        }
+        ArchiveKind::SevenZip => {
+            #[cfg(windows)]
+            return unpack_7z(archive, root, &download.files);
+            #[cfg(not(windows))]
+            Err(INVALID.into())
         }
     }
-    if !verified(&ready, pkg) {
+}
+
+fn install(
+    resources: &Path,
+    target: &Path,
+    pkg: &Package,
+    sources: &[Source],
+    staging: &Path,
+) -> Result<(), String> {
+    let ready = staging.join("ready");
+    copy_files(resources, &ready, &pkg.files)?;
+    for (download, source) in pkg.downloads.iter().zip(sources) {
+        match source {
+            Source::Installed(path) => copy_files(path, &ready, &download.files)?,
+            Source::Archive(path) => unpack(path, &ready, download)?,
+            Source::Missing => return Err(INVALID.into()),
+        }
+    }
+    if !verified(&ready, pkg.entries()) {
         return Err(INVALID.into());
     }
     if !target.exists() {
         return fs::rename(ready, target).map_err(err);
-    }
-    if verified(target, pkg) {
-        return Ok(());
     }
     let backup = staging.join("damaged");
     fs::rename(target, &backup).map_err(err)?;
@@ -174,29 +335,28 @@ fn install(archive: &Path, target: &Path, pkg: &Package, staging: &Path) -> Resu
     Ok(())
 }
 
-async fn prepare(app: &AppHandle, pkg: Package, root: PathBuf) -> Result<(), String> {
+async fn prepare(
+    app: &AppHandle,
+    pkg: Package,
+    root: PathBuf,
+    mut sources: Vec<Source>,
+) -> Result<(), String> {
     let base = root.parent().ok_or(INVALID)?;
-    fs::create_dir_all(base).map_err(err)?;
+    let cache = base.join("downloads");
+    fs::create_dir_all(&cache).map_err(err)?;
     let stage = tempfile::tempdir_in(base).map_err(err)?;
-    let local = resources(app)?.join(&pkg.file);
-    let archive = if local.is_file() {
-        let expected = pkg.sha256.clone();
-        tokio::task::spawn_blocking(move || {
-            if digest(&local)? != expected {
-                return Err(INVALID.to_owned());
-            }
-            Ok(local)
-        })
-        .await
-        .map_err(err)??
-    } else {
-        let path = stage.path().join("component.zip");
-        let url = format!("https://www.nolax.org/downloads/game/{}", pkg.file);
-        let part = json!({"name":pkg.file,"sha256":pkg.sha256,"bytes":pkg.bytes});
-        let mut last = 0;
-        crate::runtimes::download_component(app, &url, &path, &part, |current, total| {
-            let percent = current.saturating_mul(99) / total;
-            if percent != last {
+    let total = missing_bytes(&pkg, &sources);
+    let mut completed = 0u64;
+    let mut last = 0;
+    for (download, source) in pkg.downloads.iter().zip(&mut sources) {
+        if !matches!(source, Source::Missing) {
+            continue;
+        }
+        let path = stage.path().join(&download.sha256);
+        let part = json!({"sha256":download.sha256,"bytes":download.bytes});
+        crate::runtimes::download_component(app, &download.url, &path, &part, |current, _| {
+            let percent = completed.saturating_add(current).saturating_mul(99) / total;
+            if percent > last {
                 last = percent;
                 let _ = app.emit("game:component-progress", [percent]);
             }
@@ -209,28 +369,44 @@ async fn prepare(app: &AppHandle, pkg: Package, root: PathBuf) -> Result<(), Str
                 FAILED
             }
         })?;
-        path
-    };
-    tokio::task::spawn_blocking(move || install(&archive, &root, &pkg, stage.path()))
-        .await
-        .map_err(err)?
+        let archive = cache.join(&download.sha256);
+        tokio::fs::rename(path, &archive).await.map_err(err)?;
+        *source = Source::Archive(archive);
+        completed += download.bytes;
+    }
+
+    let resources = resources(app)?;
+    tokio::task::spawn_blocking(move || {
+        install(&resources, &root, &pkg, &sources, stage.path())?;
+        for source in sources {
+            if let Source::Archive(path) = source {
+                let _ = fs::remove_file(path);
+            }
+        }
+        Ok(())
+    })
+    .await
+    .map_err(err)?
 }
 
 pub(super) async fn ensure(app: &AppHandle) -> Result<(), String> {
     let _guard = INSTALL.lock().await;
-    let pkg = package(app)?;
-    let root = target(app, &pkg);
-    let (pkg, root, ready) = tokio::task::spawn_blocking(move || {
-        let ready = verified(&root, &pkg);
-        (pkg, root, ready)
+    let (pkg, root) = package(app)?;
+    let (pkg, root, sources) = tokio::task::spawn_blocking(move || {
+        let sources = if verified(&root, pkg.entries()) {
+            None
+        } else {
+            root.parent().map(|base| available_sources(&pkg, base))
+        };
+        (pkg, root, sources)
     })
     .await
     .map_err(err)?;
-    if ready {
+    let Some(sources) = sources else {
         return Ok(());
-    }
+    };
     let _ = app.emit("game:component-progress", [0]);
-    let result = prepare(app, pkg, root).await;
+    let result = prepare(app, pkg, root, sources).await;
     if result.is_ok() {
         let _ = app.emit("game:component-progress", [100]);
     }

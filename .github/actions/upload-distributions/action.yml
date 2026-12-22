@@ -4,9 +4,6 @@ inputs:
   installer:
     required: true
     description: Native installer path
-  game:
-    required: true
-    description: Matching offline game component ZIP path
   extra:
     default: ''
     description: Additional RPM or source ZIP path
@@ -21,14 +18,6 @@ runs:
       uses: actions/upload-artifact@v7
       with:
         path: ${{ inputs.installer }}
-        archive: false
-        if-no-files-found: error
-        retention-days: ${{ inputs.retention-days }}
-    - name: Upload game component
-      id: game
-      uses: actions/upload-artifact@v7
-      with:
-        path: ${{ inputs.game }}
         archive: false
         if-no-files-found: error
         retention-days: ${{ inputs.retention-days }}
@@ -47,9 +36,6 @@ runs:
         INSTALLER: ${{ inputs.installer }}
         INSTALLER_URL: ${{ steps.installer.outputs.artifact-url }}
         INSTALLER_SHA: ${{ steps.installer.outputs.artifact-digest }}
-        GAME: ${{ inputs.game }}
-        GAME_URL: ${{ steps.game.outputs.artifact-url }}
-        GAME_SHA: ${{ steps.game.outputs.artifact-digest }}
         EXTRA: ${{ inputs.extra }}
         EXTRA_URL: ${{ steps.extra.outputs.artifact-url }}
         EXTRA_SHA: ${{ steps.extra.outputs.artifact-digest }}
@@ -60,7 +46,6 @@ runs:
           echo '| File | SHA-256 |'
           echo '| --- | --- |'
           echo "| [${INSTALLER##*/}]($INSTALLER_URL) | $INSTALLER_SHA |"
-          echo "| [${GAME##*/}]($GAME_URL) | $GAME_SHA |"
           if [[ -n "$EXTRA" ]]; then
             echo "| [${EXTRA##*/}]($EXTRA_URL) | $EXTRA_SHA |"
           fi

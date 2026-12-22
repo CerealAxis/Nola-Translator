@@ -1,27 +1,27 @@
-import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
-import { SearchX, Keyboard, Pencil, RotateCcw, Search, Trash2 } from 'lucide-react'
+import { SearchX, Pencil, RotateCcw, Search, Trash2 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
 import { InputGroup, InputGroupAddon, InputGroupInput } from '@/components/ui/input-group'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { EmptyState } from '@/components/ui/empty'
-import { Spinner } from '@/components/ui/spinner'
 import { ShortcutKeys, shortcutLabel } from '@/components/primitives/ShortcutKeys'
 import { notifyError } from '@/components/primitives/notify'
+import { ShortcutRecorder } from '../ShortcutRecorder'
 import { reportSettingsFailure } from '../settingsErrorChannel'
 import { useI18n } from '@/i18n'
 import { actions, getBridge, stores } from '@/store'
 import { useComicPrototypeText } from '@/features/comic/comic-prototype-copy'
 import { DEFAULT_MEETING_MODE } from '../../../../shared/meeting-mode'
-import { EDITOR_SHORTCUT_DEFAULTS, normalizeShortcut, shortcutFromEvent, type EditorShortcut } from '../../../../shared/keyboard-shortcuts'
+import { EDITOR_SHORTCUT_DEFAULTS, normalizeShortcut, type EditorShortcut } from '../../../../shared/keyboard-shortcuts'
 import { VIDEO_SHORTCUT_COMMANDS, COMIC_SHORTCUT_COMMANDS, DEFAULT_SETTINGS, type ComicShortcutCommand } from '../../../../shared/settings'
 import { screenConfigSchema, type ScreenShortcuts, type ScreenSnapshot } from '../../../../shared/screen-translation'
 import type { SettingsPanelProps } from '../SettingsControls'
 import { actions as assistantActions, DEFAULT_ASSISTANT, type Action } from '../../../../shared/voice-assistant'
 import { assistantLabels } from '../../voice-assistant/SettingsCopy'
-import { saveAssistantSettings, saveBinding, suspendShortcuts } from '../../voice-assistant/SettingsBinding'
+import { meetingIdle, saveAssistantSettings, saveBinding, suspendShortcuts } from '../../voice-assistant/SettingsBinding'
 
 type Row = { id: string; label: string; scope: 'global' | 'meeting' | 'editor' | 'comic' | 'video'; value: string; defaultValue: string }
 const DEFAULTS = screenConfigSchema.parse({})
@@ -36,13 +36,9 @@ export function ShortcutsTab({ settings, headingActionTarget }: SettingsPanelPro
   const [snapshot, setSnapshot] = useState<ScreenSnapshot>()
   const [query, setQuery] = useState('')
   const [editing, setEditing] = useState<string>()
-  const [draft, setDraft] = useState('')
   const [loadAttempt, setLoadAttempt] = useState(0)
   const [busy, setBusy] = useState(false)
-  const recorder = useRef<HTMLButtonElement>(null)
   const saving = useRef(false)
-  const captured = useRef<string | null>(null)
-  const generation = useRef(0)
   const current = useRef(snapshot)
   const accept = (value: ScreenSnapshot) => { current.current = value; setSnapshot(value) }
   useEffect(() => {
@@ -55,16 +51,8 @@ export function ShortcutsTab({ settings, headingActionTarget }: SettingsPanelPro
         action: { label: t('suite.retry'), onPress: () => setLoadAttempt(value => value + 1) },
       })
     })
-    const blur = () => {
-      generation.current++
-      if (saving.current) return
-      setEditing(undefined)
-      void suspendShortcuts(false).catch(cause => reportSettingsFailure(t('shortcuts.saveFailed'), cause))
-    }
-    window.addEventListener('blur', blur)
-    return () => { generation.current++; alive = false; off(); window.removeEventListener('blur', blur); void suspendShortcuts(false).catch(() => {}) }
+    return () => { alive = false; off() }
   }, [api, loadAttempt, t])
-  useEffect(() => { if (editing && !busy) recorder.current?.focus() }, [editing, busy])
 
   const config = snapshot?.config ?? DEFAULTS
   const rows: Row[] = [
@@ -82,48 +70,26 @@ export function ShortcutsTab({ settings, headingActionTarget }: SettingsPanelPro
   const scopeName = (scope: Row['scope']) => t(scope === 'global' ? 'shortcuts.global' : scope === 'meeting' ? 'meeting.title' : scope === 'video' ? 'suite.videoTitle' : scope === 'comic' ? 'suite.comicTitle' : 'shortcuts.editor')
   const equal = (left: string, right: string) => normalizeShortcut(left, mac) === normalizeShortcut(right, mac)
   const visible = rows.filter(row => query.trim().toLowerCase().split(/[\s+]+/).every(term => `${row.label} ${scopeName(row.scope)} ${row.value} ${shortcutLabel(row.value)} ${normalizeShortcut(row.value, mac)}`.toLowerCase().includes(term)))
-  const stopRecording = async () => { captured.current = null; if (api) await suspendShortcuts(false) }
-  const cancel = () => { setEditing(undefined); setDraft(''); void stopRecording().catch(reportFailure) }
-  const meetingIdle = async () => {
-    const state = await getBridge()?.meetingMode?.snapshot()
-    if (state && ['starting', 'running', 'stopping', 'unknown'].includes(state.state)) throw new Error('meetingRunning')
-  }
   const reportFailure = (cause: unknown) => {
     // ScreenTranslationNotice reports registration failures from the published snapshot.
     if (cause instanceof Error && cause.message === 'shortcutConflict') return
     if (cause instanceof Error && cause.message === 'meetingRunning') notifyError(t('shortcuts.meetingRunning'))
     else reportSettingsFailure(t('shortcuts.saveFailed'), cause)
   }
-  const begin = async (row: Row) => {
-    if (!api || saving.current) return
-    setBusy(true); setDraft(''); captured.current = null
-    const version = generation.current
-    try {
-      await meetingIdle()
-      if (version !== generation.current) return
-      await suspendShortcuts(true)
-      if (version !== generation.current) { await stopRecording(); return }
-      setEditing(row.id)
-    }
-    catch (cause) { reportFailure(cause) }
-    finally { setBusy(false) }
-  }
   const save = async (row: Row, value: string) => {
-    if (!api || !current.current || saving.current) return
-    const version = generation.current
+    if (!api || !current.current || saving.current) return false
     const conflict = value && rows.find(other => other.id !== row.id && other.value && equal(other.value, value)
       && (other.scope === row.scope || other.scope === 'global' || row.scope === 'global'))
     if (conflict) {
       notifyError(t('shortcuts.conflict', { command: conflict.label }), { supportCode: 'SCR-005' })
-      captured.current = null
-      return
+      return false
     }
     saving.current = true; setBusy(true)
     try {
-      await stopRecording()
+      await suspendShortcuts(false)
       if (row.id.startsWith('assistant:')) {
         const action = row.id.slice(10) as Action
-        await saveBinding(action, { ...assistant.bindings[action], key: value })
+        await saveBinding(action, value)
       } else if (row.scope === 'video') {
         await actions.settings.updateSettings({ videoShortcuts: { [row.id.slice(6)]: value } })
       } else if (row.id.startsWith('comic:')) {
@@ -141,14 +107,12 @@ export function ShortcutsTab({ settings, headingActionTarget }: SettingsPanelPro
         accept(result)
         if (result.shortcutError) throw new Error('shortcutConflict')
       }
-      setEditing(undefined); setDraft('')
+      setEditing(undefined)
+      return true
     } catch (cause) {
       reportFailure(cause)
-      if (editing && version === generation.current && !(cause instanceof Error && cause.message === 'meetingRunning')) {
-        await suspendShortcuts(true).catch(() => setEditing(undefined))
-        if (version !== generation.current) await stopRecording().catch(reportFailure)
-      }
-      else setEditing(undefined)
+      if (cause instanceof Error && cause.message === 'meetingRunning') setEditing(undefined)
+      return false
     } finally { saving.current = false; setBusy(false) }
   }
   const restoreAll = async () => {
@@ -159,7 +123,7 @@ export function ShortcutsTab({ settings, headingActionTarget }: SettingsPanelPro
     let applied = false
     let cleared = false
     try {
-      await stopRecording()
+      await suspendShortcuts(false)
       await meetingIdle()
       if (assistantActions.some(action => assistant.bindings[action].key || assistant.bindings[action].mode !== 'toggle')) {
         await saveAssistantSettings({ ...assistant, bindings: DEFAULT_ASSISTANT.bindings })
@@ -178,14 +142,6 @@ export function ShortcutsTab({ settings, headingActionTarget }: SettingsPanelPro
       reportFailure(cause)
     } finally { saving.current = false; setBusy(false) }
   }
-  const keydown = (event: KeyboardEvent<HTMLButtonElement>, row: Row) => {
-    event.preventDefault(); event.stopPropagation()
-    if (event.repeat || saving.current) return
-    if (event.key === 'Escape' && !event.ctrlKey && !event.altKey && !event.metaKey && !event.shiftKey) { cancel(); return }
-    if (row.scope !== 'video' && event.key === 'Backspace' && !event.ctrlKey && !event.altKey && !event.metaKey && !event.shiftKey) { void save(row, row.defaultValue); return }
-    const value = shortcutFromEvent(event.nativeEvent)
-    if (value) { captured.current = value; setDraft(value) }
-  }
   const icon = (label: string, onClick: () => void, disabled: boolean, content: ReactNode) => <Tooltip>
     <TooltipTrigger render={<Button variant="bare" size="icon-sm" disabled={disabled} aria-label={label} onClick={onClick}>{content}</Button>} />
     <TooltipContent>{label}</TooltipContent>
@@ -203,13 +159,16 @@ export function ShortcutsTab({ settings, headingActionTarget }: SettingsPanelPro
         <TableBody>{visible.map(row => <TableRow key={row.id} data-shortcut-id={row.id}>
           <TableCell>{row.label}</TableCell>
           <TableCell><div className="shortcuts-page__binding">
-            {editing === row.id ? <div className="shortcuts-page__recording"><Button ref={recorder} data-shortcut-recorder variant="secondary" size="sm" disabled={busy} onKeyDown={event => keydown(event, row)}
-              onKeyUp={event => { event.preventDefault(); if (captured.current && !saving.current) void save(row, captured.current) }}
-              onBlur={() => { if (!saving.current) cancel() }} aria-label={t('shortcuts.record')}>
-              {busy ? <Spinner data-icon="inline-start" /> : <Keyboard data-icon="inline-start" />}{draft ? <ShortcutKeys value={draft} /> : t('shortcuts.record')}
-            </Button>{row.value ? <ShortcutKeys value={row.value} /> : <Badge variant="secondary">{t('shortcuts.unassigned')}</Badge>}</div> : <>
+            {editing === row.id ? (
+              <ShortcutRecorder
+                className="h-8 w-full"
+                resetValue={row.scope === 'video' ? undefined : row.defaultValue}
+                onSave={value => save(row, value)}
+                onClose={() => setEditing(active => active === row.id ? undefined : active)}
+              />
+            ) : <>
               {row.value ? <ShortcutKeys value={row.value} /> : <Badge variant="secondary">{t('shortcuts.unassigned')}</Badge>}
-              {icon(t('shortcuts.editCommand', { command: row.label }), () => void begin(row), busy || !snapshot, <Pencil />)}
+              {icon(t('shortcuts.editCommand', { command: row.label }), () => setEditing(row.id), busy || !snapshot, <Pencil />)}
             </>}
           </div></TableCell>
           <TableCell>{scopeName(row.scope)}</TableCell>

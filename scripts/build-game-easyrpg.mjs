@@ -8,6 +8,8 @@ const root = resolve(import.meta.dirname, '..')
 const target = join(root, 'build/game-easyrpg')
 const version = '0.8.1.1'
 const release = 'https://easyrpg.org/downloads/player/' + version
+const url = release + '/easyrpg-player-' + version + '-windows-x64.zip'
+const archiveHash = '49590bd595f60cd3a2833f9bea7dcb4b2f90b9a0d86ebf57423378fcdd50cd88'
 const playerChecksum = 'f9d295c2b913fe8decf366ca2a7957407ca987124f9d895de68a6b076e68775b'
 const licenseChecksum = '8ceb4b9ee5adedde47b31e975c1d90c73ad27b6b165a1dcd80c7c545eb65b903'
 const sha256 = bytes => createHash('sha256').update(bytes).digest('hex')
@@ -23,11 +25,10 @@ async function download(url, checksum) {
 }
 
 await mkdir(target, { recursive: true })
-if (!await cached('Player.exe', playerChecksum)) {
-  const zip = await download(
-    release + '/easyrpg-player-' + version + '-windows-x64.zip',
-    '49590bd595f60cd3a2833f9bea7dcb4b2f90b9a0d86ebf57423378fcdd50cd88',
-  )
+const receipt = join(target, 'download.json')
+const existing = await readFile(receipt, 'utf8').then(JSON.parse).catch(() => null)
+if (existing?.sha256 !== archiveHash || existing.url !== url || !await cached('Player.exe', playerChecksum)) {
+  const zip = await download(url, archiveHash)
   const reader = new ZipReader(new Uint8ArrayReader(zip))
   try {
     const player = (await reader.getEntries()).find(entry => !entry.directory && entry.filename === 'Player.exe')
@@ -35,6 +36,7 @@ if (!await cached('Player.exe', playerChecksum)) {
     const bytes = await player.getData(new Uint8ArrayWriter())
     if (sha256(bytes) !== playerChecksum) throw new Error('Invalid EasyRPG player checksum')
     await writeFile(join(target, 'Player.exe'), bytes)
+    await writeFile(receipt, JSON.stringify({ url, bytes: zip.length, sha256: archiveHash }))
   } finally {
     await reader.close()
   }

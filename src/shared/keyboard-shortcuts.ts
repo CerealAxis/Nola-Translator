@@ -23,10 +23,16 @@ export function isSupportedShortcut(value: string): boolean {
     && (/^[A-Z0-9]$/.test(key) || /^F([1-9]|1\d|2[0-4])$/.test(key) || SPECIAL_KEYS.includes(key))
 }
 
-export function shortcutFromEvent(event: Pick<KeyboardEvent, 'key' | 'code' | 'ctrlKey' | 'altKey' | 'shiftKey' | 'metaKey' | 'isComposing'>): string | null {
+type ShortcutModifiers = Pick<KeyboardEvent, 'ctrlKey' | 'altKey' | 'shiftKey' | 'metaKey'>
+
+export function shortcutModifiers(event: ShortcutModifiers): string[] {
+  return [event.ctrlKey ? 'Control' : '', event.altKey ? 'Alt' : '', event.shiftKey ? 'Shift' : '', event.metaKey ? 'Super' : ''].filter(Boolean)
+}
+
+export function shortcutFromEvent(event: ShortcutModifiers & Pick<KeyboardEvent, 'key' | 'code' | 'isComposing'>): string | null {
   if (event.isComposing) return null
   const key = /^[a-z]$/i.test(event.key) ? event.key.toUpperCase() : /^Key[A-Z]$/.test(event.code) ? event.code.slice(3) : /^Digit\d$/.test(event.code) ? event.code.slice(5) : KEYS[event.key] ?? event.key
-  const result = [event.ctrlKey && 'Control', event.altKey && 'Alt', event.shiftKey && 'Shift', event.metaKey && 'Super', key].filter(Boolean).join('+')
+  const result = [...shortcutModifiers(event), key].filter(Boolean).join('+')
   return isSupportedShortcut(result) ? result : null
 }
 

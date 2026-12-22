@@ -72,7 +72,18 @@ function mergeEdits(previous: AssistantSettings, base: AssistantSettings, value:
     const before = base[key]
     const after = value[key]
     if (before === after) continue
-    if (typeof after === 'object' && !Array.isArray(after) && typeof before === 'object') {
+    if (key === 'bindings') {
+      const bindings = { ...previous.bindings }
+      for (const action of actions) {
+        const original = base.bindings[action]
+        const updated = value.bindings[action]
+        bindings[action] = {
+          key: original.key === updated.key ? bindings[action].key : updated.key,
+          mode: original.mode === updated.mode ? bindings[action].mode : updated.mode,
+        }
+      }
+      next.bindings = bindings
+    } else if (typeof after === 'object' && !Array.isArray(after) && typeof before === 'object') {
       const changes = Object.entries(after).filter(([field, entry]) => Reflect.get(before, field) !== entry)
       Object.assign(next, { [key]: Object.assign({}, previous[key], Object.fromEntries(changes)) })
     } else Object.assign(next, { [key]: after })

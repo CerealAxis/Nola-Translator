@@ -1,7 +1,7 @@
 import { execFileSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import { existsSync } from 'node:fs'
-import { mkdir, readFile, writeFile } from 'node:fs/promises'
+import { mkdir, readFile, stat, writeFile } from 'node:fs/promises'
 import { join, resolve } from 'node:path'
 
 const target = resolve(import.meta.dirname, '../build/game-rgss')
@@ -18,16 +18,16 @@ const installed7Zip = join(process.env.ProgramFiles || 'C:\\Program Files', '7-Z
 const sevenZip = existsSync(installed7Zip) ? installed7Zip : '7z.exe'
 await mkdir(target, { recursive: true })
 const archive = resolve(target, '../game-rgss.7z')
+if (!await cached(archive, archiveHash)) {
+  const response = await fetch(url, { signal: AbortSignal.timeout(120_000) })
+  if (!response.ok) throw new Error('mkxp-z download failed (' + response.status + ')')
+  const bytes = new Uint8Array(await response.arrayBuffer())
+  if (sha256(bytes) !== archiveHash) throw new Error('Invalid mkxp-z archive checksum')
+  await writeFile(archive, bytes)
+}
 for (const [file, checksum] of Object.entries(files)) {
   const output = join(target, file)
   if (await cached(output, checksum)) continue
-  if (!await cached(archive, archiveHash)) {
-    const response = await fetch(url, { signal: AbortSignal.timeout(120_000) })
-    if (!response.ok) throw new Error('mkxp-z download failed (' + response.status + ')')
-    const bytes = new Uint8Array(await response.arrayBuffer())
-    if (sha256(bytes) !== archiveHash) throw new Error('Invalid mkxp-z archive checksum')
-    await writeFile(archive, bytes)
-  }
   const member = 'mkxp-z/windows-i686/' + file
   // Windows runners ship a tar.exe that cannot decode this archive's LZMA data.
   try {
@@ -44,3 +44,6 @@ await writeFile(join(target, 'Source.txt'), [
   repo + '/tree/v1.2.1',
   'https://github.com/mkxp-z/mkxp-z',
 ].join('\r\n') + '\r\n')
+await writeFile(join(target, 'download.json'), JSON.stringify({
+  url, bytes: (await stat(archive)).size, sha256: archiveHash,
+}))

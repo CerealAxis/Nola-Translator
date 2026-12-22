@@ -5307,14 +5307,6 @@ td .text-processing-actions {
   gap: var(--space-1);
 }
 
-.shortcuts-page__recording {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  min-width: 0;
-  gap: var(--space-1);
-}
-
 .shortcuts-page__operations {
   justify-content: flex-end;
 }

@@ -22,7 +22,7 @@ jobs:
     env:
       RELEASE_TAG: ${{ github.event.release.tag_name || github.ref_name }}
     steps:
-      - name: Download all installers, game components and source ZIP intact
+      - name: Download all installers and the source ZIP intact
         uses: actions/download-artifact@v8
         with:
           pattern: Nola-Translator-*
@@ -37,7 +37,6 @@ jobs:
         run: |
           assets=(
             release/Nola-Translator-*-{Windows-x64-Setup.exe,Linux-x64-Setup.deb,Linux-x64-Setup.rpm,macOS-x64-Setup.dmg,macOS-arm64-Setup.dmg,Source.zip}
-            release/Nola-Translator-*-{Windows-x64,Linux-x64,macOS-x64,macOS-arm64}-Game.zip
           )
           for file in "${assets[@]}"; do
             test -s "$file" || { echo "Missing release asset: $file"; exit 1; }

@@ -2,7 +2,7 @@ import { actions, getBridge, stores } from '@/store'
 import { useI18n } from '@/i18n'
 import { reportSettingsFailure } from '../settings/settingsErrorChannel'
 import type { Change } from './SettingsFields'
-import { DEFAULT_ASSISTANT, type Action, type AssistantSettings, type Binding } from '../../../shared/voice-assistant'
+import { DEFAULT_ASSISTANT, type Action, type AssistantSettings } from '../../../shared/voice-assistant'
 
 export async function saveAssistantSettings(value: AssistantSettings, base?: AssistantSettings) {
   const { saveAssistant } = await import('../../../bridge/voice-assistant')
@@ -17,10 +17,18 @@ export function useAssistantChange(settings = DEFAULT_ASSISTANT): Change {
   }
 }
 
-export async function saveBinding(action: Action, binding: Binding) {
+export async function saveBinding(action: Action, key: string) {
   const { saveAssistant } = await import('../../../bridge/voice-assistant')
   const current = stores.settings.getState().settings?.voiceAssistant ?? DEFAULT_ASSISTANT
-  await saveAssistant({ ...current, bindings: { ...current.bindings, [action]: binding } }, actions.settings.updateSettings, current)
+  const bindings = { ...current.bindings, [action]: { ...current.bindings[action], key } }
+  await saveAssistant({ ...current, bindings }, actions.settings.updateSettings, current)
+}
+
+export async function meetingIdle() {
+  const state = await getBridge()?.meetingMode?.snapshot()
+  if (state && ['starting', 'running', 'stopping', 'unknown'].includes(state.state)) {
+    throw new Error('meetingRunning')
+  }
 }
 
 let transitions = Promise.resolve()

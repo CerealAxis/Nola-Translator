@@ -1,91 +1,90 @@
 import { createHash } from 'node:crypto'
 import { lstat, readFile, readdir, rename, writeFile } from 'node:fs/promises'
 import { join, resolve } from 'node:path'
-import { Uint8ArrayReader, Uint8ArrayWriter, ZipWriter } from '@zip.js/zip.js'
 
 const root = resolve(import.meta.dirname, '..')
 const build = join(root, 'build')
-const platform = { win32: 'Windows', linux: 'Linux', darwin: 'macOS' }[process.platform]
-if (!platform || !(process.arch === 'x64' || (platform === 'macOS' && process.arch === 'arm64'))) {
-  throw new Error('Unsupported game component platform')
-}
-const win = platform === 'Windows'
+const win = process.platform === 'win32'
 const json = async path => JSON.parse((await readFile(path, 'utf8')).replace(/^\uFEFF/, ''))
 const sha256 = data => createHash('sha256').update(data).digest('hex')
-const { version } = await json(join(root, 'package.json'))
-const file = `Nola-Translator-${version}-${platform}-${process.arch}-Game.zip`
 const manifest = join(build, 'game-component.json')
-const resources = new Map()
+const unityDownloads = await json(join(build, 'game-unity/downloads.json'))
+const paths = new Set()
+const files = []
+const downloads = []
 
-function include(path, expected) {
+async function include(path, expected, download, member) {
   if (path.split('/').some(part => !part || part === '.' || part === '..' || /[\\:]/.test(part))
-      || resources.has(path)) throw new Error('Invalid game component path: ' + path)
-  resources.set(path, expected)
+      || paths.has(path)) throw new Error('Invalid game component path: ' + path)
+  paths.add(path)
+  const source = join(build, path)
+  const stat = await lstat(source)
+  if (!stat.isFile()) throw new Error('Invalid game resource: ' + path)
+  const hash = sha256(await readFile(source))
+  if (expected && hash !== expected) throw new Error('Game resource checksum mismatch: ' + path)
+  const executable = win ? path.endsWith('.exe') : !!(stat.mode & 0o111) || path.endsWith('/run_bepinex.sh')
+  const entry = { path, sha256: hash, bytes: stat.size, executable }
+  if (download) download.files.push({ ...entry, ...(member ? { member } : {}) })
+  else files.push(entry)
 }
 
-// Follow the component manifests so that old variants and intermediate build files stay out.
+function addDownload(kind, { url, bytes, sha256 }) {
+  if (!url.startsWith('https://') || !Number.isSafeInteger(bytes) || bytes <= 0 || !/^[a-f0-9]{64}$/.test(sha256)) {
+    throw new Error('Invalid game download: ' + url)
+  }
+  const download = { kind, url, bytes, sha256, files: [] }
+  downloads.push(download)
+  return download
+}
+
 for (const variant of win ? ['mono-x64', 'mono-x86', 'il2cpp-x64'] : ['mono-x64']) {
   const folder = 'game-unity/' + variant + '/'
   const index = folder + 'manifest.json'
   const bundle = await json(join(build, index))
   if (bundle.variant !== variant || !bundle.files.length) throw new Error('Invalid ' + index)
-  include(index)
-  for (const entry of bundle.files) include(folder + entry.path, entry.sha256)
+  const archive = addDownload('zip', unityDownloads[variant])
+  await include(index)
+  for (const { path, sha256 } of bundle.files) {
+    if (path === 'BepInEx/plugins/Nola.GameUnity.dll' || path === 'BepInEx/Nola-BepInEx-LICENSE.txt') {
+      await include(folder + path, sha256)
+    } else {
+      await include(folder + path, sha256, archive, path)
+    }
+  }
 }
 if (win) {
   const libraries = await json(join(root, 'native/game-unity/libraries.json'))
-  for (const [name, hash] of Object.entries(libraries)) include('game-unity/unity-libs/' + name + '.zip', hash)
-  for (const name of ['Player.exe', 'Launcher.exe', 'COPYING', 'Source.txt']) include('game-easyrpg/' + name)
-  for (const name of ['mkxp-z.i686.exe', 'LICENSE.txt', 'Source.txt']) include('game-rgss/' + name)
+  for (const [name, hash] of Object.entries(libraries)) {
+    const path = 'unity-libs/' + name + '.zip'
+    await include('game-unity/' + path, hash, addDownload('file', unityDownloads[path]))
+  }
+  const easyRpg = addDownload('zip', await json(join(build, 'game-easyrpg/download.json')))
+  await include('game-easyrpg/Player.exe', undefined, easyRpg, 'Player.exe')
+  for (const name of ['Launcher.exe', 'COPYING', 'Source.txt']) await include('game-easyrpg/' + name)
+  const rgss = addDownload('7z', await json(join(build, 'game-rgss/download.json')))
+  for (const name of ['mkxp-z.i686.exe', 'LICENSE.txt']) {
+    await include('game-rgss/' + name, undefined, rgss, 'mkxp-z/windows-i686/' + name)
+  }
+  await include('game-rgss/Source.txt')
   const hook = await json(join(build, 'game-hook/manifest.json'))
-  include('game-hook/manifest.json')
-  include('game-hook/SOURCE.txt')
-  for (const entry of hook.files) include('game-hook/' + entry.name, entry.sha256)
+  await include('game-hook/manifest.json')
+  await include('game-hook/SOURCE.txt')
+  for (const entry of hook.files) await include('game-hook/' + entry.name, entry.sha256)
   for (const dir of ['game-hook/licenses', 'game-hook/sources']) {
     const entries = await readdir(join(build, dir), { recursive: true, withFileTypes: true })
     if (!entries.some(entry => entry.isFile())) throw new Error('Missing ' + dir)
     for (const entry of entries) {
       if (!entry.isFile() || entry.name === '.DS_Store' || entry.name === 'Thumbs.db') continue
-      include(join(entry.parentPath, entry.name).slice(build.length + 1).replaceAll('\\', '/'))
+      await include(join(entry.parentPath, entry.name).slice(build.length + 1).replaceAll('\\', '/'))
     }
   }
 }
 
-const files = []
-for (const path of [...resources.keys()].sort()) {
-  const source = join(build, path)
-  const stat = await lstat(source)
-  if (!stat.isFile()) throw new Error('Invalid game resource: ' + path)
-  const hash = sha256(await readFile(source))
-  if (resources.get(path) && hash !== resources.get(path)) throw new Error('Game resource checksum mismatch: ' + path)
-  const executable = win ? path.endsWith('.exe') : !!(stat.mode & 0o111) || path.endsWith('/run_bepinex.sh')
-  files.push({ path, sha256: hash, bytes: stat.size, executable })
+files.sort((left, right) => left.path.localeCompare(right.path))
+if (downloads.some(download => !download.files.length)) throw new Error('Empty game download')
+const catalog = JSON.stringify({ format: 1, files, downloads })
+if (await readFile(manifest, 'utf8').catch(() => '') !== catalog) {
+  await writeFile(manifest + '.tmp', catalog)
+  await rename(manifest + '.tmp', manifest)
 }
-
-const output = join(build, file)
-if (process.argv.includes('--dev')) {
-  const old = await json(manifest).catch(() => null)
-  if (old?.file === file && JSON.stringify(old.files) === JSON.stringify(files)
-      && old.sha256 === await readFile(output).then(sha256, () => null)) {
-    console.log('Using cached game component:', file)
-    process.exit(0)
-  }
-}
-const writer = new ZipWriter(new Uint8ArrayWriter(), {
-  lastModDate: new Date(2000, 0, 1), extendedTimestamp: false, useWebWorkers: false,
-})
-for (const entry of files) {
-  const data = await readFile(join(build, entry.path))
-  if (sha256(data) !== entry.sha256) throw new Error('Changed game resource: ' + entry.path)
-  await writer.add(entry.path, new Uint8ArrayReader(data), {
-    unixMode: entry.executable ? 0o100755 : 0o100644,
-    level: entry.path.endsWith('.zip') ? 0 : 6,
-  })
-}
-const archive = await writer.close()
-const catalog = { version, file, bytes: archive.length, sha256: sha256(archive), files }
-await writeFile(output + '.tmp', archive)
-await rename(output + '.tmp', output)
-await writeFile(manifest + '.tmp', JSON.stringify(catalog))
-await rename(manifest + '.tmp', manifest)
-console.log(file, catalog.bytes, catalog.sha256)
+console.log('Game resources:', files.length, 'bundled files;', downloads.length, 'upstream downloads')
