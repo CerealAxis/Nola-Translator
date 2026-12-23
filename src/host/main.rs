@@ -292,7 +292,11 @@ fn main() {
                 let handle = app.handle().clone();
                 tauri::async_runtime::spawn(async move {
                     if let Err(reason) = system::handle(&handle, "app:install-virtual-cable", &[]).await {
-                        system::log(&handle, "virtualCable.configure", json!({"reason":reason}));
+                        system::log(
+                            &handle,
+                            "virtualCable.configure",
+                            serde_json::json!({"reason": reason}),
+                        );
                     }
                 });
             }
