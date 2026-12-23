@@ -159,6 +159,7 @@ export interface RuntimeDownload {
 }
 
 export type RuntimeSnapshot = {
+  bundled?: { runtimes: string[]; components: string[]; audio: boolean }
   packages: RuntimePackageState[]
   recipes: RuntimeRecipeState[]
   hardware: HardwareInventory

@@ -204,6 +204,33 @@ class _ProgressCallbackCancelled(Exception):
         self.cause = cause
 
 
+def download_from_sources(
+    urls: list[str], destination: Path, entry: FileEntry, progress: ProgressCallback,
+    download: Fetcher, verify: Callable[[], None], probe: OpenerDirector | None = None,
+) -> None:
+    for index, url in enumerate(urls):
+        fallback = index + 1 < len(urls)
+        try:
+            if probe is not None and fallback:
+                request = Request(url, headers={"Range": "bytes=0-0", "Accept-Encoding": "identity"})
+                with probe.open(request, timeout=3) as response:
+                    if not response.read(1):
+                        raise URLError("Empty download response")
+            download(url, destination, progress)
+            verify()
+            return
+        except (URLError, HTTPException, ConnectionError, TimeoutError,
+                ModelIntegrityError, _DownloadProtocolError) as error:
+            if not fallback:
+                raise
+            write_diagnostic("engine", "model.download.fallback", {
+                "file": entry.path, "sourceHost": urlparse(url).hostname,
+                "nextHost": urlparse(urls[index + 1]).hostname, "reason": type(error).__name__,
+            })
+            destination.unlink(missing_ok=True)
+            progress(0, entry.size)
+
+
 class ResumableParallelDownloader:
     """Download model files with bounded HTTP ranges and persistent completed chunks."""
 
@@ -755,31 +782,25 @@ class ModelManager:
 
                 url = spec.url_for(entry, network, source)
                 urls = [url]
-                if source is None and network is not None and network.useHuggingFaceMirror:
-                    official_url = spec.url_for(entry, None, source)
-                    if official_url != url:
-                        urls.append(official_url)
-                for attempt, download_url in enumerate(urls):
-                    try:
-                        if downloader is not None:
-                            downloader.download(download_url, part, entry, file_progress)
-                        else:
-                            assert fetcher is not None
-                            fetcher(download_url, part, file_progress)
-                        break
-                    except Exception:
-                        if attempt + 1 == len(urls):
-                            raise
-                        # A failed mirror should not strand an automatic download; restart this file
-                        # from the official host while keeping the already verified completed files.
-                        part.unlink(missing_ok=True)
-                        progress(base, total)
+                if url.startswith(HF_MIRROR_ENDPOINT + "/"):
+                    urls.append(HF_ENDPOINT + url.removeprefix(HF_MIRROR_ENDPOINT))
+
+                def verify() -> None:
+                    self._verify_file(part, entry, lambda: progress(base + entry.size, total))
+
+                download = fetcher
+                if downloader is not None:
+                    download = lambda url, path, report: downloader.download(url, path, entry, report)
+                assert download is not None
+                probe = (http_opener(network) if len(urls) > 1 and downloader is not None
+                         and source is None and network is not None and network.downloadRegionUnknown else None)
+                download_from_sources(urls, part, entry, file_progress, download, verify, probe)
                 done += entry.size
 
             phase("verify")
             for entry in pending_files:
                 part = downloads / entry.path
-                self._verify_file(part, entry, lambda: progress(done, total))
+                progress(done, total)
                 destination = staged_model / entry.path
                 destination.parent.mkdir(parents=True, exist_ok=True)
                 os.replace(part, destination)

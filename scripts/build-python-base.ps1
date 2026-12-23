@@ -25,7 +25,8 @@ try {
 } finally { $env:PIP_CONFIG_FILE = $previousPipConfig }
 & $buildPython (Join-Path $PSScriptRoot 'build-python-runtime.py')
 if ($LASTEXITCODE -ne 0) { throw 'Python runtime build failed' }
-$privatePython = Join-Path $projectRoot 'artifacts\tauri-base\engine\dist\NolaPythonEngine\python.exe'
+$engineOutput = if ($env:NOLA_PACKAGE_ENGINE_OUTPUT) { $env:NOLA_PACKAGE_ENGINE_OUTPUT } else { 'artifacts\tauri-base\engine\dist' }
+$privatePython = Join-Path (Join-Path $projectRoot $engineOutput) 'NolaPythonEngine\python.exe'
 & $privatePython -I -B -c "import sys,pypdfium2; from importlib.util import find_spec; from sentence_stream import stream_to_sentences; assert sys.version_info[:2] == (3,12); assert all(find_spec(name) is None for name in ('torch', 'sympy', 'mpmath', 'cv2', 'piper', 'g2pw', 'pyopenjtalk', 'sudachipy', 'sudachidict_core'))"
 if ($LASTEXITCODE -ne 0) { throw 'Base Python dependencies are incomplete' }
 & $privatePython -I -B -c "from nola_translator_engine.backend.comics.layout import Fonts; fonts=Fonts(); family=fonts.automatic('Nola', 'en'); assert fonts.load(family,24).getlength('Nola') > 0"

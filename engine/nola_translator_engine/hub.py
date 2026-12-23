@@ -26,8 +26,9 @@ from __future__ import annotations
 from pathlib import Path
 
 from collections.abc import Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from functools import partial
+from http.client import HTTPException
 import json
 import re
 from typing import Literal
@@ -849,35 +850,21 @@ def inspect_repo(
     normalized = _normalize_repo(repo)
     endpoint = hf_endpoint(network)
     reader = fetch if fetch is not None else partial(_http_get, opener=http_opener(network))
-    payload = _parse_json(
-        reader(f"{endpoint}/api/models/{normalized}?blobs=true"),
-        "模型信息",
-    )
-    info = _repo_info_from_api(normalized, payload)
-    if info.gguf_architecture or "config.json" not in info.file_names:
-        # A GGUF repo has no transformers config worth reading, and asking for a config.json the
-        # repo does not publish only buys a 404.
-        return info
-    model_type, architectures = _config_archetypes(
-        reader, normalized, info.revision or "main", endpoint
-    )
-    return HubRepoInfo(
-        repo=info.repo,
-        revision=info.revision,
-        files=info.files,
-        pipeline_tag=info.pipeline_tag,
-        library_name=info.library_name,
-        tags=info.tags,
-        gguf_architecture=info.gguf_architecture,
-        gguf_chat_template=info.gguf_chat_template,
-        model_type=model_type,
-        architectures=architectures,
-        is_private=info.is_private,
-        is_gated=info.is_gated,
-        author=info.author,
-        downloads=info.downloads,
-        last_modified=info.last_modified,
-    )
+
+    def inspect_endpoint(host: str) -> HubRepoInfo:
+        payload = _parse_json(reader(f"{host}/api/models/{normalized}?blobs=true"), "模型信息")
+        info = _repo_info_from_api(normalized, payload)
+        if info.gguf_architecture or "config.json" not in info.file_names:
+            return info
+        model_type, architectures = _config_archetypes(reader, normalized, info.revision or "main", host)
+        return replace(info, model_type=model_type, architectures=architectures)
+
+    try:
+        return inspect_endpoint(endpoint)
+    except (URLError, HTTPException, ConnectionError, TimeoutError, HubInspectionError):
+        if fetch is not None or endpoint == HF_ENDPOINT:
+            raise
+        return inspect_endpoint(HF_ENDPOINT)
 
 
 # --------------------------------------------------------------------------------------

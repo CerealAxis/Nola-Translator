@@ -3766,6 +3766,18 @@
             "title": "Usehuggingfacemirror",
             "default": false
           },
+          "downloadRegionUnknown": {
+            "type": "boolean",
+            "title": "Downloadregionunknown",
+            "default": false
+          },
+          "pypiDownloadMirrors": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Pypidownloadmirrors"
+          },
           "usePypiMirror": {
             "type": "boolean",
             "title": "Usepypimirror",

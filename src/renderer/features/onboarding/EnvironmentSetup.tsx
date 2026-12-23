@@ -54,6 +54,7 @@ export function EnvironmentSetup(props: SetupProps) {
   const { t } = useI18n()
   const { mode, estimate } = props
   const downloads = [...estimate.runtimes, ...estimate.models]
+  const localCable = downloads.find(item => item.id === 'cable' && item.bytes === 0)
   const total = downloadBytes(estimate)
   return <div className="nola-setup" data-services={mode !== 'local' || undefined}>
     {mode === 'local' ? <LocalPlans {...props} /> : <ServiceForm {...props} />}
@@ -68,7 +69,10 @@ export function EnvironmentSetup(props: SetupProps) {
       </div>
       <ul className="nola-setup__list type-muted">
         {downloads.map(item => <li key={item.id}>
-          <span>{item.name}</span><span className="font-mono text-muted-foreground">{item.bytes !== undefined ? formatBytes(item.bytes) : t('onboarding.waitingItem')}</span>
+          <span>{item === localCable ? t('onboarding.configureVirtualMicrophone') : item.name}</span>
+          {item !== localCable && <span className="font-mono text-muted-foreground">
+            {item.bytes !== undefined ? formatBytes(item.bytes) : t('onboarding.waitingItem')}
+          </span>}
         </li>)}
         {estimate.ready.map(item => <li key={item.id}>
           <span>{item.name}</span><Check className="size-4 text-success" aria-label={t('onboarding.completeItem')} />
@@ -85,6 +89,7 @@ export function EnvironmentProgress({ estimate, phase, progress }: {
 }) {
   const { t } = useI18n()
   const downloads = [...estimate.runtimes, ...estimate.models]
+  const localCable = downloads.find(item => item.id === 'cable' && item.bytes === 0)
   const tasks = [...downloads, { id: 'configure', name: t('onboarding.checkSetup') }]
   const items = [...estimate.ready, ...tasks]
   const index = tasks.findIndex(item => item.id === progress?.id)
@@ -110,7 +115,7 @@ export function EnvironmentProgress({ estimate, phase, progress }: {
         return <li key={id} aria-current={active ? 'step' : undefined} data-complete={done}>
           <Progress value={downloading ? null : percent} className="w-full gap-2">
             <ProgressLabel className="flex w-full items-center justify-between gap-2 type-muted">
-              <span>{name}</span>
+              <span>{id === localCable?.id ? t('onboarding.configureVirtualMicrophone') : name}</span>
               <span className="tabular-nums">{done ? t('onboarding.completeItem')
                 : !active ? t('onboarding.waitingItem') : phase === 'paused' ? t('onboarding.pausedSetup')
                   : phase === 'failed' ? t('gateway.failed') : downloading ? t('status.downloading') : `${percent}%`}</span>

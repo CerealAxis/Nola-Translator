@@ -1604,6 +1604,12 @@ impl Project {
     }
 }
 
+pub(super) fn needs_unity_libraries(arg: &Value) -> Result<bool, String> {
+    let session = SESSION.lock().map_err(err)?;
+    let project = session.as_ref().filter(|p| arg["id"] == p.id).ok_or("invalidGameSession")?;
+    Ok(project.runtime == Some("unity") && super::unity::needs_offline_libraries(&project.root))
+}
+
 pub(super) fn handle(app: &AppHandle, ch: &str, arg: &Value) -> Reply {
     if ch == "game:offline-startup" {
         return startup(app);

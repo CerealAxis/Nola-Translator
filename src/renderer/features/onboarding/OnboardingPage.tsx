@@ -233,7 +233,7 @@ export default function OnboardingPage() {
         setPhase('done')
         return
       }
-      await installSetup(bridge, install.estimate, inventory.mainlandChina, progress => {
+      await installSetup(bridge, install.estimate, progress => {
         currentItem = progress.id
         setProgress(progress)
       }, signal)

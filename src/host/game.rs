@@ -210,13 +210,16 @@ pub async fn handle(app: &AppHandle, ch: &str, args: &[Value]) -> Reply {
     match ch {
         "game:component-status" => return component::status(app).await,
         "game:component-install" => {
-            component::ensure(app).await?;
+            component::ensure(app, false).await?;
             return Ok(Value::Null);
         }
-        "game:helper-start" | "game:offline-begin" if cfg!(windows) => {
-            component::ensure(app).await?
+        "game:helper-start" if cfg!(windows) => component::ensure(app, false).await?,
+        "game:offline-begin" if cfg!(windows) => {
+            let needs_libraries =
+                crate::runtimes::bundle_dir(app).is_none() || offline::needs_unity_libraries(arg)?;
+            component::ensure(app, needs_libraries).await?
         }
-        "game:unity-prepare" | "game:unity-connect" => component::ensure(app).await?,
+        "game:unity-prepare" | "game:unity-connect" => component::ensure(app, false).await?,
         _ => {}
     }
     match ch {

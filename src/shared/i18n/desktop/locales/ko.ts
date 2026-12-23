@@ -1818,6 +1818,7 @@ export const ko = {
     "preparing": "Nola 설정 중",
     "completeItem": "완료",
     "waitingItem": "대기 중",
+    "configureVirtualMicrophone": "가상 마이크 설정",
     "checkSetup": "설정 저장",
     "localBenefit": "오프라인 사용 가능",
     "localBenefit2": "데이터는 기기에 보관",

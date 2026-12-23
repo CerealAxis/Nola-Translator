@@ -86,7 +86,7 @@ def main() -> None:
     if struct.calcsize("P") != 8:
         raise RuntimeError("Build from an x64 environment")
     root = Path(__file__).resolve().parents[1]
-    output = (root / "artifacts/tauri-base/engine/dist").resolve()
+    output = (root / os.environ.get("NOLA_PACKAGE_ENGINE_OUTPUT", "artifacts/tauri-base/engine/dist")).resolve()
     output.mkdir(parents=True, exist_ok=True)
     destination = output / "NolaPythonEngine"
     staging = output / f"python-staging-{uuid.uuid4()}"

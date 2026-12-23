@@ -164,7 +164,7 @@ export function LocalDownloadDialog({ family, installed, onClose, onInstall, bus
   const computeSnapshot = useStore(stores.settings, state => state.computeSnapshot)
   const runtimes = useStore(stores.settings, state => state.runtimes?.local ?? null)
   const [resourceId, setResourceId] = useState('')
-  const [source, setSource] = useState<ModelDownloadSource>(DEFAULT_MODEL_DOWNLOAD_SOURCE)
+  const [source, setSource] = useState<ModelDownloadSource | 'auto'>('auto')
   const available = family.records.filter(record => !installed.has(record.resourceId) && canInstall(record, busyIds))
   const showAllVariants = family.category === 'inpaint'
   const choices = showAllVariants ? family.records : available
@@ -184,7 +184,7 @@ export function LocalDownloadDialog({ family, installed, onClose, onInstall, bus
   const description = descriptionKey ? t(descriptionKey) : undefined
   const entry = modelImportEntry(record.resourceId)
   const sources = entry ? downloadSourcesFor(record.resourceId) : []
-  const activeSource = downloadSourceFor(record.resourceId, source) ?? DEFAULT_MODEL_DOWNLOAD_SOURCE
+  const activeSource = source === 'auto' ? undefined : downloadSourceFor(record.resourceId, source)
   const alreadyInstalled = installed.has(record.resourceId)
   const installLabel = alreadyInstalled ? 'models.installed'
     : record.state === 'paused' ? 'models.paused'
@@ -229,7 +229,7 @@ export function LocalDownloadDialog({ family, installed, onClose, onInstall, bus
           engine={engine} compute={compute} computeSnapshot={computeSnapshot} runtimes={runtimes} onChange={setResourceId} />
         {sources.length > 0 && <section>
           <p className="models-family-dialog__label type-body">{t('models.downloadSources.title')}</p>
-          <DownloadSourceTabs options={sources} value={activeSource} onValueChange={setSource}
+          <DownloadSourceTabs options={sources} value={activeSource ?? 'auto'} onValueChange={setSource}
             ariaLabel={t('models.downloadSources.title')} getLabel={option => t(option.labelKey)} />
         </section>}
         {record.resourceId === 'python-opencv' && <section>
@@ -242,7 +242,7 @@ export function LocalDownloadDialog({ family, installed, onClose, onInstall, bus
         </section>}
       </div>
       <DialogFooter>
-        {entry && <Button variant="secondary" onClick={() => { onClose(); offlineActions.openDownloads(record.resourceId, activeSource) }}>{t('offline.manualDownload')}</Button>}
+        {entry && <Button variant="secondary" onClick={() => { onClose(); offlineActions.openDownloads(record.resourceId, activeSource ?? DEFAULT_MODEL_DOWNLOAD_SOURCE) }}>{t('offline.manualDownload')}</Button>}
         <Button variant="secondary" onClick={onClose}>{t('common.cancel')}</Button>
         <Button disabled={alreadyInstalled || !canInstall(record, busyIds)} onClick={() => onInstall(record, sources.length ? activeSource : undefined)}>
           <Download data-icon="inline-start" />{t(installLabel)}

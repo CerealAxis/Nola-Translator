@@ -311,7 +311,7 @@ export function HubSearchTab({ onGoSources }: HubSearchTabProps) {
    * A failed install keeps its own way out: the retry in the notice starts the very
    * same download again, and a retry that fails reports itself the same way.
    */
-  const installHub = (target: HubHit, source: ModelDownloadSource) => {
+  const installHub = (target: HubHit, source?: ModelDownloadSource) => {
     void actions.models.installHubModel(target.summary.repo, installSlotOf(target), source).catch((cause: unknown) => {
       notifyModelDownloadFailure(t, () => installHub(target, source), { cause })
     })

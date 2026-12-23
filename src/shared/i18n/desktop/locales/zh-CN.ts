@@ -1816,6 +1816,7 @@ export const zhCN = {
     "preparing": "正在配置 Nola",
     "completeItem": "已完成",
     "waitingItem": "等待中",
+    "configureVirtualMicrophone": "配置虚拟麦克风",
     "checkSetup": "保存设置",
     "localBenefit": "断网也能用",
     "localBenefit2": "内容保留在本机",

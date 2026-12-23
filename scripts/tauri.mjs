@@ -1,5 +1,5 @@
 import { spawnSync } from 'node:child_process'
-import { existsSync, readFileSync, statSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdtempSync, readFileSync, statSync, writeFileSync } from 'node:fs'
 import { delimiter, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { createRequire } from 'node:module'
@@ -29,6 +29,23 @@ function run(cmd, args) {
   if (result.status !== 0) process.exit(result.status ?? 1)
 }
 const args = process.argv.slice(2)
+const bundleConfig = './artifacts/tauri-base/bundle-config.json'
+if (args[0] === 'bundle' && args[1] === '--preloaded') {
+  const preloaded = mkdtempSync('artifacts/tauri-base/preloaded-runtime-bundle-')
+  run(process.execPath, ['scripts/stage-runtime-bundle.mjs', preloaded])
+  const config = JSON.parse(readFileSync(resolve(cwd, bundleConfig), 'utf8'))
+  if (win) config.bundle.windows = {
+    nsis: { installerHooks: './build/installer-preloaded.nsh', compression: 'zlib' },
+  }
+  config.bundle.resources[`./${preloaded}/`] = 'runtime-bundle/'
+  const game = JSON.parse(readFileSync(resolve(cwd, 'build/game-component.json'), 'utf8'))
+  for (const { path } of game.downloads.flatMap(item => item.files)) {
+    if (!path.startsWith('game-unity/unity-libs/')) config.bundle.resources['./build/' + path] = path
+  }
+  const preloadedConfig = './artifacts/tauri-base/preloaded-bundle-config.json'
+  writeFileSync(resolve(cwd, preloadedConfig), JSON.stringify(config))
+  args.splice(1, 1, '--config', preloadedConfig)
+}
 if (['build', 'dev'].includes(args[0])) {
   const dev = args[0] === 'dev'
   const modified = path => statSync(resolve(cwd, path), { throwIfNoEntry: false })?.mtimeMs ?? 0
@@ -59,7 +76,7 @@ if (args[0] === 'build') {
   if (!win) run(process.execPath, ['scripts/build-screen-target.mjs'])
   const game = JSON.parse(readFileSync(resolve(cwd, 'build/game-component.json'), 'utf8'))
   const resources = {
-    './artifacts/tauri-base/engine/dist/NolaPythonEngine/': 'engine/',
+    [`./${env.NOLA_PACKAGE_ENGINE_OUTPUT ?? 'artifacts/tauri-base/engine/dist'}/NolaPythonEngine/`]: 'engine/',
     './build/tray.png': 'tray.png',
     './build/game-component.json': 'game-component.json',
     ...Object.fromEntries(game.files.map(({ path }) => ['./build/' + path, path])),
@@ -108,7 +125,8 @@ if (args[0] === 'build') {
         'libsecret', 'pipewire-libs', 'mesa-libgbm', 'libxdo', 'libX11'] },
     }
   }
-  args.push('--config', JSON.stringify({ bundle }))
+  writeFileSync(resolve(cwd, bundleConfig), JSON.stringify({ bundle }))
+  args.push('--config', bundleConfig)
 }
 if (args[0] !== 'audio') {
   run(process.execPath, [tauri, ...args])

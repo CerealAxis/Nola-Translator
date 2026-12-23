@@ -41,6 +41,10 @@ jobs:
             'macOS-x64-Setup.dmg|macOS|Intel|333333|apple'
             'Linux-x64-Setup.deb|Linux x64|DEB|A80030|linux'
             'Linux-x64-Setup.rpm|Linux x64|RPM|294172|linux'
+            'Windows-x64-Preloaded.exe|Windows|x64 Preloaded|0078D4|'
+            'macOS-arm64-Preloaded.pkg|macOS|Apple Silicon Preloaded|333333|apple'
+            'Linux-x64-Preloaded.deb|Linux x64|DEB Preloaded|A80030|linux'
+            'Linux-x64-Preloaded.rpm|Linux x64|RPM Preloaded|294172|linux'
             'Source.zip|Source|ZIP|57606A|'
           )
           shopt -s nullglob
@@ -52,16 +56,15 @@ jobs:
               echo "Expected exactly one non-empty release asset for $suffix" >&2
               exit 1
             fi
+            if (( $(stat -c %s "${matches[0]}") >= 2147483648 )); then
+              echo "Release asset exceeds GitHub's per-file limit: ${matches[0]}" >&2
+              exit 1
+            fi
             assets+=("${matches[0]}")
           done
-          if ! gh release view "$RELEASE_TAG" --json tagName; then
-            options=(--generate-notes --verify-tag)
-            if [[ "${RELEASE_TAG%%+*}" == *-* ]]; then options+=(--prerelease); fi
-            gh release create "$RELEASE_TAG" "${options[@]}"
-          fi
-          gh release upload "$RELEASE_TAG" "${assets[@]}" --clobber
 
           {
+            printf '<!-- nola-downloads:start -->\n'
             printf '## Release downloads · %s\n\n' "$RELEASE_TAG"
             printf '| Target | Installer |\n| --- | --- |\n'
             for i in "${!assets[@]}"; do
@@ -74,4 +77,37 @@ jobs:
               printf '| ![%s %s](%s) | [Mirror](https://gh-proxy.org/%s) · [GitHub](%s) |\n' \
                 "$platform" "$variant" "$badge" "$original" "$original"
             done
-          } >> "$GITHUB_STEP_SUMMARY"
+            printf '\nThe Windows preloaded installer includes VB-AUDIO VB-CABLE, available as donationware from [VB-Audio](https://vb-audio.com/Cable/).\n'
+            printf '<!-- nola-downloads:end -->\n'
+          } > release-downloads.md
+
+          existing=false
+          if gh release view "$RELEASE_TAG" --json body --jq .body > release-base.md; then
+            existing=true
+          else
+            gh api "repos/$GH_REPO/releases/generate-notes" -f tag_name="$RELEASE_TAG" --jq .body > release-base.md
+          fi
+          python - <<'PY'
+          from pathlib import Path
+          import re
+          body = Path("release-base.md").read_text("utf-8")
+          table = Path("release-downloads.md").read_text("utf-8").strip()
+          block = r"(?ms)^<!-- nola-downloads:start -->.*?^<!-- nola-downloads:end -->"
+          if re.search(block, body):
+              body = re.sub(block, lambda _: table, body, count=1)
+          elif match := re.search(r"(?m)^(?:Full Changelog:|\*\*Full Changelog(?:\*\*:|:\*\*))", body):
+              index = match.start()
+              body = body[:index].rstrip() + "\n\n" + table + "\n\n" + body[index:]
+          else:
+              body = body.rstrip() + "\n\n" + table + "\n"
+          Path("release-notes.md").write_text(body, encoding="utf-8")
+          PY
+          if [[ "$existing" = true ]]; then
+            gh release upload "$RELEASE_TAG" "${assets[@]}" --clobber
+            gh release edit "$RELEASE_TAG" --notes-file release-notes.md
+          else
+            options=(--verify-tag --notes-file release-notes.md --title "$RELEASE_TAG")
+            if [[ "${RELEASE_TAG%%+*}" == *-* ]]; then options+=(--prerelease); fi
+            gh release create "$RELEASE_TAG" "${assets[@]}" "${options[@]}"
+          fi
+          cat release-downloads.md >> "$GITHUB_STEP_SUMMARY"

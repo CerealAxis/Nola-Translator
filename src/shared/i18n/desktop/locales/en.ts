@@ -1818,6 +1818,7 @@ export const en = {
     "preparing": "Setting up Nola",
     "completeItem": "Done",
     "waitingItem": "Waiting",
+    "configureVirtualMicrophone": "Configure virtual microphone",
     "checkSetup": "Save settings",
     "localBenefit": "Works offline",
     "localBenefit2": "Data stays on your device",

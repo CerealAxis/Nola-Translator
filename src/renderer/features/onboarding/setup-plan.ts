@@ -261,13 +261,14 @@ function supportedCuda(hardware: RuntimeSnapshot['hardware']) {
   return major > 551 || major === 551 && minor >= 78 ? 1204 : 0
 }
 
-export function setupRuntimes({ hardware, packages, local }: RuntimeSnapshot, compute?: ComputeSnapshot) {
+export function setupRuntimes({ hardware, packages, local, bundled }: RuntimeSnapshot, compute?: ComputeSnapshot) {
   const cuda = supportedCuda(hardware)
   const gpu = !!hardware.adapters.length || !!hardware.nvidiaDriver || !!cuda
     || compute?.devices.some(device => device.id !== 'cpu' && device.backend && device.backend !== 'cpu')
     || Object.values(local).some(runtime => runtime?.status === 'ready' && runtime.gpuAvailable)
   const llama = packages.filter(item => item.kind === 'llama')
   const onnx = ONNX_RUNTIME_VERSIONS.filter(item => !item.legacy)
+  const included = (item: { id: string }) => bundled?.runtimes.includes(item.id)
   let cudaPackage: typeof llama[number] | undefined
   let bestVersion = 0
   for (const item of llama) {
@@ -281,15 +282,15 @@ export function setupRuntimes({ hardware, packages, local }: RuntimeSnapshot, co
     }
   }
   return {
-    llama: llama.find(item => item.backend === 'metal')
+    llama: llama.find(included) ?? llama.find(item => item.backend === 'metal')
       ?? cudaPackage
       ?? llama.find(item => gpu && item.backend === 'vulkan')
       ?? llama.find(item => item.backend === 'cpu'),
-    crisp: CRISP_RUNTIME_VERSIONS.find(item => item.backend === 'metal')
+    crisp: CRISP_RUNTIME_VERSIONS.find(included) ?? CRISP_RUNTIME_VERSIONS.find(item => item.backend === 'metal')
       ?? CRISP_RUNTIME_VERSIONS.find(item => cuda >= 1200 && item.backend === 'cuda')
       ?? CRISP_RUNTIME_VERSIONS.find(item => gpu && item.backend === 'vulkan')
       ?? CRISP_RUNTIME_VERSIONS.find(item => item.backend === 'cpu'),
-    onnx: onnx.find(item => item.backend === 'coreml')
+    onnx: onnx.find(included) ?? onnx.find(item => item.backend === 'coreml')
       ?? onnx.find(item => cuda >= 1300 && hardware.onnxCuda13Available && item.backend === 'cuda')
       ?? onnx.find(item => cuda >= 1208 && hardware.onnxCuda12Available && item.backend === 'cuda12')
       ?? onnx.find(item => gpu && item.backend === 'directml')

@@ -1818,6 +1818,7 @@ export const zhTW = {
     "preparing": "正在設定 Nola",
     "completeItem": "已完成",
     "waitingItem": "等待中",
+    "configureVirtualMicrophone": "設定虛擬麥克風",
     "checkSetup": "儲存設定",
     "localBenefit": "離線也能用",
     "localBenefit2": "內容保留在本機",

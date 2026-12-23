@@ -1818,6 +1818,7 @@ export const ja = {
     "preparing": "Nola をセットアップ中",
     "completeItem": "完了",
     "waitingItem": "待機中",
+    "configureVirtualMicrophone": "仮想マイクを設定",
     "checkSetup": "設定を保存",
     "localBenefit": "オフラインでも利用可能",
     "localBenefit2": "端末内でデータを処理",

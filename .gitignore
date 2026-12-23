@@ -40,6 +40,7 @@ release-v[0-9]*/
 !/build/runtime-catalog.json
 !/build/runtime-recipes.json
 !/build/installer.nsh
+!/build/installer-preloaded.nsh
 
 # Documentation
 /docs/PRD

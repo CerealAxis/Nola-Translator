@@ -62,7 +62,7 @@ pub fn command(app: &AppHandle, module: &str) -> Result<Command, String> {
     let current = read_json(&runtimes.join("current-components.json"));
     for kind in ["onnx", "crisp", "engine", "llama"] {
         let item = &current[kind];
-        let Some(path) = crate::runtimes::selected(&runtimes, item, kind) else {
+        let Some(path) = crate::runtimes::selected(app, &runtimes, item, kind) else {
             continue;
         };
         if kind == "llama" {
@@ -84,6 +84,8 @@ pub fn command(app: &AppHandle, module: &str) -> Result<Command, String> {
     cmd.current_dir(base)
         .args(["-I", "-B", "-X", "utf8", "-u", "-c", &code])
         .env("NOLA_TRANSLATOR_MODEL_DIR", models.join("models"))
+        .env("NOLA_BUNDLED_PYTHON_COMPONENTS", crate::runtimes::bundle_dir(app)
+            .map(|root| root.join("python-components")).unwrap_or_default())
         .env("NOLA_TRANSLATOR_LLAMA_DIR", llama)
         .env("NOLA_TTS_DATA_ROOT", root)
         .env("NOLA_COMIC_DIR", root.join("comics"))
@@ -293,7 +295,11 @@ pub async fn handle(app: &AppHandle, ch: &str, args: &[Value]) -> Reply {
                 .as_array()
                 .and_then(|items| items.iter().find(|item| item["resourceId"] == *a))
                 .and_then(|item| item["kind"].as_str());
-            let network = &crate::settings(app)["network"];
+            let network = if b.and_then(Value::as_str) == Some("install") {
+                crate::download_network::engine_settings(app).await
+            } else {
+                crate::settings(app)["network"].clone()
+            };
             // The vision backend owns these models and publishes their state to listResources.
             if matches!(kind, Some("ocrModel" | "detectModel" | "inpaintModel")) {
                 let (method, route) = match b.and_then(Value::as_str) {
@@ -325,7 +331,7 @@ pub async fn handle(app: &AppHandle, ch: &str, args: &[Value]) -> Reply {
         "hub:inspect" => ("inspectHubRepo", json!({"repo":a}), "hubInspect"),
         "hub:install" => (
             "installHubRepo",
-            json!({"repo":a,"slot":b,"downloadSource":c}),
+            json!({"repo":a,"slot":b,"downloadSource":c,"network":crate::download_network::engine_settings(app).await}),
             "resourceActionResult",
         ),
         "hub:search" => (

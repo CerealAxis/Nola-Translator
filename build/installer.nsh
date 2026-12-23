@@ -1,5 +1,9 @@
 LangString nolaRuntimeMigrationFailed 1033 "Could not preserve the installed runtimes. The previous installation is still intact."
 LangString nolaRuntimeMigrationFailed 2052 "无法保留当前运行组件，旧版本仍可使用。"
+!ifdef NOLA_PRELOADED
+LangString nolaAudioDriverSkipped 1033 "Nola Translator is installed. VB-Audio VB-CABLE could not be installed. Allow the driver install or install it later in Nola Translator."
+LangString nolaAudioDriverSkipped 2052 "Nola Translator 已安装。VB-Audio VB-CABLE 驱动未安装成功，可允许安装驱动或稍后在 Nola Translator 中安装。"
+!endif
 
 Function nolaStageBundledRuntimes
   ${If} ${FileExists} "$INSTDIR\resources\llama\llama-server.exe"
@@ -31,6 +35,17 @@ FunctionEnd
 
 !macro NSIS_HOOK_POSTINSTALL
   CreateDirectory "$INSTDIR\..\Data"
+  !ifdef NOLA_PRELOADED
+    InitPluginsDir
+    File /oname=$PLUGINSDIR\install-vb-cable.ps1 "${NOLA_VBCABLE_SCRIPT}"
+    nsExec::ExecToLog '"$SYSDIR\WindowsPowerShell\v1.0\powershell.exe" -NoProfile -NonInteractive -ExecutionPolicy Bypass -File "$PLUGINSDIR\install-vb-cable.ps1" -Archive "$INSTDIR\runtime-bundle\audio\VBCABLE.zip" -Unattended'
+    Pop $0
+    ${If} $0 == 3010
+      SetRebootFlag true
+    ${ElseIf} $0 != 0
+      MessageBox MB_OK|MB_ICONEXCLAMATION "$(nolaAudioDriverSkipped)" /SD IDOK
+    ${EndIf}
+  !endif
 !macroend
 
 ; Keep custom data roots intact. Only the bundled Data directory belongs to this install.

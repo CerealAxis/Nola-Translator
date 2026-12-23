@@ -344,6 +344,22 @@ pub(super) fn matches(actual: &Value, entry: &Entry) -> bool {
         }
 }
 
+pub(super) fn bundled_entry(app: &AppHandle, kind: &str) -> Option<(&'static Entry, PathBuf)> {
+    let root = bundle_dir(app)?;
+    let manifest = read_json(&root.join("manifest.json"));
+    for id in manifest["runtimes"].as_array()?.iter().filter_map(Value::as_str) {
+        let Ok(entry) = entry(id) else { continue };
+        if entry.kind != kind {
+            continue;
+        }
+        let path = root.join("runtimes").join(id);
+        if entry.owned(&path) {
+            return Some((entry, path));
+        }
+    }
+    None
+}
+
 async fn find(app: &AppHandle, dir: &Path, saved: &Value, kind: &str) -> Value {
     let mut options: Vec<_> = CATALOG
         .iter()
@@ -419,6 +435,18 @@ async fn find(app: &AppHandle, dir: &Path, saved: &Value, kind: &str) -> Value {
                 }
                 actual["managed"] = json!(false);
                 return actual;
+            }
+        }
+    }
+    if let Some((entry, path)) = bundled_entry(app, kind) {
+        if !dir.join(format!("bundled-{}.disabled", entry.id)).is_file() {
+            if let Ok(mut actual) = probe(app, kind, &path).await {
+                if matches(&actual, entry) {
+                    actual["id"] = json!(&entry.id);
+                    actual["backend"] = entry.item["backend"].clone();
+                    actual["bundled"] = json!(true);
+                    return actual;
+                }
             }
         }
     }
@@ -588,7 +616,8 @@ pub(super) async fn inspect(app: &AppHandle, dir: &Path, saved: &Value) -> Resul
     let mut packages = Vec::new();
     for entry in CATALOG.iter() {
         let mut item = entry.item.clone();
-        item["installed"] = json!(entry.installed(&dir.join(&entry.id)));
+        item["installed"] = json!(entry.installed(&dir.join(&entry.id))
+            || bundled_entry(app, entry.kind).is_some_and(|(packaged, _)| packaged.id == entry.id));
         if entry.kind == "engine" {
             item["available"] = json!(true);
             item["reason"] = json!("");

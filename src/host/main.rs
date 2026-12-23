@@ -6,6 +6,7 @@ mod browser;
 mod browser_integrations;
 mod comic;
 mod data;
+mod download_network;
 mod engine;
 mod game;
 mod gateway;
@@ -286,6 +287,15 @@ fn main() {
                 overlay_owns_session: false.into(),
             });
             system::log(app.handle(), "startup", Value::Null);
+            #[cfg(target_os = "linux")]
+            if runtimes::bundle_dir(app.handle()).is_some() {
+                let handle = app.handle().clone();
+                tauri::async_runtime::spawn(async move {
+                    if let Err(reason) = system::handle(&handle, "app:install-virtual-cable", &[]).await {
+                        system::log(&handle, "virtualCable.configure", json!({"reason":reason}));
+                    }
+                });
+            }
             windows::setup(app.handle())?;
             Ok(())
         })

@@ -21,33 +21,210 @@ pub(super) async fn digest(path: &Path) -> Result<Value> {
     )
 }
 
-fn urls(url: &str, settings: &Value) -> Vec<String> {
-    let mut urls = Vec::new();
+fn mirror_urls(url: &str, settings: &Value, region: Option<bool>) -> (Vec<String>, bool) {
+    use crate::download_network::{nodes, pypi_mirrors};
+
     if let Some(leaf) = url
         .strip_prefix("https://download-r2.pytorch.org/whl/")
         .or_else(|| url.strip_prefix("https://download.pytorch.org/whl/"))
     {
-        let selection = settings["pytorchWheelMirrorUrl"]
-            .as_str()
-            .unwrap_or_default();
-        for host in [
-            "https://mirror.sjtu.edu.cn/pytorch-wheels/",
-            "https://mirrors.aliyun.com/pytorch-wheels/",
-        ] {
-            if selection == host || selection == "auto" {
-                urls.push(format!("{host}{leaf}"))
-            }
+        let selection = settings["pytorchWheelMirrorUrl"].as_str().unwrap_or("auto");
+        (
+            nodes("pytorch")
+                .filter(|host| selection == *host || (selection == "auto" && region != Some(false)))
+                .map(|host| format!("{host}{leaf}"))
+                .collect(),
+            selection == "auto" && region.is_none(),
+        )
+    } else if url.starts_with("https://github.com/") && settings["useGithubAccelerate"] != false {
+        match settings["githubAccelerateUrl"].as_str().unwrap_or("auto") {
+            "auto" if region != Some(false) => (
+                nodes("github")
+                    .take(6)
+                    .map(|proxy| format!("{proxy}{url}"))
+                    .collect(),
+                true,
+            ),
+            proxy if proxy.starts_with("https://") => (
+                vec![format!("{}/{url}", proxy.trim_end_matches('/'))],
+                false,
+            ),
+            _ => (Vec::new(), false),
         }
-    } else if url.starts_with("https://github.com/") && settings["useGithubAccelerate"] == true {
-        if let Some(proxy) = settings["githubAccelerateUrl"]
-            .as_str()
-            .filter(|s| s.starts_with("https://"))
-        {
-            urls.push(format!("{}/{url}", proxy.trim_end_matches('/')));
-        }
+    } else if let Some(leaf) = url.strip_prefix("https://files.pythonhosted.org/packages/") {
+        (
+            pypi_mirrors(settings, region)
+                .iter()
+                .map(|index| {
+                    let base = index.trim_end_matches('/').trim_end_matches("/simple");
+                    format!("{base}/packages/{leaf}")
+                })
+                .collect(),
+            region.is_none() && settings["pypiMirrorUrl"].as_str().unwrap_or("auto") == "auto",
+        )
+    } else {
+        (Vec::new(), false)
     }
-    urls.push(url.into());
-    urls
+}
+
+#[cfg(test)]
+mod download_tests {
+    use super::*;
+
+    #[test]
+    fn auto_mirrors_depend_on_region_and_explicit_settings_win() {
+        let github = "https://github.com/owner/repo/releases/download/v1/archive.zip";
+        let torch = "https://download-r2.pytorch.org/whl/cpu/torch.whl";
+        let pypi = "https://files.pythonhosted.org/packages/ab/cd/crispasr.whl";
+        let cable = "https://download.vb-audio.com/Download_CABLE/VBCABLE_Driver_Pack46.zip";
+        let auto = json!({});
+
+        assert!(mirror_urls(github, &auto, Some(true)).0[0].ends_with(github));
+        assert!(
+            mirror_urls(torch, &auto, Some(true)).0[0].starts_with("https://mirror.sjtu.edu.cn/")
+        );
+        assert_eq!(
+            mirror_urls(pypi, &auto, Some(true)).0[0],
+            "https://mirrors.aliyun.com/pypi/packages/ab/cd/crispasr.whl"
+        );
+        for url in [github, torch, pypi] {
+            assert!(mirror_urls(url, &auto, Some(false)).0.is_empty());
+            assert!(mirror_urls(url, &auto, None).1);
+        }
+        let manual = json!({"pypiMirrorUrl":"https://pypi.tuna.tsinghua.edu.cn/simple/",
+            "pytorchWheelMirrorUrl":"off","githubAccelerateUrl":"off"});
+        assert!(mirror_urls(pypi, &manual, Some(false)).0[0]
+            .starts_with("https://pypi.tuna.tsinghua.edu.cn/"));
+        assert!(mirror_urls(torch, &manual, Some(true)).0.is_empty());
+        assert!(mirror_urls(github, &manual, Some(true)).0.is_empty());
+        assert_eq!(mirror_urls(cable, &auto, Some(true)), (Vec::new(), false));
+    }
+
+    #[tokio::test]
+    async fn bad_mirror_download_falls_back_and_checks_the_official_bytes() {
+        let listener = tokio::net::TcpListener::bind(("127.0.0.1", 0))
+            .await
+            .unwrap();
+        let address = listener.local_addr().unwrap();
+        let server = tokio::spawn(async move {
+            for (path, content) in [("/mirror", "bad"), ("/official", "zip")] {
+                let (mut stream, _) = listener.accept().await.unwrap();
+                let mut headers = Vec::new();
+                while !headers.ends_with(b"\r\n\r\n") {
+                    headers.push(stream.read_u8().await.unwrap());
+                }
+                assert!(headers.starts_with(format!("GET {path} HTTP/1.1\r\n").as_bytes()));
+                let response = format!(
+                    "HTTP/1.1 200 OK\r\nContent-Length: 3\r\nConnection: close\r\n\r\n{content}"
+                );
+                stream.write_all(response.as_bytes()).await.unwrap();
+            }
+        });
+        let folder = tempfile::tempdir().unwrap();
+        let path = folder.path().join("archive.zip");
+        let part = json!({"name":"archive.zip","bytes":3,"sha256":format!("{:x}", Sha256::digest(b"zip"))});
+        let client = reqwest::Client::builder()
+            .no_proxy()
+            .timeout(Duration::from_secs(3))
+            .build()
+            .unwrap();
+        download_from_sources(
+            &client,
+            vec![
+                format!("http://{address}/mirror"),
+                format!("http://{address}/official"),
+            ],
+            &path,
+            &part,
+            |_, _, _, _| {},
+            |_| {},
+        )
+        .await
+        .unwrap();
+        assert_eq!(std::fs::read(path).unwrap(), b"zip");
+        server.await.unwrap();
+    }
+
+    #[tokio::test]
+    async fn vendor_download_uses_the_configured_runtime_proxy() {
+        let listener = tokio::net::TcpListener::bind(("127.0.0.1", 0))
+            .await
+            .unwrap();
+        let settings = json!({"proxyForRuntimeDownload":true,
+            "proxyUrl":format!("http://{}", listener.local_addr().unwrap())});
+        let proxy = tokio::spawn(async move {
+            let (mut stream, _) = listener.accept().await.unwrap();
+            let mut request = Vec::new();
+            while !request.ends_with(b"\r\n\r\n") {
+                request.push(stream.read_u8().await.unwrap());
+            }
+            stream
+                .write_all(b"HTTP/1.1 502 Bad Gateway\r\nContent-Length: 0\r\n\r\n")
+                .await
+                .unwrap();
+            request
+        });
+        let result = download_client(&settings)
+            .unwrap()
+            .get("https://download.vb-audio.com/Download_CABLE/VBCABLE_Driver_Pack46.zip")
+            .timeout(Duration::from_secs(3))
+            .send()
+            .await;
+        assert!(result.is_err());
+        let request = tokio::time::timeout(Duration::from_secs(3), proxy)
+            .await
+            .unwrap()
+            .unwrap();
+        assert!(request.starts_with(b"CONNECT download.vb-audio.com:443 HTTP/1.1\r\n"));
+    }
+}
+
+async fn urls(
+    app: &AppHandle,
+    client: &reqwest::Client,
+    url: &str,
+    settings: &Value,
+) -> Vec<String> {
+    let (mut mirrors, mut probe) = mirror_urls(url, settings, None);
+    if probe && !mirrors.is_empty() {
+        let region = crate::download_network::mainland_china(app).await;
+        (mirrors, probe) = mirror_urls(url, settings, region);
+    }
+    if probe {
+        let checks = mirrors.into_iter().map(|candidate| async move {
+            let started = std::time::Instant::now();
+            let mut response = client
+                .get(&candidate)
+                .header("Range", "bytes=0-0")
+                .timeout(Duration::from_secs(3))
+                .send()
+                .await
+                .ok()?
+                .error_for_status()
+                .ok()?;
+            if response
+                .headers()
+                .get(reqwest::header::CONTENT_TYPE)
+                .and_then(|value| value.to_str().ok())
+                .is_some_and(|value| value.starts_with("text/html"))
+                || response.chunk().await.ok()?.is_none()
+            {
+                return None;
+            }
+            Some((started.elapsed(), candidate))
+        });
+        let mut reachable: Vec<_> = futures_util::future::join_all(checks)
+            .await
+            .into_iter()
+            .flatten()
+            .collect();
+        if url.starts_with("https://github.com/") {
+            reachable.sort_by_key(|(elapsed, _)| *elapsed);
+        }
+        mirrors = reachable.into_iter().map(|(_, url)| url).collect();
+    }
+    mirrors.push(url.into());
+    mirrors
 }
 
 async fn download(
@@ -55,8 +232,6 @@ async fn download(
     url: &str,
     path: &Path,
     part: &Value,
-    completed: u64,
-    total: u64,
     mut report: impl FnMut(&str, u64, u64, &str),
 ) -> Result<()> {
     let bytes = part["bytes"].as_u64().ok_or("invalidPackage")?;
@@ -87,13 +262,13 @@ async fn download(
         hash.update(&chunk);
         report(
             "download",
-            completed + size,
-            total,
+            size,
+            bytes,
             part["name"].as_str().unwrap_or_default(),
         );
     }
     file.flush().await.map_err(err)?;
-    report("verify", completed + size, total, "");
+    report("verify", size, bytes, "");
     if size != bytes || part["sha256"] != format!("{:x}", hash.finalize()) {
         return Err("checksumMismatch".into());
     }
@@ -116,6 +291,37 @@ fn download_client(settings: &Value) -> Result<reqwest::Client> {
     builder.build().map_err(err)
 }
 
+async fn download_from_sources(
+    client: &reqwest::Client,
+    sources: Vec<String>,
+    path: &Path,
+    part: &Value,
+    mut report: impl FnMut(&str, u64, u64, &str),
+    mut attempt: impl FnMut(&str),
+) -> Result<()> {
+    let mut result = Err("failed".into());
+    for source in sources {
+        attempt(&source);
+        result = download(client, &source, path, part, &mut report).await;
+        if result.is_ok() {
+            return result;
+        }
+        let _ = tokio::fs::remove_file(path).await;
+    }
+    result
+}
+
+fn log_source(app: &AppHandle, url: &str, part: &Value) {
+    let host = reqwest::Url::parse(url)
+        .ok()
+        .and_then(|url| url.host_str().map(str::to_owned));
+    crate::system::log(
+        app,
+        "download.source",
+        json!({"file":part["name"],"host":host}),
+    );
+}
+
 pub(crate) async fn download_component(
     app: &AppHandle,
     url: &str,
@@ -125,25 +331,15 @@ pub(crate) async fn download_component(
 ) -> Result<()> {
     let settings = network(app);
     let client = download_client(&settings)?;
-    let total = part["bytes"].as_u64().ok_or("invalidPackage")?;
-    let mut result = Err("failed".into());
-    for source in urls(url, &settings) {
-        result = download(
-            &client,
-            &source,
-            path,
-            part,
-            0,
-            total,
-            |_, current, total, _| report(current, total),
-        )
-        .await;
-        if result.is_ok() {
-            return result;
-        }
-        let _ = tokio::fs::remove_file(path).await;
-    }
-    result
+    download_from_sources(
+        &client,
+        urls(app, &client, url, &settings).await,
+        path,
+        part,
+        |_, current, total, _| report(current, total),
+        |source| log_source(app, source, part),
+    )
+    .await
 }
 
 pub(super) async fn fetch(app: &AppHandle, entry: &Entry, folder: &Path) -> Result<()> {
@@ -153,16 +349,16 @@ pub(super) async fn fetch(app: &AppHandle, entry: &Entry, folder: &Path) -> Resu
     let mut bytes = 0;
     for part in &entry.parts {
         let name = part["name"].as_str().ok_or("invalidPackage")?;
-        let path = folder.join(name);
-        let mut result = Err("failed".into());
-        for url in urls(part["url"].as_str().ok_or("invalidPackage")?, &settings) {
-            result = download(&client, &url, &path, part, bytes, total, progress).await;
-            if result.is_ok() {
-                break;
-            }
-            let _ = tokio::fs::remove_file(&path).await;
-        }
-        result?;
+        let url = part["url"].as_str().ok_or("invalidPackage")?;
+        download_from_sources(
+            &client,
+            urls(app, &client, url, &settings).await,
+            &folder.join(name),
+            part,
+            |phase, current, _, file| progress(phase, bytes + current, total, file),
+            |source| log_source(app, source, part),
+        )
+        .await?;
         bytes += part["bytes"].as_u64().ok_or("invalidPackage")?;
     }
     Ok(())
@@ -198,24 +394,17 @@ pub(super) async fn torch_wheels(
     lock: Option<&Path>,
 ) -> Result<()> {
     let network = network(app);
-    let mut cmd = pip(
-        app,
-        if target.is_some() { "install" } else { "wheel" },
-        folder.parent().ok_or("invalidPackage")?,
-    );
-    if let Some(path) = target {
+    let workdir = folder.parent().ok_or("invalidPackage")?;
+    if let Some(lock) = lock {
+        let mut cmd = pip(app, "install", workdir);
         cmd.args([
             "--ignore-installed",
             "--no-compile",
             "--no-warn-script-location",
             "--target",
         ])
-        .arg(path);
-    } else {
-        cmd.arg("--wheel-dir").arg(folder);
-    }
-    if let Some(lock) = lock {
-        cmd.args([
+        .arg(target.ok_or("invalidPackage")?)
+        .args([
             "--no-index",
             "--only-binary=:all:",
             "--require-hashes",
@@ -224,17 +413,42 @@ pub(super) async fn torch_wheels(
         .arg(folder)
         .arg("-r")
         .arg(lock);
+        run(&mut cmd, 7200).await?;
+        return Ok(());
+    }
+
+    let region = if network["pypiMirrorUrl"].as_str().unwrap_or("auto") == "auto" {
+        crate::download_network::mainland_china(app).await
     } else {
-        let index = network["pypiMirrorUrl"]
-            .as_str()
-            .filter(|s| s.starts_with("https://"))
-            .unwrap_or("https://pypi.org/simple/");
+        None
+    };
+    let mut indexes = crate::download_network::pypi_mirrors(&network, region);
+    indexes.push("https://pypi.org/simple/");
+    let mut result = Err("failed".into());
+    for index in indexes {
+        let attempt = tempfile::tempdir_in(workdir).map_err(err)?;
+        let mut cmd = pip(
+            app,
+            if target.is_some() { "install" } else { "wheel" },
+            workdir,
+        );
+        if target.is_some() {
+            cmd.args([
+                "--ignore-installed",
+                "--no-compile",
+                "--no-warn-script-location",
+                "--target",
+            ]);
+        } else {
+            cmd.arg("--wheel-dir");
+        }
+        cmd.arg(attempt.path());
         cmd.args([
             "--prefer-binary",
             "--timeout",
-            "120",
+            "20",
             "--retries",
-            "5",
+            "1",
             "--index-url",
             index,
         ]);
@@ -252,9 +466,26 @@ pub(super) async fn torch_wheels(
         for dep in entry.item["requirements"].as_array().into_iter().flatten() {
             cmd.arg(dep.as_str().ok_or("invalidPackage")?);
         }
+        crate::system::log(
+            app,
+            "download.pypi",
+            json!({
+                "host": reqwest::Url::parse(index).ok().and_then(|url| url.host_str().map(str::to_owned))
+            }),
+        );
+        result = run(&mut cmd, 7200).await.map(|_| ());
+        if result.is_ok() {
+            for item in std::fs::read_dir(attempt.path()).map_err(err)? {
+                let item = item.map_err(err)?;
+                let destination = target.unwrap_or(folder).join(item.file_name());
+                if target.is_some() || !destination.exists() {
+                    std::fs::rename(item.path(), destination).map_err(err)?;
+                }
+            }
+            return result;
+        }
     }
-    run(&mut cmd, 7200).await?;
-    Ok(())
+    result
 }
 
 async fn extract(

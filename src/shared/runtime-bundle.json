@@ -1,0 +1,29 @@
+{
+  "win32-x64": {
+    "runtimes": ["llama-b12651-vulkan", "crispasr-0-8-55-vulkan", "onnx-directml-1-24-4"],
+    "audio": {
+      "name": "VBCABLE.zip",
+      "url": "https://download.vb-audio.com/Download_CABLE/VBCABLE_Driver_Pack46.zip",
+      "bytes": 1324680,
+      "sha256": "bc44e8974191a5a2427d6c979e2dab08dbb09925f3f435dfa2f0ba3e45b6eb90"
+    }
+  },
+  "linux-x64": {
+    "runtimes": ["llama-b12650-vulkan", "crispasr-0-8-55-vulkan", "onnx-cpu-1-32-0"]
+  },
+  "darwin-arm64": {
+    "runtimes": ["llama-b12650-metal", "crispasr-0-8-55-metal", "onnx-coreml-1-23-2"],
+    "audio": {
+      "name": "BlackHole2ch-0.7.1.pkg",
+      "url": "https://existential.audio/downloads/BlackHole2ch-0.7.1.pkg",
+      "bytes": 103021,
+      "sha256": "57b540f27a3e29c37e310e01bee0fdfab76733087e47f997ef9dccf851400dcf"
+    },
+    "audioSource": {
+      "name": "BlackHole-0.7.1-source.tar.gz",
+      "url": "https://codeload.github.com/ExistentialAudio/BlackHole/tar.gz/refs/tags/v0.7.1",
+      "bytes": 633743,
+      "sha256": "e9de179da54ed55ff27876990f3a2dcfefa66e6bd6cfcba448a8564eabdf3e89"
+    }
+  }
+}

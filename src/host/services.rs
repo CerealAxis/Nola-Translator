@@ -138,7 +138,6 @@ pub fn size(path: &Path) -> u64 {
 }
 
 pub async fn handle(app: &AppHandle, ch: &str, args: &[Value]) -> Reply {
-    let desktop = app.state::<Desktop>();
     let workers = app.state::<engine::Workers>();
     let a = args.first().unwrap_or(&Value::Null);
     let b = args.get(1).unwrap_or(&Value::Null);
@@ -154,23 +153,9 @@ pub async fn handle(app: &AppHandle, ch: &str, args: &[Value]) -> Reply {
             }
             Ok(Value::Null)
         }
-        "app:is-mainland-china" => {
-            let trace = desktop
-                .client
-                .get("https://www.cloudflare.com/cdn-cgi/trace")
-                .timeout(Duration::from_millis(2500))
-                .send()
-                .await;
-            Ok(json!(match trace {
-                Ok(r) if r.status().is_success() => r
-                    .text()
-                    .await
-                    .unwrap_or_default()
-                    .lines()
-                    .any(|s| s == "loc=CN"),
-                _ => false,
-            }))
-        }
+        "app:is-mainland-china" => Ok(json!(crate::download_network::mainland_china(app)
+            .await
+            .unwrap_or(false))),
         "app:list-installed-fonts" => tokio::task::spawn_blocking(|| {
             let mut db = fontdb::Database::new();
             db.load_system_fonts();

@@ -4,6 +4,11 @@ on:
     branches: ['**']
   pull_request:
   workflow_dispatch:
+    inputs:
+      preloaded:
+        description: Build installers with preloaded components
+        type: boolean
+        default: false
   workflow_call:
     inputs:
       release-tag:
@@ -202,6 +207,45 @@ jobs:
               cp "$bundle"/dmg/*.dmg "$PREFIX-macOS-${{ matrix.arch }}-Setup.dmg"
               ;;
           esac
+      - name: Build installers with preloaded components
+        if: (inputs.release-tag != '' || github.event.inputs.preloaded == 'true') && !(matrix.target == 'mac' && matrix.arch == 'x64')
+        shell: bash
+        env:
+          PREFIX: ${{ steps.version.outputs.prefix }}
+        run: |
+          npm run tauri -- bundle --preloaded
+          bundle=target/release/bundle
+          case "$RUNNER_OS" in
+            Windows)
+              cp "$bundle"/nsis/*.exe "$PREFIX-Windows-x64-Preloaded.exe"
+              7z l "$PREFIX-Windows-x64-Preloaded.exe" > "$RUNNER_TEMP/preloaded-files.txt"
+              grep -q 'runtime-bundle.*manifest.json' "$RUNNER_TEMP/preloaded-files.txt"
+              grep -q 'runtime-bundle.*runtimes.*runtime-installed.json' "$RUNNER_TEMP/preloaded-files.txt"
+              grep -q 'runtime-bundle.*VB[C]ABLE.zip' "$RUNNER_TEMP/preloaded-files.txt"
+              grep -q 'game-easyrpg.*Player.exe' "$RUNNER_TEMP/preloaded-files.txt"
+              ;;
+            Linux)
+              cp "$bundle"/deb/*.deb "$PREFIX-Linux-x64-Preloaded.deb"
+              cp "$bundle"/rpm/*.rpm "$PREFIX-Linux-x64-Preloaded.rpm"
+              dpkg-deb -c "$PREFIX-Linux-x64-Preloaded.deb" > "$RUNNER_TEMP/preloaded-files.txt"
+              grep -q 'runtime-bundle/manifest.json' "$RUNNER_TEMP/preloaded-files.txt"
+              grep -q 'runtime-bundle/runtimes/.*/runtime-installed.json' "$RUNNER_TEMP/preloaded-files.txt"
+              rpm -qlp "$PREFIX-Linux-x64-Preloaded.rpm" > "$RUNNER_TEMP/preloaded-rpm-files.txt"
+              grep -q 'runtime-bundle/manifest.json' "$RUNNER_TEMP/preloaded-rpm-files.txt"
+              grep -q 'runtime-bundle/runtimes/.*/runtime-installed.json' "$RUNNER_TEMP/preloaded-rpm-files.txt"
+              ;;
+            macOS)
+              bash scripts/build-preloaded-macos.sh "$bundle/macos/Nola Translator.app" \
+                "$PREFIX-macOS-arm64-Preloaded.pkg" "$(node -p 'require("./package.json").version')"
+              ;;
+          esac
+      - name: Upload installers with preloaded components
+        if: (inputs.release-tag != '' || github.event.inputs.preloaded == 'true') && !(matrix.target == 'mac' && matrix.arch == 'x64')
+        uses: ./.github/actions/upload-distributions
+        with:
+          installer: ${{ steps.version.outputs.prefix }}-${{ runner.os }}-${{ matrix.arch }}-Preloaded.${{ matrix.target == 'mac' && 'pkg' || matrix.ext }}
+          extra: ${{ matrix.target == 'linux' && format('{0}-Linux-x64-Preloaded.rpm', steps.version.outputs.prefix) || '' }}
+          retention-days: ${{ inputs.release-tag && 30 || 14 }}
       - name: Upload individual downloads
         uses: ./.github/actions/upload-distributions
         with:

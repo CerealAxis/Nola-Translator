@@ -258,7 +258,7 @@ fn allowed(name: &str) -> bool {
             name == *key && !matches!(*kind, "credentials" | "runtime" | "cache" | "logs")
         })
 }
-fn linked(meta: &fs::Metadata) -> bool {
+pub(crate) fn linked(meta: &fs::Metadata) -> bool {
     #[cfg(windows)]
     {
         use std::os::windows::fs::MetadataExt;

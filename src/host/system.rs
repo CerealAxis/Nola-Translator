@@ -25,7 +25,7 @@ pub fn log(app: &AppHandle, event: &str, data: Value) {
 }
 
 #[cfg(windows)]
-async fn cable(ch: &str) -> Reply {
+async fn cable(app: &AppHandle, ch: &str) -> Reply {
     static BUSY: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
     let _guard = BUSY.lock().await;
     let install = ch == "app:install-virtual-cable";
@@ -40,6 +40,24 @@ async fn cable(ch: &str) -> Reply {
     let path = PathBuf::from(std::env::var_os("SystemRoot").ok_or("missingSystemRoot")?)
         .join("System32/WindowsPowerShell/v1.0/powershell.exe");
     let temp = tempfile::tempdir().map_err(|e| e.to_string())?;
+    if install {
+        if let Some((source, audio)) = crate::runtimes::bundled_audio(app) {
+            crate::runtimes::verify_bundled_audio(&source, &audio).await?;
+            tokio::fs::copy(source, temp.path().join("VBCABLE.zip"))
+                .await.map_err(|_| "virtualCableInstallFailed")?;
+        } else {
+        crate::runtimes::download_component(
+            app,
+            "https://download.vb-audio.com/Download_CABLE/VBCABLE_Driver_Pack46.zip",
+            &temp.path().join("VBCABLE.zip"),
+            &json!({"name":"VBCABLE.zip","bytes":1324680,
+                "sha256":"bc44e8974191a5a2427d6c979e2dab08dbb09925f3f435dfa2f0ba3e45b6eb90"}),
+            |_, _| {},
+        )
+        .await
+        .map_err(|_| "virtualCableInstallFailed")?;
+        }
+    }
     let mut cmd = tokio::process::Command::new(path);
     cmd.args(["-NoProfile", "-NonInteractive", "-Command", script])
         .creation_flags(0x08000000)
@@ -147,10 +165,23 @@ async fn cable(ch: &str) -> Reply {
 pub async fn handle(app: &AppHandle, ch: &str, args: &[Value]) -> Reply {
     let arg = args.first().unwrap_or(&Value::Null);
     if ch.contains("virtual-cable") {
-        #[cfg(any(windows, target_os = "linux"))]
+        #[cfg(windows)]
+        return cable(app, ch).await;
+        #[cfg(target_os = "linux")]
         return cable(ch).await;
         #[cfg(target_os = "macos")]
         {
+            if ch != "app:install-virtual-cable" {
+                return Ok(Value::Null);
+            }
+            if let Some((package, audio)) = crate::runtimes::bundled_audio(app) {
+                crate::runtimes::verify_bundled_audio(&package, &audio).await?;
+                let status = tokio::process::Command::new("/usr/bin/open")
+                    .args(["-W", "-n", "-a", "Installer"])
+                    .arg(package)
+                    .status().await.map_err(|_| "virtualCableInstallFailed")?;
+                return if status.success() { Ok(json!("closed")) } else { Err("virtualCableInstallFailed".into()) };
+            }
             app.opener()
                 .open_url("https://existential.audio/blackhole/", None::<&str>)
                 .map_err(|e| e.to_string())?;

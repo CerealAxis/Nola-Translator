@@ -50,6 +50,12 @@ enum Source {
 }
 
 impl Package {
+    fn defer_unity_libraries(&mut self) {
+        self.downloads.retain(|download| !download.files.iter().any(|file| {
+            file.path.starts_with("game-unity/unity-libs/")
+        }));
+    }
+
     fn entries(&self) -> impl Iterator<Item = &Entry> {
         self.files
             .iter()
@@ -128,7 +134,14 @@ pub(super) fn available(app: &AppHandle, path: &str) -> bool {
 }
 
 pub(super) fn directory(app: &AppHandle) -> Result<PathBuf, String> {
-    package(app).map(|(_, root)| root)
+    let (pkg, root) = package(app)?;
+    let resources = resources(app)?;
+    if crate::runtimes::bundle_dir(app).is_some() && !root.is_dir()
+        && verified(&resources, pkg.files.iter())
+    {
+        return Ok(resources);
+    }
+    Ok(root)
 }
 
 fn matches_file(path: &Path, bytes: u64, sha256: &str, executable: bool) -> bool {
@@ -163,7 +176,7 @@ fn verified<'a>(root: &Path, entries: impl IntoIterator<Item = &'a Entry>) -> bo
         })
 }
 
-fn available_sources(pkg: &Package, base: &Path) -> Vec<Source> {
+fn available_sources(pkg: &Package, base: &Path, bundled: Option<&Path>) -> Vec<Source> {
     let installed: Vec<_> = fs::read_dir(base)
         .into_iter()
         .flatten()
@@ -180,6 +193,10 @@ fn available_sources(pkg: &Package, base: &Path) -> Vec<Source> {
                 .find(|root| verified(root, &download.files))
             {
                 return Source::Installed(root.clone());
+            }
+            if let Some(path) = bundled.filter(|root| verified(root, &download.files))
+            {
+                return Source::Installed(path.to_path_buf());
             }
             let archive = cache.join(&download.sha256);
             if matches_file(&archive, download.bytes, &download.sha256, false) {
@@ -201,15 +218,20 @@ fn missing_bytes(pkg: &Package, sources: &[Source]) -> u64 {
 }
 
 pub(super) async fn status(app: &AppHandle) -> Reply {
-    let (pkg, root) = package(app)?;
+    let (mut pkg, root) = package(app)?;
+    let bundled = crate::runtimes::bundle_dir(app).map(|_| resources(app)).transpose()?;
+    if bundled.is_some() {
+        pkg.defer_unity_libraries();
+    }
     tokio::task::spawn_blocking(move || {
-        let ready = verified(&root, pkg.entries());
+        let ready = verified(&root, pkg.entries())
+            || bundled.as_deref().is_some_and(|root| verified(root, pkg.entries()));
         let bytes = if ready {
             0
         } else {
             missing_bytes(
                 &pkg,
-                &available_sources(&pkg, root.parent().ok_or(INVALID)?),
+                &available_sources(&pkg, root.parent().ok_or(INVALID)?, bundled.as_deref()),
             )
         };
         Ok(json!({"ready":ready, "bytes":bytes}))
@@ -389,14 +411,19 @@ async fn prepare(
     .map_err(err)?
 }
 
-pub(super) async fn ensure(app: &AppHandle) -> Result<(), String> {
+pub(super) async fn ensure(app: &AppHandle, include_unity_libraries: bool) -> Result<(), String> {
     let _guard = INSTALL.lock().await;
-    let (pkg, root) = package(app)?;
+    let (mut pkg, root) = package(app)?;
+    let bundled = crate::runtimes::bundle_dir(app).map(|_| resources(app)).transpose()?;
+    if bundled.is_some() && !include_unity_libraries {
+        pkg.defer_unity_libraries();
+    }
     let (pkg, root, sources) = tokio::task::spawn_blocking(move || {
-        let sources = if verified(&root, pkg.entries()) {
+        let sources = if verified(&root, pkg.entries())
+            || bundled.as_deref().is_some_and(|root| verified(root, pkg.entries())) {
             None
         } else {
-            root.parent().map(|base| available_sources(&pkg, base))
+            root.parent().map(|base| available_sources(&pkg, base, bundled.as_deref()))
         };
         (pkg, root, sources)
     })

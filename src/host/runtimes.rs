@@ -17,14 +17,22 @@ use tokio::{process::Command, sync::watch};
 use uuid::Uuid;
 
 type Result<T = Value> = std::result::Result<T, String>;
-pub fn selected(dir: &Path, item: &Value, kind: &str) -> Option<PathBuf> {
+pub fn selected(app: &AppHandle, dir: &Path, item: &Value, kind: &str) -> Option<PathBuf> {
     if item["status"] != "ready" {
-        return None;
+        let (entry, path) = catalog::bundled_entry(app, kind)?;
+        return (!dir.join(format!("bundled-{}.disabled", entry.id)).is_file()).then_some(path);
     }
     if item["managed"] == true {
         let entry = catalog::entry(item["id"].as_str()?).ok()?;
         let path = dir.join(&entry.id);
         return (entry.kind == kind && entry.owned(&path)).then_some(path);
+    }
+    if item["bundled"] == true {
+        let id = item["id"].as_str()?;
+        let (entry, path) = catalog::bundled_entry(app, kind)?;
+        if entry.id == id && !dir.join(format!("bundled-{id}.disabled")).is_file() {
+            return Some(path);
+        }
     }
     if kind == "onnx" {
         return legacy::adopt(dir, item);
@@ -82,6 +90,31 @@ fn err(e: impl ToString) -> String {
 }
 fn network(app: &AppHandle) -> Value {
     read_json(&app.state::<Desktop>().root.join("settings.json"))["network"].take()
+}
+
+pub(crate) fn bundle_dir(app: &AppHandle) -> Option<PathBuf> {
+    let dir = app.path().resource_dir().ok()?.join("runtime-bundle");
+    let manifest = read_json(&dir.join("manifest.json"));
+    (manifest["target"] == catalog::target()).then_some(dir)
+}
+
+pub(crate) fn bundled_audio(app: &AppHandle) -> Option<(PathBuf, Value)> {
+    let root = bundle_dir(app)?;
+    let profiles: Value = serde_json::from_str(include_str!("../shared/runtime-bundle.json")).ok()?;
+    let audio = profiles[catalog::target()]["audio"].clone();
+    let path = root.join("audio").join(audio["name"].as_str()?);
+    path.is_file().then_some((path, audio))
+}
+
+pub(crate) async fn verify_bundled_audio(path: &Path, audio: &Value) -> Result<()> {
+    let metadata = path.symlink_metadata().map_err(err)?;
+    if !metadata.is_file() || crate::data::linked(&metadata)
+        || Some(metadata.len()) != audio["bytes"].as_u64()
+        || install::digest(path).await?["sha256"] != audio["sha256"]
+    {
+        return Err("virtualCableInstallFailed".into());
+    }
+    Ok(())
 }
 
 #[derive(Default)]
@@ -152,6 +185,13 @@ async fn snapshot(app: &AppHandle, dir: &Path, refresh: bool) -> Result {
     }
     let s = state();
     let mut snapshot = s.snapshot.clone();
+    if let Some(root) = bundle_dir(app) {
+        let manifest = read_json(&root.join("manifest.json"));
+        snapshot["bundled"] = json!({
+            "runtimes":manifest["runtimes"], "components":manifest["components"],
+            "audio":bundled_audio(app).is_some()
+        });
+    }
     snapshot["operation"] = s.operation.clone();
     snapshot["downloads"] = json!(s.downloads);
     snapshot["lastError"] = json!(s.last_error);

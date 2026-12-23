@@ -1,22 +1,14 @@
+import mirrors from './download-mirrors.json'
+
 /** PyPI simple-index URLs offered by the network settings picker. */
-export const PYPI_MIRROR_DEFAULT = 'https://mirrors.aliyun.com/pypi/simple/'
+export const PYPI_MIRROR_DEFAULT = mirrors.pypi[0]
 export const PYPI_MIRROR_AUTO = 'auto'
 export const PYPI_MIRROR_OFF = 'off'
 
-export const PYPI_MIRROR_NODES = [
-  PYPI_MIRROR_OFF,
-  PYPI_MIRROR_AUTO,
-  PYPI_MIRROR_DEFAULT,
-  'https://pypi.tuna.tsinghua.edu.cn/simple/',
-  'https://repo.huaweicloud.com/repository/pypi/simple/',
-  'https://mirrors.cloud.tencent.com/pypi/simple/',
-] as const
+export const PYPI_MIRROR_NODES = [PYPI_MIRROR_OFF, PYPI_MIRROR_AUTO, ...mirrors.pypi] as const
 
 /** PyTorch wheel mirrors ordered by measured throughput; each keeps the official `/whl/<channel>/<file>` shape. */
-export const PYTORCH_WHEEL_MIRRORS = [
-  'https://mirror.sjtu.edu.cn/pytorch-wheels/',
-  'https://mirrors.aliyun.com/pytorch-wheels/',
-] as const
+export const PYTORCH_WHEEL_MIRRORS = mirrors.pytorch
 
 /** Wheel-mirror selection that tries every catalog entry in order. */
 export const PYTORCH_WHEEL_MIRROR_AUTO = 'auto'

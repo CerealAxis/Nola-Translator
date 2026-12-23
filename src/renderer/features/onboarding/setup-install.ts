@@ -4,7 +4,6 @@ import type { ResourceRecord } from '../../../shared/contracts'
 import { runtimeTarget, type ComputeSnapshot, type RuntimeSnapshot } from '../../../shared/compute'
 import { configurationOf } from '../../../shared/model-capabilities'
 import { modelEngines } from '../../../shared/model-engines'
-import { downloadSourceFor } from '../../../shared/model-download-sources'
 import { normalizeModelBinding, type GatewayCapability } from '../../../shared/model-gateway'
 import { modelPolicyKey, modelPolicyOf } from '../../../shared/model-policy'
 import { workspaceOcrBinding } from '../../../shared/model-workspace'
@@ -78,6 +77,7 @@ export function estimateSetup(
   const unavailable: string[] = []
   const models: SetupItem[] = []
   const ready: SetupItem[] = []
+  const bundled = inventory.runtimeSnapshot.bundled
   const addComponent = (id: string) => {
     const record = inventory.resources.find(resource => resource.resourceId === id && resource.kind === 'pythonComponent')
     if (record?.installed && record.state === 'idle') ready.push({ id, name: record.name })
@@ -109,7 +109,7 @@ export function estimateSetup(
   }
   if (features.includes('bidirectional') || features.includes('game')) {
     if (inventory.cableReady) ready.push(virtualCable)
-    else if (inventory.canInstallCable) models.push(virtualCable)
+    else if (!bundled && inventory.canInstallCable) models.push(virtualCable)
   }
   // The local audio pipeline uses Silero VAD even when ASR uses a different runtime.
   if (configuration.models.asr.some(id => !isOnline(id))) required.add('onnx')
@@ -119,7 +119,7 @@ export function estimateSetup(
     const choice = inventory.choices[kind]
     const current = snapshot.local[kind]
     const backend = choice?.backend.replace(/^cuda\d+$/, 'cuda')
-    if (current?.status === 'ready' && (!choice || backend === 'cpu'
+    if (current?.status === 'ready' && (bundled || !choice || backend === 'cpu'
       || current.backend === backend && (backend !== 'cuda' || current.gpuAvailable))) {
       const name = current.backend === backend && choice && current.id === choice.id
         ? choice.name : `${RUNTIME_NAMES[kind]} · ${current.backend.toUpperCase()}`
@@ -165,7 +165,7 @@ export async function simulateSetup(
 }
 
 export async function installSetup(
-  bridge: NolaBridge, estimate: SetupEstimate, mainlandChina: boolean,
+  bridge: NolaBridge, estimate: SetupEstimate,
   report: (progress: SetupProgress) => void, signal: AbortSignal,
 ) {
   for (const { id, kind, name } of estimate.runtimes) {
@@ -244,9 +244,7 @@ export async function installSetup(
     const owned = record.state !== 'running'
     const vision = ['ocrModel', 'detectModel', 'inpaintModel'].includes(record.kind)
     if (owned) {
-      const source = record.kind === 'pythonComponent' ? undefined
-        : downloadSourceFor(id, mainlandChina ? 'hf-mirror' : 'huggingface')
-      record = await bridge.engine.manageResource(id, record.state === 'paused' ? 'resume' : 'install', source)
+      record = await bridge.engine.manageResource(id, record.state === 'paused' ? 'resume' : 'install')
     }
     while (record?.state === 'running') {
       if (signal.aborted) {

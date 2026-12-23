@@ -95,6 +95,8 @@ class NetworkSettings(ProtocolModel):
     """
 
     useHuggingFaceMirror: bool = False
+    downloadRegionUnknown: bool = False
+    pypiDownloadMirrors: list[str] = Field(default_factory=list)
     #: pip's default index only; the PyTorch ``--extra-index-url`` is never mirrored.
     usePypiMirror: bool = False
     #: Selected pip default index; the main process consumes it when installing runtime packages.

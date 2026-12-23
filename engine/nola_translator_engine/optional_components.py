@@ -18,7 +18,7 @@ import sys
 from tempfile import TemporaryDirectory
 from uuid import uuid4
 
-from .models.manager import FileEntry, ModelManager, ResumableParallelDownloader, http_opener
+from .models.manager import FileEntry, ModelManager, ResumableParallelDownloader, download_from_sources, http_opener
 
 
 @dataclass(frozen=True)
@@ -131,17 +131,28 @@ def component_ready(root: Path, component_id: str) -> bool:
     except OSError:
         return False
     modules = COMPONENTS[component_id].modules
+    bundled = _bundled_directory(component_id)
     return ((target / ".ready").is_file() and all((target / name).is_dir() for name in modules)
+            or bundled is not None
             or all(PathFinder.find_spec(name) is not None for name in modules))
+
+
+def _bundled_directory(component_id: str) -> Path | None:
+    base = os.environ.get("NOLA_BUNDLED_PYTHON_COMPONENTS")
+    if base:
+        path = Path(base) / component_id
+        if (path / ".ready").is_file() and all((path / name).is_dir() for name in COMPONENTS[component_id].modules):
+            return path
+    return None
 
 
 def activate_component(component_id: str) -> None:
     root = os.environ.get("NOLA_TRANSLATOR_MODEL_DIR")
     if root:
         target = _directory(Path(root), component_id)
-        path = str(target)
-        if path not in sys.path and (target / ".ready").is_file():
-            sys.path.append(path)
+        installed = target if (target / ".ready").is_file() else _bundled_directory(component_id)
+        if installed is not None and str(installed) not in sys.path:
+            sys.path.append(str(installed))
             invalidate_caches()
 
 
@@ -212,15 +223,24 @@ def stage_component_wheels(root: Path, component_id: str, destination: Path, pro
         path = destination / entry.path
         on_phase("download")
         if source is None:
-            downloader.download("https://files.pythonhosted.org/packages/" + relative, path, entry,
-                                lambda current, _total: progress(completed + current, component.bytes))
+            mirrors = network.pypiDownloadMirrors if network is not None else ()
+            urls = [index.rstrip("/").removesuffix("/simple") + "/packages/" + relative
+                    for index in mirrors if index.startswith("https://")]
+            urls.append("https://files.pythonhosted.org/packages/" + relative)
+            download_from_sources(
+                urls, path, entry,
+                lambda current, _total: progress(completed + current, component.bytes),
+                lambda url, target, report: downloader.download(url, target, entry, report),
+                lambda: ModelManager._verify_file(path, entry, lambda: progress(completed + size, component.bytes)),
+                downloader.opener if network is not None and network.downloadRegionUnknown else None,
+            )
         else:
             original = source / entry.path
             if original.is_symlink() or original.is_junction() or original.stat().st_size != size:
                 raise OSError(f"Invalid Python component wheel: {entry.path}")
             shutil.copyfile(original, path)
+            ModelManager._verify_file(path, entry, lambda: progress(completed + size, component.bytes))
         on_phase("verify")
-        ModelManager._verify_file(path, entry, lambda: progress(completed + size, component.bytes))
         completed += size
         paths.append(path)
     return paths

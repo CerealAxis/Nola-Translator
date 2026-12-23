@@ -37,6 +37,10 @@ pub(super) fn supports_offline(root: &Path) -> bool {
             || root.join("BepInEx/plugins/Nola.GameUnity.dll").is_file())
 }
 
+pub(super) fn needs_offline_libraries(root: &Path) -> bool {
+    install::inspect(root)["runtime"] == "il2cpp"
+}
+
 pub(super) fn install_offline(app: &AppHandle, stage: &Path) -> Result<(), String> {
     Installation::new(app, stage)?
         .ok_or("unityBundleInvalid")?
