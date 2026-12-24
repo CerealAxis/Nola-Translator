@@ -112,6 +112,7 @@ async fn admit(req: HttpRequest, next: Next) -> Api<Response> {
         )
             .into_response()
     } else {
+        let _data = crate::data::access().map_err(|_| UNAVAILABLE)?;
         let mut cancelled = authorize(&req)?;
         tokio::select! {
             _=cancelled.changed()=>return Err(UNAVAILABLE),
@@ -130,6 +131,7 @@ async fn admit(req: HttpRequest, next: Next) -> Api<Response> {
 }
 
 async fn models(State(app): State<AppHandle>) -> Json<Value> {
+    let _ = super::restore_direct_backend(&app).await;
     let mut data = vec![];
     for kind in ["asr", "mt", "tts"] {
         let Some(binding) = current().binding(kind) else {
@@ -189,6 +191,10 @@ async fn upgrade(
     Query(query): Query<HashMap<String, String>>,
     ws: WebSocketUpgrade,
 ) -> Api<Response> {
+    let data = crate::data::access().map_err(|_| UNAVAILABLE)?;
+    super::restore_direct_backend(&app)
+        .await
+        .map_err(|_| UNAVAILABLE)?;
     let g = current();
     let binding = g.binding("asr").ok_or(UNAVAILABLE)?;
     if g.snapshot["connections"].as_u64().unwrap_or_default() >= 8 {
@@ -198,7 +204,10 @@ async fn upgrade(
     Ok(ws
         .max_message_size(1024 * 1024)
         .max_frame_size(1024 * 1024)
-        .on_upgrade(move |client| realtime::run(app, client, binding, query, cancelled)))
+        .on_upgrade(move |client| async move {
+            let _data = data;
+            realtime::run(app, client, binding, query, cancelled).await;
+        }))
 }
 
 fn text(value: &Value, max: usize) -> Api<&str> {
@@ -452,6 +461,9 @@ async fn infer(State(app): State<AppHandle>, req: HttpRequest) -> Api<Response> 
     let data = tokio::time::timeout(Duration::from_secs(30), parse(kind, req))
         .await
         .map_err(|_| INVALID)??;
+    super::restore_direct_backend(&app)
+        .await
+        .map_err(|_| UNAVAILABLE)?;
     let model = current().binding(kind).ok_or(UNAVAILABLE)?;
     let requested = data["model"].as_str().unwrap_or("");
     if !requested.is_empty()

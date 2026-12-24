@@ -236,10 +236,10 @@ impl Meeting {
         );
         let mut req = backend(app, method.clone(), &path)
             .await?
-            .timeout(Duration::from_secs(if method == Method::DELETE {
-                60
-            } else {
-                6
+            .timeout(Duration::from_secs(match method {
+                Method::DELETE => 60,
+                Method::PATCH => 20,
+                _ => 6,
             }));
         if !body.is_null() {
             req = req.json(&body)

@@ -28,7 +28,7 @@ import { subtitleFormats } from '../../../shared/video-subtitles'
 import type { DocumentEntry } from '../../../shared/document-draft'
 import { openVideoDraft } from '../video/video-handoff'
 import { videoText } from '../video/video-text'
-import { documentEntryKey, documentQueue, patchDocument, publishDocument, removeDocument, restoreSession, updateDocument, useDocumentSession } from './document-session'
+import { addDocuments, documentEntryKey, documentQueue, patchDocument, publishDocument, removeDocument, restoreSession, updateDocument, useDocumentSession } from './document-session'
 import { isSubtitleFile, parseDocument, splitText } from './document-text'
 import type { ParsedDocument } from './document-units'
 import { pdfText, type PdfSource } from './document-pdf'
@@ -89,7 +89,7 @@ export default function DocumentTranslationPage() {
       const content = readDocument(file, signal)
       void content.then(result => {
         if (signal.aborted) return
-        if (format === 'pdf' && !result.chunks.some(chunk => /\p{L}/u.test(chunk))) {
+        if (format === 'pdf' && !result.chunks.some(chunk => chunk.trim())) {
           notifyWarning(t('documents.noPdfText'), {
             action: { label: t('suite.comicTitle'), onPress: () => { window.location.hash = '/comic-translation' } },
           })
@@ -191,7 +191,7 @@ export default function DocumentTranslationPage() {
     if (documentQueue.active || exporting) return
     const incoming = Array.from(list).filter(file => file.name.includes('.') && formats.includes(extension(file)))
     if (incoming.length !== list.length) notifyError(t('documents.invalid'))
-    if (incoming.length) patch({ files: [...files, ...incoming.map(file => ({ file, range: '', page: 0, translations: {} }))], selected: files.length })
+    if (incoming.length) void addDocuments(incoming, saveError)
   }
   async function download(all = false) {
     if (exporting) return
@@ -203,7 +203,8 @@ export default function DocumentTranslationPage() {
       for (const item of jobs) {
         let parsed: (ParsedDocument & { pdf?: PdfSource }) | undefined
         try {
-          parsed = loaded?.file === item.file ? loaded : await readDocument(item.file, new AbortController().signal)
+          const preview = loaded?.file === item.file && !(state.original && loaded.pdf) ? loaded : undefined
+          parsed = preview ?? await readDocument(item.file, new AbortController().signal)
           const blob = state.original
             ? await parsed.exportFile(item.translations, output === 'bilingual')
             : new Blob([parsed.chunks.map((source, index) => {
@@ -220,7 +221,7 @@ export default function DocumentTranslationPage() {
           if (!all) throw cause
           failed.push(item.file.name)
         } finally {
-          if (parsed && parsed !== loaded) void parsed.pdf?.doc.loadingTask.destroy()
+          if (parsed && parsed !== loaded) await parsed.pdf?.doc.loadingTask.destroy().catch(console.error)
         }
       }
       const preservation = rejected ? copy.preserve + ' · ' + rejected : ''

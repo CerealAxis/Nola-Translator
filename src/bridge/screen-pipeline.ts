@@ -18,12 +18,15 @@ interface RegionRevision {
   lastText: string;
   blocks: ScreenTextBlock[];
   keys: string[];
+  retries: Map<number, ReturnType<typeof setTimeout>>;
 }
+
+type TranslationTask = { region: RegionRevision; index: number; attempt: number }
 
 export class ScreenPipeline {
   private readonly regions = new Map<string, RegionRevision>()
   private readonly cache = new Map<string, string>()
-  private readonly pending: Array<{ region: RegionRevision; index: number }> = []
+  private readonly pending: TranslationTask[] = []
   private unavailableReported = false
   private readonly abort = new AbortController()
   private revision = 0
@@ -94,6 +97,9 @@ export class ScreenPipeline {
   stop(): void {
     this.abort.abort()
     this.pending.length = 0
+    for (const region of this.regions.values()) {
+      for (const timer of region.retries.values()) clearTimeout(timer)
+    }
     this.regions.clear()
   }
 
@@ -104,16 +110,18 @@ export class ScreenPipeline {
   private replace(id: string, text: string, blocks: ScreenTextBlock[], action?: RegionRevision['action']): void {
     const previous = this.regions.get(id)
     if (previous) {
+      for (const timer of previous.retries.values()) clearTimeout(timer)
       for (let i = this.pending.length - 1; i >= 0; i--) {
         if (this.pending[i].region === previous) this.pending.splice(i, 1)
       }
     }
-    const region = { lastText: text, blocks, action, keys: blocks.map(block => this.key(block.text)) }
+    const region: RegionRevision = { lastText: text, blocks, action,
+      keys: blocks.map(block => this.key(block.text)), retries: new Map() }
     this.regions.set(id, region)
     blocks.forEach((block, index) => {
       block.translation = this.cache.get(region.keys[index])
       block.status = block.translation === undefined ? 'translating' : 'ready'
-      if (block.status === 'translating') this.pending.push({ region, index })
+      if (block.status === 'translating') this.pending.push({ region, index, attempt: 0 })
     })
     this.changed()
     if (!this.translating) void this.drain()
@@ -125,7 +133,7 @@ export class ScreenPipeline {
     try {
       let task = this.pending.shift()
       while (task) {
-        const { region, index } = task
+        const { region, index, attempt } = task
         const block = region.blocks[index], key = region.keys[index]
         const isCurrent = () => !signal.aborted && this.regions.get(block.regionId) === region
         if (isCurrent()) {
@@ -148,7 +156,18 @@ export class ScreenPipeline {
           } catch (error) {
             if (isCurrent()) {
               block.status = 'error'
-              const blocked = translationUnavailable(error)
+              const failure = normalizeThrownError(error)
+              const blocked = blockedTranslationCodes.has(failure.supportCode ?? '')
+              if (attempt < 3 && !blocked && failure.supportCode !== 'ERR-999' && failure.retryable) {
+                const timer = setTimeout(() => {
+                  region.retries.delete(index)
+                  if (!isCurrent()) return
+                  block.status = 'translating'
+                  this.pending.push({ region, index, attempt: attempt + 1 })
+                  if (!this.translating) void this.drain()
+                }, 1000 * 2 ** attempt)
+                region.retries.set(index, timer)
+              }
               if (region.action ? !region.action.reported : blocked && !this.unavailableReported) {
                 if (region.action) region.action.reported = true
                 if (blocked) this.unavailableReported = true

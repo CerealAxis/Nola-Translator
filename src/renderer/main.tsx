@@ -27,6 +27,7 @@ import { RuntimeOperationNotice } from './features/settings/RuntimeOperationNoti
 import { isSettingsErrorClaimed } from './features/settings/settingsErrorChannel'
 import { SETTINGS_WRITE_FAILURE_KEYS, settingsWriteFailure } from './features/settings/settingsWriteError'
 import { flushPendingSettings } from './store/settingsStore'
+import { flushDocumentSession, prepareDocumentStorage } from './features/document/document-session'
 import { StartupFailureNotice } from './features/settings/StartupFailureNotice'
 import { AppUpdateNotice } from './features/settings/AppUpdateNotice'
 import { DataMigrationDialog } from './features/settings/DataMigrationDialog'
@@ -288,7 +289,10 @@ function Root() {
   useSplashUntilEngineSettles(route === 'onboarding' || !isIpcBridgeAvailable() || engineSettled || startupTimedOut)
   useEffect(() => {
     if (isOverlayDocument || isMigrationDocument || isOverlayToastDocument || !isIpcBridgeAvailable()) return
-    return bridge.comic?.onFlushRequested?.(flushPendingSettings)
+    void prepareDocumentStorage().catch(console.error)
+    const unregisterSettings = bridge.comic?.onFlushRequested?.(flushPendingSettings)
+    const unregisterDocuments = bridge.comic?.onFlushRequested?.(flushDocumentSession)
+    return () => { unregisterSettings?.(); unregisterDocuments?.() }
   }, [])
   useEffect(() => {
     const teardown = () => {

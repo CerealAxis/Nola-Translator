@@ -286,7 +286,9 @@ class Controller {
       this.manual = undefined
       this.last = Date.now()
       // A failed OCR frame may already be in the native change detector's cache.
-      const frames = await desktop<ScreenCaptureResult['frames']>('screen:capture', { id: b.id, identity: b.identity, regions, mode: c.ocrMode, manual: !!action || this.sampleFailures > 0 })
+      const frames = await desktop<ScreenCaptureResult['frames']>('screen:capture', {
+        id: b.id, identity: b.identity, regions, mode: c.ocrMode, sessionId: s.sessionId, manual: !!action || this.sampleFailures > 0,
+      })
       if (s.epoch !== epoch || !frames.length) return
       stage = 'ocrFailed'
       s.frames++

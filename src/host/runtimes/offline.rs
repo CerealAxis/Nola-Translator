@@ -435,24 +435,33 @@ enum Task {
     Prepare(Value, PathBuf, bool),
 }
 
-fn start(app: &AppHandle, root: &Path, task: Task) -> Result {
+fn start(
+    app: &AppHandle,
+    root: &Path,
+    task: Task,
+    maintenance: Option<tokio::sync::RwLockReadGuard<'static, ()>>,
+) -> Result {
+    let data = crate::data::access()?;
     let mut cancel = begin()?;
     let initial = json!({"state":"running","phase":"check","current":0,"total":0});
     state().offline.task = initial.clone();
     let (app, root) = (app.clone(), root.to_owned());
     tauri::async_runtime::spawn(async move {
+        let (_data, _maintenance) = (data, maintenance);
+        let install = matches!(&task, Task::Install(_));
         let result = tokio::select! {
             _=cancel.changed()=>Err("cancelled".to_string()),
             result=async {
                 match task {
-                    Task::Install(source)=>{
-                        inspect(&app,&root,&source,true).await?;
-                        engine::restart(&app).await;
-                        Ok(None)
-                    }
+                    Task::Install(source)=>inspect(&app,&root,&source,true).await.map(|_| None),
                     Task::Prepare(request,path,export)=>prepare(&app,&root,&request,&path,export).await.map(Some),
                 }
             }=>result,
+        };
+        let result = if install && result.is_ok() {
+            engine::restart(&app).await.map(|_| None)
+        } else {
+            result
         };
         let mut s = state();
         s.cancel = None;
@@ -558,14 +567,26 @@ pub(super) async fn handle(app: &AppHandle, root: &Path, channel: &str, args: &[
                 };
                 path
             };
-            start(app, root, Task::Prepare(arg.clone(), path, export))
+            start(app, root, Task::Prepare(arg.clone(), path, export), None)
         }
         "offline:install" => {
-            let (token, src) = state().offline.selection.take().ok_or("invalidPackage")?;
-            if *arg != token {
+            let maintenance = crate::realtime::reserve_maintenance().ok_or_else(|| {
+                if crate::meeting::active() {
+                    "FEATURE_CONFLICT:meeting"
+                } else {
+                    "sessionAlreadyRunning"
+                }
+            })?;
+            let mut runtime = state();
+            if runtime.cancel.is_some() {
+                return Err("busy".into());
+            }
+            if !runtime.offline.selection.as_ref().is_some_and(|(token, _)| *arg == *token) {
                 return Err("invalidPackage".into());
             }
-            start(app, root, Task::Install(src))
+            let (_, src) = runtime.offline.selection.take().ok_or("invalidPackage")?;
+            drop(runtime);
+            start(app, root, Task::Install(src), Some(maintenance))
         }
         "offline:open-output" => {
             let out = state().offline.task["outputPath"]

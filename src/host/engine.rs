@@ -231,7 +231,7 @@ impl Drop for Engine {
     }
 }
 
-pub async fn restart(app: &AppHandle) {
+pub async fn restart(app: &AppHandle) -> Result<(), String> {
     crate::realtime::stop(app).await;
     let workers = app.state::<Workers>();
     if let Some(worker) = workers.engine.lock().await.take() {
@@ -241,8 +241,21 @@ pub async fn restart(app: &AppHandle) {
         )
         .await;
     }
-    workers.backend.lock().await.take();
+    let stopped = {
+        let mut slot = workers.backend.lock().await;
+        if let Some(worker) = slot.as_mut() {
+            timeout(Duration::from_secs(5), worker.child.kill())
+                .await
+                .map_err(|_| "engineShutdownTimeout".to_owned())?
+                .map_err(|error| error.to_string())?;
+        }
+        slot.take().map(|worker| worker.id)
+    };
     state(app, "stopped");
+    if let Some(id) = stopped {
+        crate::gateway::backend_restarted(app, &id).await;
+    }
+    Ok(())
 }
 
 pub async fn handle(app: &AppHandle, ch: &str, args: &[Value]) -> Reply {
@@ -481,6 +494,13 @@ pub(crate) async fn backend_instance(app: &AppHandle) -> Result<String, String> 
         .as_ref()
         .map(|b| b.id.clone())
         .ok_or_else(|| "realtimeBackendUnavailable".into())
+}
+
+pub(crate) async fn existing_backend_instance(app: &AppHandle) -> Option<String> {
+    let workers = app.state::<Workers>();
+    let mut slot = workers.backend.lock().await;
+    let worker = slot.as_mut()?;
+    matches!(worker.child.try_wait(), Ok(None)).then(|| worker.id.clone())
 }
 
 // Native inference commands return a single cause to the desktop. Preserve the

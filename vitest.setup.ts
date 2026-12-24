@@ -62,7 +62,6 @@ Object.defineProperty(window, 'nolaTranslator', {
     hideOverlay: async () => undefined,
     closeOverlay: async () => undefined,
     minimizeOverlay: async () => undefined,
-    resizeOverlay: async () => undefined,
     openAppearance: async () => undefined,
     onOpenAppearance: () => () => undefined,
     getSettings: async () => settingsWith(),

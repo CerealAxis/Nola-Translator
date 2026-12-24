@@ -538,9 +538,15 @@ class Meeting:
                 for route in self.routes:
                     route.input_since = route.original_since = float("inf")
                     route.mute()
-                for route in self.routes:
-                    await self._command(route, "pause" if paused else "resume")
-                    if not paused:
+                if paused:
+                    results = await asyncio.gather(*(self._command(route, "pause") for route in self.routes),
+                                                   return_exceptions=True)
+                    for result in results:
+                        if isinstance(result, BaseException):
+                            raise result
+                else:
+                    for route in self.routes:
+                        await self._command(route, "resume")
                         # S2S replaces its playback owner on resume; TTS retains its owner.
                         playback = self.ctx.pipeline_registry.playbacks.get(route.session.session_id)
                         if isinstance(playback, S2SAudioOutput):

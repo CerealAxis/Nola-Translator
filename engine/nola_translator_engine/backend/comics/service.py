@@ -12,6 +12,7 @@ import json
 import math
 from pathlib import Path
 import re
+from tempfile import TemporaryDirectory
 import zipfile
 
 from PIL import Image
@@ -26,11 +27,14 @@ from . import vision
 @lru_cache(maxsize=32)
 def preview_bytes(path, max_pixels):
   with Image.open(path) as original:
-    image = original.convert('RGB')
-    if image.width * image.height > max_pixels:
-      scale = (max_pixels / (image.width * image.height)) ** .5
-      image.thumbnail((max(1, round(image.width*scale)), max(1, round(image.height*scale))))
-    return png_bytes(image)
+    return preview_image(original.convert('RGB'), max_pixels)
+
+
+def preview_image(image, max_pixels):
+  if max_pixels and image.width * image.height > max_pixels:
+    scale = (max_pixels / (image.width * image.height)) ** .5
+    image.thumbnail((max(1, round(image.width*scale)), max(1, round(image.height*scale))))
+  return png_bytes(image)
 
 
 class ComicService:
@@ -58,7 +62,9 @@ class ComicService:
     return await asyncio.to_thread(render_page, base, page['regions'], self.fonts, config['targetLanguage'])
 
   async def close(self):
-    self.interrupt()
+    await self.interrupt()
+    for job_id in tuple(self.stage_tasks):
+      self.cancel_stages(job_id)
     for task in self.render_tasks.values():
       task.cancel()
     pending = {task for tasks in self.stage_tasks.values() for task in tasks} | set(self.render_tasks.values())
@@ -138,13 +144,28 @@ class ComicService:
 
   def import_book(self, request):
     pages = []
-    for name, image, source_id in read_sources(request):
-      pages.append(dict(id=identity(), chapterId='', name=Path(name).name,
-        width=image.width, height=image.height, regions=[], maskStrokes=[],
-        sourceAsset=self.repository.asset(png_bytes(image)), sourceIdentity=source_id,
-        status='imported', hasClean=False, hasRendered=False, revision=0))
-    title = request.title or Path(request.paths[0]).stem
-    return self.repository.append(pages, title, str(request.projectId) if request.projectId else None, request.quick)
+    with TemporaryDirectory(prefix='import-', dir=self.repository.root) as staging:
+      assets = Path(staging)
+      for name, image, source_id in read_sources(request):
+        source_asset = self.repository.asset(png_bytes(image), directory=assets)
+        pages.append(dict(id=identity(), chapterId='', name=Path(name).name,
+          width=image.width, height=image.height, regions=[], maskStrokes=[],
+          sourceAsset=source_asset, sourceIdentity=source_id,
+          status='imported', hasClean=False, hasRendered=False, revision=0))
+      title = request.title or Path(request.paths[0]).stem
+      with self.repository.lock:
+        promoted = []
+        try:
+          for asset in assets.iterdir():
+            destination = self.repository.assets / asset.name
+            if not destination.exists():
+              asset.replace(destination)
+              promoted.append(destination)
+          return self.repository.append(pages, title, str(request.projectId) if request.projectId else None, request.quick)
+        except BaseException:
+          for destination in promoted:
+            destination.unlink(missing_ok=True)
+          raise
 
   async def document(self, book_id, request):
     if await asyncio.to_thread(self.repository.is_replay, book_id, request):
@@ -182,11 +203,11 @@ class ComicService:
     await asyncio.to_thread(self.repository.mutate, book_id, request, prepared_pages=prepared)
     return await asyncio.to_thread(self.repository.get, book_id)
 
-  async def render(self, book_id, page_id, repair_masks=False):
-    key = (str(book_id), str(page_id), repair_masks)
+  async def render(self, book, page, max_pixels):
+    key = (book['id'], page['id'], book['revision'], max_pixels)
     task = self.render_tasks.get(key)
     if task is None:
-      task = asyncio.create_task(self._render(book_id, page_id, repair_masks))
+      task = asyncio.create_task(self._render(page, book['config'], max_pixels))
       self.render_tasks[key] = task
       def finished(done):
         self.render_tasks.pop(key, None)
@@ -195,42 +216,18 @@ class ComicService:
       task.add_done_callback(finished)
     return await asyncio.shield(task)
 
-  async def _render(self, book_id, page_id, repair_masks=False):
-    book = await asyncio.to_thread(self.repository.get, book_id)
-    page = self.page(book, page_id)
-    if not repair_masks and page.get('hasRendered'):
-      return page
-    expected = fingerprint(page)
-    source = await asyncio.to_thread(self.image, page)
-    if repair_masks:
-      cleaned = await vision.repair(self.ocr, source, source, page['regions'], page.get('maskStrokes', []), book['config'])
-      page.update(cleanAsset=await asyncio.to_thread(lambda: self.repository.asset(png_bytes(cleaned))), hasClean=True)
-    base = await asyncio.to_thread(self.image, page, 'clean') if page.get('hasClean') else source
-    if any(r.get('targetText') for r in page['regions']):
-      rendered = await self.lettering(page, base, book['config'])
-      page.update(renderedAsset=await asyncio.to_thread(lambda: self.repository.asset(png_bytes(rendered))), hasRendered=True, status='rendered')
-    def commit():
-      with self.repository.connection() as db:
-        current = self.repository._book(db, book_id)
-        target = self.page(current, page_id)
-        if fingerprint(target) != expected:
-          raise ValueError('revisionConflict')
-        target.update(page)
-        target['revision'] = target.get('revision', 0) + 1
-        self.repository._write(db, current)
-    await asyncio.to_thread(commit)
-    return page
+  async def _render(self, page, config, max_pixels):
+    base = await asyncio.to_thread(self.image, page, 'clean' if page.get('hasClean') else 'source')
+    image = await self.lettering(page, base, config)
+    return await asyncio.to_thread(preview_image, image, max_pixels)
 
   async def image_bytes(self, book_id, page_id, kind, max_pixels=None):
     book = await asyncio.to_thread(self.repository.get, book_id)
     page = self.page(book, page_id)
     if kind == 'rendered' and not page.get('hasRendered'):
-      await self.render(book_id, page_id)
-      page = self.page(await asyncio.to_thread(self.repository.get, book_id), page_id)
-      if not page.get('hasRendered') and page.get('hasClean'):
-        kind = 'clean'
-      elif not page.get('hasRendered'):
-        kind = 'source'
+      if any(r.get('targetText') for r in page['regions']):
+        return await self.render(book, page, max_pixels)
+      kind = 'clean' if page.get('hasClean') else 'source'
     asset = page.get({'source':'sourceAsset', 'clean':'cleanAsset', 'rendered':'renderedAsset'}[kind])
     if not asset:
       raise ValueError('imageUnavailable')
@@ -260,13 +257,16 @@ class ComicService:
       self.repository.write_job(db, job)
       return job
 
-  def delete_books(self, ids, restore=False):
-    self.repository.delete(ids, restore=restore)
-    if not restore:
-      deleted = {str(value) for value in ids}
-      for job in self.repository.jobs():
-        if job['bookId'] in deleted and job['status'] not in ('completed', 'cancelled'):
-          self.control(job['id'], 'cancel')
+  async def delete_books(self, ids, restore=False):
+    cancelled = await asyncio.to_thread(self.repository.delete, ids, restore=restore)
+    for job_id in cancelled:
+      self.cancel_stages(job_id)
+
+  async def control_job(self, job_id, action):
+    job = await asyncio.to_thread(self.control, job_id, action)
+    if action == 'cancel':
+      self.cancel_stages(job_id)
+    return self.public_job(job)
 
   def control(self, job_id, action):
     with self.repository.connection() as db:
@@ -295,13 +295,15 @@ class ComicService:
       else:
         raise ValueError('invalidCommand')
       self.repository.write_job(db, job)
-      if action == 'cancel':
-        self.cancel_stages(job_id)
       return job
 
-  def interrupt(self):
-    for job_id in tuple(self.stage_tasks):
+  async def interrupt(self):
+    interrupted = await asyncio.to_thread(self._interrupt_jobs)
+    for job_id in interrupted:
       self.cancel_stages(job_id)
+
+  def _interrupt_jobs(self):
+    interrupted = []
     with self.repository.connection() as db:
       for row in db.execute('SELECT body FROM jobs').fetchall():
         job = json.loads(row['body'])
@@ -309,6 +311,8 @@ class ComicService:
           job.update(status='failed', active=None, error='interrupted')
           job['failedPageIds'] = list(dict.fromkeys(job.get('failedPageIds', []) + [p for p in job['pages'] if p not in job['done']]))
           self.repository.write_job(db, job)
+          interrupted.append(job['id'])
+    return interrupted
 
   def claim(self):
     with self.repository.connection() as db:

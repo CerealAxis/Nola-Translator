@@ -139,7 +139,7 @@ export async function request(channel: string, ...args: unknown[]) {
   if (channel === 'meeting:import-recording') {
     return importRecording(call, args[0] as File, args[1] as import('../shared/contracts').RecordingImport)
   }
-  if (channel.startsWith('video:')) return videoInvoke(channel, args, call)
+  if (channel === 'video:job') return videoInvoke(args, call)
   if (channel.startsWith('comic:') && !channel.startsWith('comic:flush-')) return comicInvoke(channel, args, call)
   return storeInvoke(channel, args, call)
 }

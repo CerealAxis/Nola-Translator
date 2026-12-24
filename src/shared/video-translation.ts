@@ -68,10 +68,7 @@ export function maskVideoCue(cue: VideoCue, rules: WordRulesDocument, source: st
 }
 export type VideoStage = 'asr' | 'mt' | 'tts' | 'sync' | 'audio' | 'output' | 'speaker' | 'punct'
 export interface VideoProgress { id: string; stage: VideoStage; done: number; total: number }
-export interface VideoResult { cues: VideoCue[]; path?: string; cancelled?: boolean }
 export interface VideoBridge {
   job(request: import('./video-jobs').VideoCommand, file?: File): Promise<import('./video-jobs').VideoReply>
   onJobs(listener: (event: import('./video-jobs').VideoUpdate) => void): () => void
-  processVideo(request: VideoRequest, file: File | null): Promise<VideoResult>
-  onVideoProgress(listener: (event: VideoProgress) => void): () => void
 }

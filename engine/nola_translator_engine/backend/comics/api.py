@@ -118,6 +118,6 @@ def build_comic_router(service: ComicService | None):
 
   @router.post('/jobs/{job_id}/control')
   async def control(job_id: UUID, body: Control):
-    return await invoke(lambda: active().public_job(active().control(job_id, body.action)))
+    return await invoke(lambda: active().control_job(job_id, body.action))
 
   return router

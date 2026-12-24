@@ -156,7 +156,7 @@ const channels = {
   closeOverlayMenu: 'overlay:close-menu',
   overlayMenuChanged: 'overlay:menu-changed',
   listComputeDevices: 'engine:list-compute-devices',
-  getRuntimes: 'runtime:list', installRuntime: 'runtime:install', uninstallRuntime: 'runtime:uninstall', importRuntime: 'runtime:import', cancelRuntimeInstall: 'runtime:cancel',
+  getRuntimes: 'runtime:list', installRuntime: 'runtime:install', uninstallRuntime: 'runtime:uninstall', cancelRuntimeInstall: 'runtime:cancel',
   prepareRuntimes: 'runtime:prepare',
   openRuntimeSettings: 'runtime:settings',
   listDevices: 'engine:list-devices',
@@ -181,7 +181,6 @@ const channels = {
   overlayVisibilityChanged: 'overlay:visibility-changed',
   closeOverlay: 'overlay:close',
   minimizeOverlay: 'overlay:minimize',
-  resizeOverlay: 'overlay:resize',
   setOverlayLocked: 'overlay:set-locked', overlayLockChanged: 'overlay:locked-changed',
   openAppearance: 'app:open-appearance',
   appearanceRequested: 'app:appearance-requested',
@@ -237,8 +236,6 @@ const api: NolaTranslatorApi = {
   video: {
     job: (request, file) => invoke('video:job', request, file),
     onJobs: callback => subscribe('video:jobs', callback),
-    processVideo: (request, file) => invoke('video:process', request, file),
-    onVideoProgress: callback => subscribe('video:progress', callback),
   },
   gameTranslation: {
     componentStatus: () => invoke('game:component-status'),
@@ -315,6 +312,12 @@ const api: NolaTranslatorApi = {
     clearLogs: before => invoke('desktop-data:clear-logs', before),
     backup: options => invoke('desktop-data:backup', options),
     restore: password => invoke('desktop-data:restore', password),
+  },
+  documentDrafts: {
+    load: () => invoke('document-drafts:load'),
+    save: state => invoke('document-drafts:save', state),
+    readFile: (id, offset) => invoke('document-drafts:read-file', { id, offset }),
+    writeFile: (id, size, offset, data) => invoke('document-drafts:write-file', { id, size, offset, data }),
   },
   comic: {
     onFlushRequested: callback => {
@@ -433,7 +436,6 @@ const api: NolaTranslatorApi = {
   openRuntimeSettings: component => invoke(channels.openRuntimeSettings, component),
   installRuntime: (id, repair) => invoke(channels.installRuntime, id, repair),
   uninstallRuntime: (kind) => invoke(channels.uninstallRuntime, kind),
-  importRuntime: () => invoke(channels.importRuntime),
   cancelRuntimeInstall: () => invoke(channels.cancelRuntimeInstall),
   listDevices: () => invoke(channels.listDevices),
   previewAudioInput: (source, id) => invoke('audio:preview-input', source, id),
@@ -476,7 +478,6 @@ const api: NolaTranslatorApi = {
   getOverlayVisibility: () => invoke(channels.getOverlayVisibility),
   closeOverlay: () => invoke(channels.closeOverlay),
   minimizeOverlay: () => invoke(channels.minimizeOverlay),
-  resizeOverlay: (width, height) => invoke(channels.resizeOverlay, width, height),
   setOverlayLocked: (locked) => invoke<boolean>(channels.setOverlayLocked, locked),
   onOverlayLockChanged: (listener) => subscribe(channels.overlayLockChanged, listener),
   onOverlayVisibilityChanged: (listener) => subscribe(channels.overlayVisibilityChanged, listener),

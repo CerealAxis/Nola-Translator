@@ -1,8 +1,0 @@
-.model-detail-drawer.record-notes-drawer.nola-dialog-content {
-  inset: 0 0 0 auto;
-  border-radius: var(--radius-xl) 0 0 var(--radius-xl);
-}
-
-.model-detail-drawer.record-notes-drawer.nola-dialog-content:is([data-starting-style], [data-ending-style]) {
-  transform: translateX(100%);
-}

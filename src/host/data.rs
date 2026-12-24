@@ -11,6 +11,7 @@ use std::{
     fs,
     io::{self, Write},
     path::{Path, PathBuf},
+    sync::atomic::{AtomicBool, Ordering},
     time::{Duration, SystemTime},
 };
 use tauri::{AppHandle, Emitter, Manager};
@@ -38,7 +39,9 @@ const ENTRIES: &[(&str, &str)] = &[
     ("meetings", "content"),
     ("video-projects", "content"),
     ("comics", "content"),
+    ("document-drafts", "content"),
     ("local-call", "content"),
+    ("unity-installations", "relocation"),
     ("voices.sqlite3", "content"),
     ("voices", "audio"),
     ("credentials.json", "credentials"),
@@ -52,6 +55,15 @@ const ENTRIES: &[(&str, &str)] = &[
 static DATA_ACCESS: tokio::sync::RwLock<()> = tokio::sync::RwLock::const_new(());
 // A mutation can wait for readers while still rejecting a second mutation.
 static DATA_MUTATION: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
+static TRANSFER_COMMITTED: AtomicBool = AtomicBool::new(false);
+
+pub(crate) fn access() -> Result<tokio::sync::RwLockReadGuard<'static, ()>> {
+    let guard = DATA_ACCESS.try_read().map_err(|_| "DATA_OPERATION_BUSY")?;
+    if TRANSFER_COMMITTED.load(Ordering::Acquire) {
+        return Err("DATA_OPERATION_BUSY".into());
+    }
+    Ok(guard)
+}
 
 fn installed_data(executable_directory: &Path) -> PathBuf {
     if executable_directory
@@ -255,7 +267,7 @@ pub(crate) fn durable(path: &Path, data: &Value) -> Result<()> {
 fn allowed(name: &str) -> bool {
     name == "vault.json"
         || ENTRIES.iter().any(|(key, kind)| {
-            name == *key && !matches!(*kind, "credentials" | "runtime" | "cache" | "logs")
+            name == *key && !matches!(*kind, "credentials" | "runtime" | "cache" | "logs" | "relocation")
         })
 }
 pub(crate) fn linked(meta: &fs::Metadata) -> bool {
@@ -459,7 +471,7 @@ fn local_files(
     let mut entries = vec![];
     for &(name, kind) in ENTRIES {
         if matches!(kind, "cache" | "logs" | "runtime")
-            || kind == "credentials" && !relocate
+            || matches!(kind, "credentials" | "relocation") && !relocate
             || kind == "models" && !relocate && options["models"] != true
         {
             continue;
@@ -609,28 +621,22 @@ fn transfer(app: &AppHandle, folder: &Path, action: &str, options: &Value) -> Re
         }
     }
     let target = if action == "backup" {
-        let vault = options["password"]
-            .as_str()
-            .filter(|_| root.join("credentials.json").exists());
-        if let Some(password) = vault {
+        let mut credentials = false;
+        if let Some(password) = options["password"].as_str() {
             if password.chars().count() < 12 {
                 return Err("DATA_PASSWORD_REQUIRED".into());
             }
-            let data = read_json(&root.join("credentials.json"));
-            let mut values = BTreeMap::new();
-            for k in data.as_object().ok_or(INVALID)?.keys() {
-                if k == "session" || k.starts_with("plan:") {
-                    continue;
-                }
-                values.insert(k.clone(), crate::auth::get(app, k)?);
+            let values = crate::auth::backup_credentials(app)?;
+            if !values.is_empty() {
+                let path = stage.path().join("vault.json");
+                durable(&path, &seal(password, &values)?)?;
+                files.push(json!({"path":"vault.json","size":path.metadata().map_err(err)?.len(),"hash":checksum(&path)?}));
+                credentials = true;
             }
-            let path = stage.path().join("vault.json");
-            durable(&path, &seal(password, &values)?)?;
-            files.push(json!({"path":"vault.json","size":path.metadata().map_err(err)?.len(),"hash":checksum(&path)?}));
         }
         durable(
             &stage.path().join("manifest.json"),
-            &json!({"version":1,"applicationVersion":version.to_string(),"createdAt":chrono::Utc::now().to_rfc3339(),"files":files,"credentials":vault.is_some()}),
+            &json!({"version":1,"applicationVersion":version.to_string(),"createdAt":chrono::Utc::now().to_rfc3339(),"files":files,"credentials":credentials}),
         )?;
         folder.join(format!(
             "Nola-{}-{}.nola-backup",
@@ -642,7 +648,9 @@ fn transfer(app: &AppHandle, folder: &Path, action: &str, options: &Value) -> Re
         if let Some(values) = secrets {
             let mut data = json!({});
             for (k, v) in values {
-                data[k] = json!(STANDARD.encode(crate::auth::protect(v.as_bytes(), true)?))
+                if crate::auth::portable_key(&k) && !v.is_empty() {
+                    data[k] = json!(STANDARD.encode(crate::auth::protect(v.as_bytes(), true)?));
+                }
             }
             durable(&stage.path().join("credentials.json"), &data)?;
         }
@@ -654,6 +662,10 @@ fn transfer(app: &AppHandle, folder: &Path, action: &str, options: &Value) -> Re
             }
             value["modelStoragePath"] = json!("");
             durable(&path, &value)?;
+        }
+        let drafts = stage.path().join("document-drafts/session.json");
+        if restore && !drafts.exists() {
+            durable(&drafts, &json!({"files":[]}))?;
         }
         if restore {
             parent.join(format!("Nola-Restored-{}", Uuid::new_v4()))
@@ -678,18 +690,29 @@ fn transfer(app: &AppHandle, folder: &Path, action: &str, options: &Value) -> Re
         )
     };
     if relocate {
+        #[cfg(windows)]
         publish_relocation(stage.path(), &target, commit_location)?;
+        #[cfg(not(windows))]
+        publish_relocation(stage.path(), &target, || {
+            crate::auth::relocate_credentials(app, &target, commit_location)
+        })?;
         return Ok(json!(true));
     }
     fs::rename(stage.path(), &target).map_err(err)?;
     if restore {
         #[cfg(windows)]
-        commit_location()?;
+        let result = commit_location();
         #[cfg(not(windows))]
-        if let Some(values) = secrets {
-            crate::auth::restore_credentials(&target, &values, commit_location)?;
+        let result = if let Some(values) = secrets {
+            crate::auth::restore_credentials(&target, &values, false, commit_location)
         } else {
-            commit_location()?;
+            commit_location()
+        };
+        if let Err(mut error) = result {
+            if let Err(rollback) = fs::rename(&target, stage.path()) {
+                error.push_str(&format!(". Could not roll back restored data: {rollback}"));
+            }
+            return Err(error);
         }
     } else {
         record_success()?;
@@ -736,6 +759,8 @@ fn inventory(app: &AppHandle, clean: Option<(&str, SystemTime)>) -> Reply {
                 && (relative.ends_with(".mp3") || relative.ends_with(".wav"))
             {
                 "audio"
+            } else if kind == "relocation" {
+                "content"
             } else {
                 kind
             };
@@ -772,14 +797,9 @@ fn inventory(app: &AppHandle, clean: Option<(&str, SystemTime)>) -> Reply {
 }
 pub async fn handle(app: &AppHandle, ch: &str, args: &[Value]) -> Reply {
     let read_only = matches!(ch, "desktop-data:snapshot" | "storage:get");
-    let (_mutation, _reader, _writer) = if read_only {
-        (None, Some(DATA_ACCESS.read().await), None)
-    } else {
-        let mutation = DATA_MUTATION
-            .try_lock()
-            .map_err(|_| "DATA_OPERATION_BUSY")?;
-        (Some(mutation), None, Some(DATA_ACCESS.write().await))
-    };
+    let _mutation = (!read_only)
+        .then(|| DATA_MUTATION.try_lock().map_err(|_| "DATA_OPERATION_BUSY"))
+        .transpose()?;
     let app = app.clone();
     let channel = ch.to_owned();
     let _reservation = if read_only {
@@ -817,48 +837,62 @@ pub async fn handle(app: &AppHandle, ch: &str, args: &[Value]) -> Reply {
             return storage(&app, None);
         }
         crate::services::flush(&app).await?;
-        engine::restart(&app).await;
         Some(path)
     } else {
         None
     };
-    let context = app.clone();
-    let result = tokio::task::spawn_blocking(move || match channel.as_str() {
-        "desktop-data:snapshot" => inventory(&context, None),
-        "desktop-data:clear-cache" | "desktop-data:clear-logs" => {
-            let cutoff = input
-                .as_u64()
-                .and_then(|ms| SystemTime::UNIX_EPOCH.checked_add(Duration::from_millis(ms)))
-                .filter(|time| *time <= SystemTime::now())
-                .ok_or("DATA_BACKUP_INVALID")?;
-            let kind = if channel.ends_with("cache") {
-                "cache"
-            } else {
-                "logs"
-            };
-            inventory(&context, Some((kind, cutoff)))
+    let (reader, writer) = if read_only {
+        (Some(access()?), None)
+    } else {
+        let writer = DATA_ACCESS.try_write().map_err(|_| "DATA_OPERATION_BUSY")?;
+        if TRANSFER_COMMITTED.load(Ordering::Acquire)
+            || !crate::services::activity()["owner"].is_null()
+        {
+            return Err("DATA_OPERATION_BUSY".into());
         }
-        "storage:get" => storage(&context, {
-            let (root, tauri_selected) = location(&default_root(&context)?);
-            root.filter(|path| tauri_selected && *path != context.state::<Desktop>().root)
-        }),
-        _ => {
-            let path = folder.ok_or(INVALID)?;
-            let action = channel.split_once(':').ok_or(INVALID)?.1;
-            let success = transfer(&context, &path, action, &input)?;
-            if action == "choose" {
-                storage(&context, Some(path))
-            } else {
-                Ok(success)
+        (None, Some(writer))
+    };
+    if folder.is_some() {
+        engine::restart(&app).await?;
+    }
+    let context = app.clone();
+    tokio::task::spawn_blocking(move || {
+        let (_reader, _writer, _mutation, _reservation) = (reader, writer, _mutation, _reservation);
+        match channel.as_str() {
+            "desktop-data:snapshot" => inventory(&context, None),
+            "desktop-data:clear-cache" | "desktop-data:clear-logs" => {
+                let cutoff = input
+                    .as_u64()
+                    .and_then(|ms| SystemTime::UNIX_EPOCH.checked_add(Duration::from_millis(ms)))
+                    .filter(|time| *time <= SystemTime::now())
+                    .ok_or("DATA_BACKUP_INVALID")?;
+                let kind = if channel.ends_with("cache") {
+                    "cache"
+                } else {
+                    "logs"
+                };
+                inventory(&context, Some((kind, cutoff)))
+            }
+            "storage:get" => storage(&context, {
+                let (root, tauri_selected) = location(&default_root(&context)?);
+                root.filter(|path| tauri_selected && *path != context.state::<Desktop>().root)
+            }),
+            _ => {
+                let path = folder.ok_or(INVALID)?;
+                let action = channel.split_once(':').ok_or(INVALID)?.1;
+                let success = transfer(&context, &path, action, &input)?;
+                TRANSFER_COMMITTED.store(true, Ordering::Release);
+                crate::shutdown(&context, true, true);
+                if action == "choose" {
+                    storage(&context, Some(path))
+                } else {
+                    Ok(success)
+                }
             }
         }
     })
     .await
-    .map_err(err)??;
-    if matches!(ch, "desktop-data:backup" | "desktop-data:restore") && result == true {
-        crate::shutdown(&app, true, true)
-    }
-    Ok(result)
+    .map_err(err)?
 }
 
 #[cfg(test)]

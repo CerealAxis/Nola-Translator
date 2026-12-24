@@ -1,16 +1,8 @@
 import { useSyncExternalStore } from 'react'
-import type { DocumentEntry } from '../../../shared/document-draft'
+import { getBridge } from '@/store'
+import type { DocumentDraftSession, DocumentDraftStorage, DocumentEntry, StoredDocumentFile } from '../../../shared/document-draft'
 
-type Session = {
-  files: DocumentEntry[]
-  selected: number
-  source: string
-  target: string
-  model: string
-  context: boolean
-  original: boolean
-  output: string
-}
+type Session = DocumentDraftSession
 
 const listeners = new Set<() => void>()
 let current: Session
@@ -18,9 +10,13 @@ let request: AbortController | null = null
 let job: Pick<Session, 'source' | 'target'> & { files: File[] } | undefined
 let saving: Promise<void> = Promise.resolve()
 let initialized = false
+let restoring: Promise<void> | undefined
 let pause = false
 let persistenceError = false
 const fileKeys = new WeakMap<File, string>()
+const stored = new WeakMap<File, StoredDocumentFile>()
+let savedFiles = new Set<File>()
+const chunkSize = 1024 * 1024
 
 export function documentEntryKey(file: File) {
   const key = fileKeys.get(file) ?? crypto.randomUUID()
@@ -34,7 +30,7 @@ const subscribe = (listener: () => void) => {
 }
 const snapshot = () => current
 
-// Keep the browser File handles and their translations together. An aborted write leaves the old snapshot.
+// Earlier versions kept the entire draft in the WebView profile.
 function localSession(state?: Session): Promise<Session | undefined> {
   return new Promise((resolve, reject) => {
     const open = indexedDB.open('nola-document-drafts', 1)
@@ -51,18 +47,102 @@ function localSession(state?: Session): Promise<Session | undefined> {
   })
 }
 
+async function loadFile(api: DocumentDraftStorage, saved: StoredDocumentFile) {
+  const chunks: Uint8Array<ArrayBuffer>[] = []
+  for (let offset = 0; offset < saved.size;) {
+    const chunk = Uint8Array.from(atob(await api.readFile(saved.id, offset)), char => char.charCodeAt(0))
+    if (!chunk.length || offset + chunk.length > saved.size) throw new Error('DATA_BACKUP_INVALID')
+    chunks.push(chunk)
+    offset += chunk.length
+  }
+  const file = new File(chunks, saved.name, { type: saved.type, lastModified: saved.lastModified })
+  stored.set(file, saved)
+  return file
+}
+
+async function saveSession(state: Session) {
+  const api = getBridge()?.documentDrafts
+  if (!api) {
+    await localSession(state)
+    return
+  }
+  const files: DocumentEntry<StoredDocumentFile>[] = []
+  for (const { file, ...entry } of state.files) {
+    let saved = stored.get(file)
+    if (!saved) {
+      const id = crypto.randomUUID()
+      for (let offset = 0; offset < Math.max(file.size, 1); offset += chunkSize) {
+        const data = new Uint8Array(await file.slice(offset, offset + chunkSize).arrayBuffer())
+        let binary = ''
+        for (let index = 0; index < data.length; index += 8192) {
+          binary += String.fromCharCode(...data.subarray(index, index + 8192))
+        }
+        await api.writeFile(id, file.size, offset, btoa(binary))
+      }
+      saved = { id, name: file.name, size: file.size, type: file.type, lastModified: file.lastModified }
+      stored.set(file, saved)
+    }
+    files.push({ ...entry, file: saved })
+  }
+  await api.save({ ...state, files })
+  const next = new Set(state.files.map(entry => entry.file))
+  for (const file of savedFiles) if (!next.has(file)) stored.delete(file)
+  savedFiles = next
+}
+
+async function loadSession(): Promise<Session | undefined> {
+  const api = getBridge()?.documentDrafts
+  const saved = await api?.load()
+  if (api && saved) {
+    if (!('selected' in saved) || !saved.files.length) return undefined
+    const files: DocumentEntry[] = []
+    for (const entry of saved.files) files.push({ ...entry, file: await loadFile(api, entry.file) })
+    savedFiles = new Set(files.map(entry => entry.file))
+    return { ...saved, files }
+  }
+  const legacy = await localSession()
+  if (api && legacy?.files.length) await saveSession(legacy)
+  return legacy
+}
+
 export async function restoreSession() {
   if (initialized) return
-  initialized = true
-  const initial = current
-  const restored = await localSession()
-  if (current === initial && restored?.files.length) {
-    current = restored
-    refresh()
+  restoring ??= loadSession().then(restored => {
+    initialized = true
+    if (restored?.files.length) {
+      current = restored
+      refresh()
+    }
+  }).finally(() => { restoring = undefined })
+  await restoring
+}
+
+export async function flushDocumentSession() {
+  await prepareDocumentStorage()
+  for (;;) {
+    const pending = saving
+    await pending
+    if (pending !== saving) continue
+    if (!persistenceError) return
+
+    const retry = saveSession(current).then(() => { persistenceError = false })
+    saving = retry.catch(() => {})
+    await retry
   }
 }
 
+export async function prepareDocumentStorage(): Promise<void> {
+  if (restoring || initialized) return restoring
+  const api = getBridge()?.documentDrafts
+  if (api && !await api.load()) return restoreSession()
+  return restoring
+}
+
 export function patchDocument(change: Partial<Session>, onError: () => void) {
+  if (!initialized) {
+    void restoreSession().then(() => patchDocument(change, onError), onError)
+    return
+  }
   const source = change.source ?? current.source
   const target = change.target ?? current.target
   if (source !== current.source || target !== current.target) {
@@ -80,12 +160,22 @@ export function patchDocument(change: Partial<Session>, onError: () => void) {
   const state = current
   saving = saving.then(async () => {
     if (current !== state) return
-    await localSession(state)
+    await saveSession(state)
     persistenceError = false
   }).catch(() => {
     if (!persistenceError) onError()
     persistenceError = true
   })
+}
+
+export async function addDocuments(files: File[], onError: () => void) {
+  try {
+    await restoreSession()
+    const incoming = files.map(file => ({ file, range: '', page: 0, translations: {} }))
+    patchDocument({ files: [...current.files, ...incoming], selected: current.files.length }, onError)
+  } catch {
+    onError()
+  }
 }
 
 export function updateDocument(file: File, change: Partial<DocumentEntry>, onError: () => void) {
@@ -105,7 +195,7 @@ export function removeDocument(file: File, onError: () => void) {
     const before = current
     const removed = withoutFile(before)
     if (before === removed) return
-    await localSession(removed)
+    await saveSession(removed)
     if (current !== before) {
       patchDocument(withoutFile(current), onError)
       return

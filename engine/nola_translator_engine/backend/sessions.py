@@ -361,16 +361,13 @@ class SessionManager:
                     "required_actions": [],
                 },
             )
-            if session.config.save_record and self._journal is not None and command.type in ("stop", "pause", "resume"):
-                self._journal.append(
-                    "session_command",
-                    str(session.session_id),
-                    session._log.seq,
-                    {"command": command.model_dump(mode="json"), "state": session.state},
-                )
-
-            if session.state in ("closed", "failed"):
-                await self._release_slot(session.session_id)
+            try:
+                if session.config.save_record and self._journal is not None and command.type in ("stop", "pause", "resume"):
+                    session._log.append_journal(self._journal, "session_command", session._log.seq,
+                                                {"command": command.model_dump(mode="json"), "state": session.state})
+            finally:
+                if session.state in ("closed", "failed"):
+                    await self._release_slot(session.session_id)
             return ack
 
     # -- state transitions ----------------------------------------------------

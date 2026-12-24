@@ -56,6 +56,7 @@ export function useFaceConversation(initial: MeetingModeSettings, enabled: boole
   const [running, setRunning] = useState(false)
   const [levels, setLevels] = useState({ uplink: 100, downlink: 100 })
   const [save, setSave] = useState(false)
+  const saveEnabled = useRef(false)
   const [paused, setPaused] = useState(false)
   const [saving, setSaving] = useState(false)
   const [tap, setTap] = useState(false)
@@ -197,7 +198,7 @@ export function useFaceConversation(initial: MeetingModeSettings, enabled: boole
       if (!translated.text.trim()) return notifyError(t('workbench.emptyResult'))
       const cue: Cue = { source: recognized.text, target: translated.text, direction: side, sourceLanguage: source, targetLanguage: target,
         start: (current.start - started.current) / 1000, end: (end - started.current) / 1000 }
-      if (save) {
+      if (saveEnabled.current) {
         transcript.current ??= { title: copy('face'), sourceLanguage: mode.localLanguage, targetLanguage: mode.remoteLanguage, cues: [] }
         transcript.current.cues.push(cue)
       }
@@ -320,7 +321,10 @@ export function useFaceConversation(initial: MeetingModeSettings, enabled: boole
     })}
     </>}
     <Field className="nola-settings-field"><MeetingLabel id="face-save" label={copy('save')} hint={copy('saveHint')} />
-      <Switch id="face-save" checked={save} onCheckedChange={setSave}><SwitchThumb /></Switch>
+      <Switch id="face-save" checked={save} onCheckedChange={enabled => {
+        saveEnabled.current = enabled
+        setSave(enabled)
+      }}><SwitchThumb /></Switch>
     </Field>
   </>
   const stage = running && <section className="nola-workspace" aria-label={copy('face')}>

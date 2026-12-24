@@ -242,6 +242,10 @@ async fn change(app: &AppHandle, dir: &Path, channel: &str, args: &[Value]) -> R
             }
         }=>value,
     };
+    let result = match result {
+        Ok(()) => engine::restart(app).await,
+        Err(error) => Err(error),
+    };
     {
         let mut s = state();
         s.cancel = None;
@@ -259,7 +263,6 @@ async fn change(app: &AppHandle, dir: &Path, channel: &str, args: &[Value]) -> R
         }
     }
     result?;
-    engine::restart(app).await;
     Ok(Value::Null)
 }
 
@@ -274,7 +277,7 @@ pub async fn handle(app: &AppHandle, root: &Path, channel: &str, args: &[Value])
             let last = read_json(&dir.join("current-components.json"));
             let result = snapshot(app, &dir, true).await?;
             if last != result["local"] {
-                engine::restart(app).await;
+                engine::restart(app).await?;
             }
             Ok(result)
         }
@@ -285,7 +288,6 @@ pub async fn handle(app: &AppHandle, root: &Path, channel: &str, args: &[Value])
             }
             Ok(Value::Null)
         }
-        "runtime:import" => Err("请在设置页选择组合安装".into()),
         _ => offline::handle(app, root, channel, args).await,
     }
 }

@@ -120,6 +120,7 @@ pub async fn video_stage(window: WebviewWindow, request: Request<'_>) -> Result<
     if window.label() != "main" {
         return Err("INVALID_SENDER".into());
     }
+    let _data = crate::data::access()?;
     let token = request
         .headers()
         .get("x-upload")
@@ -253,6 +254,28 @@ fn rows(db: &Connection, query: &str) -> Reply {
     Ok(Value::Array(result))
 }
 
+fn media_filename<'a>(hash: &str, saved: &'a str) -> Option<&'a str> {
+    let filename = saved.rsplit(['/', '\\']).next()?;
+    let path = Path::new(filename);
+    video_ext(path).filter(|_| path.file_stem().and_then(|name| name.to_str()) == Some(hash))?;
+    Some(filename)
+}
+
+#[cfg(test)]
+#[test]
+fn video_media_filename_accepts_legacy_and_relative_paths() {
+    let hash = "a".repeat(64);
+    let filename = format!("{hash}.mp4");
+    for saved in [
+        format!(r"C:\Old Nola\video-projects\media\{filename}"),
+        format!("/old/nola/video-projects/media/{filename}"),
+        format!("media/{filename}"),
+    ] {
+        assert_eq!(media_filename(&hash, &saved), Some(filename.as_str()));
+    }
+    assert_eq!(media_filename(&hash, "media/unrelated.mp4"), None);
+}
+
 fn projects(root: &Path) -> Reply {
     let db = database(root)?;
     let mut data = rows(&db, "SELECT body FROM projects ORDER BY rowid")?;
@@ -262,13 +285,12 @@ fn projects(root: &Path) -> Reply {
             item["hash"].as_str().filter(|s| valid_hash(s)),
             item["path"].as_str(),
         ) {
-            let path = PathBuf::from(path);
-            if path.is_absolute() && video_ext(&path).is_some() {
+            if let Some(filename) = media_filename(hash, path) {
                 library
                     .sources
                     .entry(hash.into())
                     .or_insert_with(|| Source {
-                        path,
+                        path: root.join("video-projects/media").join(filename),
                         stamp: None,
                         token: Uuid::new_v4().to_string(),
                     });
@@ -286,8 +308,10 @@ fn save(app: &AppHandle, root: &Path, a: &Value, changes: &Value) -> Reply {
     object.remove("path");
     if !a["hash"].is_null() {
         let library = LIBRARY.lock().map_err(err)?;
-        let source = library.sources.get(key(&a["hash"])?).ok_or("VIDEO_MEDIA")?;
-        object.insert("path".into(), json!(source.path));
+        let hash = key(&a["hash"])?;
+        let source = library.sources.get(hash).ok_or("VIDEO_MEDIA")?;
+        let path = source.path.strip_prefix(root.join("video-projects")).map_err(err)?;
+        object.insert("path".into(), json!(path));
     }
     let id = a["project"]["id"].as_str().ok_or("VIDEO_INPUT")?;
     Uuid::parse_str(id).map_err(err)?;
@@ -452,7 +476,7 @@ pub async fn handle(app: &AppHandle, root: &Path, channel: &str, args: &[Value])
             }))),
         "video:subtitle" => subtitle(a),
         "video:cache" => cache(root, a, b),
-        "video:progress" | "video:jobs" => {
+        "video:jobs" => {
             app.emit(channel, json!([a])).map_err(err)?;
             Ok(Value::Null)
         }

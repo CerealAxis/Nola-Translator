@@ -6,6 +6,7 @@ mod browser;
 mod browser_integrations;
 mod comic;
 mod data;
+mod document_drafts;
 mod download_network;
 mod engine;
 mod game;
@@ -70,6 +71,13 @@ async fn desktop(window: WebviewWindow, channel: String, args: Vec<Value>) -> Re
     if window.label() != "main" && !windows::allowed(window.label(), name) {
         return Err("INVALID_SENDER".into());
     }
+    if name.starts_with("desktop-data:") || name.starts_with("storage:") {
+        return data::handle(app, name, &args).await;
+    }
+    let _data = data::access()?;
+    if name.starts_with("document-drafts:") {
+        return document_drafts::handle(&ctx.root, name, a);
+    }
     if name.starts_with("assistant:") {
         return voice_assistant::handle(&window, name, a).await;
     }
@@ -102,14 +110,24 @@ async fn desktop(window: WebviewWindow, channel: String, args: Vec<Value>) -> Re
     if name.starts_with("cloud-model:") || name == "hub:model-card" {
         return language::cloud(app, name, &args).await;
     }
-    if name.starts_with("desktop-data:") || name.starts_with("storage:") {
-        return data::handle(app, name, &args).await;
-    }
     if name.starts_with("diagnostics:") || name.contains("virtual-cable") {
         return system::handle(app, name, &args).await;
     }
     if name == "meeting:waveform" {
         return stores::waveform(app, &ctx.root, a).await;
+    }
+    if name == "meeting:search" {
+        let generation = stores::begin_meeting_search();
+        if a.as_str().is_some_and(|query| query.trim().is_empty()) {
+            return Ok(Value::Array(Vec::new()));
+        }
+        let root = ctx.root.clone();
+        return tokio::task::spawn_blocking(move || {
+            let _data = _data;
+            stores::search_meetings(&root, &args, generation)
+        })
+        .await
+        .map_err(|error| error.to_string())?;
     }
     if name.starts_with("meeting-mode:") {
         return meeting::handle(app, name, &args).await;
@@ -126,7 +144,7 @@ async fn desktop(window: WebviewWindow, channel: String, args: Vec<Value>) -> Re
     let _reservation = if change_resource
         || matches!(
             name,
-            "runtime:prepare" | "runtime:install" | "runtime:uninstall" | "offline:install"
+            "runtime:prepare" | "runtime:install" | "runtime:uninstall"
         ) {
         match realtime::reserve_maintenance() {
             Some(guard) => Some(guard),
@@ -216,7 +234,7 @@ fn shutdown(app: &AppHandle, restart: bool, flushed: bool) {
             browser::shutdown(&app).await;
             game::shutdown(&app).await;
             meeting::end(&app).await;
-            engine::restart(&app).await;
+            let _ = engine::restart(&app).await;
             if restart {
                 app.request_restart()
             } else {
@@ -264,6 +282,7 @@ fn main() {
             let data::DataRoot { path: root, legacy_model_root } =
                 data::resolve_root(app.handle())?;
             std::fs::create_dir_all(&root)?;
+            stores::recover_meetings(&root);
             let startup = stores::startup_settings(&root).unwrap_or_else(|error| {
                 eprintln!("Could not migrate context settings: {error}");
                 read_json(&root.join("settings.json"))
@@ -306,10 +325,11 @@ fn main() {
         .on_window_event(|window, event| {
             let app = window.app_handle();
             match event {
-                tauri::WindowEvent::CloseRequested { api, .. }
-                    if !app.state::<Desktop>().quitting.load(Ordering::SeqCst) =>
-                {
+                tauri::WindowEvent::CloseRequested { api, .. } => {
                     api.prevent_close();
+                    if app.state::<Desktop>().quitting.load(Ordering::SeqCst) {
+                        return;
+                    }
                     if window.label() == "main" && settings(app)["closeBehavior"] == "quit" {
                         windows::request_quit(app);
                         return;

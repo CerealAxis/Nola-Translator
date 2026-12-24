@@ -139,6 +139,7 @@ pub async fn stage(window: WebviewWindow, request: Request<'_>) -> Result<(), St
     if window.label() != "main" {
         return Err("INVALID_SENDER".into());
     }
+    let _data = crate::data::access()?;
     let header = |key| {
         request
             .headers()

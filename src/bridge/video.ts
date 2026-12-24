@@ -2,7 +2,7 @@ import { invoke as native } from '@tauri-apps/api/core'
 import { normalizeThrownError } from '../shared/ipc-error'
 import { inspectVideo, processVideo } from './video-media'
 import { styledCaptions } from '../shared/video-captions'
-import { videoDigest as digest, translateVideoProject, type VideoServices } from '../shared/video-review'
+import { videoDigest as digest, eligibleVideoRow, translateVideoProject, type VideoServices } from '../shared/video-review'
 import type { MeetingMeta, MeetingRecognition, RecordingImport } from '../shared/contracts'
 import { cue, defaultVideoOptions, videoRequestSchema, type VideoProgress } from '../shared/video-translation'
 import type { DirectModelResult } from '../shared/agent-workspace'
@@ -217,14 +217,16 @@ export async function recognizeRecording(invoke: Invoke, id: string, options: Me
   }])
 }
 
-export async function videoInvoke(channel: string, args: unknown[], invoke: Invoke): Promise<VideoReply | import('../shared/video-translation').VideoResult> {
+export async function videoInvoke(args: unknown[], invoke: Invoke): Promise<VideoReply> {
   const [raw, input] = args
   const file = input instanceof File ? input : undefined
   const services = await createServices(invoke)
   const send = (event: string, data: unknown) => { void invoke(event, [data]).catch(console.error) }
   const memory = () => invoke('video:memory', []) as Promise<VideoMemory[]>
+  const projects = () => [...items.values()].reverse().map(({ project: { id, name } }) => ({ id, name }))
   const response = async (entry: Entry): Promise<VideoReply> => ({
     project: structuredClone(entry.project), summary: structuredClone(entry.summary), memory: await memory(),
+    projects: projects(),
     mediaUrl: entry.hash ? await invoke('video:media', [entry.hash]).catch(() => undefined) as string | undefined : undefined,
   })
   const save = (entry: Entry, changes?: Omit<VideoUpdate, 'summary'>) => {
@@ -233,6 +235,7 @@ export async function videoInvoke(channel: string, args: unknown[], invoke: Invo
     const args = structuredClone([entry, { summary: entry.summary, ...changes }])
     const result = writing.then(async () => {
       await invoke('video:save', args)
+      items.delete(project.id)
       items.set(project.id, entry)
     })
     writing = result.catch(() => {})
@@ -308,6 +311,9 @@ export async function videoInvoke(channel: string, args: unknown[], invoke: Invo
       const { source, options } = request
       const language = request.target
       const snapshot = switchTrack(entry.project, language)
+      const selected = cmd.selected && new Set(cmd.selected)
+      const requested = selected && new Set(snapshot.cues.flatMap(row =>
+        row.id && selected.has(row.id) && eligibleVideoRow(row, cmd.redo) ? [row.id] : []))
       entry.summary.current = language
       entry.summary.progress = undefined
       if (cmd.action === 'run') {
@@ -344,10 +350,11 @@ export async function videoInvoke(channel: string, args: unknown[], invoke: Invo
       const current = switchTrack(entry.project, language)
       if (cmd.folder) await output(entry, { ...current, source, options }, cmd, signal)
       if (!valid()) return
-      const incomplete = cmd.action === 'run' && current.cues.some(row => row.failed || missing(row))
+      const jobRows = requested ? current.cues.filter(row => row.id && requested.has(row.id)) : current.cues
+      const incomplete = cmd.action === 'run' && jobRows.some(row => row.failed || missing(row))
       if (incomplete) entry.summary.failed.push(language)
       entry.summary.state = !incomplete ? 'completed'
-        : current.cues.some(row => row.target && !row.failed) ? 'partial' : 'failed'
+        : jobRows.some(row => row.target && !row.failed && !missing(row)) ? 'partial' : 'failed'
     } catch (error) {
       if (!valid()) return
       entry.summary.state = 'failed'
@@ -368,23 +375,15 @@ export async function videoInvoke(channel: string, args: unknown[], invoke: Invo
       }
     }
   }
-  if (channel === 'video:process') {
-    const request = videoRequestSchema.parse(raw)
-    const hash = file ? await upload(file, invoke) : ''
-    const destination = request.action === 'export' ? {
-      name: (file?.name.replace(/\.[^.]+$/, '') ?? 'video') + '.translated.' + request.options.container.toLowerCase(),
-    } : undefined
-    return processVideo(destination ? await masked(request) : request, hash, destination,
-      { ...services, invoke, progress: data => send('video:progress', data) }, new AbortController().signal)
-  }
-
   const cmd = videoCommandSchema.parse(raw)
   await (loaded ??= load(invoke).catch(error => { loaded = undefined; throw error }))
   await writing
+  if (cmd.action === 'list') return { projects: projects(), memory: await memory() }
   if (cmd.action === 'current') {
-    const id = cmd.id ?? active.keys().next().value
+    const recent = () => projects().find(({ id }) => items.get(id)?.summary.state !== 'cancelled')?.id
+    const id = cmd.id ?? active.keys().next().value ?? recent()
     const current = id && items.get(id)
-    return current ? response(current) : { memory: await memory() }
+    return current ? response(current) : { projects: projects(), memory: await memory() }
   }
   if (cmd.action === 'folder') {
     const path = await invoke('video:folder', []) as string | null
@@ -509,5 +508,5 @@ export async function videoInvoke(channel: string, args: unknown[], invoke: Invo
   active.set(id, controller)
   try { await save(entry) } catch (error) { active.delete(id); throw error }
   void execute(entry, cmd, controller, request)
-  return cmd.recognize ? response(entry) : {}
+  return cmd.recognize ? response(entry) : { summary: structuredClone(entry.summary) }
 }

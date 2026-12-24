@@ -6,7 +6,6 @@ import asyncio
 import base64
 import binascii
 from contextlib import suppress
-import ctypes
 import json
 import math
 import os
@@ -41,60 +40,6 @@ from .gateway.vision import VisionAdapter
 MAX_IMAGE_BYTES = 12 * 1024 * 1024
 MAX_IMAGE_PIXELS = 12_000_000
 MAX_BLOCKS = 256
-_nvml_lock = threading.Lock()
-_nvml_state: dict = {"initialized": False, "library": None, "device": None}
-
-
-class _NvmlMemoryInfo(ctypes.Structure):
-    _fields_ = [("total", ctypes.c_ulonglong), ("free", ctypes.c_ulonglong),
-                ("used", ctypes.c_ulonglong)]
-
-
-def comic_gpu_memory() -> dict[str, int | None]:
-    """Read dedicated VRAM via NVML without importing a GPU framework."""
-    result = {"gpuMemoryUsed": None, "gpuMemoryTotal": None}
-    import sys
-
-    with _nvml_lock:
-        if not _nvml_state["initialized"]:
-            _nvml_state["initialized"] = True
-            try:
-                if sys.platform == "win32":
-                    candidates = [Path(os.environ.get("WINDIR", "C:/Windows")) / "System32/nvml.dll"]
-                    program_files = os.environ.get("PROGRAMFILES")
-                    if program_files:
-                        candidates.append(Path(program_files) / "NVIDIA Corporation/NVSMI/nvml.dll")
-                    path = next((candidate for candidate in candidates if candidate.is_file()), None)
-                    if path is not None:
-                        library = ctypes.CDLL(str(path))
-                    else:
-                        library = None
-                elif sys.platform.startswith("linux"):
-                    library = ctypes.CDLL("libnvidia-ml.so.1")
-                else:
-                    library = None
-                if library is not None:
-                    library.nvmlInit_v2.argtypes = []
-                    library.nvmlInit_v2.restype = ctypes.c_uint
-                    library.nvmlDeviceGetHandleByIndex_v2.argtypes = [ctypes.c_uint, ctypes.POINTER(ctypes.c_void_p)]
-                    library.nvmlDeviceGetHandleByIndex_v2.restype = ctypes.c_uint
-                    library.nvmlDeviceGetMemoryInfo.argtypes = [ctypes.c_void_p, ctypes.POINTER(_NvmlMemoryInfo)]
-                    library.nvmlDeviceGetMemoryInfo.restype = ctypes.c_uint
-                    handle = ctypes.c_void_p()
-                    if library.nvmlInit_v2() == 0 and library.nvmlDeviceGetHandleByIndex_v2(0, ctypes.byref(handle)) == 0:
-                        _nvml_state.update(library=library, device=handle)
-            except Exception:
-                _nvml_state.update(library=None, device=None)
-        library, device = _nvml_state["library"], _nvml_state["device"]
-        if library is None or device is None:
-            return result
-        try:
-            memory = _NvmlMemoryInfo()
-            if library.nvmlDeviceGetMemoryInfo(device, ctypes.byref(memory)) == 0:
-                result.update(gpuMemoryUsed=int(memory.used), gpuMemoryTotal=int(memory.total))
-        except Exception:
-            pass
-    return result
 
 
 class OcrRequest(BaseModel):

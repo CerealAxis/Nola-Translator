@@ -11,7 +11,7 @@ pub(crate) use speech_provider::SpeechGrant;
 
 use crate::{
     auth,
-    engine::{backend, response},
+    engine::{backend, backend_instance, existing_backend_instance, response},
     settings, Reply,
 };
 use base64::{engine::general_purpose::URL_SAFE_NO_PAD, Engine};
@@ -185,6 +185,8 @@ struct Gateway {
     shutdown: Option<watch::Sender<()>>,
     tickets: HashMap<String, i64>,
     lease: Option<String>,
+    backend_id: Option<String>,
+    direct_models: Vec<(&'static str, String, bool)>,
 }
 
 fn base() -> Value {
@@ -406,6 +408,7 @@ impl Request {
     }
 
     async fn admit(app: &AppHandle, kind: &str, binding: &str) -> Result<Self, String> {
+        restore_direct_backend(app).await?;
         let mut entry = Self::acquire(app, kind, binding).await?;
         if let Err(reason) = inference::check_enabled(app, kind, binding) {
             entry.status = "failed";
@@ -454,7 +457,7 @@ async fn read(app: &AppHandle, path: &str) -> Reply {
 }
 
 async fn snapshot(app: &AppHandle) -> Reply {
-    if current().snapshot["state"] == "running" {
+    if restore_direct_backend(app).await.is_ok() && current().snapshot["state"] == "running" {
         let (models, instances) = tokio::join!(
             read(app, "gateway/capabilities"),
             read(app, "gateway/instances")
@@ -510,10 +513,16 @@ async fn policy(app: &AppHandle, mode: &str, models: &[String]) -> Reply {
 async fn load(app: &AppHandle, kind: &str, model: &str) -> Reply {
     if kind == "llm" {
         let id = Uuid::new_v4().to_string();
+        let saved = settings(app);
+        let context = crate::language::local_context_window(&saved, model);
+        let concurrency = saved["modelGateway"]["concurrency"]["llm"]
+            .as_u64()
+            .unwrap_or(1)
+            .max(1);
         let result = response(
             backend(app, Method::POST, "gateway/language-models")
                 .await?
-                .json(&json!({"model":model,"lease_id":id,"max_concurrency":1})),
+                .json(&json!({"model":model,"lease_id":id,"max_concurrency":concurrency,"context_window":context})),
         )
         .await?;
         current().lease = Some(id);
@@ -550,6 +559,8 @@ async fn launch(app: &AppHandle, saved: &Value) -> Result<(), String> {
     let catalog = {
         let mut g = current();
         g.config = cfg.clone();
+        g.direct_models.clear();
+        g.backend_id = None;
         let mut snapshot = base();
         if g.snapshot["requests"].is_array() {
             snapshot["requests"] = g.snapshot["requests"].take();
@@ -647,34 +658,134 @@ async fn launch(app: &AppHandle, saved: &Value) -> Result<(), String> {
             selected.push(("mt", backup.to_owned(), true));
         }
     }
-    // On-demand instances keep the engine's own idle timer, independent of the API listener.
     if mode == "direct" && !selected.is_empty() {
-        let models: Vec<_> = selected
-            .iter()
-            .filter(|(kind, _, _)| matches!(*kind, "mt" | "tts" | "asr"))
-            .map(|(_, id, _)| id.clone())
-            .collect();
-        policy(app, mode, &models).await?;
-        for (kind, id, backup) in selected {
-            current().emit(app);
-            let result = load(app, kind, &id).await;
-            let mut g = current();
-            let service = &mut g.snapshot["services"][kind];
-            if backup {
-                service["fallbackReady"] = json!(result.is_ok());
-            } else if let Err(message) = result {
-                service["state"] = json!("failed");
-                service["error"] = json!(message);
-            } else {
-                service["state"] = json!("ready");
-            }
-        }
+        let instance = backend_instance(app).await?;
+        load_direct(app, &selected).await?;
+        let mut g = current();
+        g.backend_id = Some(instance);
+        g.direct_models = selected;
     }
     let mut g = current();
     g.snapshot["state"] = json!("running");
     g.refresh();
     g.emit(app);
     Ok(())
+}
+
+async fn load_direct(app: &AppHandle, selected: &[(&str, String, bool)]) -> Result<(), String> {
+    let models: Vec<_> = selected
+        .iter()
+        .filter(|(kind, _, _)| matches!(*kind, "mt" | "tts" | "asr"))
+        .map(|(_, id, _)| id.clone())
+        .collect();
+    policy(app, "direct", &models).await?;
+    for (kind, id, backup) in selected {
+        let result = load(app, kind, id).await;
+        let mut g = current();
+        let service = &mut g.snapshot["services"][*kind];
+        if *backup {
+            service["fallbackReady"] = json!(result.is_ok());
+        } else if let Err(message) = result {
+            service["state"] = json!("failed");
+            service["error"] = json!(message);
+        } else {
+            service["state"] = json!("ready");
+            if let Some(service) = service.as_object_mut() {
+                service.remove("error");
+            }
+        }
+        g.refresh();
+        g.emit(app);
+    }
+    Ok(())
+}
+
+fn invalidate_direct_backend(g: &mut Gateway, app: &AppHandle) {
+    g.backend_id = None;
+    g.lease = None;
+    for (kind, _, backup) in &g.direct_models {
+        let service = &mut g.snapshot["services"][*kind];
+        if *backup {
+            service["fallbackReady"] = json!(false);
+        } else {
+            service["state"] = json!("pending");
+        }
+    }
+    g.refresh();
+    g.emit(app);
+}
+
+pub(crate) async fn backend_restarted(app: &AppHandle, stopped_id: &str) {
+    let _guard = LIFECYCLE.lock().await;
+    let mut g = current();
+    if g.snapshot["state"] == "running" && g.backend_id.as_deref() == Some(stopped_id) {
+        invalidate_direct_backend(&mut g, app);
+    }
+}
+
+pub(super) async fn restore_direct_backend(app: &AppHandle) -> Result<(), String> {
+    if current().direct_models.is_empty() {
+        return Ok(());
+    }
+    let _data = crate::data::access()?;
+    if let Ok(instance) = backend_instance(app).await {
+        if current().backend_id.as_ref() == Some(&instance) {
+            return Ok(());
+        }
+    }
+    // A cancelled request must not interrupt a restart already serving other callers.
+    let app = app.clone();
+    tauri::async_runtime::spawn(async move { recover_direct_backend(&app).await })
+        .await
+        .map_err(|error| error.to_string())?
+}
+
+async fn recover_direct_backend(app: &AppHandle) -> Result<(), String> {
+    let _data = crate::data::access()?;
+    let _guard = LIFECYCLE.lock().await;
+    let selected = {
+        let g = current();
+        if g.snapshot["state"] != "running" || g.direct_models.is_empty() {
+            return Ok(());
+        }
+        g.direct_models.clone()
+    };
+    let instance = match backend_instance(app).await {
+        Ok(instance) => instance,
+        Err(error) => {
+            let live = existing_backend_instance(app).await;
+            let mut g = current();
+            if live.is_none() || g.backend_id != live {
+                invalidate_direct_backend(&mut g, app);
+            }
+            return Err(error);
+        }
+    };
+    {
+        let mut g = current();
+        if g.backend_id.as_ref() == Some(&instance) {
+            return Ok(());
+        }
+        invalidate_direct_backend(&mut g, app);
+    }
+    load_direct(app, &selected).await?;
+    current().backend_id = Some(instance);
+    Ok(())
+}
+
+pub(crate) async fn direct_language_model_lease(
+    app: &AppHandle,
+    model: &str,
+) -> Result<Option<String>, String> {
+    let binding = format!("resource:{model}");
+    if current().snapshot["services"]["llm"]["model"] != binding {
+        return Ok(None);
+    }
+    restore_direct_backend(app).await?;
+    let g = current();
+    Ok(g.lease.clone().filter(|_| {
+        g.snapshot["state"] == "running" && g.snapshot["services"]["llm"]["model"] == binding
+    }))
 }
 
 async fn shutdown(app: &AppHandle, error: Option<String>) {
@@ -686,6 +797,8 @@ async fn shutdown(app: &AppHandle, error: Option<String>) {
         g.snapshot["state"] = json!("stopping");
         g.cancel();
         g.shutdown = None;
+        g.direct_models.clear();
+        g.backend_id = None;
         g.emit(app);
         let configured = g.config["loadMode"] == "direct"
             && KINDS.iter().any(|&k| {
@@ -978,6 +1091,7 @@ pub async fn handle(app: &AppHandle, ch: &str, args: &[Value]) -> Reply {
             } else {
                 shutdown(app, None).await;
             }
+            drop(_guard);
             snapshot(app).await
         }
         _ => Err("invalidConfiguration".into()),

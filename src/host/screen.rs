@@ -129,7 +129,7 @@ struct Sample {
     previous: Vec<u8>,
     recognized: Vec<u8>,
 }
-static SAMPLES: LazyLock<Mutex<HashMap<String, Sample>>> = LazyLock::new(Default::default);
+static SAMPLES: LazyLock<Mutex<HashMap<(Uuid, Uuid), Sample>>> = LazyLock::new(Default::default);
 fn similar(a: &[u8], b: &[u8], threshold: f64) -> bool {
     a.len() == b.len()
         && a.chunks_exact(4)
@@ -145,6 +145,11 @@ fn capture(request: &Value) -> Reply {
         .as_array()
         .filter(|a| !a.is_empty() && a.len() <= 64)
         .ok_or("regionsMissing")?;
+    let session = if request["mode"] == "analysis" {
+        Some(Uuid::parse_str(request["sessionId"].as_str().ok_or("invalidConfig")?).map_err(err)?)
+    } else {
+        None
+    };
     let image = match target {
         Target::Screen(m) => m.capture_image(),
         Target::App(w) => {
@@ -164,8 +169,8 @@ fn capture(request: &Value) -> Reply {
     for r in regions {
         let id = r["id"]
             .as_str()
-            .filter(|id| Uuid::parse_str(id).is_ok())
             .ok_or("invalidConfig")?;
+        let region = Uuid::parse_str(id).map_err(|_| "invalidConfig")?;
         let length = |field: &str, base: u32| {
             r[field]
                 .as_f64()
@@ -190,7 +195,7 @@ fn capture(request: &Value) -> Reply {
                 imageops::FilterType::Triangle,
             );
         }
-        if request["mode"] == "analysis" {
+        if let Some(session) = session {
             let bitmap = imageops::resize(
                 &crop,
                 width.min(256),
@@ -202,7 +207,7 @@ fn capture(request: &Value) -> Reply {
             if samples.len() > 128 {
                 samples.clear();
             }
-            let s = samples.entry(id.to_owned()).or_default();
+            let s = samples.entry((session, region)).or_default();
             let skip = request["manual"] != true
                 && (!similar(&bitmap, &s.previous, 0.05) || similar(&bitmap, &s.recognized, 0.001));
             s.previous = bitmap;

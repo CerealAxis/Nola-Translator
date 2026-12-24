@@ -44,10 +44,20 @@ export function RecordsPage(): ReactNode {
     setHits(new Map())
     if (!filterText.trim() || !search) return
     let stale = false
-    const timer = setTimeout(() => void search(filterText).then(results => {
-      if (!stale) setHits(new Map(results.map(hit => [hit.meetingId, hit])))
-    }).catch(cause => { if (!stale) notifyError(t('errors.meetingsLoadFailed'), { cause }) }), 200)
-    return () => { stale = true; clearTimeout(timer) }
+    let pending = false
+    const timer = setTimeout(() => {
+      pending = true
+      void search(filterText).then(results => {
+        if (!stale) setHits(new Map(results.map(hit => [hit.meetingId, hit])))
+      }).catch(cause => {
+        if (!stale) notifyError(t('errors.meetingsLoadFailed'), { cause })
+      }).finally(() => { pending = false })
+    }, 200)
+    return () => {
+      stale = true
+      clearTimeout(timer)
+      if (pending) void search('').catch(() => undefined)
+    }
   }, [filterText, meetings, t])
   const [page, setPage] = useState(1)
   const [pageSize, setPageSize] = useState(DEFAULT_PAGE_SIZE)

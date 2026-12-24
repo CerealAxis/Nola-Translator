@@ -1,8 +1,6 @@
 /**
  * The real `NolaBridge`, a thin adapter over `window.nolaTranslator` as injected
- * by `src/bridge/index.ts`. Which desktop API method backs each one is in
- * `BRIDGE_TIERS` / `BRIDGE_ADAPTER_NOTES`; a method with no channel rejects
- * rather than no-ops, since a search that returned `[]` reads as working.
+ * by `src/bridge/index.ts`.
  */
 
 import type { NolaBridge, RouteId } from '../contract'
@@ -101,6 +99,7 @@ export function createIpcBridge(): NolaBridge {
     screenTranslation: injectedApi()?.screenTranslation,
     voices: injectedApi()?.voices,
     desktopData: injectedApi()?.desktopData,
+    documentDrafts: injectedApi()?.documentDrafts,
     nolaAccount: injectedApi()?.nolaAccount,
     glossary: injectedApi()?.glossary,
     comic: injectedApi()?.comic,
@@ -156,7 +155,6 @@ export function createIpcBridge(): NolaBridge {
       prepare: (components) => call('prepareRuntimes', (injected) => injected.prepareRuntimes(components)),
       install: (id, repair) => call('installRuntime', (injected) => injected.installRuntime(id, repair)),
       uninstall: (kind) => call('uninstallRuntime', (injected) => injected.uninstallRuntime(kind)),
-      import: () => call('importRuntime', (injected) => injected.importRuntime()),
       cancel: () => call('cancelRuntimeInstall', (injected) => injected.cancelRuntimeInstall()),
     },
     engine: {
@@ -203,7 +201,6 @@ export function createIpcBridge(): NolaBridge {
       getVisibility: () => call('getOverlayVisibility', (injected) => injected.getOverlayVisibility()),
       close: () => call('closeOverlay', (injected) => injected.closeOverlay()),
       minimize: () => call('minimizeOverlay', (injected) => injected.minimizeOverlay()),
-      resize: (width, height) => call('resizeOverlay', (injected) => injected.resizeOverlay(width, height)),
       setLocked: (locked) => call('setOverlayLocked', (injected) => injected.setOverlayLocked(locked)),
       onVisibilityChanged: cb => subscribe('onOverlayVisibilityChanged', injected => injected.onOverlayVisibilityChanged, cb),
     },
@@ -337,10 +334,6 @@ export function createIpcBridge(): NolaBridge {
         call('getHuggingFaceModelCard', (injected) => injected.getHuggingFaceModelCard(repo, revision)),
       installHuggingFaceModel: (repo, slot, source) =>
         call('installHuggingFaceModel', (injected) => injected.installHuggingFaceModel(repo, slot, source)),
-    },
-    feedback: {
-      // tier 'ipc-new': the main process has no `app:feedback` channel. See BRIDGE_TIERS.
-      submit: () => Promise.reject(new Error('app:feedback 通道尚未在主进程实现（ipc-new）')),
     },
   }
 }

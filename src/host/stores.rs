@@ -1,7 +1,8 @@
 mod meetings;
+pub(crate) use meetings::{begin_meeting_search, search_meetings};
 pub use meetings::{
     abandon, begin_realtime_session, begin_session, finish, record, recording_path,
-    save_imported_recording, waveform,
+    recover_meetings, save_imported_recording, waveform,
 };
 
 use serde_json::{json, Value};
@@ -369,7 +370,6 @@ pub fn handle(app: &AppHandle, root: &Path, channel: &str, args: &[Value]) -> Op
         "meeting:list"
         | "meeting:get"
         | "meeting:read"
-        | "meeting:search"
         | "meeting:conversation"
         | "meeting:edit"
         | "meeting:rename"

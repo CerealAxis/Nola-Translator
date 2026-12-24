@@ -423,68 +423,6 @@ class ProcessIncludeCaptureBackend(ProcessExcludeCaptureBackend):
                 self._selection.__exit__(None, None, None)
 
 
-class BrowserTabCaptureBackend(CaptureBackend):
-    """Browser-tab input: PCM pushed by the extension transport.
-
-    The extension keeps its own epoch/media-time anchoring (doc 04 §2); this
-    backend only normalizes pushed chunks to frames. Pushing blocks nothing:
-    a bounded backlog evicts the oldest chunk and counts the drop, which
-    ingestion later surfaces as an explicit gap, never as silence.
-    """
-
-    backend_kind = "browser_tab"
-
-    def __init__(self, sample_rate: int, channels: int = 1, *, max_backlog_chunks: int = 100) -> None:
-        self._normalizer = StreamingAudioNormalizer(sample_rate, channels)
-        self._queue: asyncio.Queue[list[AudioFrame] | None] = asyncio.Queue(maxsize=max_backlog_chunks)
-        self._running = False
-        self.dropped_chunks = 0
-
-    async def start(self) -> None:
-        self._running = True
-
-    def push(self, data: bytes, captured_at_ms: float) -> bool:
-        """Accept one PCM16 chunk from the extension transport."""
-        if not self._running:
-            return False
-        frames = self._normalizer.accept_int16(data, captured_at_ms)
-        if not frames:
-            return True
-        try:
-            self._queue.put_nowait(frames)
-            return True
-        except asyncio.QueueFull:
-            # Bounded backlog: evict oldest, count, keep newest.
-            try:
-                self._queue.get_nowait()
-            except asyncio.QueueEmpty:
-                pass
-            self.dropped_chunks += 1
-            try:
-                self._queue.put_nowait(frames)
-            except asyncio.QueueFull:
-                return False
-            return True
-
-    async def frames(self) -> AsyncIterator[AudioFrame]:
-        while self._running or not self._queue.empty():
-            try:
-                batch = await asyncio.wait_for(self._queue.get(), timeout=0.1)
-            except (asyncio.TimeoutError, TimeoutError):
-                continue
-            if batch is None:
-                break
-            for frame in batch:
-                yield frame
-
-    def stop(self) -> None:
-        self._running = False
-        try:
-            self._queue.put_nowait(None)
-        except asyncio.QueueFull:
-            pass
-
-
 _KIND_TO_INPUT_MODE: dict[str, InputMode] = {
     "microphone": "microphone",
     "system_audio": "endpoint_loopback",

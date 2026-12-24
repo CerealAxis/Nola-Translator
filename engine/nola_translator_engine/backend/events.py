@@ -20,6 +20,7 @@ from uuid import UUID, uuid4
 
 from .contracts import (
     ALWAYS_DELIVERED_EVENT_TYPES,
+    ErrorPayload,
     EventEnvelope,
     EventType,
     OUTPUT_EVENT_TYPES,
@@ -59,6 +60,7 @@ class SessionEventLog:
     _ring: deque[EventEnvelope] = field(default_factory=deque)
     _subscriptions: dict[str, Subscription] = field(default_factory=dict)
     _clock: object = None  # callable returning unix ms; injected in tests
+    _journal_failed: bool = False
 
     def __post_init__(self) -> None:
         if self._clock is None:
@@ -87,12 +89,34 @@ class SessionEventLog:
             trace_id=trace_id,
             payload=payload,
         )
+        journal_error = None
         if self.journal is not None and event_type in ("source_committed", "translation_committed", "playback_state"):
-            self.journal.append(event_type, str(self.session_id), envelope.event_seq, envelope.model_dump(mode="json"))
+            journal_error = self._write_journal(self.journal, event_type, envelope.event_seq, envelope.model_dump(mode="json"))
         self._ring.append(envelope)
         self._evict_old()
         self._fanout(envelope)
+        if journal_error is not None:
+            self.submit("error", {"error": journal_error.model_dump(mode="json")})
         return envelope
+
+    def _write_journal(self, journal, kind, seq, payload) -> ErrorPayload | None:
+        try:
+            journal.append(kind, str(self.session_id), seq, payload)
+        except OSError as exc:
+            if not self._journal_failed:
+                self._journal_failed = True
+                from ..debug_log import log_exception
+
+                log_exception("backend", "session.journal.failed", exc)
+                return ErrorPayload(code="INTERNAL_ERROR", stage="session", scope="consumer",
+                                    message_key="session.archiveWriteFailed")
+        else:
+            self._journal_failed = False
+        return None
+
+    def append_journal(self, journal, kind, seq, payload) -> None:
+        if error := self._write_journal(journal, kind, seq, payload):
+            self.submit("error", {"error": error.model_dump(mode="json")})
 
     def set_pipeline(self, pipeline_id: UUID | None, epoch: int) -> None:
         self.pipeline_id = pipeline_id
@@ -246,29 +270,6 @@ class SessionJournal:
         )
         self._fh.flush()
         return entry
-
-    def read_all(self) -> list[JournalEntry]:
-        entries: list[JournalEntry] = []
-        try:
-            with open(self._path, "r", encoding="utf-8") as fh:
-                for line in fh:
-                    line = line.strip()
-                    if not line:
-                        continue
-                    data = self._json.loads(line)
-                    entries.append(
-                        JournalEntry(
-                            entry_id=data["entry_id"],
-                            kind=data["kind"],
-                            session_id=data["session_id"],
-                            event_seq=data["event_seq"],
-                            payload=data["payload"],
-                            created_at_unix_ms=data["created_at_unix_ms"],
-                        )
-                    )
-        except FileNotFoundError:
-            pass
-        return entries
 
     def close(self) -> None:
         if self._fh is not None:

@@ -203,6 +203,12 @@ async fn provider(
     Ok(req.timeout(Duration::from_secs(120)).json(&body))
 }
 
+pub(crate) fn local_context_window(saved: &Value, model: &str) -> u64 {
+    saved["modelWorkspace"]["localChat"][model]["contextWindow"]
+        .as_u64()
+        .unwrap_or(32768)
+}
+
 pub async fn chat(
     app: &AppHandle,
     binding: &str,
@@ -213,36 +219,38 @@ pub async fn chat(
         return Err("Invalid request".into());
     }
     let mut close = None;
-    let mut open = None;
-    let post = if let Some(id) = binding
-        .strip_prefix("mt-custom:")
-        .or_else(|| binding.strip_prefix("custom:"))
-    {
-        provider(app, id, body, stream_id.is_some()).await?
-    } else {
-        if !body["messages"].is_array() {
-            return Err("Missing messages".into());
-        }
-        let model = binding.strip_prefix("resource:").unwrap_or(binding);
-        let id = Uuid::new_v4().to_string();
-        let path = format!("gateway/language-models/{id}");
-        let context = crate::settings(app)["modelWorkspace"]["localChat"][model]["contextWindow"]
-            .as_u64()
-            .unwrap_or(32768);
-        open = Some(
-            backend(app, Method::POST, "gateway/language-models")
-                .await?
-                .json(&json!({
-            "model":model,"lease_id":id,"max_concurrency":1,"context_window":context})),
-        );
-        close = Some(backend(app, Method::DELETE, &path).await?);
-        body["model"] = json!(model);
-        body["stream"] = json!(stream_id.is_some());
-        backend(app, Method::POST, &format!("{path}/chat/completions"))
-            .await?
-            .json(&body)
-    };
     let send = async {
+        let mut open = None;
+        let post = if let Some(id) = binding
+            .strip_prefix("mt-custom:")
+            .or_else(|| binding.strip_prefix("custom:"))
+        {
+            provider(app, id, body, stream_id.is_some()).await?
+        } else {
+            if !body["messages"].is_array() {
+                return Err("Missing messages".into());
+            }
+            let model = binding.strip_prefix("resource:").unwrap_or(binding);
+            let shared = crate::gateway::direct_language_model_lease(app, model).await?;
+            let owned = shared.is_none();
+            let id = shared.unwrap_or_else(|| Uuid::new_v4().to_string());
+            let path = format!("gateway/language-models/{id}");
+            if owned {
+                let context = local_context_window(&crate::settings(app), model);
+                open = Some(
+                    backend(app, Method::POST, "gateway/language-models")
+                        .await?
+                        .json(&json!({
+                            "model":model,"lease_id":id,"max_concurrency":1,"context_window":context})),
+                );
+                close = Some(backend(app, Method::DELETE, &path).await?);
+            }
+            body["model"] = json!(model);
+            body["stream"] = json!(stream_id.is_some());
+            backend(app, Method::POST, &format!("{path}/chat/completions"))
+                .await?
+                .json(&body)
+        };
         if let Some(acquire) = open {
             response(acquire).await?;
         }

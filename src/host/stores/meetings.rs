@@ -6,13 +6,25 @@ use std::collections::HashMap;
 use std::fs;
 use std::io::{BufRead, BufReader, Read};
 use std::path::{Path, PathBuf};
-use std::sync::Mutex;
+use std::sync::{
+    atomic::{AtomicU64, Ordering},
+    Mutex,
+};
 use tauri::AppHandle;
 use tauri_plugin_dialog::DialogExt;
 use uuid::Uuid;
 
 const MISSING: &str = "MEETING_NOT_FOUND";
 static WRITER: Mutex<()> = Mutex::new(());
+static SEARCH_GENERATION: AtomicU64 = AtomicU64::new(0);
+
+pub(crate) fn begin_meeting_search() -> u64 {
+    SEARCH_GENERATION.fetch_add(1, Ordering::Relaxed).wrapping_add(1)
+}
+
+fn search_current(generation: Option<u64>) -> bool {
+    generation.is_none_or(|value| value == SEARCH_GENERATION.load(Ordering::Relaxed))
+}
 
 fn valid(id: &str) -> bool {
     !id.is_empty() && id.len() <= 64 && id.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-')
@@ -145,12 +157,15 @@ pub async fn waveform(app: &AppHandle, data: &Path, arg: &Value) -> Reply {
     Ok(json!(peaks))
 }
 
-fn list(root: &Path) -> Result<Vec<Value>, String> {
+fn list(root: &Path, generation: Option<u64>) -> Result<Vec<Value>, String> {
     let mut rows = vec![];
     if !root.exists() {
         return Ok(rows);
     }
     for entry in fs::read_dir(root).map_err(message)? {
+        if !search_current(generation) {
+            return Ok(vec![]);
+        }
         let entry = entry.map_err(message)?;
         if let Some(id) = entry.file_name().to_str() {
             if let Ok(meta) = metadata(root, id) {
@@ -420,7 +435,7 @@ fn apply_edit(row: &mut Value, edit: &Value) -> Result<(), String> {
     Ok(())
 }
 
-fn segments(dir: &Path) -> Result<Vec<Value>, String> {
+fn segments(dir: &Path, generation: Option<u64>) -> Result<Vec<Value>, String> {
     let path = dir.join("segments.jsonl");
     if !path.exists() {
         return Ok(vec![]);
@@ -429,6 +444,9 @@ fn segments(dir: &Path) -> Result<Vec<Value>, String> {
     let mut rows: Vec<Value> = vec![];
     let mut index = HashMap::<String, usize>::new();
     for line in BufReader::new(file).split(b'\n') {
+        if !search_current(generation) {
+            return Ok(vec![]);
+        }
         // Ignore an incomplete last append after a crash.
         let Ok(mut row) = serde_json::from_slice::<Value>(&line.map_err(message)?) else {
             continue;
@@ -454,6 +472,9 @@ fn segments(dir: &Path) -> Result<Vec<Value>, String> {
         }
     }
     for edit in history(dir)? {
+        if !search_current(generation) {
+            return Ok(vec![]);
+        }
         if let Some(ids) = edit["ids"].as_array() {
             for id in ids {
                 if let Some(slot) = index.get(string(id)?) {
@@ -471,13 +492,18 @@ fn segments(dir: &Path) -> Result<Vec<Value>, String> {
     Ok(rows)
 }
 
-fn search(root: &Path, args: &[Value]) -> Reply {
+pub(crate) fn search_meetings(data: &Path, args: &[Value], generation: u64) -> Reply {
+    let generation = Some(generation);
+    let root = &data.join("meetings");
+    if fs::symlink_metadata(root).is_ok_and(|meta| !meta.is_dir()) {
+        return Err(INVALID.into());
+    }
     let query = string(arg(args, 0)?)?;
     if query.encode_utf16().count() > 4096 {
         return Err(INVALID.into());
     }
     let needle = query.trim().to_lowercase();
-    if needle.is_empty() {
+    if needle.is_empty() || !search_current(generation) {
         return Ok(json!([]));
     }
     let speaker = args
@@ -489,7 +515,10 @@ fn search(root: &Path, args: &[Value]) -> Reply {
         .and_then(Value::as_str)
         .unwrap_or("Unknown speaker");
     let mut hits = vec![];
-    for meta in list(root)? {
+    for meta in list(root, generation)? {
+        if !search_current(generation) {
+            return Ok(json!([]));
+        }
         let id = string(&meta["meetingId"])?;
         let hit = |text: &str, row: Option<&Value>, language: Option<&Value>| -> Option<Value> {
             let folded = text.to_lowercase();
@@ -514,7 +543,16 @@ fn search(root: &Path, args: &[Value]) -> Reply {
             hits.push(entry);
             continue;
         }
-        for row in segments(&transcript_dir(&directory(root, id)?, &meta)?)? {
+        let rows = directory(root, id)
+            .and_then(|path| transcript_dir(&path, &meta))
+            .and_then(|path| segments(&path, generation));
+        let Ok(rows) = rows else {
+            continue;
+        };
+        for row in rows {
+            if !search_current(generation) {
+                return Ok(json!([]));
+            }
             let label = match row["speakerName"].as_str().filter(|name| !name.is_empty()) {
                 Some(name) => name.to_string(),
                 None => row["speakerNumber"]
@@ -537,7 +575,11 @@ fn search(root: &Path, args: &[Value]) -> Reply {
             }
         }
     }
-    Ok(Value::Array(hits))
+    Ok(if search_current(generation) {
+        Value::Array(hits)
+    } else {
+        json!([])
+    })
 }
 
 #[derive(Deserialize)]
@@ -631,7 +673,7 @@ fn conversation(root: &Path, input: &Value) -> Reply {
         now.format("%Y%m%d-%H%M%S"),
         &Uuid::new_v4().to_string()[..8]
     );
-    let count = list(root)?
+    let count = list(root, None)?
         .iter()
         .filter(|meta| {
             meta["startedAtMs"]
@@ -662,8 +704,7 @@ pub(super) fn handle(app: &AppHandle, data: &Path, channel: &str, args: &[Value]
     }
     let guard = WRITER.lock().map_err(message)?;
     match channel {
-        "meeting:list" => return Ok(Value::Array(list(&root)?)),
-        "meeting:search" => return search(&root, args),
+        "meeting:list" => return Ok(Value::Array(list(&root, None)?)),
         "meeting:conversation" => return conversation(&root, arg(args, 0)?),
         _ => (),
     }
@@ -683,7 +724,7 @@ pub(super) fn handle(app: &AppHandle, data: &Path, channel: &str, args: &[Value]
     let dir = directory(&root, id)?;
     match channel {
         "meeting:get" => return Ok(meta),
-        "meeting:read" => return Ok(Value::Array(segments(&transcript_dir(&dir, &meta)?)?)),
+        "meeting:read" => return Ok(Value::Array(segments(&transcript_dir(&dir, &meta)?, None)?)),
         "meeting:replace-transcript" => {
             replace_transcript(&dir, &mut meta, arg(args, 1)?)?;
         }
@@ -812,7 +853,7 @@ pub fn begin_session(data: &Path, config: &mut Value) -> Result<String, String> 
         now.format("%Y%m%d-%H%M%S"),
         &Uuid::new_v4().to_string()[..8]
     );
-    let count = list(&root)?
+    let count = list(&root, None)?
         .iter()
         .filter(|meta| {
             meta["startedAtMs"]
@@ -896,6 +937,56 @@ pub fn record(data: &Path, id: &str, segment: &Value) -> Result<(), String> {
 }
 
 pub fn finish(data: &Path, id: &str, interrupted: bool) -> Result<(), String> {
+    finish_at(data, id, interrupted, Local::now().timestamp_millis())
+}
+
+pub fn recover_meetings(data: &Path) {
+    let root = data.join("meetings");
+    if !fs::symlink_metadata(&root).is_ok_and(|meta| meta.is_dir()) {
+        return;
+    }
+    let entries = match fs::read_dir(&root) {
+        Ok(entries) => entries,
+        Err(error) => {
+            eprintln!("meeting recovery: {error}");
+            return;
+        }
+    };
+    for entry in entries.flatten() {
+        let name = entry.file_name();
+        let Some(id) = name.to_str() else {
+            continue;
+        };
+        let Ok(dir) = directory(&root, id) else {
+            continue;
+        };
+        let path = dir.join("meeting.json");
+        let Ok(mut meta) = read(&path, LARGE) else {
+            continue;
+        };
+        if meta["meetingId"] != id || meta["state"] != "running" {
+            continue;
+        }
+        let started = meta["startedAtMs"].as_i64().unwrap_or_default();
+        let duration = meta["audioFile"]
+            .as_str()
+            .and_then(|name| audio(&dir, name))
+            .flatten()
+            .and_then(|ms| i64::try_from(ms).ok())
+            .or_else(|| meta["audioDurationMs"].as_i64());
+        let ended = started.saturating_add(duration.unwrap_or_default());
+        if let Err(error) = finish_at(data, id, true, ended) {
+            eprintln!("meeting recovery: {error}");
+            meta["state"] = json!("interrupted");
+            meta["endedAtMs"] = ended.into();
+            if let Err(error) = write(&path, &meta, LARGE) {
+                eprintln!("meeting recovery metadata: {error}");
+            }
+        }
+    }
+}
+
+fn finish_at(data: &Path, id: &str, interrupted: bool, stopped_at: i64) -> Result<(), String> {
     let _guard = WRITER.lock().map_err(message)?;
     let root = data.join("meetings");
     let mut meta = metadata(&root, id)?;
@@ -903,13 +994,11 @@ pub fn finish(data: &Path, id: &str, interrupted: bool) -> Result<(), String> {
         return Ok(());
     }
     let dir = directory(&root, id)?;
-    let rows = segments(&transcript_dir(&dir, &meta)?)?;
+    let rows = segments(&transcript_dir(&dir, &meta)?, None)?;
     let mut duration = meta["audioDurationMs"].as_i64().unwrap_or_else(|| {
-        Local::now()
-            .timestamp_millis()
-            .saturating_sub(meta["startedAtMs"].as_i64().unwrap_or_default())
+        stopped_at.saturating_sub(meta["startedAtMs"].as_i64().unwrap_or_default())
     });
-    let mut ended = Local::now().timestamp_millis();
+    let mut ended = stopped_at;
     if let Some(start) = rows.first().and_then(|row| row["startedAtMs"].as_i64()) {
         let end = rows
             .iter()
@@ -938,4 +1027,41 @@ pub fn finish(data: &Path, id: &str, interrupted: bool) -> Result<(), String> {
     }
     .into();
     write(&dir.join("meeting.json"), &meta, LARGE)
+}
+
+#[cfg(test)]
+#[test]
+fn startup_recovers_interrupted_meeting() {
+    let dir = tempfile::tempdir().unwrap();
+    let data = dir.path();
+    let id = begin_session(data, &mut json!({"sourceLanguage":"en","sourceKind":"conversation"}))
+        .unwrap();
+    record(data, &id, &json!({
+        "segmentId":"speech","startedAtMs":500,"endedAtMs":1500,"sourceText":"Hello","isFinal":true
+    })).unwrap();
+
+    recover_meetings(data);
+
+    let meta = metadata(&data.join("meetings"), &id).unwrap();
+    assert_eq!(meta["state"], "interrupted");
+    assert_eq!(meta["segmentCount"], 1);
+    assert_eq!(meta["durationMs"], 1000);
+}
+
+#[cfg(test)]
+#[test]
+fn meeting_search_ignores_superseded_generations() {
+    let dir = tempfile::tempdir().unwrap();
+    let data = dir.path();
+    let id = begin_session(data, &mut json!({"sourceLanguage":"en","sourceKind":"conversation"}))
+        .unwrap();
+    record(data, &id, &json!({
+        "segmentId":"speech","startedAtMs":500,"sourceText":"Hello","isFinal":true
+    })).unwrap();
+    let first = begin_meeting_search();
+    let latest = begin_meeting_search();
+    let params = [json!("hello")];
+
+    assert_eq!(search_meetings(data, &params, first).unwrap(), json!([]));
+    assert_eq!(search_meetings(data, &params, latest).unwrap()[0]["meetingId"], id);
 }

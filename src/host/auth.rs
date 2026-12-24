@@ -1,6 +1,7 @@
 use crate::{settings, Desktop, Reply};
 use serde_json::{json, Value};
 use std::{
+    collections::BTreeMap,
     sync::atomic::{AtomicU64, Ordering},
     time::Duration,
 };
@@ -125,10 +126,30 @@ mod vault {
 #[cfg(not(windows))]
 mod vault {
     use super::*;
-    use std::{collections::BTreeMap, path::Path};
+    use std::{collections::BTreeSet, io, path::Path, sync::Mutex};
+
+    static LOCK: Mutex<()> = Mutex::new(());
+    const INDEX: &str = "credential-keys.json";
+
+    fn index(root: &Path) -> Result<BTreeSet<String>, String> {
+        match std::fs::File::open(root.join(INDEX)) {
+            Ok(file) => serde_json::from_reader(io::BufReader::new(file)).map_err(|e| e.to_string()),
+            Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(BTreeSet::new()),
+            Err(error) => Err(error.to_string()),
+        }
+    }
 
     pub fn access(app: &AppHandle, key: &str, write: Option<&str>) -> Result<String, String> {
-        access_root(&app.state::<Desktop>().root, key, write)
+        let _guard = LOCK.lock().map_err(|_| "CREDENTIAL_ENCRYPTION_UNAVAILABLE")?;
+        let ctx = app.state::<Desktop>();
+        let root = &ctx.root;
+        if write.is_some_and(|value| !value.is_empty()) {
+            let mut keys = index(root)?;
+            if keys.insert(key.to_owned()) {
+                crate::data::durable(&root.join(INDEX), &json!(keys))?;
+            }
+        }
+        access_root(root, key, write)
     }
 
     fn access_root(root: &Path, key: &str, write: Option<&str>) -> Result<String, String> {
@@ -146,15 +167,60 @@ mod vault {
         }
     }
 
+    pub(super) fn values(
+        app: &AppHandle,
+        relocation: bool,
+    ) -> Result<BTreeMap<String, String>, String> {
+        let _guard = LOCK.lock().map_err(|_| "CREDENTIAL_ENCRYPTION_UNAVAILABLE")?;
+        let ctx = app.state::<Desktop>();
+        let root = &ctx.root;
+        let saved = settings(app);
+        let mut keys = index(root)?;
+        keys.extend(PORTABLE_KEYS.iter().map(|key| (*key).to_owned()));
+        for model in saved["translation"]["customModels"].as_array().into_iter().flatten() {
+            if let Some(id) = model["id"].as_str().filter(|id| crate::valid_id(id)) {
+                keys.insert(format!("cloud-model:{id}"));
+            }
+        }
+        for connection in saved["modelWorkspace"]["connections"].as_array().into_iter().flatten() {
+            if let Some(id) = connection["id"].as_str().filter(|id| crate::valid_id(id)) {
+                keys.insert(format!("cloud-model:{id}"));
+                if connection["service"] == "chatgpt-plan" {
+                    keys.insert(format!("plan:account:{id}"));
+                }
+            }
+        }
+        keys.extend(["session".to_owned(), "plan:host-id".to_owned()]);
+
+        let mut values = BTreeMap::new();
+        for key in keys {
+            if !relocation && !portable_key(&key) {
+                continue;
+            }
+            let value = access_root(root, &key, None)?;
+            if !value.is_empty() {
+                values.insert(key, value);
+            }
+        }
+        Ok(values)
+    }
+
     pub(crate) fn restore(
         root: &Path,
         credentials: &BTreeMap<String, String>,
+        relocation: bool,
         commit_location: impl FnOnce() -> Result<(), String>,
     ) -> Result<(), String> {
+        let _guard = LOCK.lock().map_err(|_| "CREDENTIAL_ENCRYPTION_UNAVAILABLE")?;
         let mut imported = Vec::new();
+        let original = index(root)?;
+        let mut keys = original.clone();
         let result = (|| {
             for (key, value) in credentials.iter().filter(|(_, value)| !value.is_empty()) {
-                let key = if key == "openai" {
+                if !relocation && !portable_key(key) {
+                    continue;
+                }
+                let key = if !relocation && key == "openai" {
                     if credentials.contains_key("cloud") {
                         continue;
                     }
@@ -167,15 +233,36 @@ mod vault {
                 }
                 access_root(root, key, Some(value))?;
                 imported.push(key);
+                keys.insert(key.to_owned());
+            }
+            if keys != original {
+                crate::data::durable(&root.join(INDEX), &json!(keys))?;
             }
             commit_location()
         })();
-        if result.is_err() {
+        if let Err(mut error) = result {
             for key in imported {
-                let _ = access_root(root, key, Some(""));
+                if let Err(rollback) = access_root(root, key, Some("")) {
+                    error.push_str(&format!(". Could not roll back credentials: {rollback}"));
+                }
             }
+            if keys != original {
+                let path = root.join(INDEX);
+                let rollback = if original.is_empty() {
+                    match std::fs::remove_file(path) {
+                        Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(()),
+                        result => result.map_err(|error| error.to_string()),
+                    }
+                } else {
+                    crate::data::durable(&path, &json!(original))
+                };
+                if let Err(rollback) = rollback {
+                    error.push_str(&format!(". Could not roll back credential index: {rollback}"));
+                }
+            }
+            return Err(error);
         }
-        result
+        Ok(())
     }
 }
 
@@ -186,6 +273,56 @@ pub use vault::protect;
 pub(crate) use vault::restore as restore_credentials;
 pub fn get(app: &AppHandle, key: &str) -> Result<String, String> {
     vault::access(app, key, None)
+}
+const PORTABLE_KEYS: &[&str] = &[
+    "cloud",
+    "openai",
+    "fallback-cloud",
+    "aliyun-asr",
+    "minimax-asr",
+    "deepseek-asr",
+    "mimo-tts",
+    "live-s2s:openai",
+    "live-s2s:gemini",
+    "model-gateway",
+];
+
+pub(crate) fn portable_key(key: &str) -> bool {
+    PORTABLE_KEYS.contains(&key) || key.strip_prefix("cloud-model:").is_some_and(crate::valid_id)
+}
+
+pub(crate) fn backup_credentials(app: &AppHandle) -> Result<BTreeMap<String, String>, String> {
+    #[cfg(not(windows))]
+    return vault::values(app, false);
+    #[cfg(windows)]
+    {
+        let ctx = app.state::<Desktop>();
+        let path = ctx.root.join("credentials.json");
+        if !path.exists() {
+            return Ok(BTreeMap::new());
+        }
+        let keys = crate::read_json(&path);
+        let mut values = BTreeMap::new();
+        for key in keys.as_object().ok_or("DATA_BACKUP_INVALID")?.keys() {
+            if portable_key(key) {
+                let value = get(app, key)?;
+                if !value.is_empty() {
+                    values.insert(key.clone(), value);
+                }
+            }
+        }
+        Ok(values)
+    }
+}
+
+#[cfg(not(windows))]
+pub(crate) fn relocate_credentials(
+    app: &AppHandle,
+    root: &std::path::Path,
+    commit_location: impl FnOnce() -> Result<(), String>,
+) -> Result<(), String> {
+    let values = vault::values(app, true)?;
+    vault::restore(root, &values, true, commit_location)
 }
 pub fn profile(app: &AppHandle, id: &str) -> Result<(Value, String), String> {
     let saved = settings(app);

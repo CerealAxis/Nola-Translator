@@ -137,14 +137,11 @@ class RealtimePipelines:
                 self.ingestion(session).seal_input()
                 task = self.active.get(key)
                 if task is not None:
-                    if command == "stop":
-                        try:
-                            await asyncio.wait_for(task, timeout=15)
-                        except TimeoutError:
-                            self._report(session, S2SProtocolError("provider_finish_timeout"))
-                            session._log.submit("error", {"error": session.last_error.model_dump(mode="json")})
-                    else:
-                        await task
+                    try:
+                        await asyncio.wait_for(task, timeout=15 if command == "stop" else 8)
+                    except TimeoutError:
+                        self._report(session, S2SProtocolError("provider_finish_timeout"))
+                        session._log.submit("error", {"error": session.last_error.model_dump(mode="json")})
                 if command == "stop":
                     self.translation_contexts.pop(key, None)
             else:

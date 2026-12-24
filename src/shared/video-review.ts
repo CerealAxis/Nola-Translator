@@ -87,6 +87,10 @@ export interface Pipeline {
   publish(rows: VideoCue[]): void | Promise<void> | number
 }
 
+export function eligibleVideoRow(row: VideoCue, redo?: boolean) {
+  return translatable(row) && !row.keepEmpty && (redo || !row.locked && (missing(row) || !!row.cacheKey))
+}
+
 export async function translateVideoProject(project: VideoProject, services: VideoServices, run: Pipeline) {
   const { source, target, cues, options } = project
   const model = options.mt
@@ -187,8 +191,7 @@ export async function translateVideoProject(project: VideoProject, services: Vid
     }
   }
   const indices = cues.flatMap((row, index) => {
-    if (!translatable(row) || row.keepEmpty || selected && !selected.has(row.id!)) return []
-    if (!run.redo && (!missing(row) && !row.cacheKey || row.locked)) return []
+    if (!eligibleVideoRow(row, run.redo) || selected && !selected.has(row.id!)) return []
     return [index]
   })
   let offset = 0

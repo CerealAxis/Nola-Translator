@@ -50,6 +50,12 @@ class Repository:
         CREATE TABLE IF NOT EXISTS migrations(id TEXT PRIMARY KEY, source_version INTEGER NOT NULL,
           applied_at TEXT NOT NULL, result TEXT NOT NULL);
       ''')
+      self._prune_operations(db)
+      old_operations = db.execute("SELECT id FROM operations WHERE result<>'' OR length(request)<>64").fetchall()
+      for row in old_operations:
+        request = db.execute('SELECT request FROM operations WHERE id=?', (row['id'],)).fetchone()['request']
+        db.execute("UPDATE operations SET request=?, result='' WHERE id=?",
+                   (sha256(request.encode()).hexdigest(), row['id']))
       self._migrate_legacy_library(db)
       for row in db.execute('SELECT id,body FROM jobs').fetchall():
         job = json.loads(row['body'])
@@ -257,11 +263,17 @@ class Repository:
       finally:
         db.close()
 
-  def asset(self, data: bytes):
+  def asset(self, data: bytes, *, directory=None):
     digest = sha256(data).hexdigest()
-    target = self.assets / (digest + '.png')
+    if directory is None:
+      with self.lock:
+        return self._write_asset(data, digest, self.assets)
+    return self._write_asset(data, digest, directory)
+
+  def _write_asset(self, data, digest, directory):
+    target = directory / (digest + '.png')
     if not target.exists():
-      temporary = self.assets / (identity() + '.tmp')
+      temporary = directory / (identity() + '.tmp')
       try:
         with temporary.open('xb') as stream:
           stream.write(data)
@@ -355,21 +367,30 @@ class Repository:
       return self._write(db, book, bump=False)
 
   def delete(self, ids, restore=False):
+    cancelled = []
+    selected = {str(book_id) for book_id in ids}
     with self.connection() as db:
       for book_id in ids:
         book = self._book(db, book_id, deleted=True)
         book['deletedAt'] = None if restore else now()
         self._write(db, book)
+      if not restore:
+        for row in db.execute('SELECT body FROM jobs').fetchall():
+          job = json.loads(row['body'])
+          if job['bookId'] in selected and job['status'] not in ('completed', 'cancelled'):
+            job.update(status='cancelled', active=None)
+            self.write_job(db, job)
+            cancelled.append(job['id'])
+    return cancelled
 
   def mutate(self, book_id, request, *, preview=False, prepared_pages=None):
-    raw = request.model_dump(mode='json')
-    serialized = json.dumps({'bookId': str(book_id), 'request': raw}, sort_keys=True)
+    digest = self._operation_digest(book_id, request)
     with self.connection() as db:
-      replay = db.execute('SELECT request,result FROM operations WHERE id=?', (str(request.operationId),)).fetchone()
+      replay = db.execute('SELECT request FROM operations WHERE id=?', (str(request.operationId),)).fetchone()
       if replay:
-        if replay['request'] != serialized:
+        if replay['request'] != digest:
           raise ValueError('revisionConflict')
-        return json.loads(replay['result'])
+        return self._history_flags(db, self._book(db, book_id))
       book = self._book(db, book_id)
       if book['revision'] != request.expectedRevision:
         raise ValueError('revisionConflict')
@@ -457,16 +478,26 @@ class Repository:
             (json.dumps(after), book['id']))
       self._write(db, book)
       self._history_flags(db, book)
-      db.execute('INSERT INTO operations VALUES(?,?,?)', (str(request.operationId), serialized, json.dumps(book)))
+      db.execute('INSERT INTO operations VALUES(?,?,?)', (str(request.operationId), digest, ''))
+      self._prune_operations(db)
       if preview:
         db.rollback()
       return book
 
-  def is_replay(self, book_id, request):
+  @staticmethod
+  def _operation_digest(book_id, request):
     serialized = json.dumps({'bookId': str(book_id), 'request': request.model_dump(mode='json')}, sort_keys=True)
+    return sha256(serialized.encode()).hexdigest()
+
+  @staticmethod
+  def _prune_operations(db):
+    db.execute('DELETE FROM operations WHERE rowid < (SELECT rowid FROM operations ORDER BY rowid DESC LIMIT 1 OFFSET 2047)')
+
+  def is_replay(self, book_id, request):
+    digest = self._operation_digest(book_id, request)
     with self.connection() as db:
       row = db.execute('SELECT request FROM operations WHERE id=?', (str(request.operationId),)).fetchone()
-      if row and row['request'] != serialized:
+      if row and row['request'] != digest:
         raise ValueError('revisionConflict')
       return row is not None
 

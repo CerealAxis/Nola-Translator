@@ -5,8 +5,7 @@ import type { AppUpdateCheckResult, RecentReleaseFeed } from '../../shared/app-u
 /**
  * The renderer's data-access interface: the method and type surface every
  * component reads through. The production implementation is `createIpcBridge()`,
- * which wraps `window.nolaTranslator`. `BRIDGE_TIERS` below keeps the groups
- * above honest: it lists methods, and the channel count moves with the desktop API.
+ * which wraps `window.nolaTranslator`.
  */
 
 import type { ComputeSnapshot, RuntimeSnapshot } from '../../shared/compute'
@@ -53,6 +52,7 @@ export type RouteId = 'onboarding' | 'voices' | 'workbench' | 'home' | 'workspac
 export interface NolaBridge {
   voices?: import('../../shared/tts/voice-library-api').VoiceLibraryApi
   desktopData?: import('../../shared/desktop-data').DesktopDataApi
+  documentDrafts?: import('../../shared/document-draft').DocumentDraftStorage
   nolaAccount?: import('../../shared/nola-account').NolaAccountApi
   wordRules?: import('../../shared/word-rules').WordRulesBridge
   textProcessing?: import('../../shared/text-processing').TextProcessingBridge
@@ -118,7 +118,6 @@ export interface NolaBridge {
     getVisibility(): Promise<boolean>
     close(): Promise<void>
     minimize(): Promise<void>
-    resize(width: number, height: number): Promise<void>
     /** Session-scoped: the lock is never written to the settings file. Returns the value in force. */
     setLocked(locked: boolean): Promise<boolean>
     onVisibilityChanged(cb: (visible: boolean) => void): () => void
@@ -141,7 +140,6 @@ export interface NolaBridge {
     prepare(components?: readonly RuntimeKind[]): Promise<RuntimeSnapshot>
     install(id: string, repair?: boolean): Promise<void>
     uninstall(kind: RuntimeKind): Promise<void>
-    import(): Promise<boolean>
     cancel(): Promise<void>
   }
   storage: { get(): Promise<ModelStorageInfo>; choose(): Promise<ModelStorageInfo | null>; restartApp(): Promise<void> }
@@ -238,171 +236,6 @@ export interface NolaBridge {
      */
     installHuggingFaceModel(repo: string, slot?: 'recognition' | 'translation', source?: ModelDownloadSource): Promise<ResourceRecord>
   }
-  /**
-   * tier 'ipc-new': the main process has no feedback channel.
-   */
-  feedback: { submit(text: string): Promise<void> }
-}
-
-/**
- * `'ipc'` means the main process has the channel, `'ipc-new'` that it does not.
- * Two methods have no UI caller: `overlay.hide` and `overlay.resize`.
- */
-export const BRIDGE_TIERS: Record<string, 'ipc' | 'ipc-new'> = {
-  'nolaAccount.command': 'ipc',
-  'nolaAccount.onChanged': 'ipc',
-  'nolaAccount.listSubscriberAvatars': 'ipc',
-  'gateway.cancel': 'ipc',
-    'app.agentWorkspace': 'ipc',
-    'app.printDocumentText': 'ipc',
-    'app.onBrowserSubtitles': 'ipc',
-    'app.shareCaptions': 'ipc',
-    'app.onShareChanged': 'ipc',
-    'app.configureObs': 'ipc',
-  'gateway.infer': 'ipc',
-  'gateway.probe': 'ipc',
-  'gateway.stream': 'ipc',
-  'gateway.resolveAudio': 'ipc',
-  'gateway.onStream': 'ipc',
-  'engine.listDevices': 'ipc',
-  'engine.previewAudioInput': 'ipc',
-  'engine.listResources': 'ipc',
-  'engine.manageResource': 'ipc',
-  'engine.startSession': 'ipc',
-  'engine.prewarmModels': 'ipc',
-  'engine.ensureEngineReady': 'ipc',
-  'engine.stopSession': 'ipc',
-  'engine.setPaused': 'ipc',
-  'engine.getEngineState': 'ipc',
-  'engine.getSessionSnapshot': 'ipc',
-  'overlay.show': 'ipc',
-  'overlay.hide': 'ipc',
-  'overlay.close': 'ipc',
-  'overlay.minimize': 'ipc',
-  'overlay.resize': 'ipc',
-  'overlay.setLocked': 'ipc',
-  'settings.get': 'ipc',
-  'settings.update': 'ipc',
-  'settings.listInstalledFonts': 'ipc',
-  'settings.setCaptionService': 'ipc',
-  'storage.get': 'ipc',
-  'storage.choose': 'ipc',
-  'storage.restartApp': 'ipc',
-  'meetings.list': 'ipc',
-  'meetings.get': 'ipc',
-  'meetings.read': 'ipc',
-  'meetings.rename': 'ipc',
-  'meetings.remove': 'ipc',
-  'meetings.export': 'ipc',
-  'meetings.search': 'ipc',
-  'meetings.setMinutes': 'ipc',
-  'meetings.draft': 'ipc',
-  'meetings.edit': 'ipc',
-  'meetings.saveConversation': 'ipc',
-  'meetings.recognizeRecording': 'ipc',
-  'meetings.importRecording': 'ipc',
-  'meetings.waveform': 'ipc',
-  'meetings.audioUrl': 'ipc',
-  'diagnostics.get': 'ipc',
-  'diagnostics.copy': 'ipc',
-  'diagnostics.openLogs': 'ipc',
-  'app.openMainPage': 'ipc',
-  'app.isMainlandChina': 'ipc',
-  'events.onMainPageRequested': 'ipc',
-  'events.onMainErrorNotification': 'ipc',
-  'events.onOverlayToastAction': 'ipc',
-  'events.onDataMigrationProgress': 'ipc',
-  'app.openDefaultBrowser': 'ipc',
-  'app.installVirtualCable': 'ipc',
-  'app.removeVirtualCable': 'ipc',
-  'app.getVirtualCableDriverVersion': 'ipc',
-  'app.notifyMainError': 'ipc',
-  'app.previewOverlayToast': 'ipc',
-  'app.dismissOverlayToast': 'ipc',
-  'app.triggerOverlayToastAction': 'ipc',
-  'app.checkLatestRelease': 'ipc',
-  'app.listRecentReleases': 'ipc',
-  'app.getChangelogEntry': 'ipc',
-  'app.openReleasePage': 'ipc',
-  'translation.hasCredential': 'ipc',
-  'translation.setCredential': 'ipc',
-  'events.onEngineEvent': 'ipc',
-  'events.onSettingsChanged': 'ipc',
-  'events.onOverlayRequest': 'ipc',
-  'events.onOverlayLockChanged': 'ipc',
-  'models.searchHuggingFace': 'ipc',
-  'models.configureModel': 'ipc',
-  'models.inspectHuggingFace': 'ipc',
-  'models.getHuggingFaceModelCard': 'ipc',
-  'models.installHuggingFaceModel': 'ipc',
-  'feedback.submit': 'ipc-new',
-  'meetingMode.snapshot': 'ipc',
-  'meetingMode.start': 'ipc',
-  'meetingMode.update': 'ipc',
-  'meetingMode.stop': 'ipc',
-  'meetingMode.setPaused': 'ipc',
-  'meetingMode.onChanged': 'ipc',
-  'screenTranslation.snapshot': 'ipc',
-  'screenTranslation.sources': 'ipc',
-  'screenTranslation.command': 'ipc',
-  'screenTranslation.onChanged': 'ipc',
-  'screenTranslation.windowBootstrap': 'ipc',
-}
-
-/**
- * The channel exists (it is listed in `BRIDGE_TIERS` above); what is missing is
- * a field in the main process's types. The renderer already bridges it with the
- * `ResourceRecordWithRate` intersection type.
- */
-export const BRIDGE_MISSING_FIELDS: Record<string, string> = {
-  'engine.listResources().bytesPerSecond': 'ResourceRecord',
-}
-
-/**
- * Where a UI method name differs from the desktop API method name, and what the
- * adapter has to do about it. Tiered `'ipc'` because the channel does exist;
- * the adaptation cost is what this table records.
- */
-export const BRIDGE_ADAPTER_NOTES: Record<string, string> = {
-  'engine.prewarmModels': 'bridge: prewarmModels() · engine:prewarm-models — 无参数，载荷由主进程从设置读出（引擎按 compute 键缓存已加载权重，调用方再传一份就会缓存不命中）；loading 态走事件通道，返回值只可能是 ready / failed',
-  'engine.ensureEngineReady': 'bridge: ensureEngineReady() · engine:ensure-ready — 只拉起进程并握手，不加载权重，返回值是进程状态而不是「字幕可用」',
-  'engine.setPaused': 'bridge: setSessionPaused(sessionId, paused) · engine:set-session-paused — IPC 确认或拒绝暂停状态变更',
-  'engine.getEngineState': 'bridge: getEngineState() · engine:get-state — 只读，名字与语义都与主进程一致，适配器不做任何翻译（主进程那条处理器刻意不调 ensureReady，否则「问引擎在不在」会变成「启动引擎」）',
-  'events.onEngineEvent':
-    'bridge: onEngineEvent(listener) · engine:event — 载荷是 EngineChannelEvent（协议事件 ∪ 主进程发的 engineStateChanged）。适配器原样透传，**不做**类型筛除：把生命周期事件滤掉就等于把「引擎崩了」重新变回界面看不见，而它靠推断已经猜错过三次。状态机归 sessionStore（ENGINE_PROCESS_STATE_TO_UI）',
-  'overlay.close': 'bridge: closeOverlay() · overlay:close（仅隐藏悬浮字幕，快速同传继续运行）',
-  'overlay.minimize': 'bridge: minimizeOverlay() · overlay:minimize（真最小化到任务栏）',
-  'meetings.remove': 'bridge: deleteMeeting(meetingId) · meeting:delete（bridge 上叫 remove：delete 是保留字）',
-  'meetings.export': 'bridge: exportMeeting(meetingId, format) · meeting:export（返回写好的文件路径，不是文本）',
-  'meetings.search': 'bridge: searchMeetings(query) · meeting:search',
-  'meetings.recognizeRecording': 'bridge: recognizeMeeting(id, options) · meeting:recognize-recording',
-  'meetings.importRecording': 'bridge: importRecording(file, options) · meeting:import-recording',
-  'meetings.waveform': 'bridge: meetingWaveform(id) · meeting:waveform',
-  'meetings.setMinutes': 'bridge: setMeetingMinutes(id, minutes, revision) · meeting:set-minutes',
-  'meetings.draft': 'bridge: draftMeeting(binding, transcript) · meeting:draft',
-  'meetings.edit': 'bridge: editMeeting(id, edit) · meeting:edit',
-  'meetings.saveConversation': 'bridge: saveConversation(input) · meeting:conversation',
-  'events.onOverlayRequest':
-    'bridge: onOpenAppearance(listener) · app:appearance-requested — 载荷类型不同：主仓发 OverlayTargetPage，界面用 RouteId + 目标 hash；ipcBridge 负责映射',
-  'overlay.setLocked': 'bridge: setOverlayLocked(locked) · overlay:set-locked — 会话级状态，不进设置文件；返回值是主进程当前生效的值',
-  'events.onOverlayLockChanged': 'bridge: onOverlayLockChanged(listener) · overlay:locked-changed — 锁变化时向所有窗口广播，适配器原样透传布尔值',
-  'models.searchHuggingFace':
-    "bridge: searchHuggingFace(query, kind) · hub:search — kind 是界面词汇，'asr'→slot recognition、'mt'→slot translation，映射在主进程；返回值是 HubSearchResult 而不是 ResourceRecord[]，因为能不能装是引擎判定的，不是一条本地记录",
-  'models.configureModel': 'bridge: configureModel(resourceId, configuration)',
-  'models.inspectHuggingFace': 'bridge: inspectHuggingFace(repo) · hub:inspect（只读复查单个仓库，不注册不下载）',
-  'models.installHuggingFaceModel':
-    'bridge: installHuggingFaceModel(repo, slot?) · hub:install（返回的是注册后的 ResourceRecord，之后的进度/取消/卸载与内置模型同一条路）',
-  'feedback.submit': 'NO CHANNEL — 主进程必须新增 app:feedback',
-  'app.openDefaultBrowser': 'bridge: openDefaultBrowser() · app:open-default-browser — 不带 URL，适配器原样透传；选哪个浏览器是主进程读注册表决定的，不是这里，也不是渲染进程',
-  'app.notifyMainError': 'bridge: notifyMainError(notification) · app:overlay-error — 悬浮字幕窗口发送通知，由主进程验证来源并显示在独立通知窗',
-  'app.previewOverlayToast': 'bridge: previewOverlayToast(notification) · app:overlay-toast-preview — 仅开发构建的主窗口可触发独立通知窗预览',
-  'app.dismissOverlayToast': 'bridge: dismissOverlayToast() · app:overlay-toast-dismissed — 独立通知窗关闭最后一条 Toast 时隐藏窗口',
-  'app.triggerOverlayToastAction': 'bridge: triggerOverlayToastAction(actionId) · app:overlay-toast-action — 独立通知窗将有限操作转交给悬浮字幕',
-  'events.onMainErrorNotification': 'bridge: onMainErrorNotification(listener) · app:main-error-notification — 独立通知窗订阅悬浮字幕相关通知',
-  'events.onOverlayToastAction': 'bridge: onOverlayToastAction(listener) · app:overlay-toast-action — 悬浮字幕处理独立通知窗发来的操作',
-  'events.onDataMigrationProgress': 'bridge: onDataMigrationProgress(listener) · app:data-migration-progress',
-  'settings.setCaptionService':
-    'bridge: setCaptionService(active) · browser:caption-service — 字幕服务闸门，不是 engine:prewarm-models 的加载态；返回 BrowserConnectionStatus 而非 boolean，页面挂载时用 browserConnection(\'status\') 读初值，两者读的是同一个字段 captionServiceActive',
 }
 
 /**

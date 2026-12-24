@@ -1,7 +1,7 @@
 import { useDeferredDelete } from '@/components/primitives/deferred-delete'
 import { inferenceGateway } from '@/bridge/model-gateway'
 import { ContentProgress, EmptyState } from '@/components/ui/empty'
-import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
 import { SearchX, ArrowRight, Captions, CircleHelp, Download, Ellipsis, FileUp, Languages, LockKeyhole, PanelBottomClose, PanelBottomOpen, PanelRightOpen, Play, Plus, Search, Square, Trash2, Volume2, X } from 'lucide-react'
 import { getBridge, stores, useStore } from '@/store'
 import { useI18n } from '@/i18n'
@@ -10,13 +10,14 @@ import { LanguageDirectionSelect } from '@/components/primitives/LanguageDirecti
 import { ShortcutKeys } from '@/components/primitives/ShortcutKeys'
 import { notifyError, notifyGatewayStartIssue } from '@/components/primitives/notify'
 import { Button } from '@/components/ui/button'
-import { Card, CardAction, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
+import { Card, CardAction, CardContent, CardFooter, CardHeader, CardTitle } from '@/components/ui/card'
 import { TooltipHint } from '@/components/ui/tooltip'
 import { Checkbox } from '@/components/ui/checkbox'
 import { Menu } from '@base-ui/react/menu'
 import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Input } from '@/components/ui/input'
 import { Textarea } from '@/components/ui/textarea'
+import { Pagination, PaginationContent, PaginationItem, PaginationLink } from '@/components/ui/pagination'
 import { matchesShortcut } from '../../../shared/keyboard-shortcuts'
 import { DEFAULT_SETTINGS, VIDEO_SHORTCUT_COMMANDS } from '../../../shared/settings'
 import { followGatewayBinding } from '../../../shared/model-policy'
@@ -29,9 +30,11 @@ import type { GlossaryDocument } from '../../../shared/glossary'
 import { useWordRules } from '../settings/word-rules/useWordRules'
 import { sceneWordRules } from '../../../shared/word-rules'
 import { supportsTranslationOptimization } from '../../../shared/text-processing'
+import { eligibleVideoRow } from '../../../shared/video-review'
+import { pageNumbers } from '../records/recordLogic'
 import { useActiveRules } from '../settings/text-processing/text-processing-preview'
 import { VideoSettings } from './VideoSettings'
-import { editCaption, parseTime, timestamp } from './subtitles'
+import { captionLookup, editCaption, parseTime, timestamp } from './subtitles'
 import { videoText } from './video-text'
 import { useVideoProject } from './useVideoProject'
 import { VideoImports } from './VideoImports'
@@ -46,6 +49,7 @@ import './video.css'
 const sources = ['auto', ...LANGUAGE_CODES]
 const accept = 'video/*,.mkv,.mov,.srt,.vtt,.ass,.ssa,.lrc,.sbv'
 const fields = ['source', 'target'] as const
+const PAGE_SIZE = 80
 
 function VideoMenu({ label, children, inline }: { label: string; children: ReactNode; inline?: boolean }) {
   return <Menu.Root>
@@ -85,6 +89,8 @@ export default function VideoTranslationPage() {
   const [time, setTime] = useState(0)
   const [dragging, setDragging] = useState(false)
   const [focus, setFocus] = useState('')
+  const [page, setPage] = useState(1)
+  const [location, setLocation] = useState<{ id: string; caret?: number }>()
   const [levels, setLevels] = useState<number[]>()
   const [library, setLibrary] = useState<GlossaryDocument>()
   const [installedFonts, setInstalledFonts] = useState<Set<string>>()
@@ -105,24 +111,32 @@ export default function VideoTranslationPage() {
     [wordDocument, videoRules, optimize])
   const mask = words.maskEnabled
   const masked = (row: VideoCue) => mask ? maskVideoCue(row, words, source, target) : row
-  const active = cues.find(row => !pendingIds.has(row.id!) && time >= row.start && time < row.end)
-  const row = cues.find(item => item.id === focus && !pendingIds.has(item.id!)) ?? active ?? cues.find(item => !pendingIds.has(item.id!))
-  const current = c.url ? active : row
+  const captionAt = useMemo(() => captionLookup(cues, pendingIds), [cues, pendingIds])
+  const active = captionAt(time)
   const subtitleOnly = !!cues.length && !c.url
   const doc = useMemo(() => raw ? parseSubtitles(raw) : undefined, [raw])
   const speakers = useMemo(() => Array.from(new Set(cues.flatMap(cue => cue.speaker ? [cue.speaker] : []))), [cues])
   const issues = useMemo(() => checkRows(cues, source, target, words, optimize ? library : undefined, videoRules.glossary),
     [cues, source, target, words, library, optimize, videoRules])
-  const gaps = cues.filter(missing)
-  const edited = cues.filter(cue => cue.locked)
-  const stats = { all: cues.length, edited: edited.length, review: issues.filter(item => item.issues.length).length,
-    failed: cues.filter(cue => cue.failed).length, missing: gaps.length }
+  const gaps = useMemo(() => cues.filter(missing), [cues])
+  const stats = useMemo(() => ({ all: cues.length, edited: cues.filter(cue => cue.locked).length,
+    review: issues.filter(item => item.issues.length).length, failed: cues.filter(cue => cue.failed).length,
+    missing: gaps.length }), [cues, issues, gaps])
   const visible = useMemo(() => cues.flatMap((cue, index) => {
     if (pendingIds.has(cue.id!)) return []
     const match = filter === 'all' || filter === 'edited' && cue.locked || filter === 'review' && issues[index].issues.length ||
       filter === 'failed' && cue.failed || filter === 'missing' && missing(cue)
     return match && (!search || [cue.source, cue.target].some(value => value.toLocaleLowerCase().includes(search.toLocaleLowerCase()))) ? [index] : []
   }), [cues, filter, search, issues, pendingIds])
+  const pageByCue = useMemo(() => new Map(visible.map((index, i) => [cues[index].id!, Math.floor(i / PAGE_SIZE) + 1])),
+    [cues, visible])
+  const pageCount = Math.max(1, Math.ceil(visible.length / PAGE_SIZE))
+  const safePage = Math.min(page, pageCount)
+  const pageRows = useMemo(() => visible.slice((safePage - 1) * PAGE_SIZE, safePage * PAGE_SIZE), [visible, safePage])
+  const focusedIndex = useMemo(() => pageRows.find(index => cues[index].id === focus), [pageRows, cues, focus])
+  const activeOnPage = active?.id && pageByCue.get(active.id) === safePage ? active : undefined
+  const row = (focusedIndex === undefined ? activeOnPage : cues[focusedIndex]) ?? cues[pageRows[0]]
+  const current = c.url ? active : row
   const inspect = useMemo(() => {
     const canvas = document.createElement('canvas')
     const context = canvas.getContext('2d')
@@ -155,6 +169,8 @@ export default function VideoTranslationPage() {
     setSelection(undefined)
     setFilter('all')
     setSearch('')
+    setPage(1)
+    setLocation(undefined)
     setLastFocus()
     setSubsCollapsed(false)
     setFind(false)
@@ -196,11 +212,32 @@ export default function VideoTranslationPage() {
   }
 
   const followId = !playing && running && c.last ? c.last : active?.id
-  useEffect(() => {
-    if (!follow || editing || subsCollapsed || !followId) return
-    const frame = requestAnimationFrame(() => locate(followId, playing))
-    return () => cancelAnimationFrame(frame)
-  }, [followId, playing, editing, subsCollapsed, follow, filter, search])
+  useLayoutEffect(() => {
+    if (subsCollapsed || !location && (!follow || editing)) return
+    const id = location?.id ?? followId
+    if (!id) return
+    const nextPage = pageByCue.get(id)
+    if (!nextPage) {
+      if (location && (search || filter !== 'all')) {
+        setSearch('')
+        setFilter('all')
+      } else if (location) setLocation(undefined)
+      return
+    }
+    if (nextPage !== safePage) {
+      setPage(nextPage)
+      return
+    }
+    locate(id, !location && playing)
+    if (location) {
+      if (location.caret !== undefined) {
+        const input = list.current?.querySelector<HTMLTextAreaElement>('[data-row="' + CSS.escape(id) + '"] textarea')
+        input?.focus()
+        input?.setSelectionRange(location.caret, location.caret)
+      }
+      setLocation(undefined)
+    }
+  }, [location, followId, pageByCue, safePage, playing, editing, subsCollapsed, follow, search, filter])
 
   useEffect(() => {
     const video = player.current
@@ -208,13 +245,12 @@ export default function VideoTranslationPage() {
     // Native timeupdate alone can skip short cues between two frames.
     let handle = 0
     const tick: VideoFrameRequestCallback = (_, { mediaTime }) => {
-      if (active ? mediaTime < active.start || mediaTime >= active.end
-        : cues.some(cue => mediaTime >= cue.start && mediaTime < cue.end)) setTime(mediaTime)
+      if (captionAt(mediaTime) !== active) setTime(mediaTime)
       handle = video.requestVideoFrameCallback(tick)
     }
     handle = video.requestVideoFrameCallback(tick)
     return () => video.cancelVideoFrameCallback(handle)
-  }, [playing, active, cues])
+  }, [playing, active, captionAt])
 
   const openTool = (name: ReviewTool) => {
     if (name !== 'lookup') setSelection(undefined)
@@ -224,6 +260,16 @@ export default function VideoTranslationPage() {
     setLastFocus()
     setTime(at)
     if (player.current) player.current.currentTime = at
+  }
+  function revealRow(id: string, caret?: number) {
+    setFocus(id)
+    setFollow(false)
+    setLocation({ id, caret })
+  }
+  function goToPage(next: number) {
+    setFollow(false)
+    setPage(next)
+    list.current?.scrollTo({ top: 0 })
   }
   async function ask(rows: VideoCue[], action: string = l('apply'), danger = false) {
     if (!rows.length) return true
@@ -281,11 +327,8 @@ export default function VideoTranslationPage() {
       revision: (item.revision ?? 0) + 2, locked: false, keepEmpty: false, cacheKey: undefined, failed: false }))
     next.splice(change.index, count, ...rows)
     replace(next)
-    requestAnimationFrame(() => {
-      const input = list.current?.querySelector<HTMLTextAreaElement>('[data-row="' + rows.at(-1)?.id + '"] textarea')
-      input?.focus()
-      input?.setSelectionRange(change.caret, change.caret)
-    })
+    const id = rows.at(-1)?.id
+    if (id) revealRow(id, change.caret)
   }
   function add() {
     const start = player.current?.currentTime ?? cues.at(-1)?.end ?? 0
@@ -293,10 +336,10 @@ export default function VideoTranslationPage() {
     const id = crypto.randomUUID()
     rows.splice(cues.filter(item => item.start <= start).length, 0, { id, start, end: start + 2, source: '', target: '' })
     replace(rows)
-    requestAnimationFrame(() => locate(id))
+    revealRow(id)
   }
   // Playback only changes the row highlight. Reuse the inputs and their event handlers.
-  const editors = useMemo(() => visible.map(index => {
+  const editors = useMemo(() => pageRows.map(index => {
     const cue = cues[index]
     const id = cue.id!
     const changeTarget = (value: string) => edit(cue, { target: value, old: cue.old ?? cue.target, locked: !!value,
@@ -332,8 +375,8 @@ export default function VideoTranslationPage() {
           <span tabIndex={0} className="text-muted"><CircleHelp className="size-3.5" aria-label={l('review')} /></span>
         </TooltipHint>}
         <div className="video-row-actions">
-          <Button variant="bare" size="icon-sm" tooltip={running ? l('wait') : cue.protected ? l('protect') : !cue.source.trim() ? l('sourceEmpty') : t('suite.translate')} aria-label={t('suite.translate')}
-            disabled={running || cue.protected || !cue.source.trim()} onClick={() => void translate(true, cue).catch(report)}><Languages /></Button>
+          <Button variant="bare" size="icon-sm" tooltip={running ? l('wait') : cue.protected ? l('protect') : cue.keepEmpty ? l('keep') : !eligibleVideoRow(cue, true) ? l('sourceEmpty') : t('suite.translate')} aria-label={t('suite.translate')}
+            disabled={running || !eligibleVideoRow(cue, true)} onClick={() => void translate(true, cue).catch(report)}><Languages /></Button>
           <Button variant="bare" size="icon-sm" tooltip={cue.target.trim() ? t('tts.preview') : l('noTarget')} aria-label={t('tts.preview')}
             disabled={!cue.target.trim()} onClick={() => void listen(cue).catch(report)}><Volume2 /></Button>
           <Button variant="bare" size="icon-sm" aria-label={t('videoTranslation.delete')} tooltip={cue.protected ? l('protect') : t('videoTranslation.delete')}
@@ -362,7 +405,7 @@ export default function VideoTranslationPage() {
           edit(cue, { source: value, review: !!cue.target || !!locked.length, ignored: false })
         }} />)}
     </>
-  }), [visible, project, issues, c.url, c.summary, selected, settings, language, mask, words])
+  }), [pageRows, project, issues, c.url, c.summary, selected, settings, language, mask, words])
 
   const tools: ReviewTool[] = []
   if (cues.length) tools.push('pair', 'extract', 'terms', 'memory')
@@ -392,15 +435,22 @@ export default function VideoTranslationPage() {
     <PageHeader title={t('suite.videoTitle')} subtitle={t('videoTranslation.pageDescription')} actions={<>
       {subsCollapsed && <Button variant="secondary" onClick={() => setSubsCollapsed(false)}><PanelBottomOpen />{t('videoTranslation.subs')}</Button>}
       {settingsCollapsed && <Button variant="secondary" onClick={() => setSettingsCollapsed(false)}><PanelRightOpen />{t('videoTranslation.settings')}</Button>}
+      {!!c.projects.length && <Select value={project.version ? project.id : null}
+        disabled={running || c.cancelling || c.opening}
+        onValueChange={id => { if (id) void c.open(id).catch(report) }}>
+        <SelectTrigger className="max-w-48" aria-label={l('open')}><SelectValue>{project.version ? name : l('open')}</SelectValue></SelectTrigger>
+        <SelectContent><SelectGroup>{c.projects.map(item =>
+          <SelectItem key={item.id} value={item.id}>{item.name}</SelectItem>)}</SelectGroup></SelectContent>
+      </Select>}
       {running && <Button variant="secondary" disabled={c.cancelling} onClick={() => void command({ action: 'pause' }).catch(report)}>{l('stop')}</Button>}
       {(project.version > 0 || !!media || !!cues.length || running) &&
-        <Button variant={running ? 'default' : 'secondary'} disabled={c.cancelling} onClick={() => {
+        <Button variant={running ? 'default' : 'secondary'} disabled={c.cancelling || c.opening} onClick={() => {
           player.current?.pause()
           speech.current?.pause()
           speech.current = null
           void c.cancel().catch(report)
         }}>{running ? <Square /> : <X />}{t('common.cancel')}</Button>}
-      {!running && !c.cancelling && <>
+      {!running && !c.cancelling && !c.opening && <>
         {!c.url && !cues.length && <Button tooltip="MP4 · MKV · MOV · WebM · SRT · VTT · ASS · SSA · SBV · LRC"
           onClick={() => (media ? attach : files).current?.click()}><FileUp />{media ? l('attach') : l('load')}</Button>}
         {c.url && (cues.length > 0 || options.embed === 'none' && !options.dub) && <Button variant="secondary" onClick={() => setOutput('render')}><Download />{l('video')}</Button>}
@@ -428,7 +478,7 @@ export default function VideoTranslationPage() {
                 <video controls ref={player} src={c.url} aria-label={name}
                   onTimeUpdate={event => {
                     const at = event.currentTarget.currentTime
-                    if (!active || at < active.start || at >= active.end) setTime(at)
+                    if (captionAt(at) !== active) setTime(at)
                   }}
                   onPlay={event => {
                     speech.current?.pause()
@@ -502,8 +552,17 @@ export default function VideoTranslationPage() {
             </CardAction>
           </CardHeader>
           {find && <div className="video-find">
-            <Input autoFocus value={search} placeholder={l('find')} aria-label={l('find')} onChange={event => setSearch(event.target.value)} />
-            <Select value={filter} onValueChange={key => { if (key) setFilter(key as typeof filter) }}>
+            <Input autoFocus value={search} placeholder={l('find')} aria-label={l('find')} onChange={event => {
+              setFollow(false)
+              setPage(1)
+              setSearch(event.target.value)
+            }} />
+            <Select value={filter} onValueChange={key => {
+              if (!key) return
+              setFollow(false)
+              setPage(1)
+              setFilter(key as typeof filter)
+            }}>
               <SelectTrigger aria-label={l('inspectRows')}><SelectValue>{l(filter)} · {stats[filter]}</SelectValue></SelectTrigger>
               <SelectContent><SelectGroup>
                 {(['all', 'edited', 'failed', 'review', 'missing'] as const).map(key =>
@@ -527,13 +586,13 @@ export default function VideoTranslationPage() {
           </div>}
           <CardContent ref={list}
             onWheel={event => { if (running && !playing && event.deltaY < 0) setFollow(false) }}
-            onFocus={event => setEditing(event.target.matches('input, textarea'))}
+            onFocus={event => setEditing(event.target.matches('input, textarea, :focus-visible'))}
             onBlur={() => setEditing(false)}>
             {!cues.length && (running
               ? <ContentProgress className="h-full" label={progress && progress.total > 0 ? stage + ' ' + progress.done + ' / ' + progress.total : stage} />
               : <EmptyState className="h-full" icon={Captions} label={t('workspace.nothingYet')} />)}
             {!!cues.length && !visible.length && <EmptyState className="h-full" icon={SearchX} label={l('noResults')} />}
-            {visible.map((index, i) => {
+            {pageRows.map((index, i) => {
               const id = cues[index].id!
               const highlighted = id === current?.id
               return <div className="video-row" key={id} data-row={id} data-active={highlighted}
@@ -542,6 +601,20 @@ export default function VideoTranslationPage() {
               </div>
             })}
           </CardContent>
+          {pageCount > 1 && <CardFooter>
+            <Pagination aria-label={t('videoTranslation.subs')}><PaginationContent>
+              <PaginationItem><PaginationLink disabled={safePage === 1}
+                aria-label={t('records.goToPage', { page: Math.max(1, safePage - 1) })}
+                onClick={() => goToPage(Math.max(1, safePage - 1))}>‹</PaginationLink></PaginationItem>
+              {pageNumbers(safePage, pageCount).map(value => <PaginationItem key={value}>
+                <PaginationLink isActive={value === safePage} aria-label={t('records.goToPage', { page: value })}
+                  onClick={() => goToPage(value)}>{value}</PaginationLink>
+              </PaginationItem>)}
+              <PaginationItem><PaginationLink disabled={safePage === pageCount}
+                aria-label={t('records.goToPage', { page: Math.min(pageCount, safePage + 1) })}
+                onClick={() => goToPage(Math.min(pageCount, safePage + 1))}>›</PaginationLink></PaginationItem>
+            </PaginationContent></Pagination>
+          </CardFooter>}
         </Card>
       </div>
       <VideoSettings speakers={speakers} collapsed={settingsCollapsed} onCollapse={() => setSettingsCollapsed(true)}

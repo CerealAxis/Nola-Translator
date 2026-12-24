@@ -84,6 +84,7 @@ export type NolaTranslatorApi = {
   onSystemTextScaleChanged(listener: (scale: number) => void): () => void
   voices?: import('./tts/voice-library-api').VoiceLibraryApi
   desktopData?: import('./desktop-data').DesktopDataApi
+  documentDrafts?: import('./document-draft').DocumentDraftStorage
   nolaAccount?: import('./nola-account').NolaAccountApi
   isMainlandChina?(): Promise<boolean>
   wordRules?: import('./word-rules').WordRulesBridge
@@ -133,7 +134,6 @@ export type NolaTranslatorApi = {
   prepareRuntimes(components?: readonly RuntimeKind[]): Promise<RuntimeSnapshot>
   installRuntime(id: string, repair?: boolean): Promise<void>
   uninstallRuntime(kind: RuntimeKind): Promise<void>
-  importRuntime(): Promise<boolean>
   cancelRuntimeInstall(): Promise<void>
   listResources(): Promise<ResourceSnapshot>
   manageResource(resourceId: string, action: 'install' | 'remove' | 'cancel' | 'pause' | 'resume', source?: ModelDownloadSource): Promise<ResourceRecord>
@@ -196,7 +196,6 @@ export type NolaTranslatorApi = {
   /** Hides the floating captions window without stopping the active session. */
   closeOverlay(): Promise<void>
   minimizeOverlay(): Promise<void>
-  resizeOverlay(width: number, height: number): Promise<void>
   /**
    * The caption lock is session state: the main process holds it for the window flags and returns
    * the value now in force, so a caller never has to guess what the lock is after a race.

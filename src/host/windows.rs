@@ -603,15 +603,6 @@ pub async fn handle(w: &WebviewWindow, ch: &str, args: &[Value]) -> Option<Reply
             o.set_resizable(!locked)?;
             app.emit("overlay:locked-changed", [locked])
         }),
-        "overlay:resize" => over.map_or(Ok(()), |o| {
-            o.set_size(LogicalSize::new(
-                a.as_f64().unwrap_or(820.).clamp(420., 4096.),
-                args.get(1)
-                    .and_then(Value::as_f64)
-                    .unwrap_or(218.)
-                    .clamp(80., 2160.),
-            ))
-        }),
         "overlay:open-menu" => return Some(menu(app, a)),
         "overlay:menu-ready" => {
             return Some(Ok(app

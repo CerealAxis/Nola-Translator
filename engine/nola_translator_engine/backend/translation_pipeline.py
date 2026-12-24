@@ -34,6 +34,7 @@ class _Task:
     task_class: str
     glossary: list[GlossaryTerm]
     glossary_generation: int
+    deadline: float
     text_processing_document: dict = field(default_factory=dict)
     task_id: str = field(default_factory=lambda: str(uuid4()))
 
@@ -114,6 +115,24 @@ class TranslationScheduler:
         self._active: _Task | None = None
         self._closed = False
 
+    def _segment(self, key):
+        if key not in self._segments and len(self._segments) >= 256:
+            busy = {task.key[:3] for task in self._finals}
+            if self._active is not None:
+                busy.add(self._active.key[:3])
+            oldest = next((existing for existing in self._segments if existing not in busy), None)
+            if oldest is not None:
+                self._segments.pop(oldest)
+        return self._segments.setdefault(key, _Segment())
+
+    async def _enqueue_final(self, task):
+        if len(self._finals) >= 32:
+            dropped = self._finals.popleft()
+            await self._emit("error", self._error_payload(dropped, GatewayError(
+                GatewayErrorCode.RESOURCE_EXHAUSTED, stage="mt", message="Realtime translation queue is full",
+            )))
+        self._finals.append(task)
+
     async def source_snapshot(self, source: dict[str, Any], context: dict[str, Any] | None = None) -> None:
         """Record a draft/stable source snapshot; only stable text is eligible."""
 
@@ -128,7 +147,7 @@ class TranslationScheduler:
         if self._closed:
             return
         base_key = (self.pipeline_id, self.epoch, segment_id)
-        state = self._segments.setdefault(base_key, _Segment())
+        state = self._segment(base_key)
         if state.source.get("text_state") == "committed" or revision < state.latest_source_revision:
             return
         state.latest_source_revision = revision
@@ -211,7 +230,7 @@ class TranslationScheduler:
         if not isinstance(text, str) or not isinstance(segment_id, str) or not isinstance(revision, int) or revision < 1 or self._closed:
             return
         base_key = (self.pipeline_id, self.epoch, segment_id)
-        state = self._segments.setdefault(base_key, _Segment())
+        state = self._segment(base_key)
         if state.source.get("text_state") == "committed":
             return
         if revision < state.latest_source_revision:
@@ -242,7 +261,7 @@ class TranslationScheduler:
             except Exception as error:
                 await self._emit("error", self._error_event_payload(segment_id, error, language))
                 continue
-            self._finals.append(task)
+            await self._enqueue_final(task)
         if self._finals:
             self._start()
             self._idle.clear()
@@ -287,7 +306,12 @@ class TranslationScheduler:
                 continue
             self._active = task
             try:
-                await self._execute(task)
+                async with asyncio.timeout(max(0, task.deadline - time.monotonic())):
+                    await self._execute(task)
+            except TimeoutError:
+                if task.task_class == "final" and self._current(task, self._segments.get(task.key[:3])):
+                    error = GatewayError(GatewayErrorCode.TIMEOUT, stage="mt", message="Realtime translation expired")
+                    await self._emit("error", self._error_payload(task, error))
             finally:
                 self._active = None
                 if not self._finals and not any(s.pending_preview for s in self._segments.values()):
@@ -354,7 +378,9 @@ class TranslationScheduler:
                 glossary = self.glossary.match(
                     text, task.key[3], source, game_voice=self.text_processing_scene == "game:voice", document=document,
                 ) if use_libraries and self.glossary else []
-            deadline = time.monotonic() + (self.final_deadline_s if final else self.preview_deadline_s)
+            deadline = task.deadline
+            if deadline <= time.monotonic():
+                raise GatewayError(GatewayErrorCode.TIMEOUT, stage="mt", message="Realtime translation expired in queue")
             scene = self.text_processing_scene
             history = [phrase for at, language, phrase in self._game_history
                        if language == task.key[3] and time.monotonic() - at < 30] if scene == "game:voice" else []
@@ -363,7 +389,7 @@ class TranslationScheduler:
             ctx = CallContext(
                 operation=Operation.TRANSLATE, task_id=task.task_id,
                 session_id=self._uuid_or_none(self.session_id), pipeline_id=self.pipeline_id,
-                epoch=self.epoch, cloud_deadline=deadline, config_revision=task.config_revision,
+                epoch=self.epoch, deadline=deadline, cloud_deadline=deadline, config_revision=task.config_revision,
                 provider_options=self.provider_options,
                 translation_context={
                     **task.context,
@@ -393,7 +419,7 @@ class TranslationScheduler:
                 if not result.text.strip() or not result.is_final:
                     raise ValueError("empty or incomplete translation")
             except (GatewayError, ValueError) as primary:
-                if not final or not self.fallback_model_id or not self._current(task, state):
+                if not final or not self.fallback_model_id or not self._current(task, state) or time.monotonic() >= deadline:
                     raise
                 primary_blocked = isinstance(primary, GatewayError) and primary.blocks_inference
                 arguments["request"] = replace(request, model_id=self.fallback_model_id)
@@ -402,7 +428,7 @@ class TranslationScheduler:
                     ctx = replace(ctx, translation_context=task.context)
                 started = unix_ms() if self.latency_detection else None
                 result = await self.gateway.translate(replace(
-                    ctx, cloud_deadline=time.monotonic() + self.final_deadline_s, provider_options=self.fallback_provider_options,
+                    ctx, provider_options=self.fallback_provider_options,
                 ), **arguments)
         except Exception as error:
             if task.task_class == "final" and self._current(task, state):
@@ -541,6 +567,7 @@ class TranslationScheduler:
             fingerprint=fingerprint, model_fingerprint=model_fingerprint,
             config_revision=config_revision, task_class=task_class, glossary=terms,
             glossary_generation=state.glossary_generations.get(language, 0),
+            deadline=time.monotonic() + (self.final_deadline_s if task_class == "final" else self.preview_deadline_s),
             text_processing_document=document,
         )
 
@@ -577,7 +604,7 @@ class TranslationScheduler:
                         await self._emit("error", self._error_event_payload(key[2], error, lang))
                     continue
                 if final:
-                    self._finals.append(task)
+                    await self._enqueue_final(task)
                 else:
                     state.pending_preview[lang] = task
                     state.preview_due = time.monotonic()

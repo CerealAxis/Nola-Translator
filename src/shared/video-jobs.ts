@@ -21,12 +21,13 @@ export type JobSummary = {
   outputs: VideoOutput[]; counts: Record<string, number>; failed: string[]; current?: string; total: number
   pending?: boolean; error?: string; progress?: VideoProgress
 }
+export type SavedVideoProject = Pick<JobSummary, 'id' | 'name'>
 export type VideoMemory = { source: string; target: string; original: string; translation: string; project: string; signature: string }
 export type VideoUpdate = {
   summary: JobSummary; language?: string; changes?: VideoCue[]; replace?: boolean; previous?: VideoCue[]
 }
 export const videoCommandSchema = z.object({
-  action: z.enum(['current', 'open', 'save', 'folder', 'run', 'pause', 'cancel',
+  action: z.enum(['current', 'open', 'list', 'save', 'folder', 'run', 'pause', 'cancel',
     'export', 'render', 'preview', 'wave', 'compare', 'remember', 'forget', 'terms', 'copy', 'clean']),
   id: id.optional(), project: videoProjectSchema.optional(),
   modes: z.array(z.enum(['source', 'target', 'both'])).max(3).optional(),
@@ -39,6 +40,7 @@ export const videoCommandSchema = z.object({
 export type VideoCommand = z.infer<typeof videoCommandSchema>
 export type VideoReply = {
   project?: VideoProject; summary?: JobSummary; mediaUrl?: string; duplicate?: string; cancelled?: boolean
+  projects?: SavedVideoProject[]
   path?: string; suggestions?: VideoCue[]; memory?: VideoMemory[]
   levels?: number[]; image?: string; fonts?: string[]; candidates?: Array<{ word: string; count: number; sample: string }>
 }
