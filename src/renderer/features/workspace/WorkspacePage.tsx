@@ -82,7 +82,7 @@ export function WorkspacePage() {
   const openSetup = useCallback(() => {
     const { sessionId, status } = sessionStore.getState()
     const replaceId = sessionId && (status === 'running' || status === 'paused') ? sessionId : undefined
-    setDraft({ ...EMPTY_DRAFT, keepAudio: settings?.recording.keepAudio ?? EMPTY_DRAFT.keepAudio, replaceId })
+    setDraft({ ...EMPTY_DRAFT, replaceId })
     setSetupOpen(true)
   }, [settings])
 
@@ -238,10 +238,11 @@ export function WorkspacePage() {
   const audioSource = currentConfig?.audioSource.kind === 'defaultOutput' ? 'defaultOutput' : currentConfig && 'deviceId' in currentConfig.audioSource ? currentConfig.audioSource.deviceId : settings?.realtime?.virtualInputDeviceId || settings?.recognition.audioSource || 'defaultOutput'
   const audioLabel = audioSource === 'defaultOutput' ? t('workspaceUi.systemAudio')
     : devices.find(device => device.deviceId === audioSource)?.name ?? (audioSource.startsWith('process:') ? t('session.applicationAudioUnavailable') : audioSource)
+  const showCaptions = (session.captionsEnabled ?? currentConfig?.captionsEnabled) !== false
   const timer = <SessionBar
     tools={<>
       <PlaybackTools key={session.sessionId} session={session} />
-      <WorkspaceToolbar settingsPath={pathOf('overlay')} overlay={floating} />
+      <WorkspaceToolbar settingsPath={pathOf('overlay')} overlay={showCaptions ? floating : undefined} />
     </>}
     backlogMs={session.backlogMs} status={status} pausePending={session.pausePending} elapsedMs={session.elapsedMs}
     audioLabel={inputStatus ? audioLabel + ' · ' + inputStatus : audioLabel}
@@ -260,7 +261,8 @@ export function WorkspacePage() {
     >
       <div className="nola-workspace-transcript">
         {active ? (
-          <LiveTranscript key={session.sessionId} subtitle={subtitle} session={session} sourceOnly={targetLanguage === NO_TRANSLATION_LANGUAGE} />
+          showCaptions ? <LiveTranscript key={session.sessionId} subtitle={subtitle} session={session} sourceOnly={targetLanguage === NO_TRANSLATION_LANGUAGE} />
+            : <CaptionStatus status={status} />
         ) : recovering ? (
           <ContentProgress label={t('workspaceUi.engineRecovering')} />
         ) : interrupted ? (
@@ -296,4 +298,4 @@ export function WorkspacePage() {
   )
 }
 
-const EMPTY_DRAFT: SetupDraft = { title: '', keepAudio: false }
+const EMPTY_DRAFT: SetupDraft = { title: '' }

@@ -55,6 +55,7 @@ export function AssistantSurface({ view }: { view: VoiceView }) {
   const l = voiceLabels(view.locale)
   const a = assistantLabels(view.locale)
   const { shape, phase, action, notice } = view
+  const inputEnabled = view.enabledActions.includes('input')
   const drag = useDrag()
   const [confirm, setConfirm] = useState(false)
   const [draft, setDraft] = useState('')
@@ -118,14 +119,16 @@ export function AssistantSurface({ view }: { view: VoiceView }) {
       if (event.key === 'Escape' && !event.nativeEvent.isComposing) dismiss()
     }}>
       {shape === 'orb' && <Button data-drag {...drag} variant="bare" size="sm"
-        className="voice-orb" aria-label={a.input} style={{ opacity: view.opacity / 100 }}
-        onClick={() => send('start', { task: 'input' })}><Mic className="size-1/2" /></Button>}
+        className="voice-orb" aria-label={inputEnabled ? a.input : a.title} style={{ opacity: view.opacity / 100 }}
+        onClick={() => inputEnabled ? send('start', { task: 'input' }) : send('menu')}>
+        {inputEnabled ? <Mic className="size-1/2" /> : <MessageCircleQuestion className="size-1/2" />}
+      </Button>}
       {shape === 'bubble' && <div className="voice-pill" {...drag}>
         <Button data-drag variant="bare" className="min-w-0 flex-1" size="sm" aria-label={l.bubble} onClick={() => send('expand')}>
           {view.streaming ? <Spinner /> : <MessageCircleQuestion className="text-primary" />}
           <span className="truncate">{view.streaming ? l.thinking : l.bubble}</span>
         </Button>
-        <Button size="icon-sm" className="voice-active rounded-full" aria-label={a.input} onClick={() => send('start', { task: 'input' })}><Mic /></Button>
+        {inputEnabled && <Button size="icon-sm" className="voice-active rounded-full" aria-label={a.input} onClick={() => send('start', { task: 'input' })}><Mic /></Button>}
       </div>}
       {(shape === 'recording' || shape === 'progress' || shape === 'success') && <div className="voice-pill" {...drag}>
         {shape === 'success' ? <><Check className="size-5 text-primary" /><span role="status">{l[phase]}</span></> : <>
@@ -160,7 +163,7 @@ export function AssistantSurface({ view }: { view: VoiceView }) {
           {close}
         </header>
         {shape === 'menu' && <nav>
-          {tasks.map(task => {
+          {tasks.filter(task => view.enabledActions.includes(task)).map(task => {
             const Glyph = icons[task]
             return <Button key={task} variant="bare" size="sm" onClick={() => send('start', { task })}><Glyph />{a[task]}</Button>
           })}

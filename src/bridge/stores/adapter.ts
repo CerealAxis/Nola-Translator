@@ -139,6 +139,7 @@ export async function storeInvoke(channel: string, args: unknown[], invoke: Invo
       config.max_segment_ms = current.recognition.max_segment_ms ?? 10000
       config.silence_end_ms = current.recognition.silence_end_ms ?? 800
       config.outputMode ??= current.realtime?.outputMode
+      config.captionsEnabled = config.outputMode !== 'speech' || (config.captionsEnabled ?? current.realtime?.captionsEnabled) !== false
       config.speechOutputDeviceId ??= current.realtime?.speechOutputDeviceId
       if (config.outputMode === 'source') config.targetLanguages = []
       if (config.targetLanguages.length > 3 || new Set(config.targetLanguages).size !== config.targetLanguages.length ||

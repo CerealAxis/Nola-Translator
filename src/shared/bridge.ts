@@ -257,5 +257,6 @@ export type NolaTranslatorApi = {
   onOverlayToastAction?(listener: (actionId: NonNullable<MainErrorNotification['actionId']>) => void): () => void
   checkLatestRelease(force?: boolean): Promise<AppUpdateCheckResult>
   listRecentReleases?(): Promise<RecentReleaseFeed>
+  getChangelogEntry?(url: string): Promise<string>
   openReleasePage(url: string): Promise<void>
 }

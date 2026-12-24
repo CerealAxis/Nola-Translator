@@ -1,6 +1,7 @@
 import type { CSSProperties } from 'react'
 
 import { Button } from '@/components/ui/button'
+import { pathOf } from '@/routes'
 import { SliderRow, ColorControl } from '../ObsStyleFields'
 import { ChevronDown, Lock, Mic, Minus, Monitor, MoreHorizontal, Pin, Square, X } from 'lucide-react'
 
@@ -13,7 +14,7 @@ import { useI18n } from '@/i18n'
 import { sessionStore, stores, updateSettings, useStore } from '@/store'
 import { reportSettingsFailure } from '../settingsErrorChannel'
 import { SettingsRow } from '../SettingsRow'
-import { SettingGroup, SettingSwitch, SettingTabs } from '../SettingsControls'
+import { SettingGroup, SettingTabs } from '../SettingsControls'
 import type { SettingsPanelProps } from '../SettingsControls'
 
 export function ResetCaptionAppearanceButton() {
@@ -95,11 +96,6 @@ export function AppearanceTab({ settings }: SettingsPanelProps) {
             { value:'free', label:t('settings.positionFree') }, { value:'top', label:t('settings.positionTop') }, { value:'bottom', label:t('settings.positionBottom') },
           ]} onChange={(mode) => write({ mode:mode as typeof overlay.mode })} />
         </SettingsRow>
-        <SettingsRow label={t('settings.captionLayout')} desc={liveText(language, 'layoutHint')} descriptionTooltip>
-          <SettingTabs label={t('settings.captionLayout')} value={overlay.layout} options={[
-            { value:'rolling', label:t('workspace.layoutSplit') }, { value:'sentence', label:t('workspace.layoutSentence') },
-          ]} onChange={(layout) => write({ layout:layout as typeof overlay.layout })} />
-        </SettingsRow>
         <SettingsRow label={t('settings.overlayScheme')}>
           <SettingTabs label={t('settings.overlayScheme')} value={overlay.colorScheme} options={[
             { value:'dark', label:t('settings.schemeDark') }, { value:'light', label:t('settings.schemeLight') },
@@ -109,8 +105,9 @@ export function AppearanceTab({ settings }: SettingsPanelProps) {
             write({ colorScheme, backgroundColor:palette.bg, sourceColor:palette.source, translationColor:palette.target })
           }} />
         </SettingsRow>
-        <SettingsRow label={t('settings.showSource')} desc={liveText(language, 'displayHint')} descriptionTooltip><SettingSwitch isSelected={overlay.showSource} ariaLabel={t('settings.showSource')} onChange={(showSource) => write({ showSource })} /></SettingsRow>
-        <SettingsRow label={t('settings.showTranslation')} desc={liveText(language, 'displayHint')} descriptionTooltip><SettingSwitch isSelected={overlay.showTranslation} ariaLabel={t('settings.showTranslation')} onChange={(showTranslation) => write({ showTranslation })} /></SettingsRow>
+        <SettingsRow label={t('shellUi.showContent')}>
+          <Button variant="secondary" nativeButton={false} render={<a href={pathOf('overlay')} />}>{t('nav.workspace')}</Button>
+        </SettingsRow>
       </SettingGroup>
 
       <SettingGroup legend={t('modelsSettingsUi.fontColors')}>

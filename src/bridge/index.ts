@@ -522,6 +522,7 @@ const api: NolaTranslatorApi = {
   onOverlayToastAction: listener => subscribe(channels.overlayToastAction, listener),
   checkLatestRelease: (force?: boolean) => invoke(channels.checkLatestRelease, force),
   listRecentReleases: () => invoke(channels.listRecentReleases),
+  getChangelogEntry: (url: string) => invoke('app:get-changelog-entry', url),
   openReleasePage: (url: string) => invoke(channels.openReleasePage, url),
 }
 

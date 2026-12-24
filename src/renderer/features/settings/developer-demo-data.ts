@@ -11,7 +11,7 @@ import type { MissingResource, SessionState } from '@/store'
 import type { HubHit } from '../models/HubSearchTab'
 import type { SetupDraft } from '../workspace/SessionSetupDialog'
 
-export const DEMO_DRAFT: SetupDraft = { title: '', keepAudio: true }
+export const DEMO_DRAFT: SetupDraft = { title: '' }
 
 /** `qwen3-asr` maps to the PyTorch engine, which is what keeps the configuration dialog's save button usable. */
 export const DEMO_ASR_RECORD: ResourceRecord = {

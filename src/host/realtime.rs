@@ -184,7 +184,7 @@ async fn close(app: &AppHandle, lease: &str, force: bool) -> Reply {
     result?;
     Ok(Value::Null)
 }
-async fn activate(app: &AppHandle, lease: &str) -> Reply {
+async fn activate(app: &AppHandle, lease: &str, captions_enabled: bool) -> Reply {
     let mut sessions = SESSIONS.lock().await;
     let session = sessions.get_mut(lease).ok_or(STALE)?;
     if session.active {
@@ -192,10 +192,10 @@ async fn activate(app: &AppHandle, lease: &str) -> Reply {
     }
     session.active = true;
     if !session.browser {
-        session.snapshot = json!({"sessionId":session.id,"meetingId":session.meeting,"status":"running","startedAtMs":chrono::Utc::now().timestamp_millis(),"segments":[],"elapsedMs":0});
+        session.snapshot = json!({"sessionId":session.id,"meetingId":session.meeting,"status":"running","captionsEnabled":captions_enabled,"startedAtMs":chrono::Utc::now().timestamp_millis(),"segments":[],"elapsedMs":0});
         publish(
             app,
-            &json!({"protocolVersion":1,"type":"sessionStarted","requestId":"backend-started","sessionId":session.id,"meetingId":session.meeting}),
+            &json!({"protocolVersion":1,"type":"sessionStarted","requestId":"backend-started","sessionId":session.id,"meetingId":session.meeting,"captionsEnabled":captions_enabled}),
         )?;
     }
     Ok(json!({"sessionId":session.id,"meetingId":session.meeting}))
@@ -433,7 +433,7 @@ pub async fn handle(app: &AppHandle, channel: &str, args: &[Value]) -> Reply {
     match channel {
         "realtime:http" => http(app, id, get(1).as_str().ok_or(INVALID)?, get(2), get(3)).await,
         "realtime:input" => input::handle(app, id, get(1), get(2)).await,
-        "realtime:activate" => activate(app, id).await,
+        "realtime:activate" => activate(app, id, args.get(1).and_then(Value::as_bool) != Some(false)).await,
         "realtime:close" => close(app, id, *get(1) == true).await,
         "realtime:event" => event(app, id, get(1)).await,
         "realtime:socket-open" | "realtime:socket-send" | "realtime:socket-close" => {

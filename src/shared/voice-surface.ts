@@ -9,6 +9,7 @@ export interface VoiceView {
   shape: Shape
   phase: Phase
   action: Action
+  enabledActions: readonly Action[]
   locale: UiLanguage
   appearance?: AppearancePrefs
   theme: AppSettings['theme']

@@ -17,13 +17,12 @@ import { Card, CardContent } from '@/components/ui/card'
 import { Checkbox } from '@/components/ui/checkbox'
 import { Field, FieldGroup, FieldLabel } from '@/components/ui/field'
 import { Input } from '@/components/ui/input'
-import { Switch, SwitchThumb } from '@/components/ui/switch'
 import { useMeetingTranslation } from '../../meeting/MeetingModePage'
 import { useMeetingCopy } from '../../meeting/meeting-copy'
 import { UnitNumberInput } from '@/components/ui/input-group'
 import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
-import { Tooltip, TooltipContent, TooltipHint, TooltipTrigger, useTooltipAnchor } from '@/components/ui/tooltip'
+import { Tooltip, TooltipContent, TooltipTrigger, useTooltipAnchor } from '@/components/ui/tooltip'
 import { liveText } from '@/i18n/live-translation'
 import { useI18n } from '@/i18n'
 import { getBridge } from '@/store'
@@ -32,7 +31,7 @@ import { stores, useStore } from '@/store'
 import { DEFAULT_SETTINGS } from '../../../../shared/settings'
 import { screenTranslationModel, screenConfigSchema, screenRegionSetSchema, type ScreenConfig, type ScreenSource } from '../../../../shared/screen-translation'
 import { TextProcessingSceneField } from '../../settings/text-processing/TextProcessingSceneField'
-import { SettingSelect } from '../../settings/SettingsControls'
+import { SettingSelect, SettingTabs } from '../../settings/SettingsControls'
 import { loadGameOcrArea } from '../game-ocr-area'
 import { DemoScene, type Region } from './DemoScene'
 import { pageText } from './page-copy'
@@ -61,7 +60,6 @@ const controlHints = {
   stop: ['当前任务正在使用这项设置，停止画面翻译后可修改。', '目前工作正在使用這項設定，停止畫面翻譯後可修改。', 'This setting is in use. Stop game text translation to change it.', '翻訳中の設定です。画面翻訳を停止すると変更できます。', '현재 사용 중인 설정입니다. 화면 번역을 중지한 뒤 변경하세요.'],
   area: ['暂停画面翻译后可编辑识别区域。', '暫停畫面翻譯後可編輯辨識區域。', 'Pause game text translation to edit the capture area.', '画面翻訳を一時停止すると認識範囲を編集できます。', '화면 번역을 일시 정지한 뒤 인식 영역을 수정하세요.'],
   resume: ['继续画面翻译后可切换原文。', '繼續畫面翻譯後可切換原文。', 'Resume game text translation to toggle the original text.', '画面翻訳を再開すると原文表示を切り替えられます。', '화면 번역을 재개한 뒤 원문 표시를 전환하세요.'],
-  voice: ['请先停止游戏语音翻译。', '請先停止遊戲語音翻譯。', 'Stop game voice translation first.', '先にゲーム音声翻訳を停止してください。', '게임 음성 번역을 먼저 중지하세요.'],
 } as const
 
 const presetKey = 'nola:game-area-presets:v1'
@@ -97,11 +95,9 @@ function loadSettings(): PreviewSettings {
   catch { return settingsSchema.parse({}) }
 }
 
-function Group({ title, actions, children }: { title: string; actions: ReactNode; children: ReactNode }) {
+function Group({ title, children }: { title: string; children: ReactNode }) {
   return <FieldGroup className="nola-settings-fields" role="region" aria-label={title}>
-    <div className="nola-settings-heading flex items-center justify-between gap-[var(--label-gap)]">
-      <h4>{title}</h4>{actions}
-    </div>
+    <h4 className="nola-settings-heading">{title}</h4>
     {children}
   </FieldGroup>
 }
@@ -499,10 +495,14 @@ export default function GameTranslationDemoPage({ capability = 'ready' }: { capa
   }
 
   const active = running || voice.canStop
+  const voiceAvailable = desktop && voice.available
+  const includeVoice = voiceAvailable && voiceEnabled
+  const launchScope = interfaceEnabled ? includeVoice ? 'both' : 'interface' : includeVoice ? 'voice' : ''
   const voiceBusy = voiceCommandPending || voice.pending && voiceEnabled && !voice.occupied
-  const missingCable = !active && voiceEnabled && voice.available && voice.cableRequired
-  const launchBusy = !!capture || gameBusy || voiceBusy || voiceEnabled && voice.installing
-    || interfaceEnabled && source === 'unity' && (unity.busy || !active && !unity.ready)
+  const missingCable = !active && includeVoice && voice.cableRequired
+  const busy = !!capture || gameBusy || voiceBusy || includeVoice && voice.installing
+    || interfaceEnabled && source === 'unity' && unity.busy
+  const launchBusy = busy || !active && interfaceEnabled && (unsupportedMode(source) || source === 'unity' && !unity.ready)
 
   const paused = (!running || currentSession === 'paused') && (!voice.running || !!voice.snapshot.paused)
 
@@ -527,7 +527,7 @@ export default function GameTranslationDemoPage({ capability = 'ready' }: { capa
   function toggleTranslation() {
     if (missingCable) return
     if (active ? running : interfaceEnabled) toggleInterface()
-    if (active ? voice.canStop : voiceEnabled && voice.available) {
+    if (active ? voice.canStop : includeVoice) {
       setVoiceCommandPending(true)
       void voice.run().finally(() => setVoiceCommandPending(false))
     }
@@ -567,7 +567,7 @@ export default function GameTranslationDemoPage({ capability = 'ready' }: { capa
           {t(paused ? 'suite.resume' : 'suite.pause')}
         </Button>}
         <Button ref={startTrigger} variant={active ? 'danger' : 'default'}
-          disabled={launchBusy || missingCable || !active && !interfaceEnabled && !voiceEnabled} onClick={toggleTranslation}>
+          disabled={launchBusy || missingCable || !active && !launchScope} onClick={toggleTranslation}>
           <RunActionLabel active={active} />
         </Button>
       </>
@@ -600,8 +600,19 @@ export default function GameTranslationDemoPage({ capability = 'ready' }: { capa
       </Tooltip>
       <Tabs render={<CardContent className="nola-settings-content" />} value={source}
         onValueChange={value => { if (value === 'hook' || value === 'ocr' || value === 'unity') changeSettings({ source: value }) }}>
-        <Group title={t('suite.gameInterfaceTranslation')} actions={<TooltipHint content={lockHint} disabledTrigger={running}><Switch aria-label={t('suite.gameInterfaceTranslation')}
-          checked={interfaceEnabled} disabled={running || launchBusy} onCheckedChange={value => changeSettings({ interfaceEnabled: value })}><SwitchThumb /></Switch></TooltipHint>}>
+        <Group title={interfaceEnabled ? t('suite.gameInterfaceTranslation') : t('session.processingGroup')}>
+          <div className="nola-settings-field">
+            <span>{t('session.translationScope')}</span>
+            <div className="min-w-0 [&_[data-slot=tabs-trigger]]:flex-auto">
+              <SettingTabs label={t('session.translationScope')} value={launchScope} options={[
+                { value: 'interface', label: t('suite.gameInterfaceTranslation'), isDisabled: active || busy },
+                ...(voiceAvailable ? [
+                  { value: 'voice', label: t('suite.gameVoiceTranslation'), isDisabled: active || busy },
+                  { value: 'both', label: t('session.scopeBoth'), isDisabled: active || busy },
+                ] : []),
+              ]} onChange={value => changeSettings({ interfaceEnabled: value !== 'voice', voiceEnabled: value !== 'interface' })} />
+            </div>
+          </div>
           {interfaceEnabled && <>
             <Field className="nola-settings-field nola-game-modes" data-tooltip-text={lockHint}>
               <FieldHeading title={label('source')} hint={label('sourceHelp')} />
@@ -687,11 +698,10 @@ export default function GameTranslationDemoPage({ capability = 'ready' }: { capa
         </Group>
       </Tabs>
     </Card>
-    {desktop && voice.available && <Card className="nola-section-card nola-settings-card nola-meeting-settings" data-slot="game-voice-settings">
+    {includeVoice && <Card className="nola-section-card nola-settings-card nola-meeting-settings" data-slot="game-voice-settings">
       <CardContent className="nola-settings-content">
-        <Group title={t('suite.gameVoiceTranslation')} actions={<TooltipHint content={voice.canStop ? controlHints.voice[hintIndex] : undefined} disabledTrigger={voice.canStop}><Switch aria-label={t('suite.gameVoiceTranslation')} checked={voiceEnabled}
-          disabled={voice.canStop || voiceBusy || voice.installing} onCheckedChange={value => changeSettings({ voiceEnabled: value })}><SwitchThumb /></Switch></TooltipHint>}>
-          {voiceEnabled && voice.fields}
+        <Group title={t('suite.gameVoiceTranslation')}>
+          {voice.fields}
         </Group>
       </CardContent>
     </Card>}

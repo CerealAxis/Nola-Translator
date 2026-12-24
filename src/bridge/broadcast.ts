@@ -115,14 +115,14 @@ export function publishCaptions(sessionId: string | null | undefined, segments: 
 export async function bootCaptions(invoke: Invoke) {
   output = segment => caption(invoke, segment)
   await listen<[EngineEvent]>('engine:event', ({ payload: [event] }) => {
-    if (event.type === 'sessionStarted') session(invoke, 'workspace', event.sessionId, workspaceTargets)
+    if (event.type === 'sessionStarted') session(invoke, 'workspace', event.captionsEnabled === false ? undefined : event.sessionId, workspaceTargets)
     if (event.type === 'sessionStopped') session(invoke, 'workspace')
     if (event.type === 'status' && source.scene === 'workspace' && (event.code === 'paused' || event.code === 'listening')) {
       session(invoke, 'workspace', source.session, workspaceTargets, event.code === 'paused')
     }
   })
   await listen<[MeetingModeSnapshot]>('meeting-mode:changed', ({ payload: [event] }) => {
-    if (event.surface !== 'meeting' || event.state !== 'running' || !event.meetingId) return session(invoke, 'meeting')
+    if (event.surface !== 'meeting' || event.captionsEnabled === false || event.state !== 'running' || !event.meetingId) return session(invoke, 'meeting')
     session(invoke, 'meeting', event.meetingId, meetingTargets, event.paused)
     syncClock(invoke, event)
   })

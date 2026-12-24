@@ -28,27 +28,67 @@ function initialFeed(): ReleaseFeed {
   return cachedFeed && Date.now() < cachedFeed.expiresAt ? cachedFeed : { status: 'loading' }
 }
 
+function communityArticleHtml(page: string): string {
+  const template = document.createElement('template')
+  template.innerHTML = page
+  const article = template.content.querySelector('article h1')?.parentElement
+  const body = article?.querySelector('[data-slot="embed-hydration"] > .prose')
+    ?? article?.querySelector(':scope > .mt-6')
+  if (!body?.textContent?.trim() && !body?.children.length) throw new Error('Missing community changelog body')
+  return body.innerHTML
+}
+
+function ChangelogEntry({ release }: { release: ReleaseAnnouncement }) {
+  const { t } = useI18n()
+  const { contentHtml, url } = release
+  const [article, setArticle] = useState<string>()
+
+  useEffect(() => {
+    if (contentHtml) return
+    let active = true
+    const load = async () => {
+      try {
+        const page = await getBridge()?.app.getChangelogEntry?.(url)
+        if (!page) throw new Error('Community changelog entry unavailable')
+        const html = communityArticleHtml(page)
+        if (active) setArticle(html)
+      } catch (cause) {
+        if (active) {
+          setArticle('')
+          notifyError(t('suite.actionFailed'), { cause })
+        }
+      }
+    }
+    void load()
+    return () => { active = false }
+  }, [contentHtml, url, t])
+
+  const html = contentHtml ?? article
+  if (html === undefined) return <p className="type-body" role="status">{t('common.loading')}</p>
+  if (!html) return <p className="type-body">{t('appUpdate.notesUnavailable')}</p>
+  return <ReleaseNotesMarkdown notes={'<div>' + html + '</div>'} releaseUrl={url} />
+}
+
 function HomeReleaseRow({ release }: { release: ReleaseAnnouncement }) {
   const { language, t } = useI18n()
   const { navigate } = useRoute()
+  const [isOpen, setOpen] = useState(false)
   const open = t('homeRelease.open')
-  const announcement = t('homeRelease.announcement')
   const replay = t('onboarding.replay')
   const downloadUrl = `https://www.nolax.org/${language === 'en' ? '' : language + '/'}download/`
   const date = new Intl.DateTimeFormat(language, { dateStyle: 'medium' }).format(new Date(release.publishedAt))
   const published = <time dateTime={release.publishedAt}>{date}</time>
-  const title = language === 'en' ? announcement + ' ' + release.tag : release.tag + ' ' + announcement
 
   return (
-    <Dialog>
+    <Dialog open={isOpen} onOpenChange={setOpen}>
       <HomeListRow
         icon={Newspaper}
-        title={release.tag}
+        title={release.title}
         detail={published}
         action={
           <DialogTrigger
             render={<Button variant="secondary" size="sm" />}
-            aria-label={open + ' ' + release.tag}
+            aria-label={open + ' ' + release.title}
           >
             {open}<ChevronRight data-icon="inline-end" aria-hidden="true" />
           </DialogTrigger>
@@ -56,14 +96,12 @@ function HomeReleaseRow({ release }: { release: ReleaseAnnouncement }) {
       />
       <DialogContent size="wide" className="app-update-dialog modal__dialog--lg">
         <DialogHeader className="app-update-dialog-header">
-          <DialogTitle>{title}</DialogTitle>
+          <DialogTitle>{release.title}</DialogTitle>
           <DialogDescription>{published}</DialogDescription>
           <DialogCloseButton />
         </DialogHeader>
         <div className="app-update-dialog-body nola-scrollbar flex-1" role="region" aria-label={t('appUpdate.notes')} tabIndex={0}>
-          {release.notes.trim()
-            ? <ReleaseNotesMarkdown notes={release.notes} releaseUrl={release.url} />
-            : <p className="type-body">{t('appUpdate.notesUnavailable')}</p>}
+          {isOpen && <ChangelogEntry release={release} />}
         </div>
         <DialogFooter className="app-update-dialog-footer">
           <DialogClose render={<Button variant="secondary" size="sm" onClick={() => navigate(ONBOARDING_PATH)}>{replay}</Button>} />
@@ -133,6 +171,9 @@ export function HomeReleaseAnnouncements() {
 
   if (feed.status === 'error') return null
 
+  const releases = feed.status === 'ready'
+    ? feed.releases.filter(release => release.url.startsWith('https://community.nolax.org/changelog/'))
+    : []
   return (
     <section className="nola-home-section" aria-labelledby="nola-home-releases-title">
       <h3 id="nola-home-releases-title" className="nola-home-section__heading">{heading}</h3>
@@ -140,12 +181,12 @@ export function HomeReleaseAnnouncements() {
         <CardContent>
           {feed.status === 'loading' && <p className="type-body" role="status">{t('common.loading')}</p>}
           <HomeAnimatedList
-            items={feed.status === 'ready' ? feed.releases : []}
+            items={releases}
             label={heading}
-            getKey={release => release.tag}
+            getKey={release => release.url}
             renderItem={release => <HomeReleaseRow release={release} />}
           />
-          {feed.status === 'ready' && feed.releases.length === 0 && <EmptyState icon={Megaphone} label={empty} />}
+          {feed.status === 'ready' && releases.length === 0 && <EmptyState icon={Megaphone} label={empty} />}
         </CardContent>
       </Card>
     </section>

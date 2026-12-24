@@ -56,6 +56,7 @@ const translationOptionsSchema = z.object({
 
 export const sessionConfigSchema = z
   .object({
+    captionsEnabled: z.boolean().optional(),
     outputMode: z.enum(['source', 'translation', 'speech']).optional(),
     s2sModel: z.enum([...REALTIME_S2S_MODELS, ...DIRECT_TRANSLATORS]).nullable().optional(),
     speechTargetLanguage: z.string().min(1).max(32).optional(),

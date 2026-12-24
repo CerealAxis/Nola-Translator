@@ -18,6 +18,7 @@ export type AudioSource =
 export type AudioPreviewSource = Exclude<AudioSource, { kind: 'browserTab' }>
 
 export type SessionConfig = {
+  captionsEnabled?: boolean
   outputMode?: 'source' | 'translation' | 'speech'
   s2sModel?: import('./live-translation').DesktopS2sModel | null
   speechTargetLanguage?: string
@@ -411,7 +412,7 @@ export type EngineEvent =
   | (Envelope<'resources'> & ResourceSnapshot)
   | (Envelope<'resourceActionResult'> & { resource: ResourceRecord })
   | (Envelope<'resourceChanged'> & { resource: ResourceRecord })
-  | (Envelope<'sessionStarted'> & { sessionId: string; meetingId?: string | null })
+  | (Envelope<'sessionStarted'> & { sessionId: string; meetingId?: string | null; captionsEnabled?: boolean })
   | (Envelope<'modelsPrewarmed'> & {
       /**
        * How far the prewarm got. `loading` is written before the weights are read, because a cold

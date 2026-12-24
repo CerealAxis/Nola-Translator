@@ -80,42 +80,123 @@ async fn preview(app: &AppHandle, source: &Value, id: &Value) -> Reply {
     }
 }
 
-async fn releases(app: &AppHandle, latest: bool) -> Reply {
+async fn check_latest_release(app: &AppHandle) -> Reply {
     if cfg!(debug_assertions) && std::env::var_os("NOLA_DEV_DATA_ROOT").is_some() {
         return Err("offline".into());
     }
-    let desktop = app.state::<Desktop>();
-    let url = "https://api.github.com/repos/CerealAxis/Nola-Translator/releases";
-    let path = if latest { "/latest" } else { "?per_page=10" };
     let data = response(
-        desktop
+        app.state::<Desktop>()
             .client
-            .get(format!("{url}{path}"))
+            .get("https://api.github.com/repos/CerealAxis/Nola-Translator/releases/latest")
             .header("User-Agent", "Nola-Translator")
             .timeout(Duration::from_secs(12)),
     )
     .await?;
-    let valid = |v: &Value| {
-        v["html_url"].as_str().is_some_and(|s| {
-            s.starts_with("https://github.com/CerealAxis/Nola-Translator/releases/tag/")
-        })
-    };
-    if latest {
-        let v = data["tag_name"]
-            .as_str()
-            .filter(|_| valid(&data))
-            .ok_or("invalidRelease")?
-            .trim_start_matches(['v', 'V']);
-        let version = semver::Version::parse(v).map_err(|e| e.to_string())?;
-        let current = &app.package_info().version;
-        return Ok(
-            json!({"currentVersion":current.to_string(),"latestVersion":v,"updateAvailable":version>*current,
+    let valid_url = data["html_url"].as_str().is_some_and(|url| {
+        url.starts_with("https://github.com/CerealAxis/Nola-Translator/releases/tag/")
+    });
+    let version = data["tag_name"]
+        .as_str()
+        .filter(|_| valid_url)
+        .ok_or("invalidRelease")?
+        .trim_start_matches(['v', 'V']);
+    let latest = semver::Version::parse(version).map_err(|e| e.to_string())?;
+    let current = &app.package_info().version;
+    Ok(
+        json!({"currentVersion":current.to_string(),"latestVersion":version,"updateAvailable":latest>*current,
             "releaseName":data["name"],"releaseNotes":data["body"].as_str().unwrap_or(""),"releaseUrl":data["html_url"]}),
-        );
+    )
+}
+
+fn changelog_items(xml: &str) -> Result<Vec<Value>, String> {
+    let doc = roxmltree::Document::parse(xml).map_err(|error| error.to_string())?;
+    let root = doc.root_element();
+    let channel = root
+        .children()
+        .find(|node| root.has_tag_name("rss") && node.has_tag_name("channel"))
+        .ok_or("invalidRelease")?;
+    let mut seen = std::collections::HashSet::new();
+    Ok(channel
+        .children()
+        .filter(|node| node.has_tag_name("item"))
+        .filter_map(|entry| {
+            let text = |name| {
+                entry
+                    .children()
+                    .find(|node| node.has_tag_name(name))
+                    .and_then(|node| node.text())
+                    .map(str::trim)
+            };
+            let title = text("title").filter(|title| !title.is_empty())?;
+            let published_at = chrono::DateTime::parse_from_rfc2822(text("pubDate")?)
+                .ok()?
+                .to_rfc3339();
+            let url = url::Url::parse(text("link")?).ok()?;
+            if !is_community_entry(&url) || !seen.insert(url.as_str().to_owned()) {
+                return None;
+            }
+            let content = entry
+                .children()
+                .find(|node| node.has_tag_name(("http://purl.org/rss/1.0/modules/content/", "encoded")))
+                .map(|node| {
+                    node.children()
+                        .filter(|part| part.is_text())
+                        .filter_map(|part| part.text())
+                        .collect::<String>()
+                })
+                .filter(|html| !html.trim().is_empty());
+            Some(json!({"title": title, "publishedAt": published_at, "url": url.as_str(), "contentHtml": content}))
+        })
+        .take(3)
+        .collect())
+}
+
+fn is_community_entry(url: &url::Url) -> bool {
+    url.origin().ascii_serialization() == "https://community.nolax.org"
+        && url.path().strip_prefix("/changelog/").is_some_and(|entry| {
+            !entry.is_empty() && entry.bytes().all(|c| c.is_ascii_alphanumeric() || c == b'_' || c == b'-')
+        })
+        && url.username().is_empty()
+        && url.password().is_none()
+        && url.query().is_none()
+        && url.fragment().is_none()
+}
+
+async fn fetch_community_changelog(app: &AppHandle, url: &str, accept: &str) -> Result<String, String> {
+    if cfg!(debug_assertions) && std::env::var_os("NOLA_DEV_DATA_ROOT").is_some() {
+        return Err("offline".into());
     }
-    let items=data.as_array().ok_or("invalidRelease")?.iter().filter(|v|valid(v)&&v["draft"]!=true&&v["prerelease"]!=true)
-        .take(3).map(|v|json!({"tag":v["tag_name"],"publishedAt":v["published_at"],"notes":v["body"].as_str().unwrap_or(""),"url":v["html_url"]})).collect::<Vec<_>>();
-    Ok(json!({"releases":items,"expiresAt":chrono::Utc::now().timestamp_millis()+86400000}))
+    let mut response = app
+        .state::<Desktop>()
+        .client
+        .get(url)
+        .header("User-Agent", "Nola-Translator")
+        .header("Accept", accept)
+        .timeout(Duration::from_secs(12))
+        .send()
+        .await
+        .and_then(|response| response.error_for_status())
+        .map_err(|error| error.to_string())?;
+    let mut body = Vec::new();
+    while let Some(chunk) = response.chunk().await.map_err(|error| error.to_string())? {
+        if body.len() + chunk.len() > 512 * 1024 {
+            return Err("invalidRelease".into());
+        }
+        body.extend_from_slice(&chunk);
+    }
+    String::from_utf8(body).map_err(|error| error.to_string())
+}
+
+async fn recent_changelog(app: &AppHandle) -> Reply {
+    let xml = fetch_community_changelog(
+        app,
+        "https://community.nolax.org/changelog/feed",
+        "application/rss+xml",
+    ).await?;
+    Ok(json!({
+        "releases": changelog_items(&xml)?,
+        "expiresAt": (chrono::Utc::now() + chrono::Duration::minutes(5)).timestamp_millis(),
+    }))
 }
 
 pub fn size(path: &Path) -> u64 {
@@ -166,8 +247,12 @@ pub async fn handle(app: &AppHandle, ch: &str, args: &[Value]) -> Reply {
         })
         .await
         .map_err(|e| e.to_string()),
-        "app:check-latest-release" | "app:list-recent-releases" => {
-            releases(app, ch == "app:check-latest-release").await
+        "app:check-latest-release" => check_latest_release(app).await,
+        "app:list-recent-releases" => recent_changelog(app).await,
+        "app:get-changelog-entry" => {
+            let url = a.as_str().and_then(|value| url::Url::parse(value).ok())
+                .filter(is_community_entry).ok_or("INVALID_ARGUMENT")?;
+            fetch_community_changelog(app, url.as_str(), "text/html").await.map(Value::String)
         }
         "feature-activity:snapshot" => Ok(activity()),
         "desktop:activity" => {

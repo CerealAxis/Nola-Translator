@@ -296,6 +296,7 @@ export function createIpcBridge(): NolaBridge {
       triggerOverlayToastAction: actionId => injectedApi()?.triggerOverlayToastAction?.(actionId),
       checkLatestRelease: (force) => call('checkLatestRelease', (injected) => injected.checkLatestRelease(force)),
       listRecentReleases: () => call('listRecentReleases', api => api.listRecentReleases?.() ?? Promise.reject(new MissingIpcApiError('listRecentReleases'))),
+      getChangelogEntry: (url) => call('getChangelogEntry', api => api.getChangelogEntry?.(url) ?? Promise.reject(new MissingIpcApiError('getChangelogEntry'))),
       openReleasePage: (url) => call('openReleasePage', (injected) => injected.openReleasePage(url)),
     },
     translation: {

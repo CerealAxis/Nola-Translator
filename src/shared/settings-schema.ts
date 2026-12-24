@@ -84,6 +84,7 @@ export const settingsPatchSchema = z.object({
       verificationStatus: z.enum(['verified', 'unverified']), migrationVersion: z.literal(1) }),
   }).partial().optional(),
   realtime: z.object({
+    captionsEnabled: z.boolean().optional(),
     outputMode: z.enum(['source', 'translation', 'speech']),
     speechOutputDeviceId: z.string().max(512),
     extraTargets: z.array(z.enum(LANGUAGE_CODES)).max(2),

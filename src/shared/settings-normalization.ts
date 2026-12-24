@@ -38,6 +38,7 @@ function realtimeSettings(value: unknown): NonNullable<AppSettings['realtime']> 
   const { s2sModel, desktopS2sModel, virtualInputDeviceId, latencyDetection: _latencyDetection, ...other } = source
   return {
     ...other,
+    captionsEnabled: source.captionsEnabled === false ? false : undefined,
     outputMode: ['source', 'translation', 'speech'].includes(source.outputMode as string) ? source.outputMode as 'source' | 'translation' | 'speech' : 'translation',
     speechOutputDeviceId: typeof source.speechOutputDeviceId === 'string' && source.speechOutputDeviceId.length <= 512 ? source.speechOutputDeviceId : '',
     virtualInputDeviceId: typeof virtualInputDeviceId === 'string' && virtualInputDeviceId.length <= 512 ? virtualInputDeviceId : '',

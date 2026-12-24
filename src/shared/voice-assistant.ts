@@ -24,6 +24,8 @@ const task = z.object({
 })
 export const assistantSchema = z.object({
   version: z.literal(1).default(1),
+  inputEnabled: z.boolean().default(false),
+  assistantEnabled: z.boolean().default(false),
   bindings: z.object({
     input: binding.prefault({}), translate: binding.prefault({}), edit: binding.prefault({}), ask: binding.prefault({}),
   }).prefault({}),
@@ -52,4 +54,8 @@ export const assistantSchema = z.object({
 })
 export type AssistantSettings = z.infer<typeof assistantSchema>
 export const DEFAULT_ASSISTANT = assistantSchema.parse({})
+
+export function voiceActionEnabled(config: AssistantSettings, action: Action): boolean {
+  return action === 'input' ? config.inputEnabled : config.assistantEnabled
+}
 export { defaultTemplates } from './voice-templates'

@@ -102,6 +102,9 @@ it('shows caption output switches in settings and moves the overlay action to th
   expect(obs).toContainElement(screen.getByRole('switch', { name: 'OBS 字幕流' }))
   expect(sharing).toContainElement(screen.getByRole('switch', { name: '分享字幕' }))
   expect(screen.getByRole('switch', { name: '分享字幕' })).toHaveAttribute('aria-disabled', 'true')
+  fireEvent.click(screen.getByRole('tab', { name: '仅译音' }))
+  expect(screen.queryByRole('region', { name: 'OBS 字幕流' })).not.toBeInTheDocument()
+  expect(screen.queryByRole('region', { name: '分享字幕' })).not.toBeInTheDocument()
   cleanup()
   store.stores.session.setState({ meeting: { state: 'running', meetingId: 'test-meeting', passthroughActive: false } })
   await act(async () => { render(<MeetingReader />) })
@@ -110,6 +113,10 @@ it('shows caption output switches in settings and moves the overlay action to th
   expect(screen.getByRole('button', { name: '设置' }).closest('footer')).toBe(overlay.closest('footer'))
   fireEvent.click(overlay)
   await waitFor(() => expect(show).toHaveBeenCalledWith('workspace'))
+  act(() => store.stores.session.setState({ meeting: {
+    state: 'running', meetingId: 'test-meeting', passthroughActive: false, captionsEnabled: false,
+  } }))
+  expect(screen.queryByRole('button', { name: '悬浮字幕' })).not.toBeInTheDocument()
   expect(notifyError).not.toHaveBeenCalled()
 })
 
@@ -129,13 +136,13 @@ it('supports receive-only application audio without a cable or microphone', asyn
   store.stores.settings.setState({ settings: { ...settings, meetingMode: receive } })
   store.stores.models.setState({ devices: [{ deviceId: 'ears', kind: 'systemOutput', name: 'Headphones', isDefault: true }, { deviceId: 'process:call', kind: 'processAudio', name: 'Meeting app', isDefault: false }] })
   await ready()
-  expect(screen.getByRole('combobox', { name: '发送音色' })).toBeDisabled()
-  expect(screen.getByRole('combobox', { name: '麦克风' })).toBeDisabled()
+  expect(screen.queryByRole('combobox', { name: '发送音色' })).not.toBeInTheDocument()
+  expect(screen.queryByRole('combobox', { name: '麦克风' })).not.toBeInTheDocument()
   expect(screen.getByRole('combobox', { name: '接收音色' })).toBeEnabled()
   expect(screen.getByRole('button', { name: '启动' })).toBeEnabled()
 })
 
-it('disables the selected direction in place and restores its controls when re-enabled', async () => {
+it('hides inactive direction controls and restores their selections when switching back', async () => {
   store.stores.models.setState({ devices: [...devices,
     { deviceId: 'process:call', kind: 'processAudio', name: 'Teams', isDefault: false },
   ] })
@@ -144,30 +151,26 @@ it('disables the selected direction in place and restores its controls when re-e
   expect(screen.getByRole('switch', { name: '讲话人区别' })).toBeEnabled()
   expect(screen.getByRole('combobox', { name: '字幕范围' })).toBeEnabled()
 
-  const send = screen.getByRole('switch', { name: '我说给对方' })
-  const microphone = screen.getByRole('combobox', { name: '麦克风' })
-  const virtualMicrophone = screen.getByRole('textbox', { name: '虚拟麦克风' })
+  const direction = screen.getByRole('combobox', { name: '翻译方向' })
   const routingHelp = screen.getByRole('button', { name: '虚拟麦克风, 说明' })
   act(() => routingHelp.focus())
   expect(await screen.findByRole('tooltip')).toHaveTextContent('请在会议软件的音频设置中，将此设备选为麦克风。')
-  const copy = screen.getByRole('button', { name: '复制名称' })
-  const sendVoice = screen.getByRole('combobox', { name: '发送音色' })
-  fireEvent.click(send)
-  for (const control of [microphone, virtualMicrophone, copy, sendVoice]) expect(control).toBeDisabled()
-  expect(microphone).toHaveValue('mic')
-  fireEvent.click(send)
-  for (const control of [microphone, virtualMicrophone, copy, sendVoice]) expect(control).toBeEnabled()
+  fireEvent.change(direction, { target: { value: 'downlink' } })
+  expect(screen.queryByRole('combobox', { name: '麦克风' })).not.toBeInTheDocument()
+  expect(screen.queryByRole('textbox', { name: '虚拟麦克风' })).not.toBeInTheDocument()
+  expect(screen.queryByRole('combobox', { name: '发送音色' })).not.toBeInTheDocument()
+  expect(screen.queryByRole('combobox', { name: '字幕范围' })).not.toBeInTheDocument()
 
-  const receive = screen.getByRole('switch', { name: '对方说给我' })
-  const application = screen.getByRole('combobox', { name: '进程选择' })
-  const output = screen.getByRole('combobox', { name: '输出设备' })
-  const receiveVoice = screen.getByRole('combobox', { name: '接收音色' })
-  fireEvent.click(receive)
-  for (const control of [application, output, receiveVoice]) expect(control).toBeDisabled()
-  expect(application).toHaveValue('process:call')
-  expect(output).toHaveValue('ears')
-  fireEvent.click(receive)
-  for (const control of [application, output, receiveVoice]) expect(control).toBeEnabled()
+  fireEvent.change(direction, { target: { value: 'uplink' } })
+  expect(screen.getByRole('combobox', { name: '麦克风' })).toHaveValue('mic')
+  expect(screen.queryByRole('combobox', { name: '进程选择' })).not.toBeInTheDocument()
+  expect(screen.queryByRole('combobox', { name: '输出设备' })).not.toBeInTheDocument()
+  expect(screen.queryByRole('combobox', { name: '接收音色' })).not.toBeInTheDocument()
+
+  fireEvent.change(direction, { target: { value: 'both' } })
+  expect(screen.getByRole('combobox', { name: '进程选择' })).toHaveValue('process:call')
+  expect(screen.getByRole('combobox', { name: '输出设备' })).toHaveValue('ears')
+  expect(screen.getByRole('combobox', { name: '字幕范围' })).toBeEnabled()
 })
 
 it.each([

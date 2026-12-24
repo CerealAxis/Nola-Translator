@@ -142,6 +142,7 @@ export const REALTIME_S2S_MODELS = ['qwen3.8-livetranslate-flash-realtime', 'qwe
 export type RealtimeS2sModel = typeof REALTIME_S2S_MODELS[number]
 
 export type RealtimeSettings = {
+  captionsEnabled?: boolean
   outputMode?: 'source' | 'translation' | 'speech'
   speechOutputDeviceId?: string
   extraTargets?: string[]

@@ -11,6 +11,7 @@ const language = z.string().refine(code => LANGUAGE_CODES.includes(code))
 export const meetingModeSettingsSchema = z.object({
   offline: z.boolean().optional(),
   speechEnabled: z.boolean().optional(),
+  captionsEnabled: z.boolean().optional(),
   extraTargets: z.array(language).max(2).optional(),
   saveTranscript: z.boolean().optional(),
   voiceRef: ttsVoiceRefSchema.optional(),
@@ -67,6 +68,7 @@ export interface MeetingModeSnapshot {
   uplinkClockMs?: number
   downlinkClockMs?: number
   recordId?: string
+  captionsEnabled?: boolean
   captionScope?: MeetingModeSettings['captionScope']
   surface?: MeetingSurface
   paused?: boolean

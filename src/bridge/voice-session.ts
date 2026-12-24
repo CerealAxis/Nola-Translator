@@ -2,7 +2,7 @@ import { desktop, type Invoke } from './screen'
 import { track } from './activity'
 import { AssistantRecording } from './voice-recording'
 import { answer, binding, recognize, synthesize, transform, type Job, type Target, type Turn } from './voice-models'
-import { actions, DEFAULT_ASSISTANT, type Action, type AssistantSettings } from '../shared/voice-assistant'
+import { actions, DEFAULT_ASSISTANT, voiceActionEnabled, type Action, type AssistantSettings } from '../shared/voice-assistant'
 import type { AppSettings } from '../shared/settings'
 import { resolveUiLanguage, languageName } from '../shared/languages'
 import { voiceError } from '../shared/voice-labels'
@@ -60,7 +60,7 @@ export class VoiceSession {
   constructor(private invoke: Invoke, private settings: AppSettings, private host: VoiceSessionActions) {
     this.view = {
       seq: Date.now() * 1000, shape: 'hidden', phase: 'preparing', locale: this.locale, theme: settings.theme,
-      action: 'input', size: 48, opacity: 100, levels: [], result: '', question: '', target: '',
+      action: 'input', enabledActions: actions.filter(action => voiceActionEnabled(this.config, action)), size: 48, opacity: 100, levels: [], result: '', question: '', target: '',
       turns: [], streaming: false, speaking: false, pinned: false, history: false, ocr: false, canRetry: false,
     }
   }
@@ -72,15 +72,28 @@ export class VoiceSession {
   configure(next: AppSettings) {
     const previous = this.config
     this.settings = next
-    const { orb, ask } = this.config
+    const { orb, ask, assistantEnabled } = this.config
+    const enabledActions = actions.filter(action => voiceActionEnabled(this.config, action))
     Object.assign(this.view, { locale: this.locale, theme: next.theme, appearance: next.appearance,
-      size: orb.size, opacity: orb.opacity, history: ask.history })
+      size: orb.size, opacity: orb.opacity, history: assistantEnabled && ask.history, enabledActions })
+    const disabledRun = this.active && !enabledActions.includes(this.active.action)
+    const disabledResult = this.last && !enabledActions.includes(this.last.action)
+    const disabledView = !enabledActions.includes(this.view.action) &&
+      ['recording', 'progress', 'success', 'preview', 'answer', 'bubble', 'history'].includes(this.view.shape)
+    if (disabledRun) this.cancel(this.active)
+    if (!assistantEnabled) {
+      this.cancel(this.pendingAnswer)
+      this.stopSpeaking()
+      this.chat = undefined
+      this.turns = []
+      this.view.pinned = false
+    }
     if (previous.ask.history && !ask.history) {
       localStorage.removeItem(historyKey)
       if (this.view.shape === 'history') this.idle()
     }
-    void desktop('assistant:gestures', orb).catch(console.error)
-    if (this.view.shape === 'hidden' || this.view.shape === 'orb') this.idle()
+    void desktop('assistant:gestures', enabledActions.length ? orb : {}).catch(console.error)
+    if (!enabledActions.length || disabledRun || disabledResult || disabledView || this.view.shape === 'hidden' || this.view.shape === 'orb') this.idle()
     else this.paint()
   }
 
@@ -118,14 +131,14 @@ export class VoiceSession {
     if (this.chat) this.paint('bubble')
     else {
       this.temporary = false
-      this.paint(this.config.orb.enabled ? 'orb' : 'hidden', 'saved')
+      this.paint(this.config.orb.enabled && this.view.enabledActions.length ? 'orb' : 'hidden', 'saved')
     }
   }
 
   resetPosition() { this.paint(this.view.shape, 'saved') }
 
   reveal() {
-    if (this.active) return
+    if (!this.view.enabledActions.length || this.active) return
     if (this.chat) this.expand()
     else {
       this.temporary = !this.config.orb.enabled
@@ -134,6 +147,7 @@ export class VoiceSession {
   }
 
   fail(error: unknown) {
+    if (!this.view.enabledActions.length) return
     const transient = ['hidden', 'orb', 'success', 'bubble', 'notice'].includes(this.view.shape)
     if (transient) this.paint('notice', this.view.shape === 'hidden' ? 'cursor' : 'keep')
     this.view.notice = { id: ++this.noticeId, message: voiceError(error, this.locale) }
@@ -168,6 +182,7 @@ export class VoiceSession {
   }
 
   hotkey(action: Action, pressed: boolean, mode: 'toggle' | 'hold', key: number) {
+    if (!voiceActionEnabled(this.config, action)) return
     if (!pressed) {
       if (mode === 'hold' && this.active?.key === key) this.stop()
       return
@@ -182,14 +197,14 @@ export class VoiceSession {
   }
 
   async gesture(click: boolean) {
-    if (this.gesturePending || this.active || !['hidden', 'orb'].includes(this.view.shape)) return
+    if (!this.view.enabledActions.length || this.gesturePending || this.active || !['hidden', 'orb'].includes(this.view.shape)) return
     this.gesturePending = true
     try {
       const id = crypto.randomUUID()
       const context = await desktop<Target>('assistant:capture', { id, selection: false }).catch(() => undefined)
       await desktop('assistant:release', { id })
-      if (this.active || !context || (click && !context.editable)) return
-      if (this.config.orb.direct) void this.start('input', { cursor: true })
+      if (!this.view.enabledActions.length || this.active || !context || (click && !context.editable)) return
+      if (this.config.orb.direct && this.config.inputEnabled) void this.start('input', { cursor: true })
       else {
         this.temporary = true
         this.paint('orb', 'cursor')
@@ -216,6 +231,7 @@ export class VoiceSession {
   }
 
   private async start(action: Action, options: { key?: number; follow?: boolean; cursor?: boolean } = {}) {
+    if (!voiceActionEnabled(this.config, action)) return
     if (this.active || (action === 'ask' && this.pendingAnswer)) return this.fail('busy')
     this.stopSpeaking()
     const run = this.newRun(action, options.follow)
@@ -402,6 +418,7 @@ export class VoiceSession {
   }
 
   async command(command: VoiceCommand) {
+    if (!this.view.enabledActions.length) return
     const { action, task, text } = command
     if (action === 'stop') return this.stop()
     if (action === 'cancel' || action === 'close') {
@@ -451,7 +468,7 @@ export class VoiceSession {
         if (this.chat) await this.start('ask', { follow: true })
         break
       case 'followText':
-        if (this.chat && !this.pendingAnswer && text?.trim()) {
+        if (this.config.assistantEnabled && this.chat && !this.pendingAnswer && text?.trim()) {
           this.stopSpeaking()
           const run = this.newRun('ask', true)
           run.spoken = text.trim()
@@ -459,7 +476,7 @@ export class VoiceSession {
         }
         break
       case 'retry': {
-        if (!this.last) break
+        if (!this.last || !voiceActionEnabled(this.config, this.last.action)) break
         const previous = this.last
         const run = this.newRun(previous.action, previous.follow)
         run.spoken = previous.spoken
@@ -480,31 +497,35 @@ export class VoiceSession {
         }
         break
       case 'speak':
+        if (!this.config.assistantEnabled) break
         if (this.playback) this.stopSpeaking()
         else if (this.view.result) await this.speak(this.view.result)
         break
       case 'history':
-        if (!this.config.ask.history || this.pendingAnswer) break
+        if (!this.config.assistantEnabled || !this.config.ask.history || this.pendingAnswer) break
         this.stopSpeaking()
         this.view.turns = savedTurns().reverse()
         this.paint('history')
         break
       case 'clearHistory':
+        if (!this.config.assistantEnabled) break
         localStorage.removeItem(historyKey)
         this.view.turns = []
         this.paint()
         break
       case 'selectHistory': {
-        if (this.pendingAnswer || this.view.shape !== 'history') return
+        if (!this.config.assistantEnabled || this.pendingAnswer || this.view.shape !== 'history') return
         const item = this.view.turns[command.index ?? -1]
         if (item) { this.chat = { ...item, ocr: false }; this.turns = []; this.expand() }
         break
       }
       case 'workbench':
         if (this.chat?.answer) {
+          const chat = this.chat
           const openVoiceThread = await this.host.prepareVoiceHandoff()
+          if (this.chat !== chat || !this.config.assistantEnabled) break
           await desktop('assistant:show-main')
-          openVoiceThread([...this.turns, this.chat].map(({ question, answer }) => ({ question, answer })))
+          openVoiceThread([...this.turns, chat].map(({ question, answer }) => ({ question, answer })))
           this.idle()
         }
         break

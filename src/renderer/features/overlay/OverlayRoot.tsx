@@ -62,7 +62,9 @@ export function OverlayRoot() {
   const gameVoice = meetingActive && meeting.surface === 'game'
   const subtitleScenario = gameVoice ? 'game' : meetingActive ? 'meeting' : 'realtime'
   const wordRules = sceneWordRules(words, useActiveRules(gameVoice ? 'game:voice' : meetingActive ? 'meeting' : 'quick-interpret'))
-  const captionScope = gameVoice ? meeting.captionScope ?? 'both' : meetingSettings.captionScope
+  const captionsEnabled = meetingActive ? meeting.captionsEnabled !== false
+    : !['running', 'paused', 'starting', 'stopping'].includes(quick.status) || quick.captionsEnabled !== false
+  const captionScope = meeting?.captionScope ?? (gameVoice ? 'both' : meetingSettings.captionScope)
   const meetingRows = meeting?.segments?.filter(segment => captionScope === 'both' || segment.direction === captionScope) ?? []
   const session = meetingActive ? { ...quick, status: 'running' as const, sessionId: meeting.meetingId ?? null, segments: meetingRows, interim: null } : quick
   const labelOf = (segment: typeof meetingRows[number]) => {
@@ -306,7 +308,7 @@ export function OverlayRoot() {
       onClose={() => void closeOverlay()}
       controls={!meetingActive ? <OverlayControls active={active} locked={locked} /> : !locked ? <div className="nola-caption-controls"><Button variant="secondary" size="sm" onClick={() => void getBridge()?.meetingMode?.setPaused(!meeting?.paused).catch(error => notifyError(t(meeting?.paused ? 'notice.resume' : 'notice.pause'), { cause: error }))}>{t(meeting?.paused ? 'workspace.resume' : 'workspace.pause')}</Button></div> : null}
     >
-      {hasCaption ? (
+      {!captionsEnabled ? null : hasCaption ? (
         <OverlayCaptionTracks
           key={`${session.sessionId ?? 'idle'}-${config.layout}`}
           layout={config.layout}

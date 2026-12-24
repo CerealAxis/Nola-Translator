@@ -13,7 +13,7 @@ vi.mock('../settings/SettingsControls', () => ({
 }))
 const initialSettings = stores.settings.getState()
 const initialModels = stores.models.getState()
-const draft: SetupDraft = { title: '', keepAudio: false }
+const draft: SetupDraft = { title: '' }
 beforeEach(() => {
   state.catalog = { asr: [{ binding: 'resource:new', name: 'Loaded recognition', kind: 'asr', origin: 'gateway', free: true, sourceLanguages: ['auto', 'en'] }], mt: [], tts: [], ocr: [], llm: [] }
   stores.settings.setState({ settings: {
@@ -55,7 +55,7 @@ it('submits speech settings only for the speech output mode', () => {
   const { onSubmit: submit } = renderDialog()
   fireEvent.click(screen.getByRole('button', { name: '启动' }))
   expect(submit).toHaveBeenCalledWith(expect.objectContaining({
-    outputMode: 'speech', speechModelId: 'tts-model', speechVoiceRef: { kind: 'preset', modelBinding: 'resource:tts-model', voiceId: 'voice-a' },
+    outputMode: 'speech', captionsEnabled: true, speechModelId: 'tts-model', speechVoiceRef: { kind: 'preset', modelBinding: 'resource:tts-model', voiceId: 'voice-a' },
     speechOutputDeviceId: 'web-audio-device', targetLanguages: ['zh'],
   }))
 })
@@ -67,14 +67,14 @@ it('uses explicitly selected LiveTranslate speech without separate ASR, MT, or T
     ...settings,
     recognition: { ...settings.recognition, provider: 'aliyun', aliyunWorkspaceId: 'workspace', aliyunModel: 'qwen3.8-livetranslate-flash-realtime' },
     translation: { ...settings.translation, targetLanguage: 'zh' },
-    realtime: { ...settings.realtime, outputMode: 'speech', quickS2sModel: 'qwen3.5-livetranslate-flash-realtime', workspaceS2sModel: null,
+    realtime: { ...settings.realtime, outputMode: 'speech', captionsEnabled: false, quickS2sModel: 'qwen3.5-livetranslate-flash-realtime', workspaceS2sModel: null,
       virtualInputDeviceId: 'recording-endpoint', speechOutputDeviceId: 'chromium-sink' },
   } })
   stores.models.setState({ credentials: { ...initialModels.credentials, 'aliyun-asr': true } })
   const { onSubmit: submit } = renderDialog()
   fireEvent.click(screen.getByRole('button', { name: '启动' }))
   expect(submit).toHaveBeenCalledWith(expect.objectContaining({
-    outputMode: 'speech', targetLanguages: ['zh'], sourceLanguage: 'en',
+    outputMode: 'speech', captionsEnabled: false, targetLanguages: ['zh'], sourceLanguage: 'en',
     recognitionOptions: expect.objectContaining({ model: 'qwen3.5-livetranslate-flash-realtime' }),
     audioSource: { kind: 'virtualInput', deviceId: 'recording-endpoint' }, speechOutputDeviceId: 'chromium-sink',
   }))

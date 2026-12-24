@@ -188,7 +188,15 @@ impl Meeting {
             Some("running") => "running",
             _ => "failed",
         };
-        let mut next = json!({"state":state,"meetingId":self.id,"surface":self.surface,"captionScope":self.mode["captionScope"],
+        let caption_scope = if self.mode["uplinkEnabled"] == false {
+            "downlink"
+        } else if self.mode["downlinkEnabled"] == false {
+            "uplink"
+        } else {
+            self.mode["captionScope"].as_str().unwrap_or("downlink")
+        };
+        let captions_enabled = self.surface == "game" || self.mode["captionsEnabled"].as_bool() != Some(false);
+        let mut next = json!({"state":state,"meetingId":self.id,"surface":self.surface,"captionScope":caption_scope,"captionsEnabled":captions_enabled,
             "passthroughActive":result["passthrough_active"]==true,"paused":result["paused"]==true,"segments":result["segments"],
             "uplinkClockMs":result["uplinkClockMs"],"downlinkClockMs":result["downlinkClockMs"]});
         if let Some(id) = &self.record {

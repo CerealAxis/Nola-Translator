@@ -27,7 +27,6 @@ import { vbCablePair } from '../../../shared/virtual-audio'
 
 export interface SetupDraft {
   title: string
-  keepAudio: boolean
   replaceId?: string
 }
 
@@ -107,7 +106,8 @@ export function SessionSetupDialog({
   const speechOutputDeviceId = realtime?.speechOutputDeviceId ?? ''
   const missingExplicitOutput = outputMode === 'speech' && audioSource.kind === 'virtualInput'
     && (!speechOutputDeviceId || speechOutputDeviceId === 'default')
-  const validationIssue = unsupportedSource ? 'modelConfig.sourceUnsupported' : incompatible ? 'modelConfig.incompatibleTitle'
+  const validationIssue = outputMode === 'speech' && audioSource.kind === 'systemOutput' ? 'errors.systemAudioSpeechUnavailable'
+    : unsupportedSource ? 'modelConfig.sourceUnsupported' : incompatible ? 'modelConfig.incompatibleTitle'
     : s2sModel && !s2sReady ? 'session.s2sModelRequired'
       : !s2sTargetValid ? outputMode === 'speech' ? 'session.speechLanguageUnavailable' : 'errors.translationUnsupportedLanguagePair'
         : missingExplicitOutput ? 'session.explicitSpeechOutput' : undefined
@@ -147,6 +147,7 @@ export function SessionSetupDialog({
         : { ...translationFieldsOf(effectiveTranslation, { enabled: translationEnabled, targetLanguage }),
             ...(needsMt ? { targetLanguages: targets } : {}) }),
       outputMode,
+      captionsEnabled: outputMode !== 'speech' || realtime?.captionsEnabled !== false,
       ...(outputMode === 'speech' ? { speechOutputDeviceId, speechTargetLanguage: speechLanguage } : {}),
       ...(outputMode === 'speech' && !s2sModel ? {
         speechModelId: tts.binding.replace(/^resource:/, ''),
@@ -167,6 +168,7 @@ export function SessionSetupDialog({
             </div>
             <Input id="session-name" maxLength={120} placeholder={previewName} value={draft.title} onChange={event => onDraftChange({ ...draft, title: event.target.value })} />
           </div>
+          {settings.recording.keepAudio && <p className="type-muted">{t('session.saveRecordHint')}</p>}
         </div>
         <DialogFooter>
           <Button variant="secondary" size="sm" onClick={() => onOpenChange(false)}>{t('session.cancel')}</Button>

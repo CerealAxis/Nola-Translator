@@ -192,6 +192,7 @@ export interface NolaBridge {
     triggerOverlayToastAction?(actionId: MainErrorNotification['actionId']): void
     checkLatestRelease(force?: boolean): Promise<AppUpdateCheckResult>
     listRecentReleases?(): Promise<RecentReleaseFeed>
+    getChangelogEntry?(url: string): Promise<string>
     openReleasePage(url: string): Promise<void>
   }
   translation: { hasCredential(p: CredentialProvider): Promise<boolean>; setCredential(p: CredentialProvider, v: string): Promise<void> }
@@ -321,6 +322,7 @@ export const BRIDGE_TIERS: Record<string, 'ipc' | 'ipc-new'> = {
   'app.triggerOverlayToastAction': 'ipc',
   'app.checkLatestRelease': 'ipc',
   'app.listRecentReleases': 'ipc',
+  'app.getChangelogEntry': 'ipc',
   'app.openReleasePage': 'ipc',
   'translation.hasCredential': 'ipc',
   'translation.setCredential': 'ipc',

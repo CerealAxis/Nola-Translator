@@ -9,6 +9,7 @@ const renderer = resolve('src/renderer')
 export default defineConfig({
   root: renderer,
   base: './',
+  cacheDir: resolve('node_modules/.vite-tauri'),
   server: { host: 'localhost', port: 1420, strictPort: true, fs: { allow: [resolve('src'), resolve('node_modules')] } },
   resolve: { alias: { '@renderer': renderer, '@': renderer } },
   build: {

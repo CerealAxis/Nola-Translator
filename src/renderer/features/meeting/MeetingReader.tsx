@@ -27,6 +27,7 @@ export function MeetingReader({ starting = false }: { starting?: boolean }) {
   const current = useStore(stores.session, state => state.meeting?.surface === 'game' ? undefined : state.meeting)
   const snapshot = starting ? STARTING : current ?? IDLE
   const mode = useStore(stores.settings, state => state.settings?.meetingMode) ?? DEFAULT_MEETING_MODE
+  const showCaptions = snapshot.captionsEnabled !== false
   const subtitles = useContext(MeetingSubtitles)
   const { segments, speakers, onAssign } = useLiveSpeakers(snapshot.meetingId, snapshot.recordId, starting ? [] : subtitles ?? snapshot.segments ?? [])
   const sent = { uplink: new Map<string, number>(), downlink: new Map<string, number>() }
@@ -76,7 +77,7 @@ export function MeetingReader({ starting = false }: { starting?: boolean }) {
   return (
     <section className="nola-workspace" aria-label={t('meeting.conversation')}>
       <div className="nola-workspace-transcript">
-        <CaptionStage
+        {showCaptions ? <CaptionStage
           key={snapshot.meetingId}
           recordId={snapshot.recordId}
           segments={segments}
@@ -103,10 +104,10 @@ export function MeetingReader({ starting = false }: { starting?: boolean }) {
             </>
           }}
           emptyState={<CaptionStatus status={status} />}
-        />
+        /> : <CaptionStatus status={status} />}
       </div>
       {live && status !== 'starting' ? <SessionBar
-        tools={<WorkspaceToolbar settingsPath={pathOf('meeting')} overlay={overlay} />}
+        tools={<WorkspaceToolbar settingsPath={pathOf('meeting')} overlay={showCaptions ? overlay : undefined} />}
         status={status}
         pausePending={pausePending}
         onPause={() => void setPaused(true)}

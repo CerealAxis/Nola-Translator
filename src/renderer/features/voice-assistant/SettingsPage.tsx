@@ -79,6 +79,7 @@ export default function SettingsPage() {
   }
   const task = section === 'translate' || section === 'edit' || section === 'ask' ? section : undefined
   const demoAction = task ?? 'input'
+  const assistantSwitch = switchRow(t('workbench.enable'), settings.assistantEnabled, assistantEnabled => change({ assistantEnabled }))
   const shortcut = (action: Action) => <SettingsShortcut key={action} action={action} bindings={bindings} change={change} />
   const title = section === 'input' ? t('workbench.voiceInput') : l[section]
   const link = section === 'edit' || section === 'ask' ? (
@@ -111,6 +112,7 @@ export default function SettingsPage() {
           </CardContent>
         </Card>
         {section === 'input' && <SettingsCard legend={l.inputSettings}>
+          {switchRow(t('workbench.enable'), settings.inputEnabled, inputEnabled => change({ inputEnabled }))}
           {shortcut('input')}
           <VoiceModelField kind="asr" value={input.asr} onChange={asr => updateInput({ asr })} />
           <SettingsField label={l.recognize}>
@@ -121,6 +123,7 @@ export default function SettingsPage() {
           <VoiceRulesField asrModel={asrModel} />
         </SettingsCard>}
         {section === 'translate' && <SettingsCard legend={t('session.processingGroup')}>
+          {assistantSwitch}
           {shortcut('translate')}
           <SettingsField label={t('shellUi.languageDirection')} desc={t('shellUi.languageDirectionHint')}>
             <LanguageDirectionSelect source={translate.source} target={target} sourceCodes={from} targetCodes={to}
@@ -134,12 +137,14 @@ export default function SettingsPage() {
           <TextProcessingSceneField scene="voice-translate" model={translationModel} asrModel={asrModel} />
         </SettingsCard>}
         {section === 'edit' && <SettingsCard legend={l.editSettings}>
+          {assistantSwitch}
           {shortcut('edit')}
           <VoiceModelField kind="llm" value={edit.model} onChange={model => change({ edit: { ...edit, model } })} />
           {input.output === 'insert' && switchRow(l.replace, !edit.preview, replace => change({ edit: { ...edit, preview: !replace } }))}
         </SettingsCard>}
         {section === 'ask' && <>
           <SettingsCard legend={l.askSettings}>
+            {assistantSwitch}
             {shortcut('ask')}
             <VoiceModelField kind="llm" value={ask.model} onChange={model => updateAsk({ model, web: false, effort: 'auto' })} />
             {!!levels.length && selectRow(l.effort, ask.effort,
@@ -163,7 +168,7 @@ export default function SettingsPage() {
         {section === 'polish' && <PolishSettings input={input} change={change} />}
         {task && <>
           {(task !== 'translate' || translate.llm) && <SettingsTemplates task={task} library={settings[task]} save={change} />}
-          <SettingsTrial settings={settings} action={task} target={target} />
+          {settings.assistantEnabled && <SettingsTrial settings={settings} action={task} target={target} />}
         </>}
       </div>
     </VoiceModelsProvider>

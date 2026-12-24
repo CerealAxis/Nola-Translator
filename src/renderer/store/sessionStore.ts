@@ -70,6 +70,7 @@ const ENGINE_PROCESS_STATE_TO_UI: Record<EngineProcessState, EngineStatus> = {
 
 export interface SessionState {
   liveConfig?: SessionConfig
+  captionsEnabled?: boolean
   interrupted?: boolean
   inputAt?: number
   soundAt?: number
@@ -421,7 +422,7 @@ export async function startSession(config: SessionConfig): Promise<void> {
     sessionStore.setState({
       status: 'running',
       sessionId: started.sessionId,
-      liveConfig: config, interrupted: false, inputAt: undefined, soundAt: undefined,
+      liveConfig: config, captionsEnabled: config.captionsEnabled, interrupted: false, inputAt: undefined, soundAt: undefined,
       captionAt: undefined, playingSegment: undefined, backlogMs: 0, speechMuted: false,
       meetingId: started.meetingId,
       startedAtMs: Date.now(),
@@ -600,6 +601,9 @@ export function attachSessionStore(next: NolaBridge): void {
           const currentId = sessionStore.getState().sessionId
           if (currentId === null || currentId === event.sessionId) sessionStore.setState({ meetingId: event.meetingId })
         }
+        if (event.captionsEnabled !== undefined && sessionStore.getState().sessionId === event.sessionId) {
+          sessionStore.setState({ captionsEnabled: event.captionsEnabled })
+        }
         let adopted = false
         sessionStore.setState((state) => {
           if (state.sessionId !== null) return state
@@ -608,6 +612,7 @@ export function attachSessionStore(next: NolaBridge): void {
             ...state,
             status: 'running',
             sessionId: event.sessionId,
+            captionsEnabled: event.captionsEnabled,
             startedAtMs: Date.now(),
             elapsedMs: 0,
             playbackPhase: undefined,
@@ -721,7 +726,7 @@ export function attachSessionStore(next: NolaBridge): void {
       buffered.forEach((event, index) => { if (event.type === 'sessionStarted' && event.sessionId === snapshot.sessionId) anchor = index })
       if (anchor > 0) buffered.splice(0, anchor)
       sessionStore.setState({ sessionId: snapshot.sessionId, meetingId: snapshot.meetingId, status: snapshot.status,
-        startedAtMs: snapshot.startedAtMs, elapsedMs: snapshot.elapsedMs,
+        captionsEnabled: snapshot.captionsEnabled, startedAtMs: snapshot.startedAtMs, elapsedMs: snapshot.elapsedMs,
         segments: snapshot.segments.filter(segment => segment.isFinal), interim: snapshot.segments.filter(segment => !segment.isFinal).at(-1) ?? null })
       pausedTotalMs = Math.max(0, Date.now() - snapshot.startedAtMs - snapshot.elapsedMs)
       pausedAtMs = snapshot.status === 'paused' ? Date.now() : null

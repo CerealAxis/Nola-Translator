@@ -45,7 +45,14 @@ export function useFaceConversation(initial: MeetingModeSettings, enabled: boole
   const { t, language } = useI18n()
   const { reader, navigate } = useRoute()
   const copy = useMeetingCopy()
-  const [mode, setMode] = useState(initial)
+  const [mode, setMode] = useState(() => {
+    const saved = localStorage.getItem('nola:face-output-mode')
+    if (saved === 'speech' || saved === 'captions' || saved === 'both') {
+      return { ...initial, speechEnabled: saved !== 'captions', captionsEnabled: saved !== 'speech' }
+    }
+    return initial
+  })
+  const captionsEnabled = mode.captionsEnabled !== false
   const [running, setRunning] = useState(false)
   const [levels, setLevels] = useState({ uplink: 100, downlink: 100 })
   const [save, setSave] = useState(false)
@@ -71,14 +78,14 @@ export function useFaceConversation(initial: MeetingModeSettings, enabled: boole
     void getBridge()?.app.shareCaptions?.(action).catch(cause => notifyError(t('suite.actionFailed'), { cause }))
   }
   useEffect(() => {
-    if (!running) return
+    if (!running || !captionsEnabled) return
     const session = shareId.current = crypto.randomUUID()
     share({ action: 'faceBegin', session, languages: [mode.localLanguage, mode.remoteLanguage] })
     return () => share({ action: 'faceEnd', session })
-  }, [running, mode.localLanguage, mode.remoteLanguage])
+  }, [running, captionsEnabled, mode.localLanguage, mode.remoteLanguage])
   useEffect(() => {
-    if (running) share({ action: 'facePause', session: shareId.current, paused })
-  }, [running, paused])
+    if (running && captionsEnabled) share({ action: 'facePause', session: shareId.current, paused })
+  }, [running, captionsEnabled, paused])
   const transcript = useRef<RecordInput | null>(null)
   useEffect(() => {
     volume.current = levels
@@ -197,10 +204,12 @@ export function useFaceConversation(initial: MeetingModeSettings, enabled: boole
       const selected = sceneWordRules(words, rules)
       const caption = { ...cue, source: maskSubtitle(selected, cue.source, source, 'meeting'),
         target: maskSubtitle(selected, cue.target, target, 'meeting') }
-      setRows(previous => [...previous, caption])
-      share({ action: 'faceCaption', session: shareId.current, id: current.id,
-        started: performance.timeOrigin + current.start, source: caption.source, sourceLanguage: source,
-        language: target, text: caption.target })
+      if (captionsEnabled) {
+        setRows(previous => [...previous, caption])
+        share({ action: 'faceCaption', session: shareId.current, id: current.id,
+          started: performance.timeOrigin + current.start, source: caption.source, sourceLanguage: source,
+          language: target, text: caption.target })
+      }
       if (!speech) return
       const result = await api.infer({ id: current.id, kind: 'tts', scenario: 'meeting', model: tts, source, target,
         text: translated.text, voiceRef: voiceFor(side) })
@@ -283,10 +292,6 @@ export function useFaceConversation(initial: MeetingModeSettings, enabled: boole
   const audioFields = <>
     <Field className="nola-settings-field"><MeetingLabel id="face-mic" label={copy('mic')} hint={liveText(language, 'micHint')} />
       <SettingSelect id="face-mic" ariaLabel={copy('mic')} options={inputOptions('audioinput')} value={mic} onChange={setMic} /></Field>
-    <Field className="nola-settings-field">
-      <MeetingLabel id="face-speech" label={t('session.speakTranslation')} hint={liveText(language, 'speakHint')} />
-      <Switch id="face-speech" checked={speech} disabled={running} onCheckedChange={speechEnabled => setMode({ ...mode, speechEnabled })}><SwitchThumb /></Switch>
-    </Field>
     {speech && <>
     <Field className="nola-settings-field"><MeetingLabel id="face-out" label={copy('out')} hint={liveText(language, 'outputHint')} />
       <SettingSelect id="face-out" ariaLabel={copy('out')} options={inputOptions('audiooutput')} value={out} onChange={setOut} /></Field>
@@ -325,5 +330,13 @@ export function useFaceConversation(initial: MeetingModeSettings, enabled: boole
       onPause={() => { interrupt(); setActive(undefined); setBusy(false); setPaused(true) }}
       onResume={() => setPaused(false)} onStop={() => void toggle()} />
   </section>
-  return { running, toggle, mode, pending: saving, processingFields, audioFields, stage }
+  function setOutput(speechEnabled: boolean, captionsEnabled: boolean) {
+    setMode(previous => ({ ...previous, speechEnabled, captionsEnabled }))
+    try {
+      localStorage.setItem('nola:face-output-mode', !speechEnabled ? 'captions' : captionsEnabled ? 'both' : 'speech')
+    } catch (cause) {
+      notifyError(t('errors.settingsSaveFailed'), { cause })
+    }
+  }
+  return { running, toggle, mode, setOutput, pending: saving, processingFields, audioFields, stage }
 }

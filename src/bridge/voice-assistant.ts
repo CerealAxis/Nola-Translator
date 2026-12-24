@@ -1,6 +1,6 @@
 import { isTauri } from '@tauri-apps/api/core'
 import { listen } from '@tauri-apps/api/event'
-import { actions, assistantSchema, DEFAULT_ASSISTANT, type Action, type AssistantSettings, type Task } from '../shared/voice-assistant'
+import { actions, assistantSchema, DEFAULT_ASSISTANT, voiceActionEnabled, type Action, type AssistantSettings, type Task } from '../shared/voice-assistant'
 import { EDITOR_SHORTCUT_DEFAULTS, normalizeShortcut } from '../shared/keyboard-shortcuts'
 import { resolveUiLanguage } from '../shared/languages'
 import { DEFAULT_MEETING_MODE } from '../shared/meeting-mode'
@@ -15,6 +15,7 @@ import { VoiceSession, type VoiceSessionActions } from './voice-session'
 
 let session: VoiceSession | undefined
 let registered: Record<string, Action> = {}
+let registeredSignature: string | undefined
 let suspended = false
 let settings: AppSettings
 let invoke: Invoke
@@ -29,8 +30,17 @@ export interface AssistantHost {
   prepareVoiceHandoff: VoiceSessionActions['prepareVoiceHandoff']
 }
 
-async function register(config: AssistantSettings) {
-  registered = await desktop<Record<string, Action>>('assistant:bindings', config.bindings)
+function enabledBindings(config: AssistantSettings) {
+  return Object.fromEntries(actions.filter(action => voiceActionEnabled(config, action) && config.bindings[action].key)
+    .map(action => [action, config.bindings[action]]))
+}
+
+async function register(config?: AssistantSettings) {
+  const bindings = config ? enabledBindings(config) : {}
+  const signature = JSON.stringify(bindings)
+  if (signature === registeredSignature) return
+  registered = await desktop<Record<string, Action>>('assistant:bindings', bindings)
+  registeredSignature = signature
 }
 
 async function checkBindings(config: AssistantSettings) {
@@ -45,7 +55,7 @@ async function checkBindings(config: AssistantSettings) {
       DEFAULT_MEETING_MODE.passthroughKey] : [])].map(normalize))
   for (const action of actions) {
     const { key } = config.bindings[action]
-    if (!key) continue
+    if (!key || !voiceActionEnabled(config, action)) continue
     if (taken.has(normalize(key)) || /^[A-Z0-9]$/i.test(key)) throw new Error('shortcutConflict')
     taken.add(normalize(key))
   }
@@ -56,8 +66,7 @@ export async function suspendAssistant(active: boolean) {
   if (active && session?.recording) throw new Error(voiceLabels(locale()).busy)
   suspended = active
   try {
-    if (active) registered = await desktop('assistant:bindings', {})
-    else await register(current())
+    await register(active ? undefined : current())
   } catch (error) {
     suspended = false
     throw error
@@ -96,17 +105,25 @@ export function saveAssistant(value: AssistantSettings, persist: PersistAssistan
     const previous = current()
     const next = assistantSchema.parse(base && isTauri() ? mergeEdits(previous, base, value) : value)
     if (!isTauri()) return persist({ voiceAssistant: next })
-    const changed = JSON.stringify(next.bindings) !== JSON.stringify(previous.bindings)
+    const bindingsChanged = JSON.stringify(next.bindings) !== JSON.stringify(previous.bindings)
+    const previousBindings = enabledBindings(previous)
+    const nextBindings = enabledBindings(next)
+    const changed = JSON.stringify(nextBindings) !== JSON.stringify(previousBindings)
+    if (bindingsChanged && session?.recording) throw new Error(voiceLabels(locale()).busy)
     if (changed) {
-      if (session?.recording) throw new Error(voiceLabels(locale()).busy)
-      try { await checkBindings(next); await register(next) }
+      try {
+        if (actions.some(action => nextBindings[action] && nextBindings[action].key !== previousBindings[action]?.key)) {
+          await checkBindings(next)
+        }
+        await register(next)
+      }
       catch { throw new Error(voiceLabels(locale()).conflict) }
     }
     try {
       await persist({ voiceAssistant: next })
       settings = { ...settings, voiceAssistant: next }
     } catch (error) {
-      if (changed) await register(previous)
+      if (changed) await register(suspended ? undefined : previous)
       throw error
     }
   })
@@ -124,7 +141,7 @@ export async function previewAssistant(action: Task, spoken: string, selected: s
   signal?: AbortSignal) {
   const language = locale()
   try {
-    if (!invoke || !settings) throw new Error('llm')
+    if (!invoke || !settings || !config.assistantEnabled || !current().assistantEnabled) throw new Error('llm')
     signal?.throwIfAborted()
     const timeout = AbortSignal.timeout(120000)
     const job: Job = { invoke, settings, config, signal: signal ? AbortSignal.any([signal, timeout]) : timeout }
@@ -148,6 +165,15 @@ export async function bootAssistant(call: Invoke, host: AssistantHost) {
     listen<[AppSettings]>('settings:changed', ({ payload: [value] }) => {
       settings = value
       controller.configure(settings)
+      if (suspended || JSON.stringify(enabledBindings(current())) === registeredSignature) return
+      const refresh = saves.then(async () => {
+        if (suspended) return
+        const config = current()
+        if (JSON.stringify(enabledBindings(config)) === registeredSignature) return
+        if (Object.keys(enabledBindings(config)).length) await checkBindings(config)
+        await register(config)
+      })
+      saves = refresh.catch(() => controller.fail('shortcutConflict'))
     }),
     listen<{ id: number; pressed: boolean }>('assistant:trigger', ({ payload: { id, pressed } }) => {
       const action = registered[id]
@@ -165,7 +191,8 @@ export async function bootAssistant(call: Invoke, host: AssistantHost) {
     }),
   ])
   controller.configure(settings)
-  if (!actions.some(action => current().bindings[action].key)) return
-  try { await checkBindings(current()); await register(current()) }
-  catch { controller.fail('shortcutConflict') }
+  try {
+    if (Object.keys(enabledBindings(current())).length) await checkBindings(current())
+    await register(current())
+  } catch { controller.fail('shortcutConflict') }
 }

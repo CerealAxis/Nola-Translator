@@ -181,7 +181,7 @@ async function overlayConfig(invoke: Invoke, input: unknown): Promise<SessionCon
   const speech = outputMode === 'speech'
   const voice = speech && !s2sModel ? binding('tts', intent.speechModelId) : undefined
   return {
-    ...intent, outputMode, s2sModel, recognitionMode: 'realtime',
+    ...intent, outputMode, captionsEnabled: !speech || settings.realtime?.captionsEnabled !== false, s2sModel, recognitionMode: 'realtime',
     recognitionBinding: s2sModel ? undefined : binding('asr', intent.recognitionBinding),
     translationBinding: s2sModel || outputMode === 'source' ? undefined : binding('mt', intent.translationBinding),
     speechModelId: voice, speechVoiceRef: voice ? synthesisVoiceRef(settings, voice) : undefined,
@@ -313,7 +313,7 @@ async function start(invoke: Invoke, config: BackendSessionConfig, isBrowser: bo
   try {
     const mapped = await mapping(client, config, settings, invoke, isBrowser)
     current.sessionId = await client.start(mapped)
-    const result = await invoke('realtime:activate', [lease])
+    const result = await invoke('realtime:activate', [lease, config.captionsEnabled !== false])
     track(lease, isBrowser ? 'browser-captions' : 'interpretation', async () => {
       await client.stop()
       await current.finished

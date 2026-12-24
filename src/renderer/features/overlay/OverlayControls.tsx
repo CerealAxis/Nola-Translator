@@ -89,6 +89,7 @@ function startConfigOf(settings: AppSettings, devices: readonly AudioDevice[], o
       : { ...translationFieldsOf(translation, { enabled: outputMode !== 'source', targetLanguage }),
           ...(outputMode !== 'source' && { targetLanguages: targets }) }),
     outputMode,
+    captionsEnabled: outputMode !== 'speech' || settings.realtime?.captionsEnabled !== false,
     s2sModel: s2sModel ?? null,
     ...(outputMode === 'speech' ? { speechTargetLanguage: speechLanguage, speechOutputDeviceId: settings.realtime?.speechOutputDeviceId } : {}),
     ...(outputMode === 'speech' && !s2sModel ? {
@@ -171,6 +172,7 @@ export function OverlayControls({ active, locked }: OverlayControlsProps) {
   const outputMode = translationDisabled ? 'source' : settings.realtime?.outputMode === 'speech' ? 'speech' : 'translation'
   const devices = useStore(stores.models, (state) => state.devices)
   const status = useStore(sessionStore, (state) => state.status)
+  const captionsEnabled = useStore(sessionStore, state => state.captionsEnabled)
   const pausePending = useStore(sessionStore, state => state.pausePending)
   const playbackJob = useStore(sessionStore, state => state.playbackJob)
   const errorCode = useStore(sessionStore, (state) => state.errorCode)
@@ -341,10 +343,10 @@ export function OverlayControls({ active, locked }: OverlayControlsProps) {
               <Button variant="secondary" size="sm" className="rounded-xl" aria-label={t('session.skipPlayback')} onClick={() => { void actions.session.resolvePlayback(playbackJob.jobId, 'skip').catch(error => notifyError(t('session.playbackActionFailed'), { cause: error })) }}>{t('session.skipPlayback')}</Button>
             </> : null}
 
-            {!translationDisabled ? <>
+            {!translationDisabled && !(active && captionsEnabled === false) && <>
               <OverlayDisplayMenu />
               <OverlayLayoutMenu />
-            </> : null}
+            </>}
           </div>
         </div>
       )}

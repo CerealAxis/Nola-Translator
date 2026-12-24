@@ -8,11 +8,11 @@ export interface AppUpdateCheckResult {
   releaseUrl: string | null
 }
 
-/** A published GitHub release with its original Markdown. */
+/** A published entry from the community changelog feed. */
 export interface ReleaseAnnouncement {
-  tag: string
+  title: string
   publishedAt: string
-  notes: string
+  contentHtml?: string | null
   url: string
 }
 

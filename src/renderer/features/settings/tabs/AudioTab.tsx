@@ -7,11 +7,6 @@ import type { AppSettingsPatch } from '@/bridge'
  * model or cloud interface is loaded, and a caption session picks among those per session, so a
  * settings-level picker would silently load another model under a running feature.
  *
- * `recognition.audioSource` is either a device id or the protocol sentinel `'defaultOutput'`,
- * which the dropdown offers as its own first option: the sentinel resolves to whatever Windows
- * plays through when the session starts, so it follows the user after they switch output, while
- * a device id pins the choice. The enumerated devices also list the live default under its own
- * entry.
  */
 
 import { useCallback, useEffect, useRef, useState } from 'react'
@@ -22,6 +17,7 @@ import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip
 import { SettingsRow } from '../SettingsRow'
 import { notifyError, notifyInfo } from '@/components/primitives/notify'
 import { Button } from '@/components/ui/button'
+import { pathOf } from '@/routes'
 import { liveText } from '@/i18n/live-translation'
 import { useI18n } from '@/i18n'
 import { getBridge, stores, updateSettings, useStore } from '@/store'
@@ -113,9 +109,7 @@ export function AudioTab({ settings }: SettingsPanelProps) {
       <SettingGroup legend={t('settings.audioDevicesGroup')}>
         <SettingsRow label={t('session.speechOutputDevice')} desc={liveText(language, 'outputHint')} descriptionTooltip>
           <div className="settings-control-field flex flex-wrap items-center gap-[var(--label-gap)]">
-            <SettingSelect className="max-w-full grow basis-48" value={selectedOutput} ariaLabel={t('session.speechOutputDevice')}
-              options={speechOutputOptions(speechOutputs, selectedOutput, t)}
-              onChange={value => { preview.cancel(); void updateSettings({ realtime: { speechOutputDeviceId: value === 'default' ? '' : value } }).catch(() => undefined) }} />
+            <span>{speechOutputOptions(speechOutputs, selectedOutput, t).find(option => option.value === selectedOutput)?.label ?? selectedOutput}</span>
             <Button variant={preview.active === 'output' ? 'danger' : 'secondary'} size="sm" disabled={realtimeActive || preview.active === 'input' ||
               (selectedOutput !== 'default' && !speechOutputs.some(device => device.deviceId === selectedOutput))}
               tooltip={realtimeActive ? liveText(language, 'audioBusy') : t(preview.active === 'output' ? 'settings.stopAudioTest' : 'settings.testSpeaker')}
@@ -127,9 +121,7 @@ export function AudioTab({ settings }: SettingsPanelProps) {
         <SettingsRow label={t('settings.inputDevice')}
           desc={source.kind === 'processAudio' ? t('session.applicationAudioHint') : liveText(language, 'inputHint')} descriptionTooltip>
           <div className="settings-control-field flex flex-wrap items-center gap-[var(--label-gap)]">
-            <SettingSelect className="max-w-full grow basis-48" value={selectedSource} options={deviceOptions}
-              ariaLabel={t('settings.inputDevice')}
-              onChange={value => { preview.cancel(); void updateSettings({ recognition: { audioSource: value }, realtime: { virtualInputDeviceId: '' } }).catch(() => undefined) }} />
+            <span>{deviceOptions.find(option => option.value === selectedSource)?.label ?? selectedSource}</span>
             {source.kind !== 'browserTab' && (source.kind !== 'defaultOutput' || selectedSource === DEFAULT_OUTPUT)
               ? <Button variant={preview.active === 'input' ? 'danger' : 'secondary'} size="sm" disabled={realtimeActive || preview.active === 'output'}
                   tooltip={realtimeActive ? liveText(language, 'audioBusy') : t(preview.active === 'input' ? 'settings.stopAudioTest' : 'settings.testInput')}
@@ -138,6 +130,9 @@ export function AudioTab({ settings }: SettingsPanelProps) {
           </div>
         </SettingsRow>
         <AudioLevelRow label={t('settings.inputLevel')} level={preview.inputLevel} />
+        <div className="flex justify-end">
+          <Button variant="secondary" nativeButton={false} render={<a href={pathOf('overlay')} />}>{t('nav.workspace')}</Button>
+        </div>
         <DictationMicrophone settings={settings} />
       </SettingGroup>
 
