@@ -1,7 +1,9 @@
 use super::catalog::Entry;
 use super::*;
+use futures_util::{stream, StreamExt};
+use reqwest::{header, StatusCode};
 use sha2::{Digest, Sha256};
-use tokio::io::{AsyncReadExt, AsyncWriteExt};
+use tokio::io::{AsyncReadExt, AsyncSeekExt, AsyncWriteExt};
 
 pub(super) async fn digest(path: &Path) -> Result<Value> {
     let mut file = tokio::fs::File::open(path).await.map_err(err)?;
@@ -34,7 +36,7 @@ fn mirror_urls(url: &str, settings: &Value, region: Option<bool>) -> (Vec<String
                 .filter(|host| selection == *host || (selection == "auto" && region != Some(false)))
                 .map(|host| format!("{host}{leaf}"))
                 .collect(),
-            selection == "auto" && region.is_none(),
+            selection == "auto" && region != Some(false),
         )
     } else if url.starts_with("https://github.com/") && settings["useGithubAccelerate"] != false {
         match settings["githubAccelerateUrl"].as_str().unwrap_or("auto") {
@@ -60,7 +62,7 @@ fn mirror_urls(url: &str, settings: &Value, region: Option<bool>) -> (Vec<String
                     format!("{base}/packages/{leaf}")
                 })
                 .collect(),
-            region.is_none() && settings["pypiMirrorUrl"].as_str().unwrap_or("auto") == "auto",
+            region != Some(false) && settings["pypiMirrorUrl"].as_str().unwrap_or("auto") == "auto",
         )
     } else {
         (Vec::new(), false)
@@ -184,6 +186,7 @@ async fn urls(
     client: &reqwest::Client,
     url: &str,
     settings: &Value,
+    bytes: u64,
 ) -> Vec<String> {
     let (mut mirrors, mut probe) = mirror_urls(url, settings, None);
     if probe && !mirrors.is_empty() {
@@ -196,13 +199,19 @@ async fn urls(
             let mut response = client
                 .get(&candidate)
                 .header("Range", "bytes=0-0")
-                .timeout(Duration::from_secs(3))
+                .timeout(Duration::from_secs(4))
                 .send()
                 .await
                 .ok()?
                 .error_for_status()
                 .ok()?;
-            if response
+            let expected = format!("bytes 0-0/{bytes}");
+            let matches_size = match response.status() {
+                StatusCode::PARTIAL_CONTENT => content_range(&response) == Some(expected.as_str()),
+                StatusCode::OK => response.content_length().is_none_or(|size| size == bytes),
+                _ => false,
+            };
+            if !matches_size || response
                 .headers()
                 .get(reqwest::header::CONTENT_TYPE)
                 .and_then(|value| value.to_str().ok())
@@ -218,13 +227,75 @@ async fn urls(
             .into_iter()
             .flatten()
             .collect();
-        if url.starts_with("https://github.com/") {
-            reachable.sort_by_key(|(elapsed, _)| *elapsed);
-        }
+        reachable.sort_by_key(|(elapsed, _)| *elapsed);
         mirrors = reachable.into_iter().map(|(_, url)| url).collect();
     }
     mirrors.push(url.into());
     mirrors
+}
+
+const RANGE_BYTES: u64 = 8 * 1024 * 1024;
+
+fn content_range(response: &reqwest::Response) -> Option<&str> {
+    response.headers().get(header::CONTENT_RANGE)?.to_str().ok()
+}
+
+fn rejects_range(status: StatusCode) -> bool {
+    matches!(status, StatusCode::BAD_REQUEST | StatusCode::FORBIDDEN
+        | StatusCode::METHOD_NOT_ALLOWED | StatusCode::RANGE_NOT_SATISFIABLE)
+}
+
+async fn retry_transfer<T, F>(mut request: impl FnMut() -> F) -> reqwest::Result<T>
+where
+    F: std::future::Future<Output = reqwest::Result<T>>,
+{
+    for delay in [400, 1200] {
+        match request().await {
+            Err(error)
+                if error.is_timeout() || error.is_connect() || error.is_body()
+                    || error.is_request()
+                    || error.status().is_some_and(|status| status.is_server_error()
+                        || matches!(status, StatusCode::REQUEST_TIMEOUT | StatusCode::TOO_MANY_REQUESTS)) =>
+            {
+                tokio::time::sleep(Duration::from_millis(delay)).await;
+            }
+            result => return result,
+        }
+    }
+    request().await
+}
+
+async fn range(
+    client: &reqwest::Client,
+    url: &str,
+    start: u64,
+    end: u64,
+    total: u64,
+) -> reqwest::Result<Option<Vec<u8>>> {
+    let requested = format!("bytes={start}-{end}");
+    let expected = format!("bytes {start}-{end}/{total}");
+    let length = (end - start + 1) as usize;
+    retry_transfer(|| async {
+        let mut response = client.get(url)
+            .header(header::RANGE, requested.as_str())
+            .send().await?;
+        if response.status() == StatusCode::OK || rejects_range(response.status()) {
+            return Ok(None);
+        }
+        response.error_for_status_ref()?;
+        if response.status() != StatusCode::PARTIAL_CONTENT
+            || content_range(&response) != Some(expected.as_str()) {
+            return Ok(None);
+        }
+        let mut data = Vec::with_capacity(length);
+        while let Some(chunk) = response.chunk().await? {
+            if data.len() + chunk.len() > length {
+                return Ok(None);
+            }
+            data.extend_from_slice(&chunk);
+        }
+        Ok((data.len() == length).then_some(data))
+    }).await
 }
 
 async fn download(
@@ -235,16 +306,10 @@ async fn download(
     mut report: impl FnMut(&str, u64, u64, &str),
 ) -> Result<()> {
     let bytes = part["bytes"].as_u64().ok_or("invalidPackage")?;
-    let mut response = client
-        .get(url)
-        .send()
-        .await
-        .map_err(err)?
-        .error_for_status()
-        .map_err(err)?;
-    if response.content_length().is_some_and(|n| n != bytes) {
-        return Err("checksumMismatch".into());
-    }
+    let name = part["name"].as_str().unwrap_or_default();
+    report("download", 0, bytes, name);
+    let parallel = bytes >= 4 * RANGE_BYTES
+        && range(client, url, 0, 0, bytes).await.map_err(err)?.is_some();
     let mut file = tokio::fs::OpenOptions::new()
         .create_new(true)
         .write(true)
@@ -253,33 +318,100 @@ async fn download(
         .map_err(err)?;
     let mut hash = Sha256::new();
     let mut size = 0;
-    while let Some(chunk) = response.chunk().await.map_err(err)? {
-        size += chunk.len() as u64;
-        if size > bytes {
+    if parallel {
+        let mut chunks = stream::iter((0..bytes.div_ceil(RANGE_BYTES)).map(|index| {
+            let start = index * RANGE_BYTES;
+            range(client, url, start, (start + RANGE_BYTES).min(bytes) - 1, bytes)
+        })).buffered(4);
+        while let Some(Ok(Some(chunk))) = chunks.next().await {
+            file.write_all(&chunk).await.map_err(err)?;
+            hash.update(&chunk);
+            size += chunk.len() as u64;
+            report("download", size, bytes, name);
+        }
+    }
+    let mut incomplete = None;
+    for attempt in 0..=2 {
+        if bytes != 0 && size == bytes {
+            break;
+        }
+        let offset = size;
+        let mut response = retry_transfer(|| async {
+            let mut request = client.get(url);
+            if offset != 0 {
+                request = request.header(header::RANGE, format!("bytes={offset}-"));
+            }
+            let response = request.send().await?;
+            if offset == 0 || !rejects_range(response.status()) {
+                response.error_for_status_ref()?;
+            }
+            Ok(response)
+        }).await.map_err(err)?;
+        let remaining = bytes - offset;
+        let expected = format!("bytes {offset}-{}/{bytes}", bytes.saturating_sub(1));
+        let resumed = offset > 0 && response.status() == StatusCode::PARTIAL_CONTENT
+            && content_range(&response) == Some(expected.as_str());
+        if offset != 0 && !resumed {
+            file.set_len(0).await.map_err(err)?;
+            file.rewind().await.map_err(err)?;
+            hash = Sha256::new();
+            size = 0;
+            report("download", size, bytes, name);
+            if response.status() != StatusCode::OK {
+                continue;
+            }
+        }
+        let expected_bytes = if resumed { remaining } else { bytes };
+        if (!resumed && response.status() != StatusCode::OK)
+            || response.content_length().is_some_and(|n| n != expected_bytes) {
             return Err("checksumMismatch".into());
         }
-        file.write_all(&chunk).await.map_err(err)?;
-        hash.update(&chunk);
-        report(
-            "download",
-            size,
-            bytes,
-            part["name"].as_str().unwrap_or_default(),
-        );
+        let mut transfer_error = None;
+        loop {
+            match response.chunk().await {
+                Ok(Some(chunk)) => {
+                    size += chunk.len() as u64;
+                    if size > bytes {
+                        return Err("checksumMismatch".into());
+                    }
+                    file.write_all(&chunk).await.map_err(err)?;
+                    hash.update(&chunk);
+                    report("download", size, bytes, name);
+                }
+                Ok(None) => break,
+                Err(error) => {
+                    transfer_error = Some(error);
+                    break;
+                }
+            }
+        }
+        if size == bytes {
+            break;
+        }
+        incomplete = transfer_error;
+        if attempt < 2 {
+            tokio::time::sleep(Duration::from_millis(400 * (attempt + 1))).await;
+        }
+    }
+    if size != bytes {
+        return Err(incomplete.map_or_else(|| "checksumMismatch".into(), err));
     }
     file.flush().await.map_err(err)?;
     report("verify", size, bytes, "");
-    if size != bytes || part["sha256"] != format!("{:x}", hash.finalize()) {
+    if part["sha256"] != format!("{:x}", hash.finalize()) {
         return Err("checksumMismatch".into());
     }
     Ok(())
 }
 
 fn download_client(settings: &Value) -> Result<reqwest::Client> {
+    let mut headers = header::HeaderMap::new();
+    headers.insert(header::ACCEPT_ENCODING, header::HeaderValue::from_static("identity"));
     let mut builder = reqwest::Client::builder()
         .https_only(true)
-        .connect_timeout(Duration::from_secs(20))
-        .read_timeout(Duration::from_secs(90));
+        .connect_timeout(Duration::from_secs(10))
+        .read_timeout(Duration::from_secs(15))
+        .default_headers(headers);
     if settings["proxyForRuntimeDownload"] == true {
         if let Some(url) = settings["proxyUrl"]
             .as_str()
@@ -331,9 +463,10 @@ pub(crate) async fn download_component(
 ) -> Result<()> {
     let settings = network(app);
     let client = download_client(&settings)?;
+    let bytes = part["bytes"].as_u64().ok_or("invalidPackage")?;
     download_from_sources(
         &client,
-        urls(app, &client, url, &settings).await,
+        urls(app, &client, url, &settings, bytes).await,
         path,
         part,
         |_, current, total, _| report(current, total),
@@ -350,16 +483,17 @@ pub(super) async fn fetch(app: &AppHandle, entry: &Entry, folder: &Path) -> Resu
     for part in &entry.parts {
         let name = part["name"].as_str().ok_or("invalidPackage")?;
         let url = part["url"].as_str().ok_or("invalidPackage")?;
+        let part_bytes = part["bytes"].as_u64().ok_or("invalidPackage")?;
         download_from_sources(
             &client,
-            urls(app, &client, url, &settings).await,
+            urls(app, &client, url, &settings, part_bytes).await,
             &folder.join(name),
             part,
             |phase, current, _, file| progress(phase, bytes + current, total, file),
             |source| log_source(app, source, part),
         )
         .await?;
-        bytes += part["bytes"].as_u64().ok_or("invalidPackage")?;
+        bytes += part_bytes;
     }
     Ok(())
 }
@@ -448,7 +582,7 @@ pub(super) async fn torch_wheels(
             "--timeout",
             "20",
             "--retries",
-            "1",
+            "2",
             "--index-url",
             index,
         ]);

@@ -36,6 +36,7 @@ PhaseCallback = Callable[[str], None]
 HF_ENDPOINT = "https://huggingface.co"
 HF_MIRROR_ENDPOINT = "https://hf-mirror.com"
 MODELSCOPE_ENDPOINT = "https://www.modelscope.cn/models"
+DOWNLOAD_TIMEOUT = 15
 
 
 def hf_endpoint(network: NetworkSettings | None) -> str:
@@ -292,7 +293,17 @@ class ResumableParallelDownloader:
                 'workers': self.max_workers if ranges else 1, 'chunkBytes': self.chunk_size,
             })
             if ranges:
-                self._download_parallel(download_url, destination, entry.size, cache_dir, progress)
+                try:
+                    self._download_parallel(download_url, destination, entry.size, cache_dir, progress)
+                except HTTPError as error:
+                    if error.code not in (400, 403, 405, 416):
+                        raise
+                    error.close()
+                    self._download_sequential(url, destination, entry.size, cache_dir, progress)
+                except _DownloadTruncatedError:
+                    raise
+                except _DownloadProtocolError:
+                    self._download_sequential(url, destination, entry.size, cache_dir, progress)
             else:
                 self._download_sequential(download_url, destination, entry.size, cache_dir, progress)
         except _ProgressCallbackCancelled:
@@ -357,9 +368,10 @@ class ResumableParallelDownloader:
         for attempt in range(self.max_retries + 1):
             if attempt:
                 self._report_progress(progress, 0, size)
-            request = Request(url, headers={"User-Agent": "Nola Translator/0.1", "Range": "bytes=0-0"})
+            request = Request(url, headers={"User-Agent": "Nola Translator/0.1", "Range": "bytes=0-0",
+                                            "Accept-Encoding": "identity"})
             try:
-                with self.opener.open(request, timeout=30) as response:
+                with self.opener.open(request, timeout=DOWNLOAD_TIMEOUT) as response:
                     resolved = response.geturl()
                     ranges = (self._status(response) == 206 and
                               response.headers.get('Content-Range', '') == f'bytes 0-0/{size}')
@@ -368,7 +380,7 @@ class ResumableParallelDownloader:
                 if error.code in (400, 403, 405, 416):
                     error.close()
                     return url, False
-                if not self._retryable(error) or attempt == self.max_retries:
+                if not self.is_retryable(error) or attempt == self.max_retries:
                     raise
                 self._retry_pause(error, attempt)
             except (URLError, HTTPException, ConnectionError, TimeoutError) as error:
@@ -422,18 +434,20 @@ class ResumableParallelDownloader:
                     headers={
                         "User-Agent": "Nola Translator/0.1",
                         "Range": f"bytes={start}-{end}",
+                        "Accept-Encoding": "identity",
                     },
                 )
                 written = 0
                 try:
-                    with self.opener.open(request, timeout=30) as response:
+                    with self.opener.open(request, timeout=DOWNLOAD_TIMEOUT) as response:
                         if self._status(response) != 206:
                             raise _DownloadProtocolError("下载服务器未返回分块响应")
                         expected_range = f"bytes {start}-{end}/{size}"
                         if response.headers.get("Content-Range", "") != expected_range:
                             raise _DownloadProtocolError("下载服务器返回了不匹配的字节范围")
+                        read = getattr(response, "read1", response.read)
                         with temporary.open("wb") as output:
-                            while data := response.read(1024 * 1024):
+                            while data := read(1024 * 1024):
                                 if stopped.is_set():
                                     raise _DownloadStopped()
                                 written += len(data)
@@ -452,7 +466,7 @@ class ResumableParallelDownloader:
                         active.pop(index, None)
                     if isinstance(error, _DownloadStopped):
                         raise
-                    if not self._retryable(error) or attempt == self.max_retries:
+                    if not self.is_retryable(error) or attempt == self.max_retries:
                         stopped.set()
                         raise
                     last_error = error
@@ -494,7 +508,7 @@ class ResumableParallelDownloader:
                 self._download_sequential_once(url, destination, size, cache_dir, progress)
                 return
             except Exception as error:
-                if not self._retryable(error) or attempt == self.max_retries:
+                if not self.is_retryable(error) or attempt == self.max_retries:
                     raise
                 self._retry_pause(error, attempt)
 
@@ -516,20 +530,29 @@ class ResumableParallelDownloader:
             shutil.copyfile(partial_path, destination)
             return
 
-        request_headers = {"User-Agent": "Nola Translator/0.1"}
+        request_headers = {"User-Agent": "Nola Translator/0.1", "Accept-Encoding": "identity"}
         if offset:
             request_headers["Range"] = f"bytes={offset}-"
         request = Request(url, headers=request_headers)
-        response = self.opener.open(request, timeout=30)
+        try:
+            response = self.opener.open(request, timeout=DOWNLOAD_TIMEOUT)
+        except HTTPError as error:
+            if not offset or error.code not in (400, 403, 405, 416):
+                raise
+            error.close()
+            request_headers.pop("Range")
+            response = self.opener.open(Request(url, headers=request_headers), timeout=DOWNLOAD_TIMEOUT)
+            offset = 0
         status = self._status(response)
         append = False
         if offset and status == 206:
             append = response.headers.get("Content-Range", "") == f"bytes {offset}-{size - 1}/{size}"
-        if offset and not append:
+        if offset and not append and status != 200:
             response.close()
-            request = Request(url, headers={"User-Agent": "Nola Translator/0.1"})
-            response = self.opener.open(request, timeout=30)
+            request_headers.pop("Range")
+            response = self.opener.open(Request(url, headers=request_headers), timeout=DOWNLOAD_TIMEOUT)
             status = self._status(response)
+        if not append:
             offset = 0
         if status not in (200, 206) or (status == 206 and not append):
             response.close()
@@ -539,7 +562,8 @@ class ResumableParallelDownloader:
         mode = "ab" if append else "wb"
         with response, partial_path.open(mode) as output:
             self._report_progress(progress, current, size)
-            while data := response.read(1024 * 1024):
+            read = getattr(response, "read1", response.read)
+            while data := read(1024 * 1024):
                 output.write(data)
                 current += len(data)
                 if current > size:
@@ -562,7 +586,7 @@ class ResumableParallelDownloader:
             raise _ProgressCallbackCancelled(error) from error
 
     @staticmethod
-    def _retryable(error: Exception) -> bool:
+    def is_retryable(error: Exception) -> bool:
         if isinstance(error, HTTPError):
             return error.code in (408, 429, 500, 502, 503, 504)
         return isinstance(error, (URLError, HTTPException, ConnectionError, TimeoutError, _DownloadTruncatedError))
@@ -770,6 +794,9 @@ class ModelManager:
             phase("download")
             fetcher = self.fetcher
             downloader = None if fetcher is not None else self._downloader_for(network)
+            mirrors = {}
+            if source is None and downloader is not None and network is not None and network.useHuggingFaceMirror:
+                mirrors = {entry.path: entry for entry in spec.modelscope_files}
             for entry in pending_files:
                 part = downloads / entry.path
                 part.parent.mkdir(parents=True, exist_ok=True)
@@ -784,6 +811,13 @@ class ModelManager:
                 urls = [url]
                 if url.startswith(HF_MIRROR_ENDPOINT + "/"):
                     urls.append(HF_ENDPOINT + url.removeprefix(HF_MIRROR_ENDPOINT))
+                mirror = mirrors.get(entry.path)
+                # Automatic fallback keeps the selected manifest and only substitutes byte-identical files.
+                if (mirror is not None and entry.sha256 and mirror.sha256 == entry.sha256
+                        and mirror.size == entry.size):
+                    mirror_url = spec.url_for(mirror, network, "modelscope")
+                    if mirror_url not in urls:
+                        urls.insert(0, mirror_url)
 
                 def verify() -> None:
                     self._verify_file(part, entry, lambda: progress(base + entry.size, total))
@@ -792,7 +826,7 @@ class ModelManager:
                 if downloader is not None:
                     download = lambda url, path, report: downloader.download(url, path, entry, report)
                 assert download is not None
-                probe = (http_opener(network) if len(urls) > 1 and downloader is not None
+                probe = (downloader.opener if len(urls) > 1 and downloader is not None
                          and source is None and network is not None and network.downloadRegionUnknown else None)
                 download_from_sources(urls, part, entry, file_progress, download, verify, probe)
                 done += entry.size

@@ -85,40 +85,39 @@ export function EnvironmentSetup(props: SetupProps) {
 export function EnvironmentProgress({ estimate, phase, progress }: {
   estimate: SetupEstimate
   phase: 'review' | 'running' | 'paused' | 'failed' | 'done'
-  progress?: SetupProgress
+  progress: Readonly<Record<string, SetupProgress>>
 }) {
   const { t } = useI18n()
   const downloads = [...estimate.runtimes, ...estimate.models]
   const localCable = downloads.find(item => item.id === 'cable' && item.bytes === 0)
   const tasks = [...downloads, { id: 'configure', name: t('onboarding.checkSetup') }]
+  const ready = new Set(estimate.ready.map(item => item.id))
   const items = [...estimate.ready, ...tasks]
-  const index = tasks.findIndex(item => item.id === progress?.id)
-  const current = phase === 'done' ? items.length : estimate.ready.length + Math.max(index, 0)
-  const fraction = progress?.fraction ?? 0
+  const fraction = (id: string) => phase === 'done' || ready.has(id) || progress[id]?.state === 'done'
+    ? 1 : progress[id]?.fraction ?? 0
   const total = downloadBytes(estimate)
-  const bytes = downloads.reduce((sum, item, index) => {
-    const position = estimate.ready.length + index
-    return sum + (item.bytes ?? 0) * (position < current ? 1 : position === current ? fraction : 0)
-  }, 0)
+  const bytes = downloads.reduce((sum, item) => sum + (item.bytes ?? 0) * fraction(item.id), 0)
+  const percent = Math.round(100 * (total ? bytes / total : tasks.reduce((sum, item) => sum + fraction(item.id), 0) / tasks.length))
   return <section className="nola-setup__progress">
-    {phase === 'done' ? <CircleCheck className="mx-auto size-12 text-primary" aria-hidden="true" /> : <Progress value={100 * (total ? bytes / total : (Math.max(0, index) + fraction) / tasks.length)} aria-label={t('onboarding.setupProgress')}>
+    {phase === 'done' ? <CircleCheck className="mx-auto size-12 text-primary" aria-hidden="true" /> : <Progress value={percent} aria-label={t('onboarding.setupProgress')}>
       <ProgressLabel className="w-full text-center tabular-nums">
-        {total ? `${formatBytes(bytes)} / ${formatBytes(total)}` : `${Math.round(100 * (Math.max(0, index) + fraction) / tasks.length)}%`}
+        {total ? `${formatBytes(bytes)} / ${formatBytes(total)}` : `${percent}%`}
       </ProgressLabel>
     </Progress>}
     <ul className="nola-setup__list type-body">
-      {items.map(({ id, name }, index) => {
-        const active = index === current
-        const done = index < current
-        const percent = done ? 100 : active ? Math.round(fraction * 100) : 0
-        const downloading = active && phase === 'running' && id === GAME_COMPONENT && progress?.fraction === undefined
-        return <li key={id} aria-current={active ? 'step' : undefined} data-complete={done}>
+      {items.map(({ id, name }) => {
+        const item = progress[id]
+        const active = item?.state === 'running'
+        const done = phase === 'done' || ready.has(id) || item?.state === 'done'
+        const percent = Math.round(fraction(id) * 100)
+        const downloading = active && phase === 'running' && id === GAME_COMPONENT && item.fraction === undefined
+        return <li key={id} data-complete={done}>
           <Progress value={downloading ? null : percent} className="w-full gap-2">
             <ProgressLabel className="flex w-full items-center justify-between gap-2 type-muted">
               <span>{id === localCable?.id ? t('onboarding.configureVirtualMicrophone') : name}</span>
               <span className="tabular-nums">{done ? t('onboarding.completeItem')
-                : !active ? t('onboarding.waitingItem') : phase === 'paused' ? t('onboarding.pausedSetup')
-                  : phase === 'failed' ? t('gateway.failed') : downloading ? t('status.downloading') : `${percent}%`}</span>
+                : item?.state === 'failed' ? t('gateway.failed') : !active ? t('onboarding.waitingItem')
+                  : phase === 'paused' ? t('onboarding.pausedSetup') : downloading ? t('status.downloading') : `${percent}%`}</span>
             </ProgressLabel>
           </Progress>
         </li>

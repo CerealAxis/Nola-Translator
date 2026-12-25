@@ -145,22 +145,26 @@ export function downloadBytes(estimate: SetupEstimate) {
 
 export interface SetupProgress {
   id: string
+  state: 'running' | 'done' | 'failed'
   fraction?: number
   canPause?: boolean
 }
 
 export async function simulateSetup(
-  estimate: SetupEstimate, report: (progress: SetupProgress) => void, signal: AbortSignal, resume?: SetupProgress,
+  estimate: SetupEstimate, report: (progress: SetupProgress) => void, signal: AbortSignal,
+  previous: Readonly<Record<string, SetupProgress>>,
 ) {
   const ids = [...estimate.runtimes, ...estimate.models].map(item => item.id).concat('configure')
-  const start = Math.max(0, ids.findIndex(id => id === resume?.id))
-  for (const id of ids.slice(start)) {
-    const initialPercent = id === resume?.id ? Math.round((resume.fraction ?? 0) * 100) : 0
-    for (let percent = initialPercent; percent <= 100; percent += 10) {
+  for (const id of ids) {
+    if (previous[id]?.state === 'done') continue
+    const initialPercent = Math.round((previous[id]?.fraction ?? 0) * 100)
+    for (let percent = initialPercent; percent < 100; percent += 10) {
       signal.throwIfAborted()
-      report({ id, fraction: percent / 100, canPause: true })
+      report({ id, state: 'running', fraction: percent / 100, canPause: true })
       await new Promise(resolve => window.setTimeout(resolve, 100))
     }
+    signal.throwIfAborted()
+    report({ id, state: 'done' })
   }
 }
 
@@ -168,17 +172,38 @@ export async function installSetup(
   bridge: NolaBridge, estimate: SetupEstimate,
   report: (progress: SetupProgress) => void, signal: AbortSignal,
 ) {
-  for (const { id, kind, name } of estimate.runtimes) {
+  const failures = new Map<string, unknown>()
+  const run = async (id: string, task: () => Promise<void>) => {
     signal.throwIfAborted()
+    report({ id, state: 'running' })
+    for (let attempt = 0; ; attempt++) {
+      try {
+        await task()
+        signal.throwIfAborted()
+        report({ id, state: 'done' })
+        return
+      } catch (cause) {
+        signal.throwIfAborted()
+        if (attempt > 0 || cause instanceof DOMException && cause.name === 'AbortError') {
+          failures.set(id, cause)
+          report({ id, state: 'failed' })
+          return
+        }
+        await new Promise(resolve => window.setTimeout(resolve, 1200))
+        signal.throwIfAborted()
+      }
+    }
+  }
+
+  for (const { id, kind, name } of estimate.runtimes) await run(id, async () => {
     const current = (await bridge.runtimes.list()).local[kind]
-    if (current?.status === 'ready' && current.id === id) continue
+    if (current?.status === 'ready' && current.id === id) return
     signal.throwIfAborted()
-    report({ id })
     let installing = true
     const poll = window.setInterval(() => {
       void bridge.runtimes.list().then(({ operation }) => {
         if (!installing || signal.aborted || operation?.id !== id) return
-        report({ id, canPause: operation.phase === 'download',
+        report({ id, state: 'running', canPause: operation.phase === 'download',
           fraction: operation.totalBytes > 0 ? Math.min(1, operation.bytes / operation.totalBytes) : undefined })
       }).catch(() => undefined)
     }, 750)
@@ -198,19 +223,20 @@ export async function installSetup(
     signal.throwIfAborted()
     const installed = (await bridge.runtimes.list()).local[kind]
     if (installed?.status !== 'ready' || installed.id !== id) throw new Error(name)
-  }
-  for (const { id, name } of estimate.models) {
-    signal.throwIfAborted()
-    report({ id })
+  })
+
+  let listing: ReturnType<NolaBridge['engine']['listResources']> | undefined
+  const readResources = () => listing ??= bridge.engine.listResources().finally(() => { listing = undefined })
+  const install = ({ id, name }: SetupItem) => run(id, async () => {
     if (id === GAME_COMPONENT) {
       const game = bridge.gameTranslation
       if (!game) throw new Error('gameComponentDownloadFailed')
       const current = await game.componentStatus()
       signal.throwIfAborted()
-      if (current.ready) continue
+      if (current.ready) return
       const unsubscribe = game.onComponentProgress(percent => {
         if (!signal.aborted && percent !== null && Number.isFinite(percent)) {
-          report({ id, fraction: Math.max(0, Math.min(1, percent / 100)) })
+          report({ id, state: 'running', fraction: Math.max(0, Math.min(1, percent / 100)) })
         }
       })
       try {
@@ -222,43 +248,77 @@ export async function installSetup(
       const installed = await game.componentStatus()
       signal.throwIfAborted()
       if (!installed.ready) throw new Error('gameComponentInvalid')
-      continue
+      return
     }
     if (id === virtualCable.id) {
-      if (meetingCable(await actions.models.probeAudioDevices())) continue
+      if (meetingCable(await actions.models.probeAudioDevices())) return
       signal.throwIfAborted()
-      if (!bridge.app.installVirtualCable || await bridge.app.installVirtualCable() === 'cancelled') throw new Error(name)
+      if (!bridge.app.installVirtualCable) throw new Error(name)
+      if (await bridge.app.installVirtualCable() === 'cancelled') throw new DOMException(name, 'AbortError')
       for (let attempt = 0; ; attempt++) {
         signal.throwIfAborted()
         if (meetingCable(await actions.models.probeAudioDevices())) break
         if (attempt >= 4) throw new Error(name)
         await new Promise(resolve => window.setTimeout(resolve, 1000))
       }
-      continue
+      return
     }
-    const read = async () => (await bridge.engine.listResources()).resources.find(resource => resource.resourceId === id)
+    const read = async () => (await readResources()).resources.find(resource => resource.resourceId === id)
     let record = await read()
     signal.throwIfAborted()
-    if (record?.installed && record.state === 'idle') continue
-    if (!record || record.state === 'cancelling') throw new Error(name)
+    if (record?.installed && record.state === 'idle') return
+    if (!record) throw new Error(name)
+    if (record.state === 'cancelling') throw new DOMException(name, 'AbortError')
     const owned = record.state !== 'running'
     const vision = ['ocrModel', 'detectModel', 'inpaintModel'].includes(record.kind)
     if (owned) {
       record = await bridge.engine.manageResource(id, record.state === 'paused' ? 'resume' : 'install')
     }
-    while (record?.state === 'running') {
-      if (signal.aborted) {
-        if (owned) await bridge.engine.manageResource(id, vision ? 'cancel' : 'pause')
+    try {
+      while (record?.state === 'running') {
         signal.throwIfAborted()
+        const value = record.progress
+        report({ id, state: 'running', canPause: owned && record.phase === 'download',
+          fraction: value && value > 1 ? value / 100 : value })
+        await new Promise(resolve => window.setTimeout(resolve, 750))
+        record = await read()
       }
-      const value = record.progress
-      report({ id, canPause: owned, fraction: value && value > 1 ? value / 100 : value })
-      await new Promise(resolve => window.setTimeout(resolve, 750))
-      record = await read()
+    } finally {
+      if (signal.aborted && owned && record?.state === 'running') {
+        await bridge.engine.manageResource(id, vision ? 'cancel' : 'pause').catch(() => undefined)
+      }
     }
     signal.throwIfAborted()
-    if (!record?.installed || record.state !== 'idle') throw new Error(record?.errorCode || name)
+    if (record?.installed && record.state === 'idle') return
+    if (record?.state === 'paused' || record?.state === 'cancelling' || record?.state === 'idle'
+      || !owned && record?.state !== 'failed') {
+      throw new DOMException(name, 'AbortError')
+    }
+    throw new Error(record?.errorCode || name)
+  })
+
+  const component = estimate.models.find(item => item.id === 'python-opencv')
+  if (component) await install(component)
+  const systemItems = estimate.models.filter(({ id }) => id === GAME_COMPONENT || id === virtualCable.id)
+  const queue = estimate.models.filter(item => item !== component && !systemItems.includes(item)).values()
+  const worker = async () => {
+    for (const item of queue) await install(item)
   }
+  // Wait for both workers to finish cancelling before the user can resume.
+  const workers = await Promise.allSettled([worker(), worker()])
+  signal.throwIfAborted()
+  for (const result of workers) {
+    if (result.status === 'rejected') throw result.reason
+  }
+  if (component && failures.has(component.id)) {
+    const installed = (await readResources()).resources.find(resource => resource.resourceId === component.id)
+    if (installed?.installed && installed.state === 'idle') {
+      failures.delete(component.id)
+      report({ id: component.id, state: 'done' })
+    }
+  }
+  for (const item of systemItems) await install(item)
+  return failures
 }
 
 export async function applySetupModels(bridge: NolaBridge, configuration: SetupConfiguration,

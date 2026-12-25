@@ -1,7 +1,8 @@
 //! Installs the platform's game tools from bundled files and pinned upstream downloads.
 use super::*;
+use futures_util::{stream, StreamExt};
 use serde::Deserialize;
-use std::{collections::HashSet, io::Read};
+use std::{collections::HashSet, io::Read, sync::Mutex};
 use tokio::sync::Mutex as AsyncMutex;
 
 const INVALID: &str = "gameComponentInvalid";
@@ -368,33 +369,44 @@ async fn prepare(
     fs::create_dir_all(&cache).map_err(err)?;
     let stage = tempfile::tempdir_in(base).map_err(err)?;
     let total = missing_bytes(&pkg, &sources);
-    let mut completed = 0u64;
-    let mut last = 0;
-    for (download, source) in pkg.downloads.iter().zip(&mut sources) {
-        if !matches!(source, Source::Missing) {
-            continue;
+    let progress = Mutex::new((vec![0u64; sources.len()], 0));
+    let missing: Vec<_> = sources.iter().enumerate()
+        .filter_map(|(index, source)| matches!(source, Source::Missing).then_some(index))
+        .collect();
+    let mut downloads = stream::iter(missing.into_iter().map(|index| {
+        let download = &pkg.downloads[index];
+        let path = stage.path().join(index.to_string());
+        let progress = &progress;
+        async move {
+            let part = json!({"name":download.url.rsplit('/').next(),"sha256":download.sha256,"bytes":download.bytes});
+            let result = crate::runtimes::download_component(app, &download.url, &path, &part, |current, _| {
+                let (active, last) = &mut *progress.lock().unwrap();
+                active[index] = current;
+                let percent = active.iter().sum::<u64>().saturating_mul(99) / total;
+                if percent != *last {
+                    *last = percent;
+                    let _ = app.emit("game:component-progress", [percent]);
+                }
+            }).await;
+            (index, path, result)
         }
-        let path = stage.path().join(&download.sha256);
-        let part = json!({"sha256":download.sha256,"bytes":download.bytes});
-        crate::runtimes::download_component(app, &download.url, &path, &part, |current, _| {
-            let percent = completed.saturating_add(current).saturating_mul(99) / total;
-            if percent > last {
-                last = percent;
-                let _ = app.emit("game:component-progress", [percent]);
+    })).buffer_unordered(2);
+    let mut failure = None;
+    while let Some((index, path, result)) = downloads.next().await {
+        let archive = cache.join(&pkg.downloads[index].sha256);
+        match result {
+            Ok(()) => match tokio::fs::rename(path, &archive).await {
+                Ok(()) => sources[index] = Source::Archive(archive),
+                Err(error) => { failure.get_or_insert_with(|| err(error)); }
+            },
+            Err(reason) => {
+                failure.get_or_insert_with(|| if reason == "checksumMismatch" { INVALID } else { FAILED }.into());
             }
-        })
-        .await
-        .map_err(|reason| {
-            if reason == "checksumMismatch" {
-                INVALID
-            } else {
-                FAILED
-            }
-        })?;
-        let archive = cache.join(&download.sha256);
-        tokio::fs::rename(path, &archive).await.map_err(err)?;
-        *source = Source::Archive(archive);
-        completed += download.bytes;
+        }
+    }
+    drop(downloads);
+    if let Some(error) = failure {
+        return Err(error);
     }
 
     let resources = resources(app)?;

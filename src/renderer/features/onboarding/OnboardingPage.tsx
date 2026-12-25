@@ -47,7 +47,9 @@ export default function OnboardingPage() {
   const scanFailed = !!scanFailure
   const [drafts, setDrafts] = useState<ServiceDrafts>({})
   const [confirmed, setConfirmed] = useState<{ estimate: SetupEstimate; configuration: SetupConfiguration }>()
-  const [progress, setProgress] = useState<SetupProgress>()
+  const [progress, setProgress] = useState<Record<string, SetupProgress>>({})
+  const active = Object.values(progress).filter(item => item.state === 'running')
+  const canPause = active.length > 0 && active.every(item => item.canPause)
   const [phase, setPhase] = useState<'review' | 'running' | 'paused' | 'failed' | 'done'>('review')
   const operation = useRef<AbortController | null>(null)
   const finishing = useRef(false)
@@ -165,7 +167,7 @@ export default function OnboardingPage() {
       flushSync(() => {
         setConfirmed(undefined)
         if (confirmed) setScanAttempt(attempt => attempt + 1)
-        setProgress(undefined)
+        setProgress({})
         setPhase('review')
         setStep(next)
       })
@@ -216,32 +218,45 @@ export default function OnboardingPage() {
     const { signal } = controller
     operation.current = controller
     const install = confirmed ?? { estimate, configuration }
-    let currentItem: string | undefined
     let saving = false
+    const report = (progress: SetupProgress) => setProgress(current => ({ ...current, [progress.id]: progress }))
     try {
       transitionPage(settings?.appearance.pageTransition ?? 'fade', false, () => {
         flushSync(() => {
           setConfirmed(install)
           setPhase('running')
-          if (!skipDownloads) setProgress(undefined)
+          if (!skipDownloads) setProgress(current => Object.fromEntries(
+            Object.entries(current).filter(([, item]) => item.state === 'done'),
+          ))
         })
       })
       if (skipDownloads) {
-        await simulateSetup(install.estimate, setProgress, signal, phase === 'paused' ? progress : undefined)
+        await simulateSetup(install.estimate, report, signal, progress)
         signal.throwIfAborted()
         setDrafts({})
         setPhase('done')
         return
       }
-      await installSetup(bridge, install.estimate, progress => {
-        currentItem = progress.id
-        setProgress(progress)
-      }, signal)
+      const failures = await installSetup(bridge, install.estimate, report, signal)
       signal.throwIfAborted()
+      if (failures.size) {
+        setPhase('failed')
+        const cause = failures.values().next().value
+        if (failures.size === 1 && failures.has(GAME_COMPONENT)) {
+          const invalid = describeError(cause)?.includes('gameComponentInvalid')
+          notifyError(t(invalid ? 'notice.gameComponentInvalid' : 'notice.gameComponentDownloadFailed'), { cause })
+        } else {
+          const names = [...install.estimate.runtimes, ...install.estimate.models]
+            .filter(item => failures.has(item.id)).map(item => item.name)
+          notifyError(t('notice.install'), { cause, description: names.join(', ') })
+        }
+        return
+      }
       saving = true
-      setProgress({ id: 'configure' })
+      report({ id: 'configure', state: 'running' })
       await applySetupModels(bridge, install.configuration, preferences, drafts, signal)
       signal.throwIfAborted()
+      report({ id: 'configure', state: 'done' })
       setDrafts({})
       setPhase('done')
       void actions.models.loadModels().catch(() => undefined)
@@ -251,14 +266,8 @@ export default function OnboardingPage() {
       if (operation.current !== controller) return
       setPhase(signal.aborted ? 'paused' : 'failed')
       if (!signal.aborted) {
-        if (!saving && currentItem === GAME_COMPONENT) {
-          const invalid = describeError(cause)?.includes('gameComponentInvalid')
-          notifyError(t(invalid ? 'notice.gameComponentInvalid' : 'notice.gameComponentDownloadFailed'), { cause })
-          return
-        }
-        const { runtimes, models } = install.estimate
-        const description = [...runtimes, ...models].find(item => item.id === currentItem)?.name
-        notifyError(t(saving ? 'notice.save' : 'notice.install'), { cause, description: saving ? undefined : description })
+        if (saving) report({ id: 'configure', state: 'failed' })
+        notifyError(t(saving ? 'notice.save' : 'notice.install'), { cause })
       }
     } finally {
       if (operation.current === controller) operation.current = null
@@ -274,7 +283,7 @@ export default function OnboardingPage() {
     if (step === 'environment') {
       if (phase === 'done') return setTour(true)
       if (phase === 'running') {
-        if (progress?.canPause) operation.current?.abort()
+        if (canPause) operation.current?.abort()
         return
       }
       void startSetup()
@@ -309,7 +318,7 @@ export default function OnboardingPage() {
       : phase === 'running' ? 'pauseSetup' : phase === 'paused' ? 'resumeSetup'
         : estimate && !estimate.runtimes.length && !estimate.models.length ? 'saveSetup' : 'confirmPlan'
   const disabled = step === 'features' ? !selectedFeatures.length : step === 'languages' ? !selectedLanguages.length || needs.mt && !targetLanguages.length
-    : step === 'mode' && !plans && !scanFailed || phase === 'running' && !progress?.canPause
+    : step === 'mode' && !plans && !scanFailed || phase === 'running' && !canPause
 
   return <TooltipProvider delay={350}>
     <OnboardingLayout step={step} index={steps.indexOf(step)} titles={steps.map(item => t(`onboarding.${stepLabels[item]}`))}

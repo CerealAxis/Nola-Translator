@@ -14,14 +14,14 @@ from pathlib import Path
 import struct
 from tempfile import NamedTemporaryFile
 import threading
-from time import sleep
+from time import monotonic, sleep
 from typing import Literal
 
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel, ConfigDict, Field
 
 from ..optional_components import COMPONENTS, OPENCV, component_ready, install_component, opencv
-from ..models.manager import ModelIntegrityError, ModelManager
+from ..models.manager import ModelIntegrityError, ModelManager, ResumableParallelDownloader
 from ..models.ocr_catalog import (COMIC_DETECTOR_IDS, COMIC_DETECTOR_SPECS_BY_ID,
                                   OCR_DETECTOR, OCR_RECOGNIZERS,
                                   PP_OCRV5_MOBILE, OCR_SPECS, OCR_LANGUAGES, OCR_RESOURCE_ID,
@@ -365,12 +365,17 @@ class ScreenOcr:
             weights_bytes = 0 if self.models.is_installed(self.spec) else self.spec.total_bytes
             download_bytes = dependency_bytes + weights_bytes
             last_progress = (0, download_bytes)
+            last_publish = 0.0
 
-            def progress(current, total):
-                nonlocal last_progress
+            def progress(current, total, force=False):
+                nonlocal last_progress, last_publish
                 if self._cancel.is_set():
                     raise InterruptedError("cancelled")
                 last_progress = (current, total)
+                now = monotonic()
+                if not force and now - last_publish < 0.2:
+                    return
+                last_publish = now
                 current_phase = phase
                 loop.call_soon_threadsafe(lambda: self._publish(
                     state="cancelling" if self._cancel.is_set() else "running",
@@ -380,7 +385,7 @@ class ScreenOcr:
             def on_phase(value):
                 nonlocal phase
                 phase = value
-                progress(*last_progress)
+                progress(*last_progress, force=True)
 
             def run():
                 self._sessions.clear()
@@ -414,7 +419,13 @@ class ScreenOcr:
                 self._publish(state="idle")
             except Exception as exc:
                 write_diagnostic("engine", "screen.ocr.install.failed", exception_fields(exc))
-                self._publish(state="failed", error="modelCorrupt" if isinstance(exc, ModelIntegrityError) else "installFailed")
+                if isinstance(exc, ModelIntegrityError):
+                    code = "modelCorrupt"
+                elif ResumableParallelDownloader.is_retryable(exc):
+                    code = "networkUnavailable"
+                else:
+                    code = "installFailed"
+                self._publish(state="failed", error=code)
             else:
                 self._publish(state="idle")
 

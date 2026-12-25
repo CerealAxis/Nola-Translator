@@ -145,7 +145,7 @@ PPOCRV6_ONNX_SPECS = (
         repo="PaddlePaddle/PP-OCRv6_medium_rec_onnx", revision="50c7eacafc52fa7bcf4194e8cd08e46f8558504b",
         files=(
             FileEntry("inference.onnx", 76_554_979, "9c09abf0957f7968c7586464b7397b84ad2387a0497a351af40e9acc71b673ba"),
-            FileEntry("inference.yml", 150_580, blob_sha1="c53a96fcd315a86cb4748d2746f3d90941e1c6d8"),
+            FileEntry("inference.yml", 150_580, "991b700facf5b50a7de193468207d5f4255b538dde0d312ae3b7c7a9b6873129"),
         ),
     )),
 )
