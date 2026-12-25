@@ -3,7 +3,7 @@ import { audio, pcmWav } from './sound'
 import type { SpeechAdapterContext } from './speech-context'
 
 export async function synthesize(context: SpeechAdapterContext) {
-  const { request, model, voice, targetLanguage, text, base, option, post, wav } = context
+  const { request, model, voice, targetLanguage, text, base, option, post } = context
   const requestedFormat = request.output?.format
   const format = requestedFormat === 'wav' || requestedFormat === 'pcm' ? `pcm_${request.output?.sampleRate ?? 24000}`
     : requestedFormat === 'mp3' ? 'mp3_44100_128' : option('outputFormat')

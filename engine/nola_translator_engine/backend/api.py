@@ -1289,11 +1289,10 @@ async def events_ws(ws: WebSocket, session_id: UUID, ctx) -> None:
 def _session_ingestion(ctx, session):
     """Get or create the session's AudioIngestion (M03 wiring).
 
-    Frame validation, continuous resampling, seq/epoch/gap continuity, dedup and
-    Silero VAD windowing all live in AudioIngestion; the input WS is only the
-    transport. Gap events are published to the session's single-writer event log
+    AudioIngestion handles frame validation, continuous resampling, seq/epoch/gap
+    continuity, and deduplication. Gap events are published to the session's event log
     so subscribers see them, while the transport ack/error stays on this socket.
-    The M04 pipeline consumes normalized frames/windows from the same instance.
+    The recognition pipeline consumes normalized frames and performs VAD windowing.
     """
 
     from .ingestion import AudioIngestion
@@ -1316,7 +1315,7 @@ def _session_ingestion(ctx, session):
 async def input_ws(ws: WebSocket, session_id: UUID, ctx) -> None:
     """External audio input: JSON control + binary PCM frames.
 
-    Continuity, resampling and VAD windowing are delegated to the session's
+    Continuity and resampling are delegated to the session's
     AudioIngestion (M03). This handler negotiates streams, frames each chunk and
     maps the IngestOutcome onto audio_accepted / AUDIO_GAP / PROTOCOL_ERROR.
     """

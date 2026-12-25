@@ -6,17 +6,9 @@
 import type { NolaBridge, RouteId } from '../contract'
 import type { NolaTranslatorApi } from '../../../shared/bridge'
 import type {
-  AppSettings,
-  AppSettingsPatch,
-  AudioDevice,
-  CaptionSegment,
-  ExportFormat,
   MainErrorNotification,
-  MeetingMeta,
   OverlayTargetPage,
-  ResourceRecord,
   ResourceSnapshotWithRate,
-  SessionConfig,
   SessionStartResult,
 } from '../types'
 
@@ -171,7 +163,8 @@ export function createIpcBridge(): NolaBridge {
       }),
       listResources: () => call('listResources', (injected) => injected.listResources() as Promise<ResourceSnapshotWithRate>),
       manageResource: (resourceId, action, source) => call('manageResource', (injected) => injected.manageResource(resourceId, action, source)),
-      startSession: (config) => call('startSession', (injected) => injected.startSession(config)) as Promise<SessionStartResult>,
+      startSession: (config, requestId) => call('startSession', (injected) => injected.startSession(config, requestId)) as Promise<SessionStartResult>,
+      cancelSessionStart: (requestId) => call('cancelSessionStart', injected => injected.cancelSessionStart(requestId)),
       /*
        * No payload crosses this call: the main process builds the prewarm config from
        * settings, because the engine caches loaded weights under the compute options and

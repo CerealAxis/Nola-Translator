@@ -4,7 +4,7 @@ import type { SpeechAdapterContext } from './speech-context'
 import { ttsProviderLanguage } from '../../../shared/tts/compatibility'
 
 export async function synthesize(context: SpeechAdapterContext) {
-  const { request, voice, targetLanguage, text, base, option, http, wav } = context
+  const { request, voice, targetLanguage, text, base, option, http } = context
   const region = option('region')
   if (!/^[a-z\d-]+$/i.test(region)) throw new Error('Invalid Azure Speech region.')
   const controls = request.controls

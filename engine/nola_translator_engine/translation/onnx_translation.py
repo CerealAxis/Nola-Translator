@@ -25,12 +25,6 @@ def _package_directory(model_dir: Path, marker: str) -> Path:
 
 
 @dataclass(slots=True)
-class _OnnxBundle:
-    model: Any
-    tokenizer: Any
-
-
-@dataclass(slots=True)
 class _OnnxSeq2SeqBundle:
     encoder: Any
     decoder: Any

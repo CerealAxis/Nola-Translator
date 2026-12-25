@@ -1,6 +1,6 @@
 import { inferenceGateway } from '@/bridge/model-gateway'
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type UIEvent } from 'react'
-import { Check, Download, FileUp, FolderOpen, Gamepad2, Languages, Play, Search, Square, Upload, X } from 'lucide-react'
+import { Download, FileUp, FolderOpen, Gamepad2, Play, Search, Square, Upload, X } from 'lucide-react'
 import { useI18n } from '@/i18n'
 import { getBridge, stores, useStore } from '@/store'
 import { useAvailableModels, usePendingModelOptions } from '@/available-models'
@@ -9,7 +9,6 @@ import { PageHeader } from '@/components/primitives'
 import { ChoiceLabel } from '@/components/primitives/ChoiceField'
 import { LanguageSelect } from '@/components/primitives/LanguageDirectionSelect'
 import { dismissNotice, NOTIFY_DURATION, notifyError, notifyInfo, notifyLoading, notifySuccess, notifyUpdate, notifyWarning } from '@/components/primitives/notify'
-import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent } from '@/components/ui/card'
 import { EmptyState, NoMatches } from '@/components/ui/empty'
@@ -117,7 +116,7 @@ export default function GameOfflinePage() {
   const resources = useStore(stores.models, state => state.resources)
   const defaultLimitFor = (binding: string) => {
     const resource = resources.find(item => 'resource:' + item.resourceId === binding)
-    const limits = translationLimits(settings.compute, translationEngine(settings.compute, resource?.provider))
+    const limits = translationLimits(settings.compute, translationEngine(resource?.provider))
     return defaultBatchLimit(binding, limits.contextSize, limits.maxOutputTokens)
   }
   const batchLimitFor = (binding: string) => batchLimits[binding] ?? defaultLimitFor(binding)

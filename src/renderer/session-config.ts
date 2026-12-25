@@ -5,7 +5,6 @@ import type { AppSettings, AppSettingsPatch, AudioDevice, ResourceRecord, Sessio
 import { isModelReady, translationLanguages } from '../shared/model-capabilities'
 import { normalizeLanguage } from '../shared/languages'
 import { supportsSelectedEngine } from '../shared/model-engines'
-import { DEFAULT_COMPUTE_SETTINGS } from '../shared/compute'
 import type { TranslationSettings } from '@/bridge'
 import { fallbackTranslationFieldsOf, supportsIntermediateTranslation, translationOptionsOf } from '../shared/cloud-config'
 
@@ -37,7 +36,7 @@ export function audioDeviceNameOf(source: SessionConfig['audioSource'], devices:
 
 /** Selecting a model after disabling translation must also restore a usable target. */
 export function translationModelPatch(settings: AppSettings, model: ResourceRecord): AppSettingsPatch | null {
-  if (!isModelReady(model) || model.kind !== 'translationModel' || !supportsSelectedEngine(model, settings.compute ?? DEFAULT_COMPUTE_SETTINGS, model.resourceId)) return null
+  if (!isModelReady(model) || model.kind !== 'translationModel' || !supportsSelectedEngine(model)) return null
   const targets = translationLanguages(model, settings.recognition.sourceLanguage)
     .filter(code => code !== NO_TRANSLATION_LANGUAGE && code !== normalizeLanguage(settings.recognition.sourceLanguage))
   const current = settings.translation.targetLanguage

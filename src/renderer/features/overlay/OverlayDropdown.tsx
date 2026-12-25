@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useRef, useState } from 'react'
 import type { ReactNode } from 'react'
 import { Menu } from '@base-ui/react/menu'
 import { actions, stores, useStore } from '@/store'

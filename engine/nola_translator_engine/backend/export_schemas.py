@@ -25,17 +25,8 @@ from .contracts import (
     EventEnvelope,
     WsClientFrame,
     WsHelloAck,
-    WsServerFrame,
 )
 from .app import create_app
-
-
-def _ws_schema(adapter_type) -> dict:
-    from pydantic import TypeAdapter
-
-    return TypeAdapter(adapter_type).json_schema(
-        ref_template="#/$defs/{model}"
-    )
 
 
 def export(out_dir: Path) -> list[Path]:

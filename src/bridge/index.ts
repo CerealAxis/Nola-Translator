@@ -450,7 +450,8 @@ const api: NolaTranslatorApi = {
   installHuggingFaceModel: (repo, slot, source): Promise<ResourceRecord> =>
     invoke(channels.installHuggingFaceModel, repo, slot, source),
   configureModel: (resourceId, configuration) => invoke(channels.configureModel, resourceId, configuration),
-  startSession: (config: SessionConfig) => invoke(channels.startSession, config),
+  startSession: (config: SessionConfig, requestId?: string) => invoke(channels.startSession, config, requestId ?? null),
+  cancelSessionStart: (requestId: string) => invoke('engine:cancel-session-start', requestId),
   prewarmModels: (): Promise<PrewarmResult> => invoke(channels.prewarmModels),
   ensureEngineReady: () => invoke<EngineProcessState>(channels.ensureEngineReady),
   stopSession: (sessionId: string) => invoke(channels.stopSession, sessionId),

@@ -525,9 +525,6 @@ class ComicService:
           y = (region['y'] + region['height']/2) / page['height']
           lines.extend([f'----------------[{number}]----------------[{x:.6f},{y:.6f},1]', region.get('targetText') or '', ''])
       return '\n'.join(lines).encode('utf-8-sig'), 'text/plain; charset=utf-8'
-    async def images():
-      for page in pages:
-        yield await self.image_bytes(book_id, page['id'], request.layer)
     if request.kind in ('png', 'jpg'):
       if len(pages) != 1:
         raise ValueError('invalidPageRange')
@@ -554,8 +551,8 @@ class ComicService:
       return await asyncio.to_thread(write_pdf, decoded()), 'application/pdf'
     output = io.BytesIO()
     with zipfile.ZipFile(output, 'w', compression=zipfile.ZIP_STORED) as archive:
-      async for raw in images():
-        number = len(archive.namelist()) + 1
+      for number, page in enumerate(pages, 1):
+        raw = await self.image_bytes(book_id, page['id'], request.layer)
         archive.writestr(f'{number:04}.png', raw)
         if output.tell() > 256 * 1024**2:
           raise ValueError('exportTooLarge')

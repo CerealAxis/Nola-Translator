@@ -137,10 +137,6 @@ export function factsOf(record: ResourceRecord): string[] {
   return facts
 }
 
-function isOneOf(value: string, allowed: readonly string[]): boolean {
-  return allowed.some((item) => item === value)
-}
-
 /** Shared catalog card. A `ResourceRecord` carries no verdict field, so installability is the caller's call. */
 export interface ModelCardProps {
   record: ResourceRecord

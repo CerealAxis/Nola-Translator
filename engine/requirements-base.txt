@@ -1,6 +1,6 @@
 # The engine can manage models and settings without importing inference libraries.
 onnx==1.23.2
-Pillow==12.3.0
+Pillow==13.0.0
 fonttools==4.68.0
 pypdfium2==5.14.0
 pathvalidate==3.3.1

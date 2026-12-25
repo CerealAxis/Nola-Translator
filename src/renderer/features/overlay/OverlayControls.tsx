@@ -25,13 +25,13 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { Button } from '@/components/ui/button'
 import { synthesisVoiceRef } from '../../../shared/tts/settings-migration'
 import { Spinner } from '@/components/ui/spinner'
-import { Mic, Pause, Play } from 'lucide-react'
+import { Mic, Pause, Play, X } from 'lucide-react'
 
 import {
   DEFAULT_SETTINGS,
   NO_TRANSLATION_LANGUAGE,
 } from '@/bridge'
-import type { AppSettings, AudioDevice, AudioSourceOption, RecognitionModelId, SessionConfig } from '@/bridge'
+import type { AppSettings, AudioDevice, AudioSourceOption, SessionConfig } from '@/bridge'
 import { audioSourceFrom } from '@/features/workspace/SessionSetupDialog'
 import { quickGatewayBinding } from '../../../shared/model-policy'
 import { vbCablePair } from '../../../shared/virtual-audio'
@@ -235,6 +235,10 @@ export function OverlayControls({ active, locked }: OverlayControlsProps) {
    * failures that happened before the session store could record them.
    */
   const toggleMic = async (): Promise<void> => {
+    if (status === 'starting') {
+      await actions.session.stopSession().catch(error => notifyError(t('notice.stop'), { cause: error }))
+      return
+    }
     if (status === 'running') {
       await actions.session.pauseSession().catch(error => notifyError(t('notice.pause'), { cause: error }))
       return
@@ -299,7 +303,7 @@ export function OverlayControls({ active, locked }: OverlayControlsProps) {
 
   /*
    * Three looks, one button, with colour left to the `[data-*]` CSS:
-   *   starting → spinner (engine loading)
+   *   starting → cancel control
    *   running  → pause control
    *   paused   → resume control
    *   other    → plain mic (press to start)
@@ -307,7 +311,7 @@ export function OverlayControls({ active, locked }: OverlayControlsProps) {
   const starting = status === 'starting' || status === 'stopping'
   const running = status === 'running'
   const micLabel = starting
-    ? t('overlay.micLoading')
+    ? t(status === 'starting' ? 'common.cancel' : 'overlay.micLoading')
     : running ? t('overlay.micPause') : status === 'paused' ? t('overlay.micResume') : t('overlay.micStart')
 
   return (
@@ -315,27 +319,22 @@ export function OverlayControls({ active, locked }: OverlayControlsProps) {
       {locked ? null : (
         <div data-slot="overlay-controls" className="nola-caption-controls">
           <div ref={controlsRow} className="nola-caption-controls-row nola-no-drag">
-            {/*
-             * A spinner marks `starting` rather than greying the button out: greyed
-             * and unresponsive reads as broken, a spinner reads as waiting on the
-             * engine. Same for `stopping`, where unloading weights also takes a
-             * moment worth showing.
-             */}
             <Button
               variant="secondary"
               size="icon"
               onClick={toggleMic}
-              disabled={pausePending || status === 'starting' || status === 'stopping'}
+              disabled={pausePending || status === 'stopping'}
               aria-label={micLabel}
               tooltip={micLabel}
-              aria-busy={starting || undefined}
+              aria-busy={status === 'stopping' || undefined}
               // `.nola-caption-mic` in `caption-card.css` paints the recording
               // state; this only supplies it.
               className="nola-caption-mic"
               data-active={running ? 'true' : 'false'}
-              data-loading={starting ? 'true' : 'false'}
+              data-loading={status === 'stopping' ? 'true' : 'false'}
             >
-              {starting ? <Spinner /> : running ? <Pause aria-hidden="true" /> : status === 'paused' ? <Play aria-hidden="true" /> : <Mic aria-hidden="true" />}
+              {status === 'starting' ? <X aria-hidden="true" /> : status === 'stopping' ? <Spinner />
+                : running ? <Pause aria-hidden="true" /> : status === 'paused' ? <Play aria-hidden="true" /> : <Mic aria-hidden="true" />}
             </Button>
 
             {active && playbackJob ? <>

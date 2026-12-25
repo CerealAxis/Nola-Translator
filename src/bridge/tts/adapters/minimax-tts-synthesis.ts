@@ -3,7 +3,7 @@ import { audio, pcmWav } from './sound'
 import type { SpeechAdapterContext } from './speech-context'
 
 export async function synthesize(context: SpeechAdapterContext) {
-  const { request, model, voice, text, base, option, post, wav } = context
+  const { request, model, voice, text, base, option, post } = context
   const url = new URL(base)
   if (option('timbreWeights')) throw new Error('ttsLegacyTimbreWeightsUnsupported')
   url.searchParams.set('GroupId', option('groupId'))

@@ -220,7 +220,6 @@ export async function recognizeRecording(invoke: Invoke, id: string, options: Me
 export async function videoInvoke(args: unknown[], invoke: Invoke): Promise<VideoReply> {
   const [raw, input] = args
   const file = input instanceof File ? input : undefined
-  const services = await createServices(invoke)
   const send = (event: string, data: unknown) => { void invoke(event, [data]).catch(console.error) }
   const memory = () => invoke('video:memory', []) as Promise<VideoMemory[]>
   const projects = () => [...items.values()].reverse().map(({ project: { id, name } }) => ({ id, name }))
@@ -468,6 +467,7 @@ export async function videoInvoke(args: unknown[], invoke: Invoke): Promise<Vide
     await save(entry)
     return {}
   }
+  const services = await createServices(invoke)
   if (cmd.action === 'preview' || cmd.action === 'wave') {
     if (!entry.hash) throw new Error('VIDEO_MEDIA')
     const request = requestFor(await masked(entry.project), services, 'export')

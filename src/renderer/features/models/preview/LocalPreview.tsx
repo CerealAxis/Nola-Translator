@@ -158,7 +158,7 @@ export function LocalDownloadDialog({ family, installed, onClose, onInstall, bus
   onInstall: (record: ResourceRecord, source?: ModelDownloadSource) => void
   busyIds?: readonly string[]
 }) {
-  const { t, language } = useI18n()
+  const { t } = useI18n()
   const copy = useCloudPreviewCopy()
   const compute = useStore(stores.settings, state => state.settings?.compute) ?? DEFAULT_COMPUTE_SETTINGS
   const computeSnapshot = useStore(stores.settings, state => state.computeSnapshot)

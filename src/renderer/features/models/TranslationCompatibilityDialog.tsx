@@ -1,8 +1,6 @@
 import { useState } from 'react'
 import { Select, SelectContent, SelectFieldLabel, SelectGroup, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
-import { ChevronDown } from 'lucide-react'
 
-import type { ComputeSettings } from '../../../shared/compute'
 import { isModelReady, supportsTranslation } from '../../../shared/model-capabilities'
 import { supportsSelectedEngine } from '../../../shared/model-engines'
 import { languageName } from '@/bridge'
@@ -19,7 +17,6 @@ export interface TranslationCompatibilityDialogProps {
   target: string
   translation: ResourceRecord | undefined
   resources: readonly ResourceRecord[]
-  compute: ComputeSettings
   onChangeModel: (modelId: string) => void
 }
 
@@ -52,7 +49,7 @@ export function TranslationCompatibilityDialog(props: TranslationCompatibilityDi
               </div>
               <SelectContent className="select__popover rounded-xl border border-border bg-overlay p-1 shadow-overlay" style={{ minWidth: 'var(--anchor-width)' }}><SelectGroup className="flex flex-col">
                 {translationModels.map(model => {
-                  const reason = !supportsSelectedEngine(model, props.compute, model.resourceId) ? t('modelConfig.unsupportedLoader')
+                  const reason = !supportsSelectedEngine(model) ? t('modelConfig.unsupportedLoader')
                     : !isModelReady(model) ? t('modelConfig.configureFirst')
                       : !supportsTranslation(model, props.source, props.target) ? t('modelConfig.incompatibleTitle') : undefined
                   return <SelectItem key={model.resourceId} value={model.resourceId} label={model.name} className={ITEM_CLASS}

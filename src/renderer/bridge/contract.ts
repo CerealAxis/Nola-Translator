@@ -18,7 +18,6 @@ import type {
   CredentialProvider,
   DiagnosticCopyContext,
   EngineChannelEvent,
-  EngineEvent,
   EngineProcessState,
   ExportFormat,
   MeetingMeta,
@@ -32,9 +31,7 @@ import type {
   MainErrorNotification,
 } from './types'
 import type {
-  HubCompatibility,
   HubInspectResult,
-  HubModelSummary,
   HubSearchResult,
   PrewarmResult,
 } from '../../shared/contracts'
@@ -74,7 +71,8 @@ export interface NolaBridge {
     previewAudioInput(source: AudioPreviewSource, onLevel: (level: number) => void, signal: AbortSignal): Promise<void>
     listResources(): Promise<ResourceSnapshotWithRate>
     manageResource(resourceId: string, action: 'install' | 'remove' | 'cancel' | 'pause' | 'resume', source?: ModelDownloadSource): Promise<ResourceRecord>
-    startSession(config: SessionConfig): Promise<SessionStartResult>
+    startSession(config: SessionConfig, requestId?: string): Promise<SessionStartResult>
+    cancelSessionStart(requestId: string): Promise<void>
     stopSession(sessionId: string): Promise<void>
     setSpeechRate?(rate: number): void
     controlSpeech?(sessionId: string, action: 'live' | 'language' | 'mute', language?: string): Promise<void>

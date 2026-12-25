@@ -101,6 +101,7 @@ def main() -> None:
     base = Path(sys.base_prefix)
     dependencies = Path(sys.prefix) / "Lib" / "site-packages"
     moved_old = False
+    smoke_env = None
     try:
         if sys.platform == "win32":
             staging.mkdir()
@@ -111,7 +112,8 @@ def main() -> None:
             if not (staging / "python.exe").exists() or not (staging / "python312.dll").exists():
                 raise RuntimeError("The base Python installation is incomplete")
             shutil.copytree(base / "DLLs", staging / "DLLs", ignore=shutil.ignore_patterns("__pycache__"))
-            for pattern in ("ffi-*.dll", "libssl-*.dll", "libcrypto-*.dll", "libexpat*.dll", "sqlite3.dll"):
+            for pattern in ("ffi-*.dll", "libssl-*.dll", "libcrypto-*.dll", "libexpat*.dll",
+                            "sqlite3.dll", "libbz2.dll", "liblzma.dll", "zlib.dll"):
                 for source in (base / "Library" / "bin").glob(pattern):
                     shutil.copy2(source, staging / source.name)
             shutil.copytree(base / "Lib", staging / "Lib",
@@ -143,6 +145,7 @@ def main() -> None:
             shutil.copy2(resampler, engine / "audio")
         if sys.platform == "win32":
             system = Path(os.environ["SystemRoot"]) / "System32"
+            smoke_env = os.environ | {"PATH": os.pathsep.join((str(system), str(system.parent)))}
             for name in ("concrt140.dll", "msvcp140.dll", "msvcp140_1.dll", "msvcp140_2.dll",
                          "msvcp140_atomic_wait.dll", "msvcp140_codecvt_ids.dll", "vcruntime140.dll",
                          "vcruntime140_1.dll", "vcruntime140_threads.dll", "vcomp140.dll"):
@@ -165,9 +168,9 @@ def main() -> None:
         if not (speaker_resources / speaker_manifest["license_file"]).is_file():
             raise RuntimeError("Bundled CAM++ model license is missing")
         # Exercise the packaged interpreter, not the build venv: source-only imports
-        # cannot catch missing native audio dependencies in the actual desktop environment.
+        # cannot catch missing native dependencies in the actual desktop environment.
         subprocess.run([str(python), "-I", "-B", "-c",
-            "import io, ssl, sqlite3, numpy as np, lameenc, soundfile as sf, tokenizers; "
+            "import bz2, io, lzma, ssl, sqlite3, zlib, numpy as np, lameenc, soundfile as sf, tokenizers; "
             "from importlib.metadata import version; "
             "from importlib.util import find_spec; "
             "from nola_translator_engine.backend.app import create_app; "
@@ -180,7 +183,8 @@ def main() -> None:
             "assert sqlite3.connect(':memory:').execute('select 1').fetchone() == (1,); "
             "encoder = lameenc.Encoder(); encoder.set_bit_rate(128); encoder.set_in_sample_rate(24000); encoder.set_channels(1); "
             "encoded = encoder.encode(np.zeros(2400, dtype='<i2').tobytes()) + encoder.flush(); "
-            "decoded, rate = sf.read(io.BytesIO(encoded)); assert rate == 24000 and decoded.size > 0"], check=True)
+            "decoded, rate = sf.read(io.BytesIO(encoded)); assert rate == 24000 and decoded.size > 0"],
+            cwd=staging if smoke_env else None, env=smoke_env, check=True)
         versions = sorted(f"{d.metadata['Name']}=={d.version}"
                           for d in importlib.metadata.distributions(path=[str(site_packages)]))
         digest = hashlib.sha256(json.dumps({"python": sys.version, "dependencies": versions}, sort_keys=True).encode())

@@ -2,7 +2,7 @@ import { audio } from './sound'
 import type { SpeechAdapterContext } from './speech-context'
 
 export async function synthesize(context: SpeechAdapterContext) {
-  const { request, voice, text, base, option, post } = context
+  const { voice, text, base, option, post } = context
   const appid = option('appId')
   if (!appid || !voice) throw new Error('Volcengine needs an App ID and voice type.')
   const result = await (await post(base, {

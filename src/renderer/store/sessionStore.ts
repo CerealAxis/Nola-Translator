@@ -12,7 +12,6 @@ import type {
   EngineChannelEvent,
   EngineEvent,
   EngineProcessState,
-  ResourceSnapshot,
   SessionConfig,
   SessionStatus,
 } from '@/bridge'
@@ -135,6 +134,7 @@ const initialState: SessionState = {
 export const sessionStore = createStore<SessionState>(initialState)
 
 let bridge: NolaBridge | null = null
+let pendingStart: { id: string; cancelled: boolean; sent: boolean } | undefined
 let unsubscribe: (() => void) | null = null
 let unsubscribeMeeting: (() => void) | null = null
 let attachmentVersion = 0
@@ -367,12 +367,25 @@ export async function startSession(config: SessionConfig): Promise<void> {
   // Another press can arrive while the read-only reservation query is in flight.
   if (!['idle', 'error'].includes(sessionStore.getState().status)) throw new Error('上一次会话还没收尾')
 
+  const attempt = { id: crypto.randomUUID(), cancelled: false, sent: false }
+  pendingStart = attempt
   sessionStore.setState({ status: 'starting', pausePending: false, error: null, errorCode: null, errorRequestId: null, missing: null })
+  try {
+    await startPendingSession(bridge, config, attempt)
+  } finally {
+    if (pendingStart === attempt) {
+      pendingStart = undefined
+      if (attempt.cancelled && sessionStore.getState().sessionId === null) sessionStore.setState({ status: 'idle' })
+    }
+  }
+}
 
+async function startPendingSession(currentBridge: NolaBridge, config: SessionConfig, attempt: NonNullable<typeof pendingStart>) {
   // Preflight stays outside the try: its failure means no session started, not an engine fault.
   let missing: MissingResource | null
   try {
-    const snapshot = await bridge.engine.listResources()
+    const snapshot = await currentBridge.engine.listResources()
+    if (attempt.cancelled) return
     let effectiveConfig = resolveSessionModelBindings(config)
     if (!effectiveConfig.s2sModel && (effectiveConfig.recognitionProvider ?? 'local') === 'local') {
       const model = snapshot.resources.find(item => item.resourceId === effectiveConfig.recognitionModelId)
@@ -392,6 +405,7 @@ export async function startSession(config: SessionConfig): Promise<void> {
     missing = findMissingSessionResource(snapshot, effectiveConfig)
     config = effectiveConfig
   } catch (error) {
+    if (attempt.cancelled) return
     if (error instanceof UnsupportedRecognitionLanguageError) {
       sessionStore.setState({ status: 'idle', error: null, errorCode: null, errorRequestId: null })
       throw error
@@ -416,7 +430,12 @@ export async function startSession(config: SessionConfig): Promise<void> {
   }
 
   try {
-    const started = await bridge.engine.startSession(config)
+    attempt.sent = true
+    const started = await currentBridge.engine.startSession(config, attempt.id)
+    if (attempt.cancelled) {
+      await currentBridge.engine.stopSession(started.sessionId).catch(() => {})
+      return
+    }
     pausedAtMs = null
     pausedTotalMs = 0
     sessionStore.setState({
@@ -435,6 +454,7 @@ export async function startSession(config: SessionConfig): Promise<void> {
     })
     startTicker()
   } catch (error) {
+    if (attempt.cancelled) return
     // The session's own failure (bad config, one already running); `engineStatus` is left alone.
     const conflict = isSessionAlreadyRunningError(error)
     sessionStore.setState({
@@ -455,6 +475,13 @@ export async function stopSession(): Promise<void> {
   if (!bridge) throw new Error('initStores 还没注入 bridge')
   const { sessionId, status } = sessionStore.getState()
   if (sessionId === null) {
+    if (pendingStart) {
+      if (pendingStart.cancelled) return
+      pendingStart.cancelled = true
+      sessionStore.setState({ status: 'stopping' })
+      if (pendingStart.sent) await bridge.engine.cancelSessionStart(pendingStart.id)
+      return
+    }
     sessionStore.setState({ status: 'idle' })
     return
   }
@@ -597,6 +624,7 @@ export function attachSessionStore(next: NolaBridge): void {
        * is held, so a late event cannot replace a live session.
        */
       case 'sessionStarted': {
+        if (pendingStart?.cancelled) break
         if (event.meetingId !== undefined) {
           const currentId = sessionStore.getState().sessionId
           if (currentId === null || currentId === event.sessionId) sessionStore.setState({ meetingId: event.meetingId })
@@ -759,6 +787,11 @@ export function attachSessionStore(next: NolaBridge): void {
 
 export function detachSessionStore(): void {
   attachmentVersion++
+  if (pendingStart) {
+    pendingStart.cancelled = true
+    if (pendingStart.sent) void bridge?.engine.cancelSessionStart(pendingStart.id).catch(console.error)
+    pendingStart = undefined
+  }
   unsubscribeMeeting?.()
   unsubscribeMeeting = null
   unsubscribe?.()

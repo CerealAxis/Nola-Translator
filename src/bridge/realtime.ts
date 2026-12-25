@@ -86,11 +86,17 @@ type Running = {
   config: BackendSessionConfig
   settings: AppSettings
   ready?: (value: unknown) => void
+  finish: (force: boolean) => Promise<void>
   finished?: Promise<void>
   events: Promise<void>
 }
 let desktop: Running | undefined
 let browser: Running | undefined
+let desktopStart: { lease: string; abort: AbortController } | undefined
+
+function cancelDesktopStart(lease: string) {
+  if (desktopStart?.lease === lease) desktopStart.abort.abort(new Error('sessionStartCancelled'))
+}
 export function workspaceClock(session?: string) {
   return desktop?.sessionId === session ? desktop?.client.captureClockMs : undefined
 }
@@ -191,18 +197,34 @@ async function overlayConfig(invoke: Invoke, input: unknown): Promise<SessionCon
   }
 }
 
-export function bootRealtime(invoke: Invoke, startOverlay?: (config: SessionConfig) => Promise<unknown>) {
+export function bootRealtime(invoke: Invoke, prepareOverlay?: (config: SessionConfig) => void) {
   const refresh = () => {
     if (desktop || browser || meetingVoices.size) void syncGlossary(invoke).catch(console.error)
   }
   return listening ??= Promise.all([
     listen<Packet>('realtime:socket', ({ payload }) => sockets.get(payload[0])?.receive(payload)),
     listen<string>('realtime:meeting-release', ({ payload }) => { meetingVoices.delete(payload) }),
+    listen<string>('realtime:cancel-start', ({ payload }) => cancelDesktopStart(payload)),
     listen<[string, string, string, unknown[]]>('realtime:request', async ({ payload: [id, lease, channel, args] }) => {
       try {
-        if (channel === 'overlay:start-session' && startOverlay) {
-          const config = await overlayConfig(invoke, args[0])
-          await invoke('realtime:reply', [id, await startOverlay(config)])
+        if (channel === 'overlay:start-session') {
+          const result = await startDesktop(invoke, lease, async signal => {
+            if (!await invoke('realtime:overlay-start-pending', [lease])) throw new Error('sessionStartCancelled')
+            signal.throwIfAborted()
+            const config = await overlayConfig(invoke, args[0])
+            signal.throwIfAborted()
+            prepareOverlay?.(config)
+            return config
+          })
+          let delivered = false
+          try {
+            delivered = Boolean(await invoke('realtime:reply', [id, result]))
+          } finally {
+            const current = desktop
+            if (!delivered && current?.lease === lease) {
+              await current.client.stop().then(() => current.finish(false), () => current.finish(true))
+            }
+          }
           return
         }
         const current = [desktop, browser].find(s => s?.lease === lease)
@@ -244,12 +266,33 @@ async function mapping(client: BackendSession, config: BackendSessionConfig, set
   return mapped
 }
 
-async function start(invoke: Invoke, config: BackendSessionConfig, isBrowser: boolean) {
+async function startDesktop(invoke: Invoke, lease: string, configure: (signal: AbortSignal) => unknown) {
+  if (desktopStart || desktop) throw new Error('sessionAlreadyRunning')
+  const attempt = { lease, abort: new AbortController() }
+  desktopStart = attempt
+  const { signal } = attempt.abort
+  try {
+    const config = await configure(signal)
+    signal.throwIfAborted()
+    const prepared = await storeInvoke('engine:start-session', [config], async (name, data) =>
+      name === 'engine:start-session' ? data[0] : invoke(name, data))
+    signal.throwIfAborted()
+    return await start(invoke, prepared as BackendSessionConfig, false, lease, signal)
+  } catch (error) {
+    signal.throwIfAborted()
+    throw error
+  } finally {
+    desktopStart = undefined
+  }
+}
+
+async function start(invoke: Invoke, config: BackendSessionConfig, isBrowser: boolean, lease: string = crypto.randomUUID(), signal?: AbortSignal) {
   if (isBrowser ? browser : desktop) throw new Error('sessionAlreadyRunning')
   await bootRealtime(invoke)
   const settings = await storeInvoke('app:get-settings', [], invoke) as AppSettings
-  const lease = crypto.randomUUID()
-  const instance = await invoke('realtime:instance', []) as { pid: number; instanceId: string }
+  signal?.throwIfAborted()
+  const instance = await invoke('realtime:instance', [lease]) as { pid: number; instanceId: string }
+  signal?.throwIfAborted()
   const connection: BackendConnection = {
     ...instance,
     open: (kind, hello) => new SessionSocket(invoke, lease, kind, hello),
@@ -302,7 +345,7 @@ async function start(invoke: Invoke, config: BackendSessionConfig, isBrowser: bo
     onLoss: () => { void finish(true).catch(console.error) },
     onClose: () => { void finish(true).catch(console.error) },
   })
-  const current: Running = { lease, client, browser: isBrowser, settings, config, events: Promise.resolve() }
+  const current: Running = { lease, client, browser: isBrowser, settings, config, finish, events: Promise.resolve() }
   if (isBrowser) {
     if (browser) throw new Error('sessionAlreadyRunning')
     browser = current
@@ -310,10 +353,14 @@ async function start(invoke: Invoke, config: BackendSessionConfig, isBrowser: bo
     if (desktop) throw new Error('sessionAlreadyRunning')
     desktop = current
   }
+  const cancelPlaybackPreparation = () => { current.ready?.('sessionStartCancelled') }
+  signal?.addEventListener('abort', cancelPlaybackPreparation, { once: true })
   try {
     const mapped = await mapping(client, config, settings, invoke, isBrowser)
-    current.sessionId = await client.start(mapped)
+    current.sessionId = await client.start(mapped, signal)
+    signal?.throwIfAborted()
     const result = await invoke('realtime:activate', [lease, config.captionsEnabled !== false])
+    signal?.throwIfAborted()
     track(lease, isBrowser ? 'browser-captions' : 'interpretation', async () => {
       await client.stop()
       await current.finished
@@ -321,19 +368,29 @@ async function start(invoke: Invoke, config: BackendSessionConfig, isBrowser: bo
     client.activate()
     return result
   } catch (error) {
+    if (signal?.aborted && current.sessionId) await client.stop().catch(() => {})
     await finish(true).catch(console.error)
     throw error
+  } finally {
+    signal?.removeEventListener('abort', cancelPlaybackPreparation)
   }
 }
 
 export async function realtimeInvoke(channel: string, args: unknown[], invoke: Invoke): Promise<unknown> {
   const label = getCurrentWindow().label
-  if (label === 'overlay' && channel === 'engine:start-session') return invoke('overlay:start-session', [overlayIntent.parse(args[0])])
+  if (channel === 'engine:cancel-session-start') {
+    const lease = z.uuid().parse(args[0])
+    if (label === 'overlay') return invoke('overlay:cancel-start', [lease])
+    if (label === 'main') cancelDesktopStart(lease)
+    return
+  }
+  if (label === 'overlay' && channel === 'engine:start-session') {
+    return invoke('overlay:start-session', [overlayIntent.parse(args[0]), z.uuid().nullish().parse(args[1]) ?? crypto.randomUUID()])
+  }
   if (label !== 'main') return invoke(channel, args)
   const [a, b, c] = args
   if (channel === 'engine:start-session') {
-    const config = await storeInvoke(channel, args, async (name, data) => name === channel ? data[0] : invoke(name, data))
-    return start(invoke, config as BackendSessionConfig, false)
+    return startDesktop(invoke, z.uuid().nullish().parse(b) ?? crypto.randomUUID(), () => a)
   }
   if (channel === 'browser:start') return start(invoke, resolveSessionModelBindings(a as SessionConfig), true)
   const current = channel.startsWith('browser:') || (channel === 'engine:set-session-paused' && browser?.sessionId === a) ? browser : desktop

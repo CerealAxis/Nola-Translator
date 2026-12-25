@@ -3,8 +3,8 @@ import { EmptyState } from '@/components/ui/empty'
 import { HotwordSceneField, TextProcessingSceneField } from '../settings/text-processing/TextProcessingSceneField'
 import { ModelAvailabilityLabel } from '@/features/workspace/ModelAvailabilityLabel'
 import { modelAvailabilityLabel, useGatewaySnapshot } from '@/available-models'
-import { createContext, useContext, useEffect, useMemo, useRef, useState } from 'react'
-import { ActionBarPrimitive, AttachmentPrimitive, BranchPickerPrimitive, ComposerPrimitive, AuiIf, MessagePrimitive, ThreadPrimitive, useAui, useAuiState, useMessageTiming, type ToolCallMessagePart, type ToolCallMessagePartProps } from '@assistant-ui/react'
+import { createContext, useContext, useEffect, useRef, useState } from 'react'
+import { ActionBarPrimitive, AttachmentPrimitive, BranchPickerPrimitive, ComposerPrimitive, MessagePrimitive, ThreadPrimitive, useAui, useAuiState, useMessageTiming, type ToolCallMessagePart, type ToolCallMessagePartProps } from '@assistant-ui/react'
 import { createPortal } from 'react-dom'
 import { Button } from '@/components/ui/button'
 import { NavigationItem } from '@/components/primitives/NavigationItem'
@@ -219,7 +219,6 @@ export function NativeAgentSurface(props: NativeAgentSurfaceProps) {
 
 function NativeConversation(props: NativeAgentSurfaceProps & { memoryOpen: boolean; onMemoryClose: () => void }) {
   const { t } = useI18n()
-  const aui = useAui()
   const empty = useAuiState(s => s.thread.messages.length === 0)
   const threadId = useAuiState(s => s.threads.mainThreadId)
   const [browsing, setBrowsing] = useState(false)

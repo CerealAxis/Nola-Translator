@@ -19,6 +19,102 @@ struct Task {
 type Tasks = Mutex<HashMap<String, Arc<Task>>>;
 static TASKS: LazyLock<Tasks> = LazyLock::new(Default::default);
 
+#[derive(serde::Serialize)]
+struct SpeechSpan {
+    start: f64,
+    end: f64,
+}
+
+fn silence_spans(log: &str, duration: f64) -> Vec<SpeechSpan> {
+    static BOUNDARY: LazyLock<Regex> =
+        LazyLock::new(|| Regex::new(r"silence_(start|end): ([-0-9.]+)").unwrap());
+    let mut spans: Vec<SpeechSpan> = Vec::new();
+    let mut add = |start: &mut f64, end: f64| {
+        let mut push = |start, end| {
+            if let Some(previous) = spans.last_mut() {
+                if end - previous.start < 24. && start - previous.end < 2. {
+                    previous.end = end;
+                    return;
+                }
+            }
+            spans.push(SpeechSpan { start, end });
+        };
+        while end - *start > 24. {
+            push(*start, *start + 20.);
+            *start += 20.;
+        }
+        // Match the 16 kHz sample offsets used by clip().
+        if (end * 16000.).round() > (*start * 16000.).round() {
+            push(*start, end);
+        }
+    };
+    let mut start = 0.;
+    for boundary in BOUNDARY.captures_iter(log) {
+        let Ok(at) = boundary[2].parse::<f64>() else {
+            continue;
+        };
+        let at = at.clamp(0., duration);
+        if &boundary[1] == "start" {
+            add(&mut start, at);
+        } else {
+            start = at;
+        }
+    }
+    add(&mut start, duration);
+    spans
+}
+
+fn adaptive_spans(levels: &[f64], duration: f64) -> Vec<SpeechSpan> {
+    let mut spans = Vec::new();
+    let mut start = None;
+    let mut last = 0;
+    let finish = |spans: &mut Vec<SpeechSpan>, start: Option<usize>, last| {
+        if let Some(start) = start {
+            let start = start as f64 * 0.04;
+            if start < duration {
+                spans.push(SpeechSpan {
+                    start: (start - 0.1).max(0.),
+                    end: (last as f64 * 0.04 + 0.14).min(duration),
+                });
+            }
+        }
+    };
+    for (block, chunk) in levels.chunks(1500).enumerate() {
+        let offset = block * 1500;
+        let mut window = levels[offset.saturating_sub(375)..offset + chunk.len()].to_vec();
+        let percentile = window.len() * 9 / 10;
+        let (_, level, _) = window.select_nth_unstable_by(percentile, f64::total_cmp);
+        let threshold = (-55_f64).max(*level - 13.);
+        for (index, level) in chunk.iter().enumerate() {
+            if *level < threshold {
+                continue;
+            }
+            let i = offset + index;
+            if i - last > 6 {
+                finish(&mut spans, start.take(), last);
+            }
+            let first = *start.get_or_insert(i);
+            if i - first >= 575 {
+                // Cut near an energy minimum when speech has no clear pause.
+                let mut cut = i - 3;
+                for j in i - 125..i - 3 {
+                    if levels[j] < levels[cut] {
+                        cut = j;
+                    }
+                }
+                spans.push(SpeechSpan {
+                    start: (first as f64 * 0.04 - 0.1).max(0.),
+                    end: cut as f64 * 0.04 + 0.02,
+                });
+                start = Some(cut + 3);
+            }
+            last = i;
+        }
+    }
+    finish(&mut spans, start, last);
+    spans
+}
+
 fn open(app: &AppHandle, root: &Path, a: &Value) -> Reply {
     let recording = a["uploadToken"]
         .as_str()
@@ -115,25 +211,27 @@ impl Task {
         cmd.args(args);
         Ok(String::from_utf8_lossy(&self.run(&mut cmd).await?.stderr).into_owned())
     }
-    async fn extract(&self, noise: bool) -> Reply {
-        let filter = if noise {
-            "afftdn,silencedetect=noise=-38dB:d=0.4"
-        } else {
-            "silencedetect=noise=-38dB:d=0.4"
+    async fn extract(&self, mode: &str, noise: bool) -> Reply {
+        let filter = match (mode, noise) {
+            ("silence", true) => Some("afftdn,silencedetect=noise=-38dB:d=0.4"),
+            ("silence", false) => Some("silencedetect=noise=-38dB:d=0.4"),
+            ("waveform" | "adaptive", true) => Some("afftdn"),
+            ("waveform" | "adaptive", false) => None,
+            _ => return Err("VIDEO_INPUT".into()),
         };
-        let mut command = args(&[
-            "-i",
-            &self.source.to_string_lossy(),
-            "-map",
-            "0:a:0",
-            "-af",
-            filter,
-        ]);
+        let mut command = args(&["-i", &self.source.to_string_lossy(), "-map", "0:a:0"]);
+        if let Some(filter) = filter {
+            command.extend(args(&["-af", filter]));
+        }
         command.extend(pcm(16000));
         command.push("source.pcm".into());
         let log = self.ffmpeg(command).await?;
         let file = File::open(self.path("source.pcm")).map_err(err)?;
         let samples = file.metadata().map_err(err)?.len() / 2;
+        let duration = samples as f64 / 16000.;
+        if mode == "silence" {
+            return Ok(json!(silence_spans(&log, duration)));
+        }
         let mut data = BufReader::new(file);
         let mut levels = Vec::new();
         let mut frame = [0u8; 1280];
@@ -146,7 +244,15 @@ impl Task {
                 .sum::<f64>();
             levels.push(10.0 * (energy / (len / 2) as f64 + 1e-9).log10());
         }
-        Ok(json!({"samples":samples,"levels":levels,"log":log}))
+        Ok(if mode == "waveform" {
+            let values: Vec<_> = levels
+                .into_iter()
+                .map(|level| (100. + level).round() as u8)
+                .collect();
+            json!(values)
+        } else {
+            json!(adaptive_spans(&levels, duration))
+        })
     }
     async fn save_recording(&self, root: &Path, input: &Value) -> Reply {
         if self.recording.is_none() {
@@ -488,7 +594,10 @@ pub(super) async fn handle(
         .cloned()
         .ok_or("VIDEO_INPUT")?;
     match channel {
-        "video:extract" => task.extract(*b == true).await,
+        "video:extract" => {
+            let mode = b["mode"].as_str().ok_or("VIDEO_INPUT")?;
+            task.extract(mode, b["noise"] == true).await
+        }
         "video:save-recording" => task.save_recording(root, b).await,
         "video:speaker" => {
             fs::write(task.path("spans.json"), b.to_string()).map_err(err)?;
@@ -504,14 +613,34 @@ pub(super) async fn handle(
             let mut command = task.frame(b)?;
             command.extend(args(&["-f", "null", "-"]));
             let log = task.ffmpeg(command).await?;
-            let dimensions = Regex::new(r"Video:[^\n]*?\b([1-9]\d*)x([1-9]\d*)\b").unwrap();
-            let width = dimensions
+            static DIMENSIONS: LazyLock<Regex> =
+                LazyLock::new(|| Regex::new(r"Video:[^\n]*?\b([1-9]\d*)x([1-9]\d*)\b").unwrap());
+            static DURATION: LazyLock<Regex> =
+                LazyLock::new(|| Regex::new(r"Duration: ([0-9]+):([0-9]+):([0-9.]+)").unwrap());
+            static AUDIO: LazyLock<Regex> =
+                LazyLock::new(|| Regex::new(r"Stream #0:[0-9]+[^\n]*Audio:").unwrap());
+            let width = DIMENSIONS
                 .captures(&log)
                 .and_then(|m| {
                     Some((540. * m[1].parse::<f64>().ok()? / m[2].parse::<f64>().ok()?).round())
                 })
                 .unwrap_or(960.);
-            Ok(json!({"width":width,"log":log}))
+            let duration = DURATION
+                .captures(&log)
+                .and_then(|m| {
+                    let h = m[1].parse::<f64>().ok()?;
+                    let min = m[2].parse::<f64>().ok()?;
+                    let s = m[3].parse::<f64>().ok()?;
+                    Some(h * 3600. + min * 60. + s)
+                })
+                .filter(|duration| duration.is_finite())
+                .unwrap_or_default();
+            Ok(json!({
+                "width": width,
+                "duration": duration,
+                "hasAudio": AUDIO.is_match(&log),
+                "h264": log.contains("Video: h264"),
+            }))
         }
         "video:preview" => tokio::time::timeout(Duration::from_secs(180), task.preview(b))
             .await

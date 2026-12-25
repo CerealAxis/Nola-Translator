@@ -456,6 +456,14 @@ async fn send(req: reqwest::RequestBuilder) -> Reply {
     }
     response.json().await.map_err(|_| "invalidResponse".into())
 }
+
+async fn send_feedback(req: reqwest::RequestBuilder) -> Reply {
+    send(req).await.map_err(|error| match error.as_str() {
+        "accountRequestFailed:429" => "FEEDBACK_RATE_LIMITED".into(),
+        _ => error,
+    })
+}
+
 async fn access_token(app: &AppHandle, refresh: &str) -> Result<String, String> {
     let data = send(
         request(app, "/auth/sessions/current/refresh", true)
@@ -582,16 +590,25 @@ pub async fn handle(app: &AppHandle, ch: &str, args: &[Value]) -> Reply {
     };
     let refresh = session["refreshToken"].as_str();
     if ch.starts_with("nola-account:feedback-") {
-        let token = access_token(app, refresh.ok_or("FEEDBACK_SIGN_IN_REQUIRED")?).await?;
+        let refresh = refresh.ok_or("FEEDBACK_SIGN_IN_REQUIRED")?;
         let client = &app.state::<Desktop>().client;
         let req = match ch {
-            "nola-account:feedback-submit" if a.to_string().len() <= 262144 => {
-                client.post(FEEDBACK).json(a)
+            "nola-account:feedback-submit" => {
+                let body = a.to_string();
+                if body.len() > 262144 {
+                    return Err("FEEDBACK_POST_TOO_LARGE".into());
+                }
+                client
+                    .post(FEEDBACK)
+                    .header("Content-Type", "application/json")
+                    .body(body)
             }
             "nola-account:feedback-mentions" => client.get(FEEDBACK).query(&[("q", key)]),
             _ => return Err("FEEDBACK_INVALID_MEDIA".into()),
         };
-        let response = send(req.bearer_auth(token).timeout(Duration::from_secs(45))).await?;
+        let token = access_token(app, refresh).await?;
+        let response =
+            send_feedback(req.bearer_auth(token).timeout(Duration::from_secs(45))).await?;
         if ch.ends_with("mentions") {
             return Ok(Value::Array(
                 response
@@ -666,6 +683,11 @@ pub async fn handle(app: &AppHandle, ch: &str, args: &[Value]) -> Reply {
             .compare_exchange(0, id, Ordering::SeqCst, Ordering::SeqCst)
             .is_ok()
     {
+        let _ = app.emit_to(
+            "main",
+            "nola-account:changed",
+            [json!({"status":"pending"})],
+        );
         let app = app.clone();
         let action = key.to_owned();
         tauri::async_runtime::spawn(async move {
@@ -743,7 +765,7 @@ pub async fn feedback_upload(
             .ok_or("FEEDBACK_SIGN_IN_REQUIRED")?,
     )
     .await?;
-    let response = send(
+    let response = send_feedback(
         app.state::<Desktop>()
             .client
             .post(FEEDBACK)

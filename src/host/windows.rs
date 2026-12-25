@@ -17,30 +17,15 @@ static SCALE: AtomicU64 = AtomicU64::new(100);
 pub fn refresh_scale(app: &AppHandle) {
     #[cfg(windows)]
     {
-        use std::os::windows::process::CommandExt;
-        let path = std::path::PathBuf::from(std::env::var_os("SystemRoot").unwrap_or_default())
-            .join("System32/reg.exe");
-        if let Ok(output) = std::process::Command::new(path)
-            .args([
-                "query",
-                r"HKCU\Software\Microsoft\Accessibility",
-                "/v",
-                "TextScaleFactor",
-            ])
-            .creation_flags(0x08000000)
-            .output()
-        {
-            let scale = String::from_utf8_lossy(&output.stdout)
-                .split_whitespace()
-                .find_map(|s| {
-                    s.strip_prefix("0x")
-                        .and_then(|n| u64::from_str_radix(n, 16).ok())
-                })
-                .filter(|n| (100..=225).contains(n))
-                .unwrap_or(100);
-            if SCALE.swap(scale, Ordering::SeqCst) != scale {
-                let _ = app.emit("app:system-text-scale-changed", [scale]);
-            }
+        use winreg::{enums::HKEY_CURRENT_USER, RegKey};
+        let scale = RegKey::predef(HKEY_CURRENT_USER)
+            .open_subkey(r"Software\Microsoft\Accessibility")
+            .and_then(|key| key.get_value::<u32, _>("TextScaleFactor"))
+            .ok()
+            .filter(|scale| (100..=225).contains(scale))
+            .map_or(100, u64::from);
+        if SCALE.swap(scale, Ordering::SeqCst) != scale {
+            let _ = app.emit("app:system-text-scale-changed", [scale]);
         }
     }
     #[cfg(not(windows))]
@@ -115,11 +100,12 @@ fn init(app: &AppHandle) -> String {
         "linux"
     };
     let scale = SCALE.load(Ordering::SeqCst);
-    let host = json!({"platform":platform,"systemTextScale":scale,"preferences":settings(app)["appearance"],"theme":settings(app)["theme"],"arch":if cfg!(target_arch="aarch64"){"arm64"}else{"x64"},
+    let settings = settings(app);
+    let host = json!({"platform":platform,"systemTextScale":scale,"preferences":settings["appearance"],"theme":settings["theme"],"arch":if cfg!(target_arch="aarch64"){"arm64"}else{"x64"},
         "macOSMajor":if cfg!(target_os="macos"){std::process::Command::new("sw_vers").arg("-productVersion").output().ok()
             .and_then(|o|String::from_utf8_lossy(&o.stdout).split('.').next()?.parse().ok()).unwrap_or(0)}else{0},
         "XDG_SESSION_TYPE":std::env::var("XDG_SESSION_TYPE").ok(),"WAYLAND_DISPLAY":std::env::var("WAYLAND_DISPLAY").ok()});
-    let theme = match settings(app)["theme"].as_str() {
+    let theme = match settings["theme"].as_str() {
         Some("dark") => "dark",
         Some("light") => "light",
         _ => "system",
@@ -568,7 +554,14 @@ pub async fn handle(w: &WebviewWindow, ch: &str, args: &[Value]) -> Option<Reply
                 ))))
         }
         "overlay:start-session" if w.label() == "overlay" => {
-            return Some(crate::realtime::start_from_overlay(app, a).await);
+            let id = args.get(1).unwrap_or(&Value::Null);
+            return Some(crate::realtime::start_from_overlay(app, a, id).await);
+        }
+        "overlay:cancel-start" if w.label() == "overlay" => {
+            return Some(
+                crate::realtime::cancel_overlay_start(app, a.as_str().unwrap_or_default())
+                    .map(|()| Value::Null),
+            );
         }
         "overlay:show" => {
             ctx.overlay_owns_session

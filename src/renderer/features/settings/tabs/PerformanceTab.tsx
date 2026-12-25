@@ -38,7 +38,7 @@ export function PerformanceTab({ settings }: SettingsPanelProps) {
   const recognitionModel = resources.find(r => r.resourceId === settings.recognition.modelId)
   const recognitionLoader = recognitionModel ? modelEngines(recognitionModel)[0] : undefined
   const localTranslation = settings.translation.provider === 'local'
-  const translationLoader = localTranslation ? translationEngine(compute, adapter, settings.translation.localModelId) : undefined
+  const translationLoader = localTranslation ? translationEngine(adapter) : undefined
   const usesTorch = recognitionLoader === 'pytorch' || translationLoader === 'pytorch'
   const usesLlama = recognitionLoader === 'llama' || translationLoader === 'llama'
   const save = (patch: Partial<ComputeSettings>) => {

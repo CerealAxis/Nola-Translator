@@ -470,6 +470,7 @@ pub async fn backend(
                     .client
                     .put(format!("http://{}/api/v2/gateway/compute", worker.address))
                     .bearer_auth(&worker.token)
+                    .timeout(Duration::from_secs(15))
                     .json(compute),
             )
             .await?;

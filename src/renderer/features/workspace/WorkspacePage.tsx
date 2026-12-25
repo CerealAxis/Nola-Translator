@@ -76,7 +76,7 @@ export function WorkspacePage() {
       notifyWarning(t(errorCopyOf(errorCode, 'stop').message), { supportCode: supportErrorCodeForCause(errorCode) })
     }
   }, [errorCode, errorRequestId, floating.visible, status, t])
-  const active = status === 'running' || status === 'paused' || status === 'stopping'
+  const active = status === 'running' || status === 'paused' || (status === 'stopping' && session.sessionId !== null)
 
   // -- Open the session details dialog ------------------------------------
   const openSetup = useCallback(() => {
@@ -270,13 +270,15 @@ export function WorkspacePage() {
         ) : <CaptionStatus status={status} />}
       </div>
 
-      {active ? timer : !starting && !recovering && (
+      {active ? timer : !recovering && status !== 'stopping' && (
         <footer className="nola-workspace-session-bar justify-end">
-          <WorkspaceToolbar settingsPath={pathOf('overlay')} />
-          {interrupted && lastMeetingIdRef.current && <Button variant="secondary" onClick={viewRecord}>{t('errors.engineLostAction')}</Button>}
-          {interrupted ? <Button disabled={status !== 'idle'} onClick={() => void recover()}>{t('workspace.resume')}</Button>
+          {starting ? <Button variant="secondary" onClick={() => void stop()}>{t('common.cancel')}</Button> : <>
+            <WorkspaceToolbar settingsPath={pathOf('overlay')} />
+            {interrupted && lastMeetingIdRef.current && <Button variant="secondary" onClick={viewRecord}>{t('errors.engineLostAction')}</Button>}
+            {interrupted ? <Button disabled={status !== 'idle'} onClick={() => void recover()}>{t('workspace.resume')}</Button>
             : status === 'error' && session.sessionId ? <Button onClick={() => void stop()}>{t('workspace.end')}</Button>
-            : <Button onClick={openSetup}><RunActionLabel /></Button>}
+              : <Button onClick={openSetup}><RunActionLabel /></Button>}
+          </>}
         </footer>
       )}
 

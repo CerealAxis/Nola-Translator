@@ -17,9 +17,6 @@ rules implemented here:
     leak elapsed real time into the audio timeline and seek/resume creates a
     new anchor (new epoch);
   * continuous resampling via StreamingAudioNormalizer (no per-chunk reset);
-  * Silero 512-sample windows accumulate across network packets with 64
-    sample context carry (same policy as recognition.volume_gate), never
-    zero-padded per packet;
   * buffer budget: 2 s soft warning, 5 s hard limit answered with an
     explicit gap + context reset instead of silent drops;
   * `audio_accepted` ACKs only prove validation and the ingestion watermark,
@@ -41,17 +38,12 @@ import numpy as np
 from numpy.typing import NDArray
 
 from ..audio.resample import (
-    FRAME_SAMPLES,
     TARGET_SAMPLE_RATE,
     AudioFrame,
     StreamingAudioNormalizer,
 )
 
 CANONICAL_SAMPLE_RATE = TARGET_SAMPLE_RATE
-#: Silero v6 window/context at 16 kHz (mirrors recognition.volume_gate).
-VAD_WINDOW_SAMPLES = 512
-VAD_CONTEXT_SAMPLES = 64
-
 #: Buffer budget (doc 11 M03): warn early, hard-cap with an explicit gap.
 BUFFER_WARN_MS = 2_000
 BUFFER_HARD_LIMIT_MS = 5_000
@@ -95,67 +87,6 @@ class InputAudioFrame:
 
 
 @dataclass(frozen=True, slots=True)
-class VadWindow:
-    """One full 512-sample Silero window plus its 64-sample left context.
-
-    `model_input` is shaped (1, 576) exactly like the ONNX session input in
-    recognition.volume_gate; windows never pad partial packets with zeros.
-    """
-
-    #: Canonical 16 kHz sample index of the window's first sample.
-    start_sample: int
-    samples: NDArray[np.float32]
-    context: NDArray[np.float32]
-
-    @property
-    def model_input(self) -> NDArray[np.float32]:
-        return np.concatenate((self.context, self.samples))[None, :]
-
-
-class VadWindowAccumulator:
-    """Carries the sub-window remainder across packets. Equivalent to the
-    `_vad_pending`/`_vad_context` logic inside SileroVadSegmenter, extracted
-    so ingestion can window without loading the ONNX model."""
-
-    def __init__(self) -> None:
-        self._pending = np.empty(0, dtype=np.float32)
-        self._context = np.zeros(VAD_CONTEXT_SAMPLES, dtype=np.float32)
-        self._pending_start = 0
-        self.windows_produced = 0
-
-    def accept(self, samples: NDArray[np.float32], start_sample: int) -> list[VadWindow]:
-        if samples.size == 0:
-            return []
-        if self._pending.size == 0:
-            self._pending_start = start_sample
-        self._pending = np.concatenate((self._pending, samples))
-        windows: list[VadWindow] = []
-        while self._pending.size >= VAD_WINDOW_SAMPLES:
-            window = self._pending[:VAD_WINDOW_SAMPLES]
-            windows.append(
-                VadWindow(
-                    start_sample=self._pending_start,
-                    samples=window.astype(np.float32, copy=True),
-                    context=self._context.copy(),
-                )
-            )
-            self._context = window[-VAD_CONTEXT_SAMPLES:].astype(np.float32, copy=True)
-            self._pending = self._pending[VAD_WINDOW_SAMPLES:]
-            self._pending_start += VAD_WINDOW_SAMPLES
-            self.windows_produced += 1
-        return windows
-
-    @property
-    def remainder(self) -> int:
-        return int(self._pending.size)
-
-    def reset(self) -> None:
-        self._pending = np.empty(0, dtype=np.float32)
-        self._context = np.zeros(VAD_CONTEXT_SAMPLES, dtype=np.float32)
-        self._pending_start = 0
-
-
-@dataclass(frozen=True, slots=True)
 class AudioGapInfo:
     """Domain audio_gap content (contracts.AudioGapPayload-compatible fields;
     lost samples are on the 16 kHz canonical clock)."""
@@ -195,7 +126,6 @@ class IngestOutcome:
     #: Normalized 16 kHz frames produced by this call (also queued for
     #: consume_frames(); inline consumers may use either view).
     frames_produced: int = 0
-    vad_windows_produced: int = 0
     buffered_ms: float = 0.0
 
 
@@ -210,7 +140,6 @@ class _StreamState:
     next_seq: int | None = None
     next_sample_start: int | None = None
     normalizer: StreamingAudioNormalizer = field(init=False)
-    vad: VadWindowAccumulator = field(init=False)
     #: Canonical sample index where the next normalized frame starts.
     canonical_pos: int = field(init=False, default=0)
     #: Bounded seq -> payload digest map for conflicting-retransmit detection.
@@ -222,14 +151,12 @@ class _StreamState:
 
     def __post_init__(self) -> None:
         self.normalizer = StreamingAudioNormalizer(self.format.sample_rate, self.format.channels)
-        self.vad = VadWindowAccumulator()
 
     def reset_context(self) -> None:
-        """Drop resampler/VAD carry and sample-span anchoring after a gap.
+        """Drop resampler carry and sample-span anchoring after a gap.
         `canonical_pos` and `next_seq` advance (they describe what WAS
         ingested), but continuity anchors restart from the next frame."""
         self.normalizer = StreamingAudioNormalizer(self.format.sample_rate, self.format.channels)
-        self.vad = VadWindowAccumulator()
         self.next_sample_start = None
         self.recent_digests.clear()
 
@@ -239,7 +166,7 @@ class BufferOverrunError(RuntimeError):
 
 
 class AudioIngestion:
-    """Validates, normalizes and windows one session's input audio streams.
+    """Validates and normalizes one session's input audio streams.
 
     Thread-safety: accept()/consume_* are guarded by one lock; the blocking
     (realtime=False) mode parks producers on a condition variable until a
@@ -269,7 +196,6 @@ class AudioIngestion:
         self.block_timeout_s = block_timeout_s
         self._streams: dict[str, _StreamState] = {}
         self._frames: list[tuple[str, AudioFrame, int]] = []  # (stream_id, frame, canonical_start)
-        self._windows: list[tuple[str, VadWindow]] = []
         self._buffered_samples = 0
         self._warn_active = False
         self._sealed = False
@@ -293,7 +219,6 @@ class AudioIngestion:
         with self._cv:
             self._streams.clear()
             self._frames.clear()
-            self._windows.clear()
             self._buffered_samples = 0
             self._warn_active = False
             self._sealed = False
@@ -341,7 +266,7 @@ class AudioIngestion:
             self._cv.notify_all()
 
     def rotate_epoch(self, stream_id: str, epoch: int) -> None:
-        """Seek/resume: new anchor on a new epoch. Resets resampler, VAD and
+        """Seek/resume: new anchor on a new epoch. Resets the resampler and
         continuity state; the canonical timeline restarts from 0. Wall-clock
         time elapsed while paused never enters the audio timeline."""
         with self._cv:
@@ -453,16 +378,12 @@ class AudioIngestion:
             else:
                 return self._reject(frame, "sample_overlap")
 
-        # Ingest: continuous resample to 16k mono, then window for Silero.
+        # Ingest: continuous resample to 16k mono.
         samples = self._decode(frame)
         canonical_start = stream.canonical_pos
         produced = stream.normalizer.accept_float32(samples, captured_at_ms=canonical_ms(canonical_start))
-        windows: list[VadWindow] = []
         for audio_frame in produced:
             self._enqueue_locked(stream, audio_frame)
-            windows.extend(stream.vad.accept(audio_frame.samples, stream.canonical_pos - audio_frame.samples.size))
-        for window in windows:
-            self._windows.append((stream.stream_id, window))
 
         stream.next_seq = frame.audio_seq + 1
         stream.next_sample_start = frame.sample_start + frame.sample_count
@@ -480,14 +401,12 @@ class AudioIngestion:
                 ack=self._ack_locked(stream, frame),
                 gap=gap,
                 frames_produced=len(produced),
-                vad_windows_produced=len(windows),
                 buffered_ms=self.buffered_ms,
             )
         return IngestOutcome(
             status="accepted",
             ack=self._ack_locked(stream, frame),
             frames_produced=len(produced),
-            vad_windows_produced=len(windows),
             buffered_ms=self.buffered_ms,
         )
 
@@ -522,7 +441,7 @@ class AudioIngestion:
         self, stream: _StreamState, *, reason: str, input_lost_start: int, input_lost_end: int
     ) -> AudioGapInfo:
         """A lost transport packet is NOT silence: announce audio_gap, drop
-        the resampler/VAD carry and re-anchor on the next frame."""
+        the resampler carry and re-anchor on the next frame."""
         scale = CANONICAL_SAMPLE_RATE / stream.format.sample_rate
         canonical_lost_start = int(round(input_lost_start * scale))
         canonical_lost_end = int(round(input_lost_end * scale))
@@ -573,7 +492,6 @@ class AudioIngestion:
         lost_start = self._frames[0][2] if self._frames else stream.canonical_pos
         lost_end = stream.canonical_pos
         self._frames.clear()
-        self._windows.clear()
         self._buffered_samples = 0
         self._warn_active = False
         stream.reset_context()
@@ -601,7 +519,6 @@ class AudioIngestion:
             ack=outcome.ack,
             gap=gap,
             frames_produced=outcome.frames_produced,
-            vad_windows_produced=outcome.vad_windows_produced,
             buffered_ms=self.buffered_ms,
         )
 
@@ -635,13 +552,6 @@ class AudioIngestion:
     def _check_buffer_warning_locked_for_drain(self) -> None:
         if self._warn_active and self.buffered_ms < self.buffer_warn_ms * 0.75:
             self._warn_active = False
-
-    def consume_vad_windows(self, max_count: int | None = None) -> list[VadWindow]:
-        with self._cv:
-            take = len(self._windows) if max_count is None else min(max_count, len(self._windows))
-            taken = self._windows[:take]
-            del self._windows[:take]
-            return [window for _, window in taken]
 
     # -- pause (cutoff semantics) ----------------------------------------------
 

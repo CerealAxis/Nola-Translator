@@ -11,7 +11,7 @@ use std::{
         atomic::{AtomicU64, Ordering},
         LazyLock,
     },
-    time::Duration,
+    time::{Duration, Instant},
 };
 use tauri::{AppHandle, Emitter, Manager};
 use tokio::{
@@ -51,6 +51,8 @@ struct Session {
 }
 static SESSIONS: LazyLock<Mutex<HashMap<String, Session>>> = LazyLock::new(Default::default);
 static PENDING: LazyLock<std::sync::Mutex<HashMap<String, oneshot::Sender<Reply>>>> =
+    LazyLock::new(Default::default);
+static CANCELLED_OVERLAY_STARTS: LazyLock<std::sync::Mutex<HashMap<String, Instant>>> =
     LazyLock::new(Default::default);
 static REVISION: AtomicU64 = AtomicU64::new(1);
 
@@ -96,31 +98,71 @@ pub(crate) fn warn_archive(app: &AppHandle, reported: &mut bool) {
     }
 }
 async fn request(app: &AppHandle, lease: &str, channel: &str, args: &[Value]) -> Reply {
-    let call = Pending(Uuid::new_v4().to_string());
+    let overlay_start = channel == "overlay:start-session";
+    let id = if overlay_start {
+        lease.to_owned()
+    } else {
+        Uuid::new_v4().to_string()
+    };
     let (tx, rx) = oneshot::channel();
-    PENDING.lock().map_err(err)?.insert(call.0.clone(), tx);
+    {
+        let mut pending = PENDING.lock().map_err(err)?;
+        if pending.contains_key(&id) {
+            return Err("sessionAlreadyRunning".into());
+        }
+        pending.insert(id.clone(), tx);
+    }
+    let call = Pending(id);
     app.emit_to(
         "main",
         "realtime:request",
         json!([call.0, lease, channel, args]),
     )
     .map_err(err)?;
-    timeout(Duration::from_secs(120), rx)
-        .await
-        .map_err(err)?
-        .map_err(err)?
+    match timeout(Duration::from_secs(120), rx).await {
+        Ok(result) => result.map_err(err)?,
+        Err(error) => {
+            if overlay_start {
+                cancel_overlay_start(app, lease)?;
+            }
+            Err(err(error))
+        }
+    }
 }
-pub(crate) async fn start_from_overlay(app: &AppHandle, config: &Value) -> Reply {
+pub(crate) async fn start_from_overlay(app: &AppHandle, config: &Value, id: &Value) -> Reply {
     if !config.is_object() {
         return Err(INVALID.into());
     }
+    let lease = id.as_str().filter(|id| crate::valid_id(id)).ok_or(INVALID)?;
+    if overlay_start_cancelled(lease)? {
+        return Err("sessionStartCancelled".into());
+    }
     request(
         app,
-        "",
+        lease,
         "overlay:start-session",
         std::slice::from_ref(config),
     )
     .await
+}
+
+pub(crate) fn cancel_overlay_start(app: &AppHandle, lease: &str) -> Result<(), String> {
+    if Uuid::parse_str(lease).is_err() {
+        return Err(INVALID.into());
+    }
+    {
+        let mut cancelled = CANCELLED_OVERLAY_STARTS.lock().map_err(err)?;
+        // The cancel IPC can arrive before the start IPC.
+        cancelled.retain(|_, at| at.elapsed() < Duration::from_secs(120));
+        cancelled.insert(lease.to_owned(), Instant::now());
+    }
+    app.emit_to("main", "realtime:cancel-start", lease).map_err(err)
+}
+
+fn overlay_start_cancelled(id: &str) -> Result<bool, String> {
+    Ok(CANCELLED_OVERLAY_STARTS.lock().map_err(err)?
+        .get(id)
+        .is_some_and(|at| at.elapsed() < Duration::from_secs(120)))
 }
 
 pub async fn control(app: &AppHandle, channel: &str, args: &[Value]) -> Reply {
@@ -186,6 +228,9 @@ async fn close(app: &AppHandle, lease: &str, force: bool) -> Reply {
 }
 async fn activate(app: &AppHandle, lease: &str, captions_enabled: bool) -> Reply {
     let mut sessions = SESSIONS.lock().await;
+    if overlay_start_cancelled(lease)? {
+        return Err("sessionStartCancelled".into());
+    }
     let session = sessions.get_mut(lease).ok_or(STALE)?;
     if session.active {
         return Err("sessionAlreadyRunning".into());
@@ -367,8 +412,14 @@ fn headers(
     })
 }
 async fn http(app: &AppHandle, lease: &str, path: &str, body: &Value, config: &Value) -> Reply {
+    let started = Instant::now();
     if path == "/sessions" {
-        return create(app, lease, body.clone(), config).await;
+        let result = create(app, lease, body.clone(), config).await;
+        crate::system::log(app, "realtime.start.create", json!({
+            "requestId":lease, "sessionId":result.as_ref().ok().and_then(|r| r["data"]["session_id"].as_str()),
+            "elapsedMs":started.elapsed().as_millis()
+        }));
+        return result;
     }
     let route = path.strip_prefix('/').ok_or(INVALID)?;
     let method = if body.is_null() {
@@ -406,15 +457,27 @@ async fn http(app: &AppHandle, lease: &str, path: &str, body: &Value, config: &V
     if !body.is_null() {
         req = req.json(body)
     }
-    http_response(req).await
+    let result = http_response(req).await;
+    if body["type"] == "start" {
+        crate::system::log(app, "realtime.start.pipeline", json!({
+            "requestId":lease, "elapsedMs":started.elapsed().as_millis(),
+            "state":result.as_ref().ok().and_then(|r| r["data"]["result_state"].as_str())
+        }));
+    }
+    result
 }
 
 pub async fn handle(app: &AppHandle, channel: &str, args: &[Value]) -> Reply {
     let get = |i: usize| args.get(i).unwrap_or(&Value::Null);
     if channel == "realtime:instance" {
-        return Ok(
-            json!({"instanceId":engine::backend_instance(app).await?,"pid":std::process::id()}),
-        );
+        let started = Instant::now();
+        let instance = engine::backend_instance(app).await;
+        if let Some(lease) = get(0).as_str().filter(|id| crate::valid_id(id)) {
+            crate::system::log(app, "realtime.start.backend", json!({
+                "requestId":lease, "elapsedMs":started.elapsed().as_millis(), "ready":instance.is_ok()
+            }));
+        }
+        return Ok(json!({"instanceId":instance?,"pid":std::process::id()}));
     }
     if channel == "realtime:glossary" {
         let libraries = get(0).as_array().ok_or(INVALID)?;
@@ -431,6 +494,9 @@ pub async fn handle(app: &AppHandle, channel: &str, args: &[Value]) -> Reply {
         .filter(|s| Uuid::parse_str(s).is_ok())
         .ok_or(INVALID)?;
     match channel {
+        "realtime:overlay-start-pending" => Ok(json!(
+            PENDING.lock().map_err(err)?.contains_key(id) && !overlay_start_cancelled(id)?
+        )),
         "realtime:http" => http(app, id, get(1).as_str().ok_or(INVALID)?, get(2), get(3)).await,
         "realtime:input" => input::handle(app, id, get(1), get(2)).await,
         "realtime:activate" => activate(app, id, args.get(1).and_then(Value::as_bool) != Some(false)).await,
@@ -440,15 +506,17 @@ pub async fn handle(app: &AppHandle, channel: &str, args: &[Value]) -> Reply {
             socket::handle(app, channel, id, get(1), get(2)).await
         }
         "realtime:reply" => {
-            if let Some(tx) = PENDING.lock().map_err(err)?.remove(id) {
-                let result = if let Some(error) = get(2).as_str() {
-                    Err(error.into())
-                } else {
-                    Ok(get(1).clone())
-                };
-                let _ = tx.send(result);
-            }
-            Ok(Value::Null)
+            let tx = PENDING.lock().map_err(err)?.remove(id);
+            let cancelled = overlay_start_cancelled(id)?;
+            let result = if cancelled {
+                Err("sessionStartCancelled".into())
+            } else if let Some(error) = get(2).as_str() {
+                Err(error.into())
+            } else {
+                Ok(get(1).clone())
+            };
+            let delivered = tx.is_some_and(|tx| tx.send(result).is_ok());
+            Ok(json!(delivered && !cancelled))
         }
         _ => Err(INVALID.into()),
     }

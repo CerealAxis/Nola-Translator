@@ -25,7 +25,6 @@ export interface MappedBackendSession {
       device_id?: string
       capture_backend: 'device' | 'windows_process_include' | 'windows_process_exclude' | 'virtual_input' | 'browser_tab'
       process_selection_id?: string
-      excluded_process_tree?: number[]
     }
     source_language: string
     target_languages: string[]

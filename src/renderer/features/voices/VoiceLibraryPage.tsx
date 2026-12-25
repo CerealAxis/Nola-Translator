@@ -136,7 +136,6 @@ export function VoiceLibraryPage() {
     try { await action() } catch (cause) { notifyError(text('failed'), { cause, description: ttsFailureReason(language, cause, previewLanguage || undefined) }) } finally { setBusy(false) }
   }
   const designModels = catalog.tts.filter(item => capabilities[item.binding]?.supports.voiceDesign === true)
-  const cloneModels = catalog.tts.filter(item => capabilities[item.binding]?.supports.cloning === true)
   const design = draft?.representations.find(item => item.kind === 'design-recipe')
   const reference = draft?.representations.find(item => item.kind === 'reference-audio')
   const originalDesign = profiles.find(item => item.id === draft?.id)?.representations.find(item => item.kind === 'design-recipe')

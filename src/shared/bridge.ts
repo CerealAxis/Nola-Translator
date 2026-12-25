@@ -157,7 +157,8 @@ export type NolaTranslatorApi = {
     source?: ModelDownloadSource,
   ): Promise<ResourceRecord>
   configureModel(resourceId: string, configuration: ModelConfiguration): Promise<ResourceRecord>
-  startSession(config: SessionConfig): Promise<SessionStartResult>
+  startSession(config: SessionConfig, requestId?: string): Promise<SessionStartResult>
+  cancelSessionStart(requestId: string): Promise<void>
   /**
    * Loads the configured recognition and translation weights and answers when they are resident,
    * which is what "enable captions" means. Preparation reserves the models without opening

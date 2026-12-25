@@ -105,10 +105,11 @@ async fn cable(ch: &str) -> Reply {
         tokio::sync::Mutex::const_new(Vec::new());
     let mut owned = OWNED.lock().await;
     async fn pulse(args: &[&str]) -> Result<String, String> {
-        let result = tokio::process::Command::new("pactl")
-            .args(args)
-            .output()
+        let mut command = tokio::process::Command::new("pactl");
+        command.args(args).kill_on_drop(true);
+        let result = tokio::time::timeout(std::time::Duration::from_secs(15), command.output())
             .await
+            .map_err(|_| "virtualCableInstallFailed")?
             .map_err(|e| e.to_string())?;
         if !result.status.success() {
             return Err("virtualCableInstallFailed".into());

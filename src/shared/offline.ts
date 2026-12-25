@@ -1,5 +1,4 @@
 import { z } from 'zod'
-import type { ModelDownloadSource } from './contracts'
 
 export const offlinePrepareSchema = z.object({
   modelIds: z.array(z.string().min(1).max(256)).max(16),

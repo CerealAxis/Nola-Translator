@@ -21,7 +21,7 @@ dependencies = [
   "onnxruntime==1.23.2; sys_platform != 'win32' or platform_machine != 'AMD64'",
   "onnx==1.23.2",
   "opencv-python-headless==4.11.0.86",
-  "Pillow==12.3.0",
+  "Pillow==13.0.0",
   "fonttools==4.68.0",
   "pypdfium2==5.14.0",
   "pathvalidate==3.3.1",

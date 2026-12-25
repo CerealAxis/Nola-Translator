@@ -3,7 +3,7 @@ import { audio, pcmWav } from './sound'
 import type { SpeechAdapterContext } from './speech-context'
 
 export async function synthesize(context: SpeechAdapterContext) {
-  const { request, model, voice, text, base, post, wav, condition } = context
+  const { request, model, voice, text, base, post, condition } = context
   const response = await post(base + '/audio/speech', {
     model: model.id, input: text, voice: condition?.kind === 'provider-voice' ? { id: voice } : voice, response_format: request.output?.format ?? 'wav',
     ...(request.controls?.instruct ? { instructions: request.controls.instruct } : {}),

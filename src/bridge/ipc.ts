@@ -122,7 +122,7 @@ export async function request(channel: string, ...args: unknown[]) {
   if (channel === 'share:command' || channel === 'obs:configure') return broadcastInvoke(channel, args, call)
   prepareCaptions(channel, args)
   if (channel === 'browser:connection' || channel === 'browser:caption-service') return browserInvoke(channel, args, call)
-  if (channel.startsWith('realtime:') || ['engine:start-session', 'engine:set-session-paused', 'engine:stop-session',
+  if (channel.startsWith('realtime:') || ['engine:start-session', 'engine:cancel-session-start', 'engine:set-session-paused', 'engine:stop-session',
     'engine:control-speech', 'engine:resolve-playback'].includes(channel)) return realtimeInvoke(channel, args, call)
   if (channel.startsWith('meeting-mode:')) return meetingInvoke(channel, args, call)
   if (['model-gateway:probe', 'model-gateway:request', 'model-gateway:stream',
@@ -151,7 +151,7 @@ export async function bootAssistantForMain(host: AssistantHost) {
 }
 
 if (getCurrentWindow().label === 'main') {
-  void bootRealtime(call, config => request('engine:start-session', config)).catch(console.error)
+  void bootRealtime(call, config => prepareCaptions('engine:start-session', [config])).catch(console.error)
   void bootActivity(request).catch(console.error)
   void request('model-gateway:sync').catch(console.error)
   void bootCaptions(call).catch(console.error)

@@ -3,6 +3,7 @@
 import asyncio
 from contextlib import AsyncExitStack, suppress
 from pathlib import Path
+from time import monotonic
 from uuid import uuid4
 
 from ..audio.devices import AudioDeviceUnavailableError
@@ -97,9 +98,16 @@ class RealtimePipelines:
                     payload["audio_ms"] = playback.queued_ms
                 session._log.submit(kind, payload)
             observe = LatencyCapture(emit).observe
-        return await start_desktop_capture(
-            session.config.input, self.ingestion(session), session.epoch, observe=observe,
-        )
+        started = monotonic()
+        try:
+            return await start_desktop_capture(
+                session.config.input, self.ingestion(session), session.epoch, observe=observe,
+            )
+        finally:
+            write_debug("backend", "realtime.start.capture", {
+                "sessionId": str(session.session_id), "backend": session.config.input.capture_backend,
+                "elapsedMs": round((monotonic() - started) * 1000),
+            })
 
     def _prepare_recording(self, session):
         path = session.config.recording_path
@@ -115,7 +123,32 @@ class RealtimePipelines:
             await asyncio.to_thread(recorder.close)
 
     def effect(self, session, command):
-        return asyncio.create_task(self._command(session, command.type))
+        return asyncio.create_task(self._pause(session) if command.type == "pause" else self._command(session, command.type))
+
+    async def _pause(self, session):
+        key = session.session_id
+        try:
+            return await self._command(session, "pause")
+        except Exception as error:
+            self._report(session, error, stage="session")
+            try:
+                async with AsyncExitStack() as cleanup:
+                    cleanup.callback(self.ingestion(session).reset)
+                    cleanup.push_async_callback(self._close_recording, key)
+                    playback = self.playbacks.pop(key, None)
+                    if playback is not None:
+                        cleanup.push_async_callback(playback.close)
+                    capture = self.captures.pop(key, None)
+                    if capture is not None:
+                        cleanup.push_async_callback(capture.stop)
+                    await self._stop(key)
+            except Exception as cleanup_error:
+                log_exception("backend", "realtime.pause.cleanup.failed", cleanup_error, sessionId=str(key))
+            self.provider_connections.pop(key, None)
+            self.reconnected.discard(key)
+            self.translation_contexts.pop(key, None)
+            session._log.submit("error", {"error": session.last_error.model_dump(mode="json")})
+            return "failed"
 
     async def _command(self, session, command):
         key = session.session_id
@@ -131,17 +164,23 @@ class RealtimePipelines:
                 })
             if command == "pause" or (command == "stop" and session.owner == "quick_interpret"
                                       and key in self.captures and key in self.active):
+                task = self.active.get(key)
                 capture = self.captures.get(key)
                 if capture is not None:
                     await capture.stop()
                 self.ingestion(session).seal_input()
-                task = self.active.get(key)
                 if task is not None:
-                    try:
-                        await asyncio.wait_for(task, timeout=15 if command == "stop" else 8)
-                    except TimeoutError:
-                        self._report(session, S2SProtocolError("provider_finish_timeout"))
-                        session._log.submit("error", {"error": session.last_error.model_dump(mode="json")})
+                    _, pending = await asyncio.wait({task}, timeout=15 if command == "stop" else 8)
+                    if pending:
+                        write_debug("backend", "realtime.drain.timeout", {"sessionId": str(key), "command": command})
+                        task.cancel()
+                        result, = await asyncio.gather(task, return_exceptions=True)
+                        if isinstance(result, Exception):
+                            raise result
+                    else:
+                        if task.cancelled():
+                            raise RuntimeError("Realtime pipeline was cancelled before draining")
+                        await task
                 if command == "stop":
                     self.translation_contexts.pop(key, None)
             else:
@@ -237,6 +276,7 @@ class RealtimePipelines:
                         }.get(session.owner),
                     )
                 stage = "asr"
+                started = monotonic()
                 if config.asr_model in ("aliyun", "minimax", "deepseek"):
                     request = MatchRequest(Operation.TRANSCRIBE, model_id=config.asr_model, source_language=session.config.source_language)
                     observations = []
@@ -251,13 +291,16 @@ class RealtimePipelines:
                 else:
                     pipeline = AsrPipeline(session, self.gateway, emit, latency_detection=latency_detection)
                 await pipeline.prepare()
+                write_debug("backend", "realtime.start.asr", {"sessionId": str(key), "elapsedMs": round((monotonic() - started) * 1000)})
                 if config.translation_model and isinstance(self.gateway, ModelGateway):
                     stage = "mt"
+                    started = monotonic()
                     for target in session.config.target_languages:
                         request = MatchRequest(Operation.TRANSLATE, model_id=config.translation_model, target_language=target)
                         if not self.gateway.match(request).entry.configuration.is_cloud:
                             instance, lease, _, _ = await self.gateway.acquire(request)
                             await self.gateway.release(instance, lease)
+                    write_debug("backend", "realtime.start.mt", {"sessionId": str(key), "elapsedMs": round((monotonic() - started) * 1000)})
                 stage = "recording"
                 self._prepare_recording(session)
                 if config.tts_model and playback is None:
@@ -432,27 +475,30 @@ class RealtimePipelines:
                 self.manager.fail_session(session.session_id, session.last_error)
         finally:
             try:
-                await pipeline.close()
+                async with AsyncExitStack() as cleanup:
+                    if capture is not None:
+                        cleanup.callback(self.captures.pop, session.session_id, None)
+                        cleanup.push_async_callback(capture.stop)
+                    if mt is not None:
+                        cleanup.callback(self.desktop_translators.discard, mt)
+                        cleanup.push_async_callback(mt.close)
+                    if provider_context is not None:
+                        cleanup.push_async_callback(provider_context.__aexit__, None, None, None)
+                    await pipeline.close()
             finally:
-                if provider_context is not None:
-                    await provider_context.__aexit__(None, None, None)
-            if mt is not None:
-                self.desktop_translators.discard(mt)
-                await mt.close()
-            if capture is not None:
-                await capture.stop()
-                self.captures.pop(session.session_id, None)
-            if self.active.get(session.session_id) is asyncio.current_task():
-                self.active.pop(session.session_id)
-            if reconnect or session.state in ("closed", "failed"):
-                if not reconnect:
-                    self.provider_connections.pop(session.session_id, None)
-                    self.reconnected.discard(session.session_id)
-                    self.translation_contexts.pop(session.session_id, None)
-                    await self._close_recording(session.session_id)
-                playback = self.playbacks.pop(session.session_id, None)
-                if playback is not None:
-                    await playback.close()
+                if self.active.get(session.session_id) is asyncio.current_task():
+                    self.active.pop(session.session_id)
+                if reconnect or session.state in ("closed", "failed"):
+                    playback = self.playbacks.pop(session.session_id, None)
+                    try:
+                        if not reconnect:
+                            self.provider_connections.pop(session.session_id, None)
+                            self.reconnected.discard(session.session_id)
+                            self.translation_contexts.pop(session.session_id, None)
+                            await self._close_recording(session.session_id)
+                    finally:
+                        if playback is not None:
+                            await playback.close()
         if reconnect and session.state == "recovering":
             ack = await self.manager.command(session.session_id, SessionCommand(
                 command_id=str(uuid4()), type="reset_stream",
@@ -485,7 +531,6 @@ class RealtimePipelines:
                 raise S2SProtocolError("provider_finished_unexpectedly")
             if mt is not None and pending_source:
                 await dispatch_source()
-            ingestion.consume_vad_windows()
             frames = ingestion.consume_frames(1)
             if frames:
                 for frame, start in frames:

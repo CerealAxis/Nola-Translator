@@ -42,7 +42,6 @@ export function OverlayPage() {
   const inheritedAsr = quickGatewayBinding(settings, 'asr')
   const inheritedMt = quickGatewayBinding(settings, 'mt')
   const modelOptions = useModelOptions(inheritedAsr, inheritedMt)
-  const resources = useStore(stores.models, state => state.resources)
   const credentials = useStore(stores.models, state => state.credentials)
   const catalog = useAvailableModels()
   const pendingModels = usePendingModelOptions()

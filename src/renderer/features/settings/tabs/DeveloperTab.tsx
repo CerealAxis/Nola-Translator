@@ -39,7 +39,6 @@ import { RenameDialog } from '../../records/RenameDialog'
 import { SessionSetupDialog } from '../../workspace/SessionSetupDialog'
 import type { SetupDraft } from '../../workspace/SessionSetupDialog'
 import { SessionErrorNotice, StopSessionDialog } from '../../workspace/WorkspaceDialogs'
-import { DEFAULT_COMPUTE_SETTINGS } from '../../../../shared/compute'
 import { ThirdPartyNotices } from '../ThirdPartyNotices'
 import { AppUpdateDialog } from '../AppUpdateNotice'
 import { notifyStartupFailure } from '../StartupFailureNotice'
@@ -362,11 +361,10 @@ function OverlayToastPreviewGroup() {
  * while it is open, so keeping the markup in a shared shape keeps the four rows identical apart
  * from the tone and the footer.
  */
-function DialogTrigger({ label, desc, tone, pending, open, onOpenChange, title, body, confirm, footer }: {
+function DialogTrigger({ label, desc, tone, open, onOpenChange, title, body, confirm, footer }: {
   label: string
   desc: string
   tone: 'default' | 'danger'
-  pending: boolean
   open: boolean
   onOpenChange: (open: boolean) => void
   title: string
@@ -401,10 +399,8 @@ function DialogTrigger({ label, desc, tone, pending, open, onOpenChange, title, 
               <Button
                 variant={tone === 'danger' ? 'danger' : 'default'}
                 size="sm"
-                disabled={pending}
                 onClick={() => onOpenChange(false)}
               >
-                {pending ? <LoaderCircle className="animate-spin" aria-hidden="true" /> : null}
                 {confirm}
               </Button>
             </DialogFooter>
@@ -420,26 +416,7 @@ function DialogGroup() {
   const [confirmOpen, setConfirmOpen] = useState(false)
   const [destructiveOpen, setDestructiveOpen] = useState(false)
   const [pendingOpen, setPendingOpen] = useState(false)
-  const [pending, setPending] = useState(false)
   const [modalOpen, setModalOpen] = useState(false)
-
-  // The pending dialog stays open for the length of the fake work so the confirm button's spinner
-  // is actually on screen long enough to see.
-  const pendingTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
-  useEffect(() => () => {
-    if (pendingTimer.current !== null) clearTimeout(pendingTimer.current)
-  }, [])
-
-  const startPending = useCallback(() => {
-    setPendingOpen(true)
-    setPending(true)
-    if (pendingTimer.current !== null) clearTimeout(pendingTimer.current)
-    pendingTimer.current = setTimeout(() => {
-      pendingTimer.current = null
-      setPending(false)
-      setPendingOpen(false)
-    }, TOAST_UPDATE_MS)
-  }, [])
 
   return (
     <>
@@ -448,7 +425,6 @@ function DialogGroup() {
           label={t('dev.dialogConfirm')}
           desc={t('dev.dialogConfirmDesc')}
           tone="default"
-          pending={false}
           open={confirmOpen}
           onOpenChange={setConfirmOpen}
           title={t('dev.dialogConfirmTitle')}
@@ -459,7 +435,6 @@ function DialogGroup() {
           label={t('dev.dialogDestructive')}
           desc={t('dev.dialogDestructiveDesc')}
           tone="danger"
-          pending={false}
           open={destructiveOpen}
           onOpenChange={setDestructiveOpen}
           title={t('dev.dialogDestructiveTitle')}
@@ -470,19 +445,11 @@ function DialogGroup() {
           label={t('dev.dialogPending')}
           desc={t('dev.dialogPendingDesc')}
           tone="default"
-          pending={pending}
           open={pendingOpen}
-          onOpenChange={(open) => {
-            setPendingOpen(open)
-            if (!open) {
-              if (pendingTimer.current !== null) clearTimeout(pendingTimer.current)
-              pendingTimer.current = null
-              setPending(false)
-            }
-          }}
+          onOpenChange={setPendingOpen}
           title={t('dev.dialogPendingTitle')}
-          body={pending ? t('dev.dialogPendingWorking') : t('dev.dialogPendingBody')}
-          confirm={pending ? t('dev.dialogPendingDone') : t('common.confirm')}
+          body={t('dev.dialogPendingBody')}
+          confirm={t('common.confirm')}
           footer={(
             <Button
               variant="secondary"
@@ -687,7 +654,6 @@ function DialogGalleryGroup() {
         target="en"
         translation={DEMO_MT_RECORD}
         resources={[DEMO_ASR_RECORD, DEMO_MT_RECORD]}
-        compute={DEFAULT_COMPUTE_SETTINGS}
         onChangeModel={inert}
       />
       <StopSessionDialog

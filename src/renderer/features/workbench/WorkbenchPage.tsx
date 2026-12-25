@@ -1,6 +1,6 @@
 import { inferenceGateway } from '@/bridge/model-gateway'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { AssistantRuntimeProvider, SimpleImageAttachmentAdapter, SimpleTextAttachmentAdapter, CompositeAttachmentAdapter, useAui, useAuiState, useAuiEvent, useAssistantInstructions, AuiConfig, Tools, defineToolkit, useRemoteThreadListRuntime } from '@assistant-ui/react'
+import { AssistantRuntimeProvider, SimpleImageAttachmentAdapter, SimpleTextAttachmentAdapter, CompositeAttachmentAdapter, useAuiState, useAuiEvent, useAssistantInstructions, AuiConfig, Tools, defineToolkit, useRemoteThreadListRuntime } from '@assistant-ui/react'
 import { createLocalStorageAdapter } from '@assistant-ui/core/react'
 import { AssistantChatTransport, useChatRuntime } from '@assistant-ui/ai-sdk'
 import { lastAssistantMessageIsCompleteWithToolCalls, lastAssistantMessageIsCompleteWithApprovalResponses } from 'ai'

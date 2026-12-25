@@ -15,7 +15,7 @@ export interface NavigationItemProps {
   animateSelection?: boolean
   submenu?: Pick<NavigationItemProps, 'icon' | 'label' | 'active' | 'onPress' | 'id'>[]
 }
-export function NavigationItem({ id, icon: Icon, label, active = false, onPress, hint, animateSelection, submenu }: NavigationItemProps) {
+export function NavigationItem({ icon: Icon, label, active = false, onPress, hint, animateSelection, submenu }: NavigationItemProps) {
   const reducedMotion = usePrefersReducedMotion()
   const [open, setOpen] = useState(false)
   const button = (

@@ -47,6 +47,18 @@ def wav_header(data_bytes: int, sample_rate: int = TARGET_SAMPLE_RATE, channels:
     )
 
 
+def _capture_pcm16(data: bytes, sample_format: Literal["int16", "float32"], block_align: int) -> bytes:
+    if sample_format == "int16":
+        pcm = data
+    else:
+        values = np.frombuffer(data, dtype="<f4")
+        scaled = np.rint(np.clip(values, -1.0, 1.0) * 32768.0)
+        pcm = np.clip(scaled, -32768, 32767).astype("<i2").tobytes()
+    if len(pcm) % block_align:
+        raise ValueError("captured audio does not contain complete interleaved samples")
+    return pcm
+
+
 class WavRecorder:
     """Writes captured audio as PCM16 WAV and patches the real sizes in on close.
 
@@ -94,14 +106,7 @@ class WavRecorder:
 
     def write_capture(self, data: bytes, sample_format: Literal["int16", "float32"]) -> None:
         """Append one interleaved device chunk without resampling or downmixing it."""
-        if sample_format == "int16":
-            pcm = data
-        else:
-            values = np.frombuffer(data, dtype="<f4")
-            scaled = np.rint(np.clip(values, -1.0, 1.0) * 32768.0)
-            pcm = np.clip(scaled, -32768, 32767).astype("<i2").tobytes()
-        if len(pcm) % self.block_align:
-            raise ValueError("captured audio does not contain complete interleaved samples")
+        pcm = _capture_pcm16(data, sample_format, self.block_align)
         with self._lock:
             if self._file is None:
                 return
@@ -182,15 +187,8 @@ class Mp3Recorder:
         return round(self.samples_written / self.sample_rate * 1000)
 
     def write_capture(self, data: bytes, sample_format: Literal["int16", "float32"]) -> None:
-        if sample_format == "int16":
-            pcm = data
-        else:
-            values = np.frombuffer(data, dtype="<f4")
-            scaled = np.rint(np.clip(values, -1.0, 1.0) * 32768.0)
-            pcm = np.clip(scaled, -32768, 32767).astype("<i2").tobytes()
         block_align = self.channels * 2
-        if len(pcm) % block_align:
-            raise ValueError("captured audio does not contain complete interleaved samples")
+        pcm = _capture_pcm16(data, sample_format, block_align)
         self._write_pcm(pcm, len(pcm) // block_align)
 
     def _write_pcm(self, pcm: bytes, source_samples: int) -> None:

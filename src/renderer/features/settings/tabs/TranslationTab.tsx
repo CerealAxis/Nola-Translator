@@ -52,7 +52,6 @@ export function TextRow({
   label,
   desc,
   placeholder,
-  descriptionTooltip,
   value,
   onCommit,
 }: TextRowProps) {

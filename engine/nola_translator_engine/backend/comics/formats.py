@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 from contextlib import closing
-from hashlib import file_digest
+from hashlib import file_digest, sha256
 import io
 import math
 from pathlib import Path, PurePosixPath, PureWindowsPath
@@ -126,25 +126,41 @@ def epub_entries(archive):
 
 
 def kindle_pages(path, first_frame):
-  data = path.read_bytes()
-  if len(data) < 86 or data[60:68] != b'BOOKMOBI':
-    raise ValueError('unsupportedFormat')
-  count = int.from_bytes(data[76:78], 'big')
-  if count < 2 or count > 65535 or len(data) < 78 + count * 8:
-    raise ValueError('invalidDocument')
-  offsets = [int.from_bytes(data[78 + i * 8:82 + i * 8], 'big') for i in range(count)] + [len(data)]
-  if offsets != sorted(offsets) or offsets[0] < 78 + count * 8:
-    raise ValueError('invalidDocument')
-  header = data[offsets[0]:offsets[1]]
-  if len(header) < 112 or header[16:20] != b'MOBI' or header[12:14] != b'\0\0':
-    raise ValueError('encryptedBook')
-  first = int.from_bytes(header[108:112], 'big')
-  if not 0 < first < count:
-    raise ValueError('unsupportedFormat')
-  for index in range(first, count):
-    raw = data[offsets[index]:offsets[index + 1]]
-    if raw.startswith((b'\xff\xd8\xff', b'\x89PNG', b'GIF8', b'RIFF', b'BM', b'II*\0', b'MM\0*')):
-      yield from image_frames(raw, f'{path.stem}-{index - first + 1:04}.png', first_frame)
+  with path.open('rb') as source:
+    size = source.seek(0, io.SEEK_END)
+    source.seek(0)
+    prefix = source.read(78)
+    if size < 86 or prefix[60:68] != b'BOOKMOBI':
+      raise ValueError('unsupportedFormat')
+    count = int.from_bytes(prefix[76:78], 'big')
+    if count < 2 or size < 78 + count * 8:
+      raise ValueError('invalidDocument')
+    table = source.read(count * 8)
+    if len(table) != count * 8:
+      raise ValueError('invalidDocument')
+    offsets = [int.from_bytes(table[i:i + 4], 'big') for i in range(0, len(table), 8)] + [size]
+    if offsets != sorted(offsets) or offsets[0] < 78 + count * 8:
+      raise ValueError('invalidDocument')
+    source.seek(offsets[0])
+    header = source.read(min(112, offsets[1] - offsets[0]))
+    if len(header) < 112 or header[16:20] != b'MOBI' or header[12:14] != b'\0\0':
+      raise ValueError('encryptedBook')
+    first = int.from_bytes(header[108:112], 'big')
+    if not 0 < first < count:
+      raise ValueError('unsupportedFormat')
+    for index in range(first, count):
+      start = offsets[index]
+      length = offsets[index + 1] - start
+      source.seek(start)
+      magic = source.read(min(length, 4))
+      if magic.startswith((b'\xff\xd8\xff', b'\x89PNG', b'GIF8', b'RIFF', b'BM', b'II*\0', b'MM\0*')):
+        if length > MAX_PAGE_BYTES:
+          raise ValueError('imageTooLarge')
+        source.seek(start)
+        raw = source.read(length)
+        if len(raw) != length:
+          raise ValueError('invalidDocument')
+        yield from image_frames(raw, f'{path.stem}-{index - first + 1:04}.png', first_frame)
 
 
 def read_sources(request):
@@ -167,8 +183,14 @@ def read_sources(request):
   count = 0
   for path in paths:
     suffix = path.suffix.lower()
-    with path.open('rb') as stream:
-      digest = file_digest(stream, 'sha256').hexdigest()
+    with path.open('rb') as source:
+      if suffix in IMAGE_SUFFIXES:
+        data = source.read(MAX_PAGE_BYTES + 1)
+        if len(data) > MAX_PAGE_BYTES:
+          raise ValueError('imageTooLarge')
+        digest = sha256(data).hexdigest()
+      else:
+        digest = file_digest(source, 'sha256').hexdigest()
     if suffix == '.pdf':
       stream = pdf_pages(path, request)
     elif suffix in ('.zip', '.cbz', '.epub'):
@@ -182,7 +204,7 @@ def read_sources(request):
     elif suffix in ('.mobi', '.azw', '.azw3'):
       stream = kindle_pages(path, request.firstFrame)
     elif suffix in IMAGE_SUFFIXES:
-      stream = image_frames(path.read_bytes(), path.name, request.firstFrame)
+      stream = image_frames(data, path.name, request.firstFrame)
     else:
       raise ValueError('unsupportedFormat')
     for index, (name, image) in enumerate(stream):

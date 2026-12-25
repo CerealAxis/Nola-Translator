@@ -5,7 +5,7 @@ import { mimoSynthesisPayload } from './mimo'
 import type { SpeechAdapterContext } from './speech-context'
 
 export async function synthesize(context: SpeechAdapterContext) {
-  const { request, model, voice, base, option, post, wav } = context
+  const { request, model, voice, base, option, post } = context
   const style = [option('style'), option('dialect')].filter(Boolean).join(' ')
   const payload = mimoSynthesisPayload(request, model.id, voice, {
     format: option('format'), instruction: option('seedText').trim(), style,

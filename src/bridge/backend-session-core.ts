@@ -125,14 +125,15 @@ export class BackendSession {
     if (!route.safe) throw new Error('audioDeviceUnavailable')
   }
 
-  async start(mapped: MappedBackendSession, recordingPath?: string): Promise<string> {
+  async start(mapped: MappedBackendSession, signal?: AbortSignal): Promise<string> {
+    signal?.throwIfAborted()
     const pipeline = mapped.config.pipeline
     if (pipeline.kind === 'cascade') {
       this.resourceIds = [pipeline.asr_model, pipeline.translation_model, pipeline.fallback_translation_model, pipeline.tts_model]
         .filter((id): id is string => !!id)
     }
     if (this.closed || this.id) throw new Error('Backend session already used')
-    let input = mapped.config.input
+    const input = mapped.config.input
     let inputCable: string | undefined
     if (input.capture_backend === 'windows_process_exclude') {
       // Windows EXCLUDE_TARGET_PROCESS_TREE includes future renderer and audio utility children.
@@ -143,14 +144,13 @@ export class BackendSession {
       if (!route.safe) throw Object.assign(new Error(route.issues[0]?.code ?? 'process_capture_unavailable'), {
         code: 'systemAudioSpeechUnavailable',
       })
-      input = { ...input, excluded_process_tree: excludedProcessTree }
     } else if (input.capture_backend === 'windows_process_include') {
       const route = z.object({ safe: z.boolean(), issues: z.array(z.object({ code: z.string() })) }).parse(await this.request('/audio/preflight', {
         input_mode: 'process_include', process_selection_id: input.process_selection_id,
       }))
       if (!route.safe) throw Object.assign(new Error('audioDeviceUnavailable'), { backendCode: route.issues[0]?.code })
     } else if (input.capture_backend === 'virtual_input') {
-      const virtualSpeech = input.capture_backend === 'virtual_input' && mapped.config.required_outputs.includes('audio')
+      const virtualSpeech = mapped.config.required_outputs.includes('audio')
       if (virtualSpeech && (!mapped.outputDeviceId || mapped.outputDeviceId === 'default')) throw new Error('audioPlaybackUnavailable')
       const route = z.object({ safe: z.boolean(), feedback_status: z.string().optional(), issues: z.array(z.object({ code: z.string() })).optional(), recording_device_name: z.string().nullish() }).parse(await this.request('/audio/preflight', {
         input_mode: 'virtual_input', input_endpoint_id: input.device_id, speech_output_endpoint_id: mapped.outputDeviceId ?? '',
@@ -162,11 +162,13 @@ export class BackendSession {
       }
       if (route.recording_device_name) inputCable = vbCablePair(route.recording_device_name, 'Output')
     }
+    signal?.throwIfAborted()
     if (mapped.config.required_outputs.includes('audio')) await this.callbacks.preparePlayback?.(inputCable)
+    signal?.throwIfAborted()
     if (this.closed) throw new Error('Backend session closed during start')
     const created = z.object({ session_id: z.uuid() }).parse(await this.request('/sessions', {
       command_id: crypto.randomUUID(), owner: mapped.browserTimeline ? 'browser_captions' : 'quick_interpret',
-      config: { ...mapped.config, input, latency_detection: !mapped.browserTimeline, ...(recordingPath ? { recording_path: recordingPath } : {}) },
+      config: { ...mapped.config, latency_detection: !mapped.browserTimeline },
     }))
     this.id = created.session_id
     if (mapped.browserTimeline) {
@@ -177,18 +179,26 @@ export class BackendSession {
       mapped.config.required_outputs.includes('translated_text'))
     this.s2sAudio = mapped.config.pipeline.kind === 's2s' && mapped.config.required_outputs.includes('audio')
     this.provider = mapped.config.pipeline.kind === 'cascade' ? mapped.config.pipeline.translation_model ?? '' : mapped.config.pipeline.s2s_model
+    const cancel = () => { void this.stop().catch(() => {}) }
+    signal?.addEventListener('abort', cancel, { once: true })
     try {
+      signal?.throwIfAborted()
       if (this.closed) throw new Error('Backend session closed during start')
       await this.connectEvents(created.session_id)
+      signal?.throwIfAborted()
       await this.command('start', 'running')
+      signal?.throwIfAborted()
       if (this.closed) throw new Error('Backend session closed during start')
       if (mapped.config.required_outputs.includes('audio')) {
         await this.connectPlayback(created.session_id)
       }
+      signal?.throwIfAborted()
       return created.session_id
     } catch (error) {
       await this.stop().catch(() => {})
       throw error
+    } finally {
+      signal?.removeEventListener('abort', cancel)
     }
   }
 
@@ -201,24 +211,20 @@ export class BackendSession {
 
   async pause(paused: boolean): Promise<void> {
     if (paused === this.paused) return
+    if (this.browserTimeline) this.resetBrowserInput()
+    await this.command(paused ? 'pause' : 'resume', paused ? 'paused' : 'running')
+    await this.applyPause(paused)
+  }
+
+  private async applyPause(paused: boolean, epoch?: number): Promise<void> {
+    if (paused === this.paused || this.closed || this.stopped || this.stopping) return
+    this.paused = paused
     if (paused) {
       this.timing?.pause()
-      this.fencePlayback(this.s2sAudio)
-    }
-    if (this.browserTimeline) {
-      this.resetBrowserInput()
-      if (!paused) this.inputEpoch += 1
-    }
-    try {
-      await this.command(paused ? 'pause' : 'resume', paused ? 'paused' : 'running')
-      this.paused = paused
-      if (!paused && this.s2sAudio && this.id) await this.restorePlayback(this.id)
-    } catch (error) {
-      if (this.s2sAudio || (paused && this.playback)) {
-        void this.stop().catch(() => {})
-        this.callbacks.onLoss?.()
-      }
-      throw error
+      this.fencePlayback(this.s2sAudio, false)
+    } else {
+      if (this.browserTimeline) this.inputEpoch = epoch ?? this.inputEpoch + 1
+      if (this.s2sAudio && this.id) await this.restorePlayback(this.id)
     }
   }
 
@@ -556,9 +562,14 @@ export class BackendSession {
       return
     }
     if (kind === 'synthesis_state' || kind === 'playback_state') {
-      const { state, job_id, audio_stream_id, claim_id } = z.object({
+      const { state, job_id, audio_stream_id, claim_id, playback_generation } = z.object({
         state: z.string(), job_id: z.string().nullish(), audio_stream_id: z.string().nullish(), claim_id: z.string().nullish(),
+        playback_generation: count.optional(),
       }).parse(payload)
+      if (kind === 'playback_state' && playback_generation !== undefined) {
+        this.playback?.fence(playback_generation)
+        this.playbackGeneration = Math.max(this.playbackGeneration, playback_generation)
+      }
       const job = job_id || audio_stream_id
       const previousBlocked = this.blockedPlayback
       if (job && !this.s2sAudio && (state === 'failed' || state === 'unknown')) this.blockedPlayback = { jobId: job, state }
@@ -597,6 +608,7 @@ export class BackendSession {
         this.notifyStopped()
       }
       else if (state === 'running' || state === 'paused' || state === 'stopping') {
+        if (state !== 'stopping') void this.applyPause(state === 'paused', epoch)
         this.emit({ ...envelope, type: 'status', code: statusCodes[state] })
       }
       return

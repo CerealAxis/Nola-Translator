@@ -1,8 +1,7 @@
-import { supportedRuntimeKinds, type ComputeSettings } from './compute'
+import { supportedRuntimeKinds } from './compute'
 import type { ResourceRecord } from './contracts'
 
 export type InferenceEngine = 'pytorch' | 'llama' | 'crisp' | 'onnx'
-export type TranslationRuntimeKind = 'torch' | 'llama' | 'crisp' | 'onnx'
 /** Compatibility follows the installed format and implemented loader, not the family name. */
 export function modelEngines(model: Pick<ResourceRecord, 'provider'>): InferenceEngine[] {
   if (['crisp-asr', 'crisp-tts', 'crisp-mt'].includes(model.provider)) return ['crisp']
@@ -22,19 +21,10 @@ export function supportsModelRuntime(model: Pick<ResourceRecord, 'provider'>): b
   return !engines.length || engines.some(engine => supportedRuntimeKinds.includes(engine === 'pytorch' ? 'engine' : engine))
 }
 
-export function translationEngine(compute: ComputeSettings, provider?: string, modelId?: string): InferenceEngine {
-  void compute
-  const loader = provider ? modelEngines({ provider })[0] : undefined
-  if (loader) return loader
-  return 'llama'
+export function translationEngine(provider?: string): InferenceEngine {
+  return (provider ? modelEngines({ provider })[0] : undefined) ?? 'llama'
 }
-export function translationRuntimeKind(loader: InferenceEngine): TranslationRuntimeKind {
-  if (loader === 'pytorch') return 'torch'
-  if (loader === 'llama' || loader === 'crisp' || loader === 'onnx') return loader
-  throw new Error(`Unsupported translation loader: ${loader}`)
-}
-export function supportsSelectedEngine(model: Pick<ResourceRecord, 'provider' | 'kind'>, compute: ComputeSettings, modelId?: string): boolean {
-  void compute
-  void modelId
+
+export function supportsSelectedEngine(model: Pick<ResourceRecord, 'provider'>): boolean {
   return modelEngines(model).length > 0
 }

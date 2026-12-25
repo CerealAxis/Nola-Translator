@@ -1,5 +1,5 @@
 import { writeSubtitles } from '../shared/video-subtitles'
-import { segmentCues, splitLongSentence, speechSpans, speechLevels } from '../shared/video-segmentation'
+import { segmentCues, splitLongSentence } from '../shared/video-segmentation'
 import { styledCaptions } from '../shared/video-captions'
 import { admit, videoDigest, type VideoServices } from '../shared/video-review'
 import type { VideoCue, VideoRequest, VideoStage, VideoProgress } from '../shared/video-translation'
@@ -14,8 +14,8 @@ interface MediaServices extends VideoServices {
   checkpoint?(rows: VideoCue[]): Promise<void>
   resume?: VideoCue[]
 }
-interface Analysis { levels: number[]; samples: number; log: string }
-interface Probe { width: number; log: string }
+type SpeechSpan = Pick<VideoCue, 'start' | 'end'>
+interface Probe { width: number; duration: number; hasAudio: boolean; h264: boolean }
 interface Destination { folder?: string; name: string }
 
 async function withTask<T>(invoke: Invoke, hash: MediaSource, signal: AbortSignal, run: (call: <U>(channel: string, data?: unknown) => Promise<U>) => Promise<T>) {
@@ -40,8 +40,8 @@ async function withTask<T>(invoke: Invoke, hash: MediaSource, signal: AbortSigna
 export async function inspectVideo(invoke: Invoke, hash: string, request: VideoRequest, at?: number) {
   return withTask(invoke, hash, AbortSignal.timeout(180000), async call => {
     if (at === undefined) {
-      const { levels } = await call<Analysis>('extract')
-      return { levels: levels.map(value => Math.max(0, Math.round(100 + value))) }
+      const levels = await call<number[]>('extract', { mode: 'waveform' })
+      return { levels }
     }
     const { width } = await call<Probe>('probe', at)
     const active = request.cues.filter(cue => cue.start <= at && cue.end > at).map(cue => ({ ...cue, start: 0, end: 10 }))
@@ -82,8 +82,10 @@ export async function processVideo(request: VideoRequest, hash: MediaSource, des
   return withTask(services.invoke, hash, signal, async call => {
     async function recognize() {
       report('audio')
-      const { log, levels, samples } = await call<Analysis>('extract', options.noise)
-      const spans = options.punct === 'off' ? speechSpans(log, samples / 16000) : speechLevels(levels, samples, 16000)
+      const spans = await call<SpeechSpan[]>('extract', {
+        mode: options.punct === 'off' ? 'silence' : 'adaptive',
+        noise: options.noise,
+      })
       const cues = [...services.resume ?? []]
       let labels: Array<number | null> = []
       const meeting = scenario === 'meeting'
@@ -154,13 +156,10 @@ export async function processVideo(request: VideoRequest, hash: MediaSource, des
     if (!destination) return { cues }
     const { scale, end } = options.dub ? await dub(cues) : { scale: 1, end: 0 }
     report('output')
-    const { log: info, width } = await call<Probe>('probe')
-    const clock = /Duration: (\d+):(\d+):([\d.]+)/.exec(info)
-    const duration = clock ? (Number(clock[1]) * 3600 + Number(clock[2]) * 60 + Number(clock[3])) * scale : 0
-    const hasAudio = /Stream #0:\d+[^\n]*Audio:/.test(info)
+    const { width, duration, hasAudio, h264 } = await call<Probe>('probe')
     const captions = options.embed === 'hard' ? styledCaptions(cues, request, scale, width)
       : writeSubtitles(undefined, cues.map(row => ({ ...row, start: row.start * scale, end: row.end * scale })), options.display, 'srt', options.targetFirst)
-    const path = await call<string | null>('render', { ...destination, ...options, captions, duration, scale, end, hasAudio, h264: /Video: h264/.test(info) })
+    const path = await call<string | null>('render', { ...destination, ...options, captions, duration: duration * scale, scale, end, hasAudio, h264 })
     return path ? { cues, path } : { cues, cancelled: true }
   })
 }
