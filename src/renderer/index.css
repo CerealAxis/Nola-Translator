@@ -4704,26 +4704,6 @@ html[data-screen-window] body, html[data-screen-window] #root {
   @apply type-muted;
 }
 
-html[data-screen-window="true"]:has([data-slot="screen-region-editor"]) .nola-toast-viewport {
-  inset-block-start: var(--space-2);
-  inset-block-end: auto;
-}
-
-html[data-screen-window="true"]:has([data-slot="screen-region-editor"]) .nola-toast {
-  inset-block-start: 0;
-  inset-block-end: auto;
-  transform-origin: top;
-  transform: translateX(var(--toast-swipe-movement-x)) translateY(calc(var(--toast-swipe-movement-y) + var(--toast-index) * var(--nola-toast-peek) + var(--nola-toast-shrink) * var(--nola-toast-height))) scale(var(--nola-toast-scale));
-}
-
-html[data-screen-window="true"]:has([data-slot="screen-region-editor"]) .nola-toast[data-expanded] {
-  transform: translateX(var(--toast-swipe-movement-x)) translateY(calc(var(--toast-offset-y) + var(--toast-index) * var(--nola-toast-gap) + var(--toast-swipe-movement-y)));
-}
-
-html[data-screen-window="true"]:has([data-slot="screen-region-editor"]) .nola-toast:is([data-starting-style], [data-ending-style]:not([data-limited], [data-swipe-direction])) {
-  transform: translateY(-150%);
-}
-
 .screen-overlay {
   position: relative;
   width: 100%;

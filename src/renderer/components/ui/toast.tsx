@@ -82,7 +82,7 @@ interface ToastProviderProps {
   closeLabel?: string
 }
 
-function ToastViewport({ onEmpty, container, closeLabel, undo }: ToastProviderProps & { undo?: boolean }) {
+function ToastViewport({ onEmpty, closeLabel, undo }: ToastProviderProps & { undo?: boolean }) {
   const { t } = useI18n()
   const { toasts } = BaseToast.useToastManager<ToastData>()
   const [focusedToast, setFocusedToast] = useState<string>()
@@ -91,8 +91,8 @@ function ToastViewport({ onEmpty, container, closeLabel, undo }: ToastProviderPr
     if (previousCount.current > 0 && toasts.length === 0) onEmpty?.()
     previousCount.current = toasts.length
   }, [onEmpty, toasts.length])
-  return <BaseToast.Portal container={container}>
-    <BaseToast.Viewport className="nola-toast-viewport z-toast" data-slot="toast-viewport" data-undo={undo || undefined}>
+  return (
+    <BaseToast.Viewport className="relative outline-none" data-slot="toast-viewport" data-undo={undo && toasts.length > 0 ? true : undefined}>
       {toasts.map(toast => <BaseToast.Root key={toast.id} toast={toast} render={<Card size="sm" data-slot="toast" />} className="nola-toast" data-slot="toast" data-type={toast.type ?? 'info'}
         swipeDirection={undo ? [] : undefined}
         {...(focusedToast === toast.id ? { 'aria-hidden': false } : {})}
@@ -122,12 +122,12 @@ function ToastViewport({ onEmpty, container, closeLabel, undo }: ToastProviderPr
         </BaseToast.Content>
       </BaseToast.Root>)}
     </BaseToast.Viewport>
-  </BaseToast.Portal>
+  )
 }
 
 export function ToastProvider(props: ToastProviderProps = {}) {
-  return <>
+  return <BaseToast.Portal container={props.container} className="nola-toast-viewport z-toast">
     <BaseToast.Provider toastManager={manager}><ToastViewport {...props} /></BaseToast.Provider>
-    <BaseToast.Provider toastManager={undoManager} limit={1}><ToastViewport container={props.container} undo /></BaseToast.Provider>
-  </>
+    <BaseToast.Provider toastManager={undoManager} limit={1}><ToastViewport undo /></BaseToast.Provider>
+  </BaseToast.Portal>
 }

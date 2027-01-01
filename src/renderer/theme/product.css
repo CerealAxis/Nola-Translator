@@ -275,16 +275,9 @@
     outline: none;
     pointer-events: none;
   }
-  .nola-toast-viewport[data-undo] {
-    inset: auto auto var(--space-2) var(--space-2);
-  }
-  @media (max-width: 900px) {
-    .nola-toast-viewport[data-undo] {
-      inset: var(--space-2) var(--space-2) auto auto;
-    }
-    .nola-toast-viewport[data-undo] .nola-toast {
-      inset: 0 0 auto auto;
-    }
+  .nola-toast-viewport > [data-undo] {
+    height: var(--toast-frontmost-height, 0px);
+    margin-block-start: var(--section-heading-gap);
   }
   .nola-toast {
     --nola-toast-gap: 12px;
@@ -422,8 +415,8 @@
   }
   @media (max-width: 600px) {
     .nola-toast-viewport {
-      inset: auto 12px 12px;
-      width: auto;
+      inset: auto 12px 12px auto;
+      width: min(420px, calc(100vw - 24px));
     }
     .nola-toast-content {
       align-items: center;
