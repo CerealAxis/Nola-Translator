@@ -28,7 +28,8 @@ import type { RouteId } from '@/bridge'
 export type SettingsTab = 'general' | 'interface' | 'translation' | 'text-processing' | 'prompts' | 'audio' | 'appearance' | 'browser' | 'shortcuts' | 'engine' | 'storage' | 'help' | 'developer'
 
 export type TextProcessingLibrary = 'glossary' | 'preserve-words' | 'subtitle-words'
-export type ModelManagementView = 'sources' | 'search'
+export const modelCategories = ['MT', 'ASR', 'TTS', 'S2S', 'LLM', 'OCR', 'detect', 'inpaint'] as const
+export type ModelManagementView = typeof modelCategories[number]
 
 const ALL_SETTINGS_TABS: readonly SettingsTab[] = [
   'general', 'interface', 'translation', 'text-processing', 'prompts', 'audio', 'appearance', 'browser', 'shortcuts', 'engine', 'storage', 'help', 'developer',
@@ -86,8 +87,8 @@ export const MEETING_READER_PATH = '#/meeting/live'
 export const WORKSPACE_START_PATH = '#/workspace/start'
 export const ONBOARDING_PATH = '#/onboarding'
 
-export function modelManagementPath(view: ModelManagementView = 'sources'): string {
-  return view === 'sources' ? '#/models' : `#/models/${view}`
+export function modelManagementPath(view?: ModelManagementView): string {
+  return !view ? '#/models' : `#/models/${view}`
 }
 
 export function pathOf(route: RouteId, options?: { tab?: SettingsTab | TextProcessingLibrary; id?: string }): string {
@@ -251,12 +252,11 @@ export function parseRoute(hash: string): Route {
       return { route: 'record', id: decoded, path: `#/records/${id}` }
     }
     case 'model-management':
-    case 'models':
+    case 'models': {
       if (segments[1] === 'downloads') return { route: 'downloads', path: pathOf('downloads') }
-      if (segments[1] === 'search') {
-        return { route: 'models', modelManagementView: segments[1], path: modelManagementPath(segments[1]) }
-      }
-      return { route: 'models', path: modelManagementPath() }
+      const view = modelCategories.find(id => id === segments[1])
+      return { route: 'models', modelManagementView: view, path: modelManagementPath(view) }
+    }
     case 'downloads':
       return { route: 'downloads', path: pathOf('downloads') }
     case 'settings': {
@@ -414,7 +414,7 @@ export interface RoutesProps {
 export function Routes({ pages }: RoutesProps): ReactNode {
   const { route, path, modelManagementView } = useRoute()
   const render = pages[route]
-  const loading = route === 'models' && modelManagementView !== 'search' ? <ModelWorkspaceSkeleton /> : <PageLoading />
+  const loading = route === 'models' && modelManagementView ? <ModelWorkspaceSkeleton /> : <PageLoading />
   const content = useRef<HTMLDivElement>(null)
 
   useLayoutEffect(() => {

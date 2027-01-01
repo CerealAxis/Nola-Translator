@@ -123,7 +123,7 @@ export type { CaptionServiceState, SettingsState } from './settingsStore'
 export { meetingsStore } from './meetingStore'
 export type { MeetingsState, MeetingDetail, BatchRemoveResult } from './meetingStore'
 export { modelsStore } from './modelStore'
-export type { ModelsState, HubSearchState, HubKind } from './modelStore'
+export type { ModelsState } from './modelStore'
 export { sessionStore, findMissingResource, MAX_FINALIZED_SEGMENTS, ENGINE_LOST_CODE } from './sessionStore'
 export type { SessionState, EngineStatus, MissingResource } from './sessionStore'
 
@@ -152,8 +152,6 @@ export {
 export {
   loadModels,
   manageResource,
-  searchHub,
-  clearHubSearch,
   setTranslationCredential,
   clearModelsError,
 } from './modelStore'

@@ -8,7 +8,7 @@
 
 import type { ResourceRecord } from '@/bridge'
 import type { MissingResource, SessionState } from '@/store'
-import type { HubHit } from '../models/HubSearchTab'
+import type { HubHit } from './ModelDetailDrawer'
 import type { SetupDraft } from '../workspace/SessionSetupDialog'
 
 export const DEMO_DRAFT: SetupDraft = { title: '' }

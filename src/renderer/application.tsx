@@ -53,7 +53,7 @@ const OnboardingPage = lazy(() => import('./features/onboarding/OnboardingPage')
 export function ApplicationShell({ children, pages = APPLICATION_PAGES }: { children?: ReactNode; pages?: RoutesProps['pages'] }) {
   const navigation = useApplicationNavigation()
   const currentRoute = useRoute()
-  const { route } = currentRoute
+  const { route, modelManagementView } = currentRoute
   const onboarding = route === 'onboarding'
   useLayoutEffect(() => {
     if (route === 'settings') return clearDesktopAppearancePreview
@@ -75,11 +75,14 @@ export function ApplicationShell({ children, pages = APPLICATION_PAGES }: { chil
   const [actions, setActions] = useState<HTMLDivElement | null>(null)
   useEffect(() => { if (active) setOpened(true) }, [active])
   const title = route === 'settings' ? t(ROUTE_TITLES.settings) : navigation.find(item => item.active)?.label ?? t(ROUTE_TITLES[route])
+  const parentPath = route === 'record' ? pathOf('records') : modelManagementView ? pathOf('models') : undefined
+  const modelTitle = modelManagementView && t(`modelWorkspace.${modelManagementView}`)
   const shell = <AppShell navigation={navigation} title={title} className={onboarding ? 'hidden' : active ? 'nola-app-shell--workbench' : ''}
     sidebarContent={active ? <div ref={setSidebar} className="nola-workbench-sidebar-slot" /> : undefined}
-    heading={active ? <div ref={setHeading} /> : route === 'record' ?
-      <Button variant="bare" size="sm" className="nola-no-drag" onClick={() => currentRoute.navigate(pathOf('records'))}>
-        <ArrowLeft />{t('nav.records')}
+    heading={active ? <div ref={setHeading} /> : parentPath ?
+      <Button variant="bare" size="sm" className="nola-no-drag max-w-full" onClick={() => currentRoute.navigate(parentPath)}
+        aria-label={modelTitle ? `${modelTitle} · ${t('suite.back')} ${t('nav.models')}` : undefined}>
+        <ArrowLeft /><span className="truncate">{modelTitle ?? t('nav.records')}</span>
       </Button> : undefined}
     actions={<><StopSharing />{active && <div ref={setActions} className="nola-no-drag" />}</>}>
     <BrowserSubtitles />

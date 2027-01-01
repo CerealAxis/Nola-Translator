@@ -2,7 +2,7 @@ import { supportsModelRuntime } from '../../shared/model-engines'
 import { astrBotSpeechPreset } from '../../shared/astrbot-speech-presets'
 import type { ModelConfiguration } from '../../shared/model-capabilities'
 /**
- * Model domain: resource snapshot + audio devices + Hub search + credentials.
+ * Model domain: resource snapshot + audio devices + credentials.
  *
  * Progress arrives every 200ms, and re-running `listResources()` each time
  * jitters scroll — so a `resourceChanged` record replaces one entry in place.
@@ -13,8 +13,6 @@ import type {
   AudioDevice,
   CredentialProvider,
   HubInspectResult,
-  HubModelSummary,
-  HubSearchResult,
   ResourceRecord,
   ResourceRecordWithRate,
 } from '@/bridge'
@@ -22,22 +20,6 @@ import { createStore, createWriteQueue } from './createStore'
 import { CREDENTIAL_PROVIDERS } from '../../shared/settings'
 import { sourcePreset } from '../../shared/model-workspace'
 import { customCredentialSlot, customModelsOf } from '../../shared/custom-models'
-
-export type HubKind = 'all' | 'asr' | 'mt' | 'quant'
-
-export interface HubSearchState {
-  query: string
-  kind: HubKind
-  /** Repo metadata already filtered down to PyTorch/GGUF formats. */
-  results: HubModelSummary[]
-  /** Candidates fetched before that filter and before pagination. */
-  candidates: number
-  /** The hub answered 429 partway through the deep check. */
-  rateLimited: boolean
-  loading: boolean
-  /** The search itself failed. Zero results with no error means "found 0", not a failure. */
-  failed: boolean
-}
 
 export interface ModelsState {
   storagePath: string
@@ -58,7 +40,6 @@ export interface ModelsState {
   /** Engine handshake, populated by the `ready` event. */
   engineVersion: string | null
   credentials: Readonly<Record<CredentialProvider, boolean>>
-  hub: HubSearchState
 }
 
 const initialState: ModelsState = {
@@ -72,7 +53,6 @@ const initialState: ModelsState = {
   busyIds: [],
   engineVersion: null,
   credentials: { cloud: false, 'fallback-cloud': false, microsoft: false, google: false, 'fallback-google': false, 'aliyun-asr': false, 'minimax-asr': false, 'deepseek-asr': false, 'mimo-tts': false },
-  hub: { query: '', kind: 'asr', results: [], candidates: 0, rateLimited: false, loading: false, failed: false },
 }
 
 export const modelsStore = createStore<ModelsState>(initialState)
@@ -80,7 +60,6 @@ export const modelsStore = createStore<ModelsState>(initialState)
 let bridge: NolaBridge | null = null
 let unsubscribe: (() => void) | null = null
 let busy = new Set<string>()
-let searchGeneration = 0
 const removedResources = new Set<string>()
 const downloadSamples = new Map<string, { at: number; bytes: number; rate?: number }>()
 
@@ -238,33 +217,6 @@ export async function manageResource(
   })
 }
 
-/**
- * Hub metadata search. Only the newest request may write the shared state, but
- * every caller still gets its own return value.
- */
-export async function searchHub(query: string, kind: HubKind, cursor?: string): Promise<HubSearchResult> {
-  if (!bridge) throw new Error('initStores 还没注入 bridge')
-  const generation = ++searchGeneration
-  modelsStore.setState((state) => ({ hub: { ...state.hub, query, kind, loading: true, failed: false } }))
-  try {
-    const result = await bridge.models.searchHuggingFace(query, kind, cursor)
-    if (generation === searchGeneration) modelsStore.setState((state) => ({
-      hub: {
-        ...state.hub,
-        query,
-        kind,
-        results: result.models,
-        candidates: result.candidates,
-        rateLimited: result.rateLimited,
-        loading: false,
-      },
-    }))
-    return result
-  } catch (error) {
-    if (generation === searchGeneration) modelsStore.setState((state) => ({ hub: { ...state.hub, query, kind, loading: false, failed: true } }))
-    throw error
-  }
-}
 
 /**
  * Self-installed model: the engine judges it, registers it and starts the
@@ -313,10 +265,6 @@ export async function loadHubModelCard(repo: string, revision?: string): Promise
   return bridge.models.getHuggingFaceModelCard(repo, revision)
 }
 
-export function clearHubSearch(): void {
-  searchGeneration += 1
-  modelsStore.setState({ hub: { ...initialState.hub } })
-}
 
 export async function setTranslationCredential(
   provider: CredentialProvider,
@@ -388,7 +336,6 @@ export function attachModelsStore(next: NolaBridge): void {
 export function detachModelsStore(): void {
   removedResources.clear()
   downloadSamples.clear()
-  searchGeneration += 1
   unsubscribe?.()
   unsubscribe = null
   bridge = null

@@ -15,7 +15,6 @@ const navigationOrder = [
 const scrollPositions = new Map<string, { main: number; table: number }>()
 let activeTransition: Animation | undefined
 const origins = new Map<string, string>()
-const modelViewOrder = ['sources', 'search']
 
 export function stopRouteTransition(): void {
   activeTransition?.cancel()
@@ -180,7 +179,7 @@ export function changeRoute(
   }
   const rank = (route: Route) => {
     if (route.tab && previous.tab && next.tab) return settingsOrder.indexOf(route.tab)
-    if (previous.route === 'models' && next.route === 'models') return modelViewOrder.indexOf(route.modelManagementView ?? 'sources')
+    if (previous.route === 'models' && next.route === 'models') return route.modelManagementView ? 1 : 0
     return navigationOrder.indexOf(section(route))
   }
   transitionPage(previous.path === next.path ? undefined : style, pop || (!push && rank(next) < rank(previous)), commit)
