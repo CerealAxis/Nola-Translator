@@ -1,0 +1,19 @@
+{
+  "source": "https://github.com/HIllya51/LunaTranslator",
+  "revision": "31b502ebf34c35d27276a3d5aaf58ca7b45f0f3b",
+  "minhookRevision": "8af6b4acae5a9388fd742b56fa79ece89d96f823",
+  "uchardetRevision": "06029ec3340cdf6bf9a6a537dafb3f39eda0560e",
+  "files": {
+    "LunaHook32.dll": "5988667430b2c7b388b6f8073d3d4bde9ad928854e9b4067aebc2e35b75cf311",
+    "LunaHook64.dll": "8414931c1db9bf755847e5c0af12b4e416636a92746f75b6581215a9288ef081",
+    "LunaHost32.dll": "451b9da18d68702f5a4f301aeabefc78f1febb7405607557f0b2b3dc89725a60",
+    "LunaHost64.dll": "5492ec1f60a2a9697f573e8443accf33eecb1f37787a5b7ae189406b2b33f107",
+    "licenses/LunaTranslator-GPL-3.0.txt": "230184f60bae2feaf244f10a8bac053c8ff33a183bcc365b4d8b876d2b7f4809",
+    "licenses/MinHook-BSD.txt": "4f21f857550d7be854da6ea5f2da4e6775ca4e3fbb535e4f3d961c47d0bf3335",
+    "licenses/uchardet-MPL-1.1.txt": "b7b41e9ad6047e5ffa72b0485e9c8c9f6ab7c96d907cded9dde26dbea155715a",
+    "sources/LunaTranslator-native-source.zip": "387ace8e64c10251c3e6c935aead1017b955d3c9dd14b31cf1e72b6af77d24e0",
+    "sources/MinHook-source.zip": "a439dc17aba7db95e5673b2c3137e85174aa278b63f5853788cdf814fd1ab5ff",
+    "sources/uchardet-patched-source.zip": "0a8afcd0ca171712d89a541fa29fcf157ec7a2453a954837ab3f472b08bdda02",
+    "sources/build-game-hook.ps1": "9965f548f176035b4676a75d2574f408210281b2c05cba66123d26911518fd19"
+  }
+}

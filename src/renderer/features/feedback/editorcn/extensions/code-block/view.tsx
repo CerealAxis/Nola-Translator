@@ -14,7 +14,7 @@ import {
   Copy,
   Ellipsis,
   Search,
-  Sparkles,
+  IndentIncrease,
   WrapText,
 } from "lucide-react";
 import {
@@ -545,7 +545,7 @@ export const CodeBlockView = ({
     ...(editable && canFormat(language)
       ? [
           {
-            icon: <Sparkles />,
+            icon: <IndentIncrease />,
             id: "format",
             label: labels.formatCode,
             onSelect: format,

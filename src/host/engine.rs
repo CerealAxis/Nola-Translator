@@ -295,9 +295,18 @@ pub async fn handle(app: &AppHandle, ch: &str, args: &[Value]) -> Reply {
     let a = args.first().unwrap_or(&Value::Null);
     let b = args.get(1);
     let c = args.get(2);
+    if ch == "engine:list-devices" {
+        let (devices, processes) = tokio::join!(
+            engine.request("listDevices", json!({}), "devices"),
+            list_process_audio_sources(app),
+        );
+        let mut event = devices?;
+        let endpoints = event["devices"].as_array_mut().ok_or("invalidMessage")?;
+        endpoints.extend(processes.unwrap_or_default());
+        return Ok(event["devices"].take());
+    }
     let (cmd, body, expected) = match ch {
         "engine:ensure-ready" => return Ok(json!("ready")),
-        "engine:list-devices" => ("listDevices", json!({}), "devices"),
         "engine:list-compute-devices" => ("listComputeDevices", json!({}), "computeDevices"),
         "engine:list-resources" => ("listResources", json!({}), "resources"),
         "engine:manage-resource" => {
@@ -380,10 +389,29 @@ pub async fn handle(app: &AppHandle, ch: &str, args: &[Value]) -> Reply {
         }
     }
     match expected {
-        "devices" => Ok(event["devices"].take()),
         "resourceActionResult" => Ok(event["resource"].take()),
         _ => Ok(event),
     }
+}
+
+async fn list_process_audio_sources(app: &AppHandle) -> Result<Vec<Value>, String> {
+    let request = backend(app, reqwest::Method::GET, "audio/processes").await?;
+    let body = response(request.timeout(Duration::from_secs(5))).await?;
+    let processes = body["processes"].as_array().ok_or("invalidMessage")?;
+    Ok(processes
+        .iter()
+        .filter_map(|process| {
+            let token = process["selection_id"].as_str()?;
+            let name = process["name"].as_str()?;
+            let pid = process["pid"].as_u64()?;
+            Some(json!({
+                "deviceId": format!("process:{token}"),
+                "kind": "processAudio",
+                "name": format!("{name} ({pid})"),
+                "isDefault": false,
+            }))
+        })
+        .collect())
 }
 
 pub(crate) static COMPUTE_REVISION: AtomicU64 = AtomicU64::new(1);

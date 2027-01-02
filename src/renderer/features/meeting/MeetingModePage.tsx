@@ -122,6 +122,14 @@ export function useMeetingTranslation(surface: MeetingSurface = 'meeting', enabl
   useEffect(() => {
     if (api && enabled) void refresh()
   }, [api, enabled, refresh])
+  useEffect(() => {
+    if (!api || !enabled || mode.offline || !mode.downlinkEnabled || !mode.applicationId || running) return
+    // Keep the selected process token alive while the user sets up the other devices.
+    const timer = window.setInterval(() => {
+      void actions.models.probeAudioDevices().catch(() => undefined)
+    }, 60_000)
+    return () => window.clearInterval(timer)
+  }, [api, enabled, mode.offline, mode.downlinkEnabled, mode.applicationId, running])
   const { installLabel, canInstall, installing, install } = useVirtualCableInstaller()
   const cables = meetingCables(devices)
   const selectedCable = cables.find(pair => pair.playback.deviceId === mode.uplinkOutputId)
@@ -213,12 +221,12 @@ export function useMeetingTranslation(surface: MeetingSurface = 'meeting', enabl
         onOpenChange={open => { if (open && deviceState !== 'loading') void refresh() }} />
     </Field>
   const deviceSelect = (key: DeviceField) => select(key, deviceLabels[key], routes[key].some(device => device.deviceId === mode[key]) ? mode[key] : '',
-    [{ value: '', label: t('meeting.select'), isDisabled: true }, ...routes[key].map(device => ({
+    [{ value: '', label: t(key === 'microphoneId' ? 'meeting.microphoneRequired' : 'meeting.outputRequired'), isDisabled: true }, ...routes[key].map(device => ({
       value: device.deviceId, label: device.name,
     }))], value => change(key, value))
 
   const inputSourceOptions: PickerOption[] = [
-    { value: '', label: t('meeting.select'), isDisabled: true },
+    { value: '', label: t('session.selectProcess'), isDisabled: true },
     ...applications.map(device => ({ value: device.deviceId, label: device.name })),
   ]
 

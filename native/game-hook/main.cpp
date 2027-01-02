@@ -6,6 +6,7 @@
 #include <mutex>
 #include <sstream>
 #include <cassert>
+#include <type_traits>
 
 // LunaHost ABI at LunaTranslator revision 31b502ebf34c35d27276a3d5aaf58ca7b45f0f3b.
 struct ThreadParam { DWORD processId; uint64_t addr, ctx, ctx2; };
@@ -99,9 +100,57 @@ static wchar_t *i18n(const wchar_t *key) {
 }
 static void emulator(const wchar_t *, const wchar_t *, const wchar_t *) {}
 
+struct LunaHostApi {
+    void (*start)(decltype(&connected), decltype(&disconnected), decltype(&created),
+                  decltype(&removed), decltype(&text), decltype(&info), decltype(&inserted),
+                  decltype(&embed), decltype(&i18n), decltype(&emulator));
+    void (*connect)(DWORD);
+    void (*detach)(DWORD);
+    bool (*needsInject)(DWORD);
+    void (*settings)(int, int, int, int, bool);
+    void (*insertHook)(DWORD, const wchar_t *);
+    void (*useEmbed)(ThreadParam, bool);
+    void (*respond)(ThreadParam, LPCWSTR, LPCWSTR);
+    void (*configure)(DWORD, UINT32, UINT8, bool, wchar_t *, int, bool, bool, bool, float, bool, LPCWSTR);
+    decltype(allocateHostString) allocString;
+};
+
+static std::filesystem::path helperDirectory() {
+    wchar_t path[32768];
+    const auto length = GetModuleFileNameW(nullptr, path, _countof(path));
+    if (!length || length == _countof(path)) return {};
+    return std::filesystem::path(path).parent_path();
+}
+
+static bool loadLunaHost(const std::filesystem::path &root, LunaHostApi &api) {
+    if (root.empty()) return false;
+    const auto name = sizeof(void *) == 8 ? L"LunaHost64.dll" : L"LunaHost32.dll";
+    const auto host = LoadLibraryExW((root / name).c_str(), nullptr,
+                                    LOAD_LIBRARY_SEARCH_DLL_LOAD_DIR | LOAD_LIBRARY_SEARCH_SYSTEM32);
+    if (!host) return false;
+    auto bind = [host](auto &function, const char *symbol) {
+        function = reinterpret_cast<std::remove_reference_t<decltype(function)>>(GetProcAddress(host, symbol));
+        return function != nullptr;
+    };
+    const bool ready = bind(api.start, "Luna_Start")
+        && bind(api.connect, "Luna_ConnectProcess")
+        && bind(api.detach, "Luna_DetachProcess")
+        && bind(api.needsInject, "Luna_CheckIfNeedInject")
+        && bind(api.settings, "Luna_Settings")
+        && bind(api.insertHook, "Luna_InsertHookCode")
+        && bind(api.useEmbed, "Luna_UseEmbed")
+        && bind(api.respond, "Luna_EmbedCallback")
+        && bind(api.configure, "Luna_SettingsEx")
+        && bind(api.allocString, "Luna_AllocString");
+    if (!ready) FreeLibrary(host);
+    return ready;
+}
+
 int wmain(int argc, wchar_t **argv) {
     if (argc == 2 && std::wstring(argv[1]) == L"--self-test") {
         if (quote("a\n\"\\") != "\"a\\u000a\\\"\\\\\"" || wide(utf8(L"日本語")) != L"日本語") return 1;
+        LunaHostApi api{};
+        if (!loadLunaHost(helperDirectory(), api)) { error("hookUnavailable"); return 4; }
         emit("\"type\":\"selfTest\",\"ok\":true"); return 0;
     }
     if (argc < 3) return 2;
@@ -123,29 +172,18 @@ int wmain(int argc, wchar_t **argv) {
     if ((argc != 5 && argc != 6) || std::wstring(argv[1]) != L"--attach" || targetPid != wcstoul(argv[3], nullptr, 10) || startTime != _wcstoui64(argv[4], nullptr, 10) || target64 != (sizeof(void *) == 8)) { CloseHandle(process); error("targetChanged"); return 3; }
     const std::wstring encoding = argc == 6 ? argv[5] : L"932";
     if (encoding != L"932" && encoding != L"936" && encoding != L"950" && encoding != L"65001") { CloseHandle(process); error("unsupportedHookCodePage"); return 3; }
-    wchar_t self[32768]; GetModuleFileNameW(nullptr, self, 32768);
-    auto root = std::filesystem::path(self).parent_path();
-    const wchar_t *hostName = sizeof(void *) == 8 ? L"LunaHost64.dll" : L"LunaHost32.dll";
+    const auto root = helperDirectory();
     const wchar_t *hookName = sizeof(void *) == 8 ? L"LunaHook64.dll" : L"LunaHook32.dll";
-    HMODULE host = LoadLibraryExW((root / hostName).c_str(), nullptr, LOAD_LIBRARY_SEARCH_DLL_LOAD_DIR | LOAD_LIBRARY_SEARCH_SYSTEM32);
-    if (!host) { CloseHandle(process); error("hookUnavailable"); return 4; }
-    auto start = reinterpret_cast<void (*)(decltype(&connected), decltype(&disconnected), decltype(&created), decltype(&removed), decltype(&text), decltype(&info), decltype(&inserted), decltype(&embed), decltype(&i18n), decltype(&emulator))>(GetProcAddress(host, "Luna_Start"));
-    auto connect = reinterpret_cast<void (*)(DWORD)>(GetProcAddress(host, "Luna_ConnectProcess"));
-    auto detach = reinterpret_cast<void (*)(DWORD)>(GetProcAddress(host, "Luna_DetachProcess"));
-    auto needsInject = reinterpret_cast<bool (*)(DWORD)>(GetProcAddress(host, "Luna_CheckIfNeedInject"));
-    auto settings = reinterpret_cast<void (*)(int,int,int,int,bool)>(GetProcAddress(host, "Luna_Settings"));
-    insertHook = reinterpret_cast<void (*)(DWORD,const wchar_t *)>(GetProcAddress(host, "Luna_InsertHookCode"));
-    auto useEmbed = reinterpret_cast<void (*)(ThreadParam,bool)>(GetProcAddress(host, "Luna_UseEmbed"));
-    auto respond = reinterpret_cast<void (*)(ThreadParam,LPCWSTR,LPCWSTR)>(GetProcAddress(host, "Luna_EmbedCallback"));
-    auto configure = reinterpret_cast<void (*)(DWORD,UINT32,UINT8,bool,wchar_t*,int,bool,bool,bool,float,bool,LPCWSTR)>(GetProcAddress(host, "Luna_SettingsEx"));
-    allocateHostString = reinterpret_cast<decltype(allocateHostString)>(GetProcAddress(host, "Luna_AllocString"));
-    if (!allocateHostString || !useEmbed || !respond || !configure || !start || !connect || !detach || !needsInject || !settings || !insertHook) { error("hookUnavailable"); CloseHandle(process); return 4; }
-    start(connected, disconnected, created, removed, text, info, inserted, embed, i18n, emulator);
-    settings(100, std::stoi(encoding), 16384, 16384, true);
-    connect(targetPid);
-    if (needsInject(targetPid)) {
+    LunaHostApi api{};
+    if (!loadLunaHost(root, api)) { error("hookUnavailable"); CloseHandle(process); return 4; }
+    allocateHostString = api.allocString;
+    insertHook = api.insertHook;
+    api.start(connected, disconnected, created, removed, text, info, inserted, embed, i18n, emulator);
+    api.settings(100, std::stoi(encoding), 16384, 16384, true);
+    api.connect(targetPid);
+    if (api.needsInject(targetPid)) {
         HANDLE injectable = OpenProcess(PROCESS_CREATE_THREAD | PROCESS_QUERY_INFORMATION | PROCESS_VM_OPERATION | PROCESS_VM_WRITE | PROCESS_VM_READ, FALSE, targetPid);
-        if (!injectable) { error("permissionDenied"); detach(targetPid); CloseHandle(process); return 5; }
+        if (!injectable) { error("permissionDenied"); api.detach(targetPid); CloseHandle(process); return 5; }
         const std::wstring path = (root / hookName).wstring();
         const size_t bytes = (path.size() + 1) * sizeof(wchar_t);
         void *remote = VirtualAllocEx(injectable, nullptr, bytes, MEM_COMMIT | MEM_RESERVE, PAGE_READWRITE);
@@ -156,7 +194,7 @@ int wmain(int argc, wchar_t **argv) {
         // A timed-out loader may still read its argument; never free it underneath that thread.
         if (remote && (!thread || completed)) VirtualFreeEx(injectable, remote, 0, MEM_RELEASE);
         if (thread) CloseHandle(thread); CloseHandle(injectable);
-        if (!completed || !loaded) { error(thread && !completed ? "injectionTimeout" : "injectionFailed"); detach(targetPid); CloseHandle(process); return 5; }
+        if (!completed || !loaded) { error(thread && !completed ? "injectionTimeout" : "injectionFailed"); api.detach(targetPid); CloseHandle(process); return 5; }
     }
     unsigned mode = 0, scale = 100, charset = 0, clear = 0;
     std::wstring font;
@@ -200,11 +238,11 @@ int wmain(int argc, wchar_t **argv) {
             auto wait = strtoul(command.substr(7, sep - 7).c_str(), nullptr, 10);
             std::lock_guard<std::mutex> lock(embedMutex);
             if (wait > 3000 || (!id.empty() && !capable.count(id))) { error("threadUnavailable"); continue; }
-            if (capable.count(enabled)) useEmbed(capable.at(enabled), false);
+            if (capable.count(enabled)) api.useEmbed(capable.at(enabled), false);
             enabled = id; token.clear(); waitMs = wait;
             if (!id.empty()) {
-                configure(targetPid, wait, static_cast<UINT8>(charset), charset != 0, font.data(), mode, true, clear != 0, scale != 100, scale / 100.f, false, L"");
-                useEmbed(capable.at(id), true);
+                api.configure(targetPid, wait, static_cast<UINT8>(charset), charset != 0, font.data(), mode, true, clear != 0, scale != 100, scale / 100.f, false, L"");
+                api.useEmbed(capable.at(id), true);
             }
         } else if (command.rfind("reply\t", 0) == 0) {
             auto sep = command.find('\t', 6);
@@ -213,12 +251,12 @@ int wmain(int argc, wchar_t **argv) {
             if (command.substr(6, sep - 6) != token || GetTickCount64() >= deadline || !capable.count(enabled)) continue;
             auto translation = decodeHex(command.substr(sep + 1));
             if (!translation.empty() && translation.size() < 1000 && translation.find(L'\0') == std::wstring::npos)
-                respond(capable.at(enabled), original.c_str(), translation.c_str());
+                api.respond(capable.at(enabled), original.c_str(), translation.c_str());
             token.clear();
         }
     }
     cancelled = true; if (search.joinable()) search.join();
-    detach(targetPid); CloseHandle(process);
+    api.detach(targetPid); CloseHandle(process);
     // LunaHost owns callback threads until process exit; unloading it can race those callbacks.
     return 0;
 }

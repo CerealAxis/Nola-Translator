@@ -142,6 +142,7 @@ def retry_tts_on_cpu(request, model_dir=None):
     env = {key: os.environ[key] for key in (
         'SystemRoot', 'WINDIR', 'PATH', 'TEMP', 'TMP', 'TMPDIR',
         'NOLA_TRANSLATOR_MODEL_DIR', 'NOLA_TRANSLATOR_LLAMA_DIR', 'NOLA_TEXT_PROCESSING_PATH',
+        'NOLA_BUNDLED_PYTHON_COMPONENTS',
     ) if key in os.environ}
     env.update(HF_HUB_OFFLINE='1', TRANSFORMERS_OFFLINE='1', PYTHONIOENCODING='utf-8')
     if model_dir is not None:

@@ -2,6 +2,8 @@ import type { ResourceRecord } from '../../../../shared/contracts'
 import { modelEngines, type InferenceEngine } from '../../../../shared/model-engines'
 import { visualModelName, visualSeriesOf } from '../visual-model-display'
 import { FAMILY_NAMES, familyOf } from '../modelFamily'
+import { localSeriesName, modelWorkspaceText } from './preview-copy'
+import type { UiLanguage } from '../../../../shared/languages'
 
 const categories = {
   recognitionModel: 'ASR',
@@ -28,6 +30,16 @@ export const engineNames: Record<Engine, string> = {
 }
 
 const familyOrder: Readonly<Record<string, number>> = { hymt3: 0, hymt2: 1, index: 2 }
+
+export function matchingRecords(family: PreviewFamily, language: UiLanguage, query: string) {
+  const matches = (value: string) => value.toLowerCase().includes(query)
+  if (!query || [localSeriesName(language, family.name), family.category,
+    modelWorkspaceText(language, family.category)].some(matches)) return family.records
+  return family.records.filter(record => {
+    const engine = previewEngine(record)
+    return matches(record.name) || matches(record.resourceId) || !!engine && matches(engineNames[engine])
+  })
+}
 
 export function isLocalDownloadActive(record: ResourceRecord) {
   return (record.state === 'running' || record.state === 'paused' || record.state === 'cancelling')

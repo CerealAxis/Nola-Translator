@@ -59,8 +59,11 @@ if (['build', 'dev'].includes(args[0])) {
     prepare('scripts/build-game-easyrpg.mjs', ['game-easyrpg/Launcher.exe', 'game-easyrpg/download.json'],
       'src/host/game/offline_launcher.rs')
     prepare('scripts/build-game-rgss.mjs', ['game-rgss/mkxp-z.i686.exe', 'game-rgss/download.json'])
+    const hookPrebuilt = 'native/game-hook/prebuilt/'
+    const hookPin = require('../' + hookPrebuilt + 'manifest.json')
     prepare('scripts/build-game-hook.ps1', 'game-hook/manifest.json',
-      'native/game-hook/main.cpp', 'native/game-hook/advanced.h', 'native/game-hook/CMakeLists.txt')
+      'native/game-hook/main.cpp', 'native/game-hook/advanced.h', 'native/game-hook/CMakeLists.txt', 'scripts/sha256.ps1',
+      hookPrebuilt + 'manifest.json', ...Object.keys(hookPin.files).map(path => hookPrebuilt + path))
   }
   prepare(win ? 'scripts/build-game-unity.ps1' : 'scripts/build-game-unity.mjs',
     ['game-unity/mono-x64/manifest.json', 'game-unity/downloads.json'], 'native/game-unity/prebuilt/source.git-blob',

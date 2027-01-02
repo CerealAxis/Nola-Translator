@@ -40,8 +40,10 @@ export const feedbackPost = z.object({
 export const feedbackUploadResult = z.object({ publicUrl: z.string() })
 export const feedbackPostResult = z.object({
   id: z.string().regex(/^post_[a-z0-9]+$/),
-  boardSlug: z.string().regex(/^[a-z0-9][a-z0-9-]*$/),
+  boardSlug: z.string().regex(/^[a-z0-9][a-z0-9_-]*$/),
   pendingReview: z.boolean(),
+  submissionUrl: z.url().optional(),
+  publicUrl: z.url().optional(),
 })
 
 const subscriberAvatarCursor = z.string().regex(/^[0-9a-f]{32}$/)

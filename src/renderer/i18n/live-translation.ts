@@ -13,6 +13,7 @@ const dictionary = {
   restartHint: ['确认后会结束本段同传和分享，保留记录，再按新设置开始下一段。', '確認後會結束本段口譯和分享，保留紀錄，再依新設定開始下一段。', '確認後會結束本段傳譯和分享，保留記錄，再按新設定開始下一段。', '확인하면 통역과 공유를 종료하고 기록을 저장한 후 새 설정으로 시작합니다.', '確定すると通訳と共有を終了し、記録を保存して新しい設定で再開します。', 'Confirm to end this session and sharing, save the record and start a new session with these settings.'],
   audioBusy: ['停止同传后可以测试设备或更改虚拟声卡。', '停止口譯後可以測試裝置或變更虛擬音效卡。', '停止傳譯後可以測試裝置或更改虛擬音效卡。', '통역을 중지한 후 장치를 테스트하거나 가상 오디오 장치를 변경하세요.', '通訳を停止するとデバイスのテストや仮想オーディオの変更ができます。', 'Stop interpreting to test devices or change the virtual audio driver.'],
   inputHint: ['选择要识别的声音，可用麦克风、系统声音或单个应用。', '選擇要辨識的聲音，可用麥克風、系統聲音或單一應用程式。', '選擇要辨識的聲音，可用咪高峰、系統聲音或單一應用程式。', '마이크, 시스템 또는 앱 하나의 소리를 인식합니다.', 'マイク、システム音声、または特定のアプリを認識対象にします。', 'Capture a microphone, system audio or one application.'],
+  revealOutputs: ['显示其他输出设备（需麦克风权限）', '顯示其他輸出裝置（需麥克風權限）', '顯示其他輸出裝置（需咪高峰權限）', '다른 출력 장치 표시(마이크 권한 필요)', '他の出力デバイスを表示（マイクの許可が必要）', 'Show other outputs (requires microphone access)'],
   micHint: ['选择收录现场人声的麦克风。', '選擇收錄現場人聲的麥克風。', '選擇收錄現場人聲的咪高峰。', '현장 음성을 입력할 마이크를 선택하세요.', '話し声を拾うマイクを選択します。', 'Select the microphone that captures speech in the room.'],
   outputHint: ['选择播放译音的扬声器或耳机。', '選擇播放譯音的喇叭或耳機。', '選擇播放譯音的揚聲器或耳機。', '통역을 재생할 스피커나 헤드폰을 선택하세요.', '訳音を再生するスピーカーやヘッドホンを選びます。', 'Select the speakers or headphones that play the translation.'],
   speakHint: ['选择目标语言后，可朗读该语言的译文。', '選擇目標語言後，可朗讀該語言的譯文。', '選擇目標語言後，可朗讀該語言的譯文。', '대상 언어를 선택하면 번역문을 읽어 줍니다.', '翻訳先の言語を選ぶと訳文を読み上げられます。', 'Select a target language to read the translation aloud.'],

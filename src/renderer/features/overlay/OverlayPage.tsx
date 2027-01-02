@@ -18,7 +18,7 @@ import { ChoiceLabel } from '@/components/primitives/ChoiceField'
 import { useI18n } from '@/i18n'
 import { defaultDesktopS2s, desktopS2sChoices, quickTargets, isDirectTranslator, directSources, directTargets } from '../../../shared/live-translation'
 import { liveText } from '@/i18n/live-translation'
-import { pathOf, useRoute, WORKSPACE_START_PATH } from '@/routes'
+import { modelManagementPath, pathOf, useRoute, WORKSPACE_START_PATH } from '@/routes'
 import { sessionStore, stores, updateSettings, useStore } from '@/store'
 import { swappedLanguagesOf } from '@/session-config'
 import { PageHeader } from '@/components/primitives'
@@ -69,20 +69,25 @@ export function OverlayPage() {
   const speechModels = catalog.tts.map(model => ({ value: model.binding, label: model.name }))
   const speechModelOptions = speechModels.some(model => model.value === speechModel) ? speechModels
     : [...speechModels, { value: speechModel, label: t('gateway.modelNoneShort'), isDisabled: true }]
-  const outputDevices = useSpeechOutputDevices()
+  const patch = (value: AppSettingsPatch) => { void updateSettings(value).catch(cause => notifyOverlayError(t('errors.settingsSaveFailed'), { cause })) }
+  const outputDevices = useSpeechOutputDevices(speechOutputDeviceId => patch({ realtime: { speechOutputDeviceId } }))
   const outputDevice = settings.realtime?.speechOutputDeviceId || 'default'
-  const needsExplicitOutput = !!settings.realtime?.virtualInputDeviceId
-    || devices.some(device => device.deviceId === selectedSource && device.kind === 'microphone' && vbCablePair(device.name, 'Output'))
-  const outputOptions = speechOutputOptions(outputDevices, outputDevice, t, needsExplicitOutput)
+  const selectedDevice = devices.find(device => device.deviceId === selectedSource)
+  const inputCable = selectedDevice?.kind === 'microphone' ? vbCablePair(selectedDevice.name, 'Output') : undefined
+  const needsExplicitOutput = !!settings.realtime?.virtualInputDeviceId || !!inputCable
+  const outputOptions = speechOutputOptions(outputDevices.devices, outputDevice, t, needsExplicitOutput, inputCable)
   const session = useStore(sessionStore, state => state)
   const sessionActive = !['idle', 'error'].includes(session.status)
   const switching = session.status === 'starting' || session.status === 'stopping' || session.pausePending
   const config = settings.overlay
   const display = config.showSource && config.showTranslation ? 'both' : config.showSource ? 'source' : config.showTranslation ? 'translation' : undefined
   const captionsEnabled = !speechEnabled || settings.realtime?.captionsEnabled !== false
-  const systemOutput = audioSourceFrom(devices.find(device => device.deviceId === selectedSource), selectedSource).kind === 'systemOutput'
+  const systemOutput = audioSourceFrom(selectedDevice, selectedSource).kind === 'systemOutput'
   const unsupportedSpeech = speechEnabled && systemOutput
-  const patch = (value: AppSettingsPatch) => { void updateSettings(value).catch(cause => notifyOverlayError(t('errors.settingsSaveFailed'), { cause })) }
+  const modelsLoaded = useStore(stores.models, state => state.loaded)
+  const missing = !s2sModel && modelsLoaded && !sessionActive
+    ? asr.unavailable ? 'ASR' : mt.unavailable ? 'MT' : tts.unavailable ? 'TTS' : null
+    : null
   const sourceLanguages = isDirectTranslator(s2sModel) ? directSources(s2sModel) : s2sModel ? remoteSourceLanguages({ ...settings.recognition, provider: 'aliyun', aliyunModel: s2sModel }) : modelOptions.sourceLanguages
   const sourceLanguage = s2sModel && !sourceLanguages.includes(settings.recognition.sourceLanguage) ? 'auto' : settings.recognition.sourceLanguage
   const targetLanguage = settings.translation.targetLanguage
@@ -104,11 +109,16 @@ export function OverlayPage() {
             {sessionActive ? liveText(language, 'apply') : <RunActionLabel />}
           </Button>
         </>} />
-      <OverlayCaptionPreview config={config} translationDisabled={translationDisabled} sessionActive={sessionActive} />
       <Card className="nola-section-card nola-settings-card">
         <CardContent className="nola-settings-content">
           <FieldGroup className="nola-settings-fields">
             <h4 className="nola-settings-heading">{t('session.processingGroup')}</h4>
+            <div className="nola-settings-field">
+              <ModelAvailabilityLabel label={t('shellUi.audioSource')} hint={selectedSource.startsWith('process:') ? t('session.applicationAudioHint') : liveText(language, 'inputHint')} />
+              <SettingSelect value={selectedSource} ariaLabel={t('shellUi.audioSource')} isDisabled={switching}
+                options={[{ value: 'defaultOutput', label: t('shellUi.audioSystem') }, ...audioSourceOptions]}
+                onChange={audioSource => patch({ recognition: { audioSource }, realtime: { virtualInputDeviceId: '' } })} />
+            </div>
             <div className="nola-settings-field nola-language-pair-field">
               <ModelAvailabilityLabel label={t('shellUi.languageDirection')} hint={t('shellUi.languageDirectionHint')} />
               <LanguageDirectionSelect source={sourceLanguage} target={targetLanguage} sourceCodes={sourceLanguages} targetCodes={targetLanguages} unavailable={languageIssue} requiredModels={modelOptions.requiredModels} disabled={switching}
@@ -122,9 +132,22 @@ export function OverlayPage() {
               disabled={switching} onChange={quickS2sModel => patch({ realtime: { quickS2sModel } })} />
             <TranslationOutputTabs speech={speechEnabled} captions={captionsEnabled} disabled={switching || translationDisabled}
               onChange={(speech, captionsEnabled) => patch({ realtime: { outputMode: speech ? 'speech' : 'translation', captionsEnabled } })} />
+            {unsupportedSpeech && <div className="nola-settings-field">
+              <span className="type-body">{t('errors.systemAudioSpeechUnavailable')}</span>
+              <Button variant="secondary" disabled={switching} onClick={() => patch({ realtime: { outputMode: 'translation', captionsEnabled: true } })}>
+                {t('session.captionsOnly')}
+              </Button>
+            </div>}
             <TextProcessingSceneField scene="quick-interpret" disabled={switching}
               asrModel={s2sModel ? '' : inheritedAsr ?? asr.binding}
               model={s2sModel || translationDisabled ? '' : inheritedMt ?? mt.binding} />
+            {missing && <div className="nola-settings-field">
+              <span>{t('modelWorkspace.missingModel', { model: t(`modelWorkspace.${missing}`) })}</span>
+              <div className="flex flex-wrap gap-[var(--label-gap)]">
+                <Button variant="secondary" onClick={() => navigate(modelManagementPath(missing))}>{t('nav.models')}</Button>
+                <Button variant="secondary" onClick={() => navigate(pathOf('model-gateway'))}>{t('nav.modelGateway')}</Button>
+              </div>
+            </div>}
             {settings.realtime?.quickS2sModel === null ? <>
             <div className="nola-settings-field">
               <span><ModelAvailabilityLabel label={t('session.recognitionModel')} hint={t('gateway.asrHint')} /></span>
@@ -145,22 +168,16 @@ export function OverlayPage() {
           </FieldGroup>
         </CardContent>
       </Card>
-      <Card className="nola-section-card nola-settings-card">
+      {!translationDisabled && <Card className="nola-section-card nola-settings-card">
         <CardContent className="nola-settings-content">
           <FieldGroup className="nola-settings-fields">
             <h4 className="nola-settings-heading">{t('session.audioCaptionGroup')}</h4>
-            <div className="nola-settings-field">
-              <ModelAvailabilityLabel label={t('shellUi.audioSource')} hint={selectedSource.startsWith('process:') ? t('session.applicationAudioHint') : liveText(language, 'inputHint')} />
-              <SettingSelect value={selectedSource} ariaLabel={t('shellUi.audioSource')} isDisabled={switching}
-                options={[{ value: 'defaultOutput', label: t('shellUi.audioSystem') }, ...audioSourceOptions]}
-                onChange={audioSource => patch({ recognition: { audioSource }, realtime: { virtualInputDeviceId: '' } })} />
-            </div>
             {speechEnabled && <div className="nola-settings-field">
               <ModelAvailabilityLabel label={t('session.speechOutputDevice')} hint={liveText(language, 'outputHint')} />
               <SettingSelect value={outputDevice} ariaLabel={t('session.speechOutputDevice')} isDisabled={switching}
-                options={outputOptions} onChange={value => patch({ realtime: { speechOutputDeviceId: value === 'default' ? '' : value } })} />
+                options={[...outputOptions, ...outputDevices.accessOptions]} onChange={outputDevices.select} />
             </div>}
-            {captionsEnabled && !translationDisabled && <>
+            {captionsEnabled && <>
               <div className="nola-settings-field">
                 <ModelAvailabilityLabel label={t('shellUi.showContent')} hint={liveText(language, 'displayHint')} />
                 <div className="min-w-0">
@@ -198,8 +215,9 @@ export function OverlayPage() {
             </div>}
           </FieldGroup>
         </CardContent>
-      </Card>
+      </Card>}
       {captionsEnabled && <>
+        <OverlayCaptionPreview config={config} translationDisabled={translationDisabled} sessionActive={sessionActive} />
         <ObsCaptions targets={targets} />
         <ShareCaptions targets={targets} />
       </>}

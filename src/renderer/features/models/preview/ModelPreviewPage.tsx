@@ -1,6 +1,8 @@
 import { useDeferredDelete } from '@/components/primitives/deferred-delete'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { Plus, Trash2 } from 'lucide-react'
+import { Download, Layers, Plus, Search, SearchX, Trash2 } from 'lucide-react'
+import { ContentProgress, EmptyState } from '@/components/ui/empty'
+import { InputGroup, InputGroupAddon, InputGroupInput } from '@/components/ui/input-group'
 import type { ModelDownloadSource } from '@/bridge'
 import { notifyError, notifySuccess } from '@/components/primitives/notify'
 import { Badge } from '@/components/ui/badge'
@@ -19,10 +21,10 @@ import { LocalModelImport } from '../../offline/OfflineResources'
 import { reportSettingsFailure } from '../../settings/settingsErrorChannel'
 import { CloudDetails, useConnectionName } from './CloudPreview'
 import { CloudMark } from './ProviderIconPicker'
-import { LocalDetails, LocalDownloadDialog, LocalMark } from './LocalPreview'
+import { canInstall, LocalDetails, LocalDownloadDialog, LocalMark } from './LocalPreview'
 import { SourcePicker, type ModelType } from './SourcePicker'
 import type { Connection } from './cloud-preview-data'
-import { isLocalDownloadActive, localModelFamilies, type PreviewFamily } from './local-preview-catalog'
+import { isLocalDownloadActive, localModelFamilies, matchingRecords, type PreviewFamily } from './local-preview-catalog'
 import { localSeriesName, modelWorkspaceText } from './preview-copy'
 import { ChatGptPlanDetails, requestChatGptPlan } from './ChatGptPlanDetails'
 import { ModelWorkspaceSkeleton } from './ModelWorkspaceSkeleton'
@@ -48,13 +50,28 @@ function categorySources(type: ModelType, connections: Connection[], categoryFam
 }
 
 function useCatalog() {
+  const { language, t } = useI18n()
   const settings = useStore(stores.settings, state => state.settings)
   const preferences = settings?.modelWorkspace ?? emptyWorkspace
   const credentials = useStore(stores.models, state => state.credentials)
   const resources = useStore(stores.models, state => state.resources)
   const families = useMemo(() => localModelFamilies(resources), [resources])
   const connections = useMemo(() => settings ? configuredConnections(settings, credentials) : [], [settings, credentials])
-  return { families, connections, credentials, resources, preferences }
+  const busyIds = useStore(stores.models, state => state.busyIds)
+  const installed = useMemo(() => new Set(resources.filter(record => record.installed).map(record => record.resourceId)), [resources])
+  const setLocalSource = (key: string, added: boolean) => enqueueModelWorkspaceSave(async () => {
+    try {
+      const workspace = stores.settings.getState().settings?.modelWorkspace ?? emptyWorkspace
+      await updateSettings({ modelWorkspace: { ...workspace, localSources: { ...workspace.localSources, [key]: added } } })
+    }
+    catch (cause) { reportSettingsFailure(modelWorkspaceText(language, added ? 'sourceAddFailed' : 'sourceRemoveFailed'), cause) }
+  })
+  function install(id: string, source?: ModelDownloadSource) {
+    void actions.models.manageResource(id, 'install', source).catch((cause: unknown) => {
+      notifyModelDownloadFailure(t, () => install(id, source), { cause })
+    })
+  }
+  return { families, connections, credentials, preferences, busyIds, installed, setLocalSource, install }
 }
 
 export default function ModelPreviewPage() {
@@ -88,7 +105,7 @@ export default function ModelPreviewPage() {
     if (!loaded && !stores.models.getState().loading) void actions.models.loadModels({ includeDevices: false }).catch(() => undefined)
   }, [loaded])
 
-  if (!view) return <ModelHome />
+  if (!view) return <ModelHome loaded={loaded} error={!!loadError} retry={retryLoad} />
 
   return <div className="model-workspace" data-slot="model-workspace" data-view="sources">
     {!settings && settingsError ? <Button className="self-start" variant="secondary" onClick={() => void actions.settings.loadSettings().catch(() => undefined)}>{t('common.retry')}</Button>
@@ -97,10 +114,25 @@ export default function ModelPreviewPage() {
   </div>
 }
 
-function ModelHome() {
+function ModelHome({ loaded, error, retry }: { loaded: boolean; error: boolean; retry: () => void }) {
   const { language, t } = useI18n()
   const { navigate } = useRoute()
-  const { families, connections, preferences } = useCatalog()
+  const { families, connections, preferences, busyIds, installed, setLocalSource, install } = useCatalog()
+  const [search, setSearch] = useState(() => new URLSearchParams(window.location.hash.split('?')[1]).get('q') ?? '')
+  function changeSearch(value: string) {
+    setSearch(value)
+    const params = new URLSearchParams()
+    if (value) params.set('q', value)
+    window.history.replaceState(window.history.state, '', modelManagementPath() + (value ? '?' + params : ''))
+  }
+  const [downloadId, setDownloadId] = useState('')
+  const query = search.trim().toLowerCase()
+  const results = query ? families.flatMap(family => {
+    const matches = matchingRecords(family, language, query)
+    const available = matches.find(record => !record.installed && canInstall(record, busyIds))
+    return matches.length ? [{ family, available, active: matches.some(isLocalDownloadActive) }] : []
+  }) : []
+  const download = downloadId && families.find(family => family.records.some(record => record.resourceId === downloadId))
   return <div className="model-workspace" data-slot="model-workspace" data-view="home">
     <PageHeader title={t('nav.models')} subtitle={t('models.pageDescription')} actions={<>
       <Button variant="secondary" onClick={() => navigate(`${settingsPath('engine')}?component=engine`)}>
@@ -108,7 +140,30 @@ function ModelHome() {
       </Button>
       <LocalModelImport />
     </>} />
-    <div className="model-categories">
+    <InputGroup>
+      <InputGroupAddon><Search aria-hidden="true" /></InputGroupAddon>
+      <InputGroupInput type="search" value={search} onChange={event => changeSearch(event.currentTarget.value)}
+        aria-label={t('modelWorkspace.searchLocal')} placeholder={t('modelWorkspace.searchLocal')} />
+    </InputGroup>
+    {query ? error ? <Button className="self-start" variant="secondary" onClick={retry}>{t('common.retry')}</Button>
+      : !loaded ? <ContentProgress label={t('gateway.loading')} />
+      : !results.length ? <EmptyState icon={SearchX} label={t('models.noResults')} />
+      : <ul className="divide-y" aria-label={t('modelsSettingsUi.localModels')}>
+        {results.map(({ family, available, active }) => <li key={family.key}>
+          <Button variant="bare" className="model-search-result" onClick={() => {
+            if (available) setDownloadId(available.resourceId)
+            else navigate(active ? '#/downloads' : modelManagementPath(family.category))
+          }}>
+            <LocalMark family={family} />
+            <span className="min-w-0 flex-1 text-start">
+              {localSeriesName(language, family.name)}
+              <span className="block type-muted">{modelWorkspaceText(language, family.category)}</span>
+            </span>
+            {available && <Download aria-hidden="true" />}
+            {t(available ? 'offline.downloadModel' : active ? 'nav.downloads' : 'nav.models')}
+          </Button>
+        </li>)}
+      </ul> : <div className="model-categories">
       {modelCategories.map(id => {
         const count = categorySources(id, connections, families.filter(family => family.category === id), preferences.localSources).length
         return <a key={id} href={modelManagementPath(id)} className="model-category">
@@ -116,7 +171,7 @@ function ModelHome() {
             <div className="min-w-0">
               <CardTitle className="flex flex-wrap items-center gap-[var(--label-gap)]">
                 {modelWorkspaceText(language, id)}
-                <Badge className="tabular-nums" aria-label={t('modelWorkspace.sourceCount', { count })}>{count}</Badge>
+                {count > 0 && <span className="type-muted">{t('modelWorkspace.sourceCount', { count })}</span>}
               </CardTitle>
               <CardDescription className="mt-[var(--label-gap)]">{modelWorkspaceText(language, `${id}Hint`)}</CardDescription>
             </div>
@@ -124,24 +179,20 @@ function ModelHome() {
           </Card>
         </a>
       })}
-    </div>
+    </div>}
+    {download && <LocalDownloadDialog family={download} installed={installed} busyIds={busyIds}
+      initialId={downloadId} onClose={() => setDownloadId('')} onInstall={(record, source) => {
+        if (preferences.localSources[download.key] !== true) void setLocalSource(download.key, true)
+        install(record.resourceId, source)
+        setDownloadId('')
+      }} />}
   </div>
 }
 
 function ModelSources({ type }: { type: ModelType }) {
   const [saving, setSaving] = useState(false)
   const { language, t } = useI18n()
-  const { families, connections, credentials, resources, preferences } = useCatalog()
-  const busyIds = useStore(stores.models, state => state.busyIds)
-  const installed = useMemo(() => new Set(resources.filter(record => record.installed).map(record => record.resourceId)), [resources])
-
-  const setLocalSource = (key: string, added: boolean) => enqueueModelWorkspaceSave(async () => {
-    try {
-      const workspace = stores.settings.getState().settings?.modelWorkspace ?? emptyWorkspace
-      await updateSettings({ modelWorkspace: { ...workspace, localSources: { ...workspace.localSources, [key]: added } } })
-    }
-    catch (cause) { reportSettingsFailure(modelWorkspaceText(language, added ? 'sourceAddFailed' : 'sourceRemoveFailed'), cause) }
-  })
+  const { families, connections, credentials, preferences, busyIds, installed, setLocalSource, install } = useCatalog()
 
   const saveConnection: CategoryProps['onSave'] = (connection, removing = false, edit, removeModelId) => enqueueModelWorkspaceSave(async () => {
     const interactive = edit !== 'connection'
@@ -173,11 +224,6 @@ function ModelSources({ type }: { type: ModelType }) {
     }
   })
 
-  function install(id: string, source?: ModelDownloadSource) {
-    void actions.models.manageResource(id, 'install', source).catch((cause: unknown) => {
-      notifyModelDownloadFailure(t, () => install(id, source), { cause })
-    })
-  }
   return (
     <ResizablePanelGroup key={type} orientation="horizontal" className="model-workspace__panel">
       <CategoryWorkspace type={type} connections={connections} families={families} installed={installed}
@@ -220,13 +266,14 @@ function CategoryWorkspace({ type, connections, families, installed, localSource
   const [picker, setPicker] = useState(false)
   const [selected, setSelected] = useState('')
   const [draft, setDraft] = useState<CloudSource | null>(null)
-  const [downloadKey, setDownloadKey] = useState<string | null>(null)
+  const [download, setDownload] = useState<{ key: string; initialId?: string } | null>(null)
   const { pendingIds, deferDelete } = useDeferredDelete('modelSources', t)
   const categoryFamilies = families.filter(item => item.category === type)
-  const downloadFamily = categoryFamilies.find(family => family.key === downloadKey)
+  const downloadFamily = categoryFamilies.find(family => family.key === download?.key)
   const entries = categorySources(type, connections, categoryFamilies, localSources)
   const visible = entries.filter(item => !pendingIds.has(sourceId(item)))
   const current = draft ?? visible.find(item => sourceId(item) === selected) ?? visible[0]
+  const currentId = current ? sourceId(current) : undefined
   const shown = draft ? [...visible.filter(item => sourceId(item) !== sourceId(draft)), draft] : visible
   const sourceName = (item: Source) => item.kind === 'cloud' ? nameOf(item.connection) : localSeriesName(language, item.family.name)
   function select(source: Source) {
@@ -241,20 +288,18 @@ function CategoryWorkspace({ type, connections, families, installed, localSource
   }
 
   const sourcePicker = (
-    <SourcePicker inline={!current} type={type} families={categoryFamilies} onClose={() => setPicker(false)}
+    <SourcePicker type={type} families={categoryFamilies} onClose={() => setPicker(false)}
       onCloud={(service, capability) => openSource({ kind: 'cloud', connection: createWorkspaceConnection(service, capability) })}
-      onLocal={family => {
+      onLocal={(family, query) => {
         void onSetLocalSource(family.key, true)
         select({ kind: 'local', family })
+        if (query || family.records.every(record => !record.installed && !isLocalDownloadActive(record))) {
+          const match = matchingRecords(family, language, query).find(record => !record.installed && canInstall(record, busyIds))
+          if (match) setDownload({ key: family.key, initialId: match.resourceId })
+        }
         setPicker(false)
       }} />
   )
-
-  if (!current) return <ResizablePanel>
-    <div className="model-source-picker flex h-full flex-col gap-[var(--panel-gap)] p-[var(--panel-padding)]">
-      {sourcePicker}
-    </div>
-  </ResizablePanel>
 
   const rail = (
     <aside className="model-workspace__rail" data-slot="source-list" aria-label={modelWorkspaceText(language, 'sources')}>
@@ -267,7 +312,7 @@ function CategoryWorkspace({ type, connections, families, installed, localSource
       <ul className="model-workspace__sources">
         {shown.map(item => {
           const id = sourceId(item)
-          const active = sourceId(current) === id
+          const active = currentId === id
           const name = sourceName(item)
           const sourceLabel = modelWorkspaceText(language, item.kind)
           return <li key={id} className="model-workspace__source" data-active={active || undefined}>
@@ -293,8 +338,14 @@ function CategoryWorkspace({ type, connections, families, installed, localSource
     </aside>
   )
   const details = (
-    <section id="model-source-details" data-slot="source-details" className="model-workspace__details" aria-label={sourceName(current)}>
-      {current.kind === 'cloud' && current.connection.service === CHATGPT_PLAN_SERVICE
+    <section id="model-source-details" data-slot="source-details" className="model-workspace__details"
+      aria-label={current ? sourceName(current) : modelWorkspaceText(language, 'addSource')}>
+      {!current ? <EmptyState className="h-full" icon={Layers} label={modelWorkspaceText(language, 'empty')}>
+        <Button size="sm" variant="secondary" disabled={saving} onClick={() => setPicker(true)}>
+          <Plus data-icon="inline-start" />{modelWorkspaceText(language, 'addSource')}
+        </Button>
+      </EmptyState>
+        : current.kind === 'cloud' && current.connection.service === CHATGPT_PLAN_SERVICE
         ? <ChatGptPlanDetails key={current.connection.id} connection={current.connection} creating={!!draft} saving={saving}
           onRemoveModel={id => onSave(current.connection, false, 'models', id).catch(() => undefined)}
           onSave={async (value, edit) => {
@@ -310,7 +361,7 @@ function CategoryWorkspace({ type, connections, families, installed, localSource
         }} onCancel={() => setDraft(null)} />
         : <LocalDetails key={sourceId(current)} family={current.family} installed={installed}
           busyIds={busyIds}
-          onAdd={() => setDownloadKey(current.family.key)}
+          onAdd={() => setDownload({ key: current.family.key })}
           onRemove={record => onRemoveModel(record.resourceId)} />}
     </section>
   )
@@ -323,10 +374,10 @@ function CategoryWorkspace({ type, connections, families, installed, localSource
     <ResizablePanel minSize="24rem">{details}</ResizablePanel>
     {picker && sourcePicker}
     {downloadFamily && <LocalDownloadDialog key={downloadFamily.key} family={downloadFamily} installed={installed} busyIds={busyIds}
-      onClose={() => setDownloadKey(null)} onInstall={(record, source) => {
+      initialId={download?.initialId} onClose={() => setDownload(null)} onInstall={(record, source) => {
         onInstall(record.resourceId, source)
         select({ kind: 'local', family: downloadFamily })
-        setDownloadKey(null)
+        setDownload(null)
       }} />}
   </>
 }

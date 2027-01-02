@@ -148,6 +148,69 @@ mod download_tests {
     }
 
     #[tokio::test]
+    async fn a_failed_range_probe_does_not_prevent_a_full_download() {
+        use axum::{body::Bytes, routing::get, Router};
+
+        let listener = tokio::net::TcpListener::bind(("127.0.0.1", 0))
+            .await
+            .unwrap();
+        let url = format!("http://{}/archive", listener.local_addr().unwrap());
+        let size = 4 * RANGE_BYTES;
+        let data = Bytes::from(vec![1; size as usize]);
+        let part = json!({
+            "name":"archive","bytes":size,"sha256":format!("{:x}", Sha256::digest(&data))
+        });
+        let route = get(move |headers: header::HeaderMap| async move {
+            if headers.contains_key(header::RANGE) {
+                Err(StatusCode::NOT_ACCEPTABLE)
+            } else {
+                Ok(data)
+            }
+        });
+        let router = Router::new().route("/archive", route);
+        let server = tokio::spawn(async move { axum::serve(listener, router).await.unwrap() });
+        let folder = tempfile::tempdir().unwrap();
+        let client = reqwest::Client::builder()
+            .no_proxy()
+            .timeout(Duration::from_secs(10))
+            .build()
+            .unwrap();
+        let sources = reachable_mirrors(&client, vec![url.clone()], size).await;
+        assert_eq!(sources, [url]);
+        let path = folder.path().join("archive");
+        download_from_sources(&client, sources, &path, &part, |_, _, _, _| {}, |_| {})
+            .await
+            .unwrap();
+        assert_eq!(digest(&path).await.unwrap(), part);
+        server.abort();
+    }
+
+    #[tokio::test]
+    async fn a_truncated_range_is_retried_before_switching_to_a_full_download() {
+        let listener = tokio::net::TcpListener::bind(("127.0.0.1", 0))
+            .await
+            .unwrap();
+        let url = format!("http://{}/archive", listener.local_addr().unwrap());
+        let server = tokio::spawn(async move {
+            for body in ["z", "zip"] {
+                let (mut stream, _) = listener.accept().await.unwrap();
+                let mut request = Vec::new();
+                while !request.ends_with(b"\r\n\r\n") {
+                    request.push(stream.read_u8().await.unwrap());
+                }
+                let response = format!(
+                    "HTTP/1.1 206 Partial Content\r\nContent-Range: bytes 0-2/3\r\n\
+                     Content-Length: 3\r\nConnection: close\r\n\r\n{body}"
+                );
+                stream.write_all(response.as_bytes()).await.unwrap();
+            }
+        });
+        let client = reqwest::Client::builder().no_proxy().build().unwrap();
+        assert_eq!(range(&client, &url, 0, 2, 3).await.unwrap().unwrap(), b"zip");
+        server.await.unwrap();
+    }
+
+    #[tokio::test]
     async fn vendor_download_uses_the_configured_runtime_proxy() {
         let listener = tokio::net::TcpListener::bind(("127.0.0.1", 0))
             .await
@@ -194,44 +257,73 @@ async fn urls(
         (mirrors, probe) = mirror_urls(url, settings, region);
     }
     if probe {
-        let checks = mirrors.into_iter().map(|candidate| async move {
-            let started = std::time::Instant::now();
-            let mut response = client
-                .get(&candidate)
-                .header("Range", "bytes=0-0")
-                .timeout(Duration::from_secs(4))
-                .send()
-                .await
-                .ok()?
-                .error_for_status()
-                .ok()?;
-            let expected = format!("bytes 0-0/{bytes}");
-            let matches_size = match response.status() {
-                StatusCode::PARTIAL_CONTENT => content_range(&response) == Some(expected.as_str()),
-                StatusCode::OK => response.content_length().is_none_or(|size| size == bytes),
-                _ => false,
-            };
-            if !matches_size || response
-                .headers()
-                .get(reqwest::header::CONTENT_TYPE)
-                .and_then(|value| value.to_str().ok())
-                .is_some_and(|value| value.starts_with("text/html"))
+        mirrors = reachable_mirrors(client, mirrors, bytes).await;
+    }
+    mirrors.push(url.into());
+    mirrors
+}
+
+const PROBE_TIMEOUT: Duration = Duration::from_secs(8);
+
+async fn range_probe(client: &reqwest::Client, url: &str) -> Option<reqwest::Response> {
+    client
+        .get(url)
+        .header(header::RANGE, "bytes=0-0")
+        .timeout(PROBE_TIMEOUT)
+        .send()
+        .await
+        .ok()
+}
+
+fn supports_ranges(response: &reqwest::Response, bytes: u64) -> bool {
+    response.status() == StatusCode::PARTIAL_CONTENT
+        && content_range(response) == Some(format!("bytes 0-0/{bytes}").as_str())
+}
+
+async fn reachable_mirrors(
+    client: &reqwest::Client,
+    mirrors: Vec<String>,
+    bytes: u64,
+) -> Vec<String> {
+    let mut checks: stream::FuturesUnordered<_> = mirrors
+        .into_iter()
+        .map(|candidate| async move {
+            let mut response = range_probe(client, &candidate).await?;
+            if rejects_range(response.status()) {
+                response = client.get(&candidate).send().await.ok()?;
+            }
+            let matches_size = supports_ranges(&response, bytes)
+                || (response.status() == StatusCode::OK
+                    && response.content_length().is_none_or(|size| size == bytes));
+            if !matches_size
+                || response
+                    .headers()
+                    .get(header::CONTENT_TYPE)
+                    .and_then(|value| value.to_str().ok())
+                    .is_some_and(|value| value.starts_with("text/html"))
                 || response.chunk().await.ok()?.is_none()
             {
                 return None;
             }
-            Some((started.elapsed(), candidate))
-        });
-        let mut reachable: Vec<_> = futures_util::future::join_all(checks)
-            .await
-            .into_iter()
-            .flatten()
-            .collect();
-        reachable.sort_by_key(|(elapsed, _)| *elapsed);
-        mirrors = reachable.into_iter().map(|(_, url)| url).collect();
+            Some(candidate)
+        })
+        .collect();
+    // Allow a slower first response without making a fast mirror wait for stalled peers.
+    let started = tokio::time::Instant::now();
+    let mut reachable = Vec::new();
+    loop {
+        let budget = if reachable.is_empty() {
+            PROBE_TIMEOUT
+        } else {
+            Duration::from_secs(4)
+        };
+        let deadline = started + budget;
+        let Ok(Some(result)) = tokio::time::timeout_at(deadline, checks.next()).await else {
+            break;
+        };
+        reachable.extend(result);
     }
-    mirrors.push(url.into());
-    mirrors
+    reachable
 }
 
 const RANGE_BYTES: u64 = 8 * 1024 * 1024;
@@ -241,8 +333,14 @@ fn content_range(response: &reqwest::Response) -> Option<&str> {
 }
 
 fn rejects_range(status: StatusCode) -> bool {
-    matches!(status, StatusCode::BAD_REQUEST | StatusCode::FORBIDDEN
-        | StatusCode::METHOD_NOT_ALLOWED | StatusCode::RANGE_NOT_SATISFIABLE)
+    matches!(
+        status,
+        StatusCode::BAD_REQUEST
+            | StatusCode::FORBIDDEN
+            | StatusCode::METHOD_NOT_ALLOWED
+            | StatusCode::NOT_ACCEPTABLE
+            | StatusCode::RANGE_NOT_SATISFIABLE
+    )
 }
 
 async fn retry_transfer<T, F>(mut request: impl FnMut() -> F) -> reqwest::Result<T>
@@ -252,10 +350,19 @@ where
     for delay in [400, 1200] {
         match request().await {
             Err(error)
-                if error.is_timeout() || error.is_connect() || error.is_body()
+                if error.is_timeout()
+                    || error.is_connect()
+                    || error.is_body()
                     || error.is_request()
-                    || error.status().is_some_and(|status| status.is_server_error()
-                        || matches!(status, StatusCode::REQUEST_TIMEOUT | StatusCode::TOO_MANY_REQUESTS)) =>
+                    // reqwest reports an incomplete response frame as a decode error.
+                    || error.is_decode()
+                    || error.status().is_some_and(|status| {
+                        status.is_server_error()
+                            || matches!(
+                                status,
+                                StatusCode::REQUEST_TIMEOUT | StatusCode::TOO_MANY_REQUESTS
+                            )
+                    }) =>
             {
                 tokio::time::sleep(Duration::from_millis(delay)).await;
             }
@@ -309,7 +416,9 @@ async fn download(
     let name = part["name"].as_str().unwrap_or_default();
     report("download", 0, bytes, name);
     let parallel = bytes >= 4 * RANGE_BYTES
-        && range(client, url, 0, 0, bytes).await.map_err(err)?.is_some();
+        && range_probe(client, url)
+            .await
+            .is_some_and(|response| supports_ranges(&response, bytes));
     let mut file = tokio::fs::OpenOptions::new()
         .create_new(true)
         .write(true)

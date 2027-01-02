@@ -358,11 +358,12 @@ export default function GameTranslationDemoPage({ capability = 'ready' }: { capa
       <SelectContent><SelectGroup>{items.map(item => <SelectItem key={item.value} value={item.value} disabled={item.isDisabled}>{item.label}</SelectItem>)}</SelectGroup></SelectContent>
     </Select>
   </Field>
-  const softwareLabel = t(source === 'hook' ? 'session.processSelection' : 'suite.selectWindow')
+  const softwareLabel = source === 'hook' ? label('software') : t('suite.window')
+  const softwarePlaceholder = source === 'hook' ? label('selectSoftware') : t('suite.selectWindow')
   const softwareSelect = <SettingSelect className="flex-1" id="game-software" ariaLabel={softwareLabel} triggerRef={softwareTrigger}
       value={selected?.id ?? ''} isDisabled={running || gameBusy}
       options={[
-        { value: '', label: t(source === 'ocr' && !softwareOptions.length ? 'suite.noWindows' : 'meeting.select'), isDisabled: true },
+        { value: '', label: source === 'ocr' && !softwareOptions.length ? t('suite.noWindows') : softwarePlaceholder, isDisabled: true },
         ...softwareOptions.map(item => ({ value: item.id, label: item.name })),
       ]}
       onOpenChange={open => {
@@ -460,7 +461,7 @@ export default function GameTranslationDemoPage({ capability = 'ready' }: { capa
     if (source === 'unity' && !unity.ready) return
     if (desktop && source === 'unity') { void unity.control({ action: 'start' }); return }
     if ((source === 'hook' || source === 'ocr' && captureMode === 'window') && !selected) {
-      notifyError(source === 'hook' ? t('session.selectProcess') : t('suite.selectWindow'))
+      notifyError(softwarePlaceholder)
       softwareTrigger.current?.focus()
       return
     }
@@ -605,9 +606,9 @@ export default function GameTranslationDemoPage({ capability = 'ready' }: { capa
             <span>{t('session.translationScope')}</span>
             <div className="min-w-0 [&_[data-slot=tabs-trigger]]:flex-auto">
               <SettingTabs label={t('session.translationScope')} value={launchScope} options={[
-                { value: 'interface', label: t('suite.gameInterfaceTranslation'), isDisabled: active || busy },
+                { value: 'interface', label: label('launchText'), isDisabled: active || busy },
                 ...(voiceAvailable ? [
-                  { value: 'voice', label: t('suite.gameVoiceTranslation'), isDisabled: active || busy },
+                  { value: 'voice', label: label('launchVoice'), isDisabled: active || busy },
                   { value: 'both', label: t('session.scopeBoth'), isDisabled: active || busy },
                 ] : []),
               ]} onChange={value => changeSettings({ interfaceEnabled: value !== 'voice', voiceEnabled: value !== 'interface' })} />
@@ -616,7 +617,7 @@ export default function GameTranslationDemoPage({ capability = 'ready' }: { capa
           {interfaceEnabled && <>
             <Field className="nola-settings-field nola-game-modes" data-tooltip-text={lockHint}>
               <FieldHeading title={label('source')} hint={label('sourceHelp')} />
-              <TabsList aria-labelledby="game-source-label">
+              <TabsList aria-label={label('source')}>
                 {(['hook', 'ocr', 'unity'] as const).map(mode => <TabsTrigger key={mode} value={mode}
                   disabled={fieldsDisabled || unsupportedMode(mode)}
                   title={unsupportedMode(mode) ? t(mode === 'ocr' ? 'session.x11Required' : 'session.platformUnavailable') : undefined}>

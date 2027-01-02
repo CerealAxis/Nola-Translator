@@ -154,7 +154,7 @@ export function HomeReleaseAnnouncements() {
     if (feed.status === 'error' && reportedFailure.current !== feed.cause) {
       if (failureNotice.current) dismissNotice(failureNotice.current)
       reportedFailure.current = feed.cause
-      failureNotice.current = notifyError(t('appUpdate.checkFailed'), {
+      failureNotice.current = notifyError(t('homeRelease.loadFailed'), {
         cause: feed.cause,
         action: { label: t('common.retry'), onPress: retry },
       })

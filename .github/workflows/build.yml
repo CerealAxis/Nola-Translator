@@ -111,6 +111,12 @@ jobs:
           assert not bundled.intersection(paths) and len(paths) == len(set(paths))
           if os.environ['RUNNER_OS'] == 'Windows':
               assert {'game-hook/manifest.json', 'game-easyrpg/Launcher.exe'} <= bundled
+              hook_pin = json.loads(pathlib.Path('native/game-hook/prebuilt/manifest.json').read_text('utf-8'))
+              game_hook = {item['path']: item['sha256'] for item in catalog['files']
+                           if item['path'].startswith('game-hook/')}
+              for path, sha256 in hook_pin['files'].items():
+                  assert game_hook['game-hook/' + path] == sha256
+              assert {'game-hook/SOURCE.txt', 'game-hook/sources/nola-game-hook/main.cpp'} <= bundled
               assert {'game-easyrpg/Player.exe', 'game-rgss/mkxp-z.i686.exe'} <= set(paths)
               assert {download['kind'] for download in catalog['downloads']} == {'file', 'zip', '7z'}
           else:

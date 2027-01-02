@@ -109,7 +109,7 @@ export function estimateSetup(
   }
   if (features.includes('bidirectional') || features.includes('game')) {
     if (inventory.cableReady) ready.push(virtualCable)
-    else if (!bundled && inventory.canInstallCable) models.push(virtualCable)
+    else if (inventory.canInstallCable) models.push(bundled?.audio ? { ...virtualCable, bytes: 0 } : virtualCable)
   }
   // The local audio pipeline uses Silero VAD even when ASR uses a different runtime.
   if (configuration.models.asr.some(id => !isOnline(id))) required.add('onnx')

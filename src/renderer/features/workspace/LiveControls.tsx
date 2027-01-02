@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { Captions, Columns2, Mic, Pause, Volume2 } from 'lucide-react'
+import { AudioLines, Captions, Columns2, Pause, Volume2 } from 'lucide-react'
 import type { CaptionSegment } from '@/bridge'
 import { CaptionStage } from '@/components/caption'
 import { useLiveSpeakers } from '@/components/caption/useLiveSpeakers'
@@ -95,7 +95,7 @@ export function CaptionStatus({ status }: { status: SessionState['status'] }) {
   if (status === 'starting') return <ContentProgress label={t('gateway.starting')} />
   if (status === 'stopping') return <ContentProgress label={t('workspace.stopping')} />
   if (status === 'paused') return <EmptyState icon={Pause} label={t('workspace.paused')} />
-  if (status === 'running') return <EmptyState icon={Mic} label={t('meeting.waitingSpeech')} />
+  if (status === 'running') return <EmptyState icon={AudioLines} label={t('meeting.waitingSpeech')} />
   return <EmptyState icon={Captions} label={t('workspace.nothingYet')} />
 }
 

@@ -19,6 +19,14 @@ struct Task {
 type Tasks = Mutex<HashMap<String, Arc<Task>>>;
 static TASKS: LazyLock<Tasks> = LazyLock::new(Default::default);
 
+pub(super) fn cleanup() {
+    if let Ok(mut tasks) = TASKS.lock() {
+        for (_, task) in tasks.drain() {
+            task.stop.send_replace(true);
+        }
+    }
+}
+
 #[derive(serde::Serialize)]
 struct SpeechSpan {
     start: f64,
@@ -125,7 +133,7 @@ fn open(app: &AppHandle, root: &Path, a: &Value) -> Reply {
     } else if let Some(id) = a["meetingId"].as_str() {
         crate::stores::recording_path(root, id)?
     } else {
-        source(key(a)?)?.path
+        source(key(a)?)?.path.to_path_buf()
     };
     let ffmpeg = crate::media::ffmpeg(app)?;
     let work = tempfile::Builder::new()

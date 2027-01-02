@@ -1,6 +1,6 @@
 /**
  * Pure logic for the records screen: search, sort, pagination window, and the time
- * and duration formats. None of it touches JSX, a store or the bridge.
+ * formats. None of it touches JSX, a store or the bridge.
  */
 
 import type { MeetingMeta } from '@/bridge'
@@ -52,20 +52,6 @@ export function clampPage(page: number, total: number, pageSize: number): number
 
 export function pad(value: number): string {
   return value.toString().padStart(2, '0')
-}
-
-/**
- * Duration. Seconds carry an `s` suffix and longer spans use `m:ss` or `h:mm:ss`, so a
- * duration is never a bare number with no unit.
- */
-export function formatDuration(ms: number): string {
-  const total = Math.max(0, Math.floor(ms / 1000))
-  const hours = Math.floor(total / 3600)
-  const minutes = Math.floor((total % 3600) / 60)
-  const seconds = total % 60
-  if (hours > 0) return `${hours}:${pad(minutes)}:${pad(seconds)}`
-  if (minutes > 0) return `${minutes}:${pad(seconds)}`
-  return `${seconds}s`
 }
 
 /** `HH:MM:SS`. Use tabular figures so the clock width stays stable. */

@@ -1,7 +1,7 @@
 import { useEffect, useState, type ReactNode } from 'react'
 import {
   ArrowUp, Check, Copy, Eye, Languages, MessageCircleQuestion,
-  Mic, MousePointer2, Sparkles, TextCursorInput,
+  Mic, MousePointer2, SpellCheck, TextCursorInput,
 } from 'lucide-react'
 import { Spinner } from '@/components/ui/spinner'
 import { InputGroup, InputGroupAddon } from '@/components/ui/input-group'
@@ -94,7 +94,7 @@ export function SettingsDemo({ action, binding, settings, target, section = acti
   const mode = action === 'ask' ? 'insert' : action === 'edit' && settings.edit.preview ? 'preview'
     : settings.input.output
   const ResultIcon = mode === 'preview' ? Eye : mode === 'copy' ? Copy : ArrowUp
-  const Icon = polish ? Sparkles : { input: Mic, translate: Languages, edit: TextCursorInput, ask: MessageCircleQuestion }[action]
+  const Icon = polish ? SpellCheck : { input: Mic, translate: Languages, edit: TextCursorInput, ask: MessageCircleQuestion }[action]
   const phase = useDemoPhase([section, action, language, binding.key, hold, spoken, output, mode, clickCount, settings.orb.direct].join('|'), reduced, onCycle)
   const result = phase === 'result'
   const processing = phase === 'process'

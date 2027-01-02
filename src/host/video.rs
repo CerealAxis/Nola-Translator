@@ -9,7 +9,7 @@ use std::{
     fs::{self, File},
     io::{self, Write},
     path::{Path, PathBuf},
-    sync::{LazyLock, Mutex},
+    sync::{Arc, LazyLock, Mutex},
     time::{Instant, SystemTime},
 };
 use tauri::{
@@ -17,7 +17,7 @@ use tauri::{
     AppHandle, Emitter, WebviewWindow,
 };
 use tauri_plugin_dialog::DialogExt;
-use tempfile::NamedTempFile;
+use tempfile::{NamedTempFile, TempPath};
 use uuid::Uuid;
 
 fn err(e: impl std::fmt::Display) -> String {
@@ -51,7 +51,6 @@ fn video_ext(path: &Path) -> Option<String> {
 }
 struct Upload {
     file: NamedTempFile,
-    ext: String,
     recording: bool,
     remaining: u64,
     digest: Sha256,
@@ -59,8 +58,8 @@ struct Upload {
 }
 #[derive(Clone)]
 struct Source {
-    path: PathBuf,
-    stamp: Option<SystemTime>,
+    path: Arc<TempPath>,
+    stamp: SystemTime,
     token: String,
 }
 #[derive(Default)]
@@ -71,13 +70,18 @@ struct Library {
 }
 static LIBRARY: LazyLock<Mutex<Library>> = LazyLock::new(Default::default);
 
+pub fn cleanup() {
+    media_task::cleanup();
+    if let Ok(mut library) = LIBRARY.lock() {
+        library.uploads.clear();
+        library.sources.clear();
+    }
+}
+
 pub fn media(token: &str) -> Option<PathBuf> {
     let library = LIBRARY.lock().ok()?;
-    let entry = library
-        .sources
-        .values()
-        .find(|s| s.token == token && s.stamp.is_some())?;
-    (entry.path.metadata().ok()?.modified().ok() == entry.stamp).then(|| entry.path.clone())
+    let entry = library.sources.values().find(|s| s.token == token)?;
+    (entry.path.metadata().ok()?.modified().ok()? == entry.stamp).then(|| entry.path.to_path_buf())
 }
 
 fn source(hash: &str) -> Result<Source, String> {
@@ -93,7 +97,7 @@ fn source(hash: &str) -> Result<Source, String> {
         .metadata()
         .and_then(|m| m.modified())
         .map_err(|_| "VIDEO_MEDIA")?;
-    if entry.stamp != Some(stamp) {
+    if entry.stamp != stamp {
         if fingerprint(&entry.path)? != hash
             || entry
                 .path
@@ -105,7 +109,7 @@ fn source(hash: &str) -> Result<Source, String> {
             return Err("VIDEO_MEDIA".into());
         }
         entry.token = Uuid::new_v4().to_string();
-        entry.stamp = Some(stamp);
+        entry.stamp = stamp;
         LIBRARY
             .lock()
             .map_err(err)?
@@ -140,8 +144,7 @@ pub async fn video_stage(window: WebviewWindow, request: Request<'_>) -> Result<
     upload.updated = Instant::now();
     Ok(())
 }
-fn upload(root: &Path, channel: &str, a: &Value) -> Reply {
-    let dir = root.join("video-projects/media");
+fn upload(channel: &str, a: &Value) -> Reply {
     if channel == "video:import" {
         let name = Path::new(a["name"].as_str().ok_or("VIDEO_INPUT")?);
         let recording = a["recording"] == true;
@@ -170,8 +173,11 @@ fn upload(root: &Path, channel: &str, a: &Value) -> Reply {
         }
         .ok_or("VIDEO_INPUT")?;
         let remaining = a["size"].as_u64().filter(|n| *n > 0).ok_or("VIDEO_INPUT")?;
-        fs::create_dir_all(&dir).map_err(err)?;
-        let file = NamedTempFile::new_in(&dir).map_err(err)?;
+        let file = tempfile::Builder::new()
+            .prefix("nola-video-")
+            .suffix(&format!(".{ext}"))
+            .tempfile()
+            .map_err(err)?;
         let token = Uuid::new_v4().to_string();
         let mut library = LIBRARY.lock().map_err(err)?;
         library
@@ -181,7 +187,6 @@ fn upload(root: &Path, channel: &str, a: &Value) -> Reply {
             token.clone(),
             Upload {
                 file,
-                ext,
                 recording,
                 remaining,
                 digest: Sha256::new(),
@@ -202,16 +207,18 @@ fn upload(root: &Path, channel: &str, a: &Value) -> Reply {
         .filter(|u| !u.recording && u.remaining == 0)
         .ok_or("VIDEO_INPUT")?;
     let hash = format!("{:x}", upload.digest.finalize());
-    let path = dir.join(format!("{}.{}", hash, upload.ext));
-    upload.file.as_file().sync_all().map_err(err)?;
-    if !path.exists() || fingerprint(&path)? != hash {
-        upload.file.persist(&path).map_err(err)?;
+    let mut library = LIBRARY.lock().map_err(err)?;
+    if library.sources.get(&hash).is_some_and(|source| {
+        source.path.metadata().and_then(|m| m.modified()).ok() == Some(source.stamp)
+    }) {
+        return Ok(json!(hash));
     }
-    let stamp = path.metadata().and_then(|m| m.modified()).ok();
-    LIBRARY.lock().map_err(err)?.sources.insert(
+    let path = upload.file.into_temp_path();
+    let stamp = path.metadata().and_then(|m| m.modified()).map_err(err)?;
+    library.sources.insert(
         hash.clone(),
         Source {
-            path,
+            path: Arc::new(path),
             stamp,
             token: Uuid::new_v4().to_string(),
         },
@@ -231,13 +238,11 @@ fn take_recording_upload(token: &str) -> Result<NamedTempFile, String> {
     Ok(library.uploads.remove(token).ok_or("VIDEO_INPUT")?.file)
 }
 
-fn database(root: &Path) -> Result<Connection, String> {
-    let dir = root.join("video-projects");
-    fs::create_dir_all(&dir).map_err(err)?;
-    let db = Connection::open(dir.join("projects.sqlite3")).map_err(err)?;
+fn database(path: &Path) -> Result<Connection, String> {
+    fs::create_dir_all(path.parent().ok_or("VIDEO_INPUT")?).map_err(err)?;
+    let db = Connection::open(path).map_err(err)?;
     db.execute_batch(
-        "CREATE TABLE IF NOT EXISTS projects (id TEXT PRIMARY KEY, body TEXT NOT NULL);
-        CREATE TABLE IF NOT EXISTS memory (key TEXT PRIMARY KEY, body TEXT NOT NULL)",
+        "CREATE TABLE IF NOT EXISTS memory (key TEXT PRIMARY KEY, body TEXT NOT NULL)",
     )
     .map_err(err)?;
     Ok(db)
@@ -254,96 +259,6 @@ fn rows(db: &Connection, query: &str) -> Reply {
     Ok(Value::Array(result))
 }
 
-fn media_filename<'a>(hash: &str, saved: &'a str) -> Option<&'a str> {
-    let filename = saved.rsplit(['/', '\\']).next()?;
-    let path = Path::new(filename);
-    video_ext(path).filter(|_| path.file_stem().and_then(|name| name.to_str()) == Some(hash))?;
-    Some(filename)
-}
-
-#[cfg(test)]
-#[test]
-fn video_media_filename_accepts_legacy_and_relative_paths() {
-    let hash = "a".repeat(64);
-    let filename = format!("{hash}.mp4");
-    for saved in [
-        format!(r"C:\Old Nola\video-projects\media\{filename}"),
-        format!("/old/nola/video-projects/media/{filename}"),
-        format!("media/{filename}"),
-    ] {
-        assert_eq!(media_filename(&hash, &saved), Some(filename.as_str()));
-    }
-    assert_eq!(media_filename(&hash, "media/unrelated.mp4"), None);
-}
-
-fn projects(root: &Path) -> Reply {
-    let db = database(root)?;
-    let mut data = rows(&db, "SELECT body FROM projects ORDER BY rowid")?;
-    let mut library = LIBRARY.lock().map_err(err)?;
-    for item in data.as_array_mut().unwrap() {
-        if let (Some(hash), Some(path)) = (
-            item["hash"].as_str().filter(|s| valid_hash(s)),
-            item["path"].as_str(),
-        ) {
-            if let Some(filename) = media_filename(hash, path) {
-                library
-                    .sources
-                    .entry(hash.into())
-                    .or_insert_with(|| Source {
-                        path: root.join("video-projects/media").join(filename),
-                        stamp: None,
-                        token: Uuid::new_v4().to_string(),
-                    });
-            }
-        }
-        if let Some(object) = item.as_object_mut() {
-            object.remove("path");
-        }
-    }
-    Ok(data)
-}
-fn save(app: &AppHandle, root: &Path, a: &Value, changes: &Value) -> Reply {
-    let mut entry = a.clone();
-    let object = entry.as_object_mut().ok_or("VIDEO_INPUT")?;
-    object.remove("path");
-    if !a["hash"].is_null() {
-        let library = LIBRARY.lock().map_err(err)?;
-        let hash = key(&a["hash"])?;
-        let source = library.sources.get(hash).ok_or("VIDEO_MEDIA")?;
-        let path = source.path.strip_prefix(root.join("video-projects")).map_err(err)?;
-        object.insert("path".into(), json!(path));
-    }
-    let id = a["project"]["id"].as_str().ok_or("VIDEO_INPUT")?;
-    Uuid::parse_str(id).map_err(err)?;
-    database(root)?
-        .execute(
-            "INSERT OR REPLACE INTO projects VALUES (?,?)",
-            params![id, entry.to_string()],
-        )
-        .map_err(err)?;
-    app.emit("video:jobs", json!([changes])).map_err(err)?;
-    Ok(Value::Null)
-}
-fn cache(root: &Path, k: &Value, text: &Value) -> Reply {
-    let k = key(k)?;
-    let dir = root.join("cache/video");
-    let path = dir.join(format!("{k}.json"));
-    if let Some(text) = text.as_str() {
-        let checksum = hash(json!([k, text]).to_string().as_bytes());
-        fs::create_dir_all(&dir).map_err(err)?;
-        let mut file = NamedTempFile::new_in(dir).map_err(err)?;
-        serde_json::to_writer(&mut file, &json!({"text":text,"checksum":checksum})).map_err(err)?;
-        file.persist(path).map_err(err)?;
-    } else {
-        let data = crate::read_json(&path);
-        if let Some(text) = data["text"].as_str() {
-            if data["checksum"] == hash(json!([k, text]).to_string().as_bytes()) {
-                return Ok(json!(text));
-            }
-        }
-    }
-    Ok(Value::Null)
-}
 fn encoded(text: &str, encoding: &str) -> Result<Vec<u8>, String> {
     match encoding {
         "utf-16le" => Ok(text.encode_utf16().flat_map(u16::to_le_bytes).collect()),
@@ -441,11 +356,13 @@ pub async fn handle(app: &AppHandle, root: &Path, channel: &str, args: &[Value])
     let a = args.first().unwrap_or(&Value::Null);
     let b = args.get(1).unwrap_or(&Value::Null);
     match channel {
-        "video:import" | "video:complete" | "video:discard" => upload(root, channel, a),
-        "video:list" => projects(root),
-        "video:save" => save(app, root, a, b),
+        "video:import" | "video:complete" | "video:discard" => upload(channel, a),
         "video:memory" => {
-            let db = database(root)?;
+            let path = root.join("video-projects/projects.sqlite3");
+            if b.is_null() && !path.exists() {
+                return Ok(json!([]));
+            }
+            let db = database(&path)?;
             if !a.is_null() {
                 let id = key(a)?;
                 if b.is_null() {
@@ -475,7 +392,6 @@ pub async fn handle(app: &AppHandle, root: &Path, channel: &str, args: &[Value])
                 p
             }))),
         "video:subtitle" => subtitle(a),
-        "video:cache" => cache(root, a, b),
         "video:jobs" => {
             app.emit(channel, json!([a])).map_err(err)?;
             Ok(Value::Null)

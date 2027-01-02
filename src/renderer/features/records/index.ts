@@ -13,7 +13,6 @@ export {
   fallbackTitle,
   formatClock,
   formatDateTime,
-  formatDuration,
   matches,
   pageNumbers,
   sortByEndTime,

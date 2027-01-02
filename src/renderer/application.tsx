@@ -6,7 +6,7 @@ import { Button } from './components/ui/button'
 import { AppShell } from './components/primitives/AppShell'
 import { ErrorBoundary } from './components/primitives/ErrorBoundary'
 import { PageLoading } from './components/primitives/PageLoading'
-import { ArrowLeft, AudioLines, Mic, Languages, TextCursorInput, MessageCircleQuestion, Mic2, SlidersHorizontal, MousePointer2, Sparkles, Download, LayoutDashboard, Settings, MessagesSquare, Network, Headphones, ScanText, Clapperboard, FileAudio, Files, FileText, BookOpen, Gamepad2, History } from 'lucide-react'
+import { ArrowLeft, AudioLines, Mic, Languages, TextCursorInput, MessageCircleQuestion, Mic2, SlidersHorizontal, MousePointer2, MessageSquareText, SpellCheck, Download, LayoutDashboard, Settings, MessagesSquare, Network, Headphones, ScanText, Clapperboard, FileAudio, Files, FileText, BookOpen, Gamepad2, History } from 'lucide-react'
 import { useI18n } from './i18n'
 import { DEFAULT_SETTINGS_TAB, MEETING_READER_PATH, SETTINGS_TABS, ROUTE_TITLES, Routes, pathOf, settingsPath, useRoute } from './routes'
 import { assistantLabels } from './features/voice-assistant/SettingsCopy'
@@ -180,7 +180,7 @@ export function useApplicationNavigation(): AppShellNavigationItem[] {
     ]
   }
   const labels = assistantLabels(language)
-  const icons = { input: SlidersHorizontal, orb: Mic2, gestures: MousePointer2, polish: Sparkles,
+  const icons = { input: SlidersHorizontal, orb: Mic2, gestures: MousePointer2, polish: SpellCheck,
     translate: Languages, edit: TextCursorInput, ask: MessageCircleQuestion }
   const voiceMenu = (group: keyof typeof voicePages) => voicePages[group]
     .filter(page => page !== 'gestures' || window.nolaHost?.XDG_SESSION_TYPE !== 'wayland' && !window.nolaHost?.WAYLAND_DISPLAY)
@@ -215,7 +215,7 @@ export function useApplicationNavigation(): AppShellNavigationItem[] {
     ['overview', 'model-gateway', t('nav.modelGateway'), Network, '#/model-gateway'],
     ['overview', 'voices', t('tts.title'), AudioLines, '#/voices'],
     ['features', 'voice-input', t('workbench.voiceInput'), Mic, pathOf('voice-input'), voiceMenu('voice-input')],
-    ['features', 'voice-assistant', t('nav.assistant'), Sparkles, pathOf('voice-assistant'), assistantMenu],
+    ['features', 'voice-assistant', t('nav.assistant'), MessageSquareText, pathOf('voice-assistant'), assistantMenu],
     ['features', 'workspace', t('nav.workspace'), AudioLines, pathOf('overlay')],
     ['features', 'meeting', t('meeting.navTitle'), Headphones, meetingOpen ? MEETING_READER_PATH : pathOf('meeting')],
     ['features', 'game-translation', t('suite.gameTitle'), Gamepad2, '#/game-translation', gameMenu],

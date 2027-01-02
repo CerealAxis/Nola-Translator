@@ -13,13 +13,18 @@ static LOGIN_ID: AtomicU64 = AtomicU64::new(1);
 const ACCOUNT: &str = "https://api.nolax.org/api/v1";
 const FEEDBACK: &str = "https://community.nolax.org/api/portal/nola-feedback";
 
+fn lock_vault() -> Result<std::sync::MutexGuard<'static, ()>, String> {
+    static LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
+    LOCK.lock()
+        .map_err(|_| "CREDENTIAL_ENCRYPTION_UNAVAILABLE".into())
+}
+
 #[cfg(windows)]
 mod vault {
     use super::*;
     use base64::{engine::general_purpose::STANDARD, Engine};
     use std::io::Write;
     use windows_sys::Win32::{Foundation::LocalFree, Security::Cryptography::*};
-    static LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
 
     pub fn protect(bytes: &[u8], encrypt: bool) -> Result<Vec<u8>, String> {
         let input = CRYPT_INTEGER_BLOB {
@@ -60,10 +65,11 @@ mod vault {
         }
     }
 
-    pub fn access(app: &AppHandle, key: &str, write: Option<&str>) -> Result<String, String> {
-        let _guard = LOCK
-            .lock()
-            .map_err(|_| "CREDENTIAL_ENCRYPTION_UNAVAILABLE")?;
+    pub(super) fn access_unlocked(
+        app: &AppHandle,
+        key: &str,
+        write: Option<&str>,
+    ) -> Result<String, String> {
         let data = app.state::<Desktop>();
         let root = if key == "session" && !cfg!(debug_assertions) {
             app.path()
@@ -126,9 +132,8 @@ mod vault {
 #[cfg(not(windows))]
 mod vault {
     use super::*;
-    use std::{collections::BTreeSet, io, path::Path, sync::Mutex};
+    use std::{collections::BTreeSet, io, path::Path};
 
-    static LOCK: Mutex<()> = Mutex::new(());
     const INDEX: &str = "credential-keys.json";
 
     fn index(root: &Path) -> Result<BTreeSet<String>, String> {
@@ -139,8 +144,11 @@ mod vault {
         }
     }
 
-    pub fn access(app: &AppHandle, key: &str, write: Option<&str>) -> Result<String, String> {
-        let _guard = LOCK.lock().map_err(|_| "CREDENTIAL_ENCRYPTION_UNAVAILABLE")?;
+    pub(super) fn access_unlocked(
+        app: &AppHandle,
+        key: &str,
+        write: Option<&str>,
+    ) -> Result<String, String> {
         let ctx = app.state::<Desktop>();
         let root = &ctx.root;
         if write.is_some_and(|value| !value.is_empty()) {
@@ -171,7 +179,7 @@ mod vault {
         app: &AppHandle,
         relocation: bool,
     ) -> Result<BTreeMap<String, String>, String> {
-        let _guard = LOCK.lock().map_err(|_| "CREDENTIAL_ENCRYPTION_UNAVAILABLE")?;
+        let _guard = lock_vault()?;
         let ctx = app.state::<Desktop>();
         let root = &ctx.root;
         let saved = settings(app);
@@ -211,7 +219,7 @@ mod vault {
         relocation: bool,
         commit_location: impl FnOnce() -> Result<(), String>,
     ) -> Result<(), String> {
-        let _guard = LOCK.lock().map_err(|_| "CREDENTIAL_ENCRYPTION_UNAVAILABLE")?;
+        let _guard = lock_vault()?;
         let mut imported = Vec::new();
         let original = index(root)?;
         let mut keys = original.clone();
@@ -266,13 +274,17 @@ mod vault {
     }
 }
 
-pub use vault::access;
+pub fn access(app: &AppHandle, key: &str, write: Option<&str>) -> Result<String, String> {
+    let _guard = lock_vault()?;
+    vault::access_unlocked(app, key, write)
+}
+
 #[cfg(windows)]
 pub use vault::protect;
 #[cfg(not(windows))]
 pub(crate) use vault::restore as restore_credentials;
 pub fn get(app: &AppHandle, key: &str) -> Result<String, String> {
-    vault::access(app, key, None)
+    access(app, key, None)
 }
 const PORTABLE_KEYS: &[&str] = &[
     "cloud",
@@ -448,6 +460,10 @@ fn request(app: &AppHandle, path: &str, post: bool) -> reqwest::RequestBuilder {
 
 async fn send(req: reqwest::RequestBuilder) -> Reply {
     let response = req.send().await.map_err(|_| "networkUnavailable")?;
+    decode_response(response).await
+}
+
+async fn decode_response(response: reqwest::Response) -> Reply {
     if !response.status().is_success() {
         return Err(format!(
             "accountRequestFailed:{}",
@@ -464,12 +480,32 @@ async fn send_feedback(req: reqwest::RequestBuilder) -> Reply {
     })
 }
 
+fn expire_session(app: &AppHandle, refresh: &str) -> Result<(), String> {
+    // A delayed 401 must not clear a newer login.
+    let _guard = lock_vault()?;
+    let raw = vault::access_unlocked(app, "session", None)?;
+    let session = serde_json::from_str::<Value>(&raw).unwrap_or_default();
+    if session["refreshToken"].as_str() == Some(refresh) {
+        vault::access_unlocked(app, "session", Some(""))?;
+        let _ = app.emit_to(
+            "main",
+            "nola-account:changed",
+            [json!({"status":"signed-out"})],
+        );
+    }
+    Ok(())
+}
+
 async fn access_token(app: &AppHandle, refresh: &str) -> Result<String, String> {
-    let data = send(
-        request(app, "/auth/sessions/current/refresh", true)
-            .header("x-hexclave-refresh-token", refresh),
-    )
-    .await?;
+    let response = request(app, "/auth/sessions/current/refresh", true)
+        .header("x-hexclave-refresh-token", refresh)
+        .send()
+        .await
+        .map_err(|_| "networkUnavailable")?;
+    if response.status() == reqwest::StatusCode::UNAUTHORIZED {
+        expire_session(app, refresh)?;
+    }
+    let data = decode_response(response).await?;
     Ok(data["access_token"]
         .as_str()
         .ok_or("invalidResponse")?
@@ -518,7 +554,7 @@ async fn login(app: &AppHandle, action: &str, id: u64) -> Reply {
         if SIGNING_IN.load(Ordering::SeqCst) != id {
             break;
         }
-        vault::access(
+        access(
             app,
             "session",
             Some(&json!({"refreshToken":refresh,"profile":profile}).to_string()),
@@ -561,7 +597,7 @@ pub async fn handle(app: &AppHandle, ch: &str, args: &[Value]) -> Reply {
                     .and_then(Value::as_str)
                     .filter(|v| v.len() <= 4096)
                     .ok_or("INVALID_CREDENTIAL")?;
-                vault::access(app, key, Some(value))?;
+                access(app, key, Some(value))?;
                 Ok(Value::Null)
             }
             _ => Err("INVALID_ARGUMENT".into()),
@@ -628,7 +664,7 @@ pub async fn handle(app: &AppHandle, ch: &str, args: &[Value]) -> Reply {
     if key == "cancel" || key == "sign-out" {
         SIGNING_IN.store(0, Ordering::SeqCst);
         if key == "sign-out" {
-            vault::access(app, "session", Some(""))?;
+            access(app, "session", Some(""))?;
         }
         let data = json!({"status":"signed-out"});
         let _ = app.emit_to("main", "nola-account:changed", [&data]);

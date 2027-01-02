@@ -435,13 +435,6 @@ export default function VideoTranslationPage() {
     <PageHeader title={t('suite.videoTitle')} subtitle={t('videoTranslation.pageDescription')} actions={<>
       {subsCollapsed && <Button variant="secondary" onClick={() => setSubsCollapsed(false)}><PanelBottomOpen />{t('videoTranslation.subs')}</Button>}
       {settingsCollapsed && <Button variant="secondary" onClick={() => setSettingsCollapsed(false)}><PanelRightOpen />{t('videoTranslation.settings')}</Button>}
-      {!!c.projects.length && <Select value={project.version ? project.id : null}
-        disabled={running || c.cancelling || c.opening}
-        onValueChange={id => { if (id) void c.open(id).catch(report) }}>
-        <SelectTrigger className="max-w-48" aria-label={l('open')}><SelectValue>{project.version ? name : l('open')}</SelectValue></SelectTrigger>
-        <SelectContent><SelectGroup>{c.projects.map(item =>
-          <SelectItem key={item.id} value={item.id}>{item.name}</SelectItem>)}</SelectGroup></SelectContent>
-      </Select>}
       {running && <Button variant="secondary" disabled={c.cancelling} onClick={() => void command({ action: 'pause' }).catch(report)}>{l('stop')}</Button>}
       {(project.version > 0 || !!media || !!cues.length || running) &&
         <Button variant={running ? 'default' : 'secondary'} disabled={c.cancelling || c.opening} onClick={() => {

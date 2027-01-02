@@ -52,15 +52,42 @@
   color: var(--art-ink);
 }
 
-.model-category .nola-badge {
-  background: var(--muted);
-  border-color: var(--border);
-  color: var(--foreground);
+.model-workspace .model-search-result {
+  width: 100%;
+  height: auto;
+  padding: var(--label-gap);
+  white-space: normal;
+  overflow-wrap: anywhere;
 }
 
-.model-category:is(:hover, :focus-visible) > .card {
-  border-color: var(--art-ink);
-  background: color-mix(in oklab, var(--primary) 5%, var(--card));
+.model-category:is(:hover, :focus-visible, :active) > .card {
+  border-color: color-mix(in oklab, var(--primary) 30%, var(--nola-ui-border));
+  background-color: color-mix(in oklab, var(--primary) 7%, var(--nola-ui-card));
+}
+
+.model-category:active > .card {
+  background-color: color-mix(in oklab, var(--primary) 12%, var(--nola-ui-card));
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  :root:not([data-reduce-motion="true"]) .model-category > .card {
+    transition:
+      background-color var(--dur-micro) var(--ease-nola),
+      border-color var(--dur-micro) var(--ease-nola),
+      translate var(--dur-micro) var(--ease-nola);
+  }
+
+  :root:not([data-reduce-motion="true"]) .model-category__art {
+    transition: translate var(--dur-enter) var(--ease-nola);
+  }
+
+  :root:not([data-reduce-motion="true"]) .model-category:hover:not(:active, :focus-visible) :is(.card, .model-category__art) {
+    translate: 0 calc(var(--space-1) / -4);
+  }
+
+  :root:not([data-reduce-motion="true"]) .model-category:active > .card {
+    translate: 0 calc(var(--space-1) / 8);
+  }
 }
 
 @container (width < 40rem) {

@@ -152,7 +152,10 @@ export default function FeedbackDialog({ open, onOpenChange, onPublished, accoun
     setPublishing(true)
     try {
       const result = await account.submitFeedback({ title, content: text, contentJson: { type: 'doc', content } })
-      const url = `https://community.nolax.org/b/${result.boardSlug}/posts/${result.id}`
+      const target = result.pendingReview ? result.submissionUrl : result.publicUrl
+      const url = target && URL.canParse(target) && new URL(target).protocol === 'https:'
+        ? target
+        : `https://community.nolax.org/b/${encodeURIComponent(result.boardSlug)}/posts/${encodeURIComponent(result.id)}`
       notifySuccess(t(result.pendingReview ? 'feedback.pendingReview' : 'feedback.published'), {
         duration: 12_000,
         action: { label: t('feedback.viewPost'), onPress: () => window.open(url, '_blank', 'noopener,noreferrer') },

@@ -360,6 +360,11 @@ fn main() {
                 _ => (),
             }
         })
-        .run(tauri::generate_context!())
-        .expect("Nola desktop startup failed");
+        .build(tauri::generate_context!())
+        .expect("Nola desktop startup failed")
+        .run(|_, event| {
+            if matches!(event, tauri::RunEvent::Exit) {
+                video::cleanup();
+            }
+        });
 }

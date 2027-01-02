@@ -10,7 +10,7 @@ import { TtsVoiceConfiguration, ttsVoiceDrafts, serializeTtsVoices } from './Tts
 import { TtsVoiceSelector } from '@/components/tts/TtsVoiceSelector'
 import { ttsText } from '@/i18n/tts-ui'
 import { llmPreviewCopy } from './llm-preview-copy'
-import { Box, Download, Pencil, Plus, Trash2 } from 'lucide-react'
+import { Box, Download, Pencil, Trash2 } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import type { ModelDownloadSource, ResourceRecord } from '@/bridge'
 import { TabsRoot, TabsList, TabsTrigger } from '@/components/ui'
@@ -27,6 +27,8 @@ import { DEFAULT_MODEL_DOWNLOAD_SOURCE, downloadSourceFor, downloadSourcesFor } 
 import { localChatSettingsOf, localChatSettingsSchema } from '../../../../shared/language-model'
 import { modelImportEntry } from '../../../../shared/model-import-catalog'
 import { DownloadSourceTabs } from '../DownloadSourceTabs'
+import { runtimeReady } from '../model-fit'
+import { settingsPath, useRoute } from '@/routes'
 import { ModelConfigurationDialog, ModelLanguageSelect } from '../ModelConfigurationDialog'
 import { SettingsRow } from '../../settings/SettingsRow'
 import { descriptionKeyOf, paramsOf } from '../ModelCard'
@@ -70,8 +72,8 @@ export function LocalDetails({ family, installed, onAdd, onRemove, busyIds = [] 
     <section className="cpv-models">
       <div className="model-settings__heading">
         <p className="type-body font-semibold">{hasDownloads ? t('modelsSettingsUi.localModels') : modelWorkspaceText(language, 'installedModels')}</p>
-        {canAdd && <Button variant="secondary" size="sm" onClick={onAdd}>
-          <Plus data-icon="inline-start" />{copy('addModel')}
+        {canAdd && <Button variant={records.length ? 'secondary' : 'default'} size="sm" onClick={onAdd}>
+          <Download data-icon="inline-start" />{t('offline.downloadModel')}
         </Button>}
       </div>
       {records.length ? <ul>{records.map(record => {
@@ -147,11 +149,12 @@ function LocalModelEditor({ record, onClose }: { record: ResourceRecord; onClose
   </ModelEditorDialog>
 }
 
-function canInstall(record: ResourceRecord, busyIds: readonly string[]) {
+export function canInstall(record: ResourceRecord, busyIds: readonly string[]) {
   return !busyIds.includes(record.resourceId) && (record.state === 'idle' || record.state === 'failed')
 }
 
-export function LocalDownloadDialog({ family, installed, onClose, onInstall, busyIds = [] }: {
+export function LocalDownloadDialog({ family, installed, onClose, onInstall, busyIds = [], initialId = '' }: {
+  initialId?: string
   family: PreviewFamily
   installed: ReadonlySet<string>
   onClose: () => void
@@ -159,11 +162,11 @@ export function LocalDownloadDialog({ family, installed, onClose, onInstall, bus
   busyIds?: readonly string[]
 }) {
   const { t } = useI18n()
-  const copy = useCloudPreviewCopy()
+  const { navigate } = useRoute()
   const compute = useStore(stores.settings, state => state.settings?.compute) ?? DEFAULT_COMPUTE_SETTINGS
   const computeSnapshot = useStore(stores.settings, state => state.computeSnapshot)
   const runtimes = useStore(stores.settings, state => state.runtimes?.local ?? null)
-  const [resourceId, setResourceId] = useState('')
+  const [resourceId, setResourceId] = useState(initialId)
   const [source, setSource] = useState<ModelDownloadSource | 'auto'>('auto')
   const available = family.records.filter(record => !installed.has(record.resourceId) && canInstall(record, busyIds))
   const showAllVariants = family.category === 'inpaint'
@@ -195,7 +198,7 @@ export function LocalDownloadDialog({ family, installed, onClose, onInstall, bus
     <DialogContent size="wide" className="models-family-dialog modal__dialog local-model-download">
       <DialogCloseButton aria-label={t('common.close')} />
       <DialogHeader>
-        <DialogTitle>{copy('addModel')}</DialogTitle>
+        <DialogTitle>{t('offline.downloadModel')}</DialogTitle>
         {description && <DialogDescription className="models-family-dialog__intro">{description}</DialogDescription>}
       </DialogHeader>
       <div className="models-family-dialog__body">
@@ -227,6 +230,13 @@ export function LocalDownloadDialog({ family, installed, onClose, onInstall, bus
         </div>
         <FamilyModelSelect selected={record} records={variants} installedIds={installed}
           engine={engine} compute={compute} computeSnapshot={computeSnapshot} runtimes={runtimes} onChange={setResourceId} />
+        {runtimeReady(record, engine, runtimes) === false && <div className="flex flex-wrap items-center gap-[var(--label-gap)]">
+          <span className="type-body">{t('modelWorkspace.runtimeNeeded', { engine: engineNames[engine] })}</span>
+          <Button size="sm" variant="secondary" onClick={() => {
+            onClose()
+            navigate(`${settingsPath('engine')}?component=${engine === 'pytorch' ? 'engine' : engine}`)
+          }}>{t('modelsSettingsUi.runtimeSetup')}</Button>
+        </div>}
         {sources.length > 0 && <section>
           <p className="models-family-dialog__label type-body">{t('models.downloadSources.title')}</p>
           <DownloadSourceTabs options={sources} value={activeSource ?? 'auto'} onValueChange={setSource}

@@ -41,22 +41,51 @@ export interface SessionSetupDialogProps {
   onSubmit: (config: SessionConfig) => void
 }
 
-export function useSpeechOutputDevices(): MediaDeviceInfo[] {
+const REVEAL_OUTPUT_DEVICES = 'reveal-output-devices'
+
+export function useSpeechOutputDevices(onChange: (deviceId: string) => void) {
+  const { t, language } = useI18n()
   const [devices, setDevices] = useState<MediaDeviceInfo[]>([])
+  const [revealing, setRevealing] = useState(false)
   useEffect(() => {
     const mediaDevices = navigator.mediaDevices
     if (!mediaDevices?.enumerateDevices) return
     let mounted = true
     const read = (): void => {
       void mediaDevices.enumerateDevices().then(all => {
-        if (mounted) setDevices(all.filter(device => device.kind === 'audiooutput' && device.deviceId && device.deviceId !== 'default'))
+        if (mounted) setDevices(explicitOutputDevices(all))
       }).catch(() => { if (mounted) setDevices([]) })
     }
     read()
     mediaDevices.addEventListener?.('devicechange', read)
     return () => { mounted = false; mediaDevices.removeEventListener?.('devicechange', read) }
   }, [])
-  return devices
+  const select = async (deviceId: string) => {
+    if (deviceId !== REVEAL_OUTPUT_DEVICES) {
+      onChange(deviceId === 'default' ? '' : deviceId)
+      return
+    }
+    if (revealing) return
+    setRevealing(true)
+    let stream: MediaStream | undefined
+    try {
+      const media = navigator.mediaDevices
+      stream = await media.getUserMedia({ audio: true })
+      setDevices(explicitOutputDevices(await media.enumerateDevices()))
+    } catch (cause) {
+      notifyError(t('meeting.deviceListFailed'), { cause })
+    } finally {
+      stream?.getTracks().forEach(track => track.stop())
+      setRevealing(false)
+    }
+  }
+  const accessOptions = devices.some(device => device.deviceId !== 'communications') || !navigator.mediaDevices?.getUserMedia
+    ? [] : [{ value: REVEAL_OUTPUT_DEVICES, label: liveText(language, 'revealOutputs'), isDisabled: revealing }]
+  return { devices, accessOptions, select }
+}
+
+function explicitOutputDevices(devices: readonly MediaDeviceInfo[]) {
+  return devices.filter(device => device.kind === 'audiooutput' && device.deviceId && device.deviceId !== 'default')
 }
 
 export function SessionSetupDialog({
@@ -183,8 +212,8 @@ export function SessionSetupDialog({
 
 export function audioSourceFrom(option: Pick<AudioSourceOption, 'kind' | 'deviceId' | 'name'> | undefined, fallbackValue: string): SessionConfig['audioSource'] {
   if (fallbackValue.startsWith('process:')) return { kind: 'processAudio', deviceId: fallbackValue }
-  if (!option && fallbackValue.startsWith('wasapi:microphone:')) return { kind: 'microphone', deviceId: fallbackValue }
-  if (!option && fallbackValue.startsWith('wasapi:systemOutput:')) return { kind: 'systemOutput', deviceId: fallbackValue }
+  if (!option && /^(wasapi|linux|darwin):microphone:/.test(fallbackValue)) return { kind: 'microphone', deviceId: fallbackValue }
+  if (!option && /^(wasapi|linux|darwin):systemOutput:/.test(fallbackValue)) return { kind: 'systemOutput', deviceId: fallbackValue }
   if (!option || option.kind === 'defaultOutput' || option.deviceId === null) return { kind: 'defaultOutput' }
   if (option.kind === 'microphone' && vbCablePair(option.name, 'Output')) return { kind: 'virtualInput', deviceId: option.deviceId }
   return { kind: option.kind, deviceId: option.deviceId }

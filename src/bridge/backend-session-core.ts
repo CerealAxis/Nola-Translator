@@ -141,8 +141,8 @@ export class BackendSession {
       const route = z.object({ safe: z.boolean(), issues: z.array(z.object({ code: z.string() })) }).parse(await this.request('/audio/preflight', {
         input_mode: 'process_exclude', excluded_process_tree: excludedProcessTree, probe_target_pid: this.backend.pid,
       }))
-      if (!route.safe) throw Object.assign(new Error(route.issues[0]?.code ?? 'process_capture_unavailable'), {
-        code: 'systemAudioSpeechUnavailable',
+      if (!route.safe) throw Object.assign(new Error('systemAudioSpeechUnavailable'), {
+        code: 'systemAudioSpeechUnavailable', backendCode: route.issues[0]?.code ?? 'process_capture_unavailable',
       })
     } else if (input.capture_backend === 'windows_process_include') {
       const route = z.object({ safe: z.boolean(), issues: z.array(z.object({ code: z.string() })) }).parse(await this.request('/audio/preflight', {

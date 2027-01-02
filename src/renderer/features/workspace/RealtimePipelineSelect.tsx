@@ -1,5 +1,7 @@
 import { useI18n } from '@/i18n'
-import { notifyWarning } from '@/components/primitives/notify'
+import { useEffect, useRef } from 'react'
+import { dismissNotice, notifyWarning } from '@/components/primitives/notify'
+import { modelManagementPath, useRoute } from '@/routes'
 import { OPENAI_TRANSLATE, GEMINI_TRANSLATE, DOUBAO_TRANSLATE, AZURE_TRANSLATE, type DesktopS2sModel } from '../../../shared/live-translation'
 import { SettingSelect } from '../settings/SettingsControls'
 import { ModelAvailabilityLabel } from './ModelAvailabilityLabel'
@@ -59,12 +61,18 @@ export function RealtimePipelineFields({ model, gatewayModel, choices, onChange,
   hideInheritedModel?: boolean
 }) {
   const { t, language } = useI18n()
+  const { navigate } = useRoute()
+  const warning = useRef<string | undefined>(undefined)
+  useEffect(() => () => { if (warning.current) dismissNotice(warning.current) }, [])
   const effectiveModel = model === undefined ? gatewayModel : model
   const s2sReady = choices.length > 0
   return <>
     <RealtimeProcessingField className={className} disabled={disabled} value={model === undefined ? 'default' : model ? 's2s' : 'cascade'} onChange={value => {
       if (!s2sReady && value === 's2s') {
-        notifyWarning(t('session.s2sModelRequired'))
+        if (warning.current) dismissNotice(warning.current)
+        warning.current = notifyWarning(t('session.s2sModelRequired'), {
+          action: { label: t('nav.models'), onPress: () => navigate(modelManagementPath('S2S')) },
+        })
         return
       }
       onChange(value === 'default' ? undefined : value === 's2s' ? effectiveModel && choices.includes(effectiveModel)

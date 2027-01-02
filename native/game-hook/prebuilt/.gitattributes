@@ -1,0 +1,3 @@
+*.dll binary
+licenses/** -text
+sources/** -text

@@ -687,7 +687,7 @@ function NativeComposer(props: NativeAgentSurfaceProps) {
       }} />}
       <ComposerToolbar className={props.config.kind === 'llm' ? 'gap-2' : 'flex-wrap gap-2'}><ComposerActions className={props.config.kind === 'llm' ? 'min-w-0' : 'min-w-0 max-w-full flex-wrap'}>
         <ComposerAttachButton className="shrink-0" aria-label={t('workbench.addAttachment')} disabled={props.config.kind === 'tts' || props.config.kind === 'mt' && !props.config.images} onClick={() => inputRef.current?.click()} />
-        <ComposerModelTrigger data-menu-anchor="models" model={selected?.name ?? t('workbench.noModels')}
+        <ComposerModelTrigger data-menu-anchor="models" model={selected?.name ?? t('workbench.model')}
           open={menu === 'models'} onClick={() => setMenu(menu === 'models' ? '' : 'models')} />
         {effortOptions.length > 0 && <ComposerModelTrigger data-menu-anchor="effort" model={effort} open={menu === 'effort'} onClick={() => setMenu(menu === 'effort' ? '' : 'effort')} />}
         {props.config.kind === 'llm' && <NativeComicSelector active={props.active} value={props.config.comicProjectId ?? null} disabled={preparing || running} onChange={comicProjectId => { cancelComicReads(); if (comicProjectId === null) props.onChange({ ...props.config, comicProjectId }); else pick({ comicProjectId }) }} />}

@@ -17,63 +17,21 @@ import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip
 import { SettingsRow } from '../SettingsRow'
 import { notifyError, notifyInfo } from '@/components/primitives/notify'
 import { Button } from '@/components/ui/button'
-import { pathOf } from '@/routes'
 import { liveText } from '@/i18n/live-translation'
 import { useI18n } from '@/i18n'
 import { getBridge, stores, updateSettings, useStore } from '@/store'
 import { SettingGroup, SettingSelect } from '../SettingsControls'
 import { StyleNumberField } from './BrowserTab'
-import type { SettingsPanelProps } from '../SettingsControls'
+import type { PickerOption, SettingsPanelProps } from '../SettingsControls'
 import { DEFAULT_SETTINGS, ALIYUN_ASR_MODELS, MINIMAX_RECOGNITION_MODELS, type MinimaxRecognitionModel, type RecognitionSettings } from '../../../../shared/settings'
 import { ApiKeyRow, TextRow } from './TranslationTab'
 import { speechOutputOptions, useAudioSourceOptions } from '@/audio-source-options'
 import { audioSourceFrom, useSpeechOutputDevices } from '@/features/workspace/SessionSetupDialog'
 import { probeAudioDevices } from '@/store/modelStore'
-import { meetingCable } from '../../../../shared/virtual-audio'
+import { meetingCable, vbCablePair } from '../../../../shared/virtual-audio'
 import { useVirtualCableInstaller } from '@/use-virtual-cable-installer'
-import { DEFAULT_ASSISTANT } from '../../../../shared/voice-assistant'
-import { assistantLabels } from '../../voice-assistant/SettingsCopy'
-import { useAssistantChange } from '../../voice-assistant/SettingsBinding'
 
 const DEFAULT_OUTPUT = 'defaultOutput'
-
-// Dictation uses WebView microphone IDs. The session device list also contains loopback and process audio.
-function DictationMicrophone({ settings }: SettingsPanelProps) {
-  const { t, language } = useI18n()
-  const l = assistantLabels(language)
-  const voice = settings.voiceAssistant ?? DEFAULT_ASSISTANT
-  const { input } = voice
-  const change = useAssistantChange(voice)
-  const [devices, setDevices] = useState<MediaDeviceInfo[]>([])
-  useEffect(() => {
-    const media = navigator.mediaDevices
-    if (!media?.enumerateDevices) return
-    let active = true
-    const refresh = async () => {
-      try {
-        const list = await media.enumerateDevices()
-        if (active) setDevices(list.filter(d => d.kind === 'audioinput' && d.deviceId && d.deviceId !== 'default'))
-      } catch (cause) {
-        if (active) notifyError(t('meeting.deviceListFailed'), { cause })
-      }
-    }
-    void refresh()
-    media.addEventListener('devicechange', refresh)
-    window.addEventListener('focus', refresh)
-    return () => {
-      active = false
-      media.removeEventListener('devicechange', refresh)
-      window.removeEventListener('focus', refresh)
-    }
-  }, [t])
-  const options = devices.map((d, index) => ({ value: d.deviceId, label: d.label || t('meeting.microphone') + ' ' + (index + 1) }))
-  return <SettingsRow label={l.mic}>
-    <SettingSelect ariaLabel={l.mic} value={input.device} options={[{ value: '', label: l.device }, ...options,
-      ...(input.device && !options.some(d => d.value === input.device)
-        ? [{ value: input.device, label: l.unavailable, isDisabled: true }] : [])]}
-      onChange={device => change({ input: { ...input, device } })} />
-  </SettingsRow>
-}
 
 export function AudioTab({ settings }: SettingsPanelProps) {
   const { t, language } = useI18n()
@@ -93,25 +51,38 @@ export function AudioTab({ settings }: SettingsPanelProps) {
   useEffect(() => { void refreshCableStatus() }, [refreshCableStatus])
   const devices = useStore(stores.models, (state) => state.devices)
   const provider = settings.recognition.provider ?? 'local'
-  // The sentinel is a protocol value rather than a device id, so the option carrying it is
-  // built here; the enumerated devices follow as the pinned choices.
   const selectedSource = settings.realtime?.virtualInputDeviceId || settings.recognition.audioSource
-  const deviceOptions = [{ value: DEFAULT_OUTPUT, label: t('settings.audioSourceSystem') }, ...useAudioSourceOptions(devices, selectedSource)]
-  const speechOutputs = useSpeechOutputDevices()
+  const selectedDevice = devices.find(device => device.deviceId === selectedSource)
+  const inputOptions = useAudioSourceOptions(devices, selectedSource)
+  const deviceOptions: PickerOption[] = [{ value: DEFAULT_OUTPUT, label: t('settings.audioSourceSystem') }, ...inputOptions]
+  if (!deviceOptions.some(option => option.value === selectedSource)) {
+    deviceOptions.push({ value: selectedSource, label: t('overlay.selectedAudioDevice'), isDisabled: true })
+  }
+  const saveDevice = (patch: AppSettingsPatch) => {
+    void updateSettings(patch).catch(cause => notifyError(t('errors.settingsSaveFailed'), { cause }))
+  }
+  const speechOutputs = useSpeechOutputDevices(speechOutputDeviceId => saveDevice({ realtime: { speechOutputDeviceId } }))
   const cable = meetingCable(devices)
   const selectedOutput = settings.realtime?.speechOutputDeviceId || 'default'
   const realtimeActive = useStore(stores.session, state => !['idle', 'error'].includes(state.status))
-  const source = audioSourceFrom(devices.find(device => device.deviceId === selectedSource), selectedSource)
+  const source = settings.realtime?.virtualInputDeviceId
+    ? { kind: 'virtualInput' as const, deviceId: settings.realtime.virtualInputDeviceId }
+    : audioSourceFrom(selectedDevice, selectedSource)
+  const inputCable = source.kind === 'virtualInput' && selectedDevice ? vbCablePair(selectedDevice.name, 'Output') : undefined
+  const outputOptions = speechOutputOptions(speechOutputs.devices, selectedOutput, t, source.kind === 'virtualInput', inputCable)
+  const outputUnavailable = outputOptions.find(option => option.value === selectedOutput)?.isDisabled
   const preview = useAudioDevicePreview(selectedSource, selectedOutput, realtimeActive)
 
   return (
     <div className="settings-panel">
       <SettingGroup legend={t('settings.audioDevicesGroup')}>
         <SettingsRow label={t('session.speechOutputDevice')} desc={liveText(language, 'outputHint')} descriptionTooltip>
-          <div className="settings-control-field flex flex-wrap items-center gap-[var(--label-gap)]">
-            <span>{speechOutputOptions(speechOutputs, selectedOutput, t).find(option => option.value === selectedOutput)?.label ?? selectedOutput}</span>
-            <Button variant={preview.active === 'output' ? 'danger' : 'secondary'} size="sm" disabled={realtimeActive || preview.active === 'input' ||
-              (selectedOutput !== 'default' && !speechOutputs.some(device => device.deviceId === selectedOutput))}
+          <div className="settings-control-field flex items-center gap-[var(--label-gap)]">
+            <SettingSelect className="min-w-0 flex-1" ariaLabel={t('session.speechOutputDevice')} value={selectedOutput}
+              options={[...outputOptions, ...speechOutputs.accessOptions]} isDisabled={realtimeActive}
+              onChange={speechOutputs.select} />
+            <Button variant={preview.active === 'output' ? 'danger' : 'secondary'} size="sm"
+              disabled={realtimeActive || preview.active === 'input' || (preview.active !== 'output' && outputUnavailable)}
               tooltip={realtimeActive ? liveText(language, 'audioBusy') : t(preview.active === 'output' ? 'settings.stopAudioTest' : 'settings.testSpeaker')}
               aria-label={t(preview.active === 'output' ? 'settings.stopAudioTest' : 'settings.testSpeaker')}
               onClick={preview.testOutput}>{t(preview.active === 'output' ? 'settings.stopAudioTest' : 'settings.test')}</Button>
@@ -120,20 +91,19 @@ export function AudioTab({ settings }: SettingsPanelProps) {
         <AudioLevelRow label={t('settings.outputLevel')} level={preview.outputLevel} />
         <SettingsRow label={t('settings.inputDevice')}
           desc={source.kind === 'processAudio' ? t('session.applicationAudioHint') : liveText(language, 'inputHint')} descriptionTooltip>
-          <div className="settings-control-field flex flex-wrap items-center gap-[var(--label-gap)]">
-            <span>{deviceOptions.find(option => option.value === selectedSource)?.label ?? selectedSource}</span>
+          <div className="settings-control-field flex items-center gap-[var(--label-gap)]">
+            <SettingSelect className="min-w-0 flex-1" ariaLabel={t('settings.inputDevice')} value={selectedSource}
+              options={deviceOptions} isDisabled={realtimeActive}
+              onChange={audioSource => saveDevice({ recognition: { audioSource }, realtime: { virtualInputDeviceId: '' } })} />
             {source.kind !== 'browserTab' && (source.kind !== 'defaultOutput' || selectedSource === DEFAULT_OUTPUT)
-              ? <Button variant={preview.active === 'input' ? 'danger' : 'secondary'} size="sm" disabled={realtimeActive || preview.active === 'output'}
+              ? <Button variant={preview.active === 'input' ? 'danger' : 'secondary'} size="sm"
+                  disabled={realtimeActive || preview.active === 'output' || (preview.active !== 'input' && selectedSource !== DEFAULT_OUTPUT && !selectedDevice)}
                   tooltip={realtimeActive ? liveText(language, 'audioBusy') : t(preview.active === 'input' ? 'settings.stopAudioTest' : 'settings.testInput')}
                   aria-label={t(preview.active === 'input' ? 'settings.stopAudioTest' : 'settings.testInput')}
                   onClick={() => preview.testInput(source)}>{t(preview.active === 'input' ? 'settings.stopAudioTest' : 'settings.test')}</Button> : null}
           </div>
         </SettingsRow>
         <AudioLevelRow label={t('settings.inputLevel')} level={preview.inputLevel} />
-        <div className="flex justify-end">
-          <Button variant="secondary" nativeButton={false} render={<a href={pathOf('overlay')} />}>{t('nav.workspace')}</Button>
-        </div>
-        <DictationMicrophone settings={settings} />
       </SettingGroup>
 
       <SettingGroup legend={t('session.virtualCable')}>

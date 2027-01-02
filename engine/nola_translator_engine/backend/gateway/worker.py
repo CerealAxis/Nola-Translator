@@ -54,6 +54,7 @@ def _child_env(model_dir: str | None) -> dict[str, str]:
             "TMP",
             "TMPDIR",
             "NOLA_TRANSLATOR_MODEL_DIR",
+            "NOLA_BUNDLED_PYTHON_COMPONENTS",
             "NOLA_TEXT_PROCESSING_PATH",
             "NOLA_TRANSLATOR_LLAMA_DIR",
             "NOLA_TRANSLATOR_RUN_LOG_STDERR",

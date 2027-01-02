@@ -331,6 +331,10 @@ export default function OnboardingPage() {
       {step === 'welcome' ? <WelcomePage onContinue={() => move('features')} /> : <>
         <div className="nola-onboarding__heading">
           <h1 id="nola-onboarding-heading" className="type-h3" ref={heading} tabIndex={-1}>{t(`onboarding.${title}`)}</h1>
+          {step === 'features' && <Button variant="bare" size="sm" onClick={() =>
+            changePreferences({ selectedFeatures: selectedFeatures.length ? [] : [...ONBOARDING_FEATURES] })}>
+            {t(selectedFeatures.length ? 'records.clearSelection' : 'wordRules.selectAll')}
+          </Button>}
           {intro && <p className="type-muted">{t(`onboarding.${intro}`)}</p>}
         </div>
         {step === 'features' && <FeatureSelection selected={selectedFeatures}

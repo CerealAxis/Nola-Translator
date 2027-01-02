@@ -125,7 +125,8 @@ def _processes() -> dict[int, tuple[int, str]]:
                     ("module", DWORD), ("threads", DWORD), ("parent", DWORD), ("priority", c.c_long),
                     ("flags", DWORD), ("name", c.c_wchar * 260)]
 
-    kernel = c.windll.kernel32
+    # Each call binds its own ProcessEntry type, so it needs private function bindings.
+    kernel = c.WinDLL("kernel32")
     snapshot = _win_function(kernel, "CreateToolhelp32Snapshot", c.c_void_p, DWORD, DWORD)(2, 0)
     if snapshot == c.c_void_p(-1).value:
         return {}

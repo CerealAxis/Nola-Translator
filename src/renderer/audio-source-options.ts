@@ -2,7 +2,7 @@ import { useEffect } from 'react'
 import type { AudioDevice } from '@/bridge'
 import { useI18n, type TranslationKey } from '@/i18n'
 import { probeAudioDevices } from '@/store/modelStore'
-import { vbCablePair } from '../shared/virtual-audio'
+import { isVbCableEndpoint, vbCablePair } from '../shared/virtual-audio'
 
 export function useAudioSourceOptions(devices: readonly AudioDevice[], selected: string, enabled = true) {
   const { t } = useI18n()
@@ -19,7 +19,7 @@ export function useAudioSourceOptions(devices: readonly AudioDevice[], selected:
   const options = devices.map(device => {
     const microphone = device.kind === 'microphone'
     const group = device.kind === 'processAudio' ? processGroup
-      : vbCablePair(device.name, microphone ? 'Output' : 'Input') ? t('session.virtualCable')
+      : isVbCableEndpoint(device.name) ? t('session.virtualCable')
       : t(microphone ? 'session.microphones' : 'session.playbackDevices')
     return { value: device.deviceId, label: device.name, group }
   })
@@ -34,17 +34,21 @@ export function speechOutputOptions(
   selected: string,
   t: (key: TranslationKey) => string,
   defaultDisabled = false,
+  inputCable?: string,
 ) {
   const deviceLabel = t('session.speechOutputDevice')
+  const endpoints = devices.filter(device => device.kind === 'audiooutput' && device.deviceId &&
+    device.deviceId !== 'default' && (device.deviceId !== 'communications' || device.deviceId === selected))
   return [
     { value: 'default', label: t('session.speechDefaultDevice'), isDisabled: defaultDisabled },
-    ...devices.map(device => ({
+    ...endpoints.map((device, index) => ({
       value: device.deviceId,
-      label: device.label || deviceLabel,
-      group: t(vbCablePair(device.label, 'Input') ? 'session.virtualCable' : 'session.playbackDevices'),
+      label: device.label || `${deviceLabel} ${index + 1}`,
+      group: t(isVbCableEndpoint(device.label) ? 'session.virtualCable' : 'session.playbackDevices'),
+      isDisabled: !!inputCable && (!device.label || vbCablePair(device.label, 'Input') === inputCable),
     })),
-    ...(selected !== 'default' && !devices.some(device => device.deviceId === selected)
-      ? [{ value: selected, label: deviceLabel, isDisabled: true }]
+    ...(selected !== 'default' && !endpoints.some(device => device.deviceId === selected)
+      ? [{ value: selected, label: t('overlay.selectedAudioDevice'), isDisabled: true }]
       : []),
   ]
 }

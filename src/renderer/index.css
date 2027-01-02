@@ -1483,8 +1483,7 @@ html[data-reduce-motion="true"] .image-generation__grid::after { animation: none
 }
 
 .nola-home-feature-card {
-  --bento-duration: 300ms;
-  --bento-shift: var(--space-5);
+  text-decoration: none;
   position: relative;
   isolation: isolate;
   display: flex;
@@ -1524,8 +1523,6 @@ html[data-reduce-motion="true"] .image-generation__grid::after { animation: none
   display: flex;
   flex-direction: column;
   gap: calc(var(--space-1) / 2);
-  transition: transform var(--bento-duration) ease;
-  pointer-events: none;
 }
 
 .nola-home-bento-copy h4 {
@@ -1545,55 +1542,14 @@ html[data-reduce-motion="true"] .image-generation__grid::after { animation: none
   height: var(--space-6);
   color: color-mix(in oklch, var(--card-foreground) 84%, var(--muted-foreground));
   stroke-width: 1.8;
-  transform-origin: left center;
-  transition: transform var(--bento-duration) ease;
 }
 
-.nola-home-bento-cta {
-  position: absolute;
-  inset-inline: var(--space-2);
-  inset-block-end: var(--space-2);
-  display: flex;
-  align-items: center;
-  pointer-events: none;
-  transform: translateY(var(--bento-shift));
-  opacity: 0;
-  transition: opacity var(--bento-duration) ease, transform var(--bento-duration) ease;
+.nola-home-feature-card:is(:hover, :focus-visible) {
+  border-color: var(--primary);
 }
 
-.nola-home-bento-cta .button {
-  padding-inline: calc(var(--space-1) / 2);
-}
-
-.nola-home-feature-card:is(:hover, :focus-within) .nola-home-bento-copy {
-  transform: translateY(calc(-1 * var(--bento-shift)));
-}
-
-.nola-home-feature-card:is(:hover, :focus-within) .nola-home-bento-icon {
-  transform: scale(0.75);
-}
-
-.nola-home-feature-card:is(:hover, :focus-within) .nola-home-bento-cta {
-  opacity: 1;
-  pointer-events: auto;
-  transform: translateY(0);
-}
-
-@media (hover: none), (pointer: coarse) {
-  .nola-home-feature-card .nola-home-bento-copy {
-    transform: translateY(calc(-1 * var(--bento-shift)));
-  }
-  .nola-home-feature-card .nola-home-bento-cta {
-    opacity: 1;
-    transform: none;
-    pointer-events: auto;
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .nola-home-feature-card :is(.nola-home-bento-copy, .nola-home-bento-icon, .nola-home-bento-cta) {
-    transition: none;
-  }
+.nola-home-feature-card:is(:hover, :focus-visible) h4 {
+  color: var(--primary);
 }
 
 @container (max-width: 700px) {
@@ -1603,10 +1559,6 @@ html[data-reduce-motion="true"] .image-generation__grid::after { animation: none
   .nola-home-bento > .nola-home-feature-card {
     grid-column: auto;
   }
-}
-
-.nola-home-bento[data-reduce-motion] :is(.nola-home-bento-copy, .nola-home-bento-icon, .nola-home-bento-cta) {
-  transition: none;
 }
 
 /* home-page */
@@ -1743,7 +1695,7 @@ html[data-reduce-motion="true"] .image-generation__grid::after { animation: none
   gap: var(--space-3);
 }
 
-.nola-home :is(.nola-entry, .nola-home-hero, .nola-home__recent).card {
+.nola-home :is(.nola-entry, .nola-home-hero).card {
   border-radius: var(--radius-xl);
 }
 
@@ -1986,49 +1938,6 @@ html[data-reduce-motion="true"] .image-generation__grid::after { animation: none
 
 .nola-record-card > .card__content {
   min-width: 0;
-}
-
-.nola-home__recent.card {
-  --card-spacing: var(--panel-padding);
-}
-
-.nola-home__recent-header {
-  align-items: center;
-}
-
-.nola-home__recent :is(.nola-records-table td, .nola-record-status--interrupted) {
-  color: var(--muted-foreground);
-}
-
-.nola-home__recent .nola-records-table th {
-  @apply type-body font-medium;
-  color: var(--foreground);
-  background: var(--muted);
-}
-
-.nola-home__recent .nola-records-table__container {
-  border: 1px solid var(--border);
-  border-radius: var(--radius-lg);
-  overflow: hidden;
-}
-
-.nola-home__recent .nola-records-table td {
-  @apply type-body;
-  font-variant-numeric: tabular-nums;
-}
-
-.nola-home__recent .nola-records-table__open {
-  flex-shrink: 1;
-}
-
-.nola-home__recent .nola-records-table .nola-records-table__icon-action.button,
-.nola-home__recent .nola-records-table__title > svg,
-.nola-home__recent .nola-record-status--live {
-  color: var(--primary);
-}
-
-.nola-home__recent .nola-record-status--live i {
-  background: var(--primary);
 }
 
 .nola-records-table {
@@ -2482,18 +2391,6 @@ html[data-reduce-motion="true"] .image-generation__grid::after { animation: none
   padding: 5px 7px;
   border: 1px solid var(--border);
   text-align: start;
-}
-
-/* recent-activity */
-
-.nola-home-recent-filters.tabs__list {
-  justify-content: flex-start;
-  overflow-x: auto;
-  scrollbar-width: thin;
-}
-
-.nola-home-recent-filters .tabs__tab {
-  flex: none;
 }
 
 /* game-manga-visuals */
@@ -3773,10 +3670,11 @@ html[data-reduce-motion="true"] .image-generation__grid::after { animation: none
   @apply type-muted;
 }
 
-.models-family-dialog__sources {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-1);
+:is(.models-family-dialog__choices, .models-family-dialog__sources) > .tabs__tab {
+  flex: 1 0 auto;
+  max-width: 100%;
+  white-space: normal;
+  overflow-wrap: anywhere;
 }
 
 .models-family-dialog__sources .tabs__tab svg {

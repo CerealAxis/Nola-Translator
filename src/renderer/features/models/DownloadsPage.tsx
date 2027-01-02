@@ -6,6 +6,7 @@ import { resourceStateOf } from '@/bridge'
 import type { ResourceRecord, ResourceRecordWithRate } from '@/bridge'
 import { notifyError } from '@/components/primitives/notify'
 import { PageHeader } from '@/components/primitives/PageHeader'
+import { modelManagementPath, settingsPath, useRoute } from '@/routes'
 import { PageLoading } from '@/components/primitives/PageLoading'
 import { Button } from '@/components/ui/button'
 import { Card, CardAction, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
@@ -24,6 +25,7 @@ import { notifyModelDownloadFailure } from './ModelDownloadNotice'
 
 export default function DownloadsPage() {
   const { t } = useI18n()
+  const { navigate } = useRoute()
   const [downloadTarget, setDownloadTarget] = useState<ResourceRecord | null>(null)
   const resources = useStore(stores.models, (state) => state.resources)
   const finished = useStore(stores.models, (state) => state.finishedDownloads)
@@ -127,7 +129,14 @@ export default function DownloadsPage() {
           </CardHeader>
         </Card>)}
       </div> : (
-        <EmptyState icon={Download} label={t('models.downloadsEmpty')} />
+        <EmptyState icon={Download} label={t('models.downloadsEmpty')}>
+          <div className="flex flex-wrap justify-center gap-[var(--label-gap)]">
+            <Button onClick={() => navigate(modelManagementPath())}>{t('offline.downloadModel')}</Button>
+            <Button variant="secondary" onClick={() => navigate(`${settingsPath('engine')}?component=engine`)}>
+              {t('modelsSettingsUi.runtimeSetup')}
+            </Button>
+          </div>
+        </EmptyState>
       )}
     </div>
   )

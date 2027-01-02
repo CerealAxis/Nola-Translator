@@ -326,7 +326,7 @@ function WorkbenchChat({ snapshot, onAction, busy, ...page }: WorkbenchChatProps
     <DictationLifecycle adapter={audioDictation} />
     <NativeAgentSurface {...page} config={draft} profiles={profiles} models={models} modelCatalog={modelCatalog} onConfigure={openConfiguration}
       onChange={requestRunning ? setNextConfig : applyConfig}
-      snapshot={snapshot} onAction={onAction} busy={busy} placeholder={draft.model ? placeholder : t('workbench.noModels')}
+      snapshot={snapshot} onAction={onAction} busy={busy} placeholder={placeholder}
       memories={memories} onMemories={next => { try { localStorage.setItem('nola.playground.memories', JSON.stringify(next)); setMemories(next) } catch (error) { notifyError(t('workbench.actionFailed'), { cause: error }) } }} />
     </div>
   </AssistantRuntimeProvider>

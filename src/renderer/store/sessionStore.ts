@@ -17,6 +17,7 @@ import type {
 } from '@/bridge'
 import { createStore } from './createStore'
 import type { MeetingModeSnapshot } from '../../shared/meeting-mode'
+import { supportErrorCodeForCause } from '../../shared/error-catalog'
 import { isSessionAlreadyRunningError } from '../../shared/ipc-error'
 import { configurationOf, recognitionLanguages } from '../../shared/model-capabilities'
 import { normalizeLanguage } from '../../shared/languages'
@@ -169,6 +170,9 @@ function errorCodeOf(error: unknown): string {
   const message = errorMessage(error)
   if (/(?:^|:\s*)sessionNotRunning$/.test(message)) return 'SESSIONNOTRUNNING'
   if (/^[A-Z][A-Z0-9_]{2,63}$/.test(message)) return message
+  if (/^[a-z][a-zA-Z0-9_]{2,63}$/.test(message) && supportErrorCodeForCause(message) !== 'ERR-999') {
+    return message.toUpperCase()
+  }
   const match = /([a-zA-Z_]+)[:：]/.exec(message)
   return match ? match[1].toUpperCase() : 'SESSION_ERROR'
 }

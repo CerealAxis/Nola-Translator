@@ -4,7 +4,7 @@ import { useI18n } from '@/i18n'
 import { dismissNotice, notifyError, notifyRetryableFailure, notifySuccess, notifyWarning } from '@/components/primitives/notify'
 import { SUPPORT_ERROR_CATALOG, type SupportErrorCode } from '../../../shared/error-catalog'
 import { DEFAULT_SETTINGS } from '../../../shared/settings'
-import { retainRevision, switchTrack, videoCommandSchema, type JobSummary, type SavedVideoProject, type VideoCommand, type VideoMemory, type VideoProject, type VideoReply } from '../../../shared/video-jobs'
+import { retainRevision, switchTrack, type JobSummary, type VideoCommand, type VideoMemory, type VideoProject, type VideoReply } from '../../../shared/video-jobs'
 import { parseSubtitles, type SubtitleDocument } from '../../../shared/video-subtitles'
 import type { VideoCue } from '../../../shared/video-translation'
 import { receiveDrafts, type VideoDraftInput } from './video-handoff'
@@ -13,29 +13,12 @@ import { defaults } from './VideoSettings'
 import { videoText } from './video-text'
 
 type SubtitleImport = { name: string; bytes: Uint8Array; doc?: SubtitleDocument }
-const lastProjectKey = 'nola.video.last-project'
-let currentId: string | undefined = readCurrentProject()
+let currentId: string | undefined
 let outstanding: Promise<void> = Promise.resolve()
 let liveProject: { current: () => VideoProject; accept: (project: VideoProject) => void; flush: () => Promise<void> } | undefined
 const pendingSaves = new Map<object, () => Promise<void>>()
-const flushBridges = new WeakSet<object>()
 let memoryEntries: VideoMemory[] = []
 const memoryListeners = new Set<() => void>()
-
-function readCurrentProject() {
-  try {
-    const id = localStorage.getItem(lastProjectKey) ?? undefined
-    return id === '' || videoCommandSchema.safeParse({ action: 'current', id }).success ? id : undefined
-  } catch { return undefined }
-}
-
-function rememberProject(id: string | undefined) {
-  currentId = id
-  try {
-    if (id === undefined) localStorage.removeItem(lastProjectKey)
-    else localStorage.setItem(lastProjectKey, id)
-  } catch { /* The current session still keeps its selection in memory. */ }
-}
 
 function subscribeMemory(listener: () => void) {
   memoryListeners.add(listener)
@@ -75,7 +58,6 @@ export function useVideoProject() {
   const [project, render] = useState(fresh)
   const latest = useRef(project)
   const [summary, setSummary] = useState<JobSummary>()
-  const [projects, setProjects] = useState<SavedVideoProject[]>([])
   const [opening, setOpening] = useState(true)
   const openingRef = useRef(true)
   const starting = useRef(false)
@@ -123,9 +105,8 @@ export function useVideoProject() {
     if (mounted.current) render(next)
   }
   function choose(reply: VideoReply) {
-    if (reply.projects) setProjects(reply.projects)
     if (!reply.project) return
-    rememberProject(reply.project.id)
+    currentId = reply.project.id
     dirty.current = false
     active.current = reply.summary?.state === 'running'
     setSummary(reply.summary)
@@ -146,12 +127,11 @@ export function useVideoProject() {
         return
       }
       const draft = latest.current
-      const result = await job({ action: 'save', project: draft, redo: true })
+      const result = await job({ action: 'update', project: draft, redo: true })
       if (!result.project) throw new Error('VIDEO_WRITE')
       if (latest.current.id !== draft.id) return
-      if (mounted.current && result.projects) setProjects(result.projects)
       clearSaveNotice()
-      if (currentId !== draft.id) rememberProject(draft.id)
+      currentId = draft.id
       if (latest.current === draft) {
         dirty.current = false
         pendingSaves.delete(saveKey.current)
@@ -164,7 +144,7 @@ export function useVideoProject() {
   async function leaveDraft() {
     while (dirty.current) await flush()
   }
-  function autosave() {
+  function syncEdits() {
     const request = flush()
     void request.catch(cause => {
       if (saveNotice.current) return
@@ -177,20 +157,21 @@ export function useVideoProject() {
         cause,
         action: { label: t('common.retry'), onPress: () => {
           clearSaveNotice()
-          if (latest.current.id === id && dirty.current) autosave()
+          if (latest.current.id === id && dirty.current) syncEdits()
         } },
       })
     })
     return request
   }
   function patch(change: Partial<VideoProject>) {
+    if (dismissing.current) return
     const next = { ...latest.current, ...change }
     display(next)
     if (!next.version && !next.cues.length && !next.media) return
     dirty.current = true
-    pendingSaves.set(saveKey.current, autosave)
+    pendingSaves.set(saveKey.current, syncEdits)
     clearTimeout(timer.current)
-    timer.current = setTimeout(autosave, 200)
+    timer.current = setTimeout(syncEdits, 200)
   }
   function replace(cues: VideoCue[], keep = true) {
     patch(replaceRows(latest.current, cues, keep))
@@ -207,7 +188,7 @@ export function useVideoProject() {
         if (!original.cues.some(cue => cue.id === cueId)) return
         if (original.cues.some(cue => cue.id === cueId && cue.protected)) throw new Error('VIDEO_CONFLICT')
         const change = switchTrack({ ...original, ...replaceRows(original, original.cues.filter(cue => cue.id !== cueId)) }, draft.target)
-        const result = await job({ action: 'save', project: change, redo: true })
+        const result = await job({ action: 'update', project: change, redo: true })
         if (!result.project || !live || liveProject !== live || live.current().id !== projectId) return
         const current = live.current()
         if (current === draft) live.accept(result.project)
@@ -237,11 +218,11 @@ export function useVideoProject() {
     dismissing.current = true
     setCancelling(true)
     try {
+      await leaveDraft()
       const { id, version } = latest.current
       if (version) await job({ action: 'cancel', id })
-      await leaveDraft()
       if (latest.current.id !== id) return
-      rememberProject('')
+      currentId = undefined
       active.current = false
       setSummary(undefined)
       setLast(undefined)
@@ -272,10 +253,10 @@ export function useVideoProject() {
       const next = { ...fresh(), options: latest.current.options, source: latest.current.source, target: latest.current.target,
         ...input, id: crypto.randomUUID(), version: 0 }
       next.cues = next.cues.map(row => ({ ...row, id: row.id ?? crypto.randomUUID() }))
-      const result = await job({ action: 'save', project: next, redo: copy }, media)
+      const result = await job({ action: 'update', project: next, redo: copy }, media)
       if (!result.duplicate) return result
       const decision = await confirm({ title: label('duplicate'), detail: next.name, action: label('open'), alternative: label('duplicateDraft') })
-      if (decision === 'alternative') return job({ action: 'save', project: next, redo: true }, media)
+      if (decision === 'alternative') return job({ action: 'update', project: next, redo: true }, media)
       if (decision === true) return job({ action: 'open', id: result.duplicate })
     })
   }
@@ -287,7 +268,7 @@ export function useVideoProject() {
       await flushVideoEdits()
       const request = outstanding.then(async () => {
         const draft = latest.current
-        const reply = await job({ action: 'save', project: draft, redo: true }, file)
+        const reply = await job({ action: 'update', project: draft, redo: true }, file)
         if (!reply.project) throw new Error('VIDEO_WRITE')
         const project = latest.current === draft ? reply.project
           : { ...latest.current, version: reply.project.version, media: reply.project.media }
@@ -377,17 +358,8 @@ export function useVideoProject() {
       if (startsJob) starting.current = false
     }
   }
-  async function open(id: string) {
-    if (latest.current.id === id) return
-    await switchDraft(() => job({ action: 'open', id }))
-  }
   useEffect(() => {
     mounted.current = true
-    const bridge = getBridge()?.comic
-    if (bridge?.onFlushRequested && !flushBridges.has(bridge)) {
-      flushBridges.add(bridge)
-      bridge.onFlushRequested(flushVideoEdits)
-    }
     const live = { current: () => latest.current, accept: display, flush }
     liveProject = live
     const unsubscribe = api?.onJobs?.(({ summary: update, changes, language: lang, replace: full, previous }) => {
@@ -415,14 +387,13 @@ export function useVideoProject() {
     const ready = flushVideoEdits().then(async () => {
       if (disposed || !api?.job) return
       const preferred = currentId
-      let reply = await job(preferred === '' ? { action: 'list' } : { action: 'current', id: preferred })
-      if (preferred && !reply.project && !disposed) {
-        rememberProject(undefined)
-        reply = await job({ action: 'current' })
-      }
+      const reply = await job(preferred ? { action: 'current', id: preferred } : { action: 'memory' })
       if (disposed) return
       choose(reply)
-      if (!reply.project) setMemory(reply.memory ?? [])
+      if (!reply.project) {
+        currentId = undefined
+        setMemory(reply.memory ?? [])
+      }
     }).catch(report).finally(() => {
       if (disposed) return
       openingRef.current = false
@@ -436,10 +407,10 @@ export function useVideoProject() {
       stop()
       unsubscribe?.()
       clearSaveNotice()
-      if (dirty.current) autosave()
+      if (dirty.current) syncEdits()
     }
   }, [])
-  return { confirm, confirmation, current: () => latest.current, project, projects, open, opening, cancel, cancelling, subtitleImport, setSubtitleImport, inspectSubtitle, acceptSubtitle, memory, url, last, summary, running,
+  return { confirm, confirmation, current: () => latest.current, project, opening, cancel, cancelling, subtitleImport, setSubtitleImport, inspectSubtitle, acceptSubtitle, memory, url, last, summary, running,
     report, patch, replace, edit, create, attach, load, command, deleteCue, forgetMemory }
 }
 export type ProjectControls = ReturnType<typeof useVideoProject>

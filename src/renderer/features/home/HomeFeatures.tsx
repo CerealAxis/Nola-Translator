@@ -1,8 +1,7 @@
 import { useId, useState } from 'react'
 import { ArrowRight, AudioLines, BookOpen, Cpu, Gamepad2, Headphones, Network } from 'lucide-react'
-import { Button } from '@/components/ui/button'
 import { useI18n } from '@/i18n'
-import { pathOf, useRoute } from '@/routes'
+import { pathOf } from '@/routes'
 import { GameVisual, MangaVisual } from './visuals/GameMangaVisuals'
 import { GatewayVisual, MeetingVisual } from './visuals/GatewayMeetingVisuals'
 import { ProviderIconCloud } from './visuals/ProviderIconCloud'
@@ -22,7 +21,6 @@ const features = [
 export function HomeFeatures() {
   const headingId = useId()
   const { t } = useI18n()
-  const { navigate } = useRoute()
   const reduceMotion = usePrefersReducedMotion()
   const [hoveredRoute, setHoveredRoute] = useState<string>()
 
@@ -40,7 +38,8 @@ export function HomeFeatures() {
           const playing = !reduceMotion && hoveredRoute === route
 
           return (
-            <article
+            <a
+              href={pathOf(route === 'workspace' ? 'overlay' : route)}
               className={'nola-home-feature-card nola-home-feature--' + size}
               id={'home-feature-' + route}
               key={route}
@@ -56,16 +55,12 @@ export function HomeFeatures() {
               <div className="nola-home-bento-visual" aria-hidden="true"><Visual playing={playing} /></div>
               <div className="nola-home-bento-copy">
                 <Icon className="nola-home-bento-icon" aria-hidden="true" />
-                <h4 id={titleId}>{name}</h4>
+                <h4 id={titleId} className="flex items-center gap-[var(--label-gap)]">
+                  {name}<ArrowRight className="size-[var(--space-2)]" aria-hidden="true" />
+                </h4>
                 <p>{t(`homeFeatures.${route}`)}</p>
               </div>
-              <div className="nola-home-bento-cta">
-                <Button variant="link" size="sm" aria-describedby={titleId} onClick={() => navigate(pathOf(route === 'workspace' ? 'overlay' : route))}>
-                  {t('homeFeatures.action')}
-                  <ArrowRight data-icon="inline-end" aria-hidden="true" />
-                </Button>
-              </div>
-            </article>
+            </a>
           )
         })}
       </div>

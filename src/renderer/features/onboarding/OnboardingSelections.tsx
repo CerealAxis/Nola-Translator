@@ -1,6 +1,6 @@
 import { EmptyState } from '@/components/ui/empty'
 import { useMemo, useRef, useState } from 'react'
-import { Clapperboard, FileAudio, FileText, FolderOpen, Mic, Sparkles, SearchX, AudioLines, BookOpen, Check, ChevronDown, ChevronUp, Gamepad2, Headphones, MessagesSquare, ScanText, Search } from 'lucide-react'
+import { Clapperboard, FileAudio, FileText, FolderOpen, Mic, MessageSquareText, SearchX, AudioLines, BookOpen, Check, ChevronDown, ChevronUp, Gamepad2, Headphones, MessagesSquare, ScanText, Search } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { InputGroup, InputGroupAddon, InputGroupInput } from '@/components/ui/input-group'
 import { useI18n } from '@/i18n'
@@ -14,7 +14,7 @@ import { MODES, ONBOARDING_FEATURES, type OnboardingFeature, type SetupMode } fr
 
 export const features = {
   'voice-input': { title: 'workbench.voiceInput', Icon: Mic },
-  'voice-assistant': { title: 'nav.assistant', Icon: Sparkles },
+  'voice-assistant': { title: 'nav.assistant', Icon: MessageSquareText },
   video: { title: 'suite.videoTitle', Icon: Clapperboard },
   recording: { title: 'recording.title', Icon: FileAudio },
   document: { title: 'documents.title', Icon: FileText },
